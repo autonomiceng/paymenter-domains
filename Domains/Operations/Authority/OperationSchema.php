@@ -53,7 +53,7 @@ final class OperationSchema extends TableSchema
                 $t->unsignedBigInteger('deadline_at')->nullable();
                 $t->char('profile_fingerprint', 64)->nullable();
                 $t->unique(['server_id', 'profile_fingerprint'], $t->getTable().'_profile_u');
-                $t->longText('funding')->nullable();
+                $t->string('return_to', 16)->nullable(); // Operation::RETURN_TO
                 $t->unsignedBigInteger('waiver_note_id')->nullable(); // The credit note that waived the line debt.
                 $t->string('provider_order_id', 128)->nullable();
                 $t->unsignedBigInteger('authorized_by')->nullable();

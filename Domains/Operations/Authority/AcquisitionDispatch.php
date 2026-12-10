@@ -170,7 +170,7 @@ final readonly class AcquisitionDispatch
         $attempt = $current->acquisitionAttempt();
         $saved = $snapshot->acquisitionAttempt();
         return ($attempt && $saved ? $attempt->matchesDispatchEvidence($saved) : $attempt === $saved)
-            && $current->receiptFunding() === $snapshot->receiptFunding()
+            && $current->return_to === $snapshot->return_to
             && $current->cost === $snapshot->cost && $current->operationPolicy() === $snapshot->operationPolicy();
     }
     /** Independent presence guard: null charge/refund/candidate facts are still uncertainty. */

@@ -147,7 +147,7 @@ final class OperationActions
                 && self::refundOffered($op),
             // A closed unpaid order released its name, so Refunds can never credit it. Late money goes through the payment review.
             // Complimentary orders have no payment for the refund sweep; retry only their unfinished closure.
-            'credit'=>$op->state==='rejected'&&ReceiptReturns::retryableLine($op)&&!ReceiptReturns::releasedUnreadable($op)&&(($op->funding_basis==='paid_invoice'&&$op->safe_code!==UnpaidAcquisitionProof::CODE
+            'credit'=>$op->state==='rejected'&&ReceiptReturns::retryableLine($op)&&(($op->funding_basis==='paid_invoice'&&$op->safe_code!==UnpaidAcquisitionProof::CODE
                     &&(!\Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates::waitsForStaff($op)
                         || \Paymenter\Extensions\Servers\Domains\Services\RefundProof::purchaseReturn($op, $op->domain) !== null))
                 ||($op->funding_basis==='complimentary'&&in_array($op->action,['register','transfer'],true)&&($d=$op->domain)

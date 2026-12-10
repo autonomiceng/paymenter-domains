@@ -47,7 +47,7 @@ final class RenewalReplacements
         return is_array($p)
             &&array_keys($p)===['actor_id','operation_key','generation','expiry','at']&&($p['actor_id']===null||is_int($p['actor_id'])&&$p['actor_id']>0)
             &&$p['operation_key']===$op->operation_key&&$p['generation']===$d->authority_generation
-            &&$p['expiry']===$op->base_expires_at?->format('Y-m-d')&&in_array($op->funding['refund']['to']??null,['account_credit','original_payment'],true);
+            &&$p['expiry']===$op->base_expires_at?->format('Y-m-d')&&$op->returnDecided();
     }
     public static function requireSettled(Operation $op,array $l): void
     {
@@ -72,29 +72,27 @@ final class RenewalReplacements
     }
     private static function settled(Operation $op,array $l): bool
     {
-        try { RefundProof::requireReturnable($op,$l['domain']);$refund=$op->funding['refund']??[];
-            if(!in_array($refund['to']??null,['original_payment','account_credit'],true)){return false;}
-            return self::returnSettled($op,$l,$refund);
+        try { RefundProof::requireReturnable($op,$l['domain']);
+            return $op->returnDecided()&&self::returnSettled($op,$l);
         }catch(\PDOException $e){throw $e;}catch(\Throwable){return false;}
     }
-    /** A returned receipt is no longer spendable funding. Prove only the exact replacement settlement. */
-    private static function returnSettled(Operation $op,array $l,array $refund): bool
+    /** A returned receipt is no longer spendable funding. Prove only the exact replacement settlement: one return that
+     * covers every receipt in full. */
+    private static function returnSettled(Operation $op,array $l): bool
     {
-        [$invoice,$item]=RefundPayment::requireLine($op,$l);$total=PricingRule::minor($op->amount);$plans=ReturnOutcome::plans($op);
-        if($invoice->status!=='paid'||$plans->problem||!empty($op->funding['late_credits'])
-            ||(($bridge=$plans->local())>0&&!ReceiptReturns::ownsCredits($invoice,[$refund['credit_id']??null],$l['credit']??null))){return false;}
+        [$invoice]=RefundPayment::requireLine($op,$l);$total=PricingRule::minor($op->amount);
+        if($invoice->status!=='paid'){return false;}
         $rows=$l['transactions']->where('invoice_id',$invoice->id);
         $money=($l['advisory']??false)?InvoiceMoney::project($invoice,$rows):InvoiceMoney::load($l,(int)$invoice->id);
         $invoice->setRelation('items',$l['items']->where('invoice_id',$invoice->id));
         if(InvoiceMoney::waiverNote($op,$invoice)===null){return false;}
         if(PricingRule::minor($invoice->total)!==0 || $money['N']!==0 || $money['F']!==0){return false;}
-        if(!InvoiceMoney::settled($money)||$money['deficit']!==0||!empty($op->funding['dispute_holds'])
+        $refund=ReceiptReturns::returns($op,$money);$outcome=ReturnOutcome::of($op,$money);
+        if(count($refund)!==1||$outcome->problem||(($bridge=$outcome->local())>0&&!ReceiptReturns::ownsCredits($invoice,[$refund[0]['credit_id']],$l['credit']??null))){return false;}
+        if(!InvoiceMoney::settled($money)||$money['deficit']!==0||array_filter($money['assessments'],fn($x)=>$x['operation_id']===(int)$op->id)
             ||array_sum(array_column($money['receipts'],'gross'))!==$total||array_sum(array_column($money['receipts'],'credit'))!==$bridge
-            ){return false;}
-        $proof=['invoice_id'=>(int)$invoice->id,'invoice_item_id'=>(int)$item->id,'amount'=>$op->amount,'currency'=>'USD',
-            'invoice_total_minor'=>0,'succeeded_net_minor'=>$total,'payments'=>[]];
-        foreach($money['receipts'] as $id=>$receipt){$proof['payments'][]=['id'=>(int)$id,'amount_minor'=>$receipt['gross']];}
-        foreach($proof as $key=>$value){if(($refund[$key]??null)!==$value){return false;}}
+            ||array_column($refund[0]['payments'],'amount_minor','id')!==array_map(fn($r)=>$r['gross'],$money['receipts'])){return false;}
+        $refund=$refund[0];
         // The money record verifies the exact receipt, allocation amount and matched reversal. A released share is no exact return.
         $outcome=ReturnOutcome::of($op,$money);$credited=[];
         if($outcome->problem||count($outcome->active())!==count($refund['allocations']??[])){return false;}

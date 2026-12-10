@@ -8,7 +8,6 @@ use App\Models\{CartItem,Invoice,Service,User};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,NativeIntent,Operation};
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\ReturnOutcome, Presentation\InvoiceOutcome, Presentation\OwnedDomain};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
-use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 /** Read-only ownership-scoped adapter for themes. No provider I/O, locks or cached actor state. */
 final readonly class NativePresenter
@@ -97,18 +96,14 @@ final readonly class NativePresenter
     private function outcomeMoney(array $ops,Invoice $invoice): array
     {
         $minor=0;$states=[];$covered=[];$money=null;
-        // An unreadable return is under review: pending with no total, before any amount or coverage is read.
-        foreach($ops as $op){if(ReceiptReturns::malformed($op)){return ['pending',null];}}
         foreach($ops as $op){
-            // An unreadable released credit or ledger is under review too.
+            // An unreadable money record is under review: pending with no total.
             $outcome=ReturnOutcome::of($op,$money);if($outcome->problem){return ['pending',null];}
             $minor+=$outcome->amount();
             foreach($outcome->plans as $p){
                 foreach($p['payments']??[] as $payment){$covered[$payment['id']]=($covered[$payment['id']]??0)+max(0,$payment['amount_minor']);}
                 if(($p['to']??null)==='account_credit'){$states[]='credit';continue;}
-                $bridge=ReceiptReturns::bridge($p);
-                if($bridge===null){$states[]='pending';continue;} // An unbalanced plan is under review, never a finished return.
-                if($bridge>0){$states[]='credit';}
+                if($p['bridge_minor']>0){$states[]='credit';}
             }
             foreach($outcome->states() as $state){$states[]=match($state){'refunded'=>'returned','credited'=>'credit',default=>'pending'};}
         }

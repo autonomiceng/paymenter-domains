@@ -69,7 +69,7 @@ final class RequestFacts
             if ($acquisition?->sealed() && $acquisition->hasOriginalClaim() && $acquisition->sealFunding()===null) {
                 throw new \DomainException('Acquisition seal funding unavailable.');
             }
-            $p=$op->policy??[]; $f=$op->funding??[]; $r=$op->action==='renew'?$renewal??RenewalAttempt::of($op):null;
+            $p=$op->policy??[]; $r=$op->action==='renew'?$renewal??RenewalAttempt::of($op):null;
             $untouched=match (true) {
                 $r!==null => $r->untouched(),
                 $purchase => $acquisition?->untouched()??true,
@@ -122,13 +122,13 @@ final class RequestFacts
                 // The customer's words, with the recorded amounts; a return under review gets the staff step instead.
                 $out['refund_sub']=$status[0]==='review'?'Check the refund alert and gateway outcome. Do not return it again.':$returned[1];
             }
-            elseif (array_key_exists('refund',$f)||array_key_exists('late_credits',$f)) {
+            elseif ($op->moneyRecorded()) {
                 try{$money=\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project((int)$op->invoice_id);
                     // An unreadable return makes the outcome throw, so it reads as a credit check.
-                    [$out['refund'],$out['refund_sub']]=ReturnOutcome::of($op,$money)->pending()===0?self::creditWords($f):self::CREDIT_CHECK;
+                    [$out['refund'],$out['refund_sub']]=ReturnOutcome::of($op,$money)->pending()===0?self::creditWords($op,$money):self::CREDIT_CHECK;
                 }catch(\Throwable){[$out['refund'],$out['refund_sub']]=self::CREDIT_CHECK;}
             }
-            elseif (RefundCandidates::matches($op,$f) || ($p['renewal_execution']['refundable_later']??false)===true) {
+            elseif (RefundCandidates::matches($op) || ($p['renewal_execution']['refundable_later']??false)===true) {
                 $out['refund']='No credit added'; $out['refund_fix']=$op->state==='held' ? 'refund' : 'credit'; $waits=true;
             }
             elseif ($paid && $op->state==='rejected' && $op->funding_basis!=='paid_invoice') { [$out['refund'],$out['refund_sub']]=[null,'No paid invoice recorded. No action needed.']; }
@@ -136,10 +136,10 @@ final class RequestFacts
                 // Only the closed unpaid order sweep returns these; a rejected transfer gets no refund.
                 $out['refund']='No credit added'; $waits=$op->safe_code===\Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof::CODE;
             }
-            if($closed&&isset($f['refund'])&&RefundCandidates::matches($op,$f)){$out['refund_fix']='credit';}
+            if($closed&&$op->returnDecided()&&RefundCandidates::matches($op)){$out['refund_fix']='credit';}
             $none=($out['refund']??null)==='No credit added';
             if(!$neverPaid&&(!$none||$waits)&&($limit=self::refundLimit($op,$none))!==null){$out['refund_sub']=trim(($out['refund_sub']??'').' '.$limit);}
-            if($grants->costs&&(array_key_exists('refund',$f)||array_key_exists('late_credits',$f))){
+            if($grants->costs&&$op->moneyRecorded()){
                 try{if($reversals===null){throw new \DomainException('Invoice reversals unavailable.');}$context=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReversals::summary($op,$reversals);if($context!==null){$out['refund_sub']=trim(($out['refund_sub']??'').' '.$context);}}
                 catch(\Throwable){$out['refund_sub']=trim(($out['refund_sub']??'').' Missing. Check the invoice payment reversal and credit history.');}
             }
@@ -173,7 +173,7 @@ final class RequestFacts
                     ? (($cost=$r->authorizedCost())&&$cost->currency==='USD'&&($m=MoneyDisplay::exact($cost->amount)) ? 'Authorized '.$m : null)
                     : (($m=$exact($c['estimated']??null,$c['currency']??null)) ? 'Estimated '.$m : null);
                 // Credit needs proof the request was never sent, so neither has a cost to miss.
-                if ($actual===null&&$op->state==='rejected'&&(array_key_exists('refund',$f)||array_key_exists('late_credits',$f))) { [$actual,$quote]=['Not charged',null]; }
+                if ($actual===null&&$op->state==='rejected'&&$op->moneyRecorded()) { [$actual,$quote]=['Not charged',null]; }
                 // A request never sent has no cost to miss. A renewal's saved cap is a spending limit, not a cost.
                 $unsent=$actual===null&&($untouched&&StaffReviewHistory::startedAt($op)===null&&$op->provider_order_id===null&&!array_key_exists('dispatch_attempted_at',$p)
                     &&in_array($op->state,['waiting','queued','held'],true)
@@ -646,10 +646,10 @@ final class RequestFacts
     {
         if($invoice?->status==='paid'&&$money!==null){
             try{
-                $refund=$op->funding['refund']??null;$original=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::originalRefund($op);
+                $original=ReceiptReturns::firstOnly($op,$money);
                 // What actually went back: a share released after a lost dispute no longer counts as refunded.
-                $sent=($refund['to']??null)==='original_payment'?ReturnOutcome::of($original,$money)->completed():null;
-                if((ReceiptReturns::status($original,$money)[0]??null)==='refunded'
+                $sent=$op->returnTo()==='original_payment'?ReturnOutcome::of($op,$original)->completed():null;
+                if((ReceiptReturns::status($op,$original)[0]??null)==='refunded'
                     &&$sent!==null&&$sent>0&&$sent>=ReceiptReturns::lineDebt($op)){return 'Refunded';}
                 $minor=0;foreach($reversals??[] as $row){
                 if(($row['kind']??null)==='refund'&&($row['status']??null)==='refunded'&&is_int($row['actual_minor']??null)&&$row['actual_minor']>0){$minor+=$row['actual_minor'];}
@@ -729,13 +729,14 @@ final class RequestFacts
         $by=$audit?->user_id?\App\Models\User::whereKey($audit->user_id)->first()?->name:null;
         return ['state'=>'released','domain_id'=>(int)$alert->domain_id,'at'=>(int)$alert->resolved_at,'by'=>is_string($by)&&trim($by)!==''?trim($by):null];
     }
-    /** Money returned as account credit: the amount, and why it is credit and not a refund to the payment. */
-    private static function creditWords(array $f): array
+    /** Money returned as account credit: the amount, and why it is credit and not a refund to the payment. A first return
+     * to account credit the registrar answer did not choose means the card return was unavailable. */
+    private static function creditWords(Operation $op, array $money): array
     {
         $minor=0;
-        foreach ([...(isset($f['refund'])?[$f['refund']]:[]),...($f['late_credits']??[])] as $p) { if (($p['to']??null)==='account_credit'&&is_numeric($p['amount']??null)) { $minor+=\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$p['amount']); } }
+        foreach (ReceiptReturns::returns($op,$money) as $p) { if ($p['to']==='account_credit') { $minor+=\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($p['amount']); } }
         $value=$minor>0?'Credit added: '.MoneyDisplay::charge($minor):'Credit added';
-        $why=($f['refund']['bridge_reason']??null)==='gateway_return_unavailable'?'The original payment could not be refunded. ':'';
+        $why=$op->returnTo()==='account_credit'&&$op->domain&&!\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::creditOnly($op,$op->domain)?'The original payment could not be refunded. ':'';
         return [$value,$why.'Check the customer\'s account credit.'];
     }
     public static function releaseConfirmation(Operation $op, ?Account $account, ?string $sends, bool $contactRecovery): array

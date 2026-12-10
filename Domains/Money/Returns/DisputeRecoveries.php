@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationWriter;
 use Paymenter\Extensions\Servers\Domains\Money\{AccountCredit, Posting, StripeGateway};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
@@ -83,45 +83,33 @@ final readonly class DisputeRecoveries
             'operation_id'=>$op->id,'code'=>$code,'first_seen'=>$now,'last_seen'=>$now]);
         if($code==='dispute_recovery'){DB::table('domains_obligation_alerts')->where('alert_key',$key)->update(['resolved_at'=>null,'last_seen'=>$now]);}
     }
-    /** Receipts a lost dispute removed credit from, keyed by payment id. A removal can be recorded on any peer that shares
-     * the invoice, so every peer is read; an operation without an invoice has only its own holds. */
-    public static function removedReceipts(Operation $op): array
-    {
-        $peers=$op->invoice_id===null?[$op]:Operation::where('invoice_id',$op->invoice_id)->get();$removed=[];
-        foreach($peers as $peer){foreach($peer->funding['dispute_holds']??[] as $hold){
-            if(($hold['removed_minor']??0)>0){$removed[(int)$hold['payment_id']]=true;}
-        }}
-        return $removed;
-    }
+    /** Receipts a lost dispute removed credit from, keyed by payment id, from every assessment on the invoice. */
+    public static function removedReceipts(array $money): array
+    { return array_fill_keys(array_column(array_filter($money['assessments'],fn($x)=>$x['removed']>0),'payment'),true); }
     /** True when a return plan paid from or allocated against a receipt in $removed: credit from it may be gone. */
     public static function planRemoved(array $plan,array $removed): bool
     {
         if(!$removed){return false;}
-        foreach([...(is_array($plan['payments']??null)?$plan['payments']:[]),...(is_array($plan['allocations']??null)?$plan['allocations']:[])] as $row){
-            $id=is_array($row)?($row['transaction_id']??$row['id']??null):null;
-            if(is_int($id)&&isset($removed[$id])){return true;}
-        }
+        foreach([...$plan['payments'],...$plan['allocations']] as $row){if(isset($removed[$row['transaction_id']??$row['id']])){return true;}}
         return false;
     }
     /** True when a lost dispute removed credit from any receipt this operation returned, recorded on it or on a peer. */
-    public static function creditRemoved(Operation $op): bool
+    public static function creditRemoved(Operation $op,array $money): bool
     {
-        $funding=$op->funding??[];$plans=[...(isset($funding['refund'])?[$funding['refund']]:[]),...($funding['late_credits']??[])];
-        if(!$plans){return false;}
-        $removed=self::removedReceipts($op);
-        foreach($plans as $plan){if(is_array($plan)&&self::planRemoved($plan,$removed)){return true;}}
+        $removed=self::removedReceipts($money);
+        foreach(ReceiptReturns::returns($op,$money) as $plan){if(self::planRemoved($plan,$removed)){return true;}}
         return false;
     }
-    /** This dispute's total obligation on one receipt and the owed amount already recorded for it on any peer.
+    /** This dispute's total obligation on one receipt and the owed amount already assessed for it on any peer.
      * Only completed returns and credit count; reserved and pending allocations never create recovery debt.
      * Credit removed for this dispute is added back, so its own recovery never shrinks what it owes. */
-    public static function obligation(iterable $peers,string $id,int $receiptId,array $r,int $lost): array
+    public static function obligation(array $money,string $id,int $receiptId,array $r,int $lost): array
     {
         $recorded=0;$own=0;
-        foreach($peers as $peer){foreach($peer->funding['dispute_holds']??[] as $hold){
-            if($hold['dispute_id']!==$id){continue;}
-            $recorded+=$hold['owed_minor'];if($hold['payment_id']===$receiptId){$own+=$hold['removed_minor'];}
-        }}
+        foreach($money['assessments'] as $x){
+            if($x['dispute']!==$id){continue;}
+            $recorded+=$x['owed'];if($x['payment']===$receiptId){$own+=$x['removed'];}
+        }
         return [min($lost,max(0,$r['credit']+$r['gatewayCredit']-($r['recovered']-$own)),
             max(0,$r['completed']+$r['external']+max(0,$lost-($r['disputeLosses']['stripe:dispute:'.$id]['amount_minor']??0))+$r['credit']-($r['recovered']-$own)-$r['gross'])),$recorded];
     }
@@ -141,24 +129,22 @@ final readonly class DisputeRecoveries
         $receiptId=null;
         foreach($money['receipts'] as $pid=>$r){if($r['receipt']===$entry['payment_intent_id']&&$r['gateway_id']===$lost['gateway_id']){$receiptId=$pid;break;}}
         if($receiptId===null){throw new \DomainException('Original disputed payment is missing. Reconcile the invoice before retrying.');}
-        $r=$money['receipts'][$receiptId];[$owed,$recorded]=self::obligation($peers,$id,$receiptId,$r,(int)$entry['amount_minor']);
+        $r=$money['receipts'][$receiptId];[$owed,$recorded]=self::obligation($money,$id,$receiptId,$r,(int)$entry['amount_minor']);
         $left=max(0,$owed-$recorded);$credit=$l['credit'];$unused=$credit?PricingRule::minor($credit->amount):0;
         foreach($peers as $peer){
-            $f=$peer->funding??[];$share=0;
             $shares=ReceiptReturns::creditShares($peer,$money)[$receiptId]??[];
             $share=array_sum($shares);
             if($credit&&array_diff(array_keys($shares),[$credit->id])&&$share>0&&$left>0){
                 throw new \DomainException('The returned credit account changed. Review the invoice and credit history before recovering credit.');
             }
-            $prior=0;foreach($f['dispute_holds']??[] as $hold){if($hold['dispute_id']===$id){$prior+=$hold['owed_minor'];}}
-            $amount=min($left,max(0,$share-$prior));if($amount===0){continue;}
+            $prior=array_filter($money['assessments'],fn($x)=>$x['operation_id']===(int)$peer->id&&$x['dispute']===$id);
+            $amount=min($left,max(0,$share-array_sum(array_column($prior,'owed'))));if($amount===0){continue;}
             $removed=min($amount,$unused);$unused-=$removed;$left-=$amount;
-            // A later increment for the same dispute on this peer gets the next number, so retained history stays readable.
-            $increment=count(array_filter($f['dispute_holds']??[],fn($h)=>$h['dispute_id']===$id));
-            $hold=['dispute_id'=>$id,'increment'=>$increment,'payment_id'=>$receiptId,'lost_minor'=>(int)$entry['amount_minor'],'owed_minor'=>$amount,
-                'removed_minor'=>$removed,'remainder_minor'=>$amount-$removed,'credit_id'=>$credit?->id,'at'=>$now->format(DATE_ATOM)];
+            // A later increment for the same dispute on this peer gets the next number; its decision row keeps what it owes.
+            $increment=count($prior);
             AccountCredit::post($l,Posting::recovery($peer,$increment,$id,$receiptId,$removed));
-            Operations::apply($peer, OperationEvent::Note, ['funding'=>[...$f,'dispute_holds'=>[...($f['dispute_holds']??[]),$hold]]]);
+            OperationWriter::at($now)->recordMoneyDecision((int)$peer->id,OperationWriter::DISPUTE_ASSESSMENT,$increment.':'.$id,
+                ['dispute'=>$id,'increment'=>$increment,'payment'=>$receiptId,'lost'=>(int)$entry['amount_minor'],'owed'=>$amount]);
         }
         if($left>0){throw new \DomainException('Returned dispute shares need review.');}
         DB::table('domains_obligation_alerts')->where('alert_key',self::key('dispute_recovery',$id))->whereNull('resolved_at')->update(['resolved_at'=>$now->getTimestamp()]);

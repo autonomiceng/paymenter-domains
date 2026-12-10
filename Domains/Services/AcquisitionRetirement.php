@@ -381,8 +381,8 @@ final readonly class AcquisitionRetirement
                 $activity=ReceiptReturns::activityTransactions($op,$transactions,$money);
                 return AcquisitionClosure::payments($activity)!==$closure['payments']||($invoice==='paid'&&$closure['invoice_status']!=='paid');
             }
-            if(($op->returnDecided()||$op->lateReturnDecided())&&!ReceiptReturns::malformed($op)&&ReturnOutcome::of($op,$money)->pending()===0){
-                $credited=RefundPayment::lateCredited($op,$observedPeers);
+            if($op->moneyRecorded()&&ReturnOutcome::of($op,$money)->pending()===0){
+                $credited=RefundPayment::lateCredited($op,$money,$observedPeers);
                 // Kept peers retain their original receipt share. A new receipt still needs inspection, and so does a
                 // receipt that grew past its credit on a fully retired order, which returns every receipt in full.
                 $full=$op->safe_code===UnpaidAcquisitionProof::CODE;

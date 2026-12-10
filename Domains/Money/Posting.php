@@ -11,13 +11,13 @@ final readonly class Posting
 {
     private function __construct(public ?Operation $op, public ?int $invoiceId, public string $increment, public int $minor, public array $split) {}
 
-    /** The operation's return, or its next late credit once a return is retained. */
-    public static function returned(Operation $op, int $minor, array $split): self
-    { return new self($op, null, ReceiptReturns::increment($op), -$minor, $split); }
+    /** The operation's return, or its next late return once the first is recorded; $money is the locked invoice record. */
+    public static function returned(Operation $op, array $money, int $minor, array $split): self
+    { return new self($op, null, ReceiptReturns::increment($op, $money), -$minor, $split); }
 
     /** Receipt shares received after the operation closed, keyed by payment row. */
-    public static function late(Operation $op, array $payments): self
-    { return new self($op, null, 'late:'.count($op->funding['late_credits'] ?? []), -array_sum(array_column($payments, 'amount_minor')), array_column($payments, 'amount_minor', 'id')); }
+    public static function late(Operation $op, array $money, array $payments): self
+    { return new self($op, null, ReceiptReturns::nextLate($op, $money), -array_sum(array_column($payments, 'amount_minor')), array_column($payments, 'amount_minor', 'id')); }
 
     /** A voided gateway allocation returns its receipt share once. */
     public static function voidRelease(Operation $op, string $allocation, int $receipt, int $minor): self

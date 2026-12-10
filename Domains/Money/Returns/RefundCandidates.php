@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\PurchaseFinalAnswer;
 use Paymenter\Extensions\Servers\Domains\Services\{RefundProof, RegistrationRefusals, TransferRejections};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
-/** Shared queue selection only. Encrypted funding and refusal proof are checked under holding locks.
+/** Shared queue selection only. Returns and refusal proof are checked under holding locks.
  * A candidate is never proof of credit eligibility; SQL intentionally includes credited rows.
  */
 final class RefundCandidates
@@ -59,7 +59,7 @@ final class RefundCandidates
         try {
             $domain=$op->domain;
             if ($domain && RefundProof::purchaseReturn($op, $domain) !== null) { return true; }
-            $facts=array_intersect_key($op->getAttributes(),array_flip(['state','safe_code','funding','cost','domain_id','service_id','server_id','registrar_key','account_fingerprint','authority_generation','term','provider_order_id','confirmed_expires_at']));
+            $facts=array_intersect_key($op->getAttributes(),array_flip(['state','safe_code','return_to','cost','domain_id','service_id','server_id','registrar_key','account_fingerprint','authority_generation','term','provider_order_id','confirmed_expires_at']));
             $identity=$domain?->only(['id','status','domain','service_id','user_id','server_id','registrar_key','account_fingerprint','authority_generation','provider_domain_id','provider_expires_at']);
             $key='domains.refusal-proof.'.$op->id.'.'.hash('sha256',serialize([$facts,$identity]));
             if (\Illuminate\Support\Facades\Cache::add($key,true,86400)) {
@@ -68,10 +68,11 @@ final class RefundCandidates
         } catch (\Throwable) { /* Unreadable evidence is not authority, and diagnostics cannot break other rows. */ }
         return false;
     }
-    public static function matches(Operation $op, array $funding): bool
+    /** Whether the row is a return candidate now: no recorded first return, or one with a line still to return. */
+    public static function matches(Operation $op): bool
     {
         return $op->state==='rejected' && ($op->funding_basis==='paid_invoice'||($op->funding_basis==='complimentary'&&(($op->action==='register'&&in_array($op->safe_code,[RegistrationRefusals::CODE,'refund_approved'],true))
                 ||($op->action==='transfer'&&$op->safe_code===TransferRejections::CODE)) &&\App\Models\Service::whereKey($op->service_id)->where(fn($q)=>$q->where('status','!=','cancelled')->orWhereNotNull('expires_at'))->exists())) && in_array($op->action,self::ACTIONS,true)
-            && !in_array($op->safe_code,self::SKIPPED,true) && (!array_key_exists('refund',$funding)||ReceiptReturns::retryableLine($op));
+            && !in_array($op->safe_code,self::SKIPPED,true) && (!$op->returnDecided()||ReceiptReturns::retryableLine($op));
     }
 }

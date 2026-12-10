@@ -79,7 +79,7 @@ final class DomainBilling
                     'base_expires_at' => $calendar['expiry'], 'expected_expires_at' => TermSupport::extend($d->provider_expires_at, $years)->format('Y-m-d'),
                     'policy' => ['calendar' => $calendar, 'price' => $price, 'renewal' => ['confirmed_revision' => $d->confirmed_revision,
                         'provider_domain_id' => $d->provider_domain_id, 'cost_cap' => $cap, ...($term !== null ? ['term_rule' => $term] : []), ...($late !== null ? ['late' => ['expiry' => $late['expiry'], 'deadline' => $late['deadline']]] : []), 'term' => $years, 'product_id' => (int) $s->product_id, 'annual_plan_id' => (int) $s->plan_id,
-                        'user_id' => (int) $s->user_id, 'order_id' => (int) $s->order_id]], 'payload' => [], 'funding' => []]);
+                        'user_id' => (int) $s->user_id, 'order_id' => (int) $s->order_id]], 'payload' => []]);
                 if ($price['staff_alert'] !== null || $price['retained']) {
                     $d->update(['observation' => [...($d->observation ?? []), 'renewal_price_alert' => ['operation_key' => $key,
                         'code' => $price['staff_alert'] ?? 'unknown_margin', 'at' => $this->clock->now()->format(DATE_ATOM)]]]);

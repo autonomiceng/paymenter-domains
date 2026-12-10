@@ -37,15 +37,12 @@ final class ComplimentaryInvoices
     /** Every payment on the receipt already returned, as credit or by a settled gateway refund or lost dispute; none processing. */
     private static function returned(Operation $op, Invoice $invoice, $transactions, ?Credit $credit, bool $locked): bool
     {
-        $history = ReceiptReturns::complimentaryCredits($op);
-        if ($history === null || $transactions->contains(fn ($row) => (int) $row->invoice_id !== (int) $invoice->id)) { return false; }
-        if ($transactions->isEmpty()) { return $history['payments'] === []; }
-        if (!ReceiptReturns::ownsCredits($invoice, $history['credits'], $credit)) { return false; }
-        // The dedicated zero receipt has one operation. Use the same funding for the audit and the ledger.
+        if ($transactions->contains(fn ($row) => (int) $row->invoice_id !== (int) $invoice->id)) { return false; }
+        if ($transactions->isEmpty()) { return $op->return_to === null; }
+        // The dedicated zero receipt has one operation; its returns are account credit to the customer's own Credit.
         $money = InvoiceMoney::project($invoice, $transactions, [$op], false, locked: $locked);
-        foreach ($history['payments'] as $id => $minor) {
-            if ($minor > ($money['receipts'][$id]['gross'] ?? 0)) { return false; }
-        }
+        $returns = ReceiptReturns::returns($op, $money);
+        if (array_filter($returns, fn ($p) => $p['to'] !== 'account_credit') || !ReceiptReturns::ownsCredits($invoice, array_column($returns, 'credit_id'), $credit)) { return false; }
         return InvoiceMoney::settled($money) && !array_filter($money['receipts'], fn ($r) => $r['net'] !== 0);
     }
     /** Exact informational receipt, including its confirmed charge/offset pair. A payment on it counts once returned as credit. */

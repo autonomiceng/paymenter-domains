@@ -2,14 +2,13 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations, OperationWriter};
 use App\Enums\InvoiceTransactionStatus;
 use App\Models\{AdjustmentNote,Credit,Invoice,InvoiceTransaction};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, MoneyDecisions, MoneyOutcome, MoneyRequest, MoneyResult, MoneyScope, OperationClaims, OperationFailure, OperationRefused, PricingRule, RefundProof};
 use Paymenter\Extensions\Servers\Domains\Money\{AccountCredit, MoneyDisplay, Posting, ReturnOutcome, StripeGateway, Native\InvoiceScope};
-/** Retained return plans; the receipt owner handles gateway I/O. */
+/** Operation returns read from the invoice money record; the receipt owner handles gateway I/O. */
 final class ReceiptReturns
 {
     private const CLOSED_ALLOCATION = 'excess', REFUND_INCREMENT = 'refund'; // Gateway owns excess; Domains owns the refund increment.
@@ -39,7 +38,7 @@ final class ReceiptReturns
         }
     }
     /** Inside close(): reserve the gateway key for one receipt share before its local result is saved in the same commit. */
-    private static function allocate(Operation $op,array $l,?InvoiceTransaction $row,string $prefix,int $minor,array $prepared): array
+    private static function allocate(Operation $op,array $l,?InvoiceTransaction $row,string $prefix,int $minor,array $prepared): void
     {
         if(!is_string($row?->transaction_id)||$row->transaction_id===''){throw new OperationRefused(OperationFailure::PaymentReview,'Original payment identity is missing. Check the invoice transaction before retrying.');}
         $a=['transaction_id'=>(int)$row->id,'gateway_id'=>(int)$row->gateway_id,'receipt'=>$row->transaction_id,'key'=>$prefix.hash('sha256',$row->transaction_id),'amount_minor'=>$minor];
@@ -48,71 +47,65 @@ final class ReceiptReturns
         if($evidence instanceof \Throwable){throw new OperationRefused(OperationFailure::PaymentReview,'Original payment could not be checked. Review the gateway and try again.',$evidence);}
         if($evidence!==null&&[$evidence['invoice_id']??null,$evidence['user_id']??null,$evidence['payment_intent_id']??null,$evidence['received_minor']??null]
             !==[(int)$invoice->id,(int)$invoice->user_id,$row->transaction_id,PricingRule::minor($row->amount)]){throw new ReceiptUnprepared('Original payment changed. Refresh the invoice and try again.');}
-        StripeGateway::checked($row->gateway)->allocate($invoice,$row->transaction_id,$a['key'],$minor,$evidence);return $a;
+        StripeGateway::checked($row->gateway)->allocate($invoice,$row->transaction_id,$a['key'],$minor,$evidence);
     }
-    /** Caller runs inside close() with the owner/invoice/operation locks. The plan, its gateway keys and their results commit together. */
-    public static function reserve(Operation $op,array $l,array $payment,array $money,\DateTimeImmutable $now,array $prepared): bool
+    /** Caller runs inside close() with the owner/invoice/operation locks. The gateway keys, local credit and return
+     * destination commit together. */
+    public static function reserve(Operation $op,array $l,array $payment,array $money,array $prepared): bool
     {
         InvoiceMoney::requireDebt($money);
         if($money['returnable']===0){return true;}
         if(!array_filter($payment['payments'],fn($p)=>InvoiceMoney::heldFor($money,$p['id'])['card']>0)){return false;}
-        $reserved=[];$bridge=0;$increment=self::increment($op);
+        $reserved=false;$bridge=[];$increment=self::increment($op,$money);
         foreach($payment['payments'] as $p){
             $share=InvoiceMoney::heldFor($money,$p['id']);
             if($p['amount_minor']>array_sum($share)){throw new OperationRefused(OperationFailure::PaymentReview,'Return exceeds available payment funds. Review the invoice balance and pending returns before retrying.');}
-            if($share['card']===0){$bridge+=$p['amount_minor'];}
-            else{$reserved[]=self::allocate($op,$l,$l['transactions']->firstWhere('id',$p['id']),'domains:operation:'.$op->id.':'.$increment.':receipt:',$p['amount_minor'],$prepared);}
+            if($share['card']===0){$bridge[$p['id']]=$p['amount_minor'];}
+            else{self::allocate($op,$l,$l['transactions']->firstWhere('id',$p['id']),'domains:operation:'.$op->id.':'.$increment.':receipt:',$p['amount_minor'],$prepared);$reserved=true;}
         }
-        $credit=null;
-        if($bridge>0){
-            $credit=AccountCredit::post($l,Posting::returned($op,$bridge,self::split([...$payment,'to'=>'original_payment','allocations'=>$reserved,'bridge_minor'=>$bridge])));
-        }
-        $refund=[...$payment,'to'=>'original_payment','allocations'=>$reserved,
-            'bridge_minor'=>$bridge,'credit_id'=>$credit?->id,'at'=>$now->format(DATE_ATOM)];
-        self::retain($op,$refund);
+        if($bridge=array_filter($bridge)){AccountCredit::post($l,Posting::returned($op,$money,array_sum($bridge),$bridge));}
+        self::decide($op,'original_payment');
         if($reserved){self::requireLedger($op,$l);}
         return true;
     }
     /** Adopt the gateway-owned closed return for reporting, never reallocating its share; reserve an own key inside close()
-     * for a receipt without one. A false result leaves the returned money record current; a true result ends this decision. */
-    public static function adoptClosed(Operation $op,array $l,\DateTimeImmutable $now,bool $existingOnly=false,array $prepared=[],?array &$money=null): bool
+     * for a receipt without one. The gateway's return belongs to the first operation with a recorded return. A false result
+     * leaves the returned money record current; a true result ends this decision. */
+    public static function adoptClosed(Operation $op,array $l,bool $existingOnly=false,array $prepared=[],?array &$money=null): bool
     {
         $money=InvoiceMoney::load($l,(int)$op->invoice_id,$peers);
-        $done=RefundPayment::creditedShares($op->safe_code===\Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof::CODE?$peers:[$op]);
-        $allocations=$reserved=$payments=[];$minor=0;
+        $done=RefundPayment::creditedShares($op->safe_code===\Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof::CODE?$peers:[$op],$money);
+        $bound=[];foreach($money['returns'] as $plans){foreach($plans as $p){foreach($p['allocations'] as $a){if(isset($a['gateway_key'])){$bound[]=$a['transaction_id'];}}}}
+        $adopted=$reserved=false;
         foreach($l['transactions']->where('invoice_id',$op->invoice_id)->where('status',InvoiceTransactionStatus::Succeeded)->sortBy('id') as $row){
             if(PricingRule::minor($row->amount)<=0||!StripeGateway::known($row->gateway)){continue;}
             $entry = InvoiceMoney::ledgerAllocation($money,
                 ['gateway_id'=>(int)$row->gateway_id, 'receipt'=>$row->transaction_id], self::CLOSED_ALLOCATION);
-            if(($existingOnly||$money['invalidDebt'])&&!$entry){continue;}
+            if(($existingOnly||$money['invalidDebt'])&&!$entry||$entry&&in_array((int)$row->id,$bound,true)){continue;}
             $gross=$entry?(int)$entry['amount_minor']:InvoiceMoney::heldFor($money,(int)$row->id)['card'];
             $prior=$done[$row->id]??0;if($gross===0||$prior===$gross){continue;}
             if($prior!==0){throw new OperationRefused(OperationFailure::PaymentReview,'Closed payment already has a partial return. Review the gateway return before adding credit.');}
-            $payments[]=['id'=>(int)$row->id,'amount_minor'=>$gross];$minor+=$gross;
-            if(!$entry){$allocations[]=$reserved[]=self::allocate($op,$l,$row,'domains:closed:'.$op->id.':receipt:',$gross,$prepared);continue;}
+            if(!$entry){self::allocate($op,$l,$row,'domains:closed:'.$op->id.':receipt:',$gross,$prepared);$reserved=true;continue;}
             if(!is_string($row->transaction_id)||$row->transaction_id===''){throw new OperationRefused(OperationFailure::PaymentReview,'Original payment identity is missing. Check the invoice transaction before retrying.');}
-            $allocations[]=['transaction_id'=>(int)$row->id,'gateway_id'=>(int)$row->gateway_id,'receipt'=>$row->transaction_id,
-                'key'=>'domains:closed:'.$op->id.':receipt:'.hash('sha256',$row->transaction_id),
-                'gateway_key'=>self::CLOSED_ALLOCATION,'amount_minor'=>$gross];
+            $adopted=true;
         }
-        if(!$allocations){return false;}
-        $plan=['amount'=>PricingRule::decimal($minor),'currency'=>'USD','payments'=>$payments,'to'=>'original_payment',
-            'allocations'=>$allocations,'bridge_minor'=>0,'credit_id'=>null,'at'=>$now->format(DATE_ATOM)];
-        Operations::apply($op, OperationEvent::Note, ['funding'=>[...($op->funding??[]),'late_credits'=>[...($op->funding['late_credits']??[]),$plan]]]);
+        if(!$adopted&&!$reserved){return false;}
+        self::decide($op,'late');
         if($reserved){self::requireLedger($op,$l);}
         return true;
     }
-    public static function increment(Operation $op): string
-    { return isset($op->funding['refund'])?'late:'.count($op->funding['late_credits']??[]):self::REFUND_INCREMENT; }
-
-    public static function retain(Operation $op,array $plan): void
+    /** The cause of the operation's next return: its first, or the next late return once the first is recorded. */
+    public static function increment(Operation $op,array $money): string
+    { return $op->returnDecided()?self::nextLate($op,$money):self::REFUND_INCREMENT; }
+    public static function nextLate(Operation $op,array $money): string
     {
-        $f=$op->funding??[];
-        if(isset($f['refund'])){
-            $f['late_credits']=[...($f['late_credits']??[]),array_intersect_key($plan,array_flip(['payments','amount','currency','to','allocations','bridge_minor','credit_id','at']))];
-        }else{$f['refund']=$plan;}
-        Operations::apply($op, OperationEvent::Note, ['funding'=>$f]);
+        $next=0;foreach(self::returns($op,$money) as $p){if(str_starts_with($p['increment'],'late:')){$next=max($next,(int)substr($p['increment'],5)+1);}}
+        return 'late:'.$next;
     }
+    /** Record where the return went, in the commit of its first posting or allocation. 'late' marks an operation whose only
+     * returns came after it closed; a first return replaces it once. */
+    public static function decide(Operation $op,string $to): void
+    { if($op->return_to===null||($op->return_to==='late'&&$to!=='late')){Operations::apply($op, OperationEvent::Note, ['return_to'=>$to]);} }
 
     public static function lineDebt(Operation $op): int
     { return $op->waiver_note_id===null?PricingRule::minor($op->amount):-PricingRule::minor((AdjustmentNote::find($op->waiver_note_id)??throw new OperationRefused(OperationFailure::PaymentReview,'The credit note changed. Review the invoice and retained credit note before retrying.'))->amount); }
@@ -127,166 +120,48 @@ final class ReceiptReturns
     public static function retryableLine(Operation $op): bool
     {
         try{
-            if(self::malformed($op)){return false;}
-            if(!array_key_exists('refund',$op->funding??[])){return !self::plans($op);}
-            $money=InvoiceMoney::project((int)$op->invoice_id);return self::remainingLine($op,$money)>0&&$money['returnable']>0;
+            if($op->return_to===null){return true;}
+            $money=InvoiceMoney::project((int)$op->invoice_id);
+            if(!$op->returnDecided()){return !self::plans($op,$money);}
+            return self::remainingLine($op,$money)>0&&$money['returnable']>0;
         }catch(\Throwable){return false;}
     }
 
-    public static function plans(Operation $op): array
+    /** Returns to the original payment, refund first. An operation with no recorded return reads none without a money read. */
+    public static function plans(Operation $op,?array $money=null): array
     {
-        return array_values(array_filter(self::returns($op),fn($p)=>($p['to']??null)==='original_payment'));
+        if($op->return_to===null){return [];}
+        return array_values(array_filter(self::returns($op,$money??InvoiceMoney::project((int)$op->invoice_id)),fn($p)=>$p['to']==='original_payment'));
     }
-    /** Isolate the original refund and its retained allocation results from later returns. */
-    public static function originalRefund(Operation $op): Operation
+    /** Every return in the invoice money record, the refund first and then each later return. */
+    public static function returns(Operation $op,array $money): array
+    { return $money['returns'][$op->id]??[]; }
+    /** The money record with only the operation's first return, so later returns do not count toward it. */
+    public static function firstOnly(Operation $op,array $money): array
+    { $money['returns'][$op->id]=array_values(array_filter(self::returns($op,$money),fn($p)=>$p['increment']===self::REFUND_INCREMENT));return $money; }
+    /** A return's local credit per payment: its shares less the card allocations. */
+    private static function local(array $plan): array
     {
-        $original=clone $op;$refund=$op->funding['refund']??null;
-        $original->funding=['refund'=>$refund,'released'=>array_intersect_key(
-            $op->funding['released']??[],array_flip(array_column($refund['allocations']??[],'key')))];
-        return $original;
-    }
-    /** Every retained return, the refund first and then each late credit. */
-    public static function returns(Operation $op): array
-    {
-        $funding=$op->receiptFunding();
-        return [...array_values(array_intersect_key($funding,['refund'=>true])),...($funding['late_credits']??[])];
-    }
-    /** A retained original-payment plan's bridge credit in minor units. Null when the bridge is missing, not a nonnegative
-     * integer, an allocation lacks its key or a positive integer amount, or bridge plus allocations differs from the plan
-     * amount: the plan then needs staff review. */
-    public static function bridge(array $plan): ?int
-    {
-        $bridge=$plan['bridge_minor']??null;
-        if(!is_int($bridge)||$bridge<0||!is_array($plan['allocations']??null)){return null;}
-        $total=$bridge;
-        foreach($plan['allocations'] as $a){
-            $minor=is_array($a)?($a['amount_minor']??null):null;
-            if(!is_int($minor)||$minor<=0||!is_string($a['key']??null)||$a['key']===''){return null;}
-            $total+=$minor;
-        }
-        try{return PricingRule::minor($plan['amount']??null)===$total?$bridge:null;}catch(\Throwable){return null;}
-    }
-    /** A retained return's amount in minor units. Null when its amount or paid-row coverage cannot be read, or an
-     * original-payment plan does not balance: the return then needs staff review. */
-    public static function amount(mixed $return): ?int
-    {
-        if(!is_array($return)||!is_array($payments=$return['payments']??null)){return null;}
-        foreach($payments as $p){if(!is_array($p)||!is_int($p['id']??null)||!is_int($p['amount_minor']??null)){return null;}}
-        if(($return['to']??null)==='original_payment'&&self::bridge($return)===null){return null;}
-        try{return PricingRule::minor($return['amount']??null);}catch(\Throwable){return null;}
-    }
-    /** Exact positive payment shares left for local credit after owner allocations. */
-    public static function split(array $plan): array
-    {
-        $minor=self::amount($plan);$split=[];
-        if($minor===null||$minor<0){throw new OperationRefused(OperationFailure::PaymentReview,'Payment return amounts do not agree. Review the invoice and credit history.');}
-        foreach($plan['payments'] as $p){
-            if($p['id']<=0||$p['amount_minor']<0||isset($split[$p['id']])){throw new OperationRefused(OperationFailure::PaymentReview,'Payment return shares do not agree. Review the invoice and credit history.');}
-            $split[$p['id']]=$p['amount_minor'];
-        }
-        foreach($plan['allocations']??[] as $a){$split[$a['transaction_id']]=($split[$a['transaction_id']]??0)-$a['amount_minor'];}
-        $local=($plan['to']??null)==='original_payment'?self::bridge($plan):$minor;
-        if(min([0,...$split])<0||array_sum($split)!==$local){throw new OperationRefused(OperationFailure::PaymentReview,'Payment return shares do not agree. Review the invoice and credit history.');}
+        $split=array_column($plan['payments'],'amount_minor','id');
+        foreach($plan['allocations'] as $a){$split[$a['transaction_id']]-=$a['amount_minor'];}
         return array_filter($split);
     }
 
-    /** Historical local credit IDs and shares are bound by the signed native rows. Gateway credit has its own owner. */
+    /** Local credit IDs and shares, read from the native rows. Gateway credit has its own owner. */
     public static function creditShares(Operation $op,array $money,bool $gateway=true): array
     {
         $shares=[];
         $add=static function($id,$credit,$minor)use(&$shares):void{if($minor>0){$shares[$id][$credit]=($shares[$id][$credit]??0)+$minor;}};
-        foreach(self::returns($op) as $plan){
-            foreach(self::split($plan) as $id=>$minor){$add($id,$plan['credit_id'],$minor);}
-            foreach($plan['allocations']??[] as $a){
+        foreach(self::returns($op,$money) as $plan){
+            foreach(self::local($plan) as $id=>$minor){$add($id,$plan['credit_id'],$minor);}
+            foreach($plan['allocations'] as $a){
                 $e=InvoiceMoney::ledgerAllocation($money,$a,$a['gateway_key']??$a['key']);
-                $release=$op->funding['released'][$a['key']]??null;
-                if($release){$add($a['transaction_id'],$release['credit_id'],$release['credit_minor']);}
+                $release=$money['released'][$op->id][$a['key']]??null;
+                if($release){$add($a['transaction_id'],$release['credit_id'],$release['minor']);}
                 elseif($gateway&&($e['state']??null)==='credited'){$add($a['transaction_id'],$e['credit_id'],$e['completed_minor']);}
             }
         }
         return $shares;
-    }
-    /** Shape check for retained complimentary receipt credits. Settlement still needs the native receipt and credit rows. */
-    public static function complimentaryCredits(Operation $op): ?array
-    {
-        $funding = $op->funding ?? [];
-        if (!array_key_exists('late_credits', $funding)) { return ['credits' => [], 'payments' => []]; }
-        $history = $funding['late_credits'];
-        if ($op->funding_basis !== 'complimentary' || !in_array($op->action, ['register', 'transfer', 'renew'], true)
-            || $op->invoice_id === null || $op->invoice_item_id === null
-            || !is_array($history) || $history === []) { return null; }
-        return self::accountCredits($history);
-    }
-    private static function accountCredits(array $history): ?array
-    {
-        if (!array_is_list($history)) { return null; }
-        $credits = $payments = [];
-        foreach ($history as $entry) {
-            $amount = self::amount($entry);
-            if ($amount === null || $amount <= 0 || PricingRule::decimal($amount) !== $entry['amount']
-                || ($entry['to'] ?? null) !== 'account_credit' || ($entry['currency'] ?? null) !== 'USD'
-                || array_diff(array_keys($entry), ['payments', 'amount', 'currency', 'to', 'credit_id', 'at'])
-                || !is_int($entry['credit_id'] ?? null) || $entry['credit_id'] <= 0
-                || !is_string($entry['at'] ?? null) || !preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$/D', $entry['at'])
-                || !array_is_list($entry['payments'])) { return null; }
-            $credits[$entry['credit_id']] = true;
-            $allocated = [];
-            foreach ($entry['payments'] as $payment) {
-                $id = $payment['id']; $minor = $payment['amount_minor'];
-                if ($id <= 0 || $minor <= 0 || isset($allocated[$id]) || array_diff(array_keys($payment), ['id', 'amount_minor'])) { return null; }
-                $allocated[$id] = $minor;
-                $total = ($payments[$id] ?? 0) + $minor;
-                if (!is_int($total)) { return null; }
-                $payments[$id] = $total;
-            }
-            if (array_sum($allocated) !== $amount) { return null; }
-        }
-        return ['credits' => array_keys($credits), 'payments' => $payments];
-    }
-    /** Corroborate the ownership and payment identities of incremental returns on a dedicated closed invoice. */
-    public static function requireClosedHistory(Operation $op, Invoice $invoice, array $money, ?Credit $credit): void
-    {
-        $funding = $op->funding ?? [];
-        $history = $funding['late_credits'] ?? [];
-        $released = $funding['released'] ?? [];
-        if (!is_array($history) || !array_is_list($history) || !is_array($released)) {
-            throw new OperationRefused(OperationFailure::PaymentReview,'Closed payment return history is invalid. Reconcile the invoice and credit history before retrying.');
-        }
-        $cash = $allocations = [];
-        foreach ($history as $plan) {
-            if (($plan['to'] ?? null) === 'account_credit') { $cash[] = $plan; continue; }
-            $minor = self::amount($plan);
-            if (($plan['to'] ?? null) !== 'original_payment' || ($plan['currency'] ?? null) !== 'USD'
-                || $minor === null || $minor <= 0 || self::bridge($plan) !== 0) {
-                throw new OperationRefused(OperationFailure::PaymentReview,'Closed payment return is invalid. Review the invoice and payment history.');
-            }
-            $payments = array_column($plan['payments'], 'amount_minor', 'id');
-            foreach ($plan['allocations'] as $a) {
-                $id = $a['transaction_id'];
-                if (isset($allocations[$a['key']]) || ($payments[$id] ?? null) !== $a['amount_minor']) {
-                    throw new OperationRefused(OperationFailure::PaymentReview,'Closed payment return changed. Reconcile the original payment before retrying.');
-                }
-                unset($payments[$id]);
-                $allocations[$a['key']] = true;
-            }
-            if ($payments || count($plan['payments']) !== count($plan['allocations'])) {
-                throw new OperationRefused(OperationFailure::PaymentReview,'Closed payment return is incomplete. Reconcile the original payment before retrying.');
-            }
-        }
-        $account = self::accountCredits($cash);
-        if ($account === null || array_diff_key($released, $allocations)) {
-            throw new OperationRefused(OperationFailure::PaymentReview,'Closed payment return history is invalid. Reconcile the invoice and credit history before retrying.');
-        }
-        foreach ($account['payments'] as $id => $minor) {
-            if ($minor > ($money['receipts'][$id]['gross'] ?? 0)) {
-                throw new OperationRefused(OperationFailure::PaymentReview,'Closed payment credit exceeds its payment. Review the credit history.');
-            }
-        }
-        // A release that credited money must name the customer's own credit, like an account credit entry.
-        $released = array_values(array_map(fn ($r) => $r['credit_id'] ?? null, array_filter($released, fn ($r) => ($r['credit_minor'] ?? 0) > 0)));
-        if (!self::ownsCredits($invoice, [...$account['credits'], ...$released], $credit)) {
-            throw new OperationRefused(OperationFailure::PaymentReview,'Closed payment credit owner changed. Review the credit account before retrying.');
-        }
     }
     public static function ownsCredits(Invoice $invoice, array $ids, ?Credit $credit): bool
     {
@@ -298,22 +173,12 @@ final class ReceiptReturns
         }
         return !$ids || Credit::whereKey($ids)->where('user_id', $invoice->user_id)->where('currency_code', $invoice->currency_code)->count() === count($ids);
     }
-    /** Any retained return, refund or late credit, that cannot be read stays with staff: callers check this before any
-     * amount, allocation or coverage arithmetic. */
-    public static function malformed(Operation $op): bool
-    {
-        foreach(self::returns($op) as $r){if(self::amount($r)===null){return true;}}
-        return false;
-    }
-    /** A retained refund whose original payment or account-credit return has finished. Unreadable evidence stays under review. */
+    /** A refund whose original payment or account-credit return has finished. Unreadable evidence stays under review. */
     public static function settled(Operation $op,?array $money=null): bool
     {
-        try{if(!isset($op->funding['refund'])||self::malformed($op)){return false;}$money??=InvoiceMoney::project((int)$op->invoice_id);return ReturnOutcome::of($op,$money)->pending()===0;}
+        try{if(!$op->returnDecided()){return false;}$money??=InvoiceMoney::project((int)$op->invoice_id);return ReturnOutcome::of($op,$money)->pending()===0;}
         catch(\DomainException){return false;}
     }
-    /** Local released evidence cannot be replaced by retrying the refund. */
-    public static function releasedUnreadable(Operation $op): bool
-    { return !self::malformed($op)&&ReturnOutcome::plans($op)->problem!==null; }
     /** Completed returns and automatic closed receipts are an expected pair, not new acquisition activity. */
     public static function activityTransactions(Operation $op,\Illuminate\Support\Collection $transactions,array $money): \Illuminate\Support\Collection
     {
@@ -324,17 +189,17 @@ final class ReceiptReturns
         return $transactions->whereNotIn('transaction_id',$keys)->whereNotIn('id',$ids)
             ->reject(fn($row)=>$row->is_credit_transaction&&str_starts_with($row->transaction_id??'','domains-credit:'.$op->id.':'));
     }
-    /** Inside close(): the plan just saved matches the owner's current ledger by exact key and amount. */
+    /** Inside close(): the allocations just reserved read back from the owner's current ledger by exact key and amount. */
     private static function requireLedger(Operation $op,array $l): void
     { InvoiceMoney::lockedRecord($l,(int)$op->invoice_id,Operation::where('invoice_id',$op->invoice_id)->orderBy('id')->get()); }
     /** The return's state and recorded amounts from the one outcome read: review, zero, processing, refunded, credited or
      * returned (both). Null without an original-payment return. @return ?array{0:string,1:int,2:int} [state, card, credit] */
     public static function status(Operation $op,?array $money=null): ?array
     {
-        if(!self::plans($op)){return null;}$review=['review',0,0];
-        if(self::malformed($op)){return $review;}
+        if($op->return_to===null){return null;}$review=['review',0,0];
         try{$money??=InvoiceMoney::project((int)$op->invoice_id);}
         catch(\Throwable){return $review;}
+        if(!self::plans($op,$money)){return null;}
         if($money['N']<0){return $review;}
         $outcome=ReturnOutcome::of($op,$money);if($outcome->problem){return $review;}
         $states=$outcome->states();$card=$outcome->refunded();$credit=$outcome->credited();
@@ -343,7 +208,7 @@ final class ReceiptReturns
             in_array('review',$states,true)=>'review',
             (bool)array_diff($states,['refunded','credited'])=>'processing',
             // Words that say the return is account credit are wrong once a lost dispute removed credit from this order's receipt.
-            $credit>0&&DisputeRecoveries::creditRemoved($op)=>'review',
+            $credit>0&&DisputeRecoveries::creditRemoved($op,$money)=>'review',
             $card>0&&$credit>0=>'returned',$card>0=>'refunded',default=>'credited'},$card,$credit];
     }
     public static function summary(Operation $op,?array $money=null): ?array { return self::words(self::status($op,$money)); }
@@ -374,8 +239,7 @@ final class ReceiptReturns
     /** Each paid purchase staff approval records the current proof of its original-payment return. */
     public static function purchaseReview(Operation $op, Domain $domain): ?array
     {
-        $plan = $op->receiptFunding()['refund'] ?? null;
-        if (($plan['to'] ?? null) !== 'original_payment' || !in_array($op->action, ['register', 'transfer'], true)) { return null; }
+        if ($op->returnTo() !== 'original_payment' || !in_array($op->action, ['register', 'transfer'], true)) { return null; }
         $proof = RefundProof::purchaseReturn($op, $domain);
         return $proof === null ? null : ['proof' => $proof];
     }
@@ -386,10 +250,8 @@ final class ReceiptReturns
      * Returns only the new local credit. */
     public static function release(int $id,\DateTimeImmutable $now,string $retryRecord,?bool &$deferred=null): ?array
     {
-        $deferred=false;OperationClaims::outside();$seen=Operation::findOrFail($id);$plans=self::plans($seen);
-        if(!$plans){return null;}
-        // An unbalanced plan stays with staff: no automatic resolution until it is reviewed.
-        if(self::malformed($seen)){RefundRepairs::failed($id,$now->getTimestamp());return null;}
+        $deferred=false;OperationClaims::outside();$seen=Operation::findOrFail($id);
+        if($seen->return_to===null){return null;}
         $phase=static function(\Closure $decide)use($seen,$retryRecord):MoneyResult {
             $d=$seen->domain()->firstOrFail();
             $r=MoneyDecisions::run(new MoneyRequest($d,released:$d->reservation_name===null,scope:MoneyScope::Invoice,invoiceId:(int)$seen->invoice_id,retryRecord:$retryRecord),
@@ -401,22 +263,24 @@ final class ReceiptReturns
             return $r;
         };
         try{
+            $seenMoney=InvoiceMoney::project((int)$seen->invoice_id);$plans=self::plans($seen,$seenMoney);
+            if(!$plans){return null;}
             $failure=null;$minor=0;
             foreach(collect($plans)->flatMap(fn($p)=>$p['allocations'])->all() as $a){
-                if(isset($seen->funding['released'][$a['key']])){continue;}
+                if(isset($seenMoney['released'][$id][$a['key']])){continue;}
                 try{
-                    // One locked read before the posting; the credit and its write-once marker commit together, even for zero.
+                    // One locked read before the posting; the credit and its write-once decision commit together, even for zero.
                     $r=$phase(static function(Operation $op,array $l)use($plans,$a,$now):int {
-                        if(self::plans($op)!==$plans){throw new OperationRefused(OperationFailure::PaymentReview,'Payment return changed. Refresh the request and review its payments before retrying.');}
-                        if(isset($op->funding['released'][$a['key']])){return 0;}
                         $money=InvoiceMoney::load($l,(int)$op->invoice_id);
+                        if(self::plans($op,$money)!==$plans){throw new OperationRefused(OperationFailure::PaymentReview,'Payment return changed. Refresh the request and review its payments before retrying.');}
+                        if(isset($money['released'][$op->id][$a['key']])){return 0;}
                         $e=InvoiceMoney::ledgerAllocation($money,$a,$a['gateway_key']??$a['key'])??throw new OperationRefused(OperationFailure::PaymentReview,'Payment return records do not agree. Reconcile them with the gateway before retrying.');
                         if($e['state']!=='void'){return 0;}
                         InvoiceMoney::requireDebt($money);
                         if($money['ownerHold']||InvoiceMoney::returnBlocked($money)){return 0;}
                         $minor=min($a['amount_minor'],array_sum(InvoiceMoney::heldFor($money,$a['transaction_id'])));
-                        $credit=AccountCredit::post($l,Posting::voidRelease($op,$a['key'],$a['transaction_id'],$minor));
-                        Operations::apply($op, OperationEvent::Note, ['funding'=>[...$op->funding,'released'=>[...($op->funding['released']??[]),$a['key']=>['credit_minor'=>$minor,'credit_id'=>$credit?->id,'at'=>$now->format(DATE_ATOM)]]]]);
+                        AccountCredit::post($l,Posting::voidRelease($op,$a['key'],$a['transaction_id'],$minor));
+                        OperationWriter::at($now)->recordMoneyDecision((int)$op->id,OperationWriter::VOID_RELEASE,$a['key'],['allocation'=>$a['key'],'minor'=>$minor]);
                         return $minor;
                     });
                     if($r->outcome===MoneyOutcome::Deferred){$deferred=true;break;}

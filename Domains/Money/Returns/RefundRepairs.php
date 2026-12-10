@@ -31,9 +31,9 @@ final class RefundRepairs
     public static function finishLocked(?Operation $op,array $l,int $now,bool $release=false,bool $receipt=false,?bool $overdrawn=null): bool
     {
         if(!$op||(!$receipt&&$op->state!=='rejected'&&!$release)){return false;}
-        if(ReceiptReturns::malformed($op)){self::recordLocked($op,$l['domain'],$now,$receipt);return true;}
-        if(ReceiptReturns::plans($op)){
-            $overdrawn=$release?InvoiceMoney::load($l,(int)$op->invoice_id)['overdrawn']:self::overdrawnLocked($op,$l);
+        if($op->return_to!==null){
+            $money=$release?InvoiceMoney::load($l,(int)$op->invoice_id):self::lockedMoney($op,$l);
+            if(ReceiptReturns::plans($op,$money)){$overdrawn=$money['overdrawn'];}
         }
         if($overdrawn){self::recordLocked($op,$l['domain'],$now,$receipt);return true;}
         if(!$receipt&&$op->state!=='rejected'){return false;}
@@ -42,16 +42,16 @@ final class RefundRepairs
         $alerts=DB::table('domains_obligation_alerts')->where('operation_id',$op->id)
             ->whereIn('code',$receipt?['refund_repair']:['refund_repair','funds_wait_review'])->whereNull('resolved_at');
         // Account-credit-only replays had no money read in this decision; check before resolving an existing repair.
-        if($release&&$overdrawn===null&&$alerts->exists()&&self::overdrawnLocked($op,$l)){self::recordLocked($op,$l['domain'],$now,$receipt);return true;}
+        if($release&&$overdrawn===null&&$alerts->exists()&&self::lockedMoney($op,$l)['overdrawn']){self::recordLocked($op,$l['domain'],$now,$receipt);return true;}
         $alerts->update(['resolved_at'=>$now]);
         return false;
     }
-    private static function overdrawnLocked(Operation $op,array $l): bool
+    private static function lockedMoney(Operation $op,array $l): array
     {
         InvoiceScope::cover($l,(int)$op->invoice_id);
         $invoice=$l['invoices']->firstWhere('id',$op->invoice_id);
         if(!$invoice||(int)$invoice->user_id!==(int)$l['user']->id){throw new \DomainException('Invoice owner changed.');}
         $peers=Operation::where('invoice_id',$op->invoice_id)->orderBy('id')->lockForUpdate()->get();
-        return InvoiceMoney::lockedRecord($l,(int)$op->invoice_id,$peers)['overdrawn'];
+        return InvoiceMoney::lockedRecord($l,(int)$op->invoice_id,$peers);
     }
 }
