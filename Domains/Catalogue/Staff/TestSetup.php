@@ -74,6 +74,7 @@ final class TestSetup
     public function prepare(array $endings): void
     {
         if (!$endings || count($endings) > self::ENDINGS) { throw new \DomainException('Name between 1 and '.self::ENDINGS.' endings to prepare'); }
+        $this->requireRights(self::PREPARE_ACTIONS);
         (new StaffSettingsReview((int) $this->staff->id, $this->server, null, 'import', '', 'Prepare the Enom TEST catalogue'))->lockActor();
         $feed = self::scheduler()->status($this->binding);
         // Account verification queues the first feed read; a finished or publishing feed is reused.
@@ -172,6 +173,16 @@ final class TestSetup
                 }
             }
         }
+    }
+
+    /** Every review prepare may save. Checked before the feed and facts reads, so a missing right costs no TEST reads; each save rechecks under its lock. */
+    private const PREPARE_ACTIONS = ['import', 'dns_tools', 'test_renewal', 'test_management', 'renewal_billing', 'processing', 'seller', 'acceptance'];
+
+    private function requireRights(array $actions): void
+    {
+        $needed = array_unique(array_merge(['admin.domains.view', 'admin.domains.manage-policy'], ...array_map(StaffSettingsReview::rights(...), $actions)));
+        $missing = array_values(array_filter($needed, fn (string $right): bool => !$this->staff->hasPermission($right)));
+        if ($missing) { throw new \DomainException('the staff role lacks '.implode(', ', $missing).', so nothing was read or changed. Add those permissions to the role'); }
     }
 
     private function write(string $action, array $data, ?int $tld = null): void

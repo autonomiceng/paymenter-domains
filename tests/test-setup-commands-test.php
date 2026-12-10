@@ -81,6 +81,11 @@ $limited = User::create(['first_name' => 'Synthetic', 'last_name' => 'Limited', 
 $refused = null;
 try { $writes->run($review($limited), ['enabled' => true]); } catch (DomainException $error) { $refused = $error->getMessage(); }
 same(['Current staff permissions required.', false], [$refused, $dnsTools()], 'Staff without the DNS tools permission cannot turn DNS tools on');
+// Prepare checks every right it may need before any feed or facts read, and names the missing one.
+$before = $state();
+[$code, $out] = $run(TestPrepare::class, ['server' => (string) $server, 'endings' => ['com:1'], '--staff' => $limited->email]);
+expect($code === 1 && str_contains($out, 'lacks admin.domains.settings.dns_tools, so nothing was read or changed'), 'Prepare without the DNS tools right names it before any read: '.trim($out));
+same($before, $state(), 'Prepare without the DNS tools right reads no registrar and changes nothing');
 $writes->run($review($staff), ['enabled' => true]);
 $entry = array_values(array_filter(StaffSettingsReview::historyRows(Server::findOrFail($server)), static fn ($e) => $e['action'] === StaffSettingsReview::ACTIONS['dns_tools']));
 same([true, 1, (int) $staff->id, true], [$dnsTools(), count($entry), $entry[0]['actor_id'] ?? null, $entry[0]['input']['enabled'] ?? null], 'The DNS tools review turns them on and records who did it');
