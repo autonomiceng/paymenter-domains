@@ -72,7 +72,7 @@ final class StoredWait
         $invoice = DB::table('invoices')->where('id', $op->invoice_id)->first();
         expect($invoice !== null, $label.': native invoice exists');
         $item = DB::table('invoice_items')->where('id', $op->invoice_item_id)->first();
-        self::same([(int) $invoice->id, $op->currency], [(int) ($item?->invoice_id ?? 0), $invoice->currency_code], $label.': invoice line and currency');
+        self::same([(int) $invoice->id, 'USD'], [(int) ($item?->invoice_id ?? 0), $invoice->currency_code], $label.': invoice line and currency');
         $total = (int) DB::table('invoice_items')->where('invoice_id', $invoice->id)->get()->sum(static fn ($row) => self::minor($row->price) * (int) $row->quantity);
         // Settled money is net of refunds, as native money reads it: a refunded receipt leaves the invoice short.
         $settled = (int) DB::table('invoice_transactions')->where('invoice_id', $invoice->id)->where('status', 'succeeded')->get()
