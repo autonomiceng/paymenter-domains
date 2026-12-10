@@ -93,6 +93,6 @@ DB::table('invoice_transactions')->where('invoice_id',$over->invoice_id)->where(
 MoneyReceiptGateway::automatic(Invoice::findOrFail($over->invoice_id),'receipt_overpaid',200);
 [$overClaim]=$claims->claim($over->id);$claims->finish($overClaim);OperationTerminalProof::encode($claims,$over->id);
 $refunds->creditRejected($over->id);$refunds->creditRejected($over->id);
-$overOutcome=\Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome::of($over->fresh());
+$overOutcome=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReturnOutcome::of($over->fresh());
 same([PricingRule::minor($over->amount),PricingRule::minor($over->amount)],[$overOutcome->returned(),$overOutcome->refunded()],'The overpayment AE returned is not the cancelled line\'s refund');
 $nativeSuccessful=true;

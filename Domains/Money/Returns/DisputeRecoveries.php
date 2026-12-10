@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationWriter;
-use Paymenter\Extensions\Servers\Domains\Money\{AccountCredit, Posting, StripeGateway};
+use Paymenter\Extensions\Servers\Domains\Money\{Allocations\AccountCredit, Allocations\Posting, StripeGateway};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;

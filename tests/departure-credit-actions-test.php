@@ -74,7 +74,7 @@ $cases['card-reservation']=static function()use($fixed):void {extract($fixed);
     },static fn(\Closure $work)=>$gateway->withReceiptScope($owner,$work));
     same(MoneyOutcome::Applied,$closed->outcome,'The closed renewal has a reserved card return: '.($closed->error?->getMessage()??''));
     $op=$renewal->fresh();$before=$cash($owner);$minor=PricingRule::minor($op->amount);
-    same([0,$minor],[InvoiceMoney::held(InvoiceMoney::project((int)$invoice->id)),\Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome::of($op)->pending()],'The reservation has no unreserved pool');
+    same([0,$minor],[InvoiceMoney::held(InvoiceMoney::project((int)$invoice->id)),\Paymenter\Extensions\Servers\Domains\Money\Returns\ReturnOutcome::of($op)->pending()],'The reservation has no unreserved pool');
     same(HoldingDeparture::RETURN_SENDING,HoldingDeparture::preview($d->fresh(),$clock->now()->getTimestamp())['block']['line'],'A reserved card return blocks preview');
     $blocked=$confirm();same([MoneyOutcome::Failed,$before,1],[$blocked->outcome,$cash($owner),MoneyReceiptGateway::$sends],'A reserved card return cannot be converted and only the gateway returns it');
 };

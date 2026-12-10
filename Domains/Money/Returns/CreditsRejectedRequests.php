@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 
 use App\Models\User;
-use Paymenter\Extensions\Servers\Domains\Money\{AccountCredit, Posting, ReturnOutcome};
+use Paymenter\Extensions\Servers\Domains\Money\Allocations\{AccountCredit, Posting};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof;

@@ -475,7 +475,7 @@ InvariantReceiptGateway::$ledger = [];
 same(null, $refunds->creditRejected($orphanOp->id), 'Posted receipts adopt the existing pending gateway returns');
 same(2, count(MoneyFacts::lateReturns($orphanOp->fresh())[0]['allocations']), 'Both gateway returns are retained once');
 foreach (['synthetic_known','synthetic_before_native'] as $receipt) { MoneyReceiptGateway::complete($orphanInvoice, $receipt.':excess'); }
-$refunds->creditRejected($orphanOp->id); same(0, \Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome::of($orphanOp->fresh())->pending(), 'Posted gateway receipts finish through their existing returns');
+$refunds->creditRejected($orphanOp->id); same(0, \Paymenter\Extensions\Servers\Domains\Money\Returns\ReturnOutcome::of($orphanOp->fresh())->pending(), 'Posted gateway receipts finish through their existing returns');
 same(null, $refunds->creditRejected($orphanOp->id), 'Completed orphan handoff replays without another payout');
 same($orphanBefore, $balance(), 'Gateway-owned money is never also credited by Domains');
 same($orphanSends+2, MoneyReceiptGateway::$sends, 'Only the two existing gateway-owned returns send');
@@ -739,7 +739,7 @@ foreach([100,300] as $lost){$regression('G10 void residual '.$lost,static functi
     $returned=$poll();$poll();$result=MoneyFacts::released($op->fresh())[$a['key']];
     same([300-$lost,$sends,[$a],300-$lost],[$balance(),MoneyReceiptGateway::$sends,MoneyFacts::returnOf($op->fresh())['allocations'],$result['minor']],'Void returns exactly the undisputed share once without a new key');
     same($lost===300?null:'2.00',$returned['amount']??null,'Release reports only actual credit');
-    same(0,\Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome::of($op->fresh())->pending(),'The released allocation is terminal');
+    same(0,\Paymenter\Extensions\Servers\Domains\Money\Returns\ReturnOutcome::of($op->fresh())->pending(),'The released allocation is terminal');
     if($lost===300){same(null,\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::customerSummary($op->fresh()),'Full loss is not a refund');return;}
     $credit->refresh()->update(['amount'=>'0.70']);
     $later=[...$entry,'allocation_key'=>'stripe:dispute:synthetic_residual_later','amount_minor'=>150];InvariantReceiptGateway::$ledger[]=$later;

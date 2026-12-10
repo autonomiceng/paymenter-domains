@@ -8,7 +8,7 @@ require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::c
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions;
 use Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview;
-use Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\ReturnOutcome;
 
 // Account credit has finished even when an old action reaches the exception handler again.
 $op=$held('staff-completed-credit-placeholder.com');

@@ -10,8 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence,DateEvidence,Expi
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AttemptFacts, OperationAttempts, OperationWriter, PurchaseFinalAnswer, Transition, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalCompletion, RenewalDecision, RenewalProof};
-use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundPayment};
-use Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundPayment, ReturnOutcome};
 /** An account-specific support answer is evidence, never permission to resend a purchase. */
 final class RegistrarAnswers
 {

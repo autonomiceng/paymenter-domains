@@ -4,7 +4,7 @@ require __DIR__.'/Support/staff-request-invoice-cases.php';
 $nativeSuccessful=false;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
-use Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\ReturnOutcome;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,Intent,Query};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,PricingRule};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};

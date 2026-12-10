@@ -9,8 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, OperationAttempts, Operations, ProfileAttempt, PurchaseFinalAnswer, OperationEvent};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalProof;
-use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
-use Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, ReturnOutcome};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 /** One-use, actor/action/domain-bound review. All mutation checks run under the writer's locks. */
 final class StaffOperationReview

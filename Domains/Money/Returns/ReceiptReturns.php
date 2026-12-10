@@ -7,7 +7,7 @@ use App\Enums\InvoiceTransactionStatus;
 use App\Models\{AdjustmentNote,Credit,Invoice,InvoiceTransaction,Service};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, MoneyDecisions, MoneyOutcome, MoneyRequest, MoneyResult, MoneyScope, OperationClaims, OperationFailure, OperationRefused, PricingRule, RefundProof};
-use Paymenter\Extensions\Servers\Domains\Money\{AccountCredit, MoneyDisplay, Posting, ReturnOutcome, StripeGateway, Native\InvoiceScope};
+use Paymenter\Extensions\Servers\Domains\Money\{Allocations\AccountCredit, Allocations\Posting, MoneyDisplay, StripeGateway, Native\InvoiceScope};
 /** Operation returns read from the invoice money record; the receipt owner handles gateway I/O. */
 final class ReceiptReturns
 {

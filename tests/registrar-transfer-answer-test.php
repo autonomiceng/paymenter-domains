@@ -326,7 +326,7 @@ foreach ([false, true] as $gatewayAccepted) {
     }
     $index = $gatewayAccepted ? 1 : 0;
     $allocation = MoneyFacts::returnOf($interrupted->fresh())['allocations'][$index] ?? null;
-    $state = static fn () => MoneyFacts::returnOf($interrupted->fresh()) !== null ? \Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome::of($interrupted->fresh())->active()[$index][1]['state'] : null;
+    $state = static fn () => MoneyFacts::returnOf($interrupted->fresh()) !== null ? \Paymenter\Extensions\Servers\Domains\Money\Returns\ReturnOutcome::of($interrupted->fresh())->active()[$index][1]['state'] : null;
     same($gatewayAccepted ? 'pending' : null, $state(), 'An accepted close keeps its owner return; an interrupted close keeps nothing');
     $revision = OperationAttempts::attempt($sealed->token)->purchaseEvidence->revision;
     same(Transition::Applied, $writer->mergePurchaseEvidence($read, $originalAttempt,
