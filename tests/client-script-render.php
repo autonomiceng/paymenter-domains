@@ -16,23 +16,24 @@ $domain = new OwnedDomain('example.com', 'Active', 'ok', '2027-10-01', 'On', '$1
     ['show' => '/domains/1'], [], ['contacts' => false, 'required' => false], [], [], false);
 $registration = storefrontData();
 $registration['endings'][] = [...$registration['endings'][0], 'tld' => 'test'];
-$registrationOffers = [
-    $registration['results'][0],
-    [...$registration['results'][0], 'domain' => 'example.net', 'sld' => 'example', 'tld' => 'net',
-        'term' => 1, 'facts' => storefrontTermFacts([1 => '12.00', 3 => '40.00'])],
-    [...$registration['results'][0], 'domain' => 'example.org', 'sld' => 'example', 'tld' => 'org',
-        'term' => 1, 'facts' => storefrontTermFacts([1 => '12.00'])],
-    [...$registration['results'][0], 'domain' => 'late-placeholder.com', 'sld' => 'late-placeholder', 'tld' => 'com', 'term' => 1],
+// The typed name fails once, then offers 1 or 3 years; one suggestion is available, one taken and one never answers.
+$typed = [...$registration['results'][0], 'domain' => 'example.net', 'sld' => 'example', 'tld' => 'net',
+    'term' => 1, 'facts' => storefrontTermFacts([1 => '12.00', 3 => '40.00'])];
+$suggested = [
+    [...$typed, 'domain' => 'example.org', 'tld' => 'org', 'facts' => storefrontTermFacts([1 => '12.00'])],
+    [...$typed, 'domain' => 'example.example', 'tld' => 'example', 'status' => 'taken'],
+    [...$typed, 'domain' => 'retry.test', 'sld' => 'retry', 'tld' => 'test'],
 ];
-$registration['results'] = array_map(static fn (array $offer) => [...$offer, 'status' => 'idle'], $registrationOffers);
+$registration['results'] = array_map(static fn (array $offer) => [...$offer, 'status' => 'idle'], [$typed, ...$suggested]);
 $answers = [];
-foreach ($registrationOffers as $offer) {
+foreach ([$typed, ...$suggested] as $offer) {
     $answers[$offer['domain']] = view('domains::partials.result', ['result' => $offer])->render();
+    $answers['tile:'.$offer['domain']] = ['status' => $offer['status'], 'html' => view('domains::partials.result', ['result' => $offer, 'tile' => true])->render()];
 }
 foreach (['com', 'test'] as $ending) {
-    $name = 'example.'.$ending;
-    $answers[$name] = view('domains::partials.result',
-        ['result' => [...$registrationOffers[1], 'domain' => $name, 'tld' => $ending]])->render();
+    $offer = [...$typed, 'domain' => 'example.'.$ending, 'tld' => $ending];
+    $answers[$offer['domain']] = view('domains::partials.result', ['result' => $offer])->render();
+    $answers['tile:'.$offer['domain']] = ['status' => 'available', 'html' => view('domains::partials.result', ['result' => $offer, 'tile' => true])->render()];
 }
 writeRenderArtifact($out.'/registration-results.json', json_encode($answers, JSON_THROW_ON_ERROR));
 $cases = [

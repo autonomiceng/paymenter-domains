@@ -13,8 +13,7 @@
         return [
             'total' => $term ? $money($term['total']) : $result['price'],
             'split' => isset($term['firstYear']) ? $money($term['firstYear']).' first year, then '.$money($term['laterYears'])."\u{00A0}each" : '',
-            'renewal' => match (true) { !$renewal => '', $transfer => $renewal.'/yr', default => 'Renews at '.$renewal.' every year'.$start.'.' },
-            'years' => 'for '.TermChoice::years($years),
+            'renewal' => match (true) { !$renewal => '', $transfer => $renewal.'/yr', default => 'Renews at '.$renewal.'/yr'.$start },
         ];
     };
     $shown = $quote($years);
@@ -23,11 +22,14 @@
 <div class="domains-register-years">
     @if (count($choices) > 1)
         <label for="{{ $id }}">Years<span class="domains-sr"> for {{ $result['domain'] }}</span></label>
-        <select class="domains-input" id="{{ $id }}" name="term" form="{{ $formId }}" aria-describedby="{{ $id }}-total {{ $id }}-renewal" data-register-term>
+        {{-- A styled menu where the browser has one (appearance: base-select), else the native list reads "2 years  $21.98".
+             Closed, it shows the term alone; each option carries its total. --}}
+        <select class="domains-input domains-term-menu" id="{{ $id }}" name="term" form="{{ $formId }}" aria-describedby="{{ $id }}-total" data-register-term>
+            <button type="button"><selectedcontent></selectedcontent></button>
             @foreach ($choices as $choice)
                 @php($option = $quote($choice))
                 <option value="{{ $choice }}" @selected($choice === $years)
-                    data-total="{{ $option['total'] }}" data-cents="{{ $facts->totals[$choice] }}" data-years="{{ $option['years'] }}" data-split="{{ $option['split'] }}" data-renewal="{{ $option['renewal'] }}">{{ TermChoice::years($choice) }}</option>
+                    data-total="{{ $option['total'] }}" data-cents="{{ $facts->totals[$choice] }}" data-split="{{ $option['split'] }}" data-renewal="{{ $option['renewal'] }}"><span>{{ TermChoice::years($choice) }}</span><span class="domains-sr"> </span><span class="domains-term-total">{{ $option['total'] }}</span></option>
             @endforeach
         </select>
     @else
@@ -37,7 +39,7 @@
 </div>
 <div class="domains-result__price" id="{{ $id }}-total">
     <span class="domains-sr">Total</span>
-    <strong data-register-total>{{ $shown['total'] }}</strong> <span class="domains-register-for" data-register-for>{{ $shown['years'] }}</span>
+    <strong data-register-total>{{ $shown['total'] }}</strong>
     <small data-register-split @if (!$shown['split']) hidden @endif>{{ $shown['split'] }}</small>
+    <small data-register-renewal>{{ $shown['renewal'] }}</small>
 </div>
-<div class="domains-register-renewal" id="{{ $id }}-renewal" data-register-renewal>{{ $shown['renewal'] }}</div>

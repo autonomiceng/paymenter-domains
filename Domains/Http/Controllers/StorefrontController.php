@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use App\Models\Product;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings;
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Services\CartAdmission, Services\CartHandoffFailure, Services\CartLines, Services\PolicyEndings, Services\Storefront, Catalogue\TermSupport};
 
 /** Dormant until39 explicitly loads routes, views and the shared native cart admission hooks. */
@@ -25,7 +26,8 @@ final class StorefrontController extends Controller
         $endings = array_values(array_filter($allEndings, static fn ($row) => $row['terms'] !== []));
         $names = array_column($endings, 'tld');
         $raw = $this->string($request->query('name'), 300); $chosen = $this->string($request->query('tld'), 190);
-        $preferred = in_array($chosen, $names, true) ? $chosen : self::defaultEnding($names);
+        $first = SuggestedEndings::first($names);
+        $preferred = in_array($chosen, $names, true) ? $chosen : $first;
         $parsed = $raw === '' ? ['sld' => null, 'ending' => null, 'error' => null] : self::parseName($raw, $names);
         $term = TermSupport::parse($request->query('term'));
         $notice = null;
@@ -40,15 +42,16 @@ final class StorefrontController extends Controller
             if ($parsed['error'] === null && $parsed['sld'] !== null) { $raw = $parsed['sld'].'.'.$chosen; }
         }
         $sld = $parsed['sld']; $error = $parsed['error']; $results = [];
-        if ($sld !== null && $error === null) {
-            usort($names, static fn ($a, $b) => ($b === $preferred) <=> ($a === $preferred));
-            foreach (array_slice($names, 0, 12) as $ending) {
+        if ($sld !== null && $error === null && $preferred !== null) {
+            foreach (SuggestedEndings::checks($names, $preferred) as $ending) {
                 $results[] = ['domain' => $sld.'.'.$ending, 'sld' => $sld, 'tld' => $ending, 'status' => 'idle',
                     'term' => $ending === $parsed['ending'] ? $term : null,
                     'testEnvironment' => collect($endings)->firstWhere('tld', $ending)['testEnvironment']];
             }
         }
-        return view('domains::search', ['endings' => $endings, 'transfersOffered' => $transfersOffered, 'name' => $raw, 'preferred' => $preferred,
+        // The field keeps a typed or linked ending other than the first one, so searching again stays on it.
+        $query = $sld === null ? $raw : ($preferred === $first ? $sld : $sld.'.'.$preferred);
+        return view('domains::search', ['endings' => $endings, 'transfersOffered' => $transfersOffered, 'name' => $raw, 'query' => $query, 'preferred' => $preferred,
             'sld' => $sld, 'error' => $error, 'notice' => $notice, 'results' => $results,
             'replace' => $this->lines()->find($request->query('replace')), 'guest' => !$request->user(), 'testEnvironment' => $this->storefront->testEnvironment($endings), 'checkKey' => FormKeys::issue($request, 'search')]);
     }
@@ -92,7 +95,8 @@ final class StorefrontController extends Controller
                         'renew' => MoneyDisplay::charge($facts->renewal), 'term' => $term, 'action' => $replace['action']];
                 }
             }
-            return response()->json(['status' => 'in_cart', 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'replace' => $replace])->render()]);
+            return response()->json(['status' => 'in_cart', 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'replace' => $replace,
+                'tile' => $request->boolean('tile')])->render()]);
         }
         try { $result = $this->storefront->check($input, $transfer); }
         catch (\InvalidArgumentException) { return response()->json(['status' => 'invalid', 'message' => 'Enter a valid domain name.'], 422); }
@@ -108,7 +112,7 @@ final class StorefrontController extends Controller
         }
         // The ending asked for is not sold: every row is another name, and its button says so.
         return response()->json(['status' => $result['status'], 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'replace' => $replace,
-            'instead' => $request->boolean('instead')])->render()]);
+            'instead' => $request->boolean('instead'), 'tile' => $request->boolean('tile')])->render()]);
     }
 
     /** Native cart handoff through a neutral POST. No product/account ID in customer URLs or form values. */
