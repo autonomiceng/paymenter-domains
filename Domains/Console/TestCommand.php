@@ -81,4 +81,3 @@ abstract class TestCommand extends \Illuminate\Console\Command
     private function writeRefusal(string $text): void
     { $this->getOutput()->getErrorStyle()->writeln($text); }
 }
-
