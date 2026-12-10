@@ -583,7 +583,7 @@ $recovery->recover($entry);
 same([50,'paid',false],[$balance(),Invoice::findOrFail($billId)->status,InvoiceMoney::ownerHeld((int)$user->id)],'Credit pays only the remaining bill amount and clears the hold');
 // When the original invoice is pending it is itself the dispute bill.
 $op=$new('recovery-pending-bill-placeholder.com');$payment=InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('amount','>',0)->sole();
-MoneyFacts::retain($op,MoneyFacts::credit($credit->id,[(int)$payment->id=>100]));
+MoneyFacts::retain($op,MoneyFacts::credit($credit->id,[(int)$payment->id=>PricingRule::minor($op->amount)]));
 DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'pending']);
 $credit->refresh()->update(['amount'=>'1.00']);$entry=$loss($op,100,'synthetic_pending_bill');
 $recovery->recover($entry);

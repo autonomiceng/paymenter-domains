@@ -169,7 +169,7 @@ foreach(['delivered','retained','removed','sequential','released-removed'] as $m
     if($mode!=='removed'){$equal(!$sequential,$reminders->remind($op->domain_id),'Only a committed bridge sends an initial notice');$equal($sequential?[]:['$1.00'],$mails($op),'Bridge notice gives only its dollar');}
     if($mode==='retained'){EventRetention::tick($clock->now()->modify('+14 months')->getTimestamp());
         $equal([0,true],[fixtureNoticeEvents($op->domain_id)->count(),\Paymenter\Extensions\Servers\Domains\Audit\Audit::used(hash('sha256',$op->domain_id.':refund:'.$op->id))],'Retained bridge identity survives removal of active delivery');}
-    if($mode==='removed'){$observe($op,'lost',100,$second->transaction_id);$void($first);$poll($op);$equal($before,$balance(),'Bridge removal precedes the released credit');$releaseHold($op);$equal(true,$reminders->remind($op->domain_id),'Recovery notice precedes surviving refund notice');}
+    if($mode==='removed'){$observe($op,'lost',100,$second->transaction_id);$void($first);$poll($op);$equal($before+900,$balance(),'Paying the dispute bill clears the hold and returns the other receipt share');$releaseHold($op);$equal(true,$reminders->remind($op->domain_id),'Recovery notice precedes surviving refund notice');}
     if($sequential){
         $void($allocations[0]);$poll($op);$equal($before,$balance(),'A second pending return holds the first void');
         $void($allocations[1]);$stop=true;$last=$allocations[1]['key'];
