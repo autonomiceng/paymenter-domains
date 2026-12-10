@@ -145,7 +145,7 @@ final class ProfileContactOperations
     private function authority(Operation $op,\Closure $work,?string $stage=null): mixed
     {
         try {
-            $result=$this->claims->withProfileAuthority($op,function($binding,$owner,$r)use($work){$this->binding->requireMatch($binding);return $work($r);});
+            $result=$this->claims->withProfileAuthority($op,function($binding,$r)use($work){$this->binding->requireMatch($binding);return $work($r);});
         }catch(ProfileAuthorityMismatch|AccountBindingMismatch $error){
             if($stage!==null&&$this->diagnostic!==null){($this->diagnostic)($stage,false);}
             throw $error;

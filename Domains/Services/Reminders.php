@@ -119,7 +119,7 @@ final readonly class Reminders
             foreach($credits as $identity=>[$minor,$creditId,$prefix]){
             if($op->state!=='rejected'||$op->account_fingerprint!==$d->account_fingerprint||$op->authority_generation!==$d->authority_generation){continue;}
             $credit=$l['credit'];
-            if(!$credit||$credit->id!==$creditId||$credit->user_id!==$d->user_id||$credit->currency_code!=='USD'){continue;}
+            if(!$credit||$credit->id!==$creditId||(int)$credit->user_id!==(int)$l['service']->user_id||$credit->currency_code!=='USD'){continue;}
             if(Audit::used(hash('sha256',$d->id.':'.$identity))){continue;}
             $at=self::moved($op,$prefix);
             if(!$at||$at>$now){$alerts[]=ObligationAlerts::record($d,'credit_notice_overdue',$now->getTimestamp(),(int)$op->id);continue;}

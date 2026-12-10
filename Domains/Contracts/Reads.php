@@ -27,15 +27,15 @@ final class Reads
     /** 'pending' when the name waits on this user's unfinished order, 'reserved' for another account, null when it is free or registered. */
     public static function reservationStatus(string $name, ?User $user): ?string
     {
-        $d=Domain::where('reservation_name',$name)->first(['user_id','status','provenance','provider_domain_id','provider_expires_at']);
+        $d=Domain::where('reservation_name',$name)->first(['id','status','provenance','provider_domain_id','provider_expires_at']);
         if($d===null||$d->status==='active'||str_starts_with((string)$d->status,'transfer_')||in_array('adoption_pending',[$d->status,$d->provenance],true)
             ||$d->provider_domain_id!==null||$d->provider_expires_at!==null){return null;}
-        return $user!==null&&(int)$d->user_id===(int)$user->id?'pending':'reserved';
+        return $user!==null&&Domain::whereKey($d->id)->nativeOwner($user->id)->exists()?'pending':'reserved';
     }
     /** Active domain names in this account, lower case and sorted. */
     public static function activeNames(User $user): array
     {
-        return Domain::where('user_id',$user->id)->where('status','active')->orderBy('domain')->pluck('domain')
+        return Domain::nativeOwner($user->id)->where('status','active')->orderBy('domain')->pluck('domain')
             ->map(fn($name)=>rtrim(strtolower((string)$name),'.'))->filter()->unique()->values()->all();
     }
     /** Staff status of a domain service, read under the current staff grant; null without view access or a holding.
@@ -43,7 +43,7 @@ final class Reads
     public static function staffServiceStatus(Service $service): ?array
     {
         try{Staff::requireView();}catch(HttpException $error){if($error->getStatusCode()!==403){throw $error;}return null;}
-        $d=Domain::where('service_id',$service->id)->where('user_id',$service->user_id)->first();if(!$d){return null;}
+        $d=Domain::where('service_id',$service->id)->first();if(!$d){return null;}
         $status=DomainFacts::status($d);
         return ['label'=>$status['label'],'tone'=>$status['tone'],'tooltip'=>DomainFacts::statusLine($status)];
     }

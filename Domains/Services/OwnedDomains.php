@@ -33,8 +33,7 @@ final readonly class OwnedDomains
     /** Always query current native AND ledger ownership; IDs are locators, never authority. */
     public function owned(User $user, int $id): Domain
     {
-        return Domain::whereKey($id)->where('user_id',$user->id)
-            ->whereHas('service',fn($q)=>$q->where('user_id',$user->id)->whereHas('order',fn($q)=>$q->where('user_id',$user->id)))->firstOrFail();
+        return Domain::whereKey($id)->where('user_id',$user->id)->nativeOwner($user->id)->firstOrFail();
     }
     public function operation(Domain $domain): ?Operation
     {

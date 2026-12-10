@@ -65,7 +65,7 @@ final class DomainBilling
             if ($late !== null) { $price = LateRenewalQuote::price($l, $late, $price); }
             $amount = PricingRule::total($price['annual_gross'], $years);
             return RenewalCycles::issue($l, function (string $key) use ($d, $s, $l, $actor, $calendar, $years, $amount, $term, $cap, $late, $price): Invoice {
-                $invoice = new Invoice(['user_id' => $d->user_id, 'currency_code' => 'USD', 'status' => Invoice::STATUS_PENDING, 'due_at' => $calendar['due']]);
+                $invoice = new Invoice(['user_id' => $s->user_id, 'currency_code' => 'USD', 'status' => Invoice::STATUS_PENDING, 'due_at' => $calendar['due']]);
                 $invoice->send_create_email = false; $invoice->save();
                 $item = $invoice->items()->create(['reference_type' => null, 'reference_id' => null, 'quantity' => 1, 'price' => $amount,
                     'description' => InvoiceDescription::renewal($d->domain, $d->provider_expires_at, $years)]);
@@ -180,7 +180,7 @@ final class DomainBilling
         if (!$invoice || !$item || !$invoice->due_at || !$op->base_expires_at || !$op->expected_expires_at || $l['items']->where('invoice_id', $op->invoice_id)->count() !== 1 || $op->action !== 'renew' || $op->funding_basis !== 'paid_invoice' || ($years !== null && (int) $op->term !== $years)
             || $op->service_id !== $d->service_id || $op->server_id !== $d->server_id || $op->registrar_key !== $d->registrar_key
             || $op->account_fingerprint !== $d->account_fingerprint || $op->authority_generation !== $d->authority_generation
-            || (!$allowCancelled && $invoice->status === Invoice::STATUS_CANCELLED) || (int) $invoice->user_id !== (int) $d->user_id || $invoice->currency_code !== 'USD'
+            || (!$allowCancelled && $invoice->status === Invoice::STATUS_CANCELLED) || (int) $invoice->user_id !== (int) $l['service']?->user_id || $invoice->currency_code !== 'USD'
             || (int) $item->invoice_id !== (int) $invoice->id || $item->reference_type !== null || $item->reference_id !== null
             || (string) $item->quantity !== '1' || PricingRule::minor($item->price) !== PricingRule::minor($op->amount)
             || PricingRule::minor($op->amount) <= 0 || $op->currency !== 'USD'

@@ -108,7 +108,7 @@ final readonly class AcquisitionDispatch
 
     /** Authorizes nonmonetary fresh profile creation for this live, funded, unsealed claim only. */
     public function profileAuthority(Operation $claimed): array
-    { return $this->withProfileAuthority($claimed,static fn($binding,$owner)=>[$binding,$owner]); }
+    { return $this->withProfileAuthority($claimed,static fn($binding)=>[$binding]); }
 
     /** Ledger locks follow the same funded parent locks; the callback must perform no I/O. */
     public function withProfileAuthority(Operation $claimed,\Closure $work): mixed
@@ -127,7 +127,7 @@ final readonly class AcquisitionDispatch
                 || AcquisitionAuthority::payloadDigest($op) !== AcquisitionAuthority::payloadDigest($claimed)) {
                 throw new ProfileAuthorityMismatch('Profile claim unavailable.');
             }
-            return $work($binding, (int) $domain->user_id, $op);
+            return $work($binding, $op);
         });
     }
 

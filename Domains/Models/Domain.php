@@ -174,5 +174,7 @@ class Domain extends Model
     }
 
     public function service() { return $this->belongsTo(Service::class); }
+    /** Live owner: the native service and its order both name the user. The holding's user_id is its original owner. */
+    public function scopeNativeOwner($query, int $user) { return $query->whereHas('service', fn ($q) => $q->where('user_id', $user)->whereHas('order', fn ($q) => $q->where('user_id', $user))); }
     public function operations() { return $this->hasMany(Operation::class); }
 }

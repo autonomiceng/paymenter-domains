@@ -50,7 +50,7 @@ final class RenewalReminders
             try{RefundPayment::requireLine($op,$l);}catch(\Throwable){$alert('invalid_invoice',(int)$op->id);return null;}
             $invoice=$l['invoices']->firstWhere('id',$op->invoice_id);$item=$l['items']->firstWhere('id',$op->invoice_item_id);
             if($ops->count()!==1||$op->state!=='waiting'||$op->funding_basis!=='paid_invoice'||!$invoice||!$item
-                ||$invoice->status!=='pending'||(int)$invoice->user_id!==(int)$d->user_id||$invoice->currency_code!==$op->currency||$op->currency!=='USD'
+                ||$invoice->status!=='pending'||(int)$invoice->user_id!==(int)$l['service']->user_id||$invoice->currency_code!==$op->currency||$op->currency!=='USD'
                 ||$op->service_id!==$d->service_id||$op->server_id!==$d->server_id||$op->registrar_key!==$d->registrar_key
                 ||(int)$item->invoice_id!==(int)$invoice->id||$item->reference_id!==null||$item->reference_type!==null||(string)$item->quantity!=='1'
                 ||PricingRule::minor($op->amount)<=0||PricingRule::minor($op->amount)!==PricingRule::minor($item->price)

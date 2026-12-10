@@ -56,7 +56,7 @@ final class RenewalFunding
         }
         $invoice = $l['invoices']->firstWhere('id', $op->invoice_id); $item = $l['items']->firstWhere('id', $op->invoice_item_id);
         if ($op->funding_basis !== 'paid_invoice' || !$invoice || !$item
-            || (int) $invoice->user_id !== (int) $d->user_id || $invoice->currency_code !== 'USD'
+            || (int) $invoice->user_id !== (int) $l['service']->user_id || $invoice->currency_code !== 'USD'
             || (int) $item->invoice_id !== (int) $invoice->id || $item->reference_type !== null || $item->reference_id !== null
             || (string) $item->quantity !== '1' || PricingRule::minor($op->amount) <= 0
             || PricingRule::minor($item->price) !== PricingRule::minor($op->amount)) { throw new \DomainException('Renewal invoice authority changed.'); }

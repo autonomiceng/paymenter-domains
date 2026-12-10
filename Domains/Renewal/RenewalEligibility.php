@@ -26,7 +26,7 @@ final class RenewalEligibility
             || $phase !== RenewalPhase::Settlement && ($l['service']->status !== 'active'
                 || ($obligation !== null ? RenewalStop::blocksRenewal($l) : ($manual ? RenewalStop::blocked($l) : RenewalStop::stopped($l))))
             || $phase === RenewalPhase::Issue && !($d->price_mode === 'standard'
-                || $d->price_mode === 'complimentary' && ComplimentaryAccounts::authorization((int) $d->user_id))) {
+                || $d->price_mode === 'complimentary' && ComplimentaryAccounts::authorization((int) $l['service']->user_id))) {
             return RenewalCode::Authority;
         }
         if ($phase === RenewalPhase::Execution && ($request === null || !self::current($l, $request))) { return RenewalCode::Anchor; }

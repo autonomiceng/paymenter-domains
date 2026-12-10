@@ -22,7 +22,7 @@ final readonly class OwnerAutoRenew
         OperationClaims::outside();$seed=Domain::findOrFail($id);
         FreshTransaction::run(function()use($actor,$seed,$enabled):void {
             $l=HoldingLocks::take($seed);$d=$l['domain'];
-            if((int)$actor->id!==(int)$l['user']->id || (int)$actor->id!==(int)$d->user_id) {
+            if((int)$actor->id!==(int)$l['user']->id) {
                 throw new \DomainException('Domain renewal is unavailable.');
             }
             if(!self::available($l)){throw new \DomainException('Auto-renew cannot be changed for this domain.');}

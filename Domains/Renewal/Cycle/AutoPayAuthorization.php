@@ -100,7 +100,6 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
         $s = $l['service']; $d = $l['domain'];
         if (isset($op->policy['renewal']['late']) || RenewalOwnership::blocked($d)
             || $invoice->currency_code !== 'USD' || $s->currency_code !== 'USD' || $s->subscription_id || RenewalStop::stopped($l)
-            || (int)$s->user_id !== (int)$d->user_id
             || $invoice->status !== Invoice::STATUS_PENDING || PricingRule::minor($invoice->remaining) <= 0
             || !$s->billing_agreement_id) { return null; }
         $agreement = BillingAgreement::whereKey($s->billing_agreement_id)->when($lock,fn($q)=>$q->lockForUpdate())->first();

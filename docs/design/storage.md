@@ -666,6 +666,10 @@ invoice locks precede services, matching InvoiceFunding. All billing price/rule 
 locking reads, including within an older native cron read view. MariaDB paired-connection tests
 and EXPLAIN remain 39: verify owner-invoice range locks, mixed-service ordering, concurrent native
 cancellation/config writers and publication; SQLite establishes sequential behavior only.
+The holding's `user_id` is its original owner: it keys the owner lock, history, notices and departure.
+Live decisions (payer, invoice owner, acting owner, complimentary grant) read the owner from the locked
+native service. Live name reads use `Domain::nativeOwner` (service and order); the owner's holding
+page, which shows history, also requires the original owner.
 
 Scheduled `domains_billing_enabled` and owner-requested `domains_manual_renewals_enabled` default
 false and are independent. `domains_issue_days`/`domains_due_days` default 21/7; new scheduled debts

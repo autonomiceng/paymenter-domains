@@ -21,7 +21,7 @@ final class RefundPayment
             || $op->server_id !== $d->server_id || $op->registrar_key !== $d->registrar_key || $op->account_fingerprint !== $d->account_fingerprint
             || $op->authority_generation < 1 || $op->authority_generation !== $d->authority_generation || $op->term < TermSupport::MIN_YEARS || $op->term > TermSupport::MAX_YEARS
             || $op->funding_basis !== 'paid_invoice' || $op->currency !== 'USD' || !$invoice || !$item
-            || (int) $invoice->user_id !== (int) $d->user_id || $invoice->currency_code !== 'USD'
+            || (int) $invoice->user_id !== (int) $s->user_id || $invoice->currency_code !== 'USD'
             || (int) $item->invoice_id !== (int) $invoice->id || (string) $item->quantity !== '1'
             || PricingRule::minor($op->amount) <= 0 || PricingRule::minor($item->price) !== PricingRule::minor($op->amount)) {
             throw new OperationRefused(OperationFailure::NoPaidLine);

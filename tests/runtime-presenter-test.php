@@ -42,6 +42,11 @@ same([null,null],[Reads::effectiveExpiry($service),Service::whereKey($service->i
 DB::table('domains_domains')->where('id',$d->id)->update(['status'=>'active','provider_expires_at'=>'2027-03-04']);
 same(['2027-03-04','2027-03-04'],[Reads::effectiveExpiry($service),substr((string)Service::whereKey($service->id)->selectRaw(Reads::effectiveExpirySql().' as e')->value('e'),0,10)],'Registrar expiry replaces the service date');
 same([[strtolower($d->domain)],[],null],[Reads::activeNames($user),Reads::activeNames($foreign),Reads::reservationStatus($d->domain,$user)],'Active names are the owner\'s only');
+// No owner change exists; a raw move of the service and order makes the native rows name another user.
+$move=fn(int $to)=>[DB::table('services')->where('id',$service->id)->update(['user_id'=>$to]),DB::table('orders')->where('id',$service->order_id)->update(['user_id'=>$to])];
+$move((int)$foreign->id);
+same([[strtolower($d->domain)],[],false,false],[Reads::activeNames($foreign),Reads::activeNames($user),Reads::ownsHolding($foreign,$d->id),Reads::ownsHolding($user,$d->id)],'Live names follow the native owner; the holding page and its history stay closed to both');
+$move((int)$user->id);
 DB::table('domains_domains')->where('id',$d->id)->update(['status'=>$d->status,'provider_expires_at'=>null]);
 $account=DB::table('domains_accounts')->where('server_id',$d->server_id)->first();same(false,Reads::hasLiveAccount(),'Test accounts are not live');
 DB::table('domains_accounts')->where('id',$account->id)->update(['environment'=>'live','processing_enabled'=>false]);same(true,Reads::hasLiveAccount(),'A disabled live account still counts');
