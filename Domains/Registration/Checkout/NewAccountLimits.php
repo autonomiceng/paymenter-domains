@@ -7,7 +7,7 @@ use App\Models\{InvoiceTransaction, Setting, User};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResult, AcquisitionRetryProof, OperationEvent, Operations};
-use Paymenter\Extensions\Servers\Domains\Services\{BusinessSetting, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Services\{BusinessSetting, InvoiceMoney, PricingRule};
 
 /** Paid acquisition admission, under the native owner lock. No registrar calls. */
 final class NewAccountLimits
@@ -54,10 +54,22 @@ final class NewAccountLimits
             $cutoff = $now->modify('-'.$age.' days')->setTimezone(new \DateTimeZone('UTC'));
             $disputes = StripeGateway::disputes($owner);
             if ($disputes===null) { return false; }
-            return InvoiceTransaction::whereIn('invoice_id',$owner->invoices()->select('id'))
+            $candidates = InvoiceTransaction::whereIn('invoice_id',$owner->invoices()->select('id'))
                 ->whereNotIn('invoice_id',array_column($disputes,'invoice_id'))
                 ->where('status','succeeded')->where('is_credit_transaction',false)->where('amount','>',0)
-                ->where('refunded_amount',0)->where('created_at','<',$cutoff)->where('updated_at','<',$cutoff)->exists();
+                ->where('refunded_amount',0)->where('created_at','<',$cutoff)->where('updated_at','<',$cutoff)
+                ->get(['id','invoice_id'])->groupBy('invoice_id');
+            foreach ($candidates as $invoiceId=>$payments) {
+                $money = InvoiceMoney::project((int)$invoiceId, ownerHold: false);
+                // An unattributed negative movement cannot prove which payment was kept.
+                if ($money['F']!==0) { continue; }
+                foreach ($payments as $payment) {
+                    $receipt = $money['receipts'][$payment->id]??null;
+                    if ($receipt && $receipt['net']===$receipt['gross']
+                        && $receipt['credit']===0 && $receipt['gatewayCredit']===0) { return true; }
+                }
+            }
+            return false;
         } catch (\Throwable) { return false; }
     }
 

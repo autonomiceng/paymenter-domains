@@ -138,6 +138,11 @@ $age=fn()=>NewAccountLimits::established($user,60,$clock->now());
 DB::table('invoice_transactions')->where('id',$payment->id)->update(['created_at'=>$old,'updated_at'=>$old]);
 expect(!$age(),'Released disputed invoice does not establish account');
 
+same('account_credit',$register->fresh()->return_to,'Cancelling the held registration returned its share as account credit');
+$returnedPayment=InvoiceTransaction::where('invoice_id',$register->invoice_id)->where('amount','>',0)->sole();
+DB::table('invoice_transactions')->where('id',$returnedPayment->id)->update(['created_at'=>$old,'updated_at'=>$old]);
+expect(!$age(),'Old payment partially returned as account credit does not establish account');
+
 $ordinary=$new('established-account-placeholder.com');
 $payment=InvoiceTransaction::where('invoice_id',$ordinary->invoice_id)->sole();
 DB::table('invoice_transactions')->where('id',$payment->id)->update(['created_at'=>$old,'updated_at'=>$old,'is_credit_transaction'=>true]);
