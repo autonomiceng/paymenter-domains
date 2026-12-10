@@ -12,6 +12,9 @@ use Livewire\Livewire;
 /** Scoped to the native Cart, before its transaction. No native replacement or global request hook. */
 final class CartCheckoutRefresh
 {
+    /** Not a native Cart method: the hook answers it before Livewire looks for one. */
+    public const CHECK_CONTACT = 'domainsCheckContact';
+
     public static function boot(CartAdmission $admission): void
     {
         Livewire::listen('mount', static function ($component) use ($admission): void {
@@ -45,6 +48,7 @@ final class CartCheckoutRefresh
                     \Livewire\store($component)->set('domains.removal',null);$component->dispatch('cartUpdated');
                 };
             }
+            if ($method === self::CHECK_CONTACT) { $returnEarly(self::checkContact($component, $admission, $params[0] ?? null)); return; }
             if ($method !== 'checkout') { return; }
             OrderContact::clear();
             if (!Auth::check()) { return; }
@@ -64,7 +68,7 @@ final class CartCheckoutRefresh
                 if ($params !== []) { OrderContact::begin(Auth::user(), $params[0] ?? null); }
                 foreach ($admission->contactTlds() as $tld) { OrderContact::capture(Auth::user(), $tld); }
             } catch (ContactValidation $e) {
-                foreach (OwnerFormValidation::contact($e)->messages('', registrar:$tld->registrar_key ?? 'enom') as $field => $message) { $component->addError($field, $message); }
+                self::contactErrors($component, $e, $tld->registrar_key ?? 'enom');
                 $component->notify($params === []
                     ? 'Check your '.implode(', ', $e->labels()).' in Account. Save your details, then return to the cart and try checkout again.'
                     : 'Check the domain contact details below before payment.', 'error');
@@ -146,6 +150,37 @@ final class CartCheckoutRefresh
             $context->addMemo('domains_check_notice', $store->get('domains.check_notice'));
             OrderContact::clear();
         });
+    }
+
+    /**
+     * The checkout contact form's Apply: checkout's own contact check, nothing saved. Answers true, or the field refusals
+     * (field => message) for the form to show on the draft; the error bag keeps only checkout's refusals of the applied contact.
+     * @return true|array<string, string>
+     */
+    private static function checkContact(Cart $component, CartAdmission $admission, #[\SensitiveParameter] mixed $input): bool|array
+    {
+        if (!Auth::check()) { return []; }
+        try {
+            OrderContact::begin(Auth::user(), $input);
+            foreach ($admission->contactTlds() as $tld) { OrderContact::capture(Auth::user(), $tld); }
+            return true;
+        } catch (ContactValidation $e) {
+            return self::contactRefusals($e, $tld->registrar_key ?? 'enom');
+        } catch (\Throwable $e) {
+            self::unavailable($component, $e);
+        } finally {
+            OrderContact::clear();
+        }
+        return [];
+    }
+
+    /** @return array<string, string> field => message, as checkout shows them */
+    private static function contactRefusals(ContactValidation $error, string $registrar): array
+    { return OwnerFormValidation::contact($error)->messages('', registrar:$registrar); }
+
+    private static function contactErrors(Cart $component, ContactValidation $error, string $registrar): void
+    {
+        foreach (self::contactRefusals($error, $registrar) as $field => $message) { $component->addError($field, $message); }
     }
 
     private static function removed(Cart $component, CartLinesRemoved $removed): void

@@ -228,6 +228,15 @@
 @media (max-width: 639px) { .domains .domains-contact-actions .domains-btn { min-height: 2.75rem; } }
 .domains .domains-fields { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .domains .domains-fields .domains-span { grid-column: 1 / -1; }
+.domains .domains-contact-edit { min-width: 0; margin: 0; padding: 0; border: 0; }
+.domains .domains-contact-edit[aria-busy="true"] { cursor: progress; }
+/* Phone: the calling code sits in the field's left edge; label and messages span the row. */
+.domains .domains-phone { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; }
+.domains .domains-phone > :not(.domains-phone__code, .domains-input), .domains .domains-phone__code[hidden] + .domains-input { grid-column: 1 / -1; }
+.domains .domains-phone__code { display: flex; align-items: center; padding: 0 .75rem; font-size: .875rem; color: var(--e-muted);
+    background: var(--e-field); border: 1px solid var(--e-line); border-right: 0; border-radius: .375rem 0 0 .375rem; }
+.domains .domains-phone__code[hidden] { display: none; }
+.domains .domains-phone__code:not([hidden]) + .domains-input { border-top-left-radius: 0; border-bottom-left-radius: 0; }
 @media (max-width: 639px) { .domains .domains-fields { grid-template-columns: minmax(0, 1fr); } }
 .domains .domains-checkbox { display: flex; align-items: flex-start; gap: .625rem; font-size: .875rem; cursor: pointer; padding-block: .25rem; }
 .domains .domains-checkbox input, .domains .domains-choice input { width: 1.125rem; height: 1.125rem; flex: none; margin-top: .125rem; accent-color: var(--e-accent); }

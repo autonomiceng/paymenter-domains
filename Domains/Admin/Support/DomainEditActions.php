@@ -101,7 +101,7 @@ final class DomainEditActions
         $form=array_map(fn(string $field)=>TextInput::make($field)->label(self::CONTACT[$field])->maxLength($m['limits'][$field]),array_keys($m['limits']));
         return [self::edit($d,'contacts','Edit','Edit contacts',[...$form,Hidden::make('opened_contacts_digest')],
             fn(array $data)=>['role'=>'all','contact'=>array_map(fn($value)=>(string)($value??''),array_intersect_key($data,$m['limits']))],
-            'We use these details for every contact on this domain. '.ManagementForms::CONTACTS_RISK,
+            'Used for every contact on this domain. '.ManagementForms::CONTACTS_RISK,
             self::contactFill($m['saved'],$m['limits']),'Save',
             bound:['opened_contacts_digest'=>$m['digest']])];
     }

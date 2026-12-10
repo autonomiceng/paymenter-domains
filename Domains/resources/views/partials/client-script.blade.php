@@ -42,7 +42,8 @@
                 error = document.createElement('p'); error.id = id; error.className = 'domains-error';
                 error.setAttribute('aria-live', 'polite'); field.after(error);
             }
-            error.textContent = field.validity.valueMissing ? 'Required.' : field.validity.typeMismatch ? 'Check the format.' : 'Check this field.';
+            error.textContent = field.validity.valueMissing ? 'Required.' : field.validity.typeMismatch ? 'Check the format.'
+                : field.validity.customError ? field.validationMessage : 'Check this field.';
             field.setAttribute('aria-invalid', 'true');
             const refs = new Set((field.getAttribute('aria-describedby') || '').split(' ').filter(Boolean));
             refs.add(id); field.setAttribute('aria-describedby', [...refs].join(' '));
