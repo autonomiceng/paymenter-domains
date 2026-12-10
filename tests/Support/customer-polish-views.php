@@ -85,7 +85,7 @@ use Paymenter\Extensions\Servers\Domains\Services\DomainSummaryStrings;
     foreach ([true, 'some', false] as $test) {
         $search = storefrontData(); $search['testEnvironment'] = $test;
         // The second name is an available suggestion tile; the rest are suggestions that stay hidden.
-        $search['results'][1] = [...$search['results'][0], 'domain' => 'yourbusiness-placeholder.net', 'sld' => 'yourbusiness-placeholder', 'tld' => 'net'];
+        $search['results'][1] = [...$search['results'][0], 'domain' => 'example.net', 'sld' => 'example', 'tld' => 'net'];
         foreach ($search['results'] as $i => &$row) { $row['testEnvironment'] = $test === true || ($test === 'some' && $i === 0); } unset($row);
         $html = view('domains::search', $search)->render(); $dom = storefrontDom($html);
         same($test ? 1 : 0, $dom->query('//*[@class="domains-testbar"]')->length, 'D7 search all/some/none banner');
