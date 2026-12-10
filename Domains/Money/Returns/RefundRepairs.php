@@ -5,8 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
-use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits,InvoiceMoney,ObligationAlerts};
+use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney,ObligationAlerts};
 /** Retained repair alerts for refunds that need review. */
 final class RefundRepairs
 {
@@ -37,7 +36,7 @@ final class RefundRepairs
         }
         if($overdrawn){self::recordLocked($op,$l['domain'],$now,$receipt);return true;}
         if(!$receipt&&$op->state!=='rejected'){return false;}
-        if($release&&($l['domain']->status==='departed'||in_array($op->safe_code,[UnpaidAcquisitionProof::CODE,'renewal_cancelled_unpaid',FundsWaits::RENEWAL_CLOSED],true))){return false;}
+        if($release&&($l['domain']->status==='departed'||in_array($op->safe_code,InvoiceMoney::CLOSED_OWNERS,true))){return false;}
         if(($overdrawn===null&&!Schema::hasTable('domains_obligation_alerts'))||(!$receipt&&RefundCandidates::waitsForStaff($op))){return false;}
         $alerts=DB::table('domains_obligation_alerts')->where('operation_id',$op->id)
             ->whereIn('code',$receipt?['refund_repair']:['refund_repair','funds_wait_review'])->whereNull('resolved_at');

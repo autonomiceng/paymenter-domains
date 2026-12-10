@@ -69,7 +69,7 @@ final class ReceiptReturns
         return true;
     }
     /** Adopt the gateway-owned closed return for reporting, never reallocating its share; reserve an own key inside close()
-     * for a receipt without one. The gateway's return belongs to the first operation with a recorded return. A false result
+     * for a receipt without one. The gateway's return belongs to InvoiceMoney's closed owner. A false result
      * leaves the returned money record current; a true result ends this decision. */
     public static function adoptClosed(Operation $op,array $l,bool $existingOnly=false,array $prepared=[],?array &$money=null): bool
     {

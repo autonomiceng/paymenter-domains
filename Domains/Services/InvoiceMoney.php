@@ -17,6 +17,9 @@ use Paymenter\Extensions\Servers\Domains\Money\Returns\DisputeRecoveries;
 final class InvoiceMoney
 {
     public const MOVING = [InvoiceTransactionStatus::Succeeded, InvoiceTransactionStatus::Processing];
+    /** Requests closed unsent before their payment arrived. The gateway's own return of such a payment belongs to the first
+     * of them with a recorded return, never to a paid line closed later. */
+    public const CLOSED_OWNERS = [\Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof::CODE, 'renewal_cancelled_unpaid', FundsWaits::RENEWAL_CLOSED];
 
     public static function net(InvoiceTransaction $row): int
     {
@@ -251,7 +254,7 @@ final class InvoiceMoney
             }
         }
         foreach($peers as $op){self::waiverNote($op,$invoice);}
-        $owners=collect($peers)->map(fn($op):array=>['id'=>(int)$op->id,'return_to'=>$op->return_to])->all();
+        $owners=collect($peers)->map(fn($op):array=>['id'=>(int)$op->id,'return_to'=>$op->return_to,'closed'=>in_array($op->safe_code,self::CLOSED_OWNERS,true)])->all();
         $decisions??=OperationAttempts::moneyDecisions(array_column($owners,'id'));
         $record=self::record($rows,$owners,$ledger,$ownerHold,PricingRule::minor($invoice->total),$invoice->status===Invoice::STATUS_CANCELLED,$facts,$gatewayHold,$decisions);
         $unreconciledLoss=false;
@@ -390,7 +393,7 @@ final class InvoiceMoney
     /**
      * Each operation's returns, read from what moved: Domains credit rows (their keys name the operation, cause, Credit and
      * shares), AE allocations keyed to the operation, and the gateway's closed-invoice return, which belongs to the first
-     * operation with a recorded return. Released void allocations and dispute assessments come from their decision rows.
+     * request closed before payment with a recorded return (CLOSED_OWNERS); with none, no operation counts it. Released void allocations and dispute assessments come from their decision rows.
      * Anything that does not tie back to an operation, a payment or a decision needs review. Adds Domains credit and
      * recovered credit to each receipt.
      * @return array{0:array<int,list<array>>,1:array<int,array<string,int>>,2:list<array>} returns per operation (refund first,
@@ -409,7 +412,8 @@ final class InvoiceMoney
             foreach($split as $id=>$share){$receipts[$id][$recovery?'recovered':'credit']+=$share;}
             $moved[$op][$increment]=['credit'=>$credit,'split'=>$split];
         }
-        $closedOwner=array_key_first(array_filter($to,fn($t)=>$t!==null));
+        $closed=array_column(array_filter($peers,fn($p)=>$p['closed']??false),'id');
+        $closedOwner=array_key_first(array_filter($to,fn($t,$id)=>$t!==null&&in_array($id,$closed,true),ARRAY_FILTER_USE_BOTH));
         foreach($entries as $entry){
             $excess=$entry['allocation_key']==='excess';
             if(!$excess&&!preg_match('/^domains:(operation|closed):(\d+):(?:(refund|late:\d+):)?receipt:([0-9a-f]{64})$/D',$entry['allocation_key'],$m)){continue;}
