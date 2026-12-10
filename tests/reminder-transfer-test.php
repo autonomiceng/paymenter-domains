@@ -10,11 +10,12 @@ $newTransfer = static function (string $name, int $i = 0, bool $paid = true, boo
 use App\Models\{EmailLog,Notification,NotificationTemplate};
 use Illuminate\Support\Facades\{DB,Mail};
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
+use Paymenter\Extensions\Servers\Domains\Contracts\Reads;
 use Paymenter\Extensions\Servers\Domains\Services\{ReminderSchedules,ReminderTemplates,Reminders,TransferInputs};
 $oldReturn="If we don't have it by then, we'll cancel the transfer and add {{ \$amount }} to your account credit.";
 $newReturn="If we don't have it by then, we'll cancel the transfer and return {{ \$amount }} to your original payment method where we can, otherwise as account credit.";
 foreach(['domains_transfer_code_paid','domains_transfer_code_reminder'] as $key){
-    $template=NotificationTemplate::where('key',$key)->sole();$default=ReminderTemplates::definitions()[$key]['body'];
+    $template=NotificationTemplate::where('key',$key)->sole();$default=Reads::stockTemplates()[$key]['body'];
     $old=str_replace($newReturn,$oldReturn,$default);expect($old!==$default,'Regression contains the exact shipped credit promise');
     foreach([$old,$old."\n",'Custom transfer email'] as $body){
         $template->update(['body'=>$body]);ReminderTemplates::ensure();
@@ -28,6 +29,7 @@ $reminders=new Reminders($clock,$bindings);$renders=[];
 foreach([0,1] as $i){
     $clock->instant=$now;$op=$newTransfer('transfer-notice-placeholder-'.$i.'.com',$i,true,false);$d=$op->domain;if($i===1){$op->update(['state'=>'held','safe_code'=>'contact_details_required']);}
     expect($reminders->remind($d->id),'Paid transfer with missing code is notified for each holder');
+    expect(Reads::transferAwaitsCode($op->domain->service),'Published read: the code request goes out');
     same(false,$reminders->remind($d->id),'Paid notice deduplicates');
     $mail=Mail::queued(DomainNotice::class)->last();same('domains_transfer_code_paid',$mail->emailTemplate->key,'Initial paid template');
     expect(str_contains($mail->render(),'original payment method where we can, otherwise as account credit'),'Paid notice promises the actual return route');
@@ -78,12 +80,14 @@ $p=$op->policy;unset($p['paid_at']);DB::table('domains_operations')->where('id',
 same(false,$reminders->remind($op->domain_id),'Unknown payment timestamp never guesses deadline');
 expect(DB::table('domains_obligation_alerts')->where('domain_id',$op->domain_id)->where('code','unknown_payment_time')->exists(),'Payment time staff alert');
 $op=$newTransfer(placeholderComFixtureName('already-has-code-placeholder.com'),0,true,true);same(false,$reminders->remind($op->domain_id),'No missing-code email after valid code');
+same(false,Reads::transferAwaitsCode($op->domain->service),'Published read: a saved code is not asked for');
 // Temporary mail unavailability never consumes a mandatory notice.
 $op=$newTransfer(placeholderComFixtureName('mail-unavailable-placeholder.com'),0,true,false);config(['settings.mail_disable'=>true]);
 same(false,$reminders->remind($op->domain_id),'Unavailable forced channel alerts without a claim');
 same(0,fixtureNoticeEvents($op->domain_id)->count(),'Temporary unavailability is retryable');
 config(['settings.mail_disable'=>false]);expect($reminders->remind($op->domain_id),'Restored forced channel can send');
 $op=$newTransfer(placeholderComFixtureName('historical-credit-placeholder.com'),0,true,false);$clock->instant=$now->modify('+30 days');$inputs->expireMissingCode($op->id);
+same(false,Reads::transferAwaitsCode($op->domain->service),'Published read: a closed transfer no longer asks for its code');
 $clock->instant=$now->modify('+33 days');expect($reminders->remind($op->domain_id),'Never-handed old credit recovers automatically');
 same(hash('sha256',$op->domain_id.':refund:'.$op->id),fixtureNoticeEvents($op->domain_id)->sole()->notice_key,'Recovery keeps original delivery key');
 same(false,(new Reminders($clock,$bindings))->remind($op->domain_id),'Recovered overdue credit stays once-only after restart');

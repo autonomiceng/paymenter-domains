@@ -6,7 +6,7 @@ use App\Models\{Service,User};
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts,Staff};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts,OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts,OwnedDomains,ReminderTemplates,TransferInputs};
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /** Published reads for native consumers: native keys in, plain values out. No tables, models or policy cross this line. */
@@ -52,4 +52,13 @@ final class Reads
     { try{app(OwnedDomains::class)->owned($user,$id);return true;}catch(ModelNotFoundException){return false;} }
     /** The account has a current complimentary grant. */
     public static function complimentary(User $user): bool { return ComplimentaryAccounts::authorization((int)$user->id)!==null; }
+    /** The service's latest transfer request is still open and has no auth code, so Domains asks the customer for it. Never the code itself. */
+    public static function transferAwaitsCode(Service $service): bool
+    {
+        $op=Operation::where('service_id',$service->id)->where('action','transfer')->latest('id')->first(['id','state','payload']);
+        return $op!==null&&in_array($op->state,['waiting','queued','held'],true)&&!TransferInputs::validCode($op->payload['epp']??null);
+    }
+    /** The stock notification templates Domains installs, as template key => field => default value. Needs no database.
+     * @return array<string,array<string,mixed>> */
+    public static function stockTemplates(): array { return ReminderTemplates::definitions(); }
 }
