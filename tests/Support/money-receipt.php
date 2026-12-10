@@ -66,6 +66,7 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway implements \Pay
     public static function observe(array $entry):void {
         $row=\App\Models\InvoiceTransaction::where('invoice_id',$entry['invoice_id'])->where('transaction_id',$entry['payment_intent_id'])->sole();
         $key=$entry['allocation_key'];$minor=(int)($entry['posted_minor']??$entry['amount_minor']);
+        self::disputeObservation($entry);
         if(str_starts_with($key,'stripe:refund:')&&$entry['state']==='refunded'){
             DB::table('invoice_transactions')->where('id',$row->id)->update(['refunded_amount'=>FixturePrice::decimal($minor)]);
         }elseif(str_starts_with($key,'stripe:dispute:')){
@@ -91,6 +92,17 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway implements \Pay
     public function autoPayGeneration(\App\Models\User $user,bool $lock=false):int {return 0;}
     public function chargeDomainsRenewal(\App\Models\Invoice $invoice):bool {self::$renewalDispatches[]=(int)$invoice->id;return false;}
     public function autoPayDefault(\App\Models\User $user,bool $lock=false):?array {return null;}
+    public static array $disputes=[];
+    public function accountDisputes(\App\Models\User $user):array {
+        return array_values(self::$disputes[(int)$user->id]??[]);
+    }
+    public static function disputeObservation(array $entry):void {
+        if(!str_starts_with($entry['allocation_key'],'stripe:dispute:')){return;}
+        $invoice=\App\Models\Invoice::findOrFail($entry['invoice_id']);
+        $id=substr($entry['allocation_key'],15);
+        self::$disputes[$invoice->user_id][$id]=['invoice_id'=>(int)$invoice->id,'dispute'=>$id,
+            'amount_minor'=>(int)$entry['amount_minor'],'state'=>$entry['state'],'bill_invoice_id'=>null];
+    }
     public function lostDisputes(int $afterAt,string $afterKey,int $limit):array {return [];}
     public function receiptReversalProjection(\App\Models\Invoice $invoice,string $receipt):array {return $this->receiptReversals($invoice,$receipt);}
     public function receiptReversals(\App\Models\Invoice $invoice,string $receipt):array {return [];}

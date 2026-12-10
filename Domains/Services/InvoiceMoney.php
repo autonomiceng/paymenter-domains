@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationEvent, OperationWriter};
 use Paymenter\Extensions\Servers\Domains\Money\{Native\InvoiceScope, Native\MoneyLockContext, StripeGateway};
 use App\Enums\InvoiceTransactionStatus;
-use App\Models\{Invoice, InvoiceTransaction};
+use App\Models\{Invoice, InvoiceTransaction, User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\DisputeRecoveries;
@@ -150,9 +150,9 @@ final class InvoiceMoney
             if ($id === null) { continue; }
             foreach ($record['receipts'] as $pid => $r) {
                 if ($r['receipt'] !== $entry['payment_intent_id'] || $r['gateway_id'] !== $entry['gateway_id']) { continue; }
-                // A recorded loss holds the account even before discovery; later returns can raise what it owes.
+                // Recover unused returned credit even before discovery; later returns can raise what is owed.
                 [$owed, $recorded] = DisputeRecoveries::obligation($record, $id, (int)$pid, $r, (int)$entry['amount_minor']);
-                if ($owed > $recorded || !DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('account_money_hold',$id))->lockForUpdate()->first(['id'])) {
+                if ($owed > $recorded || !DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('dispute_recovery',$id))->lockForUpdate()->first(['id'])) {
                     DisputeRecoveries::locked($l,$invoiceId,$entry,app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now(),$record);
                     $record=self::lockedRecord($l,$invoiceId,$peers);
                 }
@@ -160,20 +160,16 @@ final class InvoiceMoney
         }
         return $record;
     }
-    public static function ownerHeld(int $userId, bool $lock = false): bool
-    {
-        return DB::table('domains_obligation_alerts')->join('domains_domains','domains_domains.id','=','domains_obligation_alerts.domain_id')
-            ->where('domains_domains.user_id',$userId)->where('code','account_money_hold')->whereNull('resolved_at')
-            ->orderBy('domains_obligation_alerts.id')->when($lock,fn($q)=>$q->lockForUpdate())->get(['domains_obligation_alerts.id'])->isNotEmpty();
-    }
-    public static function lockedRecord(array $l,int $invoiceId,iterable $peers): array
+    public static function ownerHeld(int $userId): bool
+    { return AccountMoneyHolds::open(User::findOrFail($userId))!==[]; }
+    public static function lockedRecord(array $l,int $invoiceId,iterable $peers,?bool $ownerHold=null): array
     {
         if(DB::transactionLevel()<1||($l['advisory']??true)){throw new \LogicException('Money reads require holding locks.');}
         InvoiceScope::cover($l,$invoiceId);
         $invoice=$l['invoices']->firstWhere('id',$invoiceId);
         $invoice->setRelation('items',$l['items']->where('invoice_id',$invoiceId));
         if(!$invoice->relationLoaded('adjustmentNotes')||$invoice->wasChanged('status')&&$invoice->status===Invoice::STATUS_CANCELLED){$invoice->setRelation('adjustmentNotes',$invoice->adjustmentNotes()->orderBy('id')->lockForUpdate()->get());}
-        return self::readRecord($invoice,$l['transactions']->where('invoice_id',$invoiceId),$peers,self::ownerHeld((int)$l['user']->id,true),locked:true,context:$l['money']??null);
+        return self::readRecord($invoice,$l['transactions']->where('invoice_id',$invoiceId),$peers,$ownerHold??AccountMoneyHolds::open($l['user'])!==[],locked:true,context:$l['money']??null);
     }
     /** Display and attention only by default. No recovery or payout authority. Locked ledger reads require the writer transaction. */
     public static function project(int|Invoice $invoiceId,?iterable $rows=null,?iterable $peers=null,?bool $ownerHold=null,bool $locked=false): array
@@ -181,7 +177,7 @@ final class InvoiceMoney
         $invoice=$invoiceId instanceof Invoice?$invoiceId:Invoice::findOrFail($invoiceId);
         $rows??=\App\Models\InvoiceTransaction::with('gateway')->where('invoice_id',$invoice->id)->orderBy('id')->get();
         $peers??=self::peers([(int)$invoice->id]);
-        return self::readRecord($invoice,$rows,$peers,$ownerHold??self::ownerHeld((int)$invoice->user_id,$locked),locked:$locked);
+        return self::readRecord($invoice,$rows,$peers,$ownerHold??self::ownerHeld((int)$invoice->user_id),locked:$locked);
     }
     /** Bounded peer reads shared by display batches and advisory replacement proofs. */
     public static function peers(array $invoiceIds): \Illuminate\Support\Collection
@@ -196,15 +192,14 @@ final class InvoiceMoney
         $invoices=collect($invoices);if($invoices->isEmpty()){return [];}
         (new \Illuminate\Database\Eloquent\Collection($invoices->all()))->loadMissing(['items','adjustmentNotes']);
         $rows=collect($rows)->groupBy('invoice_id');$peers=collect($peers)->groupBy('invoice_id');
-        $held=DB::table('domains_obligation_alerts')->join('domains_domains','domains_domains.id','=','domains_obligation_alerts.domain_id')
-            ->whereIn('domains_domains.user_id',$invoices->pluck('user_id')->unique())->where('code','account_money_hold')->whereNull('resolved_at')
-            ->distinct()->pluck('domains_domains.user_id')->all();
+        $users=User::whereIn('id',$invoices->pluck('user_id')->unique())->get()->keyBy('id');$held=[];
         $decisions=collect(OperationAttempts::moneyDecisions($peers->flatten(1)->pluck('id')->all()))->groupBy('operation_id');
         $out=[];$invoiceGateways=StripeGateway::discover();$receipts=null;
         if(!$invoiceGateways){try{$receipts=StripeGateway::receiptReader();}catch(\DomainException $refused){$receipts=fn()=>throw $refused;}}
         foreach($invoices as $invoice){
             $owned=$peers->get($invoice->id,collect());
-            try{$out[$invoice->id]=self::readRecord($invoice,$rows->get($invoice->id,collect()),$owned,in_array((int)$invoice->user_id,$held),invoiceGateways:$invoiceGateways,receipts:$receipts,
+            try{$held[$invoice->user_id]??=AccountMoneyHolds::open($users->get($invoice->user_id))!==[];
+                $out[$invoice->id]=self::readRecord($invoice,$rows->get($invoice->id,collect()),$owned,$held[$invoice->user_id],invoiceGateways:$invoiceGateways,receipts:$receipts,
                 decisions:$owned->flatMap(fn($op)=>$decisions->get($op->id,collect()))->all());}
             catch(\Throwable){$out[$invoice->id]=null;}
         }
@@ -260,12 +255,12 @@ final class InvoiceMoney
             foreach($record['receipts'] as $pid=>$r){
                 if($r['receipt']!==$entry['payment_intent_id']||$r['gateway_id']!==$entry['gateway_id']){continue;}
                 [$owed,$recorded]=DisputeRecoveries::obligation($record,$id,(int)$pid,$r,(int)$entry['amount_minor']);
-                if($owed>$recorded||!DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('account_money_hold',$id))->when($locked,fn($q)=>$q->lockForUpdate())->first(['id'])){
+                if($owed>$recorded){
                     $unreconciledLoss=true;
                 }
             }
         }
-        if($unreconciledLoss){$record['ownerHold']=true;$record['held']=$record['returnable']=0;}
+        if($unreconciledLoss){$record['hold']=true;$record['settled']=false;$record['held']=$record['returnable']=0;}
         return [...$record,
             'attentionFingerprint'=>hash('sha256',json_encode([$rows,$owners,$decisions,$ledger,$facts,$record['T']],JSON_THROW_ON_ERROR))];
     }

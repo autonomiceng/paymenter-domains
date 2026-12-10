@@ -78,8 +78,8 @@ final class RenewalFunding
         if (!$sent) {
             RenewalDecision::requireFunding($reservation->invoiceTotalMinor(), array_sum($reservation->postings(PostingSource::Payment)));
             $advisory=$l['advisory']??false;
-            $money=$advisory?InvoiceMoney::project((int)$invoice->id):
-                InvoiceMoney::lockedRecord($l,(int)$invoice->id,Operation::where('invoice_id',$invoice->id)->orderBy('id')->lockForUpdate()->get());
+            $money=$advisory?InvoiceMoney::project((int)$invoice->id,ownerHold:false):
+                InvoiceMoney::lockedRecord($l,(int)$invoice->id,Operation::where('invoice_id',$invoice->id)->orderBy('id')->lockForUpdate()->get(),ownerHold:false);
             RenewalDecision::requireFunding($reservation->invoiceTotalMinor(), InvoiceMoney::held($money));
         }
         return $reservation;

@@ -312,6 +312,9 @@ final class AccountChecklist
         if (($missing=PricingEditorNotice::missing())!==null) { $checks[]=self::row('Pricing change warning',null,'danger','Update Paymenter or Domains. Until then, check each TLD is still for sale after a price change.',null,'Paymenter is missing '.$missing.'.'); }
         if (($missing=NativeServerGuard::deletionNoticeMissing())!==null) { $checks[]=self::row('Account delete warning',null,'danger','Update Paymenter or Domains. Deleting a registrar account is still refused.',null,'Paymenter is missing '.$missing.'.'); }
         if (($missing=NativeServiceRefusal::missing())!==null) { $checks[]=self::row('Service change warning',null,'danger','Update Paymenter or Domains. Unsafe service changes are still refused.',null,'Paymenter is missing '.$missing.'.'); }
+        if (!\Paymenter\Extensions\Servers\Domains\Money\StripeGateway::disputeReadAvailable()) {
+            $checks[]=self::row('Account dispute holds',null,'danger',\Paymenter\Extensions\Servers\Domains\Services\AccountMoneyHolds::UNAVAILABLE);
+        }
         // Only the host can supply this: Paymenter has no support contact setting, and mail_from_address may be a no-reply inbox.
         $checks[]=self::supportContact();
         $failing=array_values(array_filter($checks,fn($c)=>in_array($c['tone'],['danger','warning'],true)));

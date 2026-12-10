@@ -672,7 +672,7 @@ final class RequestFacts
                 return $minor>0&&$minor<ReceiptReturns::lineDebt($op)?'Only '.MoneyDisplay::charge($minor).' was returned for this charge.':null;
             }
         }catch(\Throwable){return null;}
-        if($money['ownerHold']){return 'Account on hold: a payment was lost to a bank dispute. The refund waits until the hold is released.';}
+        if($money['ownerHold']){return 'Account on hold due to a bank dispute. The refund waits until the hold clears.';}
         if(array_filter($money['receipts'],fn($r)=>$r['review'])){return 'A dispute or refund on this payment is still open. The refund waits until it settles. Automatic checks continue.';}
         // A return still reserved, sending or pending, or a payment still processing, is not yet lost or returned.
         if($money['pending']||array_filter($money['receipts'],fn($r)=>$r['reserved']>0)){return null;}
@@ -690,13 +690,20 @@ final class RequestFacts
         try { $rows=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReversals::forInvoice($invoice); }
         catch (\Throwable) { $rows=null;return ['words'=>null,'act'=>true]; }
         $lines=[];$act=false;$hold=null;
+        $owner=$invoice->user;
+        try{$open=$owner?\Paymenter\Extensions\Servers\Domains\Services\AccountMoneyHolds::open($owner):[];}
+        catch(\Throwable){return ['words'=>null,'act'=>true];}
         foreach ($rows as $r) {
             // Missing or invalid money is a payment read problem: never show it as zero.
             if (!is_int($r['amount_minor']??null) || $r['amount_minor']<0) { return ['words'=>null,'act'=>true]; }
             $amount=MoneyDisplay::charge($r['actual_minor']??$r['amount_minor']);
-            // A lost dispute holds the customer's account; staff releasing that hold is the one step, so it settles this row too.
             $lost=[$r['kind']??null,$r['status']??null]===['dispute','lost'];
-            $held=$lost?self::disputeHold((string)($r['id']??'')):null;
+            $held=null;
+            if($r['kind']==='dispute'&&$owner&&($id=$r['id']??null)){
+                $held=collect($open)->first(fn($h)=>$h['dispute']===$id);
+                $held=$held?['state'=>'open','words'=>\Paymenter\Extensions\Servers\Domains\Services\AccountMoneyHolds::cause($held)]
+                    :\Paymenter\Extensions\Servers\Domains\Services\AccountMoneyHolds::released($owner,$id);
+            }
             if ($held!==null) { $hold=$hold===null||$hold['state']==='released'?$held:$hold; }
             $line=match ([$r['kind']??null,$r['status']??null]) {
                 ['dispute','lost']=>$amount.' lost to a dispute',
@@ -708,22 +715,10 @@ final class RequestFacts
             };
             if ($line===null) { continue; }
             $lines[]=$line.'.';
-            $act=$act||($lost?($held['state']??null)!=='released':(($r['needs_review']??false)||$r['kind']==='dispute'||$r['status']==='failed'));
+            $act=$act||($lost?($held['state']??null)==='open':(($r['needs_review']??false)||$r['kind']==='dispute'||$r['status']==='failed'));
         }
         // The hold is added only when a lost dispute opened one, so a row with no hold keeps its words and act alone.
         return $lines?['words'=>implode(' ',array_unique($lines)),'act'=>$act,...($hold!==null?['hold'=>$hold]:[])]:null;
-    }
-    /** The account hold a lost dispute opened: open, or released with when and by whom. Null when none was opened yet. */
-    private static function disputeHold(string $dispute): ?array
-    {
-        if ($dispute==='') { return null; }
-        $alert=\Illuminate\Support\Facades\DB::table('domains_obligation_alerts')->where('code','account_money_hold')
-            ->where('alert_key',\Paymenter\Extensions\Servers\Domains\Money\Returns\DisputeRecoveries::key('account_money_hold',$dispute))->first();
-        if (!$alert) { return null; }
-        if ($alert->resolved_at===null) { return ['state'=>'open','domain_id'=>(int)$alert->domain_id]; }
-        $audit=\App\Models\Audit::where('event','account_money_hold_released')->where('new_values->alert_id',(int)$alert->id)->latest('id')->first();
-        $by=$audit?->user_id?\App\Models\User::whereKey($audit->user_id)->first()?->name:null;
-        return ['state'=>'released','domain_id'=>(int)$alert->domain_id,'at'=>(int)$alert->resolved_at,'by'=>is_string($by)&&trim($by)!==''?trim($by):null];
     }
     /** Money returned as account credit: the amount, and why it is credit and not a refund to the payment. A first return
      * to account credit the registrar answer did not choose means the card return was unavailable. */

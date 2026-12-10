@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money;
 use App\Helpers\ExtensionHelper;
-use App\Models\{Gateway, Invoice};
+use App\Models\{Gateway, Invoice, User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Gateways\AeStripe\{Contracts\ReceiptOwner, ReceiptPresence};
 /** The configured receipt owner, not a gateway capability protocol. */
@@ -60,5 +60,18 @@ final readonly class StripeGateway
     public function facts($invoice,bool $locked): array { return $this->gateway->receiptPostingFacts($invoice,$locked); }
     public function ledger($invoice,bool $locked): mixed { return $locked?$this->gateway->receiptLedger($invoice):$this->gateway->receiptLedgerProjection($invoice); }
     public function reversals($invoice,$receipt): mixed { return $this->gateway->receiptReversalProjection($invoice,$receipt); }
+    /** Null when the installed pair lacks the account dispute read; no gateway means no disputes. */
+    public static function disputes(User $owner): ?array
+    {
+        $row=self::discover()[0]??null;
+        if(!$row){return [];}
+        $gateway=self::checked($row)->gateway;
+        return method_exists($gateway,'accountDisputes')?$gateway->accountDisputes($owner):null;
+    }
+    public static function disputeReadAvailable(): bool
+    {
+        try { $row=self::discover()[0]??null;return !$row||method_exists(self::checked($row)->gateway,'accountDisputes'); }
+        catch (\Throwable) { return false; }
+    }
     public static function losses(Gateway $row,int $at,string $key): array { return self::checked($row)->gateway->lostDisputes($at,$key,100); }
 }

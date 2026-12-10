@@ -253,12 +253,14 @@ class CartAdmission
 
     private function admit(Order $order): void
     {
+        try { $holds=AccountMoneyHolds::open(\App\Models\User::findOrFail($order->user_id)); }
+        catch (\DomainException) { throw new \App\Exceptions\DisplayException('Account dispute checks could not be read. Contact support.'); }
+        if($holds){throw new \App\Exceptions\DisplayException(AccountMoneyHolds::refusal($holds[0]));}
         $cart = NativeCart::get(); $lines = $selections = $names = [];
         // Use the SAME cached native items which checkout just locked; never reload a different batch here.
         foreach ($cart->items as $item) {
             $product = Product::findOrFail($item->product_id);
             if (!$this->native->mapping($product)) { continue; }
-            if (InvoiceMoney::ownerHeld((int)$order->user_id)) { throw new \App\Exceptions\DisplayException('Your account needs a check before new domain orders. Contact support.'); }
             if (DB::transactionLevel() !== 1 || $this->order || (int) Auth::id() !== (int) $order->user_id
                 || ($cart->user_id !== null && (int) $cart->user_id !== (int) $order->user_id) || $order->currency_code !== 'USD') {
                 throw new \DomainException('Domain checkout requires its native transaction and owner.');

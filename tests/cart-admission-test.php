@@ -6,6 +6,12 @@ require __DIR__.'/native-app.php';
 require __DIR__.'/Support/commerce.php';
 require __DIR__.'/Support/native-commerce.php';
 require_once __DIR__.'/Support/fixture-cases.php';
+require_once __DIR__.'/Support/money-receipt.php';
+class CartDisputeGateway extends MoneyReceiptGateway {
+    public static array $accountRows=[];
+    public function accountDisputes(App\Models\User $user):array {return self::$accountRows[(int)$user->id]??[];}
+}
+class_alias(CartDisputeGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 use App\Models\{CartItem, Coupon, Invoice, Order, Service};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CheckoutEligibility, Rdap, RetailLine, TransferPrecheck};
@@ -106,18 +112,28 @@ $cases['basics']=static function()use($fixed,&$diverge):void{extract($fixed);$pi
     (new App\Listeners\UserAuthListener)->handle(new App\Events\Auth\Login($user));
     same($user->id, $guest->fresh()->user_id, 'Native login adopts guest cart');
     commerceCheckout($user, $guest); same(4, Order::count(), 'Guest eligibility survives native login and checkout');
-    // A Domains money hold gates only carts containing a domain, through the real native checkout.
-    \Paymenter\Extensions\Servers\Domains\Services\ReminderSchema::install();
-    $domain=\Paymenter\Extensions\Servers\Domains\Models\Domain::where('user_id',$user->id)->firstOrFail();
-    $holdId=DB::table('domains_obligation_alerts')->insertGetId(['alert_key'=>hash('sha256','synthetic_cart_hold'),'domain_id'=>$domain->id,
-        'generation'=>$domain->authority_generation,'code'=>'account_money_hold','first_seen'=>1,'last_seen'=>1]);
-    $before=Order::count();$cart=commerceCart($user);commerceAdd($cart,$product,'money-held-placeholder.com');
-    commerceCheckout($user,$cart);same($before,Order::count(),'Account hold refuses a new domain order');
-    $cart=commerceCart($user);commerceAdd($cart,$hosting,'hosting');commerceCheckout($user,$cart)->assertHasNoErrors();
-    same($before+1,Order::count(),'Account hold allows a hosting-only cart');
-    DB::table('domains_obligation_alerts')->where('id',$holdId)->update(['resolved_at'=>1]);
-    $cart=commerceCart($user);commerceAdd($cart,$product,'money-released-placeholder.com');commerceCheckout($user,$cart)->assertHasNoErrors();
-    same($before+2,Order::count(),'Staff release permits domain orders again');
+    // A dispute on a hosting-only account holds every new order, without waiting for the recovery scan.
+    $owner=commerceUser();$cart=commerceCart($owner);commerceAdd($cart,$hosting,'hosting');
+    commerceCheckout($owner,$cart)->assertHasNoErrors();
+    $original=Invoice::latest('id')->firstOrFail();
+    $bill=Invoice::create(['user_id'=>$owner->id,'currency_code'=>'USD','status'=>'pending','due_at'=>now()]);
+    App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic Stripe','type'=>'gateway','enabled'=>true]);
+    $before=Order::count();
+    $dispute=['invoice_id'=>(int)$original->id,'dispute'=>'synthetic_cart_hold','amount_minor'=>500,'state'=>'open','bill_invoice_id'=>null];
+    foreach(['open','lost'] as $state){
+        CartDisputeGateway::$accountRows[$owner->id]=[[...$dispute,'state'=>$state,'bill_invoice_id'=>$state==='lost'?(int)$bill->id:null]];
+        foreach([$hosting,$product] as $item){
+            $cart=commerceCart($owner);commerceAdd($cart,$item,$item===$hosting?'hosting':'money-held-placeholder.com');
+            commerceCheckout($owner,$cart);
+            same($before,Order::count(),'Live dispute refuses every new order');
+        }
+    }
+    foreach(['won','closed'] as $state){
+        CartDisputeGateway::$accountRows[$owner->id]=[[...$dispute,'state'=>$state]];
+        $cart=commerceCart($owner);commerceAdd($cart,$hosting,'hosting');commerceCheckout($owner,$cart)->assertHasNoErrors();
+        same(++$before,Order::count(),'Closed dispute allows new orders without staff release');
+    }
+    CartDisputeGateway::$accountRows=[];
 };
 $cases['pricing']=static function()use($fixed):void{extract($fixed);$pin();
     // Preserve issued domain and hosting history while testing later price publication.

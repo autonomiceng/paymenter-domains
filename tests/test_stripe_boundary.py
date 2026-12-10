@@ -10,7 +10,7 @@ from test_registrar_api_imports import BASE, BLADE_PHP, NOISE, ROOT, names
 ADAPTER = 'Money/StripeGateway.php'
 METHODS = ('autoPayDefault', 'prepareReceiptReturn', 'withReceiptScope', 'allocateReceiptReturn',
            'receiptReturnStatus', 'receiptLedger', 'receiptLedgerProjection', 'receiptReversals',
-           'receiptReversalProjection', 'lostDisputes', 'cancelInvoicePayments', 'invoicePaymentOpen',
+           'receiptReversalProjection', 'lostDisputes', 'accountDisputes', 'cancelInvoicePayments', 'invoicePaymentOpen',
            'chargeDomainsRenewal', 'autoPayGeneration')
 METHOD = '|'.join(METHODS)
 OWNER = re.compile(r'\bAeStripe\b', re.I)

@@ -36,13 +36,16 @@ $invoice=\App\Models\Invoice::findOrFail($op->invoice_id);
 StaffInvoiceReversalGateway::$observations['pi_staff_invoice']=[['kind'=>'dispute','id'=>'dp_staff','status'=>'lost','needs_review'=>true,
     'invoice_id'=>(int)$invoice->id,'user_id'=>(int)$invoice->user_id,'payment_intent_id'=>'pi_staff_invoice','currency'=>strtolower($invoice->currency_code),
     'amount_minor'=>1099,'credited_minor'=>0,'credit_balance_minor'=>0]];
-same(['words'=>'$10.99 lost to a dispute.','act'=>true],RequestFacts::for($op->fresh())['payment_reversed']??null,'The request states the lost dispute and its amount');
+MoneyReceiptGateway::disputeObservation(['invoice_id'=>$invoice->id,'allocation_key'=>'stripe:dispute:dp_staff','state'=>'lost','amount_minor'=>1099]);
+$reversed=RequestFacts::for($op->fresh())['payment_reversed'];
+same(['$10.99 lost to a dispute.',true,'open'],[$reversed['words'],$reversed['act'],$reversed['hold']['state']],'The request states the disputed amount and open account hold');
 StaffInvoiceReversalGateway::$reads=0;
 $html=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->assertSee('$10.99 lost to a dispute.')->html();
 same(1,StaffInvoiceReversalGateway::$reads,'One request render reads invoice reversals once');
 $at=strpos($html,'$10.99 lost to a dispute.');$before=substr($html,max(0,$at-3000),3000);
 preg_match_all('/data-domains-tone="([a-z]+)"/',$before,$tones);
 same('warn',end($tones[1])?:null,'The lost dispute reads amber');
+MoneyReceiptGateway::$disputes=[];
 // Every recognised refund and dispute state has its words, and only disputes, failures and flagged rows ask staff to act.
 $row=static fn(array $over)=>[['kind'=>'refund','id'=>'re_staff','status'=>'refunded','needs_review'=>false,
     'invoice_id'=>(int)$invoice->id,'user_id'=>(int)$invoice->user_id,'payment_intent_id'=>'pi_staff_invoice','currency'=>strtolower($invoice->currency_code),
@@ -78,8 +81,6 @@ foreach(['gateway failure'=>'unreadable','missing amount'=>$row(['amount_minor'=
 // and the invoice money holds nothing more. The payment row shows the amount; the refund row never attributes it to a line.
 $open=$op->only(['state','funding_basis']);$op->update(['state'=>'rejected','funding_basis'=>'paid_invoice']);
 // The dispute's account hold is open, as after any lost dispute, so the refund waits for it.
-$accountHold=DB::table('domains_obligation_alerts')->insertGetId(['alert_key'=>Paymenter\Extensions\Servers\Domains\Money\Returns\DisputeRecoveries::key('account_money_hold','dp_share'),
-    'domain_id'=>$op->domain_id,'operation_id'=>$op->id,'generation'=>$op->authority_generation,'code'=>'account_money_hold','first_seen'=>1,'last_seen'=>1]);
 $lost=static function(int $minor)use($invoice):void {
     $who=['invoice_id'=>(int)$invoice->id,'user_id'=>(int)$invoice->user_id,'payment_intent_id'=>'pi_staff_invoice'];
     StaffInvoiceReversalGateway::$observations['pi_staff_invoice']=[['kind'=>'dispute','id'=>'dp_share','status'=>'lost','needs_review'=>true,...$who,
@@ -89,7 +90,7 @@ $lost=static function(int $minor)use($invoice):void {
 };
 $own=Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$invoice->fresh()->total);
 $returned=static function()use($op):array{$facts=RequestFacts::for($op->fresh());return [$facts['refund']??null,(string)($facts['refund_sub']??'')];};
-$waiting='The refund waits until the hold is released.';
+$waiting='The refund waits until the hold clears.';
 $invoiceLoss=static fn(string $sub):bool=>str_contains($sub,'invoice payment')&&str_contains($sub,'no money remains')&&!preg_match('/\$[0-9]/',$sub);
 $lost($own);[$refund,$sub]=$returned();
 same('No credit added',$refund,'A closed request with a lost dispute adds no credit');
@@ -109,7 +110,7 @@ $lost($own+2000);[,$sub]=$returned();
 DB::table('invoice_transactions')->where('invoice_id',$invoice->id)->where('amount','>',0)->update(['amount'=>number_format($own/100,2,'.','')]);
 expect($invoiceLoss($sub),'A full dispute on a cart invoice does not attribute a loss to its own line: '.$sub);
 // Tests that build on this file start from the held request with its single line.
-DB::table('invoice_items')->where('id',$other->id)->delete();$op->update($open);DB::table('domains_obligation_alerts')->where('id',$accountHold)->delete();
+DB::table('invoice_items')->where('id',$other->id)->delete();$op->update($open);MoneyReceiptGateway::$disputes=[];
 DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->where('amount','<',0)->delete();
 InvoiceTransaction::where('invoice_id',$op->invoice_id)->update(['gateway_id'=>$gateway->id]);
 StaffInvoiceReversalGateway::$observations['pi_staff_invoice']=[];StaffInvoiceReversalGateway::$ledger=[];

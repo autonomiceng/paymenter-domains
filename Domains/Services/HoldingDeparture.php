@@ -35,7 +35,7 @@ final class HoldingDeparture
             $ids=self::invoiceIds($l);
             $money=InvoiceMoney::projectBatch(Invoice::whereIn('id',$ids)->orderBy('id')->get(),
                 InvoiceTransaction::with('gateway')->whereIn('invoice_id',$ids)->orderBy('id')->get(),InvoiceMoney::peers($ids));
-            $a=self::assess($l,fn(int $id)=>$money[$id]??null,$now,InvoiceMoney::ownerHeld((int)$l['user']->id));
+            $a=self::assess($l,fn(int $id)=>$money[$id]??null,$now,AccountMoneyHolds::open($l['user']));
             // The account credit each credited invoice would return: its free pool, as confirmation counts it.
             $amounts=[];
             foreach($a['credit'] as $op){$amounts[(int)$op->invoice_id]??=InvoiceMoney::held($money[(int)$op->invoice_id]);}
@@ -66,7 +66,7 @@ final class HoldingDeparture
                 if(array_key_exists($id,$records)){return $records[$id];}
                 try{return $records[$id]=InvoiceMoney::load($l,$id);}catch(\DomainException $e){if($e->getMessage()==='Invoice owner changed.'){throw $e;}return $records[$id]=null;}
             };
-            $a=self::assess($l,$money,$now->getTimestamp(),InvoiceMoney::ownerHeld((int)$l['user']->id,true));
+            $a=self::assess($l,$money,$now->getTimestamp(),AccountMoneyHolds::open($l['user']));
             if($a['block']!==null){throw new DepartureBlocked($a['block']);}
             PaymentClearance::requireClear($l,array_map(fn($op)=>$op->invoice_id,[...$a['close'],...$a['credit']]));
             $dns=DepartureChecks::dnsCase($d);$absence=self::absenceAt($d);$outcomes=[];
@@ -163,13 +163,13 @@ final class HoldingDeparture
     /** First blocking line in check order, plus the renewals confirmation closes and the completed ones it keeps.
      * @param \Closure(int):?array $money a locked load or a projection; null means unreadable
      * @return array{block:?array,close:list<Operation>,credit:list<Operation>,kept:list<Operation>} */
-    private static function assess(array $l,\Closure $money,int $now,bool $ownerHeld): array
+    private static function assess(array $l,\Closure $money,int $now,array $holds): array
     {
-        $d=$l['domain'];$blocks=[];$close=[];$credit=[];$kept=[];
-        $block=static function(int $line,?int $invoice=null,?int $op=null)use(&$blocks,$l):void{
-            $blocks[]=['line'=>$line,'invoice'=>$invoice,'operation'=>$op,'hold_domain'=>in_array($line,[self::OWNER_HOLD,self::OVERDRAWN],true)?self::holdDomain((int)$l['user']->id):null];
+        $d=$l['domain'];$ownerHeld=$holds!==[];$blocks=[];$close=[];$credit=[];$kept=[];
+        $block=static function(int $line,?int $invoice=null,?int $op=null)use(&$blocks,$l,$ownerHeld):void{
+            $blocks[]=['line'=>$line,'invoice'=>$invoice,'operation'=>$op,'hold_domain'=>in_array($line,[self::OWNER_HOLD,self::OVERDRAWN],true)?($ownerHeld?(int)$l['domain']->id:null):null];
         };
-        if($ownerHeld){$block(self::OWNER_HOLD);}
+        if($ownerHeld){$block(self::OWNER_HOLD,$holds[0]['bill_invoice_id']??$holds[0]['invoice_id']);}
         foreach(self::renewals($l) as $op){
             $invoice=$op->invoice_id===null?null:(int)$op->invoice_id;
             $r=$invoice===null?null:$money($invoice);
@@ -234,13 +234,5 @@ final class HoldingDeparture
         if(is_array($proof)&&($proof['identity']??null)===ObservationRecords::identity($d)&&($proof['owned']??null)===false){return $time($proof['at']??null);}
         $failure=$d->observation['record_failure']??null;
         return is_array($failure)&&($failure['identity']??null)===ObservationRecords::identity($d)&&($failure['code']??null)==='domain_not_in_account'?$time($failure['at']??null):null;
-    }
-    /** The domain whose open account hold blocks this owner, for the staff link. */
-    private static function holdDomain(int $userId): ?int
-    {
-        $id=DB::table('domains_obligation_alerts')->join('domains_domains','domains_domains.id','=','domains_obligation_alerts.domain_id')
-            ->where('domains_domains.user_id',$userId)->where('code','account_money_hold')->whereNull('resolved_at')
-            ->orderBy('domains_obligation_alerts.id')->value('domains_obligation_alerts.domain_id');
-        return $id===null?null:(int)$id;
     }
 }

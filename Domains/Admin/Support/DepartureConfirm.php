@@ -48,7 +48,7 @@ final class DepartureConfirm
         $owner=trim((string)($d->user?->name??''))?:'The customer';
         [$state,$text]=match($block['line']){
             HoldingDeparture::UNREADABLE=>[State::CouldntRead,"The payment records for {$invoice} couldn't be read. Reopen this page to read them again. This clears when they read."],
-            HoldingDeparture::OWNER_HOLD=>[State::NeedsReview,$owner."'s account is on hold.".($hold?" Use Release hold on {$hold}.":'')],
+            HoldingDeparture::OWNER_HOLD=>[State::NeedsReview,$owner."'s account is on hold.".($hold?" Check the Billing notice or use Release hold on {$hold}.":'')],
             HoldingDeparture::DISPUTE=>[State::NeedsReview,"A payment on {$invoice} is in a bank dispute. This clears when the dispute closes."],
             HoldingDeparture::OVERDRAWN=>[State::NeedsReview,"{$invoice} has paid out more in refunds and disputes than it received. After a lost dispute, unused returned account credit is taken back automatically. Confirm stays blocked while money is owed".($hold?" or the account is on hold; the hold on {$hold} shows what is owed.":'.')],
             HoldingDeparture::RETURN_SENDING=>[State::Checking,"A refund on {$invoice} is still being sent. This clears when it finishes."],

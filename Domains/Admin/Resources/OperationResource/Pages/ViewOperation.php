@@ -203,8 +203,8 @@ class ViewOperation extends RecordDetailPage
                 // released it is a plain fact with when and by whom.
                 $hold=$facts['payment_reversed']['hold']??null; $holdUrl=null;
                 if (($hold['state']??null)==='open') {
-                    $words=rtrim((string)$words).' The customer’s account is on hold until staff release it on the domain page.';
-                    $holdUrl=Facts::url(fn()=>DomainResource::getUrl('view',['record'=>$hold['domain_id']]).'#'.\Paymenter\Extensions\Servers\Domains\Admin\Support\AccountMoneyHoldActions::ANCHOR);
+                    $words=rtrim((string)$words).' The customer’s account is on hold. '.$hold['words'].' Use Release hold on the domain page.';
+                    $holdUrl=Facts::url(fn()=>DomainResource::getUrl('view',['record'=>$domain->id]).'#'.\Paymenter\Extensions\Servers\Domains\Admin\Support\AccountMoneyHoldActions::ANCHOR);
                 }
                 $paymentRow=Row::make('Payment',$words===null?RequestRows::text(null,cause:'Could not read refunds and disputes. Check the invoice payments.')
                     :($facts['payment_reversed']['act']?Value::state(State::NeedsReview,Reader::Staff,RequestRows::sentence($words))

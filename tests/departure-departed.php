@@ -48,8 +48,11 @@ same(['Departure confirmed',$name.' cancelled','Credit added','Name released','E
 same(trim($staff->first_name.' '.$staff->last_name)?:'Staff',$departed[0]['by'],'The confirmation row names the staff member who confirmed');
 expect(str_contains((string)$departed[2]['sub'],'$'.number_format($saved['credit_minor']/100,2)),'The Credit added row carries the saved credit amount');
 // A dispute lost after the departure opens an account hold on the departed domain. Billing offers Release hold, which clears it.
-$hold=Illuminate\Support\Facades\DB::table('domains_obligation_alerts')->insertGetId(['alert_key'=>Paymenter\Extensions\Servers\Domains\Money\Returns\DisputeRecoveries::key('account_money_hold','synthetic_departed'),
-    'domain_id'=>$d->id,'operation_id'=>$op->id,'generation'=>$op->authority_generation,'code'=>'account_money_hold','first_seen'=>1,'last_seen'=>1]);
+require_once __DIR__.'/Support/money-receipt.php';
+class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
+App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic Stripe','type'=>'gateway','enabled'=>true]);
+MoneyReceiptGateway::disputeObservation(['invoice_id'=>$op->invoice_id,'allocation_key'=>'stripe:dispute:synthetic_departed','state'=>'lost','amount_minor'=>100]);
+$hold=hash('sha256','synthetic_departed');
 $staff->role->update(['permissions'=>[...$staff->role->permissions,Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::permission('release'),'admin.invoices.update']]);
 $page=Livewire\Livewire::actingAs($staff->fresh())->test(ViewDomain::class,['record'=>$d->id])->assertSuccessful();
 // The request page's Payment row links to the hold's anchor, so Release hold must be drawn there, not only registered.
@@ -57,6 +60,6 @@ $holdDom=new DOMDocument;@$holdDom->loadHTML('<?xml encoding="utf-8"?>'.$page->h
 $anchor=(new DOMXPath($holdDom))->query('//*[@id="'.Paymenter\Extensions\Servers\Domains\Admin\Support\AccountMoneyHoldActions::ANCHOR.'"]')->item(0);
 expect($anchor!==null&&str_contains($holdDom->saveHTML($anchor),"mountAction('release_money_hold_".$hold."'"),'The departed page draws Release hold at the account hold anchor');
 $page->callAction('release_money_hold_'.$hold)->assertHasNoActionErrors();
-expect(Illuminate\Support\Facades\DB::table('domains_obligation_alerts')->where('id',$hold)->value('resolved_at')!==null,'Release hold on a departed domain clears its account hold');
+expect(!Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::ownerHeld((int)$d->user_id),'Release hold on a departed domain clears its account hold');
 echo "A confirmed departure reads as transferred away on customer, list and staff pages, with its saved history.\n";
 $nativeSuccessful=true;
