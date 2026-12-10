@@ -2,33 +2,33 @@
 // Native paid request and actual staff review actions. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/staff-operation-fixture.php';
+use Filament\Actions\{Action, ActionGroup};
+use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory;
-// Staff request actions as rendered, hidden markup included, read without matching labels. More is the one menu in the page header and
-// every link or button in it counts; outside it every button, every Livewire click and every header link counts (More's trigger among them).
-$actionSet=static function(string $html): array {
-    $dom=new DOMDocument;@$dom->loadHTML($html);$xp=new DOMXPath($dom);
-    $class=static fn(string $name): string=>'contains(concat(" ",normalize-space(@class)," ")," '.$name.' ")';
-    $menus=$xp->query('//*['.$class('fi-header-actions-ctn').']//*['.$class('fi-dropdown-panel').']');
-    expect($menus->length===1,'The request page header holds exactly one menu');
-    $label=static fn(DOMNode $node): string=>trim(preg_replace('/\s+/',' ',$node->textContent));
-    $more=iterator_to_array($xp->query('.//a|.//button',$menus->item(0)));
-    $controls=$xp->query('//button|//*[@*[starts-with(name(),"wire:click")]]|//*['.$class('fi-header-actions-ctn').']//a');
-    $outside=array_filter(iterator_to_array($controls),static fn(DOMNode $node): bool=>!array_filter($more,static fn(DOMNode $item): bool=>$item->isSameNode($node)));
-    $out=['outside'=>array_map($label,array_values($outside)),'more'=>array_map($label,$more)];
-    sort($out['outside']);sort($out['more']);
-    return [...$out,'check_status'=>substr_count($html,'Check status')];
+// Every visible Filament action the rendered page offers, by name, however it draws: the header actions, then every action in the
+// content schema, notice actions and sheet links included. A menu reads as its label with its visible members, so More's are its own.
+$actionSet=static function(Testable $page): array {
+    $page->html(); $view=$page->instance();
+    $names=static function(array $items)use(&$names): array {
+        $visible=array_filter($items,static fn($item): bool=>($item instanceof Action||$item instanceof ActionGroup)&&$item->isVisible());
+        $out=array_map(static fn($item): string=>$item instanceof ActionGroup?$item->getLabel().': '.implode(', ',$names($item->getFlatActions())):$item->getName(),array_values($visible));
+        sort($out); return $out;
+    };
+    return ['header'=>$names($view->getCachedHeaderActions()),'content'=>$names($view->getSchema('content')->getFlatComponents())];
 };
 // An automatic balance hold offers no release or Check status outside More, and only Cancel and refund in More.
 $writes=config('domains.enom_writes.registration');config(['domains.enom_writes.registration'=>false]);
 $balanceHeld=$claims->holdUnclaimed($new(placeholderComFixtureName('staff-hold-balance-placeholder.com'))->id,'usd_balance_required');
 config(['domains.enom_writes.registration'=>$writes]);
 same(['held','usd_balance_required'],[$balanceHeld->state,$balanceHeld->safe_code],'Native automatic balance hold');
-same(['outside'=>['More'],'more'=>['Cancel and refund'],'check_status'=>0],$actionSet(Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$balanceHeld->id])->html()),
+// Both pages also offer the sheet's Open domain and Open invoice links (ViewOperation::linked names them by label and row).
+$sheetLinks=['open_205a37a2','open_ee0167ae'];
+same(['header'=>['More: refund'],'content'=>$sheetLinks],$actionSet(Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$balanceHeld->id])),
     'An unsent automatic balance hold offers no release and only Cancel and refund in More');
 $op=$new(placeholderComFixtureName('staff-hold-release-placeholder.com'));
 $money=$nativeMoney();
@@ -36,7 +36,7 @@ foreach(['Customer asked to wait','Customer confirmed the next attempt'] as $cyc
     $service->run($staff,$op->domain_id,$op->id,'hold',$ticket($op->fresh(),'hold'),$reason);
     same('held',$op->fresh()->state,'Native request is held before page release');
     $page=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id]);
-    same(['outside'=>['More','Release hold'],'more'=>['Cancel and refund'],'check_status'=>0],$actionSet($page->html()),
+    same(['header'=>['More: refund'],'content'=>[...$sheetLinks,'release']],$actionSet($page),
         'An unsent staff hold offers one Release hold outside More, no Check status, and only Cancel and refund in More');
     $page->assertActionVisible('release')->mountAction('release')->assertActionMounted('release')->assertDontSee('Reason');
     same('held',$op->fresh()->state,'Opening the release confirmation keeps the hold');
