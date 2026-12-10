@@ -125,3 +125,21 @@ Registration retail uses the first registration year plus the annual renewal ret
 The TLD page starts and stops new sales while preserving the saved transfer choice and longest term. Existing holders keep renewal support. Registrar selection records intent; current facts, cost and native price checks still decide availability. Registration and transfer have separate public tabs, and each year choice shows its total. A storefront handoff never reuses a cart owned by a different current user.
 
 To turn off or delete the template used for new registrations, select a replacement under Domains → DNS templates first.
+
+## TEST setup commands
+
+For demo and local sites only. Each command refuses on a production site, when `domains.enom_identity.environment`
+is not `test`, and on a server that is not an enabled Domains server or holds a live account; the refusal names
+the fix. Credentials are read as one JSON object from standard input. Every setup change goes through the
+reviewed staff writers in the name of `--staff=<email>`.
+
+- `domains:test-configure <server>` verifies and saves Enom TEST credentials; `domains:test-enroll <server>` enrolls
+  a NameSilo OTE key. Repeating either with the same credentials changes nothing.
+- `domains:test-prepare <server> com:10 ...` reads the account feed and each named ending's facts once, then turns on
+  DNS tools, the TEST renewal and management reviews, owner renewal requests and processing, and sells each named
+  ending with no seller yet.
+- `domains:test-refresh <server>` reads the account feed and each sold ending's facts once; a failed, deferred or
+  busy read refuses and is not retried.
+- `domains:test-readiness <server> [--json]` reports saved facts and one check per setup step without registrar
+  requests, for at most 25 sold endings. `domains:test-proof <server> [--also=<id>]` prints the paused-site digest,
+  whether nothing runs and each open request with whether it was never sent, reading at most 1,000 rows per table.

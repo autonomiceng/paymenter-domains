@@ -118,6 +118,13 @@ final readonly class Accounts
         });
     }
 
+    /** The per-server DNS tools setting DNS, SRV and DS changes need; TEST setup turns it on. */
+    public function enableDnsTools(): void
+    {
+        Server::findOrFail($this->binding->serverId)->settings()->updateOrCreate(['key' => 'domains_dns_tools'],
+            ['value' => true, 'type' => 'boolean', 'encrypted' => false]);
+    }
+
     public static function holdsRenewalInvoices(AccountBinding $binding): bool
     { return EnomTestRenewal::holdsInvoices($binding); }
 

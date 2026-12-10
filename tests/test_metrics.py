@@ -53,7 +53,7 @@ def operation_write_refusals(root, frozen):
 # action that is not yet proved through checkedWait or refusedWait. Counts may only decrease.
 WAIT_OWNER = 'Support/stored-waits.php'
 FROZEN_WAIT_SITES = {
-    'Support/ConsumerFixtures.php': {'ledger read': 2, 'wait literal': 1},
+    'Support/ConsumerFixtures.php': {'ledger read': 2},
     'Support/acquisition-evidence-fixture.php': {'ledger read': 3, 'ledger write': 2},
     'Support/captured-charge-review.php': {'ledger read': 1, 'ledger write': 2},
     'Support/departure-render.php': {'seed': 1, 'unchecked run': 1},

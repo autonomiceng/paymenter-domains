@@ -11,7 +11,8 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CostUnit, Environment, Money};
 use Paymenter\Extensions\Servers\Domains\Installation\Registry;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, Operations, OperationSchema, StepKey};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\LifecycleProof;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionRetirement, BalanceReads, DomainReservations, HoldingLocks, NativeCatalogue, PayCheck, RenewalBillingSettings, Runtime};
@@ -37,7 +38,6 @@ final class ConsumerFixtures
     /** Request scenario => [state, safe code]. These states have no real transition from a fixture. */
     private const REQUESTS = ['held' => ['held', 'configuration_unavailable'], 'uncertain' => ['uncertain', 'unverified']];
     private const TERMINAL = ['succeeded', 'rejected'];
-    private const LEDGER_COLUMNS = ['turn', 'due_at', 'leases', 'claim', 'offer_claim'];
 
     /**
      * Registers a consumer's synthetic registrar driver for one test process, only from the console on an in-memory
@@ -275,21 +275,9 @@ final class ConsumerFixtures
         return $out;
     }
 
-    /**
-     * The Domains part of the paused-site check: one digest over whole request and holding rows and producer ledgers on
-     * the scope's servers plus the global ledgers, whether nothing is running, and the open requests with whether each
-     * was never sent. Whole rows are hashed here and never returned.
-     */
+    /** The Domains part of the paused-site check, as the installed domains:test-proof command reads it. */
     public static function lifecycleSnapshot(array $scope): array
-    {
-        $state = self::lifecycleState($scope, false);
-        $open = array_values(array_filter($state['requests'], static fn ($row) => !in_array($row['state'], self::TERMINAL, true)));
-        $paused = array_filter($open, static fn ($row) => !($row['state'] === 'held' || self::paymentWait($row)) || !$row['never_sent']
-            || $row['retry_lane'] !== null) === [] && !self::ledgersBusy($state['ledgers']);
-        return ['digest' => self::digest($state), 'paused' => $paused, 'requests' => array_map(static fn ($row) => [
-            'request' => 'request:'.$row['id'], 'state' => $row['state'], 'safe_code' => $row['safe_code'],
-            'invoice_id' => $row['invoice_id'] === null ? null : (int) $row['invoice_id'], 'never_sent' => $row['never_sent']], $open)];
-    }
+    { return LifecycleProof::snapshot($scope); }
 
     /**
      * Closes never-sent unpaid orders in the consumer's open transaction through the Domains unpaid retirement, only while
@@ -305,12 +293,12 @@ final class ConsumerFixtures
         if (!$ids || count(array_unique($ids)) !== count($ids)) { throw new \DomainException('Name each request to contain once.'); }
         // The Domains lock order: each order's native rows and invoice first, then the scope's holdings and requests.
         $locks = array_map(self::retirementLocks(...), $ids);
-        $state = self::lifecycleState($scope, true);
-        if (!hash_equals(self::digest($state), $expectedDigest)) { throw new \DomainException('Domains state changed since the snapshot. Take a new snapshot.'); }
+        $state = LifecycleProof::state($scope, true);
+        if (!hash_equals(LifecycleProof::digest($state), $expectedDigest)) { throw new \DomainException('Domains state changed since the snapshot. Take a new snapshot.'); }
         $rows = array_column($state['requests'], null, 'id');
         foreach ($ids as $i => $id) {
             $row = $rows[$id] ?? throw new \DomainException('request:'.$id.' is outside the scope.');
-            if (!self::paymentWait($row) || !$row['never_sent']) { throw new \DomainException('request:'.$id.' is not never-sent unpaid work.'); }
+            if (!LifecycleProof::paymentWait($row) || !$row['never_sent']) { throw new \DomainException('request:'.$id.' is not never-sent unpaid work.'); }
             // A payment the Domains wake-up has not applied yet still marks the order paid.
             $invoice = $locks[$i]['invoices']->firstWhere('id', $row['invoice_id']) ?? throw new \DomainException('request:'.$id.' has no invoice to close.');
             if ($invoice->status === 'paid' || $locks[$i]['transactions']->contains('invoice_id', $invoice->id)) {
@@ -329,11 +317,11 @@ final class ConsumerFixtures
             app(AcquisitionRetirement::class)->closeLocked($l, UnpaidAcquisitionProof::require($l), null, 'Paused site closed unpaid work', PayCheck::notice('cancelled'));
             $holdings[] = (int) $l['domain']->id;
         }
-        $after = self::lifecycleState($scope, true);
-        if (self::digest(self::without($after, $holdings)) !== self::digest(self::without($state, $holdings))) {
+        $after = LifecycleProof::state($scope, true);
+        if (LifecycleProof::digest(self::without($after, $holdings)) !== LifecycleProof::digest(self::without($state, $holdings))) {
             throw new \DomainException('Containment changed more than the named orders. Roll back and take a new snapshot.');
         }
-        return ['closed' => $refs, 'digest' => self::digest($after)];
+        return ['closed' => $refs, 'digest' => LifecycleProof::digest($after)];
     }
 
     private static function retirementLocks(int $id): array
@@ -348,73 +336,6 @@ final class ConsumerFixtures
         $state['holdings'] = array_values(array_filter($state['holdings'], static fn ($row) => !in_array((int) $row['id'], $holdings, true)));
         $state['requests'] = array_values(array_filter($state['requests'], static fn ($row) => !in_array((int) $row['domain_id'], $holdings, true)));
         return $state;
-    }
-
-    private static function lifecycleState(array $scope, bool $lock): array
-    {
-        $servers = array_map('intval', $scope['servers'] ?? []);
-        if (!$servers) { throw new \DomainException('Lifecycle scope needs the Domains servers.'); }
-        $read = static function (string $table, array $columns, string $order = 'id', bool $global = false) use ($servers, $lock): array {
-            $query = DB::table($table)->useWritePdo()->select($columns)->orderBy($order)
-                ->when(!$global, static fn ($q) => $q->whereIn('server_id', $servers));
-            return array_map(static fn ($row) => (array) $row, ($lock ? $query->lockForUpdate() : $query)->get()->all());
-        };
-        // Holdings before requests, the Domains lock order.
-        $holdings = $read('domains_domains', ['*']);
-        $requests = $read('domains_operations', ['*']);
-        $requestIds = array_map('intval', array_column($requests, 'id'));
-        $starts = OperationAttempts::latestAcquisitions($requestIds, $lock);
-        // Management keeps its timestamps on attempt rows, so any management attempt counts as possibly sent.
-        $managed = OperationAttempts::latestManagement($requestIds, $lock);
-        $renewals = OperationAttempts::sealedMany($requestIds, StepKey::renew());
-        foreach ($requests as &$row) {
-            $row['never_sent'] = $row['completed_at'] === null && ($starts[(int) $row['id']]['start'] ?? null) === null
-                && !isset($managed[(int) $row['id']]) && !isset($renewals[(int) $row['id']]);
-        }
-        unset($row);
-        $ledgers = [];
-        foreach (Registry::tables() as $table) {
-            $columns = Schema::getColumnListing($table);
-            // A ledger without server_id, such as the public read pool, is global and read whole. Holdings and requests
-            // are read above, so a request's own due time does not make its table a producer ledger.
-            if (in_array($table, ['domains_domains', 'domains_operations'], true) || !array_intersect($columns, self::LEDGER_COLUMNS)) { continue; }
-            if ($table === 'domains_accounts') {
-                // Account identity secrets are not producer state.
-                $columns = array_values(array_filter($columns, static fn ($c) => in_array($c, ['id', 'server_id'], true) || str_starts_with($c, 'offer_')));
-            }
-            $ledgers[$table] = $read($table, $columns, $columns[0], !in_array('server_id', $columns, true));
-        }
-        return compact('requests', 'holdings', 'ledgers');
-    }
-
-    /** Waiting for payment: a paid transfer still missing its code is not unpaid work and keeps the site from pausing. */
-    private static function paymentWait(array $row): bool
-    { return $row['state'] === 'waiting' && $row['safe_code'] !== Operations::CODE_WAIT; }
-
-    private static function ledgersBusy(array $ledgers): bool
-    {
-        foreach ($ledgers as $rows) {
-            foreach ($rows as $row) {
-                foreach ($row as $key => $value) {
-                    if ((in_array($key, ['claim', 'offer_claim'], true) && $value !== null)
-                        || (in_array($key, ['lease_until', 'offer_lease'], true) && $value !== null && (int) $value !== 0)
-                        || (in_array($key, ['leases', 'active'], true) && $value !== null && json_decode((string) $value, true) !== [])) {
-                        return true;
-                    }
-                }
-            }
-        }
-        return false;
-    }
-
-    private static function digest(array $state): string
-    {
-        $canonical = static function ($value) use (&$canonical) {
-            if (!is_array($value)) { return is_int($value) || is_float($value) ? (string) $value : $value; }
-            if (!array_is_list($value)) { ksort($value); }
-            return array_map($canonical, $value);
-        };
-        return hash('sha256', json_encode($canonical($state), JSON_THROW_ON_ERROR));
     }
 
     private static function id(string $ref, string $kind): int
