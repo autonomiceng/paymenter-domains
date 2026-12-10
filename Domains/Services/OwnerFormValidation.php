@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 final class OwnerFormValidation extends \DomainException
 {
     /** Also shown by the contact form's own check when the phone field loses focus. */
-    public const PHONE='Enter a phone number with its country code, such as +1 206 555 0100.';
+    public const PHONE='Enter a full phone number, such as 206 555 0100.';
     public function __construct(public readonly array $fields, private readonly array $nameservers=[]) { parent::__construct('Invalid domain form.'); }
     /** The owner form's field names for a contact refusal. */
     public static function contact(ContactValidation $error): self
