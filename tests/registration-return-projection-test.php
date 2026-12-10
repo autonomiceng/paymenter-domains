@@ -95,8 +95,10 @@ foreach(['split','returned','credited',null] as $index=>$expected){
         else{config(['domains.support_url'=>'https://support.example.test/domains']);$supportOnly=view('domains::partials.owner-renew',['domain'=>$dto,'summary'=>null,'support'=>'https://support.example.test/domains'])->render();expect(str_contains($supportOnly,'Contact support'),'Support-only rejected registration remains visible');config(['domains.support_url'=>null]);}
     }
     if(in_array($expected,['split','returned'],true)){
+        // A return field no reader accepts, and a bridge credit row unlike its shares.
+        $faults=['unreadable'=>['unreadable'],...($bridge>0?['unbalanced bridge'=>['return-amount',$bridge+1]]:[])];
         $raw=MoneyFacts::stored($saved);
-        foreach(MoneyFacts::MALFORMED as $kind){MoneyFacts::restore($saved,$raw);MoneyFacts::forge($saved,'malformed-return',$kind);
+        foreach($faults as $kind=>$fault){MoneyFacts::restore($saved,$raw);MoneyFacts::forge($saved,...$fault);
             $reviewed($saved,$action.':'.$index.': pending '.$kind);
             same($money,$nativeMoney(),'Malformed funding projection writes no money');same($sends,MoneyReceiptGateway::$sends,'Malformed funding projection never sends a return');}
         MoneyFacts::restore($saved,$raw);
@@ -111,11 +113,11 @@ foreach(['split','returned','credited',null] as $index=>$expected){
         // After the gateway finished, a malformed bridge still keeps the order in review and a staff repair open.
         Illuminate\Support\Facades\Mail::fake();ReminderSchedules::enroll($op->server_id);$notices=new Reminders($clock,$bindings);
         $raw=MoneyFacts::stored($op);$repair=fn()=>DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','refund_repair')->whereNull('resolved_at')->exists();
-        foreach(MoneyFacts::MALFORMED as $kind){$label=$action.':'.$index.': completed '.$kind;
+        foreach($faults as $kind=>$fault){$label=$action.':'.$index.': completed '.$kind;
             MoneyFacts::restore($op,$raw);$refunds->creditRejected($op->id);
             expect(!$repair(),$label.': a valid completed plan resolves its repair');
-            MoneyFacts::forge($op,'malformed-return',$kind);$before=MoneyFacts::evidence($op->fresh());$money=$nativeMoney();$sends=MoneyReceiptGateway::$sends;
-            $refunds->creditRejected($op->id);
+            MoneyFacts::forge($op,...$fault);$before=MoneyFacts::evidence($op->fresh());$money=$nativeMoney();$sends=MoneyReceiptGateway::$sends;
+            try{$refunds->creditRejected($op->id);}catch(DomainException){} // Its refusal says to review the invoice.
             expect($repair(),$label.': automatic recovery keeps the staff repair open');
             same([$money,$before,$sends],[$nativeMoney(),MoneyFacts::evidence($op->fresh()),MoneyReceiptGateway::$sends],$label.': recovery of a malformed plan moves no money or sends a return');
             $reviewed($op,$label);expect($repair(),$label.': rendering leaves the staff repair open');
