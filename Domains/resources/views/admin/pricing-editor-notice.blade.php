@@ -1,9 +1,6 @@
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. --}}
 @php
-    $policy = \Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::can(\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::POLICY);
-    $canEditPrices = $policy
-        && \Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::can(\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::permission('publish'))
-        && \Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::can(\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::permission('override'));
+    $canEditPrices = \Paymenter\Extensions\Servers\Domains\Admin\Support\PricingEditorNotice::canEditPrices();
     $fix = $canEditPrices
         ? 'To fix it, open this TLD in TLDs & pricing, open Edit prices and save.'
         : 'Ask a staff member who can edit domain pricing to open this TLD in TLDs & pricing, open Edit prices and save.';
