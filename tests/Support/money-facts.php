@@ -168,7 +168,7 @@ final class MoneyFacts
     /**
      * The return field change for a named fault, for an update through the model or for forge(): 'unknown-record' and
      * 'unreadable' (a value no reader accepts), 'return-destination' (the field becomes $value), 'return-marker' (account credit
-     * with no money behind it) and 'return-null' or 'return-cleared' (the field cleared beside the rest of the record).
+     * with no money behind it) and 'return-null', 'return-cleared' or 'evidence-cleared' (the field cleared beside the rest of the record).
      */
     public static function changes(Operation $op, string $fault, mixed $value = null): array
     {
@@ -177,7 +177,7 @@ final class MoneyFacts
             'unreadable' => 'unreadable',
             'return-destination' => $value,
             'return-marker' => 'account_credit',
-            'return-null', 'return-cleared' => null,
+            'return-null', 'return-cleared', 'evidence-cleared' => null,
         }];
     }
 
