@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewT
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{Staff,TldFacts};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts,Context,Edit,Facts,Intent,OfferState,Query,StaffCatalogue};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,SiteDnsDefault,StaffSettingsReview,StaffSettingsWrites};
 extract(commerceFixture(true));staffSalesFixture();tldPanel();pinStaffClock($now);$ports=CallerPorts::routed();
 app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($native,$bindings));
 $t=$tlds[0];$account=Account::where('server_id',$t->server_id)->sole();$binding=AccountBindings::binding($account);
@@ -41,17 +41,20 @@ same(true,StaffCatalogue::routed()->setting($current,'enabled'),'.com is on');
 $page->assertActionHidden('start_selling')->assertActionVisible('stop_selling');
 same('Set to sell; checking registrar terms',TldFacts::salesState($current)['reason'],'The TLD list says .com is set to sell while its terms are checked');
 expect(str_contains($said($page),'Set to sell; checking registrar terms'),'The page says .com is set to sell while its terms are checked: '.$said($page));
-// Fresh terms need nameservers at registration, which checkout can't send. It stays set to sell, so Stop selling stays.
+// Fresh terms need nameservers at registration, but no site template is selected. Stop selling stays.
 $facts([1,3],0,true);
 $page=Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id])->assertActionHidden('start_selling')->assertActionVisible('stop_selling');
 same(['label'=>'Not for sale','tone'=>'warning','reason'=>'Set to sell, but this registrar needs nameservers at registration'],TldFacts::salesState($t->fresh()),'The TLD list names the requirement .com fails, with the amber mark');
 expect(str_contains($said($page),'Set to sell, but this registrar needs nameservers at registration'),'The page names the requirement: '.$said($page));
-same('Use Change registrar to sell it through another account.',TldFacts::fixText(TldFacts::salesState($t->fresh())['reason'],true),'The list Note says what to do');
-same(TldFacts::ASK_SELLER,TldFacts::fixText(TldFacts::salesState($t->fresh())['reason'],false),'Staff who cannot change the registrar are told who can');
+same(SiteDnsDefault::NONE,TldFacts::fixText(TldFacts::salesState($t->fresh())['reason']),'The list Note directs staff to choose the DNS template');
+expect(str_contains($said($page),SiteDnsDefault::NONE),'The page gives the DNS template fix');
+Auth::setUser(staffUser([Staff::VIEW,Staff::POLICY,StaffSettingsReview::permission('seller')]));
+same(SiteDnsDefault::fix(false),TldFacts::fixText(TldFacts::salesState($t->fresh())['reason']),'Staff with seller rights but without DNS rights are directed to DNS staff');
+Auth::setUser($actor);
 $change=collect($page->instance()->getCachedHeaderActions())->first(fn($a)=>$a instanceof \Filament\Actions\Action&&$a->getName()==='seller');
-same(['Change registrar','primary'],[$change?->getLabel(),$change?->getColor()],'Change registrar is the one action for a requirement this registrar fails');
+same(null,$change,'Changing registrar is not the primary action when the template is missing');
 // Change registrar names that requirement on this account's choice, and a refused save says it instead of asking for a retry.
-$needs='This registrar needs nameservers at registration for .com.';
+$needs='This registrar needs nameservers at registration for .com. '.SiteDnsDefault::NONE;
 same(['reason'=>$needs,'disabled'=>true],array_intersect_key(Paymenter\Extensions\Servers\Domains\Admin\Support\TldRegistrar::choices($t->id)[$t->server_id],['reason'=>1,'disabled'=>1]),'The registrar choice names the requirement and is not offered');
 same($needs.' Nothing was saved.',Paymenter\Extensions\Servers\Domains\Admin\Support\SettingsActions::refusal(new DomainException('Explicit verified widening required.'),'seller',['seller'=>$t->server_id],$t->server_id,$t->id),'The refused registrar change names the requirement');
 // Stopped by staff with the same terms: Start selling can't lift the block, and the words drop "Set to sell".
