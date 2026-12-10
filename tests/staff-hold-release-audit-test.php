@@ -8,12 +8,33 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory;
+use Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview;
+// Staff request actions as rendered, hidden markup included: sorted buttons outside the menu (More itself among them) and menu items.
+$actionSet=static function(string $html): array {
+    $labels=[...array_values(StaffOperationReview::ACTIONS),'Use updated account details','Close order','Check now','More'];
+    $dom=new DOMDocument;@$dom->loadHTML($html);$out=['outside'=>[],'more'=>[]];
+    foreach($dom->getElementsByTagName('button') as $button){
+        $label=trim(preg_replace('/\s+/',' ',$button->textContent));
+        if(in_array($label,$labels,true)){$out[str_contains(' '.$button->getAttribute('class').' ',' fi-dropdown-list-item ')?'more':'outside'][]=$label;}
+    }
+    sort($out['outside']);sort($out['more']);
+    return [...$out,'check_status'=>substr_count($html,'Check status')];
+};
+// An automatic balance hold offers no release or Check status outside More, and only Cancel and refund in More.
+$writes=config('domains.enom_writes.registration');config(['domains.enom_writes.registration'=>false]);
+$balanceHeld=$claims->holdUnclaimed($new(placeholderComFixtureName('staff-hold-balance-placeholder.com'))->id,'usd_balance_required');
+config(['domains.enom_writes.registration'=>$writes]);
+same(['held','usd_balance_required'],[$balanceHeld->state,$balanceHeld->safe_code],'Native automatic balance hold');
+same(['outside'=>['More'],'more'=>['Cancel and refund'],'check_status'=>0],$actionSet(Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$balanceHeld->id])->html()),
+    'An unsent automatic balance hold offers no release and only Cancel and refund in More');
 $op=$new(placeholderComFixtureName('staff-hold-release-placeholder.com'));
 $money=$nativeMoney();
 foreach(['Customer asked to wait','Customer confirmed the next attempt'] as $cycle=>$reason){
     $service->run($staff,$op->domain_id,$op->id,'hold',$ticket($op->fresh(),'hold'),$reason);
     same('held',$op->fresh()->state,'Native request is held before page release');
     $page=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id]);
+    same(['outside'=>['More','Release hold'],'more'=>['Cancel and refund'],'check_status'=>0],$actionSet($page->html()),
+        'An unsent staff hold offers one Release hold outside More, no Check status, and only Cancel and refund in More');
     $page->assertActionVisible('release')->mountAction('release')->assertActionMounted('release')->assertDontSee('Reason');
     same('held',$op->fresh()->state,'Opening the release confirmation keeps the hold');
     same(2*$cycle+1,count($op->fresh()->policy['staff_actions']),'Opening confirmation writes no release audit');
