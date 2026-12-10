@@ -4,7 +4,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{Operations, OperationEvent, OperationSchema, OperationWriter};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, Operations, OperationEvent, OperationSchema, OperationWriter};
 use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, PricingRule};
 
 /**
@@ -72,6 +72,19 @@ final class MoneyFacts
     {
         $authority = ['actor_id' => $actor, 'reason' => $reason, 'operation_key' => $op->refresh()->operation_key, 'generation' => $op->authority_generation];
         DB::transaction(static fn () => OperationWriter::at(new \DateTimeImmutable())->recordCloseAuthority((int) $op->id, $authority));
+    }
+
+    /** One operation's money facts for the pure invoice record: its return destination and the decisions of its losses. */
+    public static function peer(int $id, ?array $return, array $losses = []): array
+    {
+        return ['id' => $id, 'return_to' => $return['to'] ?? null, 'decisions' => array_map(static fn (array $h) => ['operation_id' => $id, 'kind' => OperationWriter::DISPUTE_ASSESSMENT]
+            + array_intersect_key($h, array_flip(['dispute', 'increment', 'payment', 'lost', 'owed'])), $losses)];
+    }
+
+    /** A stored operation's money facts for the pure invoice record. */
+    public static function peerOf(Operation $op): array
+    {
+        return ['id' => (int) $op->id, 'return_to' => $op->return_to, 'decisions' => OperationAttempts::moneyDecisions([(int) $op->id])];
     }
 
     /** Attributes of an operation that recorded no return. */

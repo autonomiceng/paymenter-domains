@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, HoldingDeparture,
 // The AE owner uses process-local observations. The native runner disables network I/O.
 function fixtureMoneyRecord(array $rows,array $peers,array $ledger,bool $owner=false,int $total=0):array {
     $facts=MoneyReceiptGateway::fixtureFacts($rows,$ledger);
-    return InvoiceMoney::record($rows,$peers,$ledger,$owner,$total,false,$facts);
+    return InvoiceMoney::record($rows,$peers,$ledger,$owner,$total,false,$facts,decisions:array_merge(...array_column($peers,'decisions')));
 }
 class InvariantReceiptGateway extends MoneyReceiptGateway
 {
@@ -313,8 +313,9 @@ $nativeRow = static fn(int $id, int $minor, string $key, bool $card = true, stri
     ['id'=>$id,'amount'=>PricingRule::decimal($minor),'transaction_id'=>$key,'gateway_id'=>1,'cardOk'=>$card,'status'=>$status,'refunded_amount'=>PricingRule::decimal($refunded),'creditTransfer'=>$credit];
 $localRow=static fn(int $id,int $minor,int $peer=1,string $increment='refund',?array $split=null)=>[...$nativeRow($id,$minor,MoneyFacts::creditKey($peer,$increment,1,$split??[10=>abs($minor)]),false,credit:true),'gateway_id'=>0];
 $lossRow=static fn(int $minor)=>$nativeRow(40,-$minor,'ae-loss-'.hash('sha256','synthetic_a:stripe:dispute:synthetic_dispute'));
-$allocation = ['transaction_id'=>10, 'gateway_id'=>1, 'receipt'=>'synthetic_a', 'key'=>'return_a', 'amount_minor'=>100];
-$plan = static fn(array $allocations, int $bridge = 0): array => MoneyFacts::card($allocations, [10=>100+$bridge], $bridge, 1);
+$returnKey = 'domains:operation:1:refund:receipt:'.hash('sha256', 'synthetic_a');
+$allocation = ['transaction_id'=>10, 'gateway_id'=>1, 'receipt'=>'synthetic_a', 'key'=>$returnKey, 'amount_minor'=>100];
+$plan = static fn(array $allocations, int $bridge = 0): array => MoneyFacts::card($allocations, [10=>100+$bridge], 1);
 $observation = static fn(string $key, string $state, int $amount): array =>
     ['gateway_id'=>1, 'payment_intent_id'=>'synthetic_a', 'allocation_key'=>$key, 'state'=>$state, 'amount_minor'=>$amount];
 $base = [$nativeRow(20, 200, 'synthetic_b', false), $nativeRow(10, 300, 'synthetic_a')];
@@ -341,7 +342,7 @@ $r = $assertMoney($base, [], [], false, 500, 500, false);
 same(['card'=>300, 'credit'=>0], InvoiceMoney::heldFor($r, 10), 'Card share follows receipt identity');
 same(['card'=>0, 'credit'=>200], InvoiceMoney::heldFor($r, 20), 'Unsupported share goes to credit');
 foreach (['reserved', 'pending', 'review', 'refunded', 'credited'] as $state) {
-    $entry = [...$observation('return_a', $state, 100), 'return_key'=>'native_return', 'credit_id'=>1,'refund_id'=>'synthetic_refund','cash_status'=>$state==='refunded'?'confirmed':($state==='credited'?'failed':null)];
+    $entry = [...$observation($returnKey, $state, 100), 'return_key'=>'native_return', 'credit_id'=>1,'refund_id'=>'synthetic_refund','cash_status'=>$state==='refunded'?'confirmed':($state==='credited'?'failed':null)];
     $peers = [MoneyFacts::peer(1, $plan([$allocation], 50))];
     $rows = [...$base,$localRow(31,-50)];
     if ($state==='refunded') { $rows[1]['refunded_amount']='1.00'; }
@@ -363,7 +364,7 @@ $r=fixtureMoneyRecord($base,[],[],false,500);
 same([0,0,false],[array_sum(InvoiceMoney::heldFor($r,10)),array_sum(InvoiceMoney::heldFor($r,20)),InvoiceMoney::settled($r)],'Held funds cover debt before returning and do not prove settlement');
 // A gateway result is authoritative after acceptance even if Domains has no local result yet.
 $peers = [MoneyFacts::peer(1, $plan([$allocation]))];
-$done = [...$observation('return_a', 'refunded', 100), 'return_key'=>'native_return', 'credit_id'=>1,'refund_id'=>'synthetic_refund','cash_status'=>'confirmed'];
+$done = [...$observation($returnKey, 'refunded', 100), 'return_key'=>'native_return', 'credit_id'=>1,'refund_id'=>'synthetic_refund','cash_status'=>'confirmed'];
 $refundedRows=$base;$refundedRows[1]['refunded_amount']='1.00';
 $r = $assertMoney($refundedRows, $peers, [$done, $done], false, 400, 400, false);
 same(100, $r['receipts'][10]['completed'], 'Crash before local result still counts completion once');
@@ -384,15 +385,15 @@ same(100, $r['receipts'][10]['recovered'], 'Removed credit restores only its exa
 $sharedRecovery = static fn(int $id) => MoneyFacts::peer($id, MoneyFacts::credit(1, [10=>150]), [MoneyFacts::loss('synthetic_dispute', 10, 300, 50, 50, 1, gmdate(DATE_ATOM, 1))]);
 $r = $assertMoney([...$base,$lossRow(300),$localRow(31,-150),$localRow(32,-150,2),$localRow(33,50,1,MoneyFacts::recovery('synthetic_dispute')),$localRow(34,50,2,MoneyFacts::recovery('synthetic_dispute'))], [$sharedRecovery(1), $sharedRecovery(2)], [$observation('stripe:dispute:synthetic_dispute','lost',300)], false, 0, 0, true);
 same(100, $r['receipts'][10]['recovered'], 'Different operations can each recover their own credited share of one dispute');
-$legacy = [MoneyFacts::peer(1, MoneyFacts::credit(1, [10=>300, 20=>200], minor: 100))];
-try{fixtureMoneyRecord([...$base,$localRow(31,-100)],$legacy,[]);throw new RuntimeException('Ambiguous credit splits must be refused');}catch(DomainException){}
+$credited = [MoneyFacts::peer(1, MoneyFacts::credit(1, [10=>300, 20=>200]))];
+try{fixtureMoneyRecord([...$base,$localRow(31,-100,split:[10=>300,20=>200])],$credited,[]);throw new RuntimeException('A credit row unlike its shares must be refused');}catch(DomainException){}
 $r=$assertMoney([...$base,$nativeRow(30,-100,'unrelated',false)],[],[],false,400,400,false);same(100,$r['F'],'Unmatched native negative is an invoice deficit');
 $assertMoney([$nativeRow(10, 0, 'pending', false, 'processing')], [], [], false, 0, 0, false);
 $assertMoney([$nativeRow(10, 300, 'failed', false, 'failed')], [], [], false, 0, 0, true);
 foreach ([
     static fn()=>fixtureMoneyRecord($base, $peers, [$done]),
     static fn()=>fixtureMoneyRecord([...$base, $nativeRow(30,-100,'wrong_key',false)], $peers, [$done]),
-    static fn()=>fixtureMoneyRecord($base, [MoneyFacts::peer(1, MoneyFacts::unreadableReturn())], []),
+    static fn()=>fixtureMoneyRecord($base, [MoneyFacts::peer(1, MoneyFacts::credit(1, [10=>100]))], []),
 ] as $invalid) {
     $refused = false; try { $invalid(); } catch (DomainException) { $refused = true; }
     expect($refused, 'Unreadable completion and plan evidence fail closed');
@@ -520,7 +521,7 @@ $loss=static function($op,int $lost,string $id)use($receiptGateway,$movement):ar
 $credit=Credit::firstOrCreate(['user_id'=>$user->id,'currency_code'=>'USD'],['amount'=>'0.00']);
 foreach([0,70,300] as $unused){
     $op=$new('recovery-'.$unused.'-placeholder.com');$payment=InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('amount','>',0)->sole();
-    MoneyFacts::retain($op,MoneyFacts::credit($credit->id,[(int)$payment->id=>PricingRule::minor($op->amount)],$now->format(DATE_ATOM)),[(int)$payment->id=>PricingRule::minor($op->amount)]);
+    MoneyFacts::retain($op,MoneyFacts::credit($credit->id,[(int)$payment->id=>PricingRule::minor($op->amount)],$now->format(DATE_ATOM)));
     $credit->refresh()->update(['amount'=>PricingRule::decimal($unused)]);$entry=$loss($op,300,'synthetic_recovery_'.$unused);
     ReminderSchedules::enroll((int)$op->server_id);
     $before=$balance();$service=DB::table('services')->find($op->service_id);$recovery->recover($entry);
@@ -548,7 +549,7 @@ $op=$new('recovery-shared-placeholder.com');$payment=InvoiceTransaction::where('
 $other=$new('recovery-peer-placeholder.com');
 DB::table('domains_operations')->where('id',$other->id)->update(['invoice_id'=>$op->invoice_id]);$other->refresh();
 $op->update(['state'=>'succeeded']);
-MoneyFacts::retain($other,MoneyFacts::credit($credit->id,[(int)$payment->id=>300]),[(int)$payment->id=>300]);
+MoneyFacts::retain($other,MoneyFacts::credit($credit->id,[(int)$payment->id=>300]));
 $credit->refresh()->update(['amount'=>'3.00']);$entry=$loss($op,300,'synthetic_shared');$recovery->recover($entry);
 same(200,$balance(),'Shared receipt recovers $1 once, not once per operation');
 same([],MoneyFacts::losses($op->fresh()),'Kept anchor has no returned credit share');
@@ -571,11 +572,12 @@ same([], MoneyFacts::losses($op->fresh()), 'Owed-zero recovery adds no amount en
 
 AccountMoneyHolds::release($staff,(int)DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('account_money_hold','synthetic_deferred'))->value('id'));
 // Reserved money is not returned money, and recovery never releases a reservation.
-foreach([false,true] as $gatewayOwned){
+// A reservation the gateway does not report has no native form, so only the reported one is checked.
+foreach([true] as $gatewayOwned){
     $op=$new('recovery-reservation-'.(int)$gatewayOwned.'-placeholder.com');$entry=$loss($op,300,'synthetic_reserved_'.(int)$gatewayOwned);
     // The loss takes the whole receipt, so nothing undisputed is left for the reservation.
     $payment=InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('amount','>',0)->sole();DB::table('invoice_transactions')->where('id',$payment->id)->update(['amount'=>'3.00']);
-    $a=['transaction_id'=>(int)$payment->id,'gateway_id'=>(int)$receiptGateway->id,'receipt'=>$payment->transaction_id,'key'=>'synthetic_reserved_'.(int)$gatewayOwned,'amount_minor'=>300];
+    $a=['transaction_id'=>(int)$payment->id,'gateway_id'=>(int)$receiptGateway->id,'receipt'=>$payment->transaction_id,'key'=>'domains:operation:'.$op->id.':refund:receipt:'.hash('sha256',$payment->transaction_id),'amount_minor'=>300];
     MoneyFacts::retain($op,MoneyFacts::card([$a],[(int)$payment->id=>300]));
     if($gatewayOwned){InvariantReceiptGateway::$ledger[]=[...$entry,'allocation_key'=>$a['key'],'state'=>'reserved'];}
     $before=$balance();$recovery->recover($entry);
@@ -586,7 +588,7 @@ foreach([false,true] as $gatewayOwned){
 // A newly observed owed loss inside an existing money transaction uses only the locked helper.
 $op=$new('recovery-fallback-placeholder.com');$entry=$loss($op,100,'synthetic_fallback');
 $payment=InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('amount','>',0)->sole();
-MoneyFacts::retain($op,MoneyFacts::credit($credit->id,[(int)$payment->id=>PricingRule::minor($op->amount)]),[(int)$payment->id=>PricingRule::minor($op->amount)]);
+MoneyFacts::retain($op,MoneyFacts::credit($credit->id,[(int)$payment->id=>PricingRule::minor($op->amount)]));
 $beforeLocks=InvariantReceiptGateway::$ledgerLocks;
 $pageOp=clone $op;$pageOp->forceFill(['state'=>'rejected','action'=>'register','safe_code'=>'refund_approved']);
 same(\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::REVIEW[1],DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::order(new \Paymenter\Extensions\Servers\Domains\Models\Domain(['status'=>'registration_rejected']),$pageOp,null)['return']??null),'Page ledger includes a lost payment before the account hold exists');
@@ -636,12 +638,12 @@ $sharedLoss=static function(string $name,int $gross,int $lost,int $first,int $un
     $a=$new($name.'-a-placeholder.com');$payment=InvoiceTransaction::where('invoice_id',$a->invoice_id)->sole();
     DB::table('invoice_transactions')->where('id',$payment->id)->update(['amount'=>PricingRule::decimal($gross)]);
     $b=$new($name.'-b-placeholder.com');DB::table('domains_operations')->where('id',$b->id)->update(['invoice_id'=>$a->invoice_id]);
-    MoneyFacts::retain($a,MoneyFacts::credit($credit->id,[(int)$payment->id=>$first]),[(int)$payment->id=>$first]);
+    MoneyFacts::retain($a,MoneyFacts::credit($credit->id,[(int)$payment->id=>$first]));
     $credit->refresh()->update(['amount'=>PricingRule::decimal($unused)]);
     return [$a,$b->fresh(),(int)$payment->id,$loss($a,$lost,'synthetic_'.$name)];
 };
 $later=static function($b,int $pid,int $minor,int $unused)use($credit):void{
-    MoneyFacts::retain($b,MoneyFacts::credit($credit->id,[$pid=>$minor]),[$pid=>$minor]);
+    MoneyFacts::retain($b,MoneyFacts::credit($credit->id,[$pid=>$minor]));
     $credit->refresh()->update(['amount'=>PricingRule::decimal($unused)]);
 };
 $owedBy=static fn($op,string $field)=>array_column(MoneyFacts::losses($op->fresh()),$field);
@@ -719,7 +721,7 @@ foreach([100,300] as $lost){$regression('G10 void residual '.$lost,static functi
     \App\Helpers\ExtensionHelper::addPayment($op->invoice_id,null,$op->amount,'0.00');$id='synthetic_residual_'.$lost;$entry=$loss($op,$lost,$id);
     $payment=InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('amount','>',0)->sole();
     DB::table('invoice_transactions')->where('id',$payment->id)->update(['amount'=>'3.00','gateway_id'=>$receiptGateway->id]);
-    $a=['transaction_id'=>(int)$payment->id,'gateway_id'=>(int)$receiptGateway->id,'receipt'=>$payment->transaction_id,'key'=>$id.'_return','amount_minor'=>300];
+    $a=['transaction_id'=>(int)$payment->id,'gateway_id'=>(int)$receiptGateway->id,'receipt'=>$payment->transaction_id,'key'=>'domains:operation:'.$op->id.':refund:receipt:'.hash('sha256',$payment->transaction_id),'amount_minor'=>300];
     MoneyFacts::retain($op,MoneyFacts::card([$a],[(int)$payment->id=>300]));
     MoneyReceiptGateway::$returns=[$a['key']=>['state'=>'void','amount_minor'=>300,'receipt'=>$a['receipt'],'refund_id'=>null,'sent_at'=>null,'key'=>'fixture-return:'.$a['key']]];
     $credit->refresh()->update(['amount'=>'0.00']);$sends=MoneyReceiptGateway::$sends;
@@ -753,8 +755,8 @@ foreach(['cash','credit'] as $destination){$regression('Completion keeps a recov
     DB::table('invoice_transactions')->where('id',$first->id)->update(['amount'=>'1.00','gateway_id'=>$receiptGateway->id]);
     $secondId=DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$op->invoice_id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded',
         'gateway_id'=>$receiptGateway->id,'transaction_id'=>'synthetic_send_increase_second','created_at'=>now(),'updated_at'=>now()]);
-    $a1=['transaction_id'=>(int)$first->id,'gateway_id'=>(int)$receiptGateway->id,'receipt'=>$first->transaction_id,'key'=>'synthetic_send_increase_first','amount_minor'=>100];
-    $a2=['transaction_id'=>$secondId,'gateway_id'=>(int)$receiptGateway->id,'receipt'=>'synthetic_send_increase_second','key'=>'synthetic_send_increase_second','amount_minor'=>100];
+    $a1=['transaction_id'=>(int)$first->id,'gateway_id'=>(int)$receiptGateway->id,'receipt'=>$first->transaction_id,'key'=>'domains:operation:'.$op->id.':refund:receipt:'.hash('sha256',$first->transaction_id),'amount_minor'=>100];
+    $a2=['transaction_id'=>$secondId,'gateway_id'=>(int)$receiptGateway->id,'receipt'=>'synthetic_send_increase_second','key'=>'domains:operation:'.$op->id.':refund:receipt:'.hash('sha256','synthetic_send_increase_second'),'amount_minor'=>100];
     MoneyFacts::retain($op,MoneyFacts::card([$a1,$a2],[(int)$first->id=>100,$secondId=>100]));
     MoneyReceiptGateway::$returns=[];foreach([$a1,$a2] as $a){MoneyReceiptGateway::$returns[$a['key']]=['state'=>'reserved','amount_minor'=>100,'refund_id'=>null,'key'=>'fixture-return:'.$a['key'],'receipt'=>$a['receipt']];}MoneyReceiptGateway::$lost=false;MoneyReceiptGateway::$outcome='refunded';MoneyReceiptGateway::$onAllocated=null;
     $credit->refresh()->update(['amount'=>'2.00']);
