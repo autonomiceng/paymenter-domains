@@ -8,15 +8,18 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory;
-use Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview;
-// Staff request actions as rendered, hidden markup included: sorted buttons outside the menu (More itself among them) and menu items.
+// Staff request actions as rendered, hidden markup included, read without matching labels. More is the one menu in the page header and
+// every link or button in it counts; outside it every button, every Livewire click and every header link counts (More's trigger among them).
 $actionSet=static function(string $html): array {
-    $labels=[...array_values(StaffOperationReview::ACTIONS),'Use updated account details','Close order','Check now','More'];
-    $dom=new DOMDocument;@$dom->loadHTML($html);$out=['outside'=>[],'more'=>[]];
-    foreach($dom->getElementsByTagName('button') as $button){
-        $label=trim(preg_replace('/\s+/',' ',$button->textContent));
-        if(in_array($label,$labels,true)){$out[str_contains(' '.$button->getAttribute('class').' ',' fi-dropdown-list-item ')?'more':'outside'][]=$label;}
-    }
+    $dom=new DOMDocument;@$dom->loadHTML($html);$xp=new DOMXPath($dom);
+    $class=static fn(string $name): string=>'contains(concat(" ",normalize-space(@class)," ")," '.$name.' ")';
+    $menus=$xp->query('//*['.$class('fi-header-actions-ctn').']//*['.$class('fi-dropdown-panel').']');
+    expect($menus->length===1,'The request page header holds exactly one menu');
+    $label=static fn(DOMNode $node): string=>trim(preg_replace('/\s+/',' ',$node->textContent));
+    $more=iterator_to_array($xp->query('.//a|.//button',$menus->item(0)));
+    $controls=$xp->query('//button|//*[@*[starts-with(name(),"wire:click")]]|//*['.$class('fi-header-actions-ctn').']//a');
+    $outside=array_filter(iterator_to_array($controls),static fn(DOMNode $node): bool=>!array_filter($more,static fn(DOMNode $item): bool=>$item->isSameNode($node)));
+    $out=['outside'=>array_map($label,array_values($outside)),'more'=>array_map($label,$more)];
     sort($out['outside']);sort($out['more']);
     return [...$out,'check_status'=>substr_count($html,'Check status')];
 };
