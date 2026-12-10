@@ -51,10 +51,11 @@ binding; unknown operation binding/generation stays null and cannot authorize ne
 TLD and account binding must be independently proven at conversion or conversion stops. The
 original Enom tables preserve ciphertext as read-only audit; new operation policy/cost are
 re-encrypted after restructuring, with no runtime alias or dual write. Contradictions stay unresolved.
-Money returns have no snapshot. `return_to` (original_payment, account_credit or late; written once) is the decision;
-the keyed native credit rows and AE allocations are what moved; `void_release`, `dispute_assessment` and `closed_adoption`
-evidence rows record the rest. A replay finds its key and posts nothing. Plain funding_basis/reason/authorized_by retain their
-administrative meanings as checked projections and cannot independently authorize spending.
+Money returns have no snapshot. `return_to` (original_payment or account_credit, written once) is the decision; a
+provisional `late` gives way once to the first of those. The keyed native credit rows and AE allocations are what moved;
+`void_release`, `dispute_assessment` and `closed_adoption` evidence rows record the rest. A replay finds its key and posts
+nothing. Plain funding_basis/reason/authorized_by retain their administrative meanings as checked projections and cannot
+independently authorize spending.
 An operation stores no amount or currency. What it owes is read from its issued native invoice line by
 `invoice_item_id` (the read-only `Operation::amount`); complimentary, nonbillable and demo rows owe zero, and a paid row whose line
 is missing has no amount, so callers refuse. Money is USD only, checked on the native invoice.
