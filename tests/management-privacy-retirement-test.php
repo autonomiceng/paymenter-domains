@@ -25,7 +25,7 @@ $seq=0;
 $seedCredit=static fn()=>Credit::firstOrCreate(['user_id'=>$user->id,'currency_code'=>'USD'],['amount'=>'3.00']);
 $visible=static function($op){
     expect(RefundCandidates::query(Operation::query())->whereKey($op->id)->exists(),'Request credit-review SQL includes retired privacy independently of eligibility');
-    expect(RefundCandidates::matches($op->fresh(),MoneyFacts::evidence($op->fresh())),'Presentation candidate includes uncredited retirement');};
+    expect(RefundCandidates::matches($op->fresh()),'Presentation candidate includes uncredited retirement');};
 foreach(['privacy_purchase','privacy_renew'] as $action){
     // Each action keeps a real registration, privacy request and native invoice. Only repeated setup is restored.
     [$fixtureDomain,$fixtureDriver]=$holding(placeholderComFixtureName('privacy-retired-'.++$seq.'-placeholder.com'));

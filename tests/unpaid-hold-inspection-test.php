@@ -6,7 +6,7 @@ require __DIR__.'/Support/acquisition-retirement.php';
 use App\Models\{Credit, InvoiceTransaction};
 use Illuminate\Support\Facades\{Cache, DB, Log};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{PayCheck, PricingRule, Refunds};
+use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, PayCheck, PricingRule, Refunds};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 
 $refunds=new Refunds($clock);$account=Account::where('server_id',$tlds[0]->server_id)->sole();
@@ -46,7 +46,7 @@ echo "Deferred inspection failures drained without losing alerts.\n";
 
 // The peer collection is an observation only, even when it happens to be current.
 $guarded=false;
-try{DB::transaction(static fn()=>RefundPayment::lateCredited($ops[0],collect([$ops[0]])));}
+try{DB::transaction(static fn()=>RefundPayment::lateCredited($ops[0],InvoiceMoney::project((int)$ops[0]->invoice_id),collect([$ops[0]])));}
 catch(LogicException){$guarded=true;}
 expect($guarded,'Observed peers are refused inside a transaction');
 same(0,DB::transactionLevel(),'Observed-peer refusal rolls back its transaction');
@@ -70,18 +70,15 @@ foreach(['payment','peer_paid','peer_released'] as $change){
     $op=$domain->operations()->sole();$shut($op);
     $peer=Operation::where('invoice_id',$op->invoice_id)->where('id','!=',$op->id)->sole();$payment=$pay($op);
     $credit=Credit::firstOrCreate(['user_id'=>$user->id,'currency_code'=>'USD'],['amount'=>'0.00']);$before=$balance();
-    $plan=MoneyFacts::credit((int)$credit->id,[(int)$payment->id=>100],$clock->now()->format(DATE_ATOM));
-    $key=MoneyFacts::creditKey((int)$peer->id,'late:0',(int)$credit->id,[$payment->id=>100]);
-    $post=static fn()=>DB::table('invoice_transactions')->insert(['invoice_id'=>$peer->invoice_id,'transaction_id'=>$key,'amount'=>'-1.00','is_credit_transaction'=>true,'fee'=>0,'status'=>'succeeded']);
-    if($change==='peer_released'){
-        MoneyFacts::retainLate($peer,$plan);$credit->update(['amount'=>PricingRule::decimal($before+100)]);$post();
-    }
+    $plan=MoneyFacts::credit((int)$credit->id,[(int)$payment->id=>100],$clock->now()->format(DATE_ATOM));$unpaid=MoneyFacts::stored($peer);
+    $paid=static function()use($peer,$plan,$credit,$before):void{MoneyFacts::retainLate($peer,$plan);$credit->update(['amount'=>PricingRule::decimal($before+100)]);};
+    if($change==='peer_released'){$paid();}
     $raceInvoice=(int)$op->invoice_id;$reads=$lockedReads;$ran=$races;
-    $race=static function()use($change,$payment,$peer,$plan,$credit,$before,$key,$post):void {
+    // The peer's late credit appears, or is reverted to the unpaid state, between the batched read and the locked reread.
+    $race=static function()use($change,$payment,$peer,$credit,$before,$paid,$unpaid):void {
         if($change==='payment'){DB::table('invoice_transactions')->where('id',$payment->id)->update(['amount'=>'2.00']);}
-        elseif($change==='peer_paid'){
-            MoneyFacts::retainLate($peer,$plan);$credit->update(['amount'=>PricingRule::decimal($before+100)]);$post();
-        }else{$peer->update(MoneyFacts::changes($peer,'late-removed'));$credit->update(['amount'=>PricingRule::decimal($before)]);DB::table('invoice_transactions')->where('transaction_id',$key)->delete();}
+        elseif($change==='peer_paid'){$paid();}
+        else{MoneyFacts::restore($peer,$unpaid);$credit->update(['amount'=>PricingRule::decimal($before)]);}
     };
     $retirement->inspect((int)$op->domain_id);
     same($ran+1,$races,$change.': change runs after the unlocked batched peer read');
@@ -92,7 +89,7 @@ foreach(['payment','peer_paid','peer_released'] as $change){
     same($before+($change==='payment'?200:100),$balance(),$change.': locked money reads return exactly the current uncredited funds');
     $refunds->creditRetired($account);
     same($before+($change==='payment'?200:100),$balance(),$change.': repeating the sweep cannot duplicate money');
-    $done=RefundPayment::lateCredited($op->fresh());
+    $done=RefundPayment::lateCredited($op->fresh(),InvoiceMoney::project((int)$op->invoice_id));
     same([$payment->id=>$change==='payment'?200:100],$done,$change.': retained receipt shares match current money without duplication');
     $raceInvoice=null;
 }
