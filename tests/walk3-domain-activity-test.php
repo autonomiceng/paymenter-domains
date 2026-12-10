@@ -30,7 +30,8 @@ App\Models\InvoiceTransaction::create(['invoice_id'=>$invoice->id,'amount'=>'1.0
 MoneyReceiptGateway::automatic($invoice,'synthetic-late-activity',100,'pending');
 Illuminate\Support\Facades\DB::transaction(function()use($card,$clock):void {
     $domain=$card->domain->fresh();$l=HoldingLocks::take($domain,released:$domain->reservation_name===null);
-    expect(ReceiptReturns::adoptClosed($l['operations']->firstWhere('id',$card->id),$l),'The late receipt gets its own retained return plan');
+    // The order already has a recorded return, so the gateway's closed return belongs to it with nothing to write.
+    expect(!ReceiptReturns::adoptClosed($l['operations']->firstWhere('id',$card->id),$l),'The late receipt\'s return already belongs to the order');
 });
 app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class)->creditRejected($card->id);
 same(false,ReceiptReturns::settled($card->fresh()),'The late return is still pending for retry settlement');
