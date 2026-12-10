@@ -38,7 +38,7 @@
 <script>
 window.domainsPhone ??= (() => {
     const codes = @json(\Paymenter\Extensions\Servers\Domains\Services\ContactDetails::CALLING_CODES);
-    const keepZero = @json(\Paymenter\Extensions\Servers\Domains\Services\ContactDetails::KEEP_LEADING_ZERO);
+    const trunks = @json(\Paymenter\Extensions\Servers\Domains\Services\ContactDetails::TRUNK_PREFIXES);
     const message = @json(\Paymenter\Extensions\Servers\Domains\Services\OwnerFormValidation::PHONE);
     const nanp = /^[2-9][0-9]{2}[2-9][0-9]{6}$/;
     // ContactDetails::phone: the registry form of a typed phone, or null.
@@ -57,7 +57,8 @@ window.domainsPhone ??= (() => {
             return nanp.test(digits) ? `+1.${digits}` : null;
         }
         if (value.startsWith('+')) return null;
-        if (digits.startsWith('0') && !keepZero.includes(country)) digits = digits.slice(1);
+        const trunk = trunks[country] ?? '0';
+        if (trunk && digits.startsWith(trunk)) digits = digits.slice(trunk.length);
         return /^[0-9]{4,14}$/.test(digits) && (code + digits).length <= 15 ? `+${code}.${digits}` : null;
     };
     const national = value => !value.trim().startsWith('+');

@@ -41,8 +41,9 @@ final class ContactDetails
         'UY'=>'598', 'UZ'=>'998', 'VA'=>'39', 'VC'=>'1', 'VE'=>'58', 'VG'=>'1', 'VI'=>'1', 'VN'=>'84', 'VU'=>'678', 'WF'=>'681', 'WS'=>'685',
         'XK'=>'383', 'YE'=>'967', 'YT'=>'262', 'ZA'=>'27', 'ZM'=>'260', 'ZW'=>'263'
     ];
-    /** Countries where a national number can start with 0; elsewhere a leading 0 is the trunk prefix and is dropped. */
-    public const KEEP_LEADING_ZERO = ['BF', 'CG', 'CI', 'GA', 'IT', 'NE', 'NO', 'SJ', 'TJ', 'VA'];
+    /** National trunk prefix that typed national numbers drop, from each country's numbering plan: 0 unless listed here.
+     * Empty where there is none and a national number can start with 0, such as Benin's 01 numbers since 2024. */
+    public const TRUNK_PREFIXES = ['BF'=>'', 'BJ'=>'', 'CG'=>'', 'CI'=>'', 'GA'=>'', 'HU'=>'06', 'IT'=>'', 'NE'=>'', 'NO'=>'', 'SJ'=>'', 'TJ'=>'', 'VA'=>''];
 
     public static function limits(string $registrar): array
     { return array_combine(self::FIELDS, $registrar === 'namesilo' ? self::NS_LIMITS : array_fill(0, count(self::FIELDS), 255)); }
@@ -119,7 +120,7 @@ final class ContactDetails
         return count($matches) === 1 ? $matches[0] : '';
     }
 
-    /** A saved phone as people write it: +1.6502530000, or NameSilo's 6502530000 for the US and Canada, reads +1 650-253-0000.
+    /** A saved phone as people write it: +1.6505550100, or NameSilo's 6505550100 for the US and Canada, reads +1 650-555-0100.
      * Validation turns the readable form back into the same saved value. Anything else is returned unchanged. */
     public static function readablePhone(string $value, string $country = ''): string
     {
@@ -146,17 +147,20 @@ final class ContactDetails
             return preg_match('/^[2-9][0-9]{2}[2-9][0-9]{6}$/D', $digits) ? '+1.'.$digits : null;
         }
         if (str_starts_with($value, '+')) { return null; }
-        if (str_starts_with($digits, '0') && !in_array($country, self::KEEP_LEADING_ZERO, true)) { $digits = substr($digits, 1); }
+        $trunk = self::TRUNK_PREFIXES[$country] ?? '0';
+        if ($trunk !== '' && str_starts_with($digits, $trunk)) { $digits = substr($digits, strlen($trunk)); }
         return preg_match('/^[0-9]{4,14}$/D', $digits) && strlen($code.$digits) <= 15 ? '+'.$code.'.'.$digits : null;
     }
 
-    /** A saved phone for the form field beside its country's code: 206 555 0100. A number under another code keeps it. */
+    /** A saved phone for the form field beside its country's code: 206 555 0100. A number under another code keeps it,
+     * and so does one whose national form would save as a different number. */
     public static function phoneField(string $value, string $country): string
     {
-        $readable = self::readablePhone($value, $country);
-        $code = self::CALLING_CODES[strtoupper($country)] ?? null;
+        $country = strtoupper($country); $readable = self::readablePhone($value, $country);
+        $code = self::CALLING_CODES[$country] ?? null;
         if ($code === null || !str_starts_with($readable, '+'.$code.' ')) { return $readable; }
         $national = substr($readable, strlen($code) + 2);
-        return $code === '1' ? str_replace('-', ' ', $national) : $national;
+        $national = $code === '1' ? str_replace('-', ' ', $national) : $national;
+        return self::phone($national, $country) === self::phone($readable, $country) ? $national : $readable;
     }
 }
