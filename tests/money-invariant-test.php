@@ -10,9 +10,9 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, HoldingDeparture, HoldingLocks, InvoiceMoney, PricingRule, Refunds};
 
 // The AE owner uses process-local observations. The native runner disables network I/O.
-function fixtureMoneyRecord(array $rows,array $peers,array $ledger,bool $owner=false,int $total=0):array {
+function fixtureMoneyRecord(array $rows,array $peers,array $ledger,bool $owner=false,int $total=0,array $external=[]):array {
     $facts=MoneyReceiptGateway::fixtureFacts($rows,$ledger);
-    return InvoiceMoney::record($rows,$peers,$ledger,$owner,$total,false,$facts,decisions:array_merge(...array_column($peers,'decisions')));
+    return InvoiceMoney::record($rows,$peers,$ledger,$owner,$total,false,$facts,false,array_merge(...array_column($peers,'decisions')),$external);
 }
 class InvariantReceiptGateway extends MoneyReceiptGateway
 {
@@ -239,14 +239,21 @@ $run = static function (int $seed, string $mode, array $actions) use (
         $peers = \Paymenter\Extensions\Servers\Domains\Models\Operation::where('invoice_id', $invoice->id)->orderBy('id')->get()
             ->map(MoneyFacts::peerOf(...))->all();
         $heldOwner=(bool)array_filter($receipts,static fn($r)=>$r['dispute']==='lost');
-        $money = fixtureMoneyRecord($input, $peers, $ledger, $heldOwner,$debt);
+        // The oracle reads real payments on the distinct dispute bill, not a fictitious row on this invoice.
+        $external=[];
+        foreach(array_merge(...array_column($peers,'decisions')) as $decision){
+            if(!isset($decision['credit_key'])||(int)$decision['bill_invoice_id']===(int)$invoice->id){continue;}
+            $payment=InvoiceTransaction::where('invoice_id',$decision['bill_invoice_id'])->where('transaction_id',$decision['credit_key'])->sole();
+            $external[$payment->transaction_id]=['minor'=>PricingRule::minor($payment->amount),'at'=>$payment->created_at?->timestamp];
+        }
+        $money = fixtureMoneyRecord($input, $peers, $ledger, $heldOwner,$debt,$external);
         $assertProjection($held-$reserved, $money['pool'], 'Projection pool mismatch '.json_encode(compact('seed','mode','trace','held','reserved','money','peers'), JSON_THROW_ON_ERROR));
         $assertProjection($open || $heldOwner || $pending ? 0 : max(0, $held-$reserved), InvoiceMoney::held($money), 'Projection held matches independent oracle');
         $assertProjection($held-$reserved < 0, $money['overdrawn'], 'Projection preserves the signed deficit');
         $assertProjection($debt===0 && $held-$reserved === 0 && !$reserved && !$pending && !$open, InvoiceMoney::settled($money), 'Settled uses pool and unresolved work');
         $parts = array_map(fn($id)=>array_sum(InvoiceMoney::heldFor($money, $id)), array_keys($money['receipts']));
         $assertProjection(max(0,InvoiceMoney::held($money)-$debt), array_sum($parts), 'Receipt shares cover exactly the held pool');
-        $assertProjection($money, fixtureMoneyRecord($input, $peers, $ledger, $heldOwner,$debt), 'Pure record replay is idempotent');
+        $assertProjection($money, fixtureMoneyRecord($input, $peers, $ledger, $heldOwner,$debt,$external), 'Pure record replay is idempotent');
         $projectionChecks += 6;
         $previousOut = $out;
         // One retry must finish synchronous fake returns once funding and the dispute are resolved.
