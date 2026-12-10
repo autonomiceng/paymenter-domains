@@ -61,7 +61,8 @@ function fixturePurchaseAttempt(Operation $op, DateTimeImmutable $start, ?WireOu
         $origin = AcquisitionAdmission::FirstClaim;
         $authority = $writer->recordAcquisitionAdmission((int) $op->id, $origin, 1, $token, []);
         $window = new AcquisitionWindow($origin->value, null, $authority, $start, $end, null);
-        $terms = new SealTerms($op->transition_revision, $digest, new Money($op->amount, $op->currency), 'standard', $end);
+        // A billed row authorizes what its issued line owes; a bare row has no line and authorizes nothing.
+        $terms = new SealTerms($op->transition_revision, $digest, new Money($op->invoice_item_id === null ? '0.00' : $op->amount, 'USD'), 'standard', $end);
         $writer = OperationWriter::at($sealedAt ?? $start);
         same(Transition::Applied, $writer->seal($token, $terms, ['window' => $window->seal(true), 'funding' => []]), 'Fixture purchase seals');
         if ($reply?->sendState !== SendState::DefinitelyUnsent) {

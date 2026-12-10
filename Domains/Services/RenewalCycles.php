@@ -207,11 +207,11 @@ final readonly class RenewalCycles
         $invoice = $l['invoices']->firstWhere('id', $op?->invoice_id); $item = $l['items']->firstWhere('id', $op?->invoice_item_id);
         return !(!$op || $op->action !== 'renew' || $op->funding_basis !== 'paid_invoice' || !$invoice || !$item
                 || $op->service_id !== $l['domain']->service_id || $op->authority_generation !== $l['domain']->authority_generation
-                || (int) $invoice->user_id !== (int) $l['domain']->user_id || $invoice->currency_code !== 'USD'
+                || (int) $invoice->user_id !== (int) $l['service']?->user_id || $invoice->currency_code !== 'USD'
                 || (int) $item->invoice_id !== (int) $invoice->id
                 || !in_array($invoice->status, ['pending', 'cancelled'], true) || self::moneyMoved($l, (int) $invoice->id)
                 || $l['items']->where('invoice_id', $invoice->id)->count() !== 1 || $item->reference_type !== null || $item->reference_id !== null
-                || PricingRule::minor($item->price) !== PricingRule::minor($op->amount) || (string) $item->quantity !== '1'
+                || !DomainBilling::issuedLine($op, $item) || (string) $item->quantity !== '1'
                 || !in_array($op->state, ['waiting', 'queued', 'held'], true) || !self::virgin($op));
     }
     /** Departure confirmation only: the caller's money decision already holds the full locks. */
@@ -275,8 +275,7 @@ final readonly class RenewalCycles
                 $d->update(['renewal_policy' => [...$d->renewal_policy, 'complimentary' => $authorization]]);
                 return Operations::issue(['domain_id' => $d->id, 'service_id' => $s->id, 'server_id' => $d->server_id, 'registrar_key' => $d->registrar_key,
                     'account_fingerprint' => $d->account_fingerprint, 'authority_generation' => $d->authority_generation, 'operation_key' => $key,
-                    'action' => 'renew', 'term' => $years, 'funding_basis' => 'complimentary', 'state' => 'queued', 'amount' => '0.00', 'currency' => 'USD',
-                    'authorized_by' => $staff->id, 'funding_reason' => $reason, 'base_expires_at' => $d->provider_expires_at,
+                    'action' => 'renew', 'term' => $years, 'funding_basis' => 'complimentary', 'state' => 'queued', 'authorized_by' => $staff->id, 'funding_reason' => $reason, 'base_expires_at' => $d->provider_expires_at,
                     'expected_expires_at' => TermSupport::extend($d->provider_expires_at, $years), 'payload' => [],
                     'policy' => ['complimentary' => $authorization, 'renewal' => ['confirmed_revision' => $d->confirmed_revision,
                         'provider_domain_id' => $d->provider_domain_id, 'term' => $years, 'product_id' => (int) $s->product_id, 'annual_plan_id' => (int) $s->plan_id,

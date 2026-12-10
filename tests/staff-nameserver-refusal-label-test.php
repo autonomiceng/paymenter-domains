@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 staffPanel();[, $d]=staffData(true);$actor=staffUser([Staff::VIEW]);Auth::setUser($actor);
 $op=Operation::create(['domain_id'=>$d->id,'service_id'=>$d->service_id,'server_id'=>$d->server_id,'registrar_key'=>$d->registrar_key,
     'account_fingerprint'=>$d->account_fingerprint,'authority_generation'=>$d->authority_generation,'operation_key'=>'staff-refused-nameservers',
-    'action'=>'nameservers','funding_basis'=>'non_billable_management','currency'=>'USD','amount'=>'0.00','state'=>'rejected',
+    'action'=>'nameservers','funding_basis'=>'non_billable_management','state'=>'rejected',
     'safe_code'=>'management_provider_refused','policy'=>['management'=>['input'=>['nameservers'=>['ns1.example.net','ns2.example.net']]]]]);
 $expected='The registrar didn’t accept these nameservers. Check them or contact support.';
 same($expected,Labels::operationReason($op),'Staff request label matches the shared nameserver refusal guidance');
@@ -28,7 +28,7 @@ $namesilo=\Paymenter\Extensions\Servers\Domains\Models\Domain::where('registrar_
 foreach(['register'=>'acquisition_definitely_unsent','nameservers'=>'management_definitely_unsent','renew'=>'renewal_definitely_unsent'] as $action=>$code){
     $retained=new Operation(['domain_id'=>$namesilo->id,'service_id'=>$namesilo->service_id,'server_id'=>$namesilo->server_id,'registrar_key'=>'namesilo',
         'account_fingerprint'=>$namesilo->account_fingerprint,'authority_generation'=>$namesilo->authority_generation,'operation_key'=>'staff-unsent-'.$action,
-        'action'=>$action,'funding_basis'=>$action==='nameservers'?'non_billable_management':'paid_invoice','currency'=>'USD','amount'=>'0.00','state'=>'held',
+        'action'=>$action,'funding_basis'=>$action==='nameservers'?'non_billable_management':'paid_invoice','state'=>'held',
         'safe_code'=>$code]);
     $id=\Illuminate\Support\Facades\DB::table('domains_operations')->insertGetId($retained->getAttributes());
     $current=Operation::findOrFail($id);

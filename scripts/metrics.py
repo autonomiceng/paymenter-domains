@@ -198,7 +198,8 @@ def schema_metrics(sources, namespaces, scopes, constants):
 
 
 def mutation_arrays(source, masked):
-    for match in re.finditer(r'(?:->|::)(' + MUTATIONS + r')\s*\(\s*\[', masked):
+    # Test seeders pass their row through the operationRow builder (tests/Support/operation-row.php).
+    for match in re.finditer(r'(?:->|::)(' + MUTATIONS + r')\s*\(\s*(?:\\?operationRow\s*\(\s*)?\[', masked):
         end = closing_delimiter(masked, match.end(), '[', ']')
         yield match, dict(array_entries(source, match.end(), end)), end
 

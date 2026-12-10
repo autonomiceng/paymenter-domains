@@ -35,7 +35,7 @@ final class HoldingDeparture
             $ids=self::invoiceIds($l);
             $money=InvoiceMoney::projectBatch(Invoice::whereIn('id',$ids)->orderBy('id')->get(),
                 InvoiceTransaction::with('gateway')->whereIn('invoice_id',$ids)->orderBy('id')->get(),InvoiceMoney::peers($ids));
-            $a=self::assess($l,fn(int $id)=>$money[$id]??null,$now,InvoiceMoney::ownerHeld((int)$d->user_id));
+            $a=self::assess($l,fn(int $id)=>$money[$id]??null,$now,InvoiceMoney::ownerHeld((int)$l['user']->id));
             // The account credit each credited invoice would return: its free pool, as confirmation counts it.
             $amounts=[];
             foreach($a['credit'] as $op){$amounts[(int)$op->invoice_id]??=InvoiceMoney::held($money[(int)$op->invoice_id]);}
@@ -166,8 +166,8 @@ final class HoldingDeparture
     private static function assess(array $l,\Closure $money,int $now,bool $ownerHeld): array
     {
         $d=$l['domain'];$blocks=[];$close=[];$credit=[];$kept=[];
-        $block=static function(int $line,?int $invoice=null,?int $op=null)use(&$blocks,$d):void{
-            $blocks[]=['line'=>$line,'invoice'=>$invoice,'operation'=>$op,'hold_domain'=>in_array($line,[self::OWNER_HOLD,self::OVERDRAWN],true)?self::holdDomain((int)$d->user_id):null];
+        $block=static function(int $line,?int $invoice=null,?int $op=null)use(&$blocks,$l):void{
+            $blocks[]=['line'=>$line,'invoice'=>$invoice,'operation'=>$op,'hold_domain'=>in_array($line,[self::OWNER_HOLD,self::OVERDRAWN],true)?self::holdDomain((int)$l['user']->id):null];
         };
         if($ownerHeld){$block(self::OWNER_HOLD);}
         foreach(self::renewals($l) as $op){

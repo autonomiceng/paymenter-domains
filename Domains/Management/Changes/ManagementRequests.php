@@ -92,12 +92,11 @@ trait ManagementRequests
             if ($initial !== null && $l['stamp'] !== $initial) { throw new \DomainException('Privacy authority changed.'); }
             $this->peers($l, correction: $correction, action: $action);
             if ($action === 'auth_code_email' && $this->emailCooling($l)) { throw new \DomainException('Transfer code cooldown active.'); }
-            $policy = ['management' => ['actor_id' => (int) $actor->id, 'reason' => (int)$actor->id===(int)$d->user_id?'owner_request':'staff_correction', 'input' => $clean,
+            $policy = ['management' => ['actor_id' => (int) $actor->id, 'reason' => (int)$actor->id===(int)$l['service']->user_id?'owner_request':'staff_correction', 'input' => $clean,
                 'at' => $this->clock->now()->format(DATE_ATOM), 'generation' => $d->authority_generation, ...($correction !== null ? ['correction' => $correction, 'correction_link' => CorrectionProgress::link($l, $correction, $action)] : [])]];
             $data = ['domain_id' => $d->id, 'service_id' => $d->service_id, 'server_id' => $d->server_id, 'registrar_key' => $d->registrar_key,
                 'account_fingerprint' => $d->account_fingerprint, 'authority_generation' => $d->authority_generation, 'authorized_by' => (int) $actor->id,
-                'operation_key' => $key, 'action' => $action, 'term' => 1, 'currency' => 'USD', 'amount' => '0.00',
-                'funding_basis' => 'non_billable_management', 'state' => 'queued', 'payload' => $clean, 'policy' => $policy];
+                'operation_key' => $key, 'action' => $action, 'term' => 1, 'funding_basis' => 'non_billable_management', 'state' => 'queued', 'payload' => $clean, 'policy' => $policy];
             if (in_array($action, ['privacy_purchase', 'privacy_renew'], true)) { $data = ManagementPrivacy::invoice($data, $l, $driver, $this->clock); }
             return ManagementSequence::create($data, $driver->prerequisite($action, $clean), $plan);
         });
@@ -142,12 +141,12 @@ trait ManagementRequests
         OperationClaims::outside();$seed=Operation::findOrFail($id)->domain()->firstOrFail();
         return FreshTransaction::run(function()use($actor,$id,$seed):Operation{
             $l=HoldingLocks::take($seed,(int)$actor->id);$op=$l['operations']->firstWhere('id',$id);
-            if((int)$actor->id!==(int)$l['domain']->user_id&&(!$l['staff']||!$l['staff']->hasPermission('admin.domains.manage'))){throw new \DomainException('Management permission required.');}
+            if((int)$actor->id!==(int)$l['service']->user_id&&(!$l['staff']||!$l['staff']->hasPermission('admin.domains.manage'))){throw new \DomainException('Management permission required.');}
             if(!$op||ManagementSequence::started($op,$l['operations'])||!ManagementEvidence::resolved($op,$l['domain'])||!ManagementEvidence::idle($op)){throw new \DomainException('Management retirement unavailable.');}
             if($op->managementAttempt()?->terminal!==null){return $op;}
             if($op->invoice_id){$invoice=$l['invoices']->firstWhere('id',$op->invoice_id);$item=$l['items']->firstWhere('id',$op->invoice_item_id);
-                if(!$invoice||!$item||(int)$item->invoice_id!==(int)$invoice->id||(int)$invoice->user_id!==(int)$l['domain']->user_id||$invoice->currency_code!=='USD'||(string)$item->quantity!=='1'||PricingRule::minor($item->price)!==PricingRule::minor($op->amount)){throw new \DomainException('Privacy line changed.');}ManagementPrivacy::requireLine($op,$l,$invoice,$item);
-                if((int)$actor->id!==(int)$l['domain']->user_id||!$invoice||!in_array($invoice->status,['pending','cancelled'],true)||$l['transactions']->contains('invoice_id',$invoice->id)){throw new \DomainException('Privacy financial activity requires review.');}
+                if(!$invoice||!$item||(int)$item->invoice_id!==(int)$invoice->id||(int)$invoice->user_id!==(int)$l['service']->user_id||$invoice->currency_code!=='USD'||(string)$item->quantity!=='1'||PricingRule::minor($item->price)<=0){throw new \DomainException('Privacy line changed.');}ManagementPrivacy::requireLine($op,$l,$invoice,$item);
+                if((int)$actor->id!==(int)$l['service']->user_id||!$invoice||!in_array($invoice->status,['pending','cancelled'],true)||$l['transactions']->contains('invoice_id',$invoice->id)){throw new \DomainException('Privacy financial activity requires review.');}
                 $invoice->update(['status'=>'cancelled']);
             }
             $at=$this->clock->now();$terminal=$op->invoice_id?PrivacyRetirement::terminal($op,$l['domain'],(int)$actor->id,$at):['actor_id'=>(int)$actor->id,'at'=>$at->format(DATE_ATOM)];

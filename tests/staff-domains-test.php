@@ -390,7 +390,7 @@ same('$123,456,789,012,345,678.1234',\Paymenter\Extensions\Servers\Domains\Money
 $costUser=staffUser([Staff::VIEW,Staff::COSTS]); Auth::setUser($costUser);
 // Saved request rows on the held domain, so the renewal fixture builder can seal them. Each sets only the columns its probe names.
 $saved=static fn(string $key,array $columns)=>tap((new Operation)->forceFill(['domain_id'=>$held->id,'service_id'=>$held->service_id,'server_id'=>$held->server_id,
-    'registrar_key'=>$held->registrar_key,'operation_key'=>'staff-cost-'.$key,'currency'=>'USD',...$columns]))->saveQuietly();
+    'registrar_key'=>$held->registrar_key,'operation_key'=>'staff-cost-'.$key,...$columns]))->saveQuietly();
 $renewal=sealRenewal($saved('renewal',['action'=>'renew','state'=>'succeeded','cost'=>['actual'=>['amount'=>'8.95','currency'=>'USD']],
     'policy'=>['renewal'=>['cost_cap'=>['amount'=>'12.00','currency'=>'USD']]],...MoneyFacts::blank()]),amount:'8.9500');
 $retained=$renewal->getAttributes(); $cost=fn(Operation $op)=>[($f=RequestFacts::for($op))['cost'],$f['cost_sub']];
@@ -419,7 +419,7 @@ foreach(['renewal_cancelled_unpaid'=>'renew','acquisition_cancelled_unpaid'=>'re
         ->recordTerminal((int)$unpaid->id,$action === 'renew' ? $code : 'unpaid_closed',$action === 'renew' ? $proof : [...$proof, 'unfunded'=>true]));
     same(['Not charged',null],$cost($unpaid),'Closed unpaid request was not charged: '.$code);
     if($action==='renew'){$possible=sealRenewal($unpaid);}else{
-        $possible=$saved('possibly-sent',['action'=>'register','state'=>'rejected','safe_code'=>$code,'amount'=>'8.95']);
+        $possible=$saved('possibly-sent',['action'=>'register','state'=>'rejected','safe_code'=>$code]);
         fixturePurchaseAttempt($possible,new DateTimeImmutable);$possible->refresh();
     }
     same(null,$cost($possible)[0],'A send attempt keeps the cost Missing: '.$code);

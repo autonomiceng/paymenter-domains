@@ -95,7 +95,7 @@ final class PaymentClearance
         $ids = collect($invoiceIds)->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
         if (!$ids) { return; }
         if (DB::transactionLevel() !== 1 || ($l['advisory'] ?? true)) { throw new \LogicException('Renewal clearance requires writer locks.'); }
-        $user = (int) $l['domain']->user_id;
+        $user = (int) $l['service']->user_id;
         $current = self::configured($user);
         if ($failure = self::$active?->failure ?? $current->failure) { self::unavailable($failure); }
         if (self::$active && (self::$active->row !== $current->row || self::$active->user !== $user)) {

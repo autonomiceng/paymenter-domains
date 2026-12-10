@@ -169,8 +169,7 @@ final class ContactRecovery
             [$domain, $operations] = self::lock($hint); $op = $operations->firstWhere('id', $hint->id);
             self::identity($op, $domain, $service, $product); self::unsent($op);
             if ($op->action !== 'contacts' || $op->state !== 'held' || $op->funding_basis !== 'non_billable_management'
-                || $op->invoice_id !== null || $op->invoice_item_id !== null || PricingRule::minor($op->amount) !== 0
-                || (int) $op->term !== 1 || $op->moneyRecorded()) { throw new \DomainException('Contact disposition unavailable.'); }
+                || $op->invoice_id !== null || $op->invoice_item_id !== null || (int) $op->term !== 1 || $op->moneyRecorded()) { throw new \DomainException('Contact disposition unavailable.'); }
             $at = now()->toImmutable();
             if (!OperationWriter::at($at)->recordContact((int) $op->id, self::DISPOSITION, ['actor_id' => (int) $actor->id, 'reason' => $reason,
                 'at' => $at->toIso8601String(), 'outcome' => 'definitely_unsent', 'financial' => 'non_refundable'], self::DISPOSITION)) {
@@ -222,7 +221,7 @@ final class ContactRecovery
             || $op->registrar_key !== $domain->registrar_key || $op->account_fingerprint !== $domain->account_fingerprint
             || $domain->reservation_name !== $domain->domain || (int) $service->user_id !== (int) $domain->user_id
             || (int) $product->server_id !== (int) $domain->server_id || !$domain->billing_managed
-            || $service->currency_code !== $op->currency || !in_array($service->status, [Service::STATUS_PENDING, Service::STATUS_ACTIVE], true)) {
+            || $service->currency_code !== 'USD' || !in_array($service->status, [Service::STATUS_PENDING, Service::STATUS_ACTIVE], true)) {
             throw new \DomainException('Contact ownership changed.');
         }
     }

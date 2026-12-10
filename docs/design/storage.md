@@ -51,10 +51,13 @@ binding; unknown operation binding/generation stays null and cannot authorize ne
 TLD and account binding must be independently proven at conversion or conversion stops. The
 original Enom tables preserve ciphertext as read-only audit; new operation policy/cost are
 re-encrypted after restructuring, with no runtime alias or dual write. Contradictions stay unresolved.
-Money returns have no snapshot. `return_to` (original_payment, account_credit or late; written once) is the decision;
-the keyed native credit rows and AE allocations are what moved; `void_release`, `dispute_assessment` and `closed_adoption`
-evidence rows record the rest. A replay finds its key and posts nothing. Plain funding_basis/reason/authorized_by retain their
-administrative meanings as checked projections and cannot independently authorize spending.
+Money returns have no snapshot. `return_to` (original_payment or account_credit, written once) is the decision; a
+provisional `late` gives way once to the first of those. The keyed native credit rows and AE allocations are what moved;
+`void_release`, `dispute_assessment` and `closed_adoption` evidence rows record the rest. A replay finds its key and posts
+nothing. Plain funding_basis/reason/authorized_by retain their administrative meanings as checked projections and cannot
+independently authorize spending.
+Operations store no amount or currency. The read-only `Operation::amount` reads the native line by `invoice_item_id`;
+complimentary, nonbillable and demo rows owe zero. A paid row without its line refuses. The native invoice must be USD.
 
 `domains_prices` is authoritative for new exact wholesale/source/hold facts. Retained TLD
 cost/renew_price/sale_holds fields are conversion-source audit data, never a runtime price fallback;
@@ -666,6 +669,10 @@ invoice locks precede services, matching InvoiceFunding. All billing price/rule 
 locking reads, including within an older native cron read view. MariaDB paired-connection tests
 and EXPLAIN remain 39: verify owner-invoice range locks, mixed-service ordering, concurrent native
 cancellation/config writers and publication; SQLite establishes sequential behavior only.
+The holding's `user_id` is its original owner: it keys the owner lock, history, notices and departure.
+Live decisions (payer, invoice owner, acting owner, complimentary grant) read the owner from the locked
+native service. Live name reads use `Domain::nativeOwner` (service and order); the owner's holding
+page, which shows history, also requires the original owner.
 
 Scheduled `domains_billing_enabled` and owner-requested `domains_manual_renewals_enabled` default
 false and are independent. `domains_issue_days`/`domains_due_days` default 21/7; new scheduled debts

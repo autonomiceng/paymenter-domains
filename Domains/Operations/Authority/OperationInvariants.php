@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, CapturedCharg
 final class OperationInvariants
 {
     private const BINDING = ['id', 'domain_id', 'service_id', 'server_id', 'registrar_key', 'account_fingerprint', 'authority_generation', 'action',
-        'term', 'currency', 'amount', 'invoice_id', 'invoice_item_id', 'operation_key', 'funding_basis', 'authorized_by', 'funding_reason'];
+        'term', 'invoice_id', 'invoice_item_id', 'operation_key', 'funding_basis', 'authorized_by', 'funding_reason'];
     /** Checkout evidence present once is never changed or removed. */
     private const FROZEN_POLICY = ['native_acquisition_cancelled_at', 'native_acquisition_closure', 'unpaid_retirement', 'price',
         'seller_revision', 'calendar', 'renewal', 'renewal_auto_pay', 'complimentary', 'management', 'privacy'];

@@ -17,7 +17,7 @@ foreach (['enom', 'namesilo'] as $i => $registrar) {
             $state->quote = $refuseAt === null || $read >= $refuseAt ? $quote : '7.00';
         };
         same(['7.0000', '9.10'], [$op->cost['estimated'], $op->amount], 'Paid transfer has frozen cost and issued total');
-        $frozen = [$op->amount, $op->currency, $op->cost, $op->policy['checkout'], $op->policy['price']];
+        $frozen = [$op->amount, $op->cost, $op->policy['checkout'], $op->policy['price']];
         $finance = nativeFinancialSnapshot($op); unset($finance['domain']);
         $r = $engine->execute($op->id);
         $writes = array_values(array_intersect($state->calls, ['TP_CreateOrder', 'transferDomain']));
@@ -32,7 +32,7 @@ foreach (['enom', 'namesilo'] as $i => $registrar) {
             same($i === 0 || $case === 'lower' ? 'pending' : 'uncertain', $r->state, 'Acknowledgement keeps the existing unresolved disposition: '.$registrar.' '.$case);
             same(2, $state->reads, 'In-ceiling transfer passes both observations');
         }
-        same($frozen, [$r->amount, $r->currency, $r->cost, $r->policy['checkout'], $r->policy['price']], 'Dispatch preserves frozen operation evidence');
+        same($frozen, [$r->amount, $r->cost, $r->policy['checkout'], $r->policy['price']], 'Dispatch preserves frozen operation evidence');
         $after = nativeFinancialSnapshot($r); unset($after['domain']);
         same($finance, $after, 'Dispatch preserves invoice, item, payment, service and credit rows');
         $calls = $state->calls; $engine->execute($op->id); same($calls, $state->calls, 'Held or sent transfer is never replayed');
@@ -44,7 +44,7 @@ foreach (['enom', 'namesilo'] as $i => $registrar) {
     $original = clone $op;
     foreach (['total', 'missing', 'currency', 'unit', 'invalid'] as $fault) {
         $op = clone $original;
-        if ($fault === 'total') { $op->amount = '6.99'; }
+        if ($fault === 'total') { $line = clone $op->item; $line->price = '6.99'; $op->setRelation('item', $line); }
         else { $saved = $op->cost; match ($fault) {
             'missing' => $saved['estimated'] = null, 'currency' => $saved['currency'] = 'EUR',
             'unit' => $saved['unit'] = 'year', 'invalid' => $saved['estimated'] = 'invalid',

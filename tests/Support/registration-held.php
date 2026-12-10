@@ -85,7 +85,7 @@ $queuedName=reservedFixtureName('queued-held.test');
 $holding=Domain::create(['service_id'=>9001,'user_id'=>$user->id,'server_id'=>$server->id,'registrar_key'=>'namesilo','account_fingerprint'=>$binding->fingerprint,
     'domain'=>$queuedName,'sld'=>'queued-held','tld'=>$ending,'status'=>'registration_pending','provenance'=>'purchased']);
 $op=Operation::create(['domain_id'=>$holding->id,'service_id'=>9001,'server_id'=>$server->id,'registrar_key'=>'namesilo','account_fingerprint'=>$binding->fingerprint,
-    'authority_generation'=>$holding->authority_generation,'operation_key'=>'held-package-operation','action'=>'register','term'=>1,'state'=>'queued','currency'=>'USD','amount'=>'20.00']);
+    'authority_generation'=>$holding->authority_generation,'operation_key'=>'held-package-operation','action'=>'register','term'=>1,'state'=>'queued']);
 $before=$op->fresh()->getRawOriginal();Queue::fake();$ports=app(RuntimePorts::class);expect(!$ports->accepted($account),'No default runtime provider factory');
 app(RuntimeWork::class)->operation($op->id);same($before,$op->fresh()->getRawOriginal(),'Runtime does not dispatch or claim queued registration');
 commerceReject(fn()=>$ports->operation($op));Queue::assertNothingPushed();

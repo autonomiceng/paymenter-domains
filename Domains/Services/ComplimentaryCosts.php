@@ -76,7 +76,7 @@ final class ComplimentaryCosts
             $purchase = $op && AcquisitionAttempt::key($op->action) !== null;
             if(!$staff?->hasPermission('admin.domains.fund')||!$staff->hasPermission('admin.domains.manage')||!$staff->hasPermission('admin.domains.costs')||$reason===''||strlen($reason)>500
                 ||!$review||$review['amount']!==$amount||!self::awaitingApproval($op,$clock->now())){throw new \DomainException('Current unsent registrar cost approval required.');}
-            ComplimentaryAccounts::require($op->policy['account_complimentary'],(int)$l['domain']->user_id);
+            ComplimentaryAccounts::require($op->policy['account_complimentary'],(int)$l['service']->user_id);
             $approve = static fn (\DateTimeImmutable $at): array => ['action'=>'release','phase'=>'completed','operation_key'=>$op->operation_key,
                 'generation'=>$op->authority_generation,'actor_id'=>$staff->id,'reason'=>$reason,'at'=>$at->setTimezone(new \DateTimeZone('UTC'))->format(DATE_ATOM),'approved_cost'=>$amount,
                 'before'=>['state'=>'held','reason'=>'registrar_price_increased'],'after'=>['state'=>'queued','reason'=>null]];

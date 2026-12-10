@@ -69,8 +69,7 @@ final readonly class AcquisitionAuthority
     {
         $saved = $op->cost ?? [];
         try {
-            if ($op->currency !== 'USD' || ($saved['currency'] ?? null) !== 'USD' || ($saved['unit'] ?? null) !== 'term_total'
-                || !is_string($saved['estimated'] ?? null)) { throw new \InvalidArgumentException; }
+            if (($saved['currency'] ?? null) !== 'USD' || ($saved['unit'] ?? null) !== 'term_total' || !is_string($saved['estimated'] ?? null)) { throw new \InvalidArgumentException; }
             $ceiling = new Money($saved['estimated'], 'USD');
             $total = new Money((string) $op->amount, 'USD');
         } catch (\InvalidArgumentException) {

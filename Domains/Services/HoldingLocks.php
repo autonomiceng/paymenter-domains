@@ -42,6 +42,7 @@ final class HoldingLocks
         $currentView = $advisory || FreshTransaction::active();
         $operations = Operation::where('domain_id', $seed->id)->when($currentView, fn ($q) => $q->withAcquisitionStep())
             ->when($advisory,fn($q)=>$q->whereIn('id',$opIds)->limit(100))->orderBy('id')->when(!$advisory,fn($q)=>$q->lockForUpdate())->get();
+        foreach ($operations as $op) { if ($line = $items->firstWhere('id', $op->invoice_item_id)) { $op->setRelation('item', $line); } } // Amounts read the locked line.
         // Payment rows of the locked invoices, last (HoldingNativeLocks::transactions).
         $transactions = HoldingNativeLocks::transactions($invoices->pluck('id'), $advisory);
         // Core may already have a snapshot. Follow the writer's operation, attempt, evidence lock order.

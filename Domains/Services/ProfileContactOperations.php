@@ -78,7 +78,7 @@ final class ProfileContactOperations
                 $s=$this->step($r,$op);
                 if($s->state()!=='ready'){throw new \DomainException('Profile attempt already claimed.');}
                 $ctx->requireReservedCapacity();
-                $terms=new SealTerms((int)$r->transition_revision,$s->payloadDigest,new Money('0.00',$r->currency),'contact_profile',
+                $terms=new SealTerms((int)$r->transition_revision,$s->payloadDigest,new Money('0.00','USD'),'contact_profile',
                     min($ctx->deadline,$this->clock->now()->setTimezone(new \DateTimeZone('UTC'))->modify('+30 seconds')));
                 if($this->writer()->seal($s->facts->token,$terms)!==Transition::Applied){throw new \DomainException('Profile attempt already claimed.');}
                 return $s->facts->token;
@@ -145,7 +145,7 @@ final class ProfileContactOperations
     private function authority(Operation $op,\Closure $work,?string $stage=null): mixed
     {
         try {
-            $result=$this->claims->withProfileAuthority($op,function($binding,$owner,$r)use($work){$this->binding->requireMatch($binding);return $work($r);});
+            $result=$this->claims->withProfileAuthority($op,function($binding,$r)use($work){$this->binding->requireMatch($binding);return $work($r);});
         }catch(ProfileAuthorityMismatch|AccountBindingMismatch $error){
             if($stage!==null&&$this->diagnostic!==null){($this->diagnostic)($stage,false);}
             throw $error;

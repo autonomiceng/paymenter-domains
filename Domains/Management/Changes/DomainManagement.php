@@ -199,10 +199,10 @@ final class DomainManagement
         if($this->localCheck&&($this->localCheck)($b)!==true){throw new ManagementDeferred('Management acceptance required.');}
         $driver->requireChange($b, $action, $correction !== null);
         if(in_array($action,['privacy_purchase','privacy_renew'],true)){
-            if($actor!==(int)$d->user_id){throw new \DomainException('Privacy billing is owner-only.');}
+            if($actor!==(int)$l['service']->user_id){throw new \DomainException('Privacy billing is owner-only.');}
             $this->features->requireManagement(); if(!$this->accepted||$this->intervalSeconds<25||$this->intervalSeconds>86400){throw new \DomainException('Management acceptance required.');}
         }
-        if ($actor !== (int) $d->user_id && (!$l['staff'] || !$l['staff']->hasPermission('admin.domains.manage'))) { throw new \DomainException('Management permission required.'); }
+        if ($actor !== (int) $l['service']->user_id && (!$l['staff'] || !$l['staff']->hasPermission('admin.domains.manage'))) { throw new \DomainException('Management permission required.'); }
         if (!$driver->bindsTo($b) || !$driver->capabilities()->binding->matches($b)
             || $driver->capabilities()->get(self::capability($action))->support !== Support::Supported) { throw new \DomainException('Management capability unsupported.'); }
         if($advisory){$this->bindings->requireProcessing($b);}

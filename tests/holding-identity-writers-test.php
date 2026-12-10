@@ -13,7 +13,7 @@ $role = Role::create(['name' => 'Identity manager', 'permissions' => ['admin.dom
 $staff = commerceUser(); $staff->update(['role_id' => $role->id]);
 $management = Operation::create(['domain_id' => $op->domain_id, 'service_id' => $op->service_id, 'server_id' => $op->server_id,
     'registrar_key' => $op->registrar_key, 'account_fingerprint' => $op->account_fingerprint, 'authority_generation' => 1,
-    'operation_key' => 'identity-contact-close', 'action' => 'contacts', 'term' => 1, 'currency' => 'USD', 'amount' => '0.00',
+    'operation_key' => 'identity-contact-close', 'action' => 'contacts', 'term' => 1,
     'state' => 'held', 'safe_code' => 'contact_details_required', 'funding_basis' => 'non_billable_management']);
 $fund = fn () => DB::transaction(fn () => InvoiceFunding::lock($op->invoice_id)->requireInitial($op, $domain));
 $holding = fn () => DB::transaction(fn () => HoldingLocks::take($domain));

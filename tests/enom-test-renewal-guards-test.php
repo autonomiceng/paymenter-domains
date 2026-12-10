@@ -32,7 +32,7 @@ same('uncertain',$wireEngine->run($wireOp->id,$wireWriter)->state,'Off preserves
 $termAmount=Paymenter\Extensions\Servers\Domains\Services\PricingRule::total($termOp->amount,2);
 $termPolicy=$termOp->policy;$termPolicy['renewal']['term']=2;$termPolicy['renewal']['cost_cap']=['amount'=>'16.0000','currency'=>'USD'];
 $termOp->policy=$termPolicy;
-DB::table('domains_operations')->where('id',$termOp->id)->update(['term'=>2,'amount'=>$termAmount,
+DB::table('domains_operations')->where('id',$termOp->id)->update(['term'=>2,
     'expected_expires_at'=>'2029-10-18','policy'=>$termOp->getAttributes()['policy']]);
 DB::table('invoice_items')->where('id',$termOp->invoice_item_id)->update(['price'=>$termAmount]);
 App\Helpers\ExtensionHelper::addPayment($termInvoice->id,null,$termAmount);

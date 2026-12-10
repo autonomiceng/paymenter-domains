@@ -65,7 +65,7 @@ final class DomainBilling
             if ($late !== null) { $price = LateRenewalQuote::price($l, $late, $price); }
             $amount = PricingRule::total($price['annual_gross'], $years);
             return RenewalCycles::issue($l, function (string $key) use ($d, $s, $l, $actor, $calendar, $years, $amount, $term, $cap, $late, $price): Invoice {
-                $invoice = new Invoice(['user_id' => $d->user_id, 'currency_code' => 'USD', 'status' => Invoice::STATUS_PENDING, 'due_at' => $calendar['due']]);
+                $invoice = new Invoice(['user_id' => $s->user_id, 'currency_code' => 'USD', 'status' => Invoice::STATUS_PENDING, 'due_at' => $calendar['due']]);
                 $invoice->send_create_email = false; $invoice->save();
                 $item = $invoice->items()->create(['reference_type' => null, 'reference_id' => null, 'quantity' => 1, 'price' => $amount,
                     'description' => InvoiceDescription::renewal($d->domain, $d->provider_expires_at, $years)]);
@@ -75,8 +75,7 @@ final class DomainBilling
                 $operation = Operations::issue(['domain_id' => $d->id, 'service_id' => $s->id, 'server_id' => $d->server_id,
                     'registrar_key' => $d->registrar_key, 'account_fingerprint' => $d->account_fingerprint, 'authority_generation' => $d->authority_generation,
                     'invoice_id' => $invoice->id, 'invoice_item_id' => $item->id, 'operation_key' => $key, 'action' => 'renew', 'term' => $years,
-                    'funding_basis' => 'paid_invoice', 'state' => 'waiting', 'amount' => $amount, 'currency' => 'USD',
-                    'base_expires_at' => $calendar['expiry'], 'expected_expires_at' => TermSupport::extend($d->provider_expires_at, $years)->format('Y-m-d'),
+                    'funding_basis' => 'paid_invoice', 'state' => 'waiting', 'base_expires_at' => $calendar['expiry'], 'expected_expires_at' => TermSupport::extend($d->provider_expires_at, $years)->format('Y-m-d'),
                     'policy' => ['calendar' => $calendar, 'price' => $price, 'renewal' => ['confirmed_revision' => $d->confirmed_revision,
                         'provider_domain_id' => $d->provider_domain_id, 'cost_cap' => $cap, ...($term !== null ? ['term_rule' => $term] : []), ...($late !== null ? ['late' => ['expiry' => $late['expiry'], 'deadline' => $late['deadline']]] : []), 'term' => $years, 'product_id' => (int) $s->product_id, 'annual_plan_id' => (int) $s->plan_id,
                         'user_id' => (int) $s->user_id, 'order_id' => (int) $s->order_id]], 'payload' => []]);
@@ -180,15 +179,18 @@ final class DomainBilling
         if (!$invoice || !$item || !$invoice->due_at || !$op->base_expires_at || !$op->expected_expires_at || $l['items']->where('invoice_id', $op->invoice_id)->count() !== 1 || $op->action !== 'renew' || $op->funding_basis !== 'paid_invoice' || ($years !== null && (int) $op->term !== $years)
             || $op->service_id !== $d->service_id || $op->server_id !== $d->server_id || $op->registrar_key !== $d->registrar_key
             || $op->account_fingerprint !== $d->account_fingerprint || $op->authority_generation !== $d->authority_generation
-            || (!$allowCancelled && $invoice->status === Invoice::STATUS_CANCELLED) || (int) $invoice->user_id !== (int) $d->user_id || $invoice->currency_code !== 'USD'
+            || (!$allowCancelled && $invoice->status === Invoice::STATUS_CANCELLED) || (int) $invoice->user_id !== (int) $l['service']?->user_id || $invoice->currency_code !== 'USD'
             || (int) $item->invoice_id !== (int) $invoice->id || $item->reference_type !== null || $item->reference_id !== null
-            || (string) $item->quantity !== '1' || PricingRule::minor($item->price) !== PricingRule::minor($op->amount)
-            || PricingRule::minor($op->amount) <= 0 || $op->currency !== 'USD'
+            || (string) $item->quantity !== '1' || !self::issuedLine($op, $item)
             || $op->base_expires_at?->format('Y-m-d') !== ($op->policy['calendar']['expiry'] ?? null)
             || $op->expected_expires_at?->format('Y-m-d') !== TermSupport::extend($op->base_expires_at, (int) $op->term)?->format('Y-m-d')
             || $invoice->due_at?->format('Y-m-d') !== ($op->policy['calendar']['due'] ?? null)) { throw new \DomainException('Existing renewal obligation requires review.'); }
         return $invoice;
     }
+
+    /** The renewal line still owes what was issued: the frozen annual price times the term, positive. */
+    public static function issuedLine(Operation $op, \App\Models\InvoiceItem $item): bool
+    { try { return PricingRule::minor($item->price) > 0 && PricingRule::minor($item->price) === PricingRule::minor(PricingRule::total((string) ($op->policy['price']['annual_gross'] ?? ''), (int) $op->term)); } catch (\InvalidArgumentException|\RuntimeException) { return false; } }
 
     /** Owner preview reads without a transaction or row locks. The writer repeats every check under HoldingLocks. */
     public function requestOptions(Domain $d): array

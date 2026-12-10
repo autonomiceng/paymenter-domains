@@ -20,7 +20,7 @@ $clock = new class implements Clock {
     public function now(): DateTimeImmutable { return $this->instant; }
 };
 $operation = static fn (string $key, string $action = 'renew'): int => (int) DB::table('domains_operations')->insertGetId(['server_id' => 1, 'registrar_key' => 'enom',
-    'domain_id' => 1, 'service_id' => 1, 'operation_key' => $key, 'action' => $action, 'state' => 'queued', 'currency' => 'USD']);
+    'domain_id' => 1, 'service_id' => 1, 'operation_key' => $key, 'action' => $action, 'state' => 'queued']);
 $writer = new OperationWriter($clock); $step = StepKey::renew();
 $in = static fn (Closure $work) => DB::transaction($work);
 $later = static fn (int $seconds) => $clock->now()->modify("+$seconds seconds");

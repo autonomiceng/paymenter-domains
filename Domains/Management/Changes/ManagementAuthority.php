@@ -44,7 +44,7 @@ final readonly class ManagementAuthority
         if (!is_string($cost)) { throw new \DomainException('Management spending terms unavailable.'); }
         // The seal enters pending in this transaction; the sealed attempt records the revision it leaves.
         Operations::apply($op, OperationEvent::Seal);
-        $terms = new SealTerms($op->transition_revision, $digest, new Money($cost, $op->currency), 'management', $context->deadline);
+        $terms = new SealTerms($op->transition_revision, $digest, new Money($cost, 'USD'), 'management', $context->deadline);
         if ($this->writer->seal($token, $terms, $funding ? ['funding'=>$funding] : null) !== Transition::Applied
             || $this->writer->consumeGrant($token) !== Transition::Applied) {
             throw new \DomainException('Management claim changed.');

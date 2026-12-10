@@ -26,8 +26,7 @@ final class PrivacyRetirement
             if(!in_array($op->action,['privacy_purchase','privacy_renew'],true)||$op->state!=='rejected'||$op->safe_code!=='management_retired'
                 ||$op->domain_id!==$d->id||$op->service_id!==$d->service_id||$op->server_id!==$d->server_id||$op->registrar_key!==$d->registrar_key
                 ||$op->account_fingerprint!==$d->account_fingerprint||$op->authority_generation<1||$op->authority_generation!==$d->authority_generation
-                ||$op->funding_basis!=='paid_invoice'||$op->currency!=='USD'||$op->term!==1||PricingRule::minor($op->amount)<=0
-                ||!$op->invoice_id||!$op->invoice_item_id||!$op->completed_at
+                ||$op->funding_basis!=='paid_invoice'||$op->term!==1||PricingRule::minor($op->amount)<=0||!$op->invoice_id||!$op->invoice_item_id||!$op->completed_at
                 ||$op->provider_order_id!==null||$op->confirmed_expires_at!==null
                 ||array_diff(array_keys($p),['management','privacy','staff_actions'])
                 ||array_diff(array_keys($op->cost??[]),['estimated','currency','unit'])

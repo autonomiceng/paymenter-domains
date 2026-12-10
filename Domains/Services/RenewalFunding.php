@@ -20,7 +20,7 @@ final class RenewalFunding
         if ($op->action !== 'renew' || $op->domain_id !== $d->id || $op->service_id !== $d->service_id
             || $op->server_id !== $d->server_id || $op->registrar_key !== $d->registrar_key
             || $op->account_fingerprint !== $d->account_fingerprint || $op->authority_generation !== $d->authority_generation
-            || $op->currency !== 'USD' || !TermSupport::valid((int) $op->term)
+            || !TermSupport::valid((int) $op->term)
             || $op->base_expires_at?->format('Y-m-d') !== $d->provider_expires_at?->format('Y-m-d')
             || $op->expected_expires_at?->format('Y-m-d') !== TermSupport::extend($op->base_expires_at, (int) $op->term)?->format('Y-m-d')
             || ($r['confirmed_revision'] ?? null) !== $d->confirmed_revision || ($r['provider_domain_id'] ?? null) !== $d->provider_domain_id
@@ -46,8 +46,7 @@ final class RenewalFunding
             $a = $op->policy['complimentary'] ?? []; $current = $d->renewal_policy['complimentary'] ?? [];
             $account=isset($op->policy['account_complimentary']);
             if($account){ComplimentaryInvoices::require($op,$l);}
-            if ((!$account&&($op->invoice_id !== null || $op->invoice_item_id !== null)) || PricingRule::minor($op->amount) !== 0
-                || (!$sent && !$account && $current !== $a)
+            if ((!$account&&($op->invoice_id !== null || $op->invoice_item_id !== null)) || (!$sent && !$account && $current !== $a)
                 || ($a['generation'] ?? null) !== $d->authority_generation || ($a['expiry'] ?? null) !== $op->base_expires_at->format('Y-m-d')
                 || ($a['years'] ?? null) !== (int) $op->term || ($a['actor'] ?? null) !== $op->authorized_by
                 || ($r['cost_cap'] ?? null) !== ($a['cap'] ?? null) || !isset($a['cap'], $a['at'])
@@ -56,10 +55,9 @@ final class RenewalFunding
         }
         $invoice = $l['invoices']->firstWhere('id', $op->invoice_id); $item = $l['items']->firstWhere('id', $op->invoice_item_id);
         if ($op->funding_basis !== 'paid_invoice' || !$invoice || !$item
-            || (int) $invoice->user_id !== (int) $d->user_id || $invoice->currency_code !== 'USD'
+            || (int) $invoice->user_id !== (int) $l['service']->user_id || $invoice->currency_code !== 'USD'
             || (int) $item->invoice_id !== (int) $invoice->id || $item->reference_type !== null || $item->reference_id !== null
-            || (string) $item->quantity !== '1' || PricingRule::minor($op->amount) <= 0
-            || PricingRule::minor($item->price) !== PricingRule::minor($op->amount)) { throw new \DomainException('Renewal invoice authority changed.'); }
+            || (string) $item->quantity !== '1' || !DomainBilling::issuedLine($op, $item)) { throw new \DomainException('Renewal invoice authority changed.'); }
         $refusal = RenewalDecision::invoiceRefusal($invoice->due_at?->format('Y-m-d'), $op->policy['calendar']['due'] ?? null, $invoice->status);
         if ($refusal !== null) { throw new RenewalHold($refusal, 'Renewal invoice authority changed.'); }
         $allocations = [];
@@ -72,7 +70,7 @@ final class RenewalFunding
         }
         if (!$sent) {
             $invoice->setRelation('items',$l['items']->where('invoice_id',$invoice->id));
-            if (PricingRule::minor($invoice->total)!==PricingRule::minor($op->amount)) {
+            if (PricingRule::minor($invoice->total)!==PricingRule::minor($item->price)) {
                 throw new OperationRefused(OperationFailure::PaymentReview,'Renewal debt changed. Review the invoice and credit notes before retrying.');
             }
         }

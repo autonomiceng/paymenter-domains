@@ -2,6 +2,7 @@
 // Native Filament fixture adapted from Enom444f31c tests/enom-admin-panel.php.
 // MIT, Copyright (c) 2026 Autonomic Engineering. Fixture registration only.
 declare(strict_types=1);
+require_once __DIR__.'/operation-row.php';
 require_once __DIR__.'/acquisition-evidence-fixture.php';
 require_once __DIR__.'/money-facts.php';
 use Filament\Facades\Filament;
@@ -101,11 +102,11 @@ function staffData(bool $ordinaryCompleted = false): array
         $observed=$domain->observation;
         $observed['facts']+=['name'=>$domain->domain,'generation'=>$domain->authority_generation,'account_fingerprint'=>$domain->account_fingerprint];
         $domain->update(['observation'=>$observed]);
-        $op=Operation::create([...($i===1?$b:$a),'domain_id'=>$domain->id,'service_id'=>$domain->service_id,'authority_generation'=>1,
-            'operation_key'=>'private-operation-'.$i,'action'=>'transfer','currency'=>'USD','amount'=>'18.00','state'=>$i===1?'succeeded':'pending',
+        $op=Operation::create(\operationRow([...($i===1?$b:$a),'domain_id'=>$domain->id,'service_id'=>$domain->service_id,'authority_generation'=>1,
+            'operation_key'=>'private-operation-'.$i,'action'=>'transfer','state'=>$i===1?'succeeded':'pending',
             'safe_code'=>$i===1?null:'transfer_needs_action','payload'=>['epp'=>'PRIVATE-EPP','contacts'=>['email'=>'PRIVATE-CONTACT']],
             'policy'=>$ordinaryCompleted&&$i===1 ? [] : ['provider_message'=>'PRIVATE-PROVIDER-MESSAGE'],
-            'cost'=>['estimated'=>'827.43','actual'=>['amount'=>'839.47','currency'=>'USD'],'currency'=>'USD'], ...MoneyFacts::blank()]);
+            'cost'=>['estimated'=>'827.43','actual'=>['amount'=>'839.47','currency'=>'USD'],'currency'=>'USD'], ...MoneyFacts::blank()]));
         if (!$ordinaryCompleted || $i !== 1) {
             fixturePurchaseAttempt($op, new DateTimeImmutable, \Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome::unknown(['execution'=>null,'corrections'=>['contacts'=>true]]));
         }

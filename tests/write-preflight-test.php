@@ -51,7 +51,8 @@ $state->change = '';
 // The final live quote must fit BOTH frozen limits, including fractions smaller than a cent.
 $moneyBefore = $nativeMoney(); $original = clone $op;
 foreach ([['6.000001', $op->amount, $op->cost], ['6.00', '5.99', $op->cost]] as [$cost, $amount, $ceiling]) {
-    $state->cost = $cost; $op->amount = $amount; $op->cost = $ceiling;
+    $line = clone $op->item; $line->price = $amount; // The issued line, changed in memory only.
+    $state->cost = $cost; $op->setRelation('item', $line); $op->cost = $ceiling;
     try { $fresh->inspect($op, $op->domain, $ctx()); throw new LogicException('Above-limit registration accepted'); }
     catch (WriteHeld $held) { same('registrar_price_increased', $held->reason, 'Fresh quote respects frozen order limits'); }
 }

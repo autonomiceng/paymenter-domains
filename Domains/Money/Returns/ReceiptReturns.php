@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations, OperationWriter};
 use App\Enums\InvoiceTransactionStatus;
-use App\Models\{AdjustmentNote,Credit,Invoice,InvoiceTransaction};
+use App\Models\{AdjustmentNote,Credit,Invoice,InvoiceTransaction,Service};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, MoneyDecisions, MoneyOutcome, MoneyRequest, MoneyResult, MoneyScope, OperationClaims, OperationFailure, OperationRefused, PricingRule, RefundProof};
 use Paymenter\Extensions\Servers\Domains\Money\{AccountCredit, MoneyDisplay, Posting, ReturnOutcome, StripeGateway, Native\InvoiceScope};
@@ -42,7 +42,7 @@ final class ReceiptReturns
     {
         if(!is_string($row?->transaction_id)||$row->transaction_id===''){throw new OperationRefused(OperationFailure::PaymentReview,'Original payment identity is missing. Check the invoice transaction before retrying.');}
         $a=['transaction_id'=>(int)$row->id,'gateway_id'=>(int)$row->gateway_id,'receipt'=>$row->transaction_id,'key'=>$prefix.hash('sha256',$row->transaction_id),'amount_minor'=>$minor];
-        $invoice=$l['invoices']->firstWhere('id',$op->invoice_id);self::requireReceipt($op,$l['domain'],$row,$invoice,$a);
+        $invoice=$l['invoices']->firstWhere('id',$op->invoice_id);self::requireReceipt($op,$l['service'],$row,$invoice,$a);
         $evidence=array_key_exists($row->transaction_id,$prepared)?$prepared[$row->transaction_id]:throw new ReceiptUnprepared('Original payment changed. Refresh the invoice and try again.');
         if($evidence instanceof \Throwable){throw new OperationRefused(OperationFailure::PaymentReview,'Original payment could not be checked. Review the gateway and try again.',$evidence);}
         if($evidence!==null&&[$evidence['invoice_id']??null,$evidence['user_id']??null,$evidence['payment_intent_id']??null,$evidence['received_minor']??null]
@@ -234,14 +234,14 @@ final class ReceiptReturns
     public static function customerSummary(Operation $op,?array $money=null): ?array { $s=self::summary($op,$money);return $s===self::ZERO?null:$s; }
     /** The recorded account credit, in the same words on customer and staff pages. */
     public static function credited(int $minor): string { return MoneyDisplay::charge($minor).' added to account credit.'; }
-    private static function requireReceipt(Operation $op, Domain $domain, ?InvoiceTransaction $row, ?Invoice $invoice, array $allocation): void
+    private static function requireReceipt(Operation $op, Service $service, ?InvoiceTransaction $row, ?Invoice $invoice, array $allocation): void
     {
         if (!$row || $row->invoice_id !== $op->invoice_id || (int) $row->gateway_id !== $allocation['gateway_id']
             || $row->transaction_id !== $allocation['receipt'] || $row->status !== InvoiceTransactionStatus::Succeeded
             || !StripeGateway::known($row->gateway)) {
             throw new OperationRefused(OperationFailure::PaymentReview,'Original payment identity changed. Review the invoice transaction before retrying.');
         }
-        if (!$invoice || (int) $invoice->user_id !== (int) $domain->user_id || $invoice->currency_code !== $op->currency) {
+        if (!$invoice || (int) $invoice->user_id !== (int) $service->user_id || $invoice->currency_code !== 'USD') {
             throw new OperationRefused(OperationFailure::PaymentReview,'Payment owner or currency changed. Review the invoice before retrying.');
         }
     }

@@ -25,7 +25,7 @@ final class DomainSummaries
     }
     public function listed(User $owner,int $now): array
     {
-        $base=Domain::where('user_id',$owner->id)->whereHas('service',fn($q)=>$q->where('user_id',$owner->id)->whereHas('order',fn($q)=>$q->where('user_id',$owner->id)));$rows=[];
+        $base=Domain::where('user_id',$owner->id)->nativeOwner($owner->id);$rows=[];
         foreach ((clone $base)->pluck('id')->chunk(250) as $ids) { $rows+=$this->batch($owner,$ids->all(),$now); }
         return array_filter($rows,fn($row)=>!$row->abandoned && !$row->neverPaidOrder());
     }
@@ -35,8 +35,7 @@ final class DomainSummaries
         if (count($domainIds)>250) { throw new \InvalidArgumentException('At most 250 domains per batch.'); }
         if (!$domainIds) { return []; }
         $now??=app(Clock::class)->now()->getTimestamp();
-        $owned=fn($q)=>$q->where('user_id',$owner->id)->whereHas('order',fn($q)=>$q->where('user_id',$owner->id));
-        $domains=Domain::where('user_id',$owner->id)->whereIn('id',$domainIds)->whereHas('service',$owned)->get()->keyBy('id')->all();
+        $domains=Domain::where('user_id',$owner->id)->whereIn('id',$domainIds)->nativeOwner($owner->id)->get()->keyBy('id')->all();
         $services=Service::whereIn('id',array_map(fn($d)=>$d->service_id,$domains))->where('user_id',$owner->id)->get()->keyBy('id')->all();
         $renewals=[];
         // Status, order and renewal: the same projection the domain page reads, loaded once for the batch.

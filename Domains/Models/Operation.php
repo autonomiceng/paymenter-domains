@@ -32,7 +32,7 @@ class Operation extends Model
     /** Written only by Operations::schedule. */
     public const SCHEDULE_FIELDS = ['retry_lane', 'due_at', 'deadline_at'];
     protected $hidden = ['profile_fingerprint', 'account_fingerprint', 'payload', 'policy', 'cost', 'transition_revision', 'funding_reason', 'authorized_by', ...self::SCHEDULE_FIELDS];
-    protected $casts = ['transition_revision' => 'integer', 'waiver_note_id' => 'integer', 'authority_generation' => 'integer', 'payload' => 'encrypted:array', 'policy' => 'encrypted:array', 'cost' => 'encrypted:array', 'amount' => 'decimal:2', 'base_expires_at' => 'immutable_date', 'expected_expires_at' => 'immutable_date', 'confirmed_expires_at' => 'immutable_date', 'completed_at' => 'immutable_datetime'];
+    protected $casts = ['transition_revision' => 'integer', 'waiver_note_id' => 'integer', 'authority_generation' => 'integer', 'payload' => 'encrypted:array', 'policy' => 'encrypted:array', 'cost' => 'encrypted:array', 'base_expires_at' => 'immutable_date', 'expected_expires_at' => 'immutable_date', 'confirmed_expires_at' => 'immutable_date', 'completed_at' => 'immutable_datetime'];
 
     /** The first terminal audit. Locked callers load it under the operation lock or read it with a lock here. */
     public function acquisitionTerminalProof(bool $lock = false): array
@@ -227,4 +227,14 @@ class Operation extends Model
 
     public function invoice() { return $this->belongsTo(\App\Models\Invoice::class); }
     public function domain() { return $this->belongsTo(Domain::class); }
+    /** The issued native line. HoldingLocks sets the row it locked; lists eager load it. */
+    public function item() { return $this->belongsTo(\App\Models\InvoiceItem::class, 'invoice_item_id'); }
+    /** What the request owes in USD, read only: its issued line's price when paid; complimentary, nonbillable and demo
+     * rows owe zero. A paid row without its own line has no amount, so callers refuse. */
+    public function getAmountAttribute(): string
+    {
+        if (in_array($this->funding_basis, ['complimentary', 'non_billable_management', 'offline_demo'], true)) { return '0.00'; }
+        if ($this->funding_basis === 'paid_invoice' && ($item = $this->item) && (int) $item->invoice_id === (int) $this->invoice_id) { return (string) $item->price; }
+        throw new \DomainException('The paid invoice line is missing. Review the invoice before retrying.');
+    }
 }

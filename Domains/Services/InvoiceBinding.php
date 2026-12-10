@@ -150,7 +150,7 @@ final class InvoiceBinding
             'registrar_key' => $s->registrar, 'account_fingerprint' => $s->fingerprint, 'authority_generation' => 1,
             'invoice_id' => $invoice->id, 'invoice_item_id' => $item->id, 'operation_key' => 'invoice-item:'.$item->id,
             'action' => $s->action, 'term' => $s->term, 'funding_basis' => $line['complimentary']?'complimentary':'paid_invoice', 'state' => $line['complimentary']?'queued':'waiting',
-            'amount' => $line['retail']['total'], 'currency' => 'USD', 'policy' => [
+            'policy' => [
                 CheckoutEvidence::DIGEST => CheckoutEvidence::digest($domain, $checkout), 'price' => self::price($s),
                 ...($line['complimentary']?['account_complimentary'=>$line['complimentary']]:[])],
             'cost' => ['estimated' => $s->wholesale, 'currency' => 'USD', 'unit' => 'term_total'], 'payload' => OrderContact::capture($service->user()->firstOrFail(), $line['setup_tld']) + $defaults]);
@@ -179,12 +179,10 @@ final class InvoiceBinding
             || (int) $op->invoice_id !== (int) $invoice->id || (int) $op->invoice_item_id !== (int) $item->id || (int) $item->invoice_id !== (int) $invoice->id
             || $item->reference_type !== $service->getMorphClass() || (int) $item->reference_id !== (int) $service->id
             || (string) $item->quantity !== '1' || (string) $service->quantity !== '1' || ($c['name'] ?? null) !== $domain->domain || ($domain->reservation_name !== $domain->domain && ($domain->reservation_name !== null || $op->safe_code !== UnpaidAcquisitionProof::CODE))
-            || ($c['term'] ?? null) !== (int) $op->term || ($c['action'] ?? null) !== $op->action || ($c['currency'] ?? null) !== $op->currency
-            || $service->currency_code !== 'USD' || $invoice->currency_code !== 'USD' || $op->currency !== 'USD'
-            || $op->authority_generation !== $domain->authority_generation || $domain->authority_generation < 1
+            || ($c['term'] ?? null) !== (int) $op->term || ($c['action'] ?? null) !== $op->action || ($c['currency'] ?? null) !== 'USD'
+            || $service->currency_code !== 'USD' || $invoice->currency_code !== 'USD' || $op->authority_generation !== $domain->authority_generation || $domain->authority_generation < 1
             || $op->server_id !== $domain->server_id || $op->registrar_key !== $domain->registrar_key || $op->account_fingerprint !== $domain->account_fingerprint
-            || (int) $product->id !== (int) $service->product_id || (int) $product->server_id !== (int) $domain->server_id
-            || ($op->funding_basis!=='complimentary' && PricingRule::minor($item->price) !== PricingRule::minor($op->amount)) || PricingRule::minor($c['total'] ?? null) !== PricingRule::minor($op->amount)) {
+            || (int) $product->id !== (int) $service->product_id || (int) $product->server_id !== (int) $domain->server_id || PricingRule::minor($c['total'] ?? null) !== PricingRule::minor($op->funding_basis === 'complimentary' ? '0.00' : $item->price)) {
             throw new \DomainException('Frozen domain invoice binding changed.');
         }
     }

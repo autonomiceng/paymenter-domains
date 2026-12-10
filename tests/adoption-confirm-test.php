@@ -98,7 +98,7 @@ $op = Operation::create(operationRow(['domain_id' => $d->id, 'service_id' => $d-
     'account_fingerprint' => $d->account_fingerprint, 'authority_generation' => $d->authority_generation, 'operation_key' => RenewalCycles::key($d),
     'action' => 'renew', 'term' => 1, 'state' => 'queued', 'funding_basis' => 'paid_invoice',
     'base_expires_at' => $d->provider_expires_at, 'expected_expires_at' => $d->provider_expires_at->addYear(), 'payload' => [],
-    'policy' => ['calendar' => ['due' => '2027-10-13'], 'renewal' => ['confirmed_revision' => $d->confirmed_revision, 'provider_domain_id' => $d->provider_domain_id, 'term' => 1,
+    'policy' => ['price' => ['annual_gross' => '10.00'], 'calendar' => ['due' => '2027-10-13'], 'renewal' => ['confirmed_revision' => $d->confirmed_revision, 'provider_domain_id' => $d->provider_domain_id, 'term' => 1,
         'product_id' => (int) $service->product_id, 'annual_plan_id' => (int) $service->plan_id, 'user_id' => (int) $service->user_id, 'order_id' => (int) $service->order_id]]], $line));
 same(3, count($presenter->present($d->fresh(), false)->history), 'Native history includes the exact issued renewal with null reference');
 DB::table('domains_operations')->where('id', $op->id)->update(['invoice_item_id' => $invoices['paid'][1]->id]);

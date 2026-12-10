@@ -12,8 +12,8 @@ final class ReceiptReversals
 {
     public static function forInvoice(Invoice $seen): array
     {
-        $invoice=Invoice::findOrFail($seen->id);$credits=[];
-        $ops=Operation::where('invoice_id',$invoice->id)->where('currency',$invoice->currency_code)
+        $invoice=Invoice::findOrFail($seen->id);$credits=[];if($invoice->currency_code!=='USD'){return [];}
+        $ops=Operation::where('invoice_id',$invoice->id)->with('item')
             ->whereHas('domain',fn($q)=>$q->where('user_id',$invoice->user_id)->whereHas('service',fn($q)=>$q->where('user_id',$invoice->user_id)))
             ->orderBy('id')->limit(251)->get();
         if($ops->isEmpty()){return [];}

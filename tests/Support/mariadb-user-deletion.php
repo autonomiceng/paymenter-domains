@@ -31,7 +31,7 @@ if($phase==='seed'){
     try{
         for($i=1;$i<=200;$i++){
             DB::table('domains_operations')->insert(['server_id'=>1,'registrar_key'=>'enom','domain_id'=>1000+$i,'service_id'=>2000+$i,
-                'operation_key'=>'service-index-'.$i,'action'=>'register','state'=>'held','currency'=>'USD']);
+                'operation_key'=>'service-index-'.$i,'action'=>'register','state'=>'held']);
         }
         // Match the deletion read with no domain/invoice matches, plus its cancellation/adoption twins.
         $queries=[

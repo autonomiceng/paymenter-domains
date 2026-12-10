@@ -26,12 +26,12 @@ final class ManagementPrivacy
         if(!is_string($retail)||PricingRule::minor($retail)<=0){throw new \DomainException('Positive privacy retail required.');}
         $price=new \App\Classes\Price(['price'=>$retail,'currency'=>Currency::where('code','USD')->sole()],apply_exclusive_tax:true,tax:$l['tax']);
         $amount=RetailLine::decimal($price->price);$due=$clock->now()->modify('+7 days')->format('Y-m-d');
-        $invoice=new Invoice(['user_id'=>$l['domain']->user_id,'currency_code'=>'USD','status'=>Invoice::STATUS_PENDING,'due_at'=>$due]);
+        $invoice=new Invoice(['user_id'=>$l['service']->user_id,'currency_code'=>'USD','status'=>Invoice::STATUS_PENDING,'due_at'=>$due]);
         $invoice->send_create_email=false;$invoice->save();
         $item=$invoice->items()->create(['reference_type'=>null,'reference_id'=>null,'quantity'=>1,'price'=>$amount,'description'=>InvoiceDescription::privacy($l['domain']->domain, $data['payload']['privacy_terms']['base'], $clock->now())]);
         $data['policy']['privacy']=['user_id'=>(int)$l['service']->user_id,'order_id'=>(int)$l['service']->order_id,'product_id'=>(int)$l['service']->product_id,
             'annual_plan_id'=>(int)$l['service']->plan_id,'due'=>$due,'base'=>$data['payload']['privacy_terms']['base'],'retail'=>$retail,'issued_line'=>PrivacyRetirement::line($invoice,$item)];
-        return array_replace($data,['invoice_id'=>$invoice->id,'invoice_item_id'=>$item->id,'amount'=>$amount,'funding_basis'=>'paid_invoice','state'=>'waiting']);
+        return array_replace($data,['invoice_id'=>$invoice->id,'invoice_item_id'=>$item->id,'funding_basis'=>'paid_invoice','state'=>'waiting']);
     }
     public static function requireLine(\Paymenter\Extensions\Servers\Domains\Models\Operation $op,array $l,Invoice $invoice,\App\Models\InvoiceItem $item): void
     {
