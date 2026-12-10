@@ -77,7 +77,7 @@ DB::table('domains_obligation_alerts')->where('id',$hold)->update(['resolved_at'
 $retired=$new('recheck-retired-placeholder.com');$retiredPayment=InvoiceTransaction::where('invoice_id',$retired->invoice_id)->where('amount','>','0')->sole();
 DB::table('invoice_transactions')->where('id',$retiredPayment->id)->update(['amount'=>'1.00']);
 DB::table('domains_operations')->where('id',$retired->id)->update(['state'=>'rejected','safe_code'=>\Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof::CODE]);
-$cid=MoneyReceiptGateway::local($retired,'late:0',-100,[$retiredPayment->id=>100]);
+$cid=MoneyFacts::creditOf($retired);
 DB::transaction(fn()=>Invoice::findOrFail($retired->invoice_id)->update(['status'=>'cancelled']));
 MoneyFacts::retainLate($retired,MoneyFacts::credit($cid,[(int)$retiredPayment->id=>100]));
 $activity=new ReflectionMethod(AcquisitionRetirement::class,'activity');
