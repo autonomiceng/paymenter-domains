@@ -161,7 +161,7 @@ final class InvoiceMoney
         return $record;
     }
     public static function ownerHeld(int $userId): bool
-    { return AccountMoneyHolds::open(User::findOrFail($userId))!==[]; }
+    { $owner=User::find($userId); return $owner!==null&&AccountMoneyHolds::open($owner)!==[]; }
     public static function lockedRecord(array $l,int $invoiceId,iterable $peers,?bool $ownerHold=null): array
     {
         if(DB::transactionLevel()<1||($l['advisory']??true)){throw new \LogicException('Money reads require holding locks.');}
@@ -192,13 +192,14 @@ final class InvoiceMoney
         $invoices=collect($invoices);if($invoices->isEmpty()){return [];}
         (new \Illuminate\Database\Eloquent\Collection($invoices->all()))->loadMissing(['items','adjustmentNotes']);
         $rows=collect($rows)->groupBy('invoice_id');$peers=collect($peers)->groupBy('invoice_id');
-        $users=User::whereIn('id',$invoices->pluck('user_id')->unique())->get()->keyBy('id');$held=[];
         $decisions=collect(OperationAttempts::moneyDecisions($peers->flatten(1)->pluck('id')->all()))->groupBy('operation_id');
-        $out=[];$invoiceGateways=StripeGateway::discover();$receipts=null;
+        $out=[];$invoiceGateways=StripeGateway::discover();$receipts=null;$held=[];
+        // Dispute holds come only from the AE gateway, so without one there is no owner to read.
+        $users=$invoiceGateways?User::whereIn('id',$invoices->pluck('user_id')->unique())->get()->keyBy('id'):collect();
         if(!$invoiceGateways){try{$receipts=StripeGateway::receiptReader();}catch(\DomainException $refused){$receipts=fn()=>throw $refused;}}
         foreach($invoices as $invoice){
             $owned=$peers->get($invoice->id,collect());
-            try{$held[$invoice->user_id]??=AccountMoneyHolds::open($users->get($invoice->user_id))!==[];
+            try{$held[$invoice->user_id]??=($owner=$users->get($invoice->user_id))!==null&&AccountMoneyHolds::open($owner)!==[];
                 $out[$invoice->id]=self::readRecord($invoice,$rows->get($invoice->id,collect()),$owned,$held[$invoice->user_id],invoiceGateways:$invoiceGateways,receipts:$receipts,
                 decisions:$owned->flatMap(fn($op)=>$decisions->get($op->id,collect()))->all());}
             catch(\Throwable){$out[$invoice->id]=null;}
