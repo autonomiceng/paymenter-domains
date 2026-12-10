@@ -13,13 +13,14 @@ use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\TestCatalogueFacts;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomTestSendLimit, LocalAccountEnrollment, NameSiloSandbox, RuntimePorts};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 
-final class TestFacts extends TestCommand
+final class TestFacts extends TestConsole
 {
-    protected $signature = 'domains:test-facts {server : Domains server id}';
+    protected $signature = 'domains:test-facts {server? : Domains server id}';
     protected $description = 'Print local TEST account and catalogue facts as JSON without provider requests';
 
-    protected function work(Server $server): int
+    protected function runTest(): int
     {
+        $server = $this->argument('server') === null ? null : $this->testServer((int) $this->argument('server'));
         $this->step = 'reading saved account facts';
         // Saved-work callers may register only the console commands, without loading native runtime hooks.
         if (!app()->bound(RegistrarRegistry::class)) {
@@ -32,8 +33,8 @@ final class TestFacts extends TestCommand
         $rows = $accounts->map(self::account(...));
         $enom = $accounts->where('registrar_key', 'enom')->where('environment', 'test');
         $login = $enom->count() === 1 ? EnomTestSendLimit::login($enom->sole()) : null;
-        $this->line(json_encode(['account' => $rows->firstWhere('server_id', (int) $server->id),
-            'accounts' => $rows->all(), 'configuration' => app(AccountBindings::class)->configurationStatus((int) $server->id),
+        $this->line(json_encode(['account' => $server === null ? null : $rows->firstWhere('server_id', (int) $server->id),
+            'accounts' => $rows->all(), 'configuration' => $server === null ? null : app(AccountBindings::class)->configurationStatus((int) $server->id),
             'catalogue' => CatalogueActivation::initializationState()['state'],
             'local_enrollment' => $rows->contains('local_enrollment', true) || Server::where('extension', 'Domains')->whereHas('settings', static fn ($q) => $q->where('key', LocalAccountEnrollment::KEY))->exists(),
             'enom_usage' => $login === null ? null : array_intersect_key(EnomTestSendLimit::usage($login),

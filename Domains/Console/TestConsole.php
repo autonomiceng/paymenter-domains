@@ -3,6 +3,9 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Console;
 
+use App\Models\Server;
+use Paymenter\Extensions\Servers\Domains\Models\Account;
+
 /** Shared refusal and output handling for installed TEST commands. */
 abstract class TestConsole extends \Illuminate\Console\Command
 {
@@ -41,6 +44,18 @@ abstract class TestConsole extends \Illuminate\Console\Command
             $this->writeRefusal('Refused while '.$this->step.': unexpected error, recorded in the application log. Fix: read the log entry, then run the command again.');
         }
         return self::FAILURE;
+    }
+
+    protected function testServer(int $id): Server
+    {
+        $server = Server::find($id);
+        if (!$server || $server->extension !== 'Domains' || !$server->enabled) {
+            throw new TestRefused('the server id given is not an enabled Domains server', 'name the id of an enabled Domains server');
+        }
+        if (\Illuminate\Support\Facades\Schema::hasTable((new Account)->getTable()) && Account::where('server_id', $server->id)->where('environment', '!=', 'test')->exists()) {
+            throw new TestRefused('server '.$server->id.' holds a live registrar account', 'use a server whose account is in the TEST environment');
+        }
+        return $server;
     }
 
     private function writeRefusal(string $text): void

@@ -17,14 +17,7 @@ abstract class TestCommand extends TestConsole
 
     final protected function runTest(): int
     {
-        $server = Server::find((int) $this->argument('server'));
-        if (!$server || $server->extension !== 'Domains' || !$server->enabled) {
-            throw new TestRefused('the server id given is not an enabled Domains server', 'name the id of an enabled Domains server');
-        }
-        if (\Illuminate\Support\Facades\Schema::hasTable((new Account)->getTable()) && Account::where('server_id', $server->id)->where('environment', '!=', 'test')->exists()) {
-            throw new TestRefused('server '.$server->id.' holds a live registrar account', 'use a server whose account is in the TEST environment');
-        }
-        return $this->work($server);
+        return $this->work($this->testServer((int) $this->argument('server')));
     }
 
     protected function enomAccount(Server $server): Account
