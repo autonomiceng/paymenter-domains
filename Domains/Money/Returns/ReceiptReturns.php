@@ -70,11 +70,11 @@ final class ReceiptReturns
     }
     /** Adopt the gateway-owned closed return for reporting, never reallocating its share; reserve an own key inside close()
      * for a receipt without one. The gateway's return belongs only to a request closed before payment (InvoiceMoney's closed
-     * owner). A false result
+     * owner). $money and $peers: the decision's current record and invoice peers, read here when not given. A false result
      * leaves the returned money record current; a true result ends this decision. */
-    public static function adoptClosed(Operation $op,array $l,bool $existingOnly=false,array $prepared=[],?array &$money=null): bool
+    public static function adoptClosed(Operation $op,array $l,bool $existingOnly=false,array $prepared=[],?array &$money=null,?\Illuminate\Support\Collection $peers=null): bool
     {
-        $money=InvoiceMoney::load($l,(int)$op->invoice_id,$peers);
+        if($money===null||$peers===null){$money=InvoiceMoney::load($l,(int)$op->invoice_id,$peers);}
         $done=RefundPayment::creditedShares($op->safe_code===\Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof::CODE?$peers:[$op],$money);
         $bound=[];foreach($money['returns'] as $plans){foreach($plans as $p){foreach($p['allocations'] as $a){if(isset($a['gateway_key'])){$bound[]=$a['transaction_id'];}}}}
         $owner=in_array($op->safe_code,InvoiceMoney::CLOSED_OWNERS,true);
@@ -95,6 +95,14 @@ final class ReceiptReturns
         self::decide($op,'late');
         if($reserved){self::requireLedger($op,$l);}
         return true;
+    }
+    /** Inside close(): whether the operation has an earlier card return, which release() settles first and whose pending
+     * share stops a new return. $money and $peers keep this one money read for the rest of the decision. */
+    public static function earlier(?Operation $op,array $l,?array &$money,?\Illuminate\Support\Collection &$peers=null): bool
+    {
+        if($op?->return_to===null){return false;}
+        $money=InvoiceMoney::load($l,(int)$op->invoice_id,$peers);
+        return (bool)self::plans($op,$money);
     }
     /** The cause of the operation's next return: its first, or the next late return once the first is recorded. */
     public static function increment(Operation $op,array $money): string

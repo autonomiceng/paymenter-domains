@@ -26,12 +26,13 @@ final class RefundRepairs
     /** Finish with current money evidence, before releasing the last decision's locks.
      * A release alone cannot settle the repair for a return that still needs the closed-order decision.
      * The caller's overdrawn result also confirms the alert table exists. A card plan needs fresh ledger evidence
-     * after a close has changed it. Returns true for bad money evidence, not pending gateway returns or dispute holds. */
-    public static function finishLocked(?Operation $op,array $l,int $now,bool $release=false,bool $receipt=false,?bool $overdrawn=null): bool
+     * after a close has changed it. Returns true for bad money evidence, not pending gateway returns or dispute holds.
+     * $money: the decision's record when the decision added no card return; one with a card return is read again. */
+    public static function finishLocked(?Operation $op,array $l,int $now,bool $release=false,bool $receipt=false,?bool $overdrawn=null,?array $money=null): bool
     {
         if(!$op||(!$receipt&&$op->state!=='rejected'&&!$release)){return false;}
         if($op->return_to!==null){
-            $money=$release?InvoiceMoney::load($l,(int)$op->invoice_id):self::lockedMoney($op,$l);
+            if($money===null||ReceiptReturns::plans($op,$money)){$money=$release?InvoiceMoney::load($l,(int)$op->invoice_id):self::lockedMoney($op,$l);}
             if(ReceiptReturns::plans($op,$money)){$overdrawn=$money['overdrawn'];}
         }
         if($overdrawn){self::recordLocked($op,$l['domain'],$now,$receipt);return true;}

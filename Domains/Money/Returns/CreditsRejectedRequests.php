@@ -78,25 +78,33 @@ trait CreditsRejectedRequests
         $seen = Operation::findOrFail($id); $staff = $review !== null;
         // A departed holding released its name: its late money is credited on the released row, never a new holding.
         if ($seen->domain?->status === 'departed') { return $this->creditDeparted($seen, $review); }
-        if (!$review) {
+        // Automatic work first releases an earlier card return and stops while it is pending (release()); a request without
+        // one reads money once, in the decision. A staff review is answered now on the full scope.
+        $returned = null;
+        for ($settled = $review !== null; ; $settled = true) {
+            $earlier = false;
+            $decision = ReceiptReturns::close($seen, self::request($seen, $review ? null : self::REJECTED, $review?->actorId),
+                function (array $l, array $prepared) use ($id, $review, $settled, &$earlier): ?array {
+                    $money=null;
+                    if(!$settled&&($earlier=ReceiptReturns::earlier($l['operations']->firstWhere('id',$id),$l,$money))){return null;}
+                    $release=false;$overdrawn=null;$value=$this->creditRejectedLocked($l,$id,$review,$prepared,$release,$overdrawn,$money);
+                    RefundRepairs::finishLocked($l['operations']->firstWhere('id',$id),$l,$this->clock->now()->getTimestamp(),release:$release,overdrawn:$overdrawn,money:$money);
+                    return $value;
+                });
+            if (!$earlier || $decision->outcome === MoneyOutcome::Deferred || $decision->error) { break; }
             $returned = ReceiptReturns::release($id, $this->clock->now(), self::REJECTED, $deferred);
             if ($deferred) { return $returned; }
             if (ReturnOutcome::of($seen->refresh())->pending()>0) { return $returned; }
         }
-        // A staff review is answered now on the full scope; automatic work locks only the order's invoice.
-        $decision = ReceiptReturns::close($seen, self::request($seen, $review ? null : self::REJECTED, $review?->actorId),
-            function (array $l, array $prepared) use ($id, $review): ?array {
-                $release=false;$overdrawn=null;$value=$this->creditRejectedLocked($l,$id,$review,$prepared,$release,$overdrawn);
-                RefundRepairs::finishLocked($l['operations']->firstWhere('id',$id),$l,$this->clock->now()->getTimestamp(),release:$release,overdrawn:$overdrawn);
-                return $value;
-            });
         if ($decision->outcome === MoneyOutcome::Deferred) { if ($staff) { throw new StaffReviewRefused(MoneyDecisions::BUSY); } return $returned ?? null; }
         if ($decision->error) { if(!$decision->error instanceof StaffReviewRefused){RefundRepairs::failed($id,$this->clock->now()->getTimestamp());} if($staff&&$decision->error instanceof OperationRefused){throw new StaffReviewRefused($decision->error->getMessage());} throw $decision->error; }
         return $decision->value ?? $returned ?? null;
     }
 
-    private function creditRejectedLocked(array $l, int $id, ?StaffOperationReview $review, array $prepared, bool &$release, ?bool &$overdrawn): ?array
+    /** $money: in, the decision's money record if already read; out, a record whose card returns are still current, else null. */
+    private function creditRejectedLocked(array $l, int $id, ?StaffOperationReview $review, array $prepared, bool &$release, ?bool &$overdrawn, ?array &$money = null): ?array
     {
+        $read = $money; $money = null;
         $review?->check($l); $op = $l['operations']->firstWhere('id', $id);
         // A cancelled in-flight receipt and later money use incremental returns; neither assumes full settlement.
         if ($op?->state === 'rejected' && (RefundProof::retired($op, $l['domain'])
@@ -106,8 +114,8 @@ trait CreditsRejectedRequests
         if (!$op || $op->state !== 'rejected') { if($review){throw new StaffReviewRefused('No pending account credit. Reload this page.');} $release=$op?->state==='rejected';return null; }
         $existing=$op->returnDecided();
         if($existing){
-            $priorMoney=InvoiceMoney::load($l,(int)$op->invoice_id);
-            if(ReceiptReturns::remainingLine($op,$priorMoney)===0||$priorMoney['returnable']===0){$release=true;$review?->record($l);return null;}
+            $priorMoney=$read??InvoiceMoney::load($l,(int)$op->invoice_id);
+            if(ReceiptReturns::remainingLine($op,$priorMoney)===0||$priorMoney['returnable']===0){$money=$priorMoney;$release=true;$review?->record($l);return null;}
         }
         RefundProof::requireReturnable($op, $l['domain'], $sentReason);
         $staffRequired = $sentReason !== null && $op->funding_basis === 'paid_invoice'
@@ -161,7 +169,7 @@ trait CreditsRejectedRequests
         }
         // Staff chose account credit for this answer, so the card return is skipped and the credit below applies.
         $chosen = RegistrarAnswers::creditOnly($op, $l['domain']);
-        if (!$chosen && ReceiptReturns::reserve($op, $l, $payment, $money, $prepared)) { $review?->record($l); return null; }
+        if (!$chosen && ReceiptReturns::reserve($op, $l, $payment, $money, $prepared)) { $money = null; $review?->record($l); return null; }
         AccountCredit::post($l, Posting::returned($op, $money, PricingRule::minor($payment['amount']), array_column($payment['payments'],'amount_minor','id')));
         ReceiptReturns::decide($op, 'account_credit');
         $review?->record($l);
