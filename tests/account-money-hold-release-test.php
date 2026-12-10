@@ -122,6 +122,10 @@ $claims->reviewPaid($transfer->id);
 $heldTransfer=$transfer->fresh();
 same(['held',NewAccountLimits::CODE,$total,$total-1],[$heldTransfer->state,$heldTransfer->safe_code,$heldTransfer->policy['new_account_review']['total_minor'],$heldTransfer->policy['new_account_review']['limit_minor']],
     'The transfer without a code shares the original review and changing the setting does not clear it');
+$request=Illuminate\Http\Request::create('/internal-transfer-input','POST',['transfer_code'=>'SyntheticOnly']);
+$request->setUserResolver(static fn()=>$user);
+$transfers->submitCode($request,$transfer->id);
+same('held',$transfer->fresh()->state,'Saving the auth code does not confirm a held paid order');
 same($before+2,$writer->calls,'Neither domain in the over-limit order was sent');
 $refundKey=StaffOperationReview::ticket($staff->id,$register->domain_id,$register->id,'refund',StaffOperationReview::stamp($register->fresh(),$register->domain->fresh()),$clock);
 (new StaffOperations($clock))->run($staff,$register->domain_id,$register->id,'refund',$refundKey,'Cancel reviewed order line');
@@ -142,8 +146,21 @@ DB::table('invoice_transactions')->where('id',$payment->id)->update(['is_credit_
 expect(!$age(),'Old partly refunded payment does not establish account');
 DB::table('invoice_transactions')->where('id',$payment->id)->update(['refunded_amount'=>0,'updated_at'=>$clock->now()]);
 expect(!$age(),'Recently updated payment does not establish account');
+DB::table('invoice_transactions')->where('id',$payment->id)->update(['updated_at'=>$clock->now()->modify('-60 days')]);
+expect(!$age(),'A payment exactly at the cutoff does not establish account');
 DB::table('invoice_transactions')->where('id',$payment->id)->update(['updated_at'=>$old]);
 expect($age(),'Old successful non-credit unrefunded payment establishes account');
 $engine->execute($ordinary->id);
 same($before+3,$writer->calls,'Established account sends above the limit');
+$limit->refresh()->update(['value'=>'unreadable']);
+$unknown=$new('unreadable-limit-placeholder.com');
+$engine->execute($unknown->id);
+same(['held',NewAccountLimits::CODE,null,$before+3],[$unknown->fresh()->state,$unknown->fresh()->safe_code,$unknown->fresh()->policy['new_account_review']['limit_minor'],$writer->calls],
+    'Unreadable settings hold rather than silently allowing even an old account to send');
+$unknownKey=fn()=>StaffOperationReview::ticket($staff->id,$unknown->domain_id,$unknown->id,'release',StaffOperationReview::stamp($unknown->fresh(),$unknown->domain->fresh()),$clock);
+$confirmUnknown=fn()=>(new StaffOperations($clock))->run($staff,$unknown->domain_id,$unknown->id,'release',$unknownKey(),'Confirm order');
+commerceReject($confirmUnknown);
+$saveLimits($settingsTicket(),2000);
+$confirmUnknown();
+same('queued',$unknown->fresh()->state,'Repairing settings lets staff confirm the held order');
 $nativeSuccessful=true;
