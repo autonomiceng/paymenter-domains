@@ -43,7 +43,7 @@
         </form>
 
         @if ($notice)
-            <div class="domains-notice domains-notice--warn" role="status"><span class="domains-status domains-tone-warn" aria-hidden="true"></span><div>{{ $notice }}@if ($sld) Here’s <strong>{{ $sld }}</strong> with each of them.@endif</div></div>
+            <div class="domains-notice domains-notice--warn" role="status"><span class="domains-status domains-tone-warn" aria-hidden="true"></span><div>{{ $notice }}</div></div>
         @endif
 
         @if ($results)
@@ -63,6 +63,8 @@
                                 @include('domains::partials.result', ['tile' => true])
                             @endforeach
                         </ul>
+                        <p class="domains-register-failed domains-small" data-register-failed hidden><span data-register-failed-count></span>
+                            <button type="button" class="domains-btn domains-btn--secondary" data-register-retry>Retry</button></p>
                     @endif
                 </div>
                 <div data-register-none hidden>

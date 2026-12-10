@@ -72,6 +72,8 @@
 .domains .domains-register-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: .5rem;
     margin: 1.5rem 0 0; padding: 0; list-style: none; }
 .domains .domains-tile, .domains .domains-tile form { display: grid; margin: 0; border-radius: .5rem; }
+.domains .domains-tile[hidden] { display: none; }
+.domains .domains-register-failed:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: 1rem 0 0; }
 .domains .domains-tile:not(:has(form)) { min-height: 3.625rem; border: 1px solid var(--e-line); background: color-mix(in srgb, var(--e-panel) 50%, transparent); }
 .domains .domains-tile__add { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 3.625rem;
     padding: .5rem .875rem; border: 1px solid var(--e-line); border-radius: inherit; background: var(--e-panel); color: var(--e-fg); font: inherit;

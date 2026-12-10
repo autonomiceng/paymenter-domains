@@ -68,7 +68,7 @@ const localUrl = path => new URL(path, localOrigin).href;
             [searchSubmission('example.net'), 'changed'],
         ]);
         const refusals = [];
-        let retryCount = 0;
+        let retryCount = 0, suggestionFailures = 0;
         await context.route('**/*', async route => {
             const request = route.request();
             const method = request.method();
@@ -94,7 +94,7 @@ const localUrl = path => new URL(path, localOrigin).href;
             if (method !== 'POST' || url.href !== checkUrl) return refuse('Unexpected method or destination');
             const {domain, tile} = request.postDataJSON();
             if (domain === 'example.net' && !tile && retryCount++ === 0) return route.fulfill({status: 503});
-            if (domain === 'example.io') return route.fulfill({status: 503});
+            if (domain === 'example.io' && suggestionFailures++ === 0) return route.fulfill({status: 503});
             const answer = answers[(tile ? 'tile:' : '') + domain];
             assert.ok(answer, 'Lookup asks for a rendered name: ' + domain);
             return route.fulfill({json: typeof answer === 'string' ? {status: 'available', html: answer} : answer});
@@ -119,9 +119,16 @@ const localUrl = path => new URL(path, localOrigin).href;
 
         // Suggestions show available names only: a taken name and a failed check leave the grid.
         const tiles = page.getByRole('list', {name: 'Other endings'});
+        const shownTiles = () => tiles.locator('[data-register-tile]:not([hidden])').evaluateAll(rows => rows.map(row => row.dataset.domain));
         await page.waitForFunction(() => !document.querySelector('[data-register-tile][data-state="idle"]'));
-        assert.deepEqual(await tiles.locator('[data-register-tile]').evaluateAll(rows => rows.map(row => row.dataset.domain)), ['example.org'],
-            'Only the available suggestion stays');
+        assert.deepEqual(await shownTiles(), ['example.org'], 'Only the available suggestion stays');
+        // A failed check is not a taken name: the page offers Retry, which checks the same name again.
+        const recheck = page.waitForRequest(request => request.method() === 'POST' && request.url() === checkUrl
+            && request.postDataJSON().domain === 'example.io' && request.postDataJSON().tile);
+        await page.locator('[data-register-failed]').getByRole('button', {name: 'Retry', exact: true}).click();
+        await recheck;
+        await tiles.getByRole('button', {name: 'Add to cart, example.io'}).waitFor();
+        assert.deepEqual(await shownTiles(), ['example.org', 'example.io'], 'A retried suggestion takes its place once available');
         submitted = page.waitForRequest(request => request.method() === 'POST' && request.url() === orderUrl);
         await tiles.getByRole('button', {name: 'Add to cart, example.org'}).click();
         assert.deepEqual(await fields(submitted), ['example.org', '1', '1200'], 'A suggestion adds its shortest term at its shown total');
@@ -137,7 +144,7 @@ const localUrl = path => new URL(path, localOrigin).href;
         await resolved;
         assert.equal(await name.inputValue(), 'example.net', 'A sold ending other than the first stays in the field');
         assert.equal(await page.getByRole('status').filter({hasText: '.invalid'}).count(), 0);
-        console.log('Registration retry, chosen term, available-only suggestions and native form submission passed.');
+        console.log('Registration retry, chosen term, available-only suggestions, suggestion retry and native form submission passed.');
 
         await page.goto(localUrl('/checkout'));
         const errors = [];

@@ -26,7 +26,8 @@ final class StorefrontController extends Controller
         $endings = array_values(array_filter($allEndings, static fn ($row) => $row['terms'] !== []));
         $names = array_column($endings, 'tld');
         $raw = $this->string($request->query('name'), 300); $chosen = $this->string($request->query('tld'), 190);
-        $preferred = in_array($chosen, $names, true) ? $chosen : self::defaultEnding($names);
+        $first = SuggestedEndings::first($names);
+        $preferred = in_array($chosen, $names, true) ? $chosen : $first;
         $parsed = $raw === '' ? ['sld' => null, 'ending' => null, 'error' => null] : self::parseName($raw, $names);
         $term = TermSupport::parse($request->query('term'));
         $notice = null;
@@ -41,15 +42,15 @@ final class StorefrontController extends Controller
             if ($parsed['error'] === null && $parsed['sld'] !== null) { $raw = $parsed['sld'].'.'.$chosen; }
         }
         $sld = $parsed['sld']; $error = $parsed['error']; $results = [];
-        if ($sld !== null && $error === null) {
-            foreach (SuggestedEndings::checks($names, $preferred, self::defaultEnding($names)) as $ending) {
+        if ($sld !== null && $error === null && $preferred !== null) {
+            foreach (SuggestedEndings::checks($names, $preferred) as $ending) {
                 $results[] = ['domain' => $sld.'.'.$ending, 'sld' => $sld, 'tld' => $ending, 'status' => 'idle',
                     'term' => $ending === $parsed['ending'] ? $term : null,
                     'testEnvironment' => collect($endings)->firstWhere('tld', $ending)['testEnvironment']];
             }
         }
         // The field keeps a typed or linked ending other than the first one, so searching again stays on it.
-        $query = $sld === null ? $raw : ($preferred === self::defaultEnding($names) ? $sld : $sld.'.'.$preferred);
+        $query = $sld === null ? $raw : ($preferred === $first ? $sld : $sld.'.'.$preferred);
         return view('domains::search', ['endings' => $endings, 'transfersOffered' => $transfersOffered, 'name' => $raw, 'query' => $query, 'preferred' => $preferred,
             'sld' => $sld, 'error' => $error, 'notice' => $notice, 'results' => $results,
             'replace' => $this->lines()->find($request->query('replace')), 'guest' => !$request->user(), 'testEnvironment' => $this->storefront->testEnvironment($endings), 'checkKey' => FormKeys::issue($request, 'search')]);

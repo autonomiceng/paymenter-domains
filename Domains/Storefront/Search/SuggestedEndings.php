@@ -10,9 +10,9 @@ use Illuminate\Support\Facades\DB;
 final class SuggestedEndings
 {
     public const KEY = 'domains_suggested_endings';
-    public const DEFAULT = ['net', 'org', 'co', 'io', 'ai', 'app', 'dev', 'us', 'info', 'biz', 'xyz'];
-    /** With the typed name, a search checks at most twelve names. */
-    public const MOST = 11;
+    public const DEFAULT = ['com', 'net', 'org', 'co', 'io', 'ai', 'app', 'dev', 'us', 'info', 'biz', 'xyz'];
+    /** A search checks at most twelve names, and the list holds at most as many. */
+    public const MOST = 12;
 
     /** @return list<string> the saved endings, or the default when none are saved or the saved row can't be read */
     public static function saved(): array
@@ -35,15 +35,25 @@ final class SuggestedEndings
     }
 
     /**
-     * The names a search checks: the typed ending, then the store's first ending, then the saved order.
+     * The ending a name without one is checked at: the first saved ending on sale, else the first ending on sale.
+     *
+     * @param list<string> $onSale
+     */
+    public static function first(array $onSale): ?string
+    {
+        return array_values(array_intersect(self::saved(), $onSale))[0] ?? $onSale[0] ?? null;
+    }
+
+    /**
+     * The names a search checks: the typed ending, then the saved list in order without repeating it.
      * A saved ending that is not on sale is skipped until it is.
      *
      * @param list<string> $onSale @return list<string>
      */
-    public static function checks(array $onSale, ?string $typed, ?string $first): array
+    public static function checks(array $onSale, string $typed): array
     {
-        $order = array_values(array_unique(array_filter([$typed, $first, ...self::saved()], 'is_string')));
-        return array_slice(array_values(array_intersect($order, $onSale)), 0, self::MOST + 1);
+        $order = array_values(array_unique([$typed, ...self::saved()]));
+        return array_slice(array_values(array_intersect($order, $onSale)), 0, self::MOST);
     }
 
     /** @return list<string> */

@@ -61,11 +61,11 @@ same(['com'], array_column($store->endings(), 'tld'), 'Only selected seller endi
     same('com', $controller->search($req([], 'GET'))->getData()['preferred'], 'Register defaults to .com when it is on sale');
     same('com', $transfer->show($req([], 'GET'))->getData()['preferred'], 'Transfer defaults to .com when it is on sale');
     $checked = static fn (array $query): array => array_column($controller->search($req($query, 'GET'))->getData()['results'], 'tld');
-    same(['com', 'io', 'ai'], $checked(['name' => 'example']), 'The default leads, then the default suggestions in their order');
-    // Staff order wins; a saved TLD not on sale and an unsaved one on sale are both left out.
-    Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings::save(['.AI', 'unsold']);
-    same(['com', 'ai'], $checked(['name' => 'example']), 'Saved suggestions set which TLDs follow and their order');
-    same(['ai', 'com'], $checked(['name' => 'example.ai']), 'A typed TLD leads, then the default, without repeating it');
+    same(['com', 'io', 'ai'], $checked(['name' => 'example']), 'The default list leads with .com, then follows its order');
+    // The saved list alone decides: its first TLD on sale leads a bare name, a saved TLD not on sale and an unsaved one on sale are left out.
+    Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings::save(['.IO', 'unsold', 'com']);
+    same(['io', 'com'], $checked(['name' => 'example']), 'Saved suggestions set which TLDs are checked and their order');
+    same(['ai', 'io', 'com'], $checked(['name' => 'example.ai']), 'A typed TLD leads, then the saved list in its order');
     App\Models\Setting::where('key', 'domains_suggested_endings')->delete();
     same('ai', $controller->search($req(['tld' => 'ai'], 'GET'))->getData()['preferred'], 'A chosen TLD beats the default');
     $forged = $controller->search($req(['name' => 'example', 'tld' => 'unsold'], 'GET'))->getData();
@@ -79,15 +79,10 @@ same(['com'], array_column($store->endings(), 'tld'), 'Only selected seller endi
     $linked = $transfer->show($req(['name' => 'example', 'tld' => 'unsold'], 'GET'))->getData();
     same(['We don’t offer transfers for .unsold domains. Contact support for help transferring this domain.', []], [$linked['error'], $linked['results']], 'A transfer link with an unsupported ending says so instead of checking .com');
     expect(str_contains((string) $forged['notice'], '.unsold isn’t available here.'), 'Register says a linked unsold ending is not offered');
-    // A link with only an unsold ending keeps the notice, but there is no name to show with each ending.
-    $plain = static fn ($response): string => trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($response->render()), ENT_QUOTES)));
-    $bare = $plain($controller->search($req(['tld' => 'unsold'], 'GET')));
-    expect(str_contains($bare, '.unsold isn’t available here.') && !str_contains($bare, 'with each of them'), 'An unsold ending without a name has no name sentence');
-    expect(str_contains($plain($controller->search($req(['name' => 'example', 'tld' => 'unsold'], 'GET'))), 'Here’s example with each of them.'), 'An unsold ending with a name shows that name with each ending');
     same('We don’t offer transfers for this ending. Contact support for help transferring this domain.', $transfer->show($req(['name' => 'example', 'tld' => '<b>'], 'GET'))->getData()['error'], 'A malformed ending is not echoed');
     $policies::where('tld', 'com')->update(['register_enabled' => false]);
     Illuminate\Support\Facades\Cache::flush();
-    same('ai', $controller->search($req([], 'GET'))->getData()['preferred'], 'Without .com the first TLD A to Z stays the default');
+    same('io', $controller->search($req([], 'GET'))->getData()['preferred'], 'Without .com the next listed TLD on sale is the default');
     $policies::where('tld', 'com')->update(['register_enabled' => true]);
     activeFixtureSeller($fixturePorts,'ai', $policies::where('tld', 'ai')->value('revision'), null, false, false);
     activeFixtureSeller($fixturePorts,'io', $policies::where('tld', 'io')->value('revision'), null, false, false);

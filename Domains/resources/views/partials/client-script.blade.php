@@ -219,6 +219,9 @@
     document.querySelectorAll('[data-domains-results]').forEach(list => {
         const registration = list.dataset.registerResults !== undefined;
         const none = registration ? list.parentElement.querySelector('[data-register-none]') : null;
+        const failed = list.querySelector('[data-register-failed]');
+        // A hidden suggestion keeps its result, so a failed check is never counted as taken.
+        const unchecked = () => [...list.querySelectorAll('[data-register-tile]')].filter(tile => ['error', 'busy'].includes(tile.dataset.state));
         let selectedOrder = null;
         const selectOrder = button => {
             if (!button || button === selectedOrder) return;
@@ -243,7 +246,12 @@
             const errors = states.filter(state => state === 'error').length;
             const busy = states.filter(state => state === 'busy').length;
             const inCart = states.filter(state => state === 'in_cart').length;
-            if (live) live.textContent = (available ? available + ' of ' + states.length + ' names are available.'
+            if (failed) {
+                const count = unchecked().length;
+                failed.hidden = !count;
+                failed.querySelector('[data-register-failed-count]').textContent = 'Couldn’t check ' + count + (count === 1 ? ' name.' : ' names.');
+            }
+            if (live) live.textContent = (available ? available + ' of ' + (states.length - errors - busy) + ' names are available.'
                 + (inCart ? ' ' + inCart + (inCart === 1 ? ' is' : ' are') + ' in your cart.' : '')
                 : errors || busy ? '' : states.includes('in_cart') ? 'Already in your cart. Try a different name, or go to your cart.'
                 : 'None of these names are available. Try a different name.')
@@ -253,7 +261,7 @@
         };
         const check = async row => {
             if (row.dataset.busy) return;
-            // A suggestion tile shows only when available: anything else, failures included, removes it.
+            // A suggestion tile shows only when available; any other result, failures included, hides it.
             const tile = row.dataset.registerTile !== undefined;
             row.dataset.busy = '1'; row.setAttribute('aria-busy', 'true');
             row.dataset.state = 'idle';
@@ -277,14 +285,14 @@
                 if (!response.ok) throw new Error();
                 const data = await response.json();
                 if (!data.html) throw new Error();
-                if (tile && data.status !== 'available') { row.remove(); return; }
+                if (tile && data.status !== 'available') { row.dataset.state = data.status; row.hidden = true; return; }
                 const template = document.createElement('template'); template.innerHTML = data.html.trim();
                 const next = template.content.firstElementChild;
                 if (!registration) next.classList.toggle('is-first', row.classList.contains('is-first'));
                 row.replaceWith(next);
                 if (registration && !selectedOrder) selectOrder(next.querySelector('[data-register-order]'));
             } catch {
-                if (tile) { row.remove(); return; }
+                if (tile) { row.dataset.state = 'error'; row.hidden = true; return; }
                 row.dataset.state = 'error';
                 const status = row.querySelector('.domains-result__status');
                 status.replaceChildren(); const badge = document.createElement('span');
@@ -300,7 +308,13 @@
                 retry.className = 'domains-btn domains-btn--secondary'; retry.dataset.domainsRetry = ''; actions.append(retry);
             } finally { delete row.dataset.busy; row.removeAttribute('aria-busy'); summary(); }
         };
-        list.addEventListener('click', e => { if (e.target.closest('[data-domains-retry]')) check(e.target.closest('[data-domains-result]')); });
+        list.addEventListener('click', async e => {
+            if (e.target.closest('[data-domains-retry]')) check(e.target.closest('[data-domains-result]'));
+            if (!e.target.closest('[data-register-retry]')) return;
+            const tiles = unchecked(); failed.hidden = true;
+            tiles.forEach(tile => { tile.dataset.state = 'idle'; });
+            for (const tile of tiles) await check(tile);
+        });
         if (registration) {
             list.addEventListener('change', event => {
                 const select = event.target;
