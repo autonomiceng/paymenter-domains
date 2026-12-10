@@ -7,10 +7,11 @@ require __DIR__.'/Support/enom-catalogue-wire.php';
 require __DIR__.'/Support/staff-panel.php';
 require __DIR__.'/Support/offer-generation.php';
 use App\Models\{Server,Setting};
-use Illuminate\Support\Facades\{Auth,DB};
+use Illuminate\Support\Facades\{Artisan,Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts,CallerRouting,CatalogueActivation,Context,Edit,Facts,FactsObserved,OfferScheduler,OfferState,Query,TermSupport};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TestSetup;
+use Paymenter\Extensions\Servers\Domains\Console\TestPrepare;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomTestSendLimit,Installation,Runtime};
@@ -28,7 +29,15 @@ $server=Server::create(['name'=>'Synthetic upgrade TEST','type'=>'server','exten
 $b=app(AccountBindings::class)->configure($server->id,'enom',Environment::Test,['uid'=>'secret-uid','token'=>'secret-token']);
 $GLOBALS['catalogueBulk']=static fn($years)=>['com'=>['10.00','8.95','10.00']];$GLOBALS['catalogueList']=['com'];
 $ports=CallerPorts::routed();$scheduler=OfferScheduler::routed();$worker=CallerRouting::resolve(OfferWork::class);
-$scheduler->sync($b);$worker->accountTurn($server->id);
+// A configured account has queued its first feed, but no worker has read it yet.
+same(['state'=>'queued'],$scheduler->status($b),'Fresh account feed has no current generation');
+Artisan::registerCommand(new TestPrepare);
+$code=Artisan::call('domains:test-prepare',['server'=>$server->id,'endings'=>['net:1'],'--staff'=>$staff->email]);
+$out=Artisan::output();
+expect($code===1&&str_contains($out,'The account feed has no .net ending')&&str_contains($out,'Name an ending this Enom TEST account offers'),
+    'Prepare reads the first feed and refuses only the unavailable ending with its fix: '.trim($out));
+$status=$scheduler->status($b);
+same(['ready',$clock->now()->getTimestamp()],[$status['state'],$status['succeeded_at']??null],'Prepare completed the first feed read');
 $q=new Query($b,['com'],'register');$revision=fn()=>$ports->readOffers($q,Context::Staff)[0]->revision;
 $old=new Facts(['register'=>[1],'renew'=>[1],'transfer'=>[1]],[],true,false,false,'enom_tld_facts',
     $clock->now()->modify('-1 day'),$clock->now()->modify('+29 days'));
