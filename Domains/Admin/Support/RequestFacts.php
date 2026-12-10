@@ -455,6 +455,15 @@ final class RequestFacts
     {
         $facts ??= self::for($op);
         if ($facts['unreadable']??false) { return ['title'=>DomainFacts::UNREADABLE,'tone'=>'danger']; }
+        if ($op->state==='held' && $op->safe_code==='new_account_review_required') {
+            $decision=$op->policy['new_account_review'];
+            $usd=fn(int $minor)=>MoneyDisplay::exact(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal($minor),'USD');
+            $body='Paid domain total: '.$usd($decision['total_minor']).'. '
+                .($decision['limit_minor']===null?\Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::UNREADABLE:
+                    'New account order limit: '.$usd($decision['limit_minor']).'. Review the customer’s payments, then confirm the order or cancel and refund it.');
+            return ['title'=>'Awaiting order confirmation','body'=>$body,'tone'=>'warning',
+                'action'=>OperationActions::relevant('release',$op)?'release':null];
+        }
         $savedCheck = $op->policy['status_check'] ?? [];
         if ((($savedCheck['reason'] ?? null) === RegistrarCheck::ADOPTION_REFUSED
                 || (($savedCheck['outcome'] ?? null) === 'awaiting_answer' && in_array($op->action, ['register', 'transfer'], true)))
@@ -732,6 +741,9 @@ final class RequestFacts
     }
     public static function releaseConfirmation(Operation $op, ?Account $account, ?string $sends, bool $contactRecovery): array
     {
+        if ($op->safe_code==='new_account_review_required') {
+            return ['Confirm order?','Confirm order','Queues this order to send to '.PaidUncertainty::registrar($op).' when ready.'];
+        }
         if ($sends!==null) { return ['Send to Enom now?','Release and send',"Sends the {$sends} to Enom within a few minutes. This can't be taken back."]; }
         $registrar=PaidUncertainty::registrar($op);
         $kind=$account&&in_array($op->action,['register','transfer','renew'],true)?self::queueWords($op,$account):'request';

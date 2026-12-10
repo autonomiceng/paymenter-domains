@@ -10,7 +10,7 @@ final class ReleaseDecision
 {
     public const ACTIONS=['register','transfer','renew'];
     /** Holds that any held purchase or renewal may leave once its proof passes. */
-    public const ORDINARY=['namesilo_account_guard','staff_review_required','funding','processing','write_disabled','write_acceptance_required',
+    public const ORDINARY=['namesilo_account_guard','staff_review_required','new_account_review_required','funding','processing','write_disabled','write_acceptance_required',
         'configuration_unavailable','balance','renewal_funding_or_authority','renewal_invoice_unpaid','renewal_spend_paused','renewal_authority_invalid','transfer_setup_review_required',
         'registrar_price_missing','registrar_price_increased','registrar_read_failed','registrar_balance_insufficient'];
     /** Enom acquisition holds that only a site with that acquisition type enabled may release. */

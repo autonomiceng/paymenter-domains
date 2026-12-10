@@ -72,6 +72,7 @@ final class DomainPage
                 'action' => ($d->transfer['notice']['contact'] ?? true) ? $contact : null],
             // A pending check's title ("Registration pending") repeats the head's state, so the notice is its sentence alone.
             $order === 'paid' && isset($d->order['check']) => ['tone' => $d->order['check']['tone'] ?? 'warn', 'text' => (str_ends_with($d->order['check']['title'], ' pending') ? '' : $d->order['check']['title'].'. ').$d->order['check']['body'], 'action' => $contact],
+            $order === 'paid' && ($d->order['confirmation']??false) => self::ours('Payment received. Your domain order is waiting for staff confirmation.', $contact),
             $order === 'paid' && self::orderHeld($d->order) => self::ours('This '.$word.' is under review. We’ll check it and update you.', $contact),
             // A complimentary order has nothing paid, so it says what it is, as its receipt does.
             $order === 'paid' && in_array($d->order['next'] ?? null, [null, 'setup_optional'], true) => self::ours((($d->order['complimentary'] ?? false) ? 'Complimentary. ' : 'Paid. ').self::finishing($word).' '.self::NOTHING_TO_DO, $contact),

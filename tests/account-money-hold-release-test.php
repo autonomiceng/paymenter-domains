@@ -4,11 +4,11 @@ declare(strict_types=1);
 require __DIR__.'/Support/operation-fixture.php';
 require __DIR__.'/Support/staff-panel.php';
 require __DIR__.'/Support/money-receipt.php';
-use App\Models\{Audit,Gateway,Invoice,User};
+use App\Models\{Audit,Gateway,Invoice,InvoiceTransaction,Setting,User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Admin\CustomerPage\CustomerAccountHold;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\AccountMoneyHoldActions;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountMoneyHolds,HoldingDeparture,InvoiceMoney,StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountMoneyHolds,HoldingDeparture,InvoiceMoney,StaffOperationReview,StaffOperations};
 class LostHoldGateway extends MoneyReceiptGateway {
     public static array $accountRows=[];
     public function accountDisputes(User $user):array {return self::$accountRows[(int)$user->id]??[];}
@@ -61,4 +61,41 @@ $line=Livewire\Livewire::actingAs($staff)->test(CustomerAccountHold::class,['cus
 $line->callAction('release_money_hold_'.$key)->assertHasNoActionErrors();
 expect(!InvoiceMoney::ownerHeld((int)$other->id),'Release on the owner page works without a domain');
 same(null,$holdEntry($customerPage($staff,$other->id)),'Released hold no longer appears on the owner page');
+// A released dispute does not establish payment history or approve a new paid order.
+$newOrder=$new('new-account-review-placeholder.com');
+$limit=Setting::create(['key'=>'domains_new_account_limits','type'=>'string','value'=>json_encode(['age_days'=>60,'limit_minor'=>100])]);
+$preflight->cost='1.00';
+$before=$writer->calls;
+$engine->execute($newOrder->id);
+same(['held','new_account_review_required',$before],[$newOrder->fresh()->state,$newOrder->fresh()->safe_code,$writer->calls],
+    'A new account cannot send an over-limit order before a staff confirmation');
+$held=$newOrder->fresh();
+$ticket=fn()=>StaffOperationReview::ticket($staff->id,$held->domain_id,$held->id,'release',StaffOperationReview::stamp($held->fresh(),$held->domain->fresh()),$clock);
+$confirm=fn()=> (new StaffOperations($clock))->run($staff,$held->domain_id,$held->id,'release',$ticket(),'Confirm order');
+LostHoldGateway::$accountRows[$user->id]=[$second];
+commerceReject($confirm);
+same('held',$held->fresh()->state,'Dispute hold blocks order confirmation');
+LostHoldGateway::$accountRows[$user->id]=[$row];
+$confirm();
+$engine->execute($held->id);
+same($before+1,$writer->calls,'Staff confirmation allows the original funded order to send');
+
+$old=$clock->now()->modify('-61 days');
+$payment=InvoiceTransaction::where('invoice_id',$invoice->id)->sole();
+$age=fn()=>\Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::established($user,60,$clock->now());
+DB::table('invoice_transactions')->where('id',$payment->id)->update(['created_at'=>$old,'updated_at'=>$old]);
+expect(!$age(),'Released disputed invoice does not establish account');
+
+$ordinary=$new('established-account-placeholder.com');
+$payment=InvoiceTransaction::where('invoice_id',$ordinary->invoice_id)->sole();
+DB::table('invoice_transactions')->where('id',$payment->id)->update(['created_at'=>$old,'updated_at'=>$old,'is_credit_transaction'=>true]);
+expect(!$age(),'Old credit-funded payment does not establish account');
+DB::table('invoice_transactions')->where('id',$payment->id)->update(['is_credit_transaction'=>false,'refunded_amount'=>'0.01']);
+expect(!$age(),'Old partly refunded payment does not establish account');
+DB::table('invoice_transactions')->where('id',$payment->id)->update(['refunded_amount'=>0,'updated_at'=>$clock->now()]);
+expect(!$age(),'Recently updated payment does not establish account');
+DB::table('invoice_transactions')->where('id',$payment->id)->update(['updated_at'=>$old]);
+expect($age(),'Old successful non-credit unrefunded payment establishes account');
+$engine->execute($ordinary->id);
+same($before+2,$writer->calls,'Established account sends above the limit');
 $nativeSuccessful=true;

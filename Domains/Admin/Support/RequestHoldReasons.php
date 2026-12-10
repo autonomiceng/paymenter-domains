@@ -12,6 +12,7 @@ final class RequestHoldReasons
     public const ORDERS_FIRST='Turn Orders on for this registrar first.';
     private const REASONS=[
         'staff'=>['staff_review_required'],
+        'new_account'=>['new_account_review_required'],
         'retry'=>['pre_send_interrupted','renewal_term_refused','registry_details_unsupported','acquisition_definitely_unsent'],
         'orders'=>['processing','processing_off'],
         'balance'=>['funding','balance','registrar_balance_insufficient_or_unknown','registrar_balance_insufficient'],
@@ -35,6 +36,7 @@ final class RequestHoldReasons
     // Owner, next step, destination, link label. Causes remain the closed vocabulary in Labels::reason.
     private const FIXES=[
         'staff'=>['Staff','release the hold after reviewing the saved order',null,null],
+        'new_account'=>['Staff','review the customer’s payments, then confirm the order or cancel and refund it',null,null],
         'orders'=>['Staff','turn Orders on for this registrar account','registrars','Go to Orders switch'],
         'balance'=>['Staff','add funds to the registrar account','registrars','Go to balance'],
         'feature'=>['The site administrator','enable this request type in the registrar account settings','registrars','Go to System checks'],
@@ -59,6 +61,9 @@ final class RequestHoldReasons
         $kind='unknown';foreach(self::REASONS as $group=>$codes){if(in_array($op->safe_code,$codes,true)){$kind=$group;break;}}
         if($kind==='retry'){$kind=OperationActions::relevant('release',$op)?'staff':'outcome';}
         [$owner,$step,$link,$label]=self::FIXES[$kind];$blocked=null;
+        if($kind==='new_account' && \Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::read()===null){
+            $blocked=\Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::UNREADABLE;
+        }
         $account=RequestReads::account($op)['account'];
         if(in_array($kind,['unsupported','outcome','unknown'],true)){$blocked=$owner.' must '.$step.'; releasing this hold cannot resolve its cause.';}
         if(ComplimentaryCosts::awaitingApproval($op)){

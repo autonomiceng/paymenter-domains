@@ -59,6 +59,12 @@ final readonly class RuntimeDispatch
             if (BalanceRetries::pending($op)) { app(OperationClaims::class)->readmitBalance($id); }
             return null;
         }
+        if (\Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::candidate($op)
+            && InvoiceMoney::status($op->invoice_id)==='paid') {
+            $held=app(OperationClaims::class)->reviewPaid($id);
+            $op->refresh();
+            if ($held && $op->safe_code!=='contact_details_required') { return null; }
+        }
         $recovering = Operations::expiredClaim($op, $instant)
             || AcquisitionRetryProof::interruptedHold($op,$instant) && !BalanceRetries::pending($op);
         if ($recovering && ExecutionWindow::pastTransferCutoff($op, $instant)) {
