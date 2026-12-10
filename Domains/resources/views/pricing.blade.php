@@ -10,10 +10,8 @@
     $popular = ['com' => 0, 'net' => 1, 'org' => 2];
     usort($rows, static fn($a, $b) => ($popular[$a['tld']] ?? 3) <=> ($popular[$b['tld']] ?? 3) ?: strcmp($a['tld'], $b['tld']));
     $showTerms = collect($rows)->contains(fn($row) => $termRange($row['terms']) !== '1 year');
-    $firstYearDiffers = collect($rows)->contains(fn($row) => \Paymenter\Extensions\Servers\Domains\Presentation\FirstYearPrice::differs($row['register'] ?? null, $row['renew'] ?? null));
     $online = static fn (array $row) => $row['transfer'] !== null;
     $transferHasState = collect($rows)->contains(static fn ($row) => !$online($row));
-    $longer = static fn (array $terms): array => array_values(array_filter($terms, static fn ($term) => $term > 1));
     // Not for sale is a state with its hollow gray mark, never bare words (DESIGN.md P-AVL-6).
     $notForSale = fn (?string $reason = null) => \Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value::state(\Paymenter\Extensions\Servers\Domains\Presentation\State::NotForSale, \Paymenter\Extensions\Servers\Domains\Presentation\Reader::Customer, $reason);
     // Every test TLD keeps its Test tag, on mixed and all-test pages alike (P-LAY-12).
@@ -24,7 +22,7 @@
 <div class="domains">
     @include('domains::partials.styles')
     @include('domains::partials.test-banner', ['test' => $testEnvironment])
-    @include('domains::partials.store-head', ['title' => 'Domain prices', 'lede' => 'First-year registration and yearly renewal prices, plus transfer availability.'])
+    @include('domains::partials.store-head', ['title' => 'Domain prices'])
 
     @if (!$rows)
         <div class="domains-notice domains-notice--warn" role="status"><x-ri-information-fill aria-hidden="true" /><div>Domain prices aren’t available right now. Please check back later.</div></div>
@@ -66,7 +64,7 @@
                                 <td class="domains-end domains-num" data-label="First year">@if (($row['register'] ?? null) !== null){{ $row['register'] }}@else<span data-not-for-sale>{{ $notForSale() }}</span>@endif</td>
                                 <td class="domains-end domains-num" data-label="Renewal">@if ($row['renew']){{ $row['renew'] }}@else{{ $askFirst }}@endif</td>
                                 <td @class(['domains-end domains-num' => $online($row)]) data-label="Transfer">@include('domains::storefront.transfer-price')</td>
-                                @if ($showTerms)<td class="domains-end" data-label="Register for">{{ $termRange($row['terms']) }}@if ($longer($row['terms']))<span class="domains-sub domains-muted">Search for a name to see your total for {{ $termRange($longer($row['terms'])) }}.</span>@endif</td>@endif
+                                @if ($showTerms)<td class="domains-end" data-label="Register for">{{ $termRange($row['terms']) }}</td>@endif
                             </tr>
                         @endforeach
                     </tbody>
@@ -75,7 +73,6 @@
             <p id="domains-price-empty" role="status" class="domains-panel__b" hidden>No domain endings match your filter.</p>
         </section>
         @include('domains::partials.price-filter')
-        <p class="domains-small domains-muted domains-fine">Tax, if any, is added when you pay. All amounts in USD.{{ $firstYearDiffers ? ' '.\Paymenter\Extensions\Servers\Domains\Presentation\FirstYearPrice::LIST : '' }}</p>
     @endif
 </div>
 </div>

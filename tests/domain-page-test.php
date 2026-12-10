@@ -96,7 +96,7 @@ foreach(['partial'=>'No glue records known here','complete'=>'0 records']as$stat
 $unreadRows=static function(string $cap,array $values=[])use($domain):DOMXPath{
     $family=['kind'=>$cap,'state'=>'unknown','value'=>'Unknown','at'=>null,'last_good_at'=>null,'customer'=>''];
     $d=$domain(['management'=>[$cap=>['label'=>$cap,'actions'=>[],'url'=>null,'family'=>$family,...$values]]]);
-    return storefrontDom(view('domains::show',['domain'=>$d,'recordFamilies'=>['rows'=>[$family],'stale'=>false,'retained'=>false]])->render());
+    return storefrontDom(view('domains::show',['domain'=>$d,'recordFamilies'=>['rows'=>[$family],'stale'=>false]])->render());
 };
 foreach([
     ['nameservers',['current'=>['ns1.saved.example','ns2.saved.example']],['ns1.saved.example','ns2.saved.example']],

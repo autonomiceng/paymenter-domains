@@ -30,7 +30,7 @@ foreach ([1,3] as $term) {
         ['domain'=>'reload-price-placeholder.com'],1,$line->id);
     same($line->id,$edited,'Native Edit retains the cart line id');
     $page=$open(); $dom=storefrontDom($page->html());
-    same('info',Paymenter\Extensions\Servers\Domains\Services\CartNotice::get($page->instance())['type']??null,'Own term edit prompts ordinary price review');
+    same(null,Paymenter\Extensions\Servers\Domains\Services\CartNotice::get($page->instance()),'Own term edit raises no cart notice');
     same(0,$dom->query('//s')->length,'Own old term price is not struck');
 }
 $refreshCart=commerceCart($user);commerceAdd($refreshCart,$com,'mounted-refresh-placeholder.com',3);Illuminate\Support\Once::flush();

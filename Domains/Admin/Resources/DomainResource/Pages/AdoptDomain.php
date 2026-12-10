@@ -89,7 +89,7 @@ class AdoptDomain extends Page
     public function readbackAction(): Action
     {
         return Action::make('readback')->label('Check domain')->visible(fn () => $this->target !== [] && $this->adoptedId === null)
-            ->modalHeading('2. Check the domain at the registrar')->modalSubmitActionLabel('Check domain')->modalDescription('We look up this name in the account you chose. Nothing is charged. The result lasts 2 minutes.')
+            ->modalHeading('2. Check the domain at the registrar')->modalSubmitActionLabel('Check domain')
             ->schema([TextInput::make('reason')->label('Reason')->required()->maxLength(500)->rules(['regex:'.StaffReason::SINGLE_LINE])
                 ->helperText('Say how you confirmed this customer and service. Leave out contacts and credentials.'),
                 Toggle::make('do_not_renew')->label('Do not renew')->helperText('The domain ends at its expiry date. No renewal invoice, reminder or request goes out.')])
@@ -177,7 +177,7 @@ class AdoptDomain extends Page
     {
         self::permission(); $sections = []; $enabled = config('domains.adoption.enabled', false) === true;
         if ($enabled) {
-            $sections[] = Section::make('Before you import')->description('Nothing is charged now. Import does not buy, transfer or renew a domain. Past invoices stay the same.')->schema([]);
+            $sections[] = Section::make('Before you import')->description('Import charges nothing and does not renew the domain.')->schema([]);
         }
         $sections[] = Section::make('1. Customer, service and account')->schema([
             ...(!$enabled ? [Row::notice('import-off', Value::state(State::Paused, Reader::Staff, 'Importing is off. Your server administrator can turn it on.'), Sheet::link('import_docs', 'How to turn it on', 'https://github.com/autonomiceng/paymenter-domains/blob/main/docs/adoption.md#turn-on-imports', true))] : []),

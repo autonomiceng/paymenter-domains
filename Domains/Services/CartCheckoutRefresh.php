@@ -105,7 +105,7 @@ final class CartCheckoutRefresh
                 $offers = $admission->offers(restore: !$store->get('domains.refreshed'));
                 $quote = self::quote($offers);
                 [$changes, $remember] = $admission->priceReview($offers);
-                self::review($component, $offers !== [], $changes);
+                self::review($component, $changes);
                 if ($quote !== null || $before !== null) {
                     $total = self::cartTotal();
                     if ($total?->total !== $component->total?->total || ($before !== null && $before !== $quote)) {
@@ -167,7 +167,7 @@ final class CartCheckoutRefresh
         return false;
     }
 
-    private static function review(Cart $component, bool $hasDomains, array $changes): void
+    private static function review(Cart $component, array $changes): void
     {
         $store = \Livewire\store($component);
         $failure = $store->get('domains.mount_failure');
@@ -178,9 +178,6 @@ final class CartCheckoutRefresh
             $text = ($removal ? $removal['text'].' ' : '').'Review the total, then check out again.';
             CartNotice::set($component, 'Your cart changed', $text, 'Your cart changed. '.$text,
                 'warning', $removal['names'] ?? [], array_filter($changes, static fn ($amount) => $amount !== null));
-        } elseif ($hasDomains && CartNotice::get($component) === null) {
-            $text = 'Review the prices shown before you check out.';
-            CartNotice::set($component, 'Review your prices', $text, $text, 'info');
         }
     }
 

@@ -30,12 +30,12 @@ final class NativeIdentity
         Property::saving(self::property(...));Property::updating(self::property(...));Property::deleting(static fn(Property $p)=>self::property($p,true));
         foreach(['updating','deleting'] as $event){
             Product::$event(static function(Product $p)use($event):void {
-                if(($event==='deleting'||self::dirty($p,self::PRODUCT))&&(self::productRows(self::rows($p))||self::references('product_id',self::rows($p)))){self::refuse();}
+                if(($event==='deleting'||self::dirty($p,self::PRODUCT))&&(self::productRows(self::rows($p))||self::references('product_id',self::rows($p)))){NativeServiceRefusal::notifyProduct($p,$event==='deleting');self::refuse();}
             });
             Plan::$event(static function(Plan $p)use($event):void {
                 if($event!=='deleting'&&!self::dirty($p,self::PLAN)){return;}
-                foreach(self::rows($p) as $r){if(($r['priceable_type']??null)===(new Product)->getMorphClass()&&self::product((int)$r['priceable_id'])){self::refuse();}}
-                if(self::references('plan_id',self::rows($p))){self::refuse();}
+                foreach(self::rows($p) as $r){if(($r['priceable_type']??null)===(new Product)->getMorphClass()&&self::product((int)$r['priceable_id'])){NativeServiceRefusal::notifyProduct($p,$event==='deleting');self::refuse();}}
+                if(self::references('plan_id',self::rows($p))){NativeServiceRefusal::notifyProduct($p,$event==='deleting');self::refuse();}
             });
         }
         foreach(['saving','updating','deleting'] as $event){Setting::$event(static function(Setting $s)use($event):void {

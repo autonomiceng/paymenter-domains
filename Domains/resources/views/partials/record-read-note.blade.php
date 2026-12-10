@@ -18,6 +18,6 @@
 @elseif (!$staff)
 <p class="domains-hint">{{ \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::NOT_READ_NOTE }}</p>
 @elseif (($recordFamilies['read_cause'] ?? null) && !($recordFamilies['read_code'] ?? null))
-<p class="domains-hint">{{ $recordFamilies['read_cause'] }} Missing records will appear after a successful registrar read.</p>
+<p class="domains-hint">{{ $recordFamilies['read_cause'] }}</p>
 @endif
 @endif

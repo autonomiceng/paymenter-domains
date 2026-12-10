@@ -6,7 +6,8 @@ use App\Admin\Resources\InvoiceResource\Pages\EditInvoice;
 use App\Admin\Resources\ProductResource\Pages\EditProduct;
 use App\Admin\Resources\InvoiceResource\RelationManagers\TransactionsRelationManager;
 use App\Admin\Resources\ServiceResource\Pages\EditService;
-use App\Models\{Invoice,Service};
+use App\Models\{Invoice,Plan,Service};
+use Illuminate\Database\Eloquent\Model;
 use Filament\Notifications\Notification;
 use Filament\Support\Exceptions\{Cancel,Halt};
 use Livewire\Livewire;
@@ -46,9 +47,31 @@ final class NativeServiceRefusal
     /** The product editor says why a domain price did not save; other writers keep the exception. */
     public static function notifyCataloguePrice(string $message): void
     {
+        self::productPage('Price change refused',$message);
+    }
+    /** The product editor names the fixed domain product or plan setting staff changed; other writers keep the exception. */
+    public static function notifyProduct(Model $record,bool $deleting=false): void
+    {
+        $plan=$record instanceof Plan;
+        $fields=$plan?['type'=>'Type','billing_period'=>'Time Interval','billing_unit'=>'Billing period']
+            :['server_id'=>'Server','slug'=>'Slug','allow_quantity'=>'Allow quantity','hidden'=>'Hide product'];
+        $changed=array_intersect_key($fields,$record->getDirty())?:$fields;
+        $stopSelling=\Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell::canEditTerms()
+            ?'To stop selling, tick the TLD in What you sell and use Edit selected.':'To stop selling, ask staff who can edit terms in What you sell.';
+        if($deleting){
+            self::productPage($plan?'Product change refused':'Product could not be deleted',
+                ($plan?'Domain plans are kept. ':'Domain products are kept. ').$stopSelling,!$plan);
+            return;
+        }
+        $names=count($changed)>1?implode(', ',array_slice($changed,0,-1)).' and '.end($changed):reset($changed);
+        self::productPage('Product change refused',$names.' can’t change on a domain '.($plan?'plan':'product').'. Set '.(count($changed)>1?'them':'it')
+            .' back to save your other changes.'.(isset($changed['hidden'])?' '.$stopSelling:''));
+    }
+    private static function productPage(string $title,string $message,bool $cancel=false): void
+    {
         if(self::missing()!==null||!class_exists(EditProduct::class)||!Livewire::current() instanceof EditProduct){return;}
-        Notification::make()->danger()->title('Price change refused')->body($message)->send();
-        throw (new Halt)->rollBackDatabaseTransaction();
+        Notification::make()->danger()->title($title)->body($message)->send();
+        throw ($cancel?new Cancel:new Halt)->rollBackDatabaseTransaction();
     }
     public static function missing(): ?string
     {

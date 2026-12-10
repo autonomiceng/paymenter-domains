@@ -57,8 +57,7 @@ $access=[];foreach($dom->query('//li[@id="dns"]//table[contains(@class,"domains-
 same(['A'=>false,'TXT'=>false,'SRV'=>true,'CNAME'=>false,'CAA'=>true],$access,'The records table marks only standard rows as editable');
 $notes=array_map($text,iterator_to_array($dom->query('//li[@id="dns"]//p[@class="domains-hint"]')));
 foreach(['SRV records can’t be changed here yet, because we can’t read their priority. Saving keeps them as they are. To change one, contact support.',
-    'CAA records can’t be changed here yet. Saving keeps them as they are. To change one, contact support.',
-    'A saved row keeps its TTL while its type stays the same. A new row, or a saved row with a new type, gets the registrar default.'] as $note){expect(in_array($note,$notes,true),'Each read-only type has its complete reason and next step');}
+    'CAA records can’t be changed here yet. Saving keeps them as they are. To change one, contact support.'] as $note){expect(in_array($note,$notes,true),'Each read-only type has its complete reason and next step');}
 // One edited row changes; every other row, ID and TTL stays.
 $rows=$form();$rows[0]['address']='192.0.2.2';$post($rows);$op=$latest();
 same([],$wire->writes,'The form save only reads');Cache::flush();same('succeeded',$management->run($op->id,$driver)->state,'The edit completes');

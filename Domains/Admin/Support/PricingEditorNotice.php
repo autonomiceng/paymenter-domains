@@ -7,7 +7,7 @@ use Filament\Support\Facades\FilamentView;
 use Filament\View\PanelsRenderHook;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, TermSupport};
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionOffers,HookRegistration,NativeIdentity};
+use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionOffers,HookRegistration,NativeIdentity,StaffSettingsReview};
 /** Persistent consequences before and after edits, including Paymenter's native plan repeater. */
 final class PricingEditorNotice
 {
@@ -49,6 +49,11 @@ final class PricingEditorNotice
             if(!class_exists($class)||!method_exists($class,$method)){return $class.'::'.$method;}
         }
         return defined(PanelsRenderHook::class.'::PAGE_HEADER_WIDGETS_BEFORE')?null:PanelsRenderHook::class.'::PAGE_HEADER_WIDGETS_BEFORE';
+    }
+    /** Rights behind Edit prices; the editor notice and the price refusal ask the same list. */
+    public static function canEditPrices(): bool
+    {
+        return Staff::can(Staff::POLICY)&&Staff::can(StaffSettingsReview::permission('publish'))&&Staff::can(StaffSettingsReview::permission('override'));
     }
     public static function render(mixed $record): string
     {

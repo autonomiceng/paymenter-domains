@@ -1,7 +1,4 @@
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. --}}
-@php
-    use Paymenter\Extensions\Servers\Domains\Presentation\{Reader, State, TransferWay};
-@endphp
 @if (isset($row['transfer']))
     {{ $row['transfer'] }}
 @elseif ($row['transfersOn'] ?? false)
@@ -11,5 +8,5 @@
         By request
     @endif
 @else
-    <span data-not-for-sale>{{ \Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value::state(State::NotForSale, Reader::Customer, TransferWay::refusal($row['tld'])) }}</span>
+    <span data-not-for-sale><span aria-hidden="true">—</span><span class="domains-sr">Not offered</span></span>
 @endif

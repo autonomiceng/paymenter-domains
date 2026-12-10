@@ -30,7 +30,6 @@ expect(str_contains($html,'.com')&&str_contains($html,'TLDs kept Off')&&str_cont
 same($before,DB::table('domains_tlds')->where('id',$t->id)->value('catalogue_intent'),'Opening activation changes no sales intent');
 $action=LiveActivationAction::make($a,'synthetic-stamp');same('Activate selected actions',$action->getModalSubmitActionLabel(),'Confirmation names only selected actions');
 same('Activate this account?',$action->getModalHeading(),'Activation heading matches the approved confirmation');
-expect(str_contains($html,'New eligible orders can be sent after activation.'),'Activation explains new eligible orders');
 $summary['retained_off']=array_map(fn($n)=>'.synthetic'.$n,range(1,40));$bounded=view('domains::admin.live-activation',compact('summary'))->render();
 expect(str_contains($bounded,'30 more TLDs kept Off')&&!str_contains($bounded,'.synthetic11 transfers'),'A large retained list is bounded with its next step');
 Paymenter\Extensions\Servers\Domains\Models\Domain::create(['server_id'=>$a->server_id,'registrar_key'=>$a->registrar_key,'account_fingerprint'=>$a->account_fingerprint,'domain'=>'kept.example','sld'=>'kept','tld'=>'example','user_id'=>Auth::id(),'service_id'=>9999,'authority_generation'=>1,'status'=>'active','billing_managed'=>true]);

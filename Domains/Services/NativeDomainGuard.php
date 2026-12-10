@@ -17,8 +17,14 @@ use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 /** Dormant native adapters; boot once in 39, before checkout/binding. No financial/provider execution. */
 final class NativeDomainGuard
 {
-    private const CATALOGUE_PRICE_REFUSAL = 'Domain prices are set in TLDs & pricing. To change one, open this TLD in TLDs & pricing, open Edit prices and save. This price was not saved.';
     private const PAID_CANCEL_REFUSAL = 'This invoice is paid. Close the domain request on the Domains page to return its payment. Use a credit note for other charges.';
+    /** The fix names Edit prices only for staff who can use it. */
+    private static function cataloguePriceRefusal(): string
+    {
+        return 'Domain prices are set in TLDs & pricing. '.(\Paymenter\Extensions\Servers\Domains\Admin\Support\PricingEditorNotice::canEditPrices()
+            ?'To change one, open this TLD in TLDs & pricing, open Edit prices and save.'
+            :'Ask a staff member who can edit domain pricing to open this TLD in TLDs & pricing, open Edit prices and save.').' This price was not saved.';
+    }
 
     /** Exact-object, synchronous grants; never exposed to native forms or persisted. */
     private static ?\WeakMap $projections = null;
@@ -94,26 +100,28 @@ final class NativeDomainGuard
         }
         Product::updating(static function (Product $p): void {
             if ($p->isDirty(['id', 'server_id', 'slug', 'hidden', 'allow_quantity']) && Domain::whereIn('service_id', Service::whereIn('product_id', self::ids($p))->select('id'))->exists()) {
+                NativeServiceRefusal::notifyProduct($p);
                 throw new \DomainException('Holding product mapping is permanent.');
             }
         });
         Plan::updating(static function (Plan $p): void {
             if ($p->isDirty(['id', 'priceable_id', 'priceable_type', 'type', 'billing_period', 'billing_unit'])
-                && Domain::whereIn('service_id', Service::whereIn('plan_id', self::ids($p))->select('id'))->exists()) { throw new \DomainException('Holding plan must remain annual.'); }
+                && Domain::whereIn('service_id', Service::whereIn('plan_id', self::ids($p))->select('id'))->exists()) { NativeServiceRefusal::notifyProduct($p); throw new \DomainException('Holding plan must remain annual.'); }
         });
         // Domains publishes its catalogue plan prices; a stock edit would sell at a price no publication set.
         foreach (['creating', 'updating', 'deleting'] as $event) {
             Price::$event(static function (Price $price): void {
                 if (Projection::publishing($price) || !self::cataloguePrice($price)) { return; }
-                NativeServiceRefusal::notifyCataloguePrice(self::CATALOGUE_PRICE_REFUSAL);
-                throw new \DomainException(self::CATALOGUE_PRICE_REFUSAL);
+                $refusal = self::cataloguePriceRefusal();
+                NativeServiceRefusal::notifyCataloguePrice($refusal);
+                throw new \DomainException($refusal);
             });
         }
         Product::deleting(static function (Product $p): void {
-            if (Domain::whereIn('service_id', Service::whereIn('product_id', self::ids($p))->select('id'))->exists()) { throw new \DomainException('Holding products are retained.'); }
+            if (Domain::whereIn('service_id', Service::whereIn('product_id', self::ids($p))->select('id'))->exists()) { NativeServiceRefusal::notifyProduct($p, true); throw new \DomainException('Holding products are retained.'); }
         });
         Plan::deleting(static function (Plan $p): void {
-            if (Domain::whereIn('service_id', Service::whereIn('plan_id', self::ids($p))->select('id'))->exists()) { throw new \DomainException('Holding annual plans are retained.'); }
+            if (Domain::whereIn('service_id', Service::whereIn('plan_id', self::ids($p))->select('id'))->exists()) { NativeServiceRefusal::notifyProduct($p, true); throw new \DomainException('Holding annual plans are retained.'); }
         });
         InvoiceItem::creating(static function (InvoiceItem $item): void {
             if (Operation::where('invoice_id', $item->invoice_id)->where(fn($q)=>$q->whereIn('action',['renew','privacy_purchase','privacy_renew'])->orWhere('funding_basis','complimentary'))->exists()
