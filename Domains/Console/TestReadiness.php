@@ -7,7 +7,7 @@ use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CatalogueActivation, OfferScheduler};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TestSetup;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, PriceCatalogue, RenewalBillingSettings, StaffSettingsWrites, Storefront};
 
 /**
@@ -47,6 +47,7 @@ final class TestReadiness extends TestCommand
         $check('registration', $settings->purchaseEnabled('registration'), 'turn on TEST registration and the Enom catalogue in the site config');
         $check('renewal_review', $settings->purchaseAccepted('renewal'), 'run domains:test-prepare');
         $check('management_review', $settings->managementAccepted(), 'run domains:test-prepare');
+        $check('dns_tools', Accounts::dnsToolsOn((int) $server->id), 'run domains:test-prepare');
         $check('owner_renewals', $billing['manual'] && !$billing['scheduled'], 'run domains:test-prepare');
         $check('feed', $feed['state'] === 'ready', 'run domains:test-refresh');
         $now = app(Clock::class)->now();

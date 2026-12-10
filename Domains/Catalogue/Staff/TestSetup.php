@@ -3,14 +3,14 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Staff;
 
-use App\Models\{Server, User};
+use App\Models\User;
 use Illuminate\Support\Facades\{Auth, DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, OfferScheduler, OfferState, StaffCatalogue};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, RenewalBillingSettings, StaffSettingsReview, StaffSettingsWrites, Storefront};
 
 /**
@@ -55,7 +55,7 @@ final class TestSetup
             ->filter(static fn (Tld $tld) => OfferState::sold($b, $tld, $defaults, $policies[$tld->tld]))->pluck('tld')->values()->all();
     }
 
-    /** Provider reads the next refresh may make: none when the feed and every sold ending are ready. */
+    /** Estimated provider reads for the next refresh: facts that expire while it runs add reads not counted here. */
     public function refreshUnits(): int
     {
         $scheduler = self::scheduler();
@@ -81,9 +81,7 @@ final class TestSetup
         $this->drain(null, $feed['succeeded_at'] !== null && ($feed['state'] === 'ready' || !empty($feed['remaining'])), $feed['succeeded_at']);
         $this->readFacts(array_keys($endings));
         $settings = RegistrarRegistry::settings($this->binding);
-        if (!filter_var(Server::findOrFail($this->server)->settings()->where('key', 'domains_dns_tools')->value('value'), FILTER_VALIDATE_BOOLEAN)) {
-            $this->write('dns_tools', ['enabled' => true]);
-        }
+        if (!Accounts::dnsToolsOn($this->server)) { $this->write('dns_tools', ['enabled' => true]); }
         if (!$settings->purchaseAccepted('renewal')) { $this->write('test_renewal', ['accept' => true, 'verified' => true]); }
         if (!$settings->managementAccepted()) { $this->write('test_management', ['accept' => true, 'verified' => true]); }
         $billing = RenewalBillingSettings::read($this->server);
@@ -133,9 +131,14 @@ final class TestSetup
     {
         $scheduler = self::scheduler();
         $work = CallerRouting::resolve(OfferWork::class) ?? throw new \DomainException('The catalogue worker is not active. Finish Domains installation first');
-        $started = app(Clock::class)->now()->getTimestamp();
+        $clock = app(Clock::class); $started = $clock->now()->getTimestamp();
         for ($turn = 0; $turn < self::TURNS; ++$turn) {
             $status = $scheduler->status($this->binding, $ending);
+            // A deferred facts read records no failure: it stays queued with a later deadline, and more turns cannot read it.
+            if ($ending !== null && $turn > 0 && $status['state'] === 'queued' && ($status['due_at'] ?? 0) > $clock->now()->getTimestamp()) {
+                throw new \DomainException('The facts read for .'.$ending.' was deferred, so nothing was read. Check the Enom TEST send count on the registrar page:'
+                    .' at the daily limit, run again after it resets; otherwise run again');
+            }
             if ($status['state'] === 'ready' && empty($status['remaining'])) {
                 $succeeded = $status['succeeded_at'] ?? 0;
                 if ($ending !== null || $reuse || ($succeeded >= $started && $succeeded !== $previous)) { return; }
