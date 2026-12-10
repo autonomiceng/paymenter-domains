@@ -76,7 +76,6 @@ nativeFixtureCases([
         same(null,$inputs->expireMissingCode($op->id),'Saved code prevents automatic credit');
         $ledger=DB::table('invoice_transactions')->orderBy('id')->get()->toJson(); $payment=App\Models\InvoiceTransaction::where('invoice_id',$timeout->invoice_id)->sole();
         $result=$inputs->expireMissingCode($timeout->id); same(['amount'=>$timeout->amount,'currency'=>'USD'],$result,'Exact cutoff native account credit');
-        same('transfer_code_timeout',MoneyFacts::returnOf($timeout->fresh())['reason'],'Action-specific credit audit reason');
         same('transfer_code_timeout',$timeout->fresh()->safe_code,'Timeout disposition retained');
         $closed = $timeout->fresh();
         expect(RefundProof::transferTimeout($closed, $closed->domain), 'A never-entered code proves timeout');

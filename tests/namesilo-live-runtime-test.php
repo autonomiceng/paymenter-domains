@@ -288,12 +288,12 @@ foreach($orders as $action=>$scenarios){
                 try{$cancel($current,$ticket);throw new \LogicException('A completed cancellation ticket cannot replay');}
                 catch(StaffReviewRefused){}
             }
-            $return=$current->funding['refund']??[];
+            $return=\MoneyFacts::returnOf($current)??[];
             $closedResults[$action]=[$offered,$refusal?->value,$current->state,$current->domain->status,
-                Service::findOrFail($current->service_id)->status,$return['amount']??null,$return['currency']??null,
+                Service::findOrFail($current->service_id)->status,$return['minor']??null,$return['currency']??null,
                 $return['to']??null,$creditMinor()-$creditBefore,array_key_exists('epp',$current->payload)];
             $expectedClosures[$action]=[true,null,'rejected',$action==='register'?'registration_rejected':'transfer_rejected',
-                Service::STATUS_CANCELLED,$op->amount,'USD','account_credit',PricingRule::minor($op->amount),false];
+                Service::STATUS_CANCELLED,PricingRule::minor($op->amount),'USD','account_credit',PricingRule::minor($op->amount),false];
         }
         same($physical,array_slice($GLOBALS['liveCalls'],$before),'Staff disposition and retry checks make no extra registrar calls');
         same([$row->state(),$row->facts->token->attemptId,$row->facts->sendState],[ProfileAttempt::load($id)->state(),ProfileAttempt::load($id)->facts->token->attemptId,ProfileAttempt::load($id)->facts->sendState],'Staff disposition retains the original contact evidence');

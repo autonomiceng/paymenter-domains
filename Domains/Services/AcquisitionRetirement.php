@@ -200,7 +200,7 @@ final readonly class AcquisitionRetirement
     {
         InvoiceScope::requireFull($l);$d=$l['domain'];$acquisitions=$l['operations']->whereIn('action',['register','transfer']);$op=$acquisitions->first();
         if($acquisitions->count()!==1||!$op||$op->funding_basis!=='paid_invoice'
-            ||$op->receiptFunding() !== []
+            ||$op->moneyRecorded()
             ||isset($op->policy['native_acquisition_closure'])||isset($op->policy['unpaid_retirement'])){return false;}
         $billed=$l['items']->where('reference_type',$l['service']->getMorphClass())->where('reference_id',$l['service']->id)->pluck('invoice_id');
         if($l['items']->where('invoice_id',$op->invoice_id)->count()!==1
@@ -362,18 +362,18 @@ final readonly class AcquisitionRetirement
         if(isset($op->policy['native_acquisition_closure'])){return true;}
         if($op->closeAuthority()!==null){return true;}
         if($op->state==='succeeded'){return false;}
-        return $op->safe_code===UnpaidAcquisitionProof::CODE||isset($op->funding['refund'])
+        return $op->safe_code===UnpaidAcquisitionProof::CODE||$op->returnDecided()
             ||(($service==='cancelled'||$cancelled)&&in_array($d->status,['registration_pending','transfer_pending','cancelled'],true));
     }
     private static function needsSnapshot($op,?string $service): bool
-    {return $service==='cancelled'&&$op->safe_code!==UnpaidAcquisitionProof::CODE&&!isset($op->funding['refund'])&&(!isset($op->policy['native_acquisition_closure'])||!isset($op->policy['native_acquisition_cancelled_at']));}
+    {return $service==='cancelled'&&$op->safe_code!==UnpaidAcquisitionProof::CODE&&!$op->returnDecided()&&(!isset($op->policy['native_acquisition_closure'])||!isset($op->policy['native_acquisition_cancelled_at']));}
     /** Caller already owns the native invoice/service prefix and the operation lock. */
     public static function retainClosure(Operation $op, \Illuminate\Support\Collection $transactions, ?string $invoice,
         \DateTimeInterface $at, bool $cancelled = false): void
     { AcquisitionClosure::retain($op, $transactions, $invoice, $at, $cancelled); }
     private static function activity($op,?string $service,?string $invoice,\Illuminate\Support\Collection $transactions,?array $money,?\Illuminate\Support\Collection $observedPeers=null): bool
     {
-        if($service==='active'&&(isset($op->policy['native_acquisition_cancelled_at'])||isset($op->funding['refund'])||$op->closeAuthority()===null)){return true;}
+        if($service==='active'&&(isset($op->policy['native_acquisition_cancelled_at'])||$op->returnDecided()||$op->closeAuthority()===null)){return true;}
         try{
             if(!$money||InvoiceMoney::returnBlocked($money)||$money['pending']){return true;}
             $closure=$op->policy['native_acquisition_closure']??null;
@@ -381,7 +381,7 @@ final readonly class AcquisitionRetirement
                 $activity=ReceiptReturns::activityTransactions($op,$transactions,$money);
                 return AcquisitionClosure::payments($activity)!==$closure['payments']||($invoice==='paid'&&$closure['invoice_status']!=='paid');
             }
-            if((isset($op->funding['refund'])||isset($op->funding['late_credits']))&&!ReceiptReturns::malformed($op)&&ReturnOutcome::of($op,$money)->pending()===0){
+            if(($op->returnDecided()||$op->lateReturnDecided())&&!ReceiptReturns::malformed($op)&&ReturnOutcome::of($op,$money)->pending()===0){
                 $credited=RefundPayment::lateCredited($op,$observedPeers);
                 // Kept peers retain their original receipt share. A new receipt still needs inspection, and so does a
                 // receipt that grew past its credit on a fully retired order, which returns every receipt in full.

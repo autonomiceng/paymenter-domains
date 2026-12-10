@@ -1,6 +1,7 @@
 <?php
 // Scenarios adapted from Enom 444f31c tests/Enom/registration-setup.php; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/operation-row.php';
 require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/commerce.php';
@@ -238,10 +239,10 @@ same($bothHeld, $held->fresh()->getAttributes(), 'Repeated unsupported registry 
 contactReject(static fn () => ContactRecovery::replace($staff, $held->id, 'Contacts cannot repair unsupported registry'));
 same($bothHeld, $held->fresh()->getAttributes(), 'Refused contact recovery preserves the registry hold');
 DB::table('domains_operations')->where('id', $held->id)->update($rawHeld);
-$peer = Operation::create(['domain_id' => $held->domain_id, 'service_id' => $held->service_id, 'server_id' => $held->server_id,
+$peer = Operation::create(operationRow(['domain_id' => $held->domain_id, 'service_id' => $held->service_id, 'server_id' => $held->server_id,
     'registrar_key' => $held->registrar_key, 'account_fingerprint' => $held->account_fingerprint, 'authority_generation' => 1,
-    'action' => 'contacts', 'term' => 1, 'currency' => 'USD', 'amount' => '0.00', 'funding_basis' => 'non_billable_management',
-    'state' => 'uncertain', 'operation_key' => 'contact-uncertain-peer']);
+    'action' => 'contacts', 'term' => 1, 'funding_basis' => 'non_billable_management',
+    'state' => 'uncertain', 'operation_key' => 'contact-uncertain-peer']));
 contactReject(static fn () => ContactRecovery::replace($staff, $held->id, 'Cannot ignore unresolved peer'));
 DB::table('domains_operations')->where('id', $peer->id)->delete(); // fixture-only removal, not a ledger API
 foreach ([['cost' => $held->fresh()->cost + ['execution' => null]],
@@ -279,10 +280,10 @@ same($beforeMoney, serialize([DB::table('invoices')->get(), DB::table('invoice_i
 contactReject(static fn () => ContactRecovery::replace($staff, $held->id, 'Repeated recovery refused'));
 // Non-billable contacts can close only as audited never-sent terminal disposition, never refund/replay.
 $management = static function () use ($op): Operation {
-    return Operation::create(['domain_id' => $op->domain_id, 'service_id' => $op->service_id, 'server_id' => $op->server_id,
+    return Operation::create(operationRow(['domain_id' => $op->domain_id, 'service_id' => $op->service_id, 'server_id' => $op->server_id,
         'registrar_key' => $op->registrar_key, 'account_fingerprint' => $op->account_fingerprint, 'authority_generation' => $op->authority_generation,
-        'action' => 'contacts', 'term' => 1, 'currency' => 'USD', 'amount' => '0.00', 'funding_basis' => 'non_billable_management',
-        'state' => 'held', 'operation_key' => 'contact-close-'.Operation::count(), 'payload' => ['contacts' => $op->payload['contacts']]]);
+        'action' => 'contacts', 'term' => 1, 'funding_basis' => 'non_billable_management',
+        'state' => 'held', 'operation_key' => 'contact-close-'.Operation::count(), 'payload' => ['contacts' => $op->payload['contacts']]]));
 };
 $manage = $management(); contactReject(static fn () => ContactRecovery::closeUnsent($user, $manage->id, 'Stop this change'));
 contactReject(static fn () => operationWrite($manage->fresh(), ['payload' => ['contacts' => []]]));

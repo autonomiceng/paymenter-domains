@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/operation-row.php';
 require __DIR__.'/Support/adopted-renewal.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use Illuminate\Support\Facades\{Auth, Cache, DB};
@@ -145,9 +146,9 @@ $cases['refusals']=static function()use($fixed):void {extract($fixed);
     $c = ['user_id' => $owner->id, 'order_id' => $order->id, 'service_id' => $service->id, 'product_id' => $product->id,
         'annual_plan_id' => $plan->id, 'invoice_id' => $invoice->id, 'invoice_item_id' => $item->id, 'name' => $domain->domain,
         'term' => 1, 'action' => 'register', 'currency' => 'USD', 'total' => '10.00'];
-    $op = new Operation(['domain_id' => $domain->id, 'service_id' => $service->id, 'server_id' => $domain->server_id,
+    $op = new Operation(operationRow(['domain_id' => $domain->id, 'service_id' => $service->id, 'server_id' => $domain->server_id,
         'registrar_key' => $domain->registrar_key, 'account_fingerprint' => $domain->account_fingerprint, 'authority_generation' => 2,
-        'invoice_id' => $invoice->id, 'invoice_item_id' => $item->id, 'action' => 'register', 'term' => 1, 'amount' => '10.00', 'currency' => 'USD', 'policy' => ['checkout' => $c]]);
+        'action' => 'register', 'term' => 1, 'policy' => ['checkout' => $c]], $item));
     $forged = clone $domain; $forged->snapshot = [...$domain->snapshot, 'checkout' => $c];
     $purchaseShape = clone $forged; $purchaseShape->provenance = 'purchased'; $purchaseShape->snapshot = ['checkout' => $c];
     InvoiceBinding::requireIdentity($op, $purchaseShape, $service->fresh(), $invoice, $item, $product);

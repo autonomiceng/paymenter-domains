@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/operation-row.php';
 require_once __DIR__.'/Support/stored-waits.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/acquisition-retirement.php';
@@ -28,7 +29,7 @@ $cases[$case]=static function()use($fixture,$case):void{extract($fixture);
     }elseif($case==='sent'){fixturePurchaseAttempt($op,$clock->now());}
     elseif($case==='claim'){fixturePurchaseAttempt($op, $clock->now(), seal: false);}
     elseif($case==='provider'){$op->domain->update(['provider_domain_id'=>'synthetic-provider']);}
-    else{Operation::create(['domain_id'=>$op->domain_id,'service_id'=>$op->service_id,'server_id'=>$op->server_id,'registrar_key'=>$op->registrar_key,'account_fingerprint'=>$op->account_fingerprint,'authority_generation'=>1,'operation_key'=>'other:'.$op->id,'action'=>'renew','term'=>1,'state'=>'queued','amount'=>'1.00','currency'=>'USD']);}
+    else{Operation::create(operationRow(['domain_id'=>$op->domain_id,'service_id'=>$op->service_id,'server_id'=>$op->server_id,'registrar_key'=>$op->registrar_key,'account_fingerprint'=>$op->account_fingerprint,'authority_generation'=>1,'operation_key'=>'other:'.$op->id,'action'=>'renew','term'=>1,'state'=>'queued']));}
     $cancel($op);$retirement->inspect($op->domain_id);same($op->domain->domain,$op->domain->fresh()->reservation_name,$case.' retains name');
     same(1,DB::table('domains_obligation_alerts')->where('domain_id',$op->domain_id)->where('code','acquisition_retirement_review')->count(),$case.' durable review alert');
     commerceReject(fn()=>$retirement->retire($op->domain_id,$staff,$ticket($op),'Adversarial staff retirement'));

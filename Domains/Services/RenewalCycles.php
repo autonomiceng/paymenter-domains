@@ -192,7 +192,7 @@ final readonly class RenewalCycles
     {
         if($op->action!=='renew'){return null;}
         if(!self::closedEarly($op)||ReceiptReturns::plans($op)){return ReceiptReturns::customerSummary($op)[1]??null;}
-        if(!isset($op->funding['refund'])&&!isset($op->funding['late_credits'])){return null;}
+        if(!$op->returnDecided()&&!$op->lateReturnDecided()){return null;}
         // Account credit alone has no original-payment plan for summary(); unreadable coverage still reads as a check.
         if(ReceiptReturns::malformed($op)){return ReceiptReturns::REVIEW[1];}
         try{$money=InvoiceMoney::project((int)$op->invoice_id);if(InvoiceMoney::returnBlocked($money)){return ReceiptReturns::REVIEW[1];}}catch(\Throwable){return ReceiptReturns::REVIEW[1];}
@@ -310,7 +310,7 @@ final readonly class RenewalCycles
             AcquisitionAttempt::key($op->action) !== null => AcquisitionRetryProof::virgin($op),
             default => !$op->managementAttempt()?->recorded(),
         };
-        return $untouched && ($op->cost ?? []) === [] && FinancialAdjustments::registrarUnattemptedFunding($op)
+        return $untouched && ($op->cost ?? []) === [] && RefundProof::registrarUnattempted($op)
             && $op->provider_order_id === null && $op->confirmed_expires_at === null
             && !array_key_exists('dispatch_attempted_at', $op->policy ?? []);
     }

@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering. Native binding coverage.
 declare(strict_types=1);
+require_once __DIR__.'/Support/operation-row.php';
 require __DIR__.'/Support/binding.php';
 use App\Models\Server;
 use Illuminate\Support\Facades\DB;
@@ -113,9 +114,9 @@ $domain = DomainReservations::reserve(['domain' => 'example.com', 'service_id' =
     'server_id' => 1, 'registrar_key' => 'enom', 'account_fingerprint' => $b->fingerprint], ['com']);
 $reject(static fn () => $domain->update(['server_id' => 2])); $domain->refresh();
 $reject(static fn () => $domain->update(['user_id' => 2])); $domain->refresh();
-$op = Operation::create(['domain_id' => $domain->id, 'service_id' => 1, 'authority_generation' => 1,
+$op = Operation::create(operationRow(['domain_id' => $domain->id, 'service_id' => 1, 'authority_generation' => 1,
     'server_id' => 1, 'registrar_key' => 'enom', 'account_fingerprint' => $b->fingerprint,
-    'operation_key' => 'binding:operation', 'action' => 'register', 'state' => 'queued', 'currency' => 'USD']);
+    'operation_key' => 'binding:operation', 'action' => 'register', 'state' => 'queued']));
 $reject(static fn () => \Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::apply($op->fresh(), \Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent::Note, ['authority_generation' => 2])); $op->refresh();
 $reject(static fn () => Operation::create(array_replace($op->getAttributes(), ['id' => 2, 'operation_key' => 'invalid:generation', 'authority_generation' => null])));
 DB::table('domains_domains')->where('id', $domain->id)->update(['authority_generation' => 0]); // retained/corrupt fixture

@@ -266,11 +266,10 @@ def wait_refusals(root, frozen, checkpoints, ordinary=None):
 # one owner. Native auto-pay and the constructor followed by save count too.
 FROZEN_MONEY_WRITES = {
     'Money/AccountCredit.php': {'Credit save': 1, 'InvoiceTransaction addPayment': 1, 'InvoiceTransaction save': 1},
-    'Services/FinancialAdjustments.php': {'InvoiceTransaction create': 1},
 }
 FROZEN_FUNDING_KEYS = {
     'actor_id', 'allocations', 'amount', 'at', 'bridge_reason', 'credit_id', 'credit_minor', 'currency',
-    'dispute_holds', 'financial_adjustments', 'late_credits', 'refund', 'released', 'to',
+    'dispute_holds', 'late_credits', 'refund', 'released', 'to',
 }
 MONEY_FIX = 'call the one money posting function once it lands; do not add an exception.'
 
@@ -358,6 +357,10 @@ class MetricsTest(unittest.TestCase):
         # A query write that opens a function body is still a statement of its own.
         opening = "<?php class Opening { function stop() { DB::table('domains_operations')->where('id', 1)->update(['provider_order_id' => 'x']); } }"
         self.assertTrue(operation_writer('Domains/Services/Opening.php', opening, sources))
+        # Braces inside the query's own arguments do not end the statement.
+        matched = ("<?php $mode = 1;\nOperation::where('id', match ($mode) {\n    1 => 10, default => 20\n})"
+                   "->update(['provider_order_id' => 'fixture']);")
+        self.assertTrue(operation_writer('Domains/Services/Matched.php', matched, sources))
 
     def test_writer_changes_by_position(self):
         # The changes array is found by position: a following $to argument or a trailing comma does not hide it.

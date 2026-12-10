@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Facts, FactsObserved, OfferState, Projection, Revision, Writer};
 use Paymenter\Extensions\Servers\Domains\Data\{ManagementRequest, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Tld};
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Management;
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Management, TestCatalogueFacts};
 use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
 
 // Native models and Writer-created rows are necessary: a stub cannot reproduce the retired
@@ -88,6 +88,30 @@ foreach (['revision', 'withdrawn', 'schema'] as $change) {
     $refuse([]);
     config(['domains.namesilo_test.accounts'=>$evidence]);
 }
+
+// Two suffixes on the same enrollment keep their own dated protocol evidence.
+$terms = ['register'=>[1], 'renew'=>[1], 'transfer'=>[1]];
+$com = fixtureNameSiloFacts($binding, 'com', new Facts($terms, [], true, false, false,
+    'synthetic', $now, $now->modify('+1 day')));
+$net = fixtureNameSiloFacts($binding, 'net', new Facts($terms, [], true, false, false,
+    'synthetic', $now->modify('+1 hour'), $now->modify('+2 days')));
+$revision = $bindings->credentialRevision($binding);
+$read = static fn (string $ending) => TestCatalogueFacts::read($binding, $revision, $ending, $clock);
+$refuseFacts = static function (string $ending) use ($read): void {
+    try { $read($ending); } catch (DomainException) { return; }
+    throw new RuntimeException('TEST facts admitted outside their own evidence: '.$ending);
+};
+
+expect($com == $read('com'), 'Earlier com facts retain their exact controls and dates');
+$refuseFacts('net'); // Later net evidence cannot borrow com's observation date.
+$clock->instant = $net->observedAt;
+expect($net == $read('net'), 'Net facts admit annual terms and controls with their own dates');
+$refuseFacts('org');
+$clock->instant = $com->freshUntil;
+$refuseFacts('com');
+expect($net == $read('net'), 'Com expiry does not cut short still-current net evidence');
+$clock->instant = $net->freshUntil;
+$refuseFacts('net');
 
 $nativeSuccessful = true;
 echo "NameSilo contacts use current account-bound typed registry facts.\n";

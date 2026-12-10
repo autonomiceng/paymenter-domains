@@ -1,5 +1,5 @@
 # MIT, Copyright (c) 2026 Autonomic Engineering.
-"""Lexical helpers for PHP source: blank comments and strings, find delimiters and literal array keys."""
+"""Lexical helpers for PHP source: blank comments and strings, find delimiters, statement bounds and literal array keys."""
 
 import re
 
@@ -42,3 +42,27 @@ def array_entries(source, start, end, nested=False):
             arrow = re.match(r'\s*=>', source[start + token.end():end])
             if arrow and re.fullmatch(r"\w+", value[1:-1]):
                 yield value[1:-1], start + token.end() + arrow.end()
+
+
+def statement_start(masked, end):
+    """Where the statement holding END starts: after the nearest ;, { or } outside the brackets the statement opens."""
+    depth = 0
+    for index in range(end - 1, -1, -1):
+        char = masked[index]
+        if char in ')]':
+            depth += 1
+        elif char in '([':
+            depth = max(depth - 1, 0)
+        elif char in ';{}' and depth == 0:
+            return index + 1
+    return 0
+
+
+def statement_end(masked, start):
+    """The first ';' after start outside nested delimiters, so a closure's own statements stay inside the statement."""
+    depth = 0
+    for token in re.finditer(r'[(\[{]|[)\]}]|;', masked[start:]):
+        if token[0] == ';' and depth <= 0:
+            return start + token.start()
+        depth += 1 if token[0] in '([{' else -1 if token[0] != ';' else 0
+    return len(masked)

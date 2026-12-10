@@ -1,6 +1,7 @@
 <?php
 // Saved-evidence and alert regressions. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/operation-row.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/reminders.php';
 use App\Models\{NotificationTemplate,ServiceCancellation};
@@ -53,10 +54,10 @@ foreach(['cancelled','paused','anchor','revision'] as $case){
 // A recorded privacy credit must not wait behind an accepted renewal window.
 [$d,$invoice,$renew]=$make(placeholderComFixtureName('credit-during-renewal-placeholder.com'));expect($reminders->remind($d->id),'Renewal window already accepted');
 $credit=\App\Models\Credit::firstOrCreate(['user_id'=>$d->user_id,'currency_code'=>'USD'],['amount'=>'12.00']);
-$privacy=\Paymenter\Extensions\Servers\Domains\Models\Operation::create(['domain_id'=>$d->id,'service_id'=>$d->service_id,'server_id'=>$d->server_id,
+$privacy=\Paymenter\Extensions\Servers\Domains\Models\Operation::create(operationRow(['domain_id'=>$d->id,'service_id'=>$d->service_id,'server_id'=>$d->server_id,
     'registrar_key'=>$d->registrar_key,'account_fingerprint'=>$d->account_fingerprint,'authority_generation'=>$d->authority_generation,'operation_key'=>'privacy-credit-notice',
-    'action'=>'privacy_purchase','term'=>1,'funding_basis'=>'paid_invoice','state'=>'rejected','amount'=>'12.00','currency'=>'USD','payload'=>[],
-    ...MoneyFacts::returned(MoneyFacts::credit($credit->id,[],$clock->now()->format(DATE_ATOM),1200))]);
+    'action'=>'privacy_purchase','term'=>1,'funding_basis'=>'paid_invoice','state'=>'rejected','payload'=>[],
+    ...MoneyFacts::returned(MoneyFacts::credit($credit->id,[],$clock->now()->format(DATE_ATOM),1200))]));
 expect($reminders->remind($d->id),'Recorded credit sends during an already accepted renewal window');
 same(false,$reminders->remind($d->id),'Credit remains idempotent');
 $clock->instant=$clock->now()->modify('+3 days');$reminders->remind($d->id);

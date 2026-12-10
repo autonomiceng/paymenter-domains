@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/operation-row.php';
 require __DIR__.'/Support/acquisition-retirement.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -30,7 +31,7 @@ foreach(['register','transfer'] as $action){foreach(['provider','sibling'] as $c
 $cases[$action.'-'.$cause]=static function()use($fixture,$action,$cause):void{extract($fixture);
     $op=$new(placeholderComFixtureName('unpaid-modal-'.$action.'-'.$cause.'-placeholder.com'),paid:false,action:$action);
     if($cause==='provider'){$op->domain->update(['provider_domain_id'=>'synthetic-provider']);}
-    else{Operation::create(['domain_id'=>$op->domain_id,'service_id'=>$op->service_id,'server_id'=>$op->server_id,'registrar_key'=>$op->registrar_key,'account_fingerprint'=>$op->account_fingerprint,'authority_generation'=>1,'operation_key'=>'modal-other:'.$op->id,'action'=>'renew','term'=>1,'state'=>'queued','amount'=>'1.00','currency'=>'USD']);}
+    else{Operation::create(operationRow(['domain_id'=>$op->domain_id,'service_id'=>$op->service_id,'server_id'=>$op->server_id,'registrar_key'=>$op->registrar_key,'account_fingerprint'=>$op->account_fingerprint,'authority_generation'=>1,'operation_key'=>'modal-other:'.$op->id,'action'=>'renew','term'=>1,'state'=>'queued']));}
     $invoice=App\Models\Invoice::findOrFail($op->invoice_id)->getRawOriginal();$reservation=$op->domain->fresh()->reservation_name;
     $page = Livewire\Livewire::actingAs($staff)->test($pageClass,['record'=>$op->domain_id])->mountAction('retire_unpaid')->assertActionMounted('retire_unpaid');
     submitStaffAction($page, ['reason'=>'Review refused unpaid cancellation'])->assertNotified(Filament\Notifications\Notification::make()->danger()->title("Couldn't cancel order")

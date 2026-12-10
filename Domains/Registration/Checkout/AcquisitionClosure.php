@@ -10,7 +10,7 @@ final class AcquisitionClosure
     public static function retain(\Paymenter\Extensions\Servers\Domains\Models\Operation $op,\Illuminate\Support\Collection $transactions,?string $invoice,\DateTimeInterface $at,bool $cancelled=false): void
     {
         if(!in_array($op->action,['register','transfer'],true)||$op->safe_code===UnpaidAcquisitionProof::CODE
-            ||isset($op->funding['refund'])){return;}
+            ||$op->returnDecided()){return;}
         $policy=$op->policy??[];
         if(!isset($policy['native_acquisition_closure'])){$policy['native_acquisition_closure']=[
             'at'=>$at->format(DATE_ATOM),'payments'=>self::payments($transactions),'invoice_status'=>$invoice];}

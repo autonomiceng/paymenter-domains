@@ -1,6 +1,7 @@
 <?php
 // Synthetic account review fixture; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/operation-row.php';
 require __DIR__.'/../native-app.php';require __DIR__.'/staff-tlds.php';
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier,ReadLimiter};
@@ -54,7 +55,7 @@ $setExpected('new@example.com');
 $actor=staffUser(['admin.domains.view','admin.domains.manage']);Illuminate\Support\Facades\Auth::setUser($actor);
 $domain=Paymenter\Extensions\Servers\Domains\Models\Domain::create(['server_id'=>$server->id,'registrar_key'=>'namesilo','account_fingerprint'=>$binding->fingerprint,
     'user_id'=>900,'service_id'=>900,'domain'=>'reset-placeholder.com','sld'=>'reset-placeholder','tld'=>'com','status'=>'registration_pending']);
-$held=Paymenter\Extensions\Servers\Domains\Models\Operation::create(['server_id'=>$server->id,'registrar_key'=>'namesilo','account_fingerprint'=>$binding->fingerprint,
-    'domain_id'=>$domain->id,'service_id'=>900,'authority_generation'=>1,'operation_key'=>'synthetic-held-account','action'=>'register','term'=>1,'currency'=>'USD','amount'=>'18.00',
-    'state'=>'held','safe_code'=>'namesilo_account_guard','policy'=>['retained'=>'synthetic-policy']]);MoneyFacts::forge($held,'unknown-record');
+$held=Paymenter\Extensions\Servers\Domains\Models\Operation::create(operationRow(['server_id'=>$server->id,'registrar_key'=>'namesilo','account_fingerprint'=>$binding->fingerprint,
+    'domain_id'=>$domain->id,'service_id'=>900,'authority_generation'=>1,'operation_key'=>'synthetic-held-account','action'=>'register','term'=>1,
+    'state'=>'held','safe_code'=>'namesilo_account_guard','policy'=>['retained'=>'synthetic-policy']]));MoneyFacts::forge($held,'unknown-record');
 $heldBefore=$held->fresh()->getRawOriginal();Illuminate\Support\Facades\Queue::fake();

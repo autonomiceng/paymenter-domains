@@ -21,7 +21,7 @@ final class ManagementCorrections
             || !in_array($d->status, ['registration_pending','transfer_pending','active'], true) || !in_array($l['service']->status, ['pending','active'], true)
             || (!in_array($op->action, ['register','transfer'], true)&&!($op->action==='renew'&&$action==='auto_renew_off')) || !in_array($op->state, ['pending','uncertain','succeeded'], true) || Operations::worker($op) !== null
             || $op->account_fingerprint !== $d->account_fingerprint || $op->authority_generation !== $d->authority_generation
-            || !CorrectionProgress::sealed($op) || isset($op->funding['refund']) || ($op->action === 'transfer' && $op->acquisitionTerminalProof() !== [])) { return false; }
+            || !CorrectionProgress::sealed($op) || $op->returnDecided() || ($op->action === 'transfer' && $op->acquisitionTerminalProof() !== [])) { return false; }
         foreach($l['operations'] as $peer){
             if($peer->id>$op->id&&isset($peer->policy['management'])&&!isset($peer->policy['management']['correction'])
                 &&DomainManagement::capability($peer->action)===DomainManagement::capability($action)){

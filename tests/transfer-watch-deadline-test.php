@@ -23,10 +23,7 @@ same($sent,$state->calls,'Final check never sends another transfer');same($start
 $op = $prepare('retained-transfer');
 $step = OperationAttempts::step((int) $op->id, new StepKey('transfer', 1));
 $operationId = (int) $op->id;
-DB::transaction(function () use ($op, $step, $operationId): void {
-    DB::table('domains_operations')->where('id', $operationId)->update([
-        'funding' => MoneyFacts::inlined($op),
-    ]);
+DB::transaction(function () use ($step, $operationId): void {
     DB::table(OperationSchema::EVIDENCE)->where('operation_id', $operationId)->delete();
     DB::table(OperationSchema::ATTEMPTS)->where('step_id', $step->id)->delete();
     DB::table(OperationSchema::STEPS)->where('id', $step->id)->delete();

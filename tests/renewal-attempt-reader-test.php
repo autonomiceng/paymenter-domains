@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/operation-row.php';
 require __DIR__.'/native-app.php';
 
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -24,9 +25,9 @@ $n = 0;
 // The rows hold only the saved attempt; binding and transition guards have their own tests.
 $make = static function (array $row) use (&$n): int {
     $n++;
-    return (int) Operation::withoutEvents(static fn () => Operation::create([...['domain_id' => $n, 'service_id' => $n, 'server_id' => 1, 'registrar_key' => 'enom', 'account_fingerprint' => str_repeat('f', 64),
+    return (int) Operation::withoutEvents(static fn () => Operation::create(operationRow([...['domain_id' => $n, 'service_id' => $n, 'server_id' => 1, 'registrar_key' => 'enom', 'account_fingerprint' => str_repeat('f', 64),
         'authority_generation' => 1, 'action' => 'renew', 'term' => 1, 'operation_key' => 'reader:'.$n, 'funding_basis' => 'paid_invoice',
-        'state' => 'queued', 'amount' => '8.95', 'currency' => 'USD', 'payload' => [], 'policy' => []], ...$row]))->id;
+        'state' => 'queued', 'payload' => [], 'policy' => []], ...$row])))->id;
 };
 // Seals through the writer, then lets $then record the attempt's reply, read, proof and observations.
 $seal = static function (int $id, ?Closure $then = null) use ($start): void {

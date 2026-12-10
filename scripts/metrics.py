@@ -13,7 +13,7 @@ import os
 from pathlib import Path
 import re
 
-from php_source import STRING, array_entries, closing_delimiter, code_only, without_strings
+from php_source import STRING, array_entries, closing_delimiter, code_only, statement_end, statement_start, without_strings
 
 ROOT = Path(__file__).resolve().parents[1]
 NAMESPACE = r'Paymenter\Extensions\Servers\Domains' + '\\'
@@ -491,16 +491,6 @@ def wait_checkpoints(source):
     return checked, loose, spans
 
 
-def statement_end(masked, start):
-    """The first ';' after start outside nested delimiters, so a closure's own statements stay inside the statement."""
-    depth = 0
-    for token in re.finditer(r'[(\[{]|[)\]}]|;', masked[start:]):
-        if token[0] == ';' and depth <= 0:
-            return start + token.start()
-        depth += 1 if token[0] in '([{' else -1 if token[0] != ';' else 0
-    return len(masked)
-
-
 def attempt_spans(masked):
     """The argument span of each balanced checkedAttempt call; an unclosed call proves nothing."""
     spans = []
@@ -573,7 +563,7 @@ def operation_writer(path, source, sources):
         if path != OPERATION_MODEL and (match[1] in variables or re.fullmatch(OPERATION_RECEIVER, match[1])):
             return True
     for match in re.finditer(r'(?:->|::)(?:update|insert|upsert|delete|increment|decrement)\s*\(', masked):
-        statement = source[max(masked.rfind(mark, 0, match.start()) for mark in ';{}') + 1:match.start()]
+        statement = source[statement_start(masked, match.start()):match.start()]
         if path != OPERATION_MODEL and re.match(r'\s*(?:return\s+|if\s*\(\s*!?|\$\w+\s*=\s*)?(?:' + OPERATION_QUERY + ')', statement):
             return True
     return False

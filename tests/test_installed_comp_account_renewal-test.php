@@ -24,11 +24,11 @@ $cash=static fn()=>PricingRule::minor((string)($user->credits()->where('currency
 $before=$cash();
 $history=fn()=>$invoice->transactions()->orderBy('id')->get()->map->getRawOriginal()->all();
 $payment=DB::transaction(fn()=>App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),null,'1.00','0.00','complimentary-late')->fresh()->getRawOriginal());
-$return=MoneyReceiptGateway::signedCredit($op,'late:0',[$payment['id']=>100])->getRawOriginal();$late=MoneyFacts::returnRecords($op->fresh())['late_credits'];
+$return=MoneyReceiptGateway::signedCredit($op,'late:0',[$payment['id']=>100])->getRawOriginal();$late=MoneyFacts::returnRecords($op->fresh());
 same([[$payment,$return],'paid',$before+100],[$history(),$invoice->fresh()->status,$cash()],'A zero invoice records the original payment and signed account credit after commit');
 App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),null,'1.00','0.00','complimentary-late');
 (new Refunds($clock))->creditRenewalReceipts((int)$invoice->id);
-same([[$payment,$return],$before+100,1,$late],[$history(),$cash(),count(MoneyFacts::lateReturns($op->fresh())),MoneyFacts::returnRecords($op->fresh())['late_credits']],'Payment replay and recovery leave one exact credit');
+same([[$payment,$return],$before+100,1,$late],[$history(),$cash(),count(MoneyFacts::lateReturns($op->fresh())),MoneyFacts::returnRecords($op->fresh())],'Payment replay and recovery leave one exact credit');
 // The account may have spent its credit by the time the worker checks the receipt.
 $user->credits()->where('currency_code','USD')->sole()->update(['amount'=>PricingRule::decimal($before)]);
 DB::transaction(function()use($op,$d){$l=HoldingLocks::take($d->fresh());same('complimentary',RenewalFunding::requireCurrent($op->fresh(),$l)['basis'],'Issued complimentary term survives switch off');});
@@ -44,9 +44,9 @@ commerceReject(fn()=>$invoice->fresh()->update(['status'=>'pending']));
 same($before,$cash(),'Confirmation does not recreate spent credit');
 $second=DB::transaction(fn()=>App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),null,'1.00','0.00','complimentary-after-success')->fresh()->getRawOriginal());
 (new Refunds($clock))->creditRenewalReceipts((int)$invoice->id);
-$secondReturn=MoneyReceiptGateway::signedCredit($op,'late:1',[$second['id']=>100])->getRawOriginal();$late=MoneyFacts::returnRecords($op->fresh())['late_credits'];
+$secondReturn=MoneyReceiptGateway::signedCredit($op,'late:1',[$second['id']=>100])->getRawOriginal();$late=MoneyFacts::returnRecords($op->fresh());
 (new Refunds($clock))->creditRenewalReceipts((int)$invoice->id);
-same([[$payment,$return,$second,$secondReturn],'paid',$before+100,2,$late],[$history(),$invoice->fresh()->status,$cash(),count(MoneyFacts::lateReturns($op->fresh())),MoneyFacts::returnRecords($op->fresh())['late_credits']],'The completed invoice returns the new payment once and retains both signed returns on replay');
+same([[$payment,$return,$second,$secondReturn],'paid',$before+100,2,$late],[$history(),$invoice->fresh()->status,$cash(),count(MoneyFacts::lateReturns($op->fresh())),MoneyFacts::returnRecords($op->fresh())],'The completed invoice returns the new payment once and retains both signed returns on replay');
 $runRenewal($op,$b);same($writes+1,$state->writes,'Completed work cannot send again after another returned receipt');
 $clock->instant=new DateTimeImmutable('2028-09-27T12:00:00Z');activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'),$ports);$observeRenewalCost($b);
 $next=$billing->invoice($d->id,$user);same('pending',$next->status,'After switch off the next term asks for payment');expect((float)$next->total>0,'Next term charges standard pricing');

@@ -2,6 +2,7 @@
 // Native fresh + retained lifecycle on a disposable MariaDB, no registrar calls.
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/operation-row.php';
 require __DIR__.'/mariadb-bootstrap.php';
 use Illuminate\Support\Facades\{Artisan,DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Domains;
@@ -94,10 +95,10 @@ $domain = Domain::create($binding + [
 $beforeCreation = $snapshot();
 DB::beginTransaction();
 try {
-    $acquisition = Operation::create($binding + [
+    $acquisition = Operation::create(operationRow($binding + [
         'domain_id' => $domain->id, 'service_id' => $domain->service_id, 'authority_generation' => $domain->authority_generation,
-        'operation_key' => 'result-creation', 'action' => 'register', 'state' => 'waiting', 'currency' => 'USD',
-    ]);
+        'operation_key' => 'result-creation', 'action' => 'register', 'state' => 'waiting',
+    ]));
     $saved = $acquisition->fresh();
     same([null, null, null], array_values($saved->only(Operation::SCHEDULE_FIELDS)), 'New operation schedule defaults');
 } finally {

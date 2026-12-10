@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AttemptFacts, OperationAttempts, PurchaseFinalAnswer, PurchaseSendState, Operations};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
 /** Payment-return proof. Sent finality never grants definitely-unsent proof or retry authority. */
 final class RefundProof
 {
@@ -109,7 +110,7 @@ final class RefundProof
     /** Identity and money shape every payment return needs: the request still belongs to this holding and its funding is known. */
     private static function requireOwned(Operation $op, Domain $d, bool $purchase = false): void
     {
-        $f = FinancialAdjustments::registrarFunding($op);
+        $f = self::registrarFunding($op);
         $policy = $purchase ? $op->operationPolicy() : ($op->policy ?? []);
         $c = $op->cost ?? []; $closed = $op->safe_code === UnpaidAcquisitionProof::CODE;
         $lateCredits = $op->funding_basis !== 'complimentary' && ($op->action === 'renew' || $closed || isset($f['refund']));
@@ -118,13 +119,25 @@ final class RefundProof
             || $op->authority_generation < 1 || $op->authority_generation !== $d->authority_generation
             || $op->provider_order_id !== null || $op->confirmed_expires_at !== null || (!$purchase && Operations::worker($op) !== null)
             || array_diff(array_keys($c), ['estimated', 'currency', 'unit'])
-            || array_diff(array_keys($f), ['refund', 'dispute_holds', 'released', 'financial_adjustments', ...($lateCredits ? ['late_credits'] : [])])
+            || array_diff(array_keys($f), ['refund', 'dispute_holds', 'released', ...($lateCredits ? ['late_credits'] : [])])
             || array_key_exists('dispatch_attempted_at', $policy)) { throw new \DomainException('Refund lacks definitely-unsent proof.'); }
         if (in_array($op->action, ['register', 'transfer'], true) && ($d->provider_domain_id !== null || $d->provider_expires_at !== null
             || !in_array($d->status, [...($op->action === 'transfer' ? ['transfer_pending', 'transfer_rejected'] : ['registration_pending', 'registration_rejected']), ...($closed ? ['cancelled'] : [])], true))) { throw new OperationRefused(OperationFailure::ProviderEvidence); }
-        if (array_key_exists('financial_adjustments', $f) && (!is_array($f['financial_adjustments']) || !array_is_list($f['financial_adjustments']))) {
-            throw new \DomainException('Unknown adjustment evidence.');
+    }
+    /** Collection is separate from registrar dispatch: no seal, no claim unless allowed, and no money record. Callers verify current native funding. */
+    public static function registrarUnattempted(Operation $op, bool $allowClaim = false): bool
+    {
+        $funding = self::registrarFunding($op);
+        return !(($attempt = $op->acquisitionAttempt()) && ($attempt->sealed() || (!$allowClaim && $attempt->claimKey() !== null))) && $funding === [];
+    }
+    /** The money record registrar proof reads: a complimentary line's proven late credits are receipt accounting, not dispatch evidence. */
+    private static function registrarFunding(Operation $op): array
+    {
+        $funding = $op->receiptFunding();
+        if ($op->funding_basis === 'complimentary' && $op->lateReturnDecided() && ReceiptReturns::complimentaryCredits($op) !== null) {
+            unset($funding['late_credits']);
         }
+        return $funding;
     }
     /**
      * A renewal is unsent only through its rows; its JSON copy is not read. Never sealed means no send, so its only

@@ -91,9 +91,9 @@ $missed=App\Helpers\ExtensionHelper::addPayment($gift->fresh(),null,'2.00','0.00
 same([[$payment,$return,$missed],$before+100],[$history(),$cash()],'A missed handler leaves the second payment recorded and uncredited');
 $returns=new $refundsClass($clock);$account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->sole();
 $returns->creditRetired($account);
-$second=MoneyReceiptGateway::signedCredit($op,'late:1',[$missed['id']=>200])->getRawOriginal();$late=MoneyFacts::returnRecords($op->fresh())['late_credits'];
+$second=MoneyReceiptGateway::signedCredit($op,'late:1',[$missed['id']=>200])->getRawOriginal();$late=MoneyFacts::returnRecords($op->fresh());
 $returns->creditRetired($account);
-same([[$payment,$return,$missed,$second],$late,2,$before+300,'paid'],[$history(),MoneyFacts::returnRecords($op->fresh())['late_credits'],count($late),$cash(),$gift->fresh()->status],'The sweep returns the missed payment exactly once, retaining each signed row on replay');
+same([[$payment,$return,$missed,$second],$late,2,$before+300,'paid'],[$history(),MoneyFacts::returnRecords($op->fresh()),count(MoneyFacts::lateReturns($op->fresh())),$cash(),$gift->fresh()->status],'The sweep returns the missed payment exactly once, retaining each signed row on replay');
 $cart=commerceCart($other);commerceAdd($cart,$product,placeholderComFixtureName('ordinary-account-placeholder.com'));commerceCheckout($other,$cart);
 $ordinary=Domain::where('domain','ordinary-account-placeholder.com')->sole()->operations()->sole();same('paid_invoice',$ordinary->funding_basis,'Other accounts retain paid invoice funding');expect((float)$ordinary->amount>0,'Other accounts still pay');
 $coupon=App\Models\Coupon::create(['code'=>'FREE-DOMAIN-REFUSED','type'=>'percentage','value'=>100,'applies_to'=>'price','recurring'=>0]);

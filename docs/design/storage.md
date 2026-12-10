@@ -780,8 +780,7 @@ null-valued keys, refuse credit. Refunding retains invoice/payment history and r
 domain-manage + invoice-update rights, bounded reason and actor in one close_authority evidence row, written once; a waived
 unpaid line links its credit note in `waiver_note_id`; contact holds use their recovery seam. The rejected decision
 survives credit failure. Credit and immutable funding.refund commit together, once; bounded retries recheck current evidence.
-FinancialAdjustments appends signed native transactions and bounded immutable audits under the same locks plus native
-transaction-create rights; cumulative corrections cannot add net funds. Original payments stay immutable. Installed native action
+Staff payment corrections are native transactions only; Domains keeps no copy of them. Original payments stay immutable. Installed native action
 routing remains 35/39. Unsuitable paid renewals and late payments to retired cancelled debt use the same proof. Late retired
 payments unblock replacement only when an exact full refund still covers every retained transaction; later activity blocks again.
 Money on an early renewal or unpaid acquisition the runtime closed itself becomes credit at its actual net, once per transaction,

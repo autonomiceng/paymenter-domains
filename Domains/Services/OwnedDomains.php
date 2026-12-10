@@ -54,18 +54,18 @@ final readonly class OwnedDomains
             catch(\Throwable){$return=ReceiptReturns::REVIEW;$returned=false;}
             if($return){return ['state'=>'cancelled','kind'=>$kind,'return'=>$return[1],'returned'=>$returned];}
         }
-        $approved=$op->state==='rejected'&&($op->safe_code==='refund_approved'||isset($op->funding['refund'])&&in_array($op->safe_code,[...WriteHeld::FINAL_REFUSALS,TransferRejections::CODE],true))&&in_array($d->status,['registration_pending','transfer_pending',$kind.'_rejected'],true);
-        $late=$op->safe_code===UnpaidAcquisitionProof::CODE&&isset($op->funding['late_credits']);
+        $approved=$op->state==='rejected'&&($op->safe_code==='refund_approved'||$op->returnDecided()&&in_array($op->safe_code,[...WriteHeld::FINAL_REFUSALS,TransferRejections::CODE],true))&&in_array($d->status,['registration_pending','transfer_pending',$kind.'_rejected'],true);
+        $late=$op->safe_code===UnpaidAcquisitionProof::CODE&&$op->lateReturnDecided();
         // Account credit has no return summary, so the page says its recorded amount. Unreadable or blocked invoice money still keeps it in review.
         $credit=null;
-        if($approved&&isset($op->funding['refund'])||$late){
+        if($approved&&$op->returnDecided()||$late){
             try{$credit=self::creditUnsafe($op)?null:ReturnOutcome::plans($op)->amount();}catch(\Throwable){}
             if($credit===null){return ['state'=>'cancelled','kind'=>$kind,'return'=>ReceiptReturns::REVIEW[1],'returned'=>false];}
         }
         $added=$credit?['credit'=>ReceiptReturns::credited($credit)]:[];
         // Applying the credit closes the domain row too. The order still reads Cancelled, as its request does. Approval alone adds no money: the credit can fail and retry. A paid order's close authority comes only from staff Cancel and refund.
         if ($approved) {
-            $pending=$op->funding_basis==='paid_invoice'&&!isset($op->funding['refund'])&&$op->closeAuthority()!==null;
+            $pending=$op->funding_basis==='paid_invoice'&&!$op->returnDecided()&&$op->closeAuthority()!==null;
             return ['state'=>'cancelled','kind'=>$kind,...$added,...($pending?['refund_pending'=>true]:[])];
         }
         if ($late) { return ['state'=>'cancelled','kind'=>$kind,...$added]; }

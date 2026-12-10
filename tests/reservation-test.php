@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/operation-row.php';
 require __DIR__.'/native-app.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/accounts.php';
@@ -53,9 +54,9 @@ $original->status = 'cancelled'; $original->save();
 try { DomainReservations::releaseTerminal('X.TEST.'); expect(false, 'Unproved cancelled reservation released'); }
 catch (DomainException $e) { same('This domain already has an order.', $e->getMessage(), 'Specific duplicate refusal'); }
 $original->status = 'registration_rejected'; $original->save();
-$op = Operation::create(['domain_id' => $original->id, 'service_id' => $original->service_id,
+$op = Operation::create(operationRow(['domain_id' => $original->id, 'service_id' => $original->service_id,
     'server_id' => 1, 'registrar_key' => 'enom', 'account_fingerprint' => $accounts[1]['account_fingerprint'],
-    'authority_generation' => 1, 'operation_key' => 'terminal:register', 'action' => 'register', 'state' => 'rejected', 'currency' => 'USD']);
+    'authority_generation' => 1, 'operation_key' => 'terminal:register', 'action' => 'register', 'state' => 'rejected']));
 $reject(static fn () => DomainReservations::releaseTerminal('x.test')); // missing proof
 MoneyFacts::retain($op, MoneyFacts::credit(null, []));
 $reject(static fn () => DomainReservations::releaseTerminal('x.test'));

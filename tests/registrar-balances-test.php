@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering. Synthetic native app, no network.
 declare(strict_types=1);
+require_once __DIR__.'/Support/operation-row.php';
 require_once __DIR__.'/Support/stored-waits.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/native-app.php';
@@ -53,12 +54,11 @@ $renew=static function(Domain $d,?string $state=null,array $extra=[])use($user):
         $line = $invoice->items()->create(['description' => 'Renewal', 'quantity' => 1, 'price' => '10.00']);
         \App\Helpers\ExtensionHelper::addPayment($invoice, null, '10.00');
         $payment = $invoice->transactions()->sole();
-        $extra['invoice_item_id'] = $line->id;
     }
-    $op = Operation::create([...$d->only(['server_id','registrar_key','account_fingerprint','service_id','authority_generation']),
-        'domain_id'=>$d->id,'operation_key'=>'balance-renew-'.$d->id,'action'=>'renew','term'=>1,'currency'=>'USD','amount'=>'10.00',
+    $op = Operation::create(operationRow([...$d->only(['server_id','registrar_key','account_fingerprint','service_id','authority_generation']),
+        'domain_id'=>$d->id,'operation_key'=>'balance-renew-'.$d->id,'action'=>'renew','term'=>1,
         'invoice_id'=>$invoice->id,'funding_basis'=>'paid_invoice',...($state===null?StoredWait::seed('payment'):['state'=>$state]),'base_expires_at'=>$d->provider_expires_at,
-        'payload'=>[],'policy'=>[],...MoneyFacts::blank(),...$extra]);
+        'payload'=>[],'policy'=>[],...MoneyFacts::blank(),...$extra],$line??null));
     if (isset($line)) {
         $reservation = RenewalReservation::forOperation($op->refresh(), [
             new RenewalAllocation(PostingSource::Item, (int) $line->id, 1000),

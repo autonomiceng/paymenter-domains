@@ -189,7 +189,7 @@ for($i=1;$i<=110;$i++){
     $copiedOperation->policy=[...$policy,CheckoutEvidence::DIGEST=>CheckoutEvidence::digest($copiedHolding,$checkout)];
     $batch['domains_operations'][]=[...$copy['domains_operations'],'id'=>$opId,'operation_key'=>$key,'domain_id'=>$domainId,'service_id'=>$serviceId,'invoice_id'=>$invoiceId,'invoice_item_id'=>$itemId,
         'policy'=>$copiedOperation->getAttributes()['policy'],
-        'funding'=>MoneyFacts::storedForm(MoneyFacts::returned(null,[MoneyFacts::credit($creditId,[$paidId=>100],'2026-10-21T10:00:00+00:00')]))];
+        ...MoneyFacts::storedForm(MoneyFacts::returned(null,[MoneyFacts::credit($creditId,[$paidId=>100],'2026-10-21T10:00:00+00:00')]))];
 }
 foreach($batch as $table=>$rows){foreach(array_chunk($rows,50) as $chunk){DB::table($table)->insert($chunk);}}
 DB::transaction(static function () use ($settled,$clock): void {

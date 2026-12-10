@@ -19,7 +19,7 @@ final class OperationTerminalProof
             $now = app(Clock::class)->now();
             if ($op->state !== 'held') { throw new \DomainException('No definitely-unsent terminal proof.'); }
             $prior = self::requireClosable($op, $domain, $all, $now);
-            if ($op->funding_basis === 'complimentary' && isset($op->funding['late_credits'])) { $funding->requireInitial($op, $domain); }
+            if ($op->funding_basis === 'complimentary' && $op->lateReturnDecided()) { $funding->requireInitial($op, $domain); }
             self::recordUnsent($op, $prior, $now);
             Operations::apply($op, OperationEvent::Close);
             if (!self::safe($op, $domain)) { throw new \DomainException('Terminal identity mismatch.'); }
@@ -32,7 +32,7 @@ final class OperationTerminalProof
     public static function requireClosable(Operation $op, Domain $domain, iterable $all, \DateTimeImmutable $at): ?AttemptFacts
     {
         if (!AcquisitionAttempt::key($op->action) || $domain->status !== ($op->action === 'transfer' ? 'transfer_pending' : 'registration_pending')
-            || array_key_exists('refund', $op->receiptFunding()) || $op->completed_at !== null
+            || $op->returnMarked() || $op->completed_at !== null
             || ($op->action === 'transfer' && !RefundProof::transferDispositionAvailable($op, $at))
             || collect($all)->contains(static fn ($other) => $other->id !== $op->id && !self::safe($other, $domain))) {
             throw new \DomainException('No definitely-unsent terminal proof.');

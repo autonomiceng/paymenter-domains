@@ -170,7 +170,7 @@ final class ContactRecovery
             self::identity($op, $domain, $service, $product); self::unsent($op);
             if ($op->action !== 'contacts' || $op->state !== 'held' || $op->funding_basis !== 'non_billable_management'
                 || $op->invoice_id !== null || $op->invoice_item_id !== null || PricingRule::minor($op->amount) !== 0
-                || (int) $op->term !== 1 || ($op->funding ?? []) !== []) { throw new \DomainException('Contact disposition unavailable.'); }
+                || (int) $op->term !== 1 || $op->moneyRecorded()) { throw new \DomainException('Contact disposition unavailable.'); }
             $at = now()->toImmutable();
             if (!OperationWriter::at($at)->recordContact((int) $op->id, self::DISPOSITION, ['actor_id' => (int) $actor->id, 'reason' => $reason,
                 'at' => $at->toIso8601String(), 'outcome' => 'definitely_unsent', 'financial' => 'non_refundable'], self::DISPOSITION)) {
@@ -237,7 +237,7 @@ final class ContactRecovery
     private static function unsent(Operation $op): void
     {
         if (AcquisitionAttempt::key($op->action)) {
-            if ($op->completed_at !== null || array_key_exists('refund', $op->receiptFunding())
+            if ($op->completed_at !== null || $op->returnMarked()
                 || OperationAttempts::purchaseSend($op)->state !== PurchaseSendState::NeverClaimed) {
                 throw new \DomainException('This request is not proven unsent.');
             }
@@ -248,7 +248,7 @@ final class ContactRecovery
             || $op->provider_order_id !== null || $op->confirmed_expires_at !== null
             || array_key_exists('execution', $op->cost ?? []) || array_key_exists('actual', $op->cost ?? [])
             || array_key_exists('dispatch_attempted_at', $op->policy ?? [])
-            || array_key_exists('refund', $op->funding ?? [])
+            || $op->returnMarked()
             || $op->managementAttempt()?->recorded()) {
             throw new \DomainException('This request is not proven unsent.');
         }

@@ -90,8 +90,7 @@ foreach(['accepted','not_processed','missing_ledger','expired_read','inherited_r
     same(null,($op->acquisitionAttempt()?->attempt() ?? [])['reconciliation']??null,'An empty order history settles nothing');
     if ($scenario === 'missing_ledger') {
         // A saved check stays on a request whose attempt ledger is missing.
-        restoreAcquisitionFixture([...$op->getRawOriginal(),
-            'funding' => MoneyFacts::inlined($op)]);
+        restoreAcquisitionFixture($op->getRawOriginal());
         $op->refresh();
         $policy = $op->policy;
         $policy['status_check'] = [...$policy['status_check'], 'outcome'=>'awaiting_answer', 'registrar'=>'NameSilo',
