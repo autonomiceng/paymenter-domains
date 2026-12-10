@@ -214,7 +214,7 @@ $outcome=$presenter->invoiceOutcome($user,(int)$bill->id);same(['returned','$1.0
 $valid=MoneyFacts::stored($card);MoneyFacts::forge($card,'unreadable');
 $outcome=$presenter->invoiceOutcome($user,(int)$bill->id);same(['pending',null],[$outcome->money,$outcome->amount],'An unreadable money record is not reported as finished and has no total');
 commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReversals::forInvoice($bill));
-$sends=MoneyReceiptGateway::$sends;same(null,$refunds->creditRejected($card->id),'An unreadable money record is not credited');
+$sends=MoneyReceiptGateway::$sends;commerceReject(fn()=>$refunds->creditRejected($card->id)); // The refusal says to review the invoice.
 same([$before,$sends],[$credit(),MoneyReceiptGateway::$sends],'An unreadable money record moves no money and calls no gateway');
 expect(DB::table('domains_obligation_alerts')->where('operation_id',$card->id)->where('code','refund_repair')->whereNull('resolved_at')->exists(),'An unreadable money record keeps its staff repair');
 MoneyFacts::restore($card,$valid);
