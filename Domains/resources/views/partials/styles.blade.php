@@ -228,6 +228,8 @@
 @media (max-width: 639px) { .domains .domains-contact-actions .domains-btn { min-height: 2.75rem; } }
 .domains .domains-fields { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .domains .domains-fields .domains-span { grid-column: 1 / -1; }
+.domains .domains-contact-edit { min-width: 0; margin: 0; padding: 0; border: 0; }
+.domains .domains-contact-edit[aria-busy="true"] { cursor: progress; }
 /* Phone: the calling code sits in the field's left edge; label and messages span the row. */
 .domains .domains-phone { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; }
 .domains .domains-phone > :not(.domains-phone__code, .domains-input), .domains .domains-phone__code[hidden] + .domains-input { grid-column: 1 / -1; }

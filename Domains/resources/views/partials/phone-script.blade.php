@@ -86,7 +86,18 @@ window.domainsPhone ??= (() => {
         const found = event.target.matches?.('.domains-phone input') && parts(event.target);
         if (found && found.country) check(found);
     });
-    return {normalize, sync, full: (phone, country) => codes[country] && national(phone) && phone.trim() ? `+${codes[country]} ${phone.trim()}` : phone};
+    // A restored draft (Cancel) drops refusals left on fields it no longer holds; Alpine's model writes fire no input event.
+    const reset = root => root.querySelectorAll('input, select').forEach(field => {
+        if (field.validity.customError || (field.id && document.getElementById(field.id + '-client-error'))) clear(field);
+    });
+    // The phone as it will be saved: +44 2071234567, or +1 206 555 0100.
+    const full = (phone, country) => {
+        const saved = normalize(String(phone ?? ''), country);
+        if (!saved) return phone;
+        const [code, digits] = saved.slice(1).split('.');
+        return `+${code} ${code === '1' ? group(digits) : digits}`;
+    };
+    return {normalize, sync, reset, full};
 })();
 </script>
 @endonce

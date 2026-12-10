@@ -22,9 +22,12 @@
 <div class="domains-panel"><div class="domains-panel__h"><h2 class="domains-h2">Domain contact details</h2></div><div class="domains-panel__b domains-order-contact">
 <p>Used for every contact on these domains.</p>
 <form method="POST" id="domains-checkout-contact" novalidate x-data="{
-    applied: {{ Js::from($selection) }}, draft: null, ready: {{ Js::from($ready) }}, editing: {{ Js::from(!$ready) }},
+    applied: {{ Js::from($selection) }}, draft: null, ready: {{ Js::from($ready) }}, editing: {{ Js::from(!$ready) }}, checking: false,
     init() { this.resetDraft(); },
-    resetDraft() { this.draft = { contact: { ...this.applied.contact }, save_account: this.applied.save_account }; },
+    resetDraft() {
+        this.draft = { contact: { ...this.applied.contact }, save_account: this.applied.save_account };
+        this.$nextTick(() => window.domainsPhone?.reset(this.$root));
+    },
     get dirty() { return JSON.stringify(this.draft) !== JSON.stringify(this.applied); },
     async edit() {
         this.editing = true;
@@ -33,14 +36,18 @@
     },
     async finish(keep) {
         if (keep) {
-            if ((this.ready && !this.dirty) || !this.$root.reportValidity()) return;
-            // The same check checkout runs; a refusal shows on its fields and nothing is saved.
-            if (!await this.$wire.call({{ Js::from(CartCheckoutRefresh::CHECK_CONTACT) }}, { contact: { ...this.draft.contact }, save_account: this.draft.save_account })) {
+            if (this.checking || (this.ready && !this.dirty) || !this.$root.reportValidity()) return;
+            // The same check checkout runs; a refusal shows on its fields and nothing is saved. Only the checked copy is applied.
+            const checked = { contact: { ...this.draft.contact }, save_account: this.draft.save_account };
+            this.checking = true;
+            let accepted = false;
+            try { accepted = await this.$wire.call({{ Js::from(CartCheckoutRefresh::CHECK_CONTACT) }}, checked); } finally { this.checking = false; }
+            if (!accepted) {
                 await this.$nextTick();
                 (this.$root.querySelector('[aria-invalid=true]') || this.$refs.apply).focus();
                 return;
             }
-            this.applied = this.draft;
+            this.applied = checked;
             this.ready = true;
         }
         this.resetDraft();
@@ -71,13 +78,13 @@
 </address>
 <button type="button" class="domains-linkbtn domains-a" x-ref="change" x-on:click="edit()">Change<span class="domains-sr"> domain contact details</span></button>
 </div>
-<div x-show="editing" @if ($ready) x-cloak @endif>
+<fieldset class="domains-contact-edit" x-show="editing" x-bind:disabled="checking" x-bind:aria-busy="checking" @if ($ready) x-cloak @endif>
 @include('domains::partials.contact', ['prefix'=>'contact', 'idPrefix'=>'order-contact', 'modelPrefix'=>'draft.contact'])
 @include('domains::partials.contact-save-account', ['accountModel'=>'draft.save_account'])
 <div class="domains-contact-actions">
     <button type="button" class="domains-btn domains-btn--primary" id="domains-contact-use" x-ref="apply" x-bind:aria-disabled="ready && !dirty" x-on:click="finish(true)">Apply<span class="domains-sr"> domain contact details</span></button>
     <button type="button" class="domains-btn domains-btn--secondary" x-show="ready" x-on:click="finish(false)">Cancel<span class="domains-sr"> changes to domain contact details</span></button>
 </div>
-</div>
+</fieldset>
 </form></div></div></section>
 @endif

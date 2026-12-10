@@ -159,7 +159,9 @@ const localUrl = path => new URL(path, localOrigin).href;
         await page.addScriptTag({type: 'module', content: `
             import {Alpine} from '/livewire.js';
             window.contactCalls = [];
-            Alpine.magic('wire', () => ({checkout: payload => window.contactCalls.push(payload)}));
+            // Apply's server check answers yes at once, or waits for releaseCheck while holdCheck is set.
+            Alpine.magic('wire', () => ({checkout: payload => window.contactCalls.push(payload),
+                call: () => window.holdCheck ? new Promise(resolve => { window.releaseCheck = resolve; }) : Promise.resolve(true)}));
             Alpine.start();
         `});
         const change = page.getByRole('button', {name: 'Change domain contact details'});
@@ -200,6 +202,20 @@ const localUrl = path => new URL(path, localOrigin).href;
         await submit();
         [, order] = await calls();
         assert.deepEqual([order.contact.address1, order.save_account], ['42 Order Street', true], 'Applied account consent rides on native checkout');
+        // An edit made while Apply's check runs is never applied unchecked.
+        await change.click();
+        await street.fill('7 Checked Street');
+        await page.evaluate(() => { window.holdCheck = true; });
+        await apply.click();
+        await page.waitForFunction(() => window.releaseCheck);
+        const busy = await street.isDisabled();
+        await street.evaluate(el => { el.value = ''; el.dispatchEvent(new Event('input', {bubbles: true})); });
+        await page.evaluate(() => { window.holdCheck = false; window.releaseCheck(true); });
+        await page.waitForFunction(() => document.activeElement?.matches('#domains-checkout-contact [x-ref="change"]'));
+        await submit();
+        [, , order] = await calls();
+        assert.equal(order.contact.address1, '7 Checked Street', 'Apply accepts only the details it checked');
+        assert.equal(busy, true, 'The fields wait while Apply checks them');
         assert.deepEqual(errors, []);
         console.log('Order contact requirements, Apply, Cancel and checkout payload passed.');
 
