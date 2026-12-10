@@ -55,13 +55,13 @@ MoneyReceiptGateway::automatic($invoice,'synthetic-late-invoice',1099,'pending')
 MoneyReceiptGateway::credit($invoice,'synthetic-late-invoice:excess');
 Illuminate\Support\Facades\DB::transaction(function()use($op,$clock):void {
     $domain=$op->domain->fresh();$l=Paymenter\Extensions\Servers\Domains\Services\HoldingLocks::take($domain,released:$domain->reservation_name===null);
-    // The request already has a recorded return, so the gateway's closed return belongs to it with nothing to write.
-    expect(!ReceiptReturns::adoptClosed($l['operations']->firstWhere('id',$op->id),$l),'The later payment\'s return already belongs to the request');
+    // A paid request was not closed before payment, so the gateway's own return of a later payment is not its return.
+    expect(!ReceiptReturns::adoptClosed($l['operations']->firstWhere('id',$op->id),$l),'The later payment\'s return is not the request\'s');
 });
-same([['refunded','credited'],'Refunded'],[array_column(array_column(ReturnOutcome::of($op->fresh())->active(),1),'state'),RequestFacts::for($op->fresh())['invoice_state']],'A separate later credit preserves the full original payment refund');
+same([['refunded'],'Refunded'],[array_column(array_column(ReturnOutcome::of($op->fresh())->active(),1),'state'),RequestFacts::for($op->fresh())['invoice_state']],'A separate later credit preserves the full original payment refund');
 MoneyReceiptGateway::$returns[$key]['state']='review'; // The bank subsequently reports a failed refund.
 MoneyReceiptGateway::credit(App\Models\Invoice::findOrFail($op->invoice_id),$key);
-same(['credited','credited'],array_column(array_column(ReturnOutcome::of($op->fresh())->active(),1),'state'),'A failed original payment refund becomes account credit');
+same(['credited'],array_column(array_column(ReturnOutcome::of($op->fresh())->active(),1),'state'),'A failed original payment refund becomes account credit');
 same(true,ReceiptReturns::settled($op->fresh()),'The account credit return settled');
 same('Paid',RequestFacts::for($op->fresh())['invoice_state'],'A return credited to the account stays Paid');
 // Request money follow-ups report every failing case before stopping.

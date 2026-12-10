@@ -30,11 +30,11 @@ App\Models\InvoiceTransaction::create(['invoice_id'=>$invoice->id,'amount'=>'1.0
 MoneyReceiptGateway::automatic($invoice,'synthetic-late-activity',100,'pending');
 Illuminate\Support\Facades\DB::transaction(function()use($card,$clock):void {
     $domain=$card->domain->fresh();$l=HoldingLocks::take($domain,released:$domain->reservation_name===null);
-    // The order already has a recorded return, so the gateway's closed return belongs to it with nothing to write.
-    expect(!ReceiptReturns::adoptClosed($l['operations']->firstWhere('id',$card->id),$l),'The late receipt\'s return already belongs to the order');
+    // A paid order was not closed before payment, so the gateway's own return of a later payment is not its return.
+    expect(!ReceiptReturns::adoptClosed($l['operations']->firstWhere('id',$card->id),$l),'The late receipt\'s return is not the order\'s');
 });
 app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class)->creditRejected($card->id);
-same(false,ReceiptReturns::settled($card->fresh()),'The late return is still pending for retry settlement');
+same(true,ReceiptReturns::settled($card->fresh()),'The gateway\'s pending return of the late receipt leaves the order settled');
 same('Refunded',$refundEvent($card)[0]['event']??null,'A pending late return retains the earlier completed refund');
 // Settle the later receipt as credit to prove it cannot change the earlier refund destination label.
 MoneyReceiptGateway::credit($invoice,'synthetic-late-activity:excess');
