@@ -54,17 +54,23 @@ same(['com'], array_column($store->endings(), 'tld'), 'Only selected seller endi
 // A TLD that sorts before .com must not take the default, and a forged tld is never searched.
 (static function () use ($controller, $store, $req, $bindings, $prices, $native, $now, $fixturePorts, $fixtureClock): void {
     $policies = Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::class;
-    storefrontCatalogueFixture(compact('bindings', 'prices', 'native', 'now', 'fixturePorts', 'fixtureClock'), ['ai'], [1]);
+    storefrontCatalogueFixture(compact('bindings', 'prices', 'native', 'now', 'fixturePorts', 'fixtureClock'), ['ai', 'io'], [1]);
     Illuminate\Support\Facades\Cache::flush();
     $transfer = new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedTransferController($store);
-    same(['ai', 'com'], array_column($store->endings(), 'tld'), 'Fixture sells a TLD that sorts before .com');
+    same(['ai', 'com', 'io'], array_column($store->endings(), 'tld'), 'Fixture sells a TLD that sorts before .com');
     same('com', $controller->search($req([], 'GET'))->getData()['preferred'], 'Register defaults to .com when it is on sale');
     same('com', $transfer->show($req([], 'GET'))->getData()['preferred'], 'Transfer defaults to .com when it is on sale');
-    same(['com', 'ai'], array_column($controller->search($req(['name' => 'example'], 'GET'))->getData()['results'], 'tld'), 'The default leads the results');
+    $checked = static fn (array $query): array => array_column($controller->search($req($query, 'GET'))->getData()['results'], 'tld');
+    same(['com', 'io', 'ai'], $checked(['name' => 'example']), 'The default leads, then the default suggestions in their order');
+    // Staff order wins; a saved TLD not on sale and an unsaved one on sale are both left out.
+    Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings::save(['.AI', 'unsold']);
+    same(['com', 'ai'], $checked(['name' => 'example']), 'Saved suggestions set which TLDs follow and their order');
+    same(['ai', 'com'], $checked(['name' => 'example.ai']), 'A typed TLD leads, then the default, without repeating it');
+    App\Models\Setting::where('key', 'domains_suggested_endings')->delete();
     same('ai', $controller->search($req(['tld' => 'ai'], 'GET'))->getData()['preferred'], 'A chosen TLD beats the default');
     $forged = $controller->search($req(['name' => 'example', 'tld' => 'unsold'], 'GET'))->getData();
     same('com', $forged['preferred'], 'An unsold tld is not selected');
-    same(['com', 'ai'], array_column($forged['results'], 'tld'), 'An unsold tld is never searched');
+    same(['com', 'io', 'ai'], array_column($forged['results'], 'tld'), 'An unsold tld is never searched');
     $typed = $controller->search($req(['name' => 'example.unsold'], 'GET'))->getData();
     expect(str_contains((string) $typed['notice'], '.unsold isn’t available here.') && !in_array('unsold', array_column($typed['results'], 'tld'), true), 'A typed unsold TLD is refused');
     $transferred = $transfer->show($req(['name' => 'example.unsold'], 'GET'))->getData();
@@ -84,6 +90,7 @@ same(['com'], array_column($store->endings(), 'tld'), 'Only selected seller endi
     same('ai', $controller->search($req([], 'GET'))->getData()['preferred'], 'Without .com the first TLD A to Z stays the default');
     $policies::where('tld', 'com')->update(['register_enabled' => true]);
     activeFixtureSeller($fixturePorts,'ai', $policies::where('tld', 'ai')->value('revision'), null, false, false);
+    activeFixtureSeller($fixturePorts,'io', $policies::where('tld', 'io')->value('revision'), null, false, false);
     Illuminate\Support\Facades\Cache::flush();
 })();
 same(true, $store->endings()[0]['testEnvironment'], 'D7 public catalogue carries only a test boolean');
@@ -283,9 +290,9 @@ same(['message' => 'CSRF token mismatch.'], json_decode($csrf->getContent(), tru
 app()->instance('env', 'testing');
 $data = storefrontData(); $html = view('domains::search', $data)->render(); $dom = storefrontDom($html);
 same(7, $dom->query('//li[@data-domains-result]')->length, 'Real Blade renders every state');
-same(2, $dom->query('//li[@data-domains-result]//form[@method="POST"]')->length, 'Only available/transferable states offer actions');
-same(2, $dom->query('//input[@name="_token"]')->length, 'Offered forms contain native CSRF');
-same(2, $dom->query('//input[@name="_request_key"]')->length, 'Offered forms contain session keys');
+same(1, $dom->query('//li[@data-domains-result]//form[@method="POST"]')->length, 'Only the available typed name offers an action; a suggestion shows only when available');
+same(1, $dom->query('//input[@name="_token"]')->length, 'Offered forms contain native CSRF');
+same(1, $dom->query('//input[@name="_request_key"]')->length, 'Offered forms contain session keys');
 same((str_repeat('a',51).'-placeholder'), $dom->query('//li[@data-domains-result][1]//div[@class="domains-result__name"]/span[1]')->item(0)?->textContent, 'Real view keeps long names');
 $data['results'][0]['sld'] = '<img src=x onerror=alert(1)>';
 same(0, storefrontDom(view('domains::search', $data)->render())->query('//img')->length, 'Names are escaped');

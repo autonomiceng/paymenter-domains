@@ -216,34 +216,6 @@
         });
         updateRenewal();
     });
-    document.querySelectorAll('[data-register-search]').forEach(form => {
-        const name = form.elements.namedItem('name'), ending = form.elements.namedItem('tld');
-        const offered = suffix => [...ending.options].some(option => option.value === suffix);
-        const parse = () => {
-            let domain = name.value.trim().toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, '')
-                .replace(/[/?#][\s\S]*$/, '').replace(/\.+$/, '');
-            if (domain.startsWith('www.') && domain.slice(4).includes('.') && !offered(domain.slice(4))) domain = domain.slice(4);
-            const dot = domain.indexOf('.');
-            if (dot < 0) return null;
-            const label = domain.slice(0, dot), suffix = domain.slice(dot + 1);
-            if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label) || label.slice(2, 4) === '--'
-                || !/^[a-z0-9]+(?:\.[a-z0-9]+)*$/.test(suffix)) return null;
-            return [label, suffix];
-        };
-        const selectEnding = () => {
-            const [label, suffix] = parse() ?? [];
-            if (!offered(suffix)) return;
-            name.value = label;
-            ending.value = suffix;
-        };
-        ending.addEventListener('change', () => {
-            const parsed = parse();
-            if (parsed) name.value = parsed[0];
-        });
-        name.addEventListener('input', event => { if (event.inputType === 'insertFromPaste') selectEnding(); });
-        name.addEventListener('blur', selectEnding);
-        form.addEventListener('submit', selectEnding);
-    });
     document.querySelectorAll('[data-domains-results]').forEach(list => {
         const registration = list.dataset.registerResults !== undefined;
         const none = registration ? list.parentElement.querySelector('[data-register-none]') : null;
@@ -281,12 +253,16 @@
         };
         const check = async row => {
             if (row.dataset.busy) return;
+            // A suggestion tile shows only when available: anything else, failures included, removes it.
+            const tile = row.dataset.registerTile !== undefined;
             row.dataset.busy = '1'; row.setAttribute('aria-busy', 'true');
             row.dataset.state = 'idle';
-            row.querySelector('.domains-result__status').innerHTML = '<span class="domains-checking">Checking</span>';
-            row.querySelector('.domains-result__price').replaceChildren();
-            row.querySelector('.domains-result__note').textContent = '';
-            row.querySelector('.domains-result__action').replaceChildren();
+            if (!tile) {
+                row.querySelector('.domains-result__status').innerHTML = '<span class="domains-checking">Checking</span>';
+                row.querySelector('.domains-result__price').replaceChildren();
+                row.querySelector('.domains-result__note').textContent = '';
+                row.querySelector('.domains-result__action').replaceChildren();
+            }
             let note = list.dataset.mode === 'transfer' ? 'We couldn’t check this transfer right now. Try again in a few minutes.'
                 : 'We couldn’t check this name right now. Retry in a minute.';
             try {
@@ -295,18 +271,20 @@
                         'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''},
                     body: JSON.stringify({domain: row.dataset.domain, _request_key: list.dataset.requestKey,
                         ...(list.dataset.mode === 'transfer' ? {mode: 'transfer'} : {}), ...(list.dataset.replace ? {replace: list.dataset.replace} : {}),
-                        ...(list.dataset.instead ? {instead: 1} : {}), ...(row.dataset.term ? {term: row.dataset.term} : {})})});
+                        ...(list.dataset.instead ? {instead: 1} : {}), ...(row.dataset.term ? {term: row.dataset.term} : {}), ...(tile ? {tile: 1} : {})})});
                 if (response.status === 429) note = 'Too many searches. Wait a minute, then retry.';
                 if (response.status === 419) note = 'This page expired. Reload to try again.';
                 if (!response.ok) throw new Error();
                 const data = await response.json();
                 if (!data.html) throw new Error();
+                if (tile && data.status !== 'available') { row.remove(); return; }
                 const template = document.createElement('template'); template.innerHTML = data.html.trim();
                 const next = template.content.firstElementChild;
                 if (!registration) next.classList.toggle('is-first', row.classList.contains('is-first'));
                 row.replaceWith(next);
                 if (registration && !selectedOrder) selectOrder(next.querySelector('[data-register-order]'));
             } catch {
+                if (tile) { row.remove(); return; }
                 row.dataset.state = 'error';
                 const status = row.querySelector('.domains-result__status');
                 status.replaceChildren(); const badge = document.createElement('span');
@@ -331,7 +309,6 @@
                 const quote = select.selectedOptions[0].dataset;
                 select.form.elements.namedItem('quoted_total').value = quote.cents;
                 row.querySelector('[data-register-total]').textContent = quote.total;
-                row.querySelector('[data-register-for]').textContent = quote.years;
                 const split = row.querySelector('[data-register-split]');
                 split.textContent = quote.split;
                 split.hidden = !quote.split;

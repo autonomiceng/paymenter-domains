@@ -1,0 +1,67 @@
+<?php
+// MIT, Copyright (c) 2026 Autonomic Engineering.
+declare(strict_types=1);
+namespace Paymenter\Extensions\Servers\Domains\Storefront\Search;
+
+use App\Models\Setting;
+use Illuminate\Support\Facades\DB;
+
+/** The endings a search checks after the typed name, in the order staff saved them. Display only: no price or sale rule. */
+final class SuggestedEndings
+{
+    public const KEY = 'domains_suggested_endings';
+    public const DEFAULT = ['net', 'org', 'co', 'io', 'ai', 'app', 'dev', 'us', 'info', 'biz', 'xyz'];
+    /** With the typed name, a search checks at most twelve names. */
+    public const MOST = 11;
+
+    /** @return list<string> the saved endings, or the default when none are saved or the saved row can't be read */
+    public static function saved(): array
+    {
+        try {
+            $row = self::row()->first();
+            return $row === null ? self::DEFAULT : self::normalize(json_decode((string) $row->value, true, 4, JSON_THROW_ON_ERROR));
+        } catch (\Throwable) { return self::DEFAULT; }
+    }
+
+    /** @param array<mixed> $endings as staff typed them, with or without the leading dot */
+    public static function save(array $endings): void
+    {
+        $endings = self::normalize($endings);
+        DB::transaction(static function () use ($endings): void {
+            $row = self::row()->lockForUpdate()->first() ?? new Setting(['settingable_type' => null, 'settingable_id' => null, 'key' => self::KEY]);
+            $row->encrypted = false; $row->type = 'string'; $row->value = json_encode($endings, JSON_THROW_ON_ERROR);
+            $row->save();
+        });
+    }
+
+    /**
+     * The names a search checks: the typed ending, then the store's first ending, then the saved order.
+     * A saved ending that is not on sale is skipped until it is.
+     *
+     * @param list<string> $onSale @return list<string>
+     */
+    public static function checks(array $onSale, ?string $typed, ?string $first): array
+    {
+        $order = array_values(array_unique(array_filter([$typed, $first, ...self::saved()], 'is_string')));
+        return array_slice(array_values(array_intersect($order, $onSale)), 0, self::MOST + 1);
+    }
+
+    /** @return list<string> */
+    private static function normalize(mixed $endings): array
+    {
+        if (!is_array($endings)) { throw new \InvalidArgumentException('Enter TLDs like .net or .co.uk.'); }
+        $out = [];
+        foreach ($endings as $ending) {
+            $ending = is_string($ending) ? ltrim(strtolower(trim($ending)), '.') : '';
+            if (!preg_match('/\A[a-z0-9]+(?:-+[a-z0-9]+)*(?:\.[a-z0-9]+(?:-+[a-z0-9]+)*)*\z/D', $ending) || strlen($ending) > 63) {
+                throw new \InvalidArgumentException('Enter TLDs like .net or .co.uk.');
+            }
+            $out[$ending] = $ending;
+        }
+        if (count($out) > self::MOST) { throw new \InvalidArgumentException('Pick up to '.self::MOST.' TLDs.'); }
+        return array_values($out);
+    }
+
+    private static function row(): \Illuminate\Database\Eloquent\Builder
+    { return Setting::whereNull('settingable_type')->whereNull('settingable_id')->where('key', self::KEY); }
+}

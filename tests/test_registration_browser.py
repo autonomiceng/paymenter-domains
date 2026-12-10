@@ -54,9 +54,9 @@ const localUrl = path => new URL(path, localOrigin).href;
         const checkUrl = nativeUrl(rendered.check, 'check');
         const orderUrl = nativeUrl(rendered.order, 'order');
         const supportUrl = nativeUrl(support, 'support');
-        const searchSubmission = (name, tld) => {
+        const searchSubmission = name => {
             const url = new URL(searchUrl);
-            url.search = new URLSearchParams({name, tld}).toString();
+            url.search = new URLSearchParams({name}).toString();
             return url.href;
         };
         const pages = new Map([
@@ -64,8 +64,8 @@ const localUrl = path => new URL(path, localOrigin).href;
             [localUrl('/checkout'), 'checkout'],
             [localUrl('/transfer-quote'), 'transfer-quote'],
             [localUrl('/transfer-refused'), 'transfer-refused'],
-            [searchSubmission('example.invalid', 'com'), 'refused'],
-            [searchSubmission('example', 'net'), 'changed'],
+            [searchSubmission('example.invalid'), 'refused'],
+            [searchSubmission('example.net'), 'changed'],
         ]);
         const refusals = [];
         let retryCount = 0;
@@ -92,61 +92,52 @@ const localUrl = path => new URL(path, localOrigin).href;
             }
             if (method === 'POST' && url.href === orderUrl) return route.fulfill({status: 204});
             if (method !== 'POST' || url.href !== checkUrl) return refuse('Unexpected method or destination');
-            const {domain} = request.postDataJSON();
-            if (domain === 'late-placeholder.com' && retryCount++ === 0) return route.fulfill({status: 503});
-            assert.ok(answers[domain], 'Lookup asks for a rendered name: ' + domain);
-            return route.fulfill({json: {status: 'available', html: answers[domain]}});
+            const {domain, tile} = request.postDataJSON();
+            if (domain === 'example.net' && !tile && retryCount++ === 0) return route.fulfill({status: 503});
+            if (domain === 'example.io') return route.fulfill({status: 503});
+            const answer = answers[(tile ? 'tile:' : '') + domain];
+            assert.ok(answer, 'Lookup asks for a rendered name: ' + domain);
+            return route.fulfill({json: typeof answer === 'string' ? {status: 'available', html: answer} : answer});
         });
         await page.goto(localUrl('/'));
         const search = page.getByRole('search');
         const name = search.getByRole('textbox');
-        const ending = search.getByRole('combobox');
-        await name.fill('');
-        await page.evaluate(() => navigator.clipboard.writeText('www.test'));
-        await name.press('Control+v');
-        assert.deepEqual([await name.inputValue(), await ending.inputValue()], ['www', 'test'],
-            'Pasting a sold full name selects its ending while the input still has focus');
-        await name.fill('https://www.example.org/path');
-        await name.press('Tab');
-        assert.deepEqual([await name.inputValue(), await ending.inputValue()], ['example', 'org'],
-            'Leaving a full name selects its sold ending');
-        await ending.selectOption('com');
-        await name.fill('example.invalid');
-        await name.press('Tab');
-        assert.equal(await name.inputValue(), 'example.invalid', 'An unsold ending stays in the search');
-
-        const first = page.getByRole('listitem').filter({has: page.getByRole('combobox')}).first();
-        const second = page.getByRole('listitem').filter({has: page.getByRole('combobox')}).nth(1);
-        await first.getByRole('combobox').selectOption('1');
-        await second.getByRole('combobox').selectOption('3');
-        assert.match(await second.innerText(), /\$12\.00.*\$14\.00/);
-        const fixed = page.getByRole('listitem').filter({hasText: 'example.org'});
-        assert.equal(await fixed.getByRole('combobox').count(), 0, 'One sold term uses a fixed value');
-        const retry = page.getByRole('button', {name: 'Retry late-placeholder.com'});
+        const fields = async submitted => {
+            const posted = new URLSearchParams((await submitted).postData());
+            return [posted.get('domain'), posted.get('term'), posted.get('quoted_total')];
+        };
         const retried = page.waitForRequest(request => request.method() === 'POST'
-            && request.url() === checkUrl);
-        await retry.click();
-        assert.equal((await retried).postDataJSON().domain, 'late-placeholder.com', 'Retry checks the same exact name');
-        await page.getByRole('button', {name: 'Add to cart, late-placeholder.com'}).waitFor();
+            && request.url() === checkUrl && request.postDataJSON().domain === 'example.net');
+        await page.getByRole('button', {name: 'Retry example.net'}).click();
+        await retried;
+        const typed = page.getByRole('listitem').filter({has: page.getByRole('combobox')});
+        await typed.getByRole('combobox').selectOption('3');
+        assert.match(await typed.innerText(), /\$40\.00/);
+        let submitted = page.waitForRequest(request => request.method() === 'POST' && request.url() === orderUrl);
+        await typed.getByRole('button', {name: 'Add to cart, example.net'}).click();
+        assert.deepEqual(await fields(submitted), ['example.net', '3', '4000'], 'The chosen term and its total are posted');
 
-        const shown = await second.innerText();
-        const submitted = page.waitForRequest(request => request.method() === 'POST' && request.url() === orderUrl);
-        await second.getByRole('button', {name: /Add to cart/}).click();
-        const fields = new URLSearchParams((await submitted).postData());
-        assert.deepEqual([fields.get('domain'), fields.get('term'), fields.get('quoted_total'), shown.match(/\$[\d,.]+/)?.[0]],
-            ['example.net', '3', '4000', '$40.00']);
+        // Suggestions show available names only: a taken name and a failed check leave the grid.
+        const tiles = page.getByRole('list', {name: 'Other endings'});
+        await page.waitForFunction(() => !document.querySelector('[data-register-tile][data-state="idle"]'));
+        assert.deepEqual(await tiles.locator('[data-register-tile]').evaluateAll(rows => rows.map(row => row.dataset.domain)), ['example.org'],
+            'Only the available suggestion stays');
+        submitted = page.waitForRequest(request => request.method() === 'POST' && request.url() === orderUrl);
+        await tiles.getByRole('button', {name: 'Add to cart, example.org'}).click();
+        assert.deepEqual(await fields(submitted), ['example.org', '1', '1200'], 'A suggestion adds its shortest term at its shown total');
 
+        await name.fill('example.invalid');
         await search.getByRole('button', {name: 'Search'}).click();
         await page.getByRole('status').filter({hasText: '.invalid'}).waitFor();
         assert.equal(await name.inputValue(), 'example.invalid');
-        await ending.selectOption('net');
+        await name.fill('example.net');
         const resolved = page.waitForRequest(request => request.method() === 'POST'
             && request.url() === checkUrl && request.postDataJSON().domain === 'example.net');
         await search.getByRole('button', {name: 'Search'}).click();
         await resolved;
-        assert.equal(await name.inputValue(), 'example');
+        assert.equal(await name.inputValue(), 'example.net', 'A sold ending other than the first stays in the field');
         assert.equal(await page.getByRole('status').filter({hasText: '.invalid'}).count(), 0);
-        console.log('Registration paste, blur, offered terms, native form submission and retry passed.');
+        console.log('Registration retry, chosen term, available-only suggestions and native form submission passed.');
 
         await page.goto(localUrl('/checkout'));
         const errors = [];

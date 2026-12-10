@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Pages;
 use App\Models\Server;
 use Filament\Actions\{Action,BulkAction};
-use Filament\Forms\Components\{Radio,Select,TextInput,Toggle};
+use Filament\Forms\Components\{Radio,Select,TagsInput,TextInput,Toggle};
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\{Schema,Components\Callout,Components\EmbeddedTable};
@@ -30,6 +30,8 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,OfferRow};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EndingChoices,PriceList,StaffSettingsReview as Review,StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
+use Paymenter\Extensions\Servers\Domains\Services\Storefront;
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings;
 /** Both catalogue views use the same account price table and saved settings. */
 class WhatYouSell extends Page implements HasTable
 {
@@ -310,6 +312,16 @@ class WhatYouSell extends Page implements HasTable
                     Toggle::make('transfers')->label('Transfers'),
                 ])->action(function(array $data):void {
                     $this->write(['rule'=>['mode'=>$data['sell_new']==='yes'?'except':'only','max_cost'=>$data['max_cost']??null,'years'=>(int)($data['years']??1),'transfers'=>(bool)$data['transfers']]]);
+                }),
+            // One list for the whole store: the TLDs Register a domain checks after the typed name, in this order.
+            Action::make('suggested_endings')->label('Search suggestions')->color('gray')->visible(fn()=>$this->mayEdit())->modalSubmitActionLabel('Save')->modalFooterActions(self::cancelFirst())
+                ->fillForm(fn():array=>['endings'=>array_map(static fn(string $ending)=>'.'.$ending,SuggestedEndings::saved())])
+                ->schema(fn()=>[TagsInput::make('endings')->label('TLDs')->reorderable()->placeholder('.net')
+                    ->suggestions(fn()=>array_map(static fn(array $row)=>'.'.$row['tld'],array_filter(rescue(fn()=>app(Storefront::class)->endings(),[],false),static fn(array $row)=>$row['terms']!==[])))])
+                ->action(function(array $data,Action $action):void{
+                    try{SuggestedEndings::save($data['endings']??[]);}
+                    catch(\InvalidArgumentException $error){Notification::make()->danger()->title("Couldn't save")->body($error->getMessage())->send();$action->halt();}
+                    Notification::make()->success()->title('Saved')->send();
                 }),
             Action::make('csv')->label('Download CSV')->color('gray')->visible(fn()=>$this->canSeeCosts())->action(fn()=>$this->downloadCsv()),
         ];
