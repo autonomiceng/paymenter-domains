@@ -72,10 +72,7 @@ $balance = static fn(): int => PricingRule::minor((string) (Credit::where('user_
 app()->instance(\Paymenter\Extensions\Servers\Domains\Services\Reminders::class,new \Paymenter\Extensions\Servers\Domains\Services\Reminders($clock,$bindings));
 $projectionChecks = 0; $projectionFailures = [];
 $assertProjection = static function($expected, $actual, string $message) use (&$projectionFailures): void {
-    if ($expected !== $actual) {
-        $projectionFailures[] = $message;
-        echo 'PROJECTION_FAIL '.json_encode(compact('expected','actual','message'), JSON_THROW_ON_ERROR)."\n";
-    }
+    if ($expected !== $actual) { $projectionFailures[] = $message; echo 'PROJECTION_FAIL '.json_encode(compact('expected','actual','message'), JSON_THROW_ON_ERROR)."\n"; }
 };
 $failures = []; $checks = 0; $steps = 0; $cases = 0; $coverage = [];
 
@@ -83,21 +80,12 @@ $failures = []; $checks = 0; $steps = 0; $cases = 0; $coverage = [];
 $empty = nativeFixtureCheckpoint();
 $startingInvoices = [];
 foreach (['ordinary', 'late', 'closed'] as $mode) {
-    $empty();
-    $clock->instant = $now;
-    activeCommerceFacts($now, $now->modify('+30 days'), $ports);
+    $empty(); $clock->instant = $now; activeCommerceFacts($now, $now->modify('+30 days'), $ports);
     $name = 'money-invariant-'.$mode.'-placeholder.com';
-    if ($mode === 'ordinary') {
-        $op = $new($name, false);
-        $op->update(['state'=>'held', 'safe_code'=>'staff_review']);
-    } else {
-        [$op] = $makeRenewal($name, false);
-    }
-    if ($mode === 'late') {
-        $cycles->retireUnpaid($op->id);
-    } else {
-        DB::table('invoices')->where('id', $op->invoice_id)->update(['status'=>'paid']);
-    }
+    if ($mode === 'ordinary') { $op = $new($name, false); $op->update(['state'=>'held', 'safe_code'=>'staff_review']); }
+    else { [$op] = $makeRenewal($name, false); }
+    if ($mode === 'late') { $cycles->retireUnpaid($op->id); }
+    else { DB::table('invoices')->where('id', $op->invoice_id)->update(['status'=>'paid']); }
     $startingInvoices[$mode] = [nativeFixtureCheckpoint(), $op->id, $clock->instant, Carbon\Carbon::now()->toImmutable()];
 }
 
@@ -111,9 +99,7 @@ $run = static function (int $seed, string $mode, array $actions) use (
     MoneyReceiptGateway::$outcome = 'refunded'; MoneyReceiptGateway::$onAllocated = null;
     InvariantReceiptGateway::$observations = []; InvariantReceiptGateway::$requests = []; MoneyReceiptGateway::$disputes=[];
     [$restore, $operationId, $clock->instant, $nativeNow] = $startingInvoices[$mode];
-    $restore();
-    Carbon\Carbon::setTestNow($nativeNow);
-    Carbon\CarbonImmutable::setTestNow($nativeNow);
+    $restore(); Carbon\Carbon::setTestNow($nativeNow); Carbon\CarbonImmutable::setTestNow($nativeNow);
     $op = \Paymenter\Extensions\Servers\Domains\Models\Operation::findOrFail($operationId);
     $invoice = Invoice::findOrFail($op->invoice_id);
     $gross = PricingRule::minor($op->amount);
@@ -145,11 +131,8 @@ $run = static function (int $seed, string $mode, array $actions) use (
                 [, $label, $minor] = $action; $r = &$receipts[$label];
                 $minor = $minor === 'full' ? $r['amount'] : $minor;
                 $r['dispute'] = $kind === 'external_refund' ? null : $kind;$r['open_minor']=$kind==='open'?$minor:0; $r['lost'] = in_array($kind, ['lost','external_refund'], true) ? $minor : 0;
-                $o = [
-                    'kind'=>$kind === 'external_refund' ? 'refund' : 'dispute', 'id'=>'synthetic_dispute_'.$cases.'_'.$label, 'status'=>$kind === 'external_refund' ? 'refunded' : $kind, 'needs_review'=>$kind !== 'won',
-                    'invoice_id'=>(int) $invoice->id, 'user_id'=>(int) $invoice->user_id,
-                    'payment_intent_id'=>$r['receipt'], 'currency'=>'usd', 'amount_minor'=>$minor, 'credited_minor'=>0,
-                ];
+                $o = ['kind'=>$kind === 'external_refund' ? 'refund' : 'dispute', 'id'=>'synthetic_dispute_'.$cases.'_'.$label, 'status'=>$kind === 'external_refund' ? 'refunded' : $kind, 'needs_review'=>$kind !== 'won',
+                    'invoice_id'=>(int) $invoice->id, 'user_id'=>(int) $invoice->user_id, 'payment_intent_id'=>$r['receipt'], 'currency'=>'usd', 'amount_minor'=>$minor, 'credited_minor'=>0];
                 // AE keeps every observation; a dispute updates its own row in place.
                 InvariantReceiptGateway::$observations[$r['receipt']] = [...array_filter(InvariantReceiptGateway::$observations[$r['receipt']] ?? [], fn($x)=>[$x['kind'],$x['id']] !== [$o['kind'],$o['id']]), $o];
                 MoneyReceiptGateway::disputeObservation([...$o,'allocation_key'=>'stripe:'.$o['kind'].':'.$o['id'],'state'=>$o['status']]);
@@ -174,9 +157,7 @@ $run = static function (int $seed, string $mode, array $actions) use (
             } elseif ($kind === 'lose_reply') {
                 MoneyReceiptGateway::$lost = true;
             } elseif ($kind === 'settle') {
-                foreach (MoneyReceiptGateway::$returns as $key=>$result) {
-                    if ($result['state'] === 'pending') { MoneyReceiptGateway::complete($invoice, $key); }
-                }
+                foreach (MoneyReceiptGateway::$returns as $key=>$result) { if ($result['state'] === 'pending') { MoneyReceiptGateway::complete($invoice, $key); } }
             } elseif ($kind === 'refund') {
                 $closing = true; $refunds->refundHeld($staff, $op->id, 'customer_cancelled');
             } elseif ($kind === 'credit') {
@@ -196,10 +177,7 @@ $run = static function (int $seed, string $mode, array $actions) use (
         }
         $paid = array_sum(array_column($receipts, 'amount'));
         $lost = array_sum(array_column($receipts, 'lost'));
-        $cash = 0;
-        foreach (InvoiceTransaction::where('invoice_id', $invoice->id)->where('status', 'succeeded')->get() as $row) {
-            $cash += PricingRule::minor($row->refunded_amount);
-        }
+        $cash = InvoiceTransaction::where('invoice_id', $invoice->id)->where('status', 'succeeded')->get()->sum(fn($row)=>PricingRule::minor($row->refunded_amount));
         $cash -= array_sum(array_column(array_filter($receipts,fn($r)=>$r['dispute']===null),'lost'));
         $credit = $balance()-$beforeCredit; $out = $cash+$credit; $held = $paid-$lost-$out;
         $facts = compact('paid', 'lost', 'cash', 'credit', 'out', 'held', 'error');
@@ -240,12 +218,9 @@ $run = static function (int $seed, string $mode, array $actions) use (
             ->map(MoneyFacts::peerOf(...))->all();
         $heldOwner=(bool)array_filter($receipts,static fn($r)=>$r['dispute']==='lost');
         // The oracle reads real payments on the distinct dispute bill, not a fictitious row on this invoice.
-        $external=[];
-        foreach(array_merge(...array_column($peers,'decisions')) as $decision){
-            if(!isset($decision['credit_key'])||(int)$decision['bill_invoice_id']===(int)$invoice->id){continue;}
+        $external=[];foreach(array_merge(...array_column($peers,'decisions')) as $decision){if(!isset($decision['credit_key'])||(int)$decision['bill_invoice_id']===(int)$invoice->id){continue;}
             $payment=InvoiceTransaction::where('invoice_id',$decision['bill_invoice_id'])->where('transaction_id',$decision['credit_key'])->sole();
-            $external[$payment->transaction_id]=['minor'=>PricingRule::minor($payment->amount),'at'=>$payment->created_at?->timestamp];
-        }
+            $external[$payment->transaction_id]=['minor'=>PricingRule::minor($payment->amount),'at'=>$payment->created_at?->timestamp];}
         $money = fixtureMoneyRecord($input, $peers, $ledger, $heldOwner,$debt,$external);
         $assertProjection($held-$reserved, $money['pool'], 'Projection pool mismatch '.json_encode(compact('seed','mode','trace','held','reserved','money','peers'), JSON_THROW_ON_ERROR));
         $assertProjection($open || $heldOwner || $pending ? 0 : max(0, $held-$reserved), InvoiceMoney::held($money), 'Projection held matches independent oracle');
@@ -529,14 +504,9 @@ $credit=Credit::firstOrCreate(['user_id'=>$user->id,'currency_code'=>'USD'],['am
 foreach([0,70,300] as $unused){
     $op=$new('recovery-'.$unused.'-placeholder.com');$payment=InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('amount','>',0)->sole();
     MoneyFacts::retain($op,MoneyFacts::credit($credit->id,[(int)$payment->id=>PricingRule::minor($op->amount)],$now->format(DATE_ATOM)));
-    $credit->refresh()->update(['amount'=>PricingRule::decimal($unused)]);$entry=$loss($op,300,'synthetic_recovery_'.$unused);
-    $billId=MoneyReceiptGateway::$disputes[$user->id][$entry['allocation_key']]['bill_invoice_id']??null;
-    if(!$billId){
-        $bill=Invoice::create(['user_id'=>$user->id,'currency_code'=>'USD','status'=>'pending','due_at'=>now()]);
-        $bill->items()->create(['quantity'=>1,'price'=>'3.00','description'=>'Synthetic dispute bill']);$billId=(int)$bill->id;
-    }
-    MoneyReceiptGateway::$disputes[$user->id]=[$entry['allocation_key']=>['invoice_id'=>(int)$op->invoice_id,'dispute'=>$entry['allocation_key'],
-        'amount_minor'=>300,'state'=>'lost','bill_invoice_id'=>$billId]];
+    // The loss observation bills the $3 it took.
+    $credit->refresh()->update(['amount'=>PricingRule::decimal($unused)]);MoneyReceiptGateway::$disputes=[];$entry=$loss($op,300,'synthetic_recovery_'.$unused);
+    $billId=MoneyReceiptGateway::$disputes[$user->id][$entry['allocation_key']]['bill_invoice_id'];
     ReminderSchedules::enroll((int)$op->server_id);
     $before=$balance();$service=DB::table('services')->find($op->service_id);$recovery->recover($entry);
     same($before-min(300,$unused),$balance(),'Loss removes exactly the available returned credit');
@@ -560,33 +530,28 @@ foreach([0,70,300] as $unused){
     same($removed<300?1:0,\App\Models\Audit::where('auditable_id',$op->invoice_id)->where('event','account_money_hold_released')->where('user_id',$staff->id)->count(),'Hold release retains one native invoice audit for its actor');
     expect(!InvoiceMoney::ownerHeld((int)$entry['user_id']),'Replay never reopens a staff-released hold');
 }
+// A loss on a new order whose payment returned all its credit, with $1 of it unused: [$op, $entry, its bill id].
+$creditLoss=static function(string $id,int $lost,bool $pendingOriginal=false)use($new,$credit,$loss,$user):array{
+    $op=$new('recovery-'.strtr($id,'_','-').'-placeholder.com');$payment=InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('amount','>',0)->sole();
+    MoneyFacts::retain($op,MoneyFacts::credit($credit->id,[(int)$payment->id=>PricingRule::minor($op->amount)]));
+    if($pendingOriginal){DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'pending']);}
+    $credit->refresh()->update(['amount'=>'1.00']);$entry=$loss($op,$lost,'synthetic_'.$id);
+    return [$op,$entry,MoneyReceiptGateway::$disputes[$user->id][$entry['allocation_key']]['bill_invoice_id']];
+};
 // A historical loss without an invoice to pay never debits credit or takes later credit once assessed.
-$op=$new('recovery-no-bill-placeholder.com');$payment=InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('amount','>',0)->sole();
-MoneyFacts::retain($op,MoneyFacts::credit($credit->id,[(int)$payment->id=>PricingRule::minor($op->amount)]));
-$credit->refresh()->update(['amount'=>'1.00']);$entry=$loss($op,100,'synthetic_no_bill');
-$billId=MoneyReceiptGateway::$disputes[$user->id][$entry['allocation_key']]['bill_invoice_id'];
-MoneyReceiptGateway::$disputes[$user->id][$entry['allocation_key']]['bill_invoice_id']=null;
-$recovery->recover($entry);
+[$op,$entry,$billId]=$creditLoss('no_bill',100);
+MoneyReceiptGateway::$disputes[$user->id][$entry['allocation_key']]['bill_invoice_id']=null;$recovery->recover($entry);
 same([100,0],[$balance(),MoneyFacts::losses($op->fresh())[0]['removed']],'Missing bill retains credit and freezes the assessment');
 expect(DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('dispute_recovery','synthetic_no_bill'))->whereNull('resolved_at')->exists(),'Missing bill leaves a staff recovery alert');
-$credit->refresh()->update(['amount'=>'2.00']);MoneyReceiptGateway::$disputes[$user->id][$entry['allocation_key']]['bill_invoice_id']=$billId;
-$recovery->recover($entry);
+$credit->refresh()->update(['amount'=>'2.00']);MoneyReceiptGateway::$disputes[$user->id][$entry['allocation_key']]['bill_invoice_id']=$billId;$recovery->recover($entry);
 same([200,0],[$balance(),InvoiceTransaction::where('invoice_id',$billId)->count()],'Later credit is not taken for an assessed loss');
 AccountMoneyHolds::release($staff,(int)$user->id,hash('sha256',$entry['allocation_key']));
 // A customer payment before the scan leaves only the balance of the bill available to pay with credit.
-$op=$new('recovery-partly-paid-bill-placeholder.com');$payment=InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('amount','>',0)->sole();
-MoneyFacts::retain($op,MoneyFacts::credit($credit->id,[(int)$payment->id=>PricingRule::minor($op->amount)]));
-$credit->refresh()->update(['amount'=>'1.00']);$entry=$loss($op,300,'synthetic_partly_paid_bill');
-$billId=MoneyReceiptGateway::$disputes[$user->id][$entry['allocation_key']]['bill_invoice_id'];
-InvoiceTransaction::create(['invoice_id'=>$billId,'amount'=>'2.50','fee'=>'0.00','status'=>'succeeded']);
-$recovery->recover($entry);
+[$op,$entry,$billId]=$creditLoss('partly_paid_bill',300);
+InvoiceTransaction::create(['invoice_id'=>$billId,'amount'=>'2.50','fee'=>'0.00','status'=>'succeeded']);$recovery->recover($entry);
 same([50,'paid',false],[$balance(),Invoice::findOrFail($billId)->status,InvoiceMoney::ownerHeld((int)$user->id)],'Credit pays only the remaining bill amount and clears the hold');
 // When the original invoice is pending it is itself the dispute bill.
-$op=$new('recovery-pending-bill-placeholder.com');$payment=InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('amount','>',0)->sole();
-MoneyFacts::retain($op,MoneyFacts::credit($credit->id,[(int)$payment->id=>PricingRule::minor($op->amount)]));
-DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'pending']);
-$credit->refresh()->update(['amount'=>'1.00']);$entry=$loss($op,100,'synthetic_pending_bill');
-$recovery->recover($entry);
+[$op,$entry]=$creditLoss('pending_bill',100,pendingOriginal:true);$recovery->recover($entry);
 same([0,100],[$balance(),PricingRule::minor((string)InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('is_credit_transaction',true)->where('amount','>',0)->sole()->amount)],'Returned credit pays the disputed pending invoice itself');
 AccountMoneyHolds::release($staff,(int)$user->id,hash('sha256',$entry['allocation_key']));
 // One shared receipt, A kept, B credited $3, $5 gross and a $3 loss: only $1 is owed.
