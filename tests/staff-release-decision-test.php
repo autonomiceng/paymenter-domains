@@ -24,7 +24,7 @@ foreach(['register','transfer','renew'] as $kind){
         }
     }
 }
-same(115,$offered,'Every offered row was checked');
+same(121,$offered,'Every offered row was checked');
 
 // Paths the fresh request cannot reach. Each changes one fact of a held Enom TEST registration.
 $row=static fn(string $code,array $facts=[],string $action='register'):ReleaseFacts=>new ReleaseFacts(...['state'=>'held','action'=>$action,'code'=>$code,
