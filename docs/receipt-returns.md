@@ -32,7 +32,7 @@ failure or a replacement refund may change the state or refund ID. Domains reads
 existing return, and leaves fallback money and customer notices with the gateway.
 A void shows no send, refund ID or recheck. It certifies that the gateway never sent that key and a recorded reversal blocks it, not that all other reversals are known.
 After the account and receipt holds clear, the refund sweep credits at most the remaining undisputed share once. The
-credit and its write-once `funding.released[key]` marker (`credit_minor`, `credit_id`, `at`; possibly zero) commit
+credit and its write-once `void_release` evidence row (allocation key and credited minor, possibly zero) commit
 under the same locks. Each recorded loss requires the existing staff hold release.
 
 Local credit, receipt plans and append-only return markers commit under owner/invoice/operation locks. On a

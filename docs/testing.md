@@ -327,7 +327,7 @@ sync failed, demo paused under Enom Test mode, missing expiry, under review and 
 No provider requests, staff writes, installed registration or production acceptance are established.
 The staff fixture also records Paymenter's native `*` role semantics (all read permissions,
 no mutation actions) and paid-rejection credit-review selection; that SQL queue includes already
-credited rows because funding is encrypted. Each row distinguishes credit markers from candidates.
+credited rows. Each row distinguishes credit markers from candidates.
 Adding the extension entry and a server row in slice 39 activates native admin discovery, even for a disabled
 row: permission registration and policy binding must ship with that installed activation.
 

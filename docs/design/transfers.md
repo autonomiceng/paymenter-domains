@@ -51,7 +51,7 @@ Explicit expireMissingCode(id) retains a transfer-specific definitely-unsent tim
 proof and closes the local domain/service atomically before invoking Refunds 26. No claim/start/seal/provider/charge/fallback/unknown
 fact qualifies, including null-valued evidence; a code ever retained prevents automatic
 timeout credit. Current signed full-invoice funding and the exact native own line are
-rechecked for each credit/retry. Credit and funding.refund are atomic/once; a failed
+rechecked for each credit/retry. Credit and its return record are atomic/once; a failed
 credit retains rejection for 26's bounded retry. Reservations/invoices/payments remain;
 paid transfer reservations cannot release before the account-credit marker commits, so
 competing checkout cannot remove the identity required by a later credit retry.
