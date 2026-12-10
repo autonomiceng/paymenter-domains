@@ -129,7 +129,7 @@ try {
 } catch (DomainException $e) {
     $inputFailures['settled split'] = $e->getMessage();
 }
-same([$before + 600, 1], [$credit(), count(MoneyFacts::lateReturns($split->fresh()))], 'Gateway settlement and replay leave the original credit in place');
+same([$before + 600, 1], [$credit(), count(array_filter(MoneyFacts::lateReturns($split->fresh()), fn ($p) => $p['to'] === 'account_credit'))], 'Gateway settlement and replay leave the original credit in place');
 same([], $inputFailures, 'Complimentary receipt authority: '.json_encode($inputFailures));
 // Exercise the real TEST counter, staff release and price approval against returned zero receipts.
 

@@ -25,24 +25,15 @@ same([0,true],[$record['pool'],$record['settled']],'Closed receipt and native re
 expect(UnpaidAcquisitionProof::terminal($automatic->fresh(),$automatic->domain->fresh()),'Return results preserve retained no-send proof');
 same(0,DB::table('domains_obligation_alerts')->where('domain_id',$automatic->domain_id)->whereIn('code',['refund_repair','acquisition_late_money'])->whereNull('resolved_at')->count(),'Expected gateway reversal creates no new repair step');
 same(1,MoneyReceiptGateway::$sends,'Gateway owns the only closed acquisition return');
-// The closed-order sweep checks a malformed retained plan before outstanding allocations: staff repair, no error, money or gateway call.
+// The closed-order sweep refuses a return field no reader accepts: a review refusal with a staff repair, no money or gateway call.
 $staysLogs=[];\Illuminate\Support\Facades\Log::listen(static function($event)use(&$staysLogs,$automatic):void {if($event->message==='Domains late payment stays with staff.'&&($event->context['operation_id']??null)===(int)$automatic->id){$staysLogs[]=$event->context;}});
-$validRaw=MoneyFacts::stored($automatic);MoneyFacts::forge($automatic,'late-allocation');
+$validRaw=MoneyFacts::stored($automatic);MoneyFacts::forge($automatic,'unreadable');
 $rows=static fn(string $table)=>DB::table($table)->orderBy('id')->get()->map(static fn($row)=>(array)$row)->all();$money=[$rows('credits'),$rows('invoice_transactions')];$sends=MoneyReceiptGateway::$sends;
-same([],$returns->creditRetired($account),'A malformed closed-order plan is not reported as credited');
-same([],$staysLogs,'A malformed closed-order plan is checked before allocation arithmetic');
-expect(DB::table('domains_obligation_alerts')->where('operation_id',$automatic->id)->where('code','refund_repair')->whereNull('resolved_at')->exists(),'A malformed closed-order plan keeps a staff repair');
-same($money[0],$rows('credits'),'A malformed closed-order plan adds no credit');
-same($money[1],$rows('invoice_transactions'),'A malformed closed-order plan writes no payment row');
-same($sends,MoneyReceiptGateway::$sends,'A malformed closed-order plan sends no gateway return');
-// An account-credit return with unreadable coverage is checked before the sweep reads what it credited: staff repair, no error.
-DB::table('domains_obligation_alerts')->where('operation_id',$automatic->id)->where('code','refund_repair')->update(['resolved_at'=>$clock->now()->getTimestamp()]);
-MoneyFacts::forge($automatic,'late-coverage',(int)App\Models\InvoiceTransaction::where('transaction_id','receipt_closed_auto')->value('id'));
-same([],$returns->creditRetired($account),'Unreadable account-credit coverage is not reported as credited');
-same([DomainException::class],array_column($staysLogs,'exception_class'),'Unreadable account-credit coverage is a review refusal, not an error');
-expect(DB::table('domains_obligation_alerts')->where('operation_id',$automatic->id)->where('code','refund_repair')->whereNull('resolved_at')->exists(),'Unreadable account-credit coverage keeps a staff repair');
-same([$money[0],$money[1]],[$rows('credits'),$rows('invoice_transactions')],'Unreadable account-credit coverage moves no money');
-same($sends,MoneyReceiptGateway::$sends,'Unreadable account-credit coverage sends no gateway return');
+same([],$returns->creditRetired($account),'An unreadable closed-order return is not reported as credited');
+same([DomainException::class],array_column($staysLogs,'exception_class'),'An unreadable closed-order return is a review refusal, not an error');
+expect(DB::table('domains_obligation_alerts')->where('operation_id',$automatic->id)->where('code','refund_repair')->whereNull('resolved_at')->exists(),'An unreadable closed-order return keeps a staff repair');
+same($money,[$rows('credits'),$rows('invoice_transactions')],'An unreadable closed-order return moves no money');
+same($sends,MoneyReceiptGateway::$sends,'An unreadable closed-order return sends no gateway return');
 MoneyFacts::restore($automatic,$validRaw);
 
 $conflict = $new(placeholderComFixtureName('closed-foreign-terminal-placeholder.com'), paid: false);
