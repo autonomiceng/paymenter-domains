@@ -7,7 +7,7 @@
 @include('domains::partials.contact-save-account')
 <button type="submit" class="domains-btn domains-btn--primary">Save details and continue</button></form>
 @elseif ($domain->setup['required'])
-<h2 class="domains-h2">{{ $domain->setup['defaults'] ? 'Choose your nameservers' : 'Complete your domain setup' }}</h2><p>{{ $domain->setup['defaults'] ? 'Optional. Leave blank to use '.(implode(', ', $domain->setup['defaultNameservers'] ?? []) ?: 'the registrar’s default nameservers').'. You can change them later.' : 'Confirm the details for your domain before we continue.' }}</p>
+<h2 class="domains-h2">{{ $domain->setup['defaults'] ? 'Choose your nameservers' : 'Complete your domain setup' }}</h2>@if ($domain->setup['defaults'])<p>Optional. Leave blank to use {{ implode(', ', $domain->setup['defaultNameservers'] ?? []) ?: 'the registrar’s default nameservers' }}. You can change them later.</p>@endif
 <form method="POST" action="{{ $domain->actions['setupSave'] }}" class="domains-owner-form">
 @include('domains::partials.form-key', ['action' => 'setup'])
 @if ($domain->setup['nameservers'])
