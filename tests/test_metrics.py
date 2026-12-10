@@ -267,10 +267,8 @@ def wait_refusals(root, frozen, checkpoints, ordinary=None):
 FROZEN_MONEY_WRITES = {
     'Money/AccountCredit.php': {'Credit save': 1, 'InvoiceTransaction addPayment': 1, 'InvoiceTransaction save': 1},
 }
-FROZEN_FUNDING_KEYS = {
-    'actor_id', 'allocations', 'amount', 'at', 'bridge_reason', 'credit_id', 'credit_minor', 'currency',
-    'dispute_holds', 'late_credits', 'refund', 'released', 'to',
-}
+# The funding column is gone; any funding key written again is refused.
+FROZEN_FUNDING_KEYS = set()
 MONEY_FIX = 'call the one money posting function once it lands; do not add an exception.'
 
 

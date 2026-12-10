@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter,Transition};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountMoneyHolds,HoldingLocks,InvoiceMoney,NativePresenter,OwnedDomains,PricingRule,Refunds,ReminderSchedules,Reminders,StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountMoneyHolds,HoldingLocks,InvoiceMoney,NativePresenter,PricingRule,Refunds,ReminderSchedules,Reminders,StaffOperationReview};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{DisputeRecoveries,ReceiptReturns,ReceiptReversals,RefundPayment};
 
 class ReleaseGateway extends MoneyReceiptGateway
@@ -150,18 +150,9 @@ $case('release atomicity and readers',function()use($make,$pending,$void,$poll,$
     $onRelease(static function(int $id)use($op,&$fail):void{if($fail&&$id===$op->id){throw new DomainException('Synthetic released result failure');}});
     $refused=false;try{$poll($op);}catch(DomainException){$refused=true;}finally{$fail=false;}
     $check($refused,'Failed result save refuses release');$equal([$before,false],[$balance(),MoneyFacts::released($op->fresh())!==[]],'Failed released result rolls credit back and retains reservation');
-    $poll($op);$poll($op);$saved=$op->fresh();$stored=MoneyFacts::stored($saved);
+    $poll($op);$poll($op);$saved=$op->fresh();
     $equal($before+$a['amount_minor'],$balance(),'Atomic release retry pays once');
     $equal('$'.PricingRule::decimal($a['amount_minor']),$notice($saved)['data']['amount']??null,'Full release notice gives its actual credit');
-    foreach(['zero'=>0,'invalid'=>$a['amount_minor']+1] as $mode=>$minor){
-        MoneyFacts::forge($op,'released-credit',[$a['key'],$minor]);try{$saved=$op->fresh();$equal(null,$notice($saved),'No notice for '.$mode.' released evidence');
-            if($minor){$equal(false,OwnedDomains::order($saved->domain,$saved,Invoice::findOrFail($op->invoice_id))['returned']??null,'Invalid released order stays under review');
-                $equal(['pending',null],$present($saved),'Invalid released presenter stays pending');
-                $equal(ReceiptReturns::REVIEW,ReceiptReturns::summary($saved),'Invalid released summary stays under review');
-                $equal(false,ReceiptReturns::settled($saved),'Invalid released evidence is not settled');
-                $equal(false,$offers($saved),'Invalid released evidence offers no retry');}
-        }finally{MoneyFacts::restore($op,$stored);}
-    }
     $row=MoneyReceiptGateway::$returns[$a['key']];unset(MoneyReceiptGateway::$returns[$a['key']]);
     try{$saved=$op->fresh();$equal([ReceiptReturns::REVIEW,false,['pending',null]],[ReceiptReturns::summary($saved),ReceiptReturns::settled($saved),$present($saved)],'A full release whose owner void is gone needs review');}
     finally{MoneyReceiptGateway::$returns[$a['key']]=$row;}

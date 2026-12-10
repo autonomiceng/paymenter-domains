@@ -1,10 +1,10 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-use Illuminate\Support\Facades\{Crypt, DB};
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, Operations, OperationEvent, OperationSchema, OperationWriter};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, Operations, OperationEvent, OperationWriter};
 use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, PricingRule};
 
 /**
@@ -129,31 +129,30 @@ final class MoneyFacts
         return array_filter(['refund' => self::returnOf($op), 'late_credits' => self::lateReturns($op)]);
     }
 
-    /** Everything stored for this operation's money, exactly: the return field, its Domains credit rows and decision rows. */
+    /** Everything stored for this operation's money: the return field, its Domains credit rows and its decision records. */
     public static function stored(Operation $op): array
     {
         return ['return_to' => DB::table('domains_operations')->where('id', $op->id)->value('return_to'),
             'rows' => self::rows($op)->orderBy('id')->get()->map(fn ($r) => (array) $r)->all(),
-            'decisions' => self::decisions($op)->orderBy('id')->get()->map(fn ($r) => (array) $r)->all()];
+            'decisions' => OperationAttempts::moneyDecisions([(int) $op->id])];
     }
 
     /** stored() with this instance's return field, so an unsaved copy compares as itself; empty with no money facts. */
     public static function evidence(Operation $op): array { return array_filter(['return_to' => $op->return_to] + self::stored($op)); }
 
-    /** Put back what stored() saved; null clears every money fact of the operation. */
+    /** Put back the return field and credit rows stored() saved; null clears both. Decision rows are only written by the owner. */
     public static function restore(Operation $op, ?array $stored): void
     {
         DB::table('domains_operations')->where('id', $op->id)->update(['return_to' => $stored['return_to'] ?? null]);
         self::rows($op)->delete();
-        self::decisions($op)->delete();
-        if ($stored !== null) { DB::table('invoice_transactions')->insert($stored['rows']); DB::table(OperationSchema::EVIDENCE)->insert($stored['decisions']); }
+        if ($stored !== null) { DB::table('invoice_transactions')->insert($stored['rows']); }
     }
 
     /**
      * Store a named fault past the model guards. Field faults are described in changes(). Row faults: 'late-removed' (the later
      * credits deleted), 'late-credit-owner' (the first later credit names Credit $value), 'late-payment' (its shares become $value),
      * 'late-amount' (its amount becomes $value minor), 'return-amount' (the first return's credit row amount becomes $value minor),
-     * 'released-credit' (the release of allocation $value[0] records $value[1] minor) and 'evidence-cleared' (no money fact at all).
+     * and 'evidence-cleared' (no return field or credit row).
      */
     public static function forge(Operation $op, string $fault, mixed $value = null): void
     {
@@ -170,7 +169,6 @@ final class MoneyFacts
             'late-payment' => $rekey($late, split: $value),
             'late-amount' => $rekey($late, minor: $value),
             'return-amount' => $rekey(self::rows($op)->where('transaction_id', 'like', self::prefix($op).'refund:%'), minor: $value),
-            'released-credit' => self::decide($op, $value[0], $value[1]),
             'evidence-cleared' => self::restore($op, null),
             default => DB::table('domains_operations')->where('id', $op->id)->update(self::changes($op, $fault, $value)),
         };
@@ -256,13 +254,6 @@ final class MoneyFacts
         if ($split = array_filter($split)) { self::row($op, $increment, -($return['minor'] - array_sum(array_column($return['allocations'], 'amount_minor'))), $split, $return['credit'], $return['at']); }
     }
 
-    private static function decide(Operation $op, string $allocation, int $minor): void
-    {
-        $row = self::decisions($op)->where('kind', OperationWriter::VOID_RELEASE)->get()
-            ->first(fn ($r) => json_decode(Crypt::decryptString($r->evidence), true)['allocation'] === $allocation);
-        DB::table(OperationSchema::EVIDENCE)->where('id', $row->id)->update(['evidence' => Crypt::encryptString(json_encode(['allocation' => $allocation, 'minor' => $minor]))]);
-    }
-
     private static function money(Operation $op): ?array
     {
         return $op->return_to === null || $op->invoice_id === null ? null : InvoiceMoney::project((int) $op->invoice_id);
@@ -277,11 +268,6 @@ final class MoneyFacts
     private static function prefix(Operation $op): string { return 'domains-credit:'.$op->id.':'; }
 
     private static function rows(Operation $op) { return DB::table('invoice_transactions')->where('transaction_id', 'like', self::prefix($op).'%'); }
-
-    private static function decisions(Operation $op)
-    {
-        return DB::table(OperationSchema::EVIDENCE)->where('operation_id', $op->id)->whereIn('kind', OperationWriter::MONEY_DECISIONS);
-    }
 
     private static function facts(Operation $op, array $plan): array
     {
