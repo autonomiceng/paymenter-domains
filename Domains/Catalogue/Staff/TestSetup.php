@@ -16,13 +16,12 @@ use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, RenewalBilli
 /**
  * Enom TEST catalogue setup for one account, run by a named staff user. Prepare records the staff choices a demo
  * needs through the reviewed writers; refresh reads the account feed and each sold ending's facts once through the
- * catalogue worker. Neither retries a failed, deferred or busy read, and both end by resolving each current
- * storefront offer to this seller.
+ * catalogue worker. Our Enom TEST send budget bounds a run, not an endings count: a read the budget cannot cover is
+ * deferred and stops the run, facts already read stay current, and the next run reads only the rest. Neither retries a
+ * failed, deferred or busy read, and both end by resolving each current storefront offer to this seller.
  */
 final class TestSetup
 {
-    /** Sold endings one run handles. A larger catalogue is not a demo. */
-    public const ENDINGS = 25;
     /** Account feed reads plus two facts reads for each ending that is not ready. */
     private const FEED_UNITS = 5;
     private const TURNS = 202;
@@ -37,18 +36,12 @@ final class TestSetup
         Auth::setUser($staff);
     }
 
-    /**
-     * Endings this account sells now, by the catalogue's sold rule; no provider reads. Reads at most ENDINGS + 1 sales
-     * policies that send orders here and refuses past ENDINGS before reading any ending's offers.
-     */
+    /** Endings this account sells now, by the catalogue's sold rule; no provider reads. */
     public function selected(): array
     {
         $b = $this->binding;
         $policies = DB::table('domains_sales_policies')->where(['server_id' => $this->server, 'account_fingerprint' => $b->fingerprint, 'registrar_key' => $b->registrarKey])
-            ->where(static fn ($q) => $q->where('register_enabled', true)->orWhere('transfer_enabled', true))->orderBy('id')->limit(self::ENDINGS + 1)->get()->keyBy('tld');
-        if ($policies->count() > self::ENDINGS) {
-            throw new \DomainException('More than '.self::ENDINGS.' endings send new orders to this account, so TEST setup stopped. Use a demo account that sells at most '.self::ENDINGS.' endings');
-        }
+            ->where(static fn ($q) => $q->where('register_enabled', true)->orWhere('transfer_enabled', true))->orderBy('id')->get()->keyBy('tld');
         $defaults = OfferState::decode(Account::where('server_id', $this->server)->value('catalogue_defaults'));
         return Tld::where(['server_id' => $this->server, 'registrar_key' => $b->registrarKey, 'account_fingerprint' => $b->fingerprint])
             ->whereIn('tld', $policies->keys())->orderBy('id')->get()
@@ -73,7 +66,7 @@ final class TestSetup
      */
     public function prepare(array $endings): void
     {
-        if (!$endings || count($endings) > self::ENDINGS) { throw new \DomainException('Name between 1 and '.self::ENDINGS.' endings to prepare'); }
+        if (!$endings) { throw new \DomainException('Name at least one ending to prepare'); }
         $this->requireRights(self::PREPARE_ACTIONS);
         (new StaffSettingsReview((int) $this->staff->id, $this->server, null, 'import', '', 'Prepare the Enom TEST catalogue'))->lockActor();
         $feed = self::scheduler()->status($this->binding);
@@ -139,7 +132,7 @@ final class TestSetup
             if ($ending !== null && $turn > 0 && $status['state'] === 'queued' && ($status['due_at'] ?? 0) > $clock->now()->getTimestamp()) {
                 throw new \DomainException('The facts read for .'.$ending.' did not complete, so nothing new was read. On the registrar page, check that TEST sends'
                     .' are on and that two catalogue reads fit in the sends left: turn sends on or correct the send settings, or run again after'
-                    .' the limit resets. Sends already made stay counted');
+                    .' the limit resets. Sends already made stay counted, and facts already read are kept, so the next run reads only the rest');
             }
             if ($status['state'] === 'ready' && empty($status['remaining'])) {
                 $succeeded = $status['succeeded_at'] ?? 0;
