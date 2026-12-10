@@ -21,8 +21,8 @@ $typed = [...$registration['results'][0], 'domain' => 'example.net', 'sld' => 'e
     'term' => 1, 'facts' => storefrontTermFacts([1 => '12.00', 3 => '40.00'])];
 $suggested = [
     [...$typed, 'domain' => 'example.org', 'tld' => 'org', 'facts' => storefrontTermFacts([1 => '12.00'])],
-    [...$typed, 'domain' => 'example.info', 'tld' => 'info', 'status' => 'taken'],
-    [...$typed, 'domain' => 'example.io', 'tld' => 'io'],
+    [...$typed, 'domain' => 'example.example', 'tld' => 'example', 'status' => 'taken'],
+    [...$typed, 'domain' => 'retry.test', 'sld' => 'retry', 'tld' => 'test'],
 ];
 $registration['results'] = array_map(static fn (array $offer) => [...$offer, 'status' => 'idle'], [$typed, ...$suggested]);
 $answers = [];

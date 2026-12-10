@@ -222,6 +222,8 @@
         const failed = list.querySelector('[data-register-failed]');
         // A hidden suggestion keeps its result, so a failed check is never counted as taken.
         const unchecked = () => [...list.querySelectorAll('[data-register-tile]')].filter(tile => ['error', 'busy'].includes(tile.dataset.state));
+        const expiredNote = 'This page expired. Reload to try again.';
+        let suggestionsExpired = false;
         let selectedOrder = null;
         const selectOrder = button => {
             if (!button || button === selectedOrder) return;
@@ -249,14 +251,16 @@
             if (failed) {
                 const count = unchecked().length;
                 failed.hidden = !count;
-                failed.querySelector('[data-register-failed-count]').textContent = 'Couldn’t check ' + count + (count === 1 ? ' name.' : ' names.');
+                failed.querySelector('[data-register-failed-count]').textContent = suggestionsExpired ? expiredNote
+                    : 'Couldn’t check ' + count + (count === 1 ? ' name.' : ' names.');
+                failed.querySelector('[data-register-retry]').hidden = suggestionsExpired;
             }
             if (live) live.textContent = (available ? available + ' of ' + (states.length - errors - busy) + ' names are available.'
                 + (inCart ? ' ' + inCart + (inCart === 1 ? ' is' : ' are') + ' in your cart.' : '')
                 : errors || busy ? '' : states.includes('in_cart') ? 'Already in your cart. Try a different name, or go to your cart.'
                 : 'None of these names are available. Try a different name.')
-                + (errors ? (available ? ' ' : '') + 'Couldn’t check ' + errors
-                    + (errors === 1 ? ' name. Retry to check it.' : ' names. Retry to check them.') : '')
+                + (errors ? (available ? ' ' : '') + (suggestionsExpired ? expiredNote : 'Couldn’t check ' + errors
+                    + (errors === 1 ? ' name. Retry to check it.' : ' names. Retry to check them.')) : '')
                 + (busy ? (available || errors ? ' ' : '') + 'Try again in a moment to check the remaining names.' : '');
         };
         const check = async row => {
@@ -281,7 +285,10 @@
                         ...(list.dataset.mode === 'transfer' ? {mode: 'transfer'} : {}), ...(list.dataset.replace ? {replace: list.dataset.replace} : {}),
                         ...(list.dataset.instead ? {instead: 1} : {}), ...(row.dataset.term ? {term: row.dataset.term} : {}), ...(tile ? {tile: 1} : {})})});
                 if (response.status === 429) note = 'Too many searches. Wait a minute, then retry.';
-                if (response.status === 419) note = 'This page expired. Reload to try again.';
+                if (response.status === 419) {
+                    note = expiredNote;
+                    if (tile) suggestionsExpired = true;
+                }
                 if (!response.ok) throw new Error();
                 const data = await response.json();
                 if (!data.html) throw new Error();
@@ -310,7 +317,7 @@
         };
         list.addEventListener('click', async e => {
             if (e.target.closest('[data-domains-retry]')) check(e.target.closest('[data-domains-result]'));
-            if (!e.target.closest('[data-register-retry]')) return;
+            if (suggestionsExpired || !e.target.closest('[data-register-retry]')) return;
             const tiles = unchecked(); failed.hidden = true;
             tiles.forEach(tile => { tile.dataset.state = 'idle'; });
             for (const tile of tiles) await check(tile);
