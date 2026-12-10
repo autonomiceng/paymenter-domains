@@ -52,7 +52,6 @@ final class DomainDecisions
         'native_identity_missing'=>['Service','danger'],
         'acquisition_retirement_review'=>['Service','warning'],
         'refund_repair'=>['Service','warning'],
-        'account_money_hold'=>['Service','warning'],
         'dispute_recovery'=>['Service','warning'],
         'unknown_price'=>['Renewal price','danger'],
         'unknown_cost'=>['Renewal price','danger'],
@@ -254,8 +253,6 @@ final class DomainDecisions
         foreach (array_unique(array_column($rows,'code')) as $code) {
             // Late payment already has a status reason and says so in the head.
             if ($code==='acquisition_late_money'||$code==='observation_review'&&self::unconfirmedRegistration($d)) { continue; }
-            // An open account hold is the Billing notice, with Release hold (AccountMoneyHoldActions), so no row repeats it.
-            if ($code==='account_money_hold') { continue; }
             [$row,$tone]=self::ALERTS[$code]??[null,'warning']; $cause=self::alertCause($code,$d);
             // The row sends staff to the same place the head would.
             $request=in_array($code,['operation_review','held_obligation'],true)?array_values(array_filter($rows,fn(array $a)=>$a['code']===$code&&$a['request']!==null))[0]['request']??null:null;

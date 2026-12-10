@@ -68,18 +68,18 @@ final readonly class DisputeRecoveries
         if(in_array($result->outcome,[MoneyOutcome::Deferred,MoneyOutcome::Failed],true)){
             // This transaction is the durable retry contract declared above. Failure stops discovery before its cursor moves.
             DB::transaction(function()use($op,$id,$cursor):void {
-                self::alert($op,'dispute_recovery',$id,$this->clock->now()->getTimestamp());
+                self::recordRecovery($op,$id,$this->clock->now()->getTimestamp());
                 if($cursor!==null){self::advance($cursor);}
             });
             return;
         }
         app(Reminders::class)->remind((int)$op->domain_id);
     }
-    private static function alert(Operation $op,string $code,string $id,int $now,bool $retry=true): void
+    private static function recordRecovery(Operation $op,string $id,int $now,bool $retry=true): void
     {
-        $key=self::key($code,$id);
+        $key=self::key('dispute_recovery',$id);
         DB::table('domains_obligation_alerts')->insertOrIgnore(['alert_key'=>$key,'domain_id'=>$op->domain_id,'generation'=>$op->authority_generation,
-            'operation_id'=>$op->id,'code'=>$code,'first_seen'=>$now,'last_seen'=>$now]);
+            'operation_id'=>$op->id,'code'=>'dispute_recovery','first_seen'=>$now,'last_seen'=>$now]);
         if($retry){DB::table('domains_obligation_alerts')->where('alert_key',$key)->update(['resolved_at'=>null,'last_seen'=>$now]);}
     }
     /** Receipts a lost dispute removed credit from, keyed by payment id, from every assessment on the invoice. */
@@ -124,7 +124,7 @@ final readonly class DisputeRecoveries
         $money??=InvoiceMoney::lockedRecord($l,$invoiceId,$peers);
         $lost=collect($money['ledger'])->first(fn($e)=>self::dispute($e)===$id&&$e['payment_intent_id']===$entry['payment_intent_id']);
         if(!$lost||(int)$lost['amount_minor']!==(int)$entry['amount_minor']){throw new \DomainException('Lost dispute evidence changed.');}
-        self::alert($op,'dispute_recovery',$id,$now->getTimestamp(),false);
+        self::recordRecovery($op,$id,$now->getTimestamp(),false);
         $receiptId=null;
         foreach($money['receipts'] as $pid=>$r){if($r['receipt']===$entry['payment_intent_id']&&$r['gateway_id']===$lost['gateway_id']){$receiptId=$pid;break;}}
         if($receiptId===null){throw new \DomainException('Original disputed payment is missing. Reconcile the invoice before retrying.');}

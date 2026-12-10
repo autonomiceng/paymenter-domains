@@ -124,8 +124,11 @@ $cases['basics']=static function()use($fixed,&$diverge):void{extract($fixed);$pi
         CartDisputeGateway::$accountRows[$owner->id]=[[...$dispute,'state'=>$state,'bill_invoice_id'=>$state==='lost'?(int)$bill->id:null]];
         foreach([$hosting,$product] as $item){
             $cart=commerceCart($owner);commerceAdd($cart,$item,$item===$hosting?'hosting':'money-held-placeholder.com');
-            commerceCheckout($owner,$cart);
+            $page=commerceCheckout($owner,$cart);
             same($before,Order::count(),'Live dispute refuses every new order');
+            if($state==='lost'){$page->assertDispatched('notify',fn($event,$params)=>$params[0]['type']==='error'
+                && str_contains($params[0]['message'],(string)($bill->number?:$bill->id))
+                && str_contains(strtolower($params[0]['message']),'pay') && str_contains(strtolower($params[0]['message']),'contact support'));}
         }
     }
     foreach(['won','closed'] as $state){

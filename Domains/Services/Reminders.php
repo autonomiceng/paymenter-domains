@@ -75,7 +75,8 @@ final readonly class Reminders
         foreach($l['operations'] as $op){
             $holds=self::money($op,$read)['assessments']??[];
             foreach(array_unique(array_column($holds,'dispute')) as $id){
-                $anchor=DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('dispute_recovery',$id))->first();
+                $anchor=DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('dispute_recovery',$id))->first()
+                    ??DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('account_money_hold',$id))->first(); // Pre-upgrade recovery notice anchor.
                 if(!$anchor||(int)$anchor->domain_id!==(int)$l['domain']->id||isset($checked[$id])){continue;}
                 $checked[$id]=true;
                 // The notice is due from the first removal on any peer. A later increment never restarts its overdue clock.

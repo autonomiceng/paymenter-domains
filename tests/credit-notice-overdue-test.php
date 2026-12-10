@@ -22,7 +22,7 @@ MoneyFacts::retain($peer,MoneyFacts::credit(null,[(int)$payment->id=>300]));
 MoneyFacts::hold($peer,MoneyFacts::loss($dispute,(int)$payment->id,300,100,100,null,$committed->format(DATE_ATOM)));
 DB::table('domains_obligation_alerts')->insert(['alert_key'=>DisputeRecoveries::key('dispute_recovery',$dispute),
     'domain_id'=>$domain->id,'generation'=>$domain->authority_generation,'code'=>'dispute_recovery',
-    'operation_id'=>$op->id,'first_seen'=>$committed->getTimestamp(),'last_seen'=>$committed->getTimestamp()]);
+    'operation_id'=>$op->id,'first_seen'=>$committed->getTimestamp(),'last_seen'=>$committed->getTimestamp(),'resolved_at'=>$committed->getTimestamp()]);
 // A paused account keeps delivery pending while reminder checks still evaluate its alerts.
 Server::whereKey($domain->server_id)->update(['enabled'=>false]);
 $delivery=static fn()=>DB::table(\Paymenter\Extensions\Servers\Domains\Audit\Audit::TABLE)->where('notice_key',hash('sha256',$domain->id.':recovery:'.$dispute));
@@ -49,7 +49,7 @@ same(1,fixtureNoticeEvents(null,'domains_credit_removed')->count(),'Peer checks 
 $hold=static fn(string $id,int $minutes,int $increment=0)=>MoneyFacts::loss($id,(int)$payment->id,300,50,50,null,$clock->now()->modify('-'.$minutes.' minutes')->format(DATE_ATOM),$increment);
 MoneyFacts::hold($peer,$hold('synthetic_notice_recent',10),$hold('synthetic_notice_late',120));
 foreach(['synthetic_notice_recent','synthetic_notice_late'] as $id){DB::table('domains_obligation_alerts')->insert(['alert_key'=>DisputeRecoveries::key('dispute_recovery',$id),
-    'domain_id'=>$domain->id,'generation'=>$domain->authority_generation,'code'=>'dispute_recovery','operation_id'=>$op->id,'first_seen'=>1,'last_seen'=>1]);}
+    'domain_id'=>$domain->id,'generation'=>$domain->authority_generation,'code'=>'dispute_recovery','operation_id'=>$op->id,'first_seen'=>1,'last_seen'=>1,'resolved_at'=>1]);}
 Server::whereKey($domain->server_id)->update(['enabled'=>false]);
 $reminders->remind((int)$domain->id);
 same(1,$alerts()->whereNull('resolved_at')->count(),'A later overdue notice raises its alert behind a recent one');
@@ -68,7 +68,7 @@ DB::table('domains_operations')->where('id',$staleOp->id)->update(['state'=>'rej
 MoneyFacts::retain($staleOp,MoneyFacts::credit($credit->id,[(int)$stalePayment->id=>200],$clock->now()->modify('-2 hours')->format(DATE_ATOM)));
 MoneyFacts::hold($staleOp,MoneyFacts::loss('synthetic_notice_stale',(int)$stalePayment->id,200,200,200,$credit->id,$clock->now()->modify('-10 minutes')->format(DATE_ATOM)));
 DB::table('domains_obligation_alerts')->insert(['alert_key'=>DisputeRecoveries::key('dispute_recovery','synthetic_notice_stale'),
-    'domain_id'=>$stale->id,'generation'=>$stale->authority_generation,'code'=>'dispute_recovery','operation_id'=>$staleOp->id,'first_seen'=>1,'last_seen'=>1]);
+    'domain_id'=>$stale->id,'generation'=>$stale->authority_generation,'code'=>'dispute_recovery','operation_id'=>$staleOp->id,'first_seen'=>1,'last_seen'=>1,'resolved_at'=>1]);
 $sent=static fn(string $template)=>fixtureNoticeEvents($stale->id,$template)->count();
 $reminders->remind((int)$stale->id);$reminders->remind((int)$stale->id);
 same([1,0],[$sent('domains_credit_removed'),$sent('domains_domain_order_refunded')],'Only the removal notice is sent for removed credit');

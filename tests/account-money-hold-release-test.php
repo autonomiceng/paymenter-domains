@@ -29,7 +29,7 @@ expect(InvoiceMoney::ownerHeld((int)$user->id),'Unauthorized release retains the
 same(0,Audit::where('event','account_money_hold_released')->count(),'Unauthorized release leaves no Audit');
 $staff->role->update(['permissions'=>['admin.domains.view','admin.domains.manage',StaffOperationReview::permission('release'),'admin.invoices.update','admin.users.viewAny','admin.users.view','admin.users.update']]);
 $second=[...$row,'dispute'=>'synthetic_second','state'=>'open','bill_invoice_id'=>null];
-LostHoldGateway::$accountRows[$user->id]=[$row,$second];
+LostHoldGateway::$accountRows[$user->id]=[[...$row,'state'=>'open','bill_invoice_id'=>null],$second];
 $before=$nativeMoney();
 AccountMoneyHolds::release($staff,(int)$user->id,$key);
 same([$second],AccountMoneyHolds::open($user),'Release affects only one dispute');
@@ -40,6 +40,9 @@ commerceReject(fn()=>AccountMoneyHolds::release($staff,(int)$user->id,$key));
 same(1,Audit::where('event','account_money_hold_released')->count(),'Repeated release writes no second Audit');
 LostHoldGateway::$accountRows[$user->id]=[$row];
 expect(!InvoiceMoney::ownerHeld((int)$user->id),'Later lost observation does not reinstate a released hold');
+DB::table('domains_obligation_alerts')->insert(['alert_key'=>hash('sha256','legacy_hold'),'domain_id'=>$op->domain_id,'generation'=>1,
+    'operation_id'=>$op->id,'code'=>'account_money_hold','first_seen'=>1,'last_seen'=>1]);
+expect(!InvoiceMoney::ownerHeld((int)$user->id),'Legacy alert does not reinstate a live account hold');
 // A hosting-only account can have its own hold released, and the staff page names its bill.
 $other=commerceUser();$original=Invoice::create(['user_id'=>$other->id,'currency_code'=>'USD','status'=>'paid','due_at'=>now()]);
 $otherBill=Invoice::create(['user_id'=>$other->id,'currency_code'=>'USD','status'=>'pending','due_at'=>now()]);

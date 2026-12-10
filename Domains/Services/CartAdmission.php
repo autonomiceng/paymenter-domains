@@ -255,7 +255,10 @@ class CartAdmission
     {
         try { $holds=AccountMoneyHolds::open(\App\Models\User::findOrFail($order->user_id)); }
         catch (\DomainException) { throw new \App\Exceptions\DisplayException('Account dispute checks could not be read. Contact support.'); }
-        if($holds){throw new \App\Exceptions\DisplayException(AccountMoneyHolds::refusal($holds[0]));}
+        if($holds){
+            $hold=collect($holds)->first(fn($row)=>$row['bill_invoice_id']!==null)??$holds[0];
+            throw new \App\Exceptions\DisplayException(AccountMoneyHolds::refusal($hold));
+        }
         $cart = NativeCart::get(); $lines = $selections = $names = [];
         // Use the SAME cached native items which checkout just locked; never reload a different batch here.
         foreach ($cart->items as $item) {

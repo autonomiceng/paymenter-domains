@@ -701,7 +701,7 @@ final class RequestFacts
             $held=null;
             if($r['kind']==='dispute'&&$owner&&($id=$r['id']??null)){
                 $held=collect($open)->first(fn($h)=>$h['dispute']===$id);
-                $held=$held?['state'=>'open','words'=>\Paymenter\Extensions\Servers\Domains\Services\AccountMoneyHolds::cause($held)]
+                $held=$held?['state'=>'open','bill_invoice_id'=>$held['bill_invoice_id']]
                     :\Paymenter\Extensions\Servers\Domains\Services\AccountMoneyHolds::released($owner,$id);
             }
             if ($held!==null) { $hold=$hold===null||$hold['state']==='released'?$held:$hold; }
