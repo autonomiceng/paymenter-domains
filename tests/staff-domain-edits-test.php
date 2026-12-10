@@ -126,7 +126,7 @@ $finish($op);
 $managementPage=$owners->present($d->fresh());
 foreach(['lock','auth_code_email'] as $setting){
     same([],$managementPage->management[$setting]['actions'],'Held transfer-out control is unavailable: '.$setting);
-    expect(str_contains($managementPage->management[$setting]['waiting']??'','Open a ticket'),'Held control gives a next step');
+    expect(str_contains($managementPage->management[$setting]['transferHeld']['customer']??'','Open a ticket'),'Held control gives a next step');
 }
 expect(isset($managementPage->management['nameservers']['actions']['nameservers']),'Other management remains available');
 $view()->assertSee('Release hold in Billing');

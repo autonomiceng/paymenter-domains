@@ -84,7 +84,7 @@
 @endif
 </x-slot:head>
 @if ($title === 'Ownership and transfer' && ($transferHeld = collect($domain->management)->first(fn($section) => isset($section['transferHeld']))))
-<p id="transfer-hold" class="domains-hint">{{ $transferHeld['waiting'] }}</p>
+<p id="transfer-hold" class="domains-hint">{{ $transferHeld['transferHeld']['customer'] }}</p>
 @endif
 @if ($title === 'Ownership and transfer' && $authCode)
 <x-domains::customer.rows>
