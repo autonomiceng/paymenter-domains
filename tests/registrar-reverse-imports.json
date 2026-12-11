@@ -30,9 +30,6 @@
   "Services\\EnomTestSendLimit",
   "Services\\NameSiloSandbox"
  ],
- "Admin/Support/TldFacts.php": [
-  "Services\\EnomTestRegistration"
- ],
  "Catalogue/StaffCommands.php": [
   "Services\\ApiCallLimits"
  ],
