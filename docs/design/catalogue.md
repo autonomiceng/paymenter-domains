@@ -12,11 +12,12 @@ under the offer writer's locks and revision check ([lock order](data-model.md#lo
 unknown, never as zero, and only a newer observation replaces a saved cost. The facts check for an ending also
 refuses a quarantined row, so a quarantined ending is not offered for new orders.
 
-Staff see a quarantined ending on **What you sell** as **Cost missing** (`Catalogue/Staff/Snapshots`). An active
-holding with a known expiry whose renewal cost is unknown raises the `unknown_cost` alert (`RenewalReminders`; a
-holding without a known expiry raises `unknown_expiry` instead), shown on the staff domain page
-under **Renewal price**; its renewal retail is kept. Existing invoices and frozen obligations are unchanged. A fresh
-valid price row restores the ending.
+Staff see a quarantined ending on **What you sell** as **Cost missing** (`Catalogue/Staff/Snapshots`). A holding
+whose renewal cost is unknown keeps its renewal retail. For a holding that the reminder run selects (`Reminders`) and
+that passes the eligibility checks at the top of `RenewalReminders::plan`, an unknown renewal cost raises the
+`unknown_cost` alert, shown on the staff domain page under **Renewal price**; a missing expiry raises
+`unknown_expiry`, shown under **Expires**, before the cost is checked. Existing invoices and frozen obligations are
+unchanged. A fresh valid price row restores the ending.
 
 This row handling does not relax money syntax, account binding, term acceptance, seller selection, margin policy,
 renewal safety or purchase evidence. A malformed sold ending still refuses quotation and sale.
