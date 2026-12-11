@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
 use Paymenter\Extensions\Servers\Domains\Services\{ObservationProjection, OwnedDomains, OwnerPorts, OwnerSetup, Refunds, TransferInputs};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 // The NameSilo glue form takes IPv4 addresses only.
-$setup('dns-form-glue',[$a]);
+$setup('dns-form-glue',[$a]);storefrontViews();
 $glue = Request::create('/domains/'.$d->id.'/manage/glue_add', 'POST', ['host'=>'ns1.'.$d->domain, 'ip'=>'2606:4700:4700::1111']);
 $glue->setUserResolver(fn()=>$user);
 $glue->setLaravelSession($session);
