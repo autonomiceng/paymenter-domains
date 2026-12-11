@@ -33,18 +33,31 @@ final readonly class NativePresenter
     /** Exact invoice-item binding; a current service alone cannot impersonate an issued domain line. */
     public function invoice(User $owner,int $invoiceId): array
     {
-        $invoice=Invoice::whereKey($invoiceId)->where('user_id',$owner->id)->first();if($invoice?->currency_code!=='USD'){return [];}
-        $items=\App\Models\InvoiceItem::where('invoice_id',$invoiceId)->get()->keyBy('id');
-        $ops=Operation::where('invoice_id',$invoiceId)->whereIn('invoice_item_id',\App\Models\InvoiceItem::where('invoice_id',$invoiceId)->select('id'))->with('item')->orderBy('id')->limit(250)->get();
-        $dtos=$this->services($owner,$ops->pluck('service_id')->unique()->all());$result=[];
-        foreach($ops as $op){$dto=$dtos[(int)$op->service_id]??null;if($dto&&isset($items[$op->invoice_item_id])&&$this->line($items[$op->invoice_item_id],$op)
-                &&Domain::whereKey($op->domain_id)->where('service_id',$op->service_id)->where('user_id',$owner->id)->where('server_id',$op->server_id)->where('registrar_key',$op->registrar_key)->where('account_fingerprint',$op->account_fingerprint)->where('authority_generation',$op->authority_generation)->exists()){
-                if($op->action!=='renew'||$invoice->status!=='pending'||($dto->renewNow['invoice']??null)!==route('invoices.show',$invoice)){
-                    $dto=new OwnedDomain(...[...get_object_vars($dto),'renewalDue'=>null]);
-                }
-                $result[(int)$op->invoice_item_id]=$dto;
-            }}
+        $invoice=Invoice::find($invoiceId);if($invoice?->currency_code!=='USD'){return [];}
+        $ops=$this->boundLines($owner,$invoice);$dtos=$this->services($owner,array_unique(array_map(fn(Operation $op)=>(int)$op->service_id,$ops)));$result=[];
+        foreach($ops as $itemId=>$op){$dto=$dtos[(int)$op->service_id]??null;if(!$dto){continue;}
+            if($op->action!=='renew'||$invoice->status!=='pending'||($dto->renewNow['invoice']??null)!==route('invoices.show',$invoice)){
+                $dto=new OwnedDomain(...[...get_object_vars($dto),'renewalDue'=>null]);
+            }
+            $result[$itemId]=$dto;
+        }
         return $result;
+    }
+    /** Native service ID of each domain line bound to the owner's invoice, keyed by invoice item ID. */
+    public function invoiceServices(User $owner,int $invoiceId): array
+    { return array_map(fn(Operation $op)=>(int)$op->service_id,$this->boundLines($owner,Invoice::find($invoiceId))); }
+    /** Operations bound to an issued line of the owner's invoice, keyed by invoice item ID; holding, service and authority must all match. */
+    private function boundLines(User $owner,?Invoice $invoice): array
+    {
+        if(!$invoice||(int)$invoice->user_id!==(int)$owner->id){return [];}
+        $items=\App\Models\InvoiceItem::where('invoice_id',$invoice->id)->get()->keyBy('id');$bound=[];
+        $ops=Operation::where('invoice_id',$invoice->id)->whereIn('invoice_item_id',$items->keys())->with('item')->orderBy('id')->limit(250)->get();
+        foreach($ops as $op){if(isset($items[$op->invoice_item_id])&&$this->line($items[$op->invoice_item_id],$op)
+                &&Domain::whereKey($op->domain_id)->where('service_id',$op->service_id)->where('user_id',$owner->id)->whereHas('service',fn($q)=>$q->where('user_id',$owner->id))
+                    ->where('server_id',$op->server_id)->where('registrar_key',$op->registrar_key)->where('account_fingerprint',$op->account_fingerprint)->where('authority_generation',$op->authority_generation)->exists()){
+                $bound[(int)$op->invoice_item_id]=$op;
+            }}
+        return $bound;
     }
     /** Closed line facts are available at Paid/afterCommit, before any money-return sweep. */
     public function invoiceOutcome(User $owner,int $invoiceId): ?InvoiceOutcome

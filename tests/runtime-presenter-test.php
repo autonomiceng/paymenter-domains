@@ -21,6 +21,9 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{NoticeChanged,Notices,Reads}
 $service=Service::findOrFail($d->service_id);$op=$op->fresh();
 expect(Reads::ownsHolding($user,$d->id)&&!Reads::ownsHolding($foreign,$d->id),'Holding ownership needs the native owner');
 expect(Reads::ownsInvoice((int)$op->invoice_id)&&!Reads::ownsInvoice(0),'Issued request binds its invoice');
+$lineServices=fn($owner)=>$presenter->invoiceServices($owner,(int)$op->invoice_id);
+same([[(int)$op->invoice_item_id=>(int)$d->service_id],[]],[$lineServices($user),$lineServices($foreign)],'Invoice line names its service for the owner only');
+DB::table('invoice_items')->where('id',$op->invoice_item_id)->update(['reference_id'=>$d->service_id+999]);same([],$lineServices($user),'Mismatched line names no service');DB::table('invoice_items')->where('id',$op->invoice_item_id)->update(['reference_id'=>$d->service_id]);
 expect(Reads::hasHoldingForServices([0,$d->service_id])&&!Reads::hasHoldingForServices([0]),'Holding found by native service');
 same(['pending','reserved',null],[Reads::reservationStatus($d->domain,$user),Reads::reservationStatus($d->domain,$foreign),Reads::reservationStatus('free-'.$d->domain,$user)],'Unfinished order reserves its name');
 same([null,null],[Reads::effectiveExpiry($service),Service::whereKey($service->id)->selectRaw(Reads::effectiveExpirySql().' as e')->value('e')],'No expiry before the registrar confirms one');
