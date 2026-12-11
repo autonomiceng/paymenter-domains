@@ -4,31 +4,42 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Catalogue\OfferState;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ManagementProtocol};
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, Capability, ManagementRequest, ManagementResult, PrivacyMode, RequestContext, RequestOrigin, Support};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, Capability, ManagementRequest, ManagementResult, PrivacyMode, RequestContext, RequestOrigin, Support, SystemClock};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, ManagementPayload, RegistrationProfiles, RegistryInputs};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Environment, Outcome, RegistrarRequest, RegistrarResult, ResponseParser};
-/** Baseline management only. No default sender, purchases, profile updates or advanced tools. */
+/** The runtime's NameSilo management: nameservers, contacts, flags, glue, DNS records and DS records. DNS records and DS
+ * records change through planned sequences of one-record writes. DS stays off until reviewed registry facts allow it. */
 class Management extends ManagementProtocol
 {
-    public function observationCapabilities(): array
-    { return RegistrarRegistry::observationCapabilities($this->binding->registrarKey); }
-    public function __construct(AccountBinding $binding, #[\SensitiveParameter] \Closure $exchange, private readonly array $dsFacts = [])
+    private readonly \SensitiveParameterValue $wire;
+    public function __construct(AccountBinding $binding, #[\SensitiveParameter] \Closure $exchange,
+        private readonly array $dsFacts = DsRegistryPolicy::DEPLOYMENT_FACTS, private readonly Clock $clock = new SystemClock)
     {
         if ($binding->registrarKey !== 'namesilo') { throw new \InvalidArgumentException('Wrong management registrar.'); }
-        parent::__construct($binding, $exchange);
+        parent::__construct($binding, $exchange); $this->wire = new \SensitiveParameterValue($exchange);
     }
-    /** Deployment input is dormant until D supplies an explicit mutation policy and C1 wires it. */
+    /** Refresh and readback use the record reader, so they report and return the same complete DNS, DS and settings. */
+    private function records(): ObservationReader { return new ObservationReader($this->binding, $this->wire->getValue(), records: true); }
+    public function observationCapabilities(): array { return $this->records()->observationCapabilities(); }
+    public function discover(ManagementRequest $r, RequestContext $c, array $knownGlue = []): array { return $this->records()->discover($r, $c, $knownGlue); }
     public function dsRegistryFacts(\DateTimeImmutable $now): array { return DsFacts::read($this->dsFacts, $now); }
+    public function dsMutationPolicy(string $name): ?array
+    { return (new DsRegistryPolicy($this->dsFacts, $this->clock->now()))->snapshot($name); }
     public function capabilities(): Capabilities
     {
-        return new Capabilities($this->binding, array_fill_keys(['nameservers','contacts','lock','privacy','auto_renew_off','auth_code_email','glue'], new Capability(Support::Supported))
-            + array_fill_keys(['dns','ds','auth_code_display'], new Capability(Support::Unsupported)), PrivacyMode::Free);
+        $ds = array_filter($this->dsRegistryFacts($this->clock->now()), static fn($fact) => $fact['input'] === 'ds');
+        return new Capabilities($this->binding, array_fill_keys(['nameservers','contacts','lock','privacy','auto_renew_off','auth_code_email','glue','dns'], new Capability(Support::Supported))
+            + ['ds' => new Capability($ds ? Support::Supported : Support::Unsupported), 'auth_code_display' => new Capability(Support::Unsupported)], PrivacyMode::Free);
     }
+    private static function dsAction(string $action): bool { return in_array($action, ['ds_add','ds_delete'], true); }
+    public function sequences(string $action): bool { return $action === 'dns' || self::dsAction($action); }
     public function validate(string $action, #[\SensitiveParameter] array $payload, string $name): array
     {
+        if ($action === 'dns') { return self::validateDns($payload); }
+        if (self::dsAction($action)) { return $this->validateDs($action, $payload, $name); }
         $this->writeCommand($action); // Unsupported actions refuse before any reads or invoices.
         if (in_array($action, ['contacts','contact_profile'], true)) {
             if (!is_array($payload['contact'] ?? null) || array_diff(array_keys($payload), ['role','contact']) || array_intersect(array_keys($payload['contact']), ['job_title','phone_ext','fax'])) {
@@ -68,10 +79,10 @@ class Management extends ManagementProtocol
     }
     protected function origin(RequestContext $context): string
     { return ($this->binding->environment === \Paymenter\Extensions\Servers\Domains\Data\Environment::Live ? Environment::Live : Environment::Sandbox)->origin().($context->origin === RequestOrigin::Interactive ? '/api' : '/apibatch'); }
-    protected function readCommands(): array { return ['getDomainInfo','contactList','listRegisteredNameServers']; }
+    protected function readCommands(): array { return ['getDomainInfo','contactList','listRegisteredNameServers','dnsListRecords','dnsSecListRecords']; }
     protected function validateRead(string $command, #[\SensitiveParameter] array $p): void
     {
-        if (in_array($command,['getDomainInfo','listRegisteredNameServers'],true) && array_keys($p) === ['domain'] && is_string($p['domain']) && CanonicalName::normalize($p['domain']) === $p['domain']) { return; }
+        if (in_array($command,['getDomainInfo','listRegisteredNameServers','dnsListRecords','dnsSecListRecords'],true) &&array_keys($p) === ['domain'] && is_string($p['domain']) && CanonicalName::normalize($p['domain']) === $p['domain']) { return; }
         if ($command === 'contactList' && array_keys($p) === ['contact_id'] && self::id($p['contact_id'])) { return; }
         throw new \DomainException('Invalid named management read.');
     }
@@ -86,7 +97,13 @@ class Management extends ManagementProtocol
         };
     }
     protected function requestCommand(ManagementRequest $r): string
-    { return $r->action === 'lock' && ($r->payload()['locked'] ?? null) === false ? 'domainUnlock' : $this->writeCommand($r->action); }
+    {
+        return match (true) {
+            $r->action === 'dns' => DnsSequence::mapping($r->name, $r->payload()['delta'])->command,
+            self::dsAction($r->action) => $this->dsMapping($r, true)->command,
+            default => $r->action === 'lock' && ($r->payload()['locked'] ?? null) === false ? 'domainUnlock' : $this->writeCommand($r->action),
+        };
+    }
     private static function id(#[\SensitiveParameter] mixed $id): bool
     { return is_string($id) && preg_match('/^[1-9][0-9]{0,19}$/D', $id) === 1; }
     private static function reply(#[\SensitiveParameter] string $body, string $command): array
@@ -121,13 +138,10 @@ class Management extends ManagementProtocol
         $body=$this->read($r,$c,'listRegisteredNameServers',['domain'=>$r->name]);
         return Glue::records(self::reply(Glue::preserveAddresses($body),'listRegisteredNameServers'),$r->name);
     }
-    public function discover(ManagementRequest $r, RequestContext $c, array $knownGlue=[]): array
-    {
-        $out=parent::discover($r,$c); $this->owned($r,$c,$c->observationReply($r->name,'getDomainInfo'));
-        $out['glue']=['state'=>'complete','records'=>$this->glue($r,$c)]; return $out;
-    }
     public function prepare(ManagementRequest $r, RequestContext $c): array
     {
+        if ($r->action === 'dns') { return $this->prepareDns($r, $c); }
+        if (self::dsAction($r->action)) { return $this->prepareDs($r, $c); }
         $this->writeCommand($r->action);
         if (in_array($r->action, ['contacts','contact_profile'], true)) { $this->contactsAllowed($r->name, $r->domainId); }
         $this->owned($r, $c);
@@ -144,6 +158,12 @@ class Management extends ManagementProtocol
     }
     protected function apply(ManagementRequest $r, RequestContext $c): ManagementResult
     {
+        if ($r->action === 'dns') { return $this->applyDns($r, $c); }
+        if (self::dsAction($r->action)) {
+            // The inherited one-use engine grant remains the only path to a physical mutation.
+            $mapping = $this->dsMapping($r, true); $this->write($r, $c, $mapping->command, $mapping->parameters());
+            return $this->observe($r, $c);
+        }
         $p = $r->payload(); $args = ['domain' => $r->name];
         if ($r->action === 'nameservers') { foreach ($p['nameservers'] as $i => $ns) { $args['ns'.($i + 1)] = $ns; } }
         elseif ($r->action === 'contact_profile') { $args = RegistrationProfiles::parameters($p['contact']); }
@@ -172,6 +192,8 @@ class Management extends ManagementProtocol
     }
     public function observe(ManagementRequest $r, RequestContext $c): ManagementResult
     {
+        if ($r->action === 'dns') { return $this->observeDns($r, $c); }
+        if (self::dsAction($r->action)) { return $this->observeDs($r, $c); }
         $facts = $this->owned($r, $c); $p = $r->payload(); $ok = false;
         if (str_starts_with($r->action,'glue_')) {
             $records=$this->glue($r,$c); $ip=$records[$p['host']]??null;
@@ -200,5 +222,108 @@ class Management extends ManagementProtocol
             default: throw new \DomainException('Unsupported management observation.');
         }
         return new ManagementResult($ok, false, $facts);
+    }
+    public function plan(ManagementRequest $r, RequestContext $c): array
+    {
+        if (self::dsAction($r->action)) { return $this->planDs($r, $c); }
+        if ($r->action !== 'dns') { return parent::plan($r, $c); }
+        $this->owned($r, $c); $inventory = $this->dnsInventory($r, $c); $seen = $r->payload()['preimage'] ?? null;
+        if ($seen !== null && DnsSequence::records(['state'=>'complete','records'=>$seen]) !== DnsSequence::records($inventory)) { throw new \DomainException('DNS records changed.'); }
+        [$desired, $kept] = $seen === null ? DnsSequence::reuse($r->name, $inventory, $r->payload()['records'], $r->sequence()['confirmed'] ?? []) : [$r->payload()['records'], []];
+        return ['preimage'=>$inventory, 'steps'=>array_map(fn($delta) => ['action'=>'dns', 'input'=>['delta'=>$delta]], DnsSequence::plan($r->name, $inventory, $desired)),
+            ...($kept ? ['confirmed'=>$kept] : [])];
+    }
+
+    // DNS records: one planned delta per write, confirmed against a fresh complete inventory.
+    private static function validateDns(array $payload): array
+    {
+        $keys = array_keys($payload); $list = fn($v) => is_array($v) && array_is_list($v) && count($v) <= 50;
+        if (($keys !== ['records'] && $keys !== ['records','preimage']) || !$list($payload['records']) || (isset($payload['preimage']) && !$list($payload['preimage']))) { throw new \DomainException('Invalid DNS records.'); }
+        return $payload; // The complete, freshly read inventory validates observed IDs and opaque rows in plan(); a form's preimage must still match it.
+    }
+    private function dnsInventory(ManagementRequest $r, RequestContext $c): array
+    { return Dns::inventory($this->read($r, $c, 'dnsListRecords', ['domain'=>$r->name]), $r->name); }
+    private function prepareDns(ManagementRequest $r, RequestContext $c): array
+    {
+        $this->owned($r, $c);
+        if (DnsSequence::records($r->sequence()['preimage']) !== DnsSequence::records($this->dnsInventory($r, $c))) { throw new \DomainException('DNS records changed.'); }
+        DnsSequence::mapping($r->name, $r->payload()['delta']); return $r->payload();
+    }
+    private function applyDns(ManagementRequest $r, RequestContext $c): ManagementResult
+    {
+        $mapping = DnsSequence::mapping($r->name, $r->payload()['delta']);
+        $ack = Dns::acknowledgement($this->write($r, $c, $mapping->command, $mapping->parameters()), $mapping);
+        if ($ack->outcome === Outcome::Success && is_string($ack->value('record_id'))) {
+            $facts = ['record_id'=>$ack->value('record_id')]; $this->acknowledge($r, $c, $facts);
+            $r = new ManagementRequest($r->binding, $r->key, $r->name, $r->action, $r->payload(), $r->providerId, domainId: $r->domainId, sequence: [...$r->sequence(), 'ack'=>$facts]);
+        }
+        return $this->observe($r, $c);
+    }
+    private function observeDns(ManagementRequest $r, RequestContext $c): ManagementResult
+    {
+        $this->owned($r, $c); $observed = $this->dnsInventory($r, $c);
+        $proven = DnsSequence::confirm($r->sequence()['preimage'], $observed, $r->payload()['delta'], $r->sequence()['ack']['record_id'] ?? null);
+        return new ManagementResult($proven !== null, false, ['sequence_preimage'=>$observed]);
+    }
+
+    // DS records: allowed only by reviewed registry facts, frozen into the plan so readback describes what was sent.
+    private function validateDs(string $action, #[\SensitiveParameter] array $payload, string $name): array
+    {
+        if (array_diff(array_keys($payload), ['ds','confirm_last_delete']) || !is_array($payload['ds'] ?? null)
+            || (array_key_exists('confirm_last_delete', $payload) && !is_bool($payload['confirm_last_delete']))) {
+            throw new \DomainException('Invalid DS request.');
+        }
+        $tuple = Ds::tuple($payload['ds']);
+        $policy = new DsRegistryPolicy($this->dsFacts, $this->clock->now());
+        $action === 'ds_add' ? DsMapping::add($name, $tuple, $policy) : DsMapping::delete($name, $tuple, $policy);
+        return ['ds'=>$tuple, ...(array_key_exists('confirm_last_delete', $payload) ? ['confirm_last_delete'=>$payload['confirm_last_delete']] : [])];
+    }
+    private function planDs(ManagementRequest $r, RequestContext $c): array
+    {
+        $input = $this->validate($r->action, $r->payload(), $r->name);
+        $this->owned($r, $c);
+        $inventory = $this->dsInventory($r, $c); $records = Ds::records($inventory);
+        $present = in_array($input['ds'], $records, true);
+        if (($r->action === 'ds_delete') !== $present || ($r->action === 'ds_add' && count($records) >= 50)) {
+            throw new \DomainException('DS tuple precondition changed.');
+        }
+        if ($r->action === 'ds_delete' && count($records) === 1 && ($input['confirm_last_delete'] ?? false) !== true) {
+            throw new \DomainException('Confirm deletion of the last DS record.');
+        }
+        $policy = $this->dsMutationPolicy($r->name);
+        if ($policy === null) { throw new \DomainException('DS registry facts unavailable.'); }
+        return ['preimage'=>[...$inventory, 'ds_policy'=>$policy], 'steps'=>[['action'=>$r->action, 'input'=>$input]]];
+    }
+    private function dsInventory(ManagementRequest $r, RequestContext $c): array
+    { return Ds::inventory($this->read($r, $c, 'dnsSecListRecords', DsMapping::listRecords($r->name)->parameters())); }
+    /** Expiry/revocation blocks new sends; a frozen policy still describes an already sent delta for readback. */
+    private function dsMapping(ManagementRequest $r, bool $sending): DsMapping
+    {
+        $snapshot = $r->sequence()['preimage']['ds_policy'] ?? null;
+        if (!is_array($snapshot) || ($snapshot['format'] ?? null) !== 1 || !is_string($snapshot['suffix'] ?? null)
+            || ($sending && $this->dsMutationPolicy($r->name) !== $snapshot)) {
+            throw new \DomainException('Frozen DS policy unavailable or changed.');
+        }
+        try { $at = new \DateTimeImmutable($snapshot['reviewed_at'] ?? 'invalid'); }
+        catch (\Throwable) { throw new \DomainException('Invalid frozen DS policy.'); }
+        $fact = array_diff_key($snapshot, ['format'=>true]);
+        $policy = new DsRegistryPolicy(['format'=>1, 'entries'=>[$snapshot['suffix']=>$fact]], $at);
+        return $r->action === 'ds_add' ? DsMapping::add($r->name, $r->payload()['ds'], $policy)
+            : DsMapping::delete($r->name, $r->payload()['ds'], $policy);
+    }
+    private function prepareDs(ManagementRequest $r, RequestContext $c): array
+    {
+        $this->dsMapping($r, true); $this->owned($r, $c);
+        if (Ds::records($r->sequence()['preimage']) !== Ds::records($this->dsInventory($r, $c))) {
+            throw new \DomainException('DS inventory changed.');
+        }
+        $this->dsMapping($r, true);
+        return $r->payload();
+    }
+    private function observeDs(ManagementRequest $r, RequestContext $c): ManagementResult
+    {
+        $mapping = $this->dsMapping($r, false); $this->owned($r, $c);
+        $observed = $this->dsInventory($r, $c);
+        return new ManagementResult(Ds::confirm($mapping, $r->sequence()['preimage'], $observed), false, ['sequence_preimage'=>$observed]);
     }
 }

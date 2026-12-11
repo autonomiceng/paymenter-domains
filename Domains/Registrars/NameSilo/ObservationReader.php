@@ -6,9 +6,9 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,ManagementRequest,
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadRefusal;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails,ManagementPayload,ReadFailure};
-/** Named reads only. DNS records and DNSSEC are read only when $records is on: the deployed runtime does not offer them for
- * NameSilo, so its sync reads nameservers, flags, glue and contacts and never reports the families it does not offer as failed.
- * DS read support comes from D's list parser; it grants no DS mutation (that stays on the policy map). */
+/** Named reads only. DNS records and DS records are read only when $records is on, as the runtimes and management readback
+ * do; without it a sync reads nameservers, flags, glue and contacts and never reports the record families as failed.
+ * Reading DS records grants no DS change: that stays on the reviewed registry facts. */
 final class ObservationReader extends Management
 {
     public function __construct(AccountBinding $binding, #[\SensitiveParameter] \Closure $exchange, private readonly bool $records = false)
@@ -17,9 +17,8 @@ final class ObservationReader extends Management
     { return RegistrarRegistry::observationCapabilities($this->binding->registrarKey,$this->records); }
     protected function writeCommand(string $action): string
     { throw new \DomainException('Observation reader is read-only.'); }
-    protected function readCommands(): array { return $this->records ? [...parent::readCommands(),'dnsListRecords','dnsSecListRecords'] : parent::readCommands(); }
-    protected function validateRead(string $command,array $p): void
-    { parent::validateRead(in_array($command,['dnsListRecords','dnsSecListRecords'],true)?'getDomainInfo':$command,$p); }
+    protected function readCommands(): array
+    { return $this->records ? parent::readCommands() : array_values(array_diff(parent::readCommands(),['dnsListRecords','dnsSecListRecords'])); }
     public function discover(ManagementRequest $r,RequestContext $c,array $knownGlue=[]): array
     {
         $this->binding->requireMatch($r->binding);$this->binding->requireMatch($c->binding);

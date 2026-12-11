@@ -65,12 +65,8 @@ $p['records']=['identity'=>\Paymenter\Extensions\Servers\Domains\Holding\Observa
 $fresh->update(['observation'=>$p]);
 same('unknown',\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::current($d->fresh(),$clock->now())['families']['dns']['state'],'Legacy NameSilo rows prove glue only');
 $noWire=static fn()=>throw new LogicException('No wire');
-$installed=(new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Management($binding,$noWire))->observationCapabilities();
-$adapter=(new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\DnsManagement($binding,$noWire))->observationCapabilities();
+$adapter=(new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Management($binding,$noWire))->observationCapabilities();
 $readback=['state'=>'complete','records'=>[['name'=>'@','type'=>'A','address'=>'192.0.2.1','mx_pref'=>10,'record_id'=>'made1','ttl'=>300]]];
-$before=$d->fresh()->observation['records'];
-\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::saveDnsReadback($d->fresh(),['sequence_preimage'=>$readback],$clock->now(),$installed);
-same($before,$d->fresh()->observation['records'],'The installed adapter saves no DNS readback');
 \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::saveDnsReadback($d->fresh(),['sequence_preimage'=>$readback],$clock->now(),$adapter);
 $saved=\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::current($d->fresh(),$clock->now());
 same(['complete',$readback['records']],[$saved['families']['dns']['state']??null,$saved['families']['dns']['records']??null],'Confirmed DNS readback survives a fresh read of the upgraded row');
@@ -108,7 +104,7 @@ $adapterExchange=static function($origin,$cmd,$p,$timeout)use(&$adapterCalls,$co
     };
     return json_encode(['request'=>['operation'=>$cmd],'reply'=>$reply],JSON_THROW_ON_ERROR);
 };
-$port=new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\DnsManagement($binding,$adapterExchange);
+$port=new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Management($binding,$adapterExchange);
 $refresh=new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),observationReader:static fn($b)=>$port);
 $state->calls=[];
 $refreshCode=$refresh->run($d->id);

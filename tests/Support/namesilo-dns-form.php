@@ -13,7 +13,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\Vi
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController,OwnerActionController};
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\DnsManagement;
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Management;
+use Paymenter\Extensions\Servers\Domains\Data\{Capabilities,Capability,Support};
 use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
 use Paymenter\Extensions\Servers\Domains\Services\{ObservationProjection, OwnedDomains, OwnerPorts, OwnerSetup, Refunds, TransferInputs};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
@@ -55,10 +56,15 @@ $post=function(array $rows)use(&$d,$user,$session,$controller,$section) {
     nativeNormalizeInput($r);$r->setUserResolver(fn()=>$user);$r->setLaravelSession($session);$r->request->set('_request_key',FormKeys::issue($r,'owner:'.$d->id.':dns'));
     return $controller->manage($r,$d->id,'dns');
 };
-$setup=function(string $label,array $rows,bool $on=true,array $nameservers=['NS1.DNSOWL.COM.','ns2.dnsowl.com','ns3.dnsowl.com'])use($holding,&$binding,$wire,$dnsExchange,&$driver,&$d,&$ordinary,$ms,$clock) {
-    [$d,$ordinary]=$holding($label);\App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>true]);
+// A registrar adapter without DNS records: the page explains the closed row.
+$closed=static fn($binding)=>new class($binding,$dnsExchange) extends Management {
+    public function capabilities(): Capabilities
+    { $open=parent::capabilities();return new Capabilities($this->binding,['dns'=>new Capability(Support::Unsupported)]+array_combine($names=['nameservers','contacts','lock','privacy','auto_renew_off','auth_code_email','glue','ds','auth_code_display'],array_map($open->get(...),$names)),$open->privacy); }
+};
+$setup=function(string $label,array $rows,bool $on=true,array $nameservers=['NS1.DNSOWL.COM.','ns2.dnsowl.com','ns3.dnsowl.com'])use($holding,&$binding,$wire,$dnsExchange,&$driver,&$d,&$ordinary,$ms,$clock,$closed) {
+    [$d]=$holding($label);$ordinary=$closed($binding);\App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>true]);
     $ms->ns=$nameservers;$d->observation=ObservationProjection::recordNameservers($d,NameserverEvidence::observed($nameservers,'namesilo_domain_info',$clock->now()));$d->save();
-    $wire->records=$rows;$wire->writes=[];$wire->fault='';$driver=$on?new DnsManagement($binding,$dnsExchange):$ordinary;
+    $wire->records=$rows;$wire->writes=[];$wire->fault='';$driver=$on?new Management($binding,$dnsExchange):$ordinary;
 };
 $staffPage=function()use(&$d,$staff){return Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id]);};
 $progress=function(string $want,bool $warning=false)use(&$d,$owners,$request,$page,$text,$staffPage):void {

@@ -19,7 +19,7 @@ filtering validity; invalid longer facts cannot fall back to a broader entry. A 
 
 `DsRegistryPolicy::snapshot(name)` and the port's C0 `dsMutationPolicy(name)` return the full validated fact
 plus `format=1`, or null. Null grants no NameSilo mutation. Enom's existing behavior has no new policy veto.
-The DS-only adapter extends `Management`; it does not activate the separate dormant DNS editor.
+DS changes live in the runtime's `NameSilo\Management`, beside DNS records.
 
 ## Exact tuple protocol
 
@@ -33,9 +33,9 @@ Malformed rows and extra collection metadata withhold completeness; valid partia
 All tuple fields participate; digests normalize uppercase. Recognized wire lengths: digest 1=40, 2=64, 4=96 hex.
 Those syntax checks grant no registry support. Bounds: 50 rows, 1 MiB, JSON depth 24.
 
-## Dormant management port
+## Management port
 
-`new DsManagement(binding, exchange, facts=[], clock)` consumes C0's existing sequence interface.
+`new Management(binding, exchange, facts=[], clock)` consumes C0's existing sequence interface.
 `validate('ds_add'|'ds_delete', ['ds'=>tuple, 'confirm_last_delete'=>bool?], name)` refuses unsupported policy
 before reads. `plan` independently reads owned Active identity and complete DS inventory, rejects duplicate adds
 or absent deletes, and emits exactly one same-action child step. Last-record deletion requires the confirmation

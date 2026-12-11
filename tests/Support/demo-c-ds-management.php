@@ -3,10 +3,9 @@
 declare(strict_types=1);
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, ManagementRequest, RequestBudget, RequestContext, RequestOrigin, Support};
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{DsManagement, Management};
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Management;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{ManagementInput, ManagementRead};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, ResponseParser};
-expect(is_file(dirname(__DIR__, 2).'/Domains/Registrars/NameSilo/DsManagement.php'), 'Dormant DS management port exists');
 $clock = new class implements Clock {
     public DateTimeImmutable $instant;
     public function __construct() { $this->instant=new DateTimeImmutable('2026-11-04T12:00:00+00:00'); }
@@ -37,10 +36,9 @@ $exchange=static function($origin,$cmd,$p,$timeout)use($state):string {
 };
 $reject=static function(callable $f):void { try { $f(); } catch (DomainException|InvalidArgumentException) { return; } throw new RuntimeException('Expected DS refusal'); };
 $context=static fn($b=null)=>new RequestContext($b??$binding, RequestOrigin::Interactive, $clock->now()->modify('+1 minute'), new RequestBudget(10), $clock);
-$driver=new DsManagement($binding,$exchange,$map,$clock);
-$off=new DsManagement($binding,$exchange,[],$clock);
+$driver=new Management($binding,$exchange,$map,$clock);
+$off=new Management($binding,$exchange,[],$clock);
 same(Support::Unsupported,$off->capabilities()->get('ds')->support,'Empty deployment stays Off');
-same(Support::Unsupported,(new Management($binding,$exchange,$map))->capabilities()->get('ds')->support,'Old runtime adapter remains Off despite dormant facts');
 same(null,$off->dsMutationPolicy('child.example'),'No default mutation snapshot');
 same(['format'=>1,...$fact],$driver->dsMutationPolicy('child.example'),'Policy available to C1 for new requests');
 $reject(fn()=>$off->validate('ds_add',['ds'=>$row],'child.example'));
@@ -74,7 +72,7 @@ $state->rows=[$sibling]; $reject(fn()=>$driver->prepare($step,$context()));
 $state->rows=[$row,$sibling]; expect($driver->observe($step,$context())->confirmed,'Expired policy cannot erase read-only resolution of an already sent step');
 $clock->instant=new DateTimeImmutable('2026-11-04T12:00:00+00:00');
 $changed=$map; $changed['entries']['example']['version']='rule-2';
-$reject(fn()=>(new DsManagement($binding,$exchange,$changed,$clock))->prepare($step,$context()));
+$reject(fn()=>(new Management($binding,$exchange,$changed,$clock))->prepare($step,$context()));
 $reject(fn()=>$driver->observe($step,$context($foreign)));
 $wrong=new ManagementRequest($foreign,'ds-request','child.example','ds_add',['ds'=>$row],sequence:['preimage'=>$plan['preimage']]);
 $reject(fn()=>$driver->observe($wrong,$context()));
