@@ -216,7 +216,7 @@ final class SettingsActions
                     ->default(fn()=>\Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::read()['age_days']??null),
                 TextInput::make('limit')->label('New account order limit (USD)')->numeric()->minValue(0.01)->required()
                     ->default(fn()=>($v=\Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::read())===null?null:PricingRule::decimal($v['limit_minor'])),
-                Textarea::make('reason')->label('Reason')->required()->minLength(5)->maxLength(500),
+                Textarea::make('reason')->label('Reason')->required()->minLength(5)->maxLength(500)->rows(2)->rules(['regex:'.StaffReason::SINGLE_LINE])->helperText('Use one line. Do not include credentials.'),
             ])->action(function(array $data):void {
                 try {
                     $minor=PricingRule::minor((string)$data['limit']);$days=(int)$data['age_days'];

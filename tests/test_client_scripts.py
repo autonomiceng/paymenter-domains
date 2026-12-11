@@ -171,14 +171,6 @@ for (const [state, expected] of [['busy', 'Try again in a moment.'],
                                  capture_output=True, text=True, timeout=10)
         assert checked.returncode == 0, checked.stdout + checked.stderr
         print(checked.stdout.strip())
-        phone = json.loads((Path(temporary)/'contact-phone.json').read_text())
-        scripts = InlineScripts()
-        scripts.feed(phone['html'])
-        checked = subprocess.run([node, str(ROOT/'tests/Support/contact-phone.js')],
-                                 input=json.dumps({'script': next(s for s in scripts.scripts if 'domainsPhone' in s), 'cases': phone['cases']}),
-                                 capture_output=True, text=True, timeout=10)
-        assert checked.returncode == 0, checked.stdout + checked.stderr
-        print(checked.stdout.strip())
         print(f'Syntax checked {count} inline scripts in {len(paths)} real Blade renders; company labels preserved.')
 
 

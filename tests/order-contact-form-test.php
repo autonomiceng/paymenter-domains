@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, ContactRecovery, OwnerSetup};
+use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, ContactRecovery, ContactValidation, OrderContact, OwnerFormValidation, OwnerSetup};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
@@ -22,6 +22,36 @@ $post=static function($op,array $contact,bool $save=false)use($user,$session):Re
     $r->setUserResolver(fn()=>$user);$r->setLaravelSession($session);
     $r->request->set('_request_key',FormKeys::issue($r,'owner:'.$op->domain_id.':recovery'));return $r;
 };
+// What a typed phone saves as, or the refusal the contact forms show for it.
+$phone=static function(string $typed,string $country)use($user):string {
+    $contact=['country'=>$country,'phone'=>$typed]+ContactDetails::collect($user)['registrant'];
+    try { return ContactDetails::validate('enom',OrderContact::roles($contact))['registrant']['phone']; }
+    catch (ContactValidation $error) { return OwnerFormValidation::contact($error)->messages('')['contact.phone']??'Refused: '.implode(', ',$error->fields); }
+};
+$length='Enter the full number, with its area code: ';
+foreach ([['206 555 0100','US','+1.2065550100'],['(206) 555-0100','CA','+1.2065550100'],['1 206 555 0100','US','+1.2065550100'],['+12065550100','US','+1.2065550100'],
+    ['787 555 0100','PR','+1.7875550100'],['+1 206 555 0100','GB','+1.2065550100'],['020 7123 4567','GB','+44.2071234567'],['+44 20 7123 4567','US','+44.2071234567'],
+    ['06 55 123 456','HU','+36.55123456'],['55 123 456','HU','+36.55123456'],['01 97 00 01 00','BJ','+229.0197000100'],
+    // National forms with a carrier code, a trunk prefix other than 0, or the country code typed again; compact international forms.
+    ['021 11 2345 6789','BR','+55.1123456789'],['011 15 2345 6789','AR','+54.91123456789'],['8 912 345-67-89','RU','+7.9123456789'],
+    ['+44 (0)20 7946 0958','GB','+44.2079460958'],['+442079460958','GB','+44.2079460958'],['44 20 7946 0958','GB','+44.2079460958'],['0044 20 7946 0958','US','+44.2079460958'],
+    ['0412 345 678','AU','+61.412345678'],['090-1234-5678','JP','+81.9012345678'],['02 1234 5678','IT','+39.0212345678'],
+    // The country's own international prefix, digits in another script, and a mistyped area code.
+    ['0011 44 20 7946 0958','AU','+44.2079460958'],['001 44 20 7946 0958','SG','+44.2079460958'],['٠٥٠ ١٢٣ ٤٥٦٧','AE','+971.501234567'],['२०६ ५५५ ०१००','US','+1.2065550100'],
+    ['206 555 0100१','US','Enter a full phone number, such as 206 555 0100.'],
+    ['+44 1111 111111','GB','Check the area code and number: this is not a valid +44 number.'],['200 555 0100','US','Check the area code and number: this is not a valid +1 number.'],
+    // 00 then 1 is also Singapore's own prefix 001: the two readings name different numbers, so neither is guessed.
+    ['00 1 678 555 0100','SG','Enter the number with + and its country code.'],['00 1 206 555 0100','GB','+1.2065550100'],
+    ['555 0100','US','Enter a full phone number, such as 206 555 0100.'],['012','GB',$length.'9 or 10 digits after the country code +44.'],
+    ['+2065550100','US','Check the area code and number: this is not a valid +20 number.'],['15 2345 6789','AR','Check the area code and number: this is not a valid +54 number.'],
+    ['20 7123 4567','','Enter the number with + and its country code.'],['call me','GB','Enter one phone number using digits only, without letters or an extension.']] as [$typed,$country,$expected]) {
+    same($expected,$phone($typed,$country),'Phone '.$typed.' in '.($country?:'no country'));
+}
+$wide=['country'=>'US','state_province'=>'WA','phone'=>'+１ ２０６ ５５５ ０１００']+ContactDetails::collect($user)['registrant'];
+same('2065550100',ContactDetails::validate('namesilo',OrderContact::roles($wide))['registrant']['phone'],'NameSilo counts typed digits, not their bytes');
+foreach ([['+44.2071234567','GB'],['+229.0197000100','BJ'],['+36.55123456','HU']] as [$saved,$country]) {
+    same($saved,$phone(ContactDetails::phoneField($saved,$country),$country),'A saved phone survives an unchanged save: '.$saved);
+}
 foreach([false,true]as$save){
     $user->properties()->where('key','phone')->update(['value'=>'+1.2065550100']);
     $name=placeholderComFixtureName('inline-contact-'.(int)$save.'-placeholder.com');
@@ -32,9 +62,11 @@ foreach([false,true]as$save){
     same('1 Synthetic Street',$fields->query('//input[@name="contact[address1]"]')->item(0)->getAttribute('value'),'Checkout contact prefills from account');
     same(1,$fields->query('//form[@id="domains-checkout-contact"]')->length,'Shared contact form compiles on native checkout');
     same(0,$fields->query('//input[@name="save_account"][@checked]')->length,'Account saving defaults off');
-    same(['206 555 0100','+1'],[$fields->query('//input[@name="contact[phone]"]')->item(0)->getAttribute('value'),trim($fields->query('//*[@data-phone-code]')->item(0)->textContent)],'Checkout shows the saved phone beside its calling code');
+    $shown=$fields->query('//input[@name="contact[phone]"]')->item(0)->getAttribute('value');
+    same(['+1 206-555-0100',''],[$shown,trim($fields->query('//*[@data-phone-code]')->item(0)->textContent)],'Checkout shows the saved phone with its calling code');
+    same('+1.2065550100',$phone($shown,'GB'),'A Country change without a phone edit keeps the number');
     $model=$fields->query('//form[@id="domains-checkout-contact"]')->item(0)->getAttribute('x-data');
-    expect(str_contains($model,'206 555 0100')&&!str_contains($model,'+1.2065550100'),'The checkout form model starts from the readable phone');
+    expect(str_contains($model,'+1 206-555-0100')&&!str_contains($model,'+1.2065550100'),'The checkout form model starts from the readable phone');
     $readable=ContactDetails::collect($user)['registrant'];$readable['phone']='206 555 0100';
     same(['+1.2065550100','2065550100'],[ContactDetails::validate('enom',\Paymenter\Extensions\Servers\Domains\Services\OrderContact::roles($readable))['registrant']['phone'],ContactDetails::validate('namesilo',\Paymenter\Extensions\Servers\Domains\Services\OrderContact::roles($readable))['registrant']['phone']],'The readable phone saves as the registry form');
     same(['+1 206-555-0100','+44 2071234567','2065550100'],[ContactDetails::readablePhone('2065550100','US'),ContactDetails::readablePhone('+44.2071234567','GB'),ContactDetails::readablePhone('2065550100','GB')],'NameSilo US numbers and other countries read with their country code');
@@ -44,7 +76,7 @@ foreach([false,true]as$save){
     App\Helpers\ExtensionHelper::addPayment($op->invoice_id,null,$op->amount);ContactRecovery::hold($op->id);
     storefrontViews();app('view')->getFinder()->flush();
     $before=$op->fresh()->getRawOriginal();$account=ContactDetails::collect($user);
-    $contact=$account['registrant'];$contact['address1']='42 Corrected Street';$contact['phone']='invalid';
+    $contact=$account['registrant'];$contact['address1']='42 Corrected Street';$contact['phone']='+44 20 7946 0958 ext 12';
     $response=$actions->contacts($post($op,$contact,$save),$op->domain_id);
     same(422,$response->getStatusCode(),'Invalid inline recovery stays on the form');
     if (($out=$argv[1]??null) && !$save) {
@@ -55,6 +87,7 @@ foreach([false,true]as$save){
     $dom=storefrontDom($response->getContent());
     same($save?1:0,$dom->query('//input[@name="save_account"][@checked]')->length,'Account consent retained after a field error');
     same(1,$dom->query('//input[@name="contact[phone]"][@aria-invalid="true"]')->length,'Exact field error is attached to phone');
+    same('Enter one phone number using digits only, without letters or an extension.',trim($dom->query('//input[@name="contact[phone]"]/ancestor::div[@data-field][1]//p[@class="domains-error"]')->item(0)?->textContent??''),'A pasted extension is refused, not dropped');
     same('42 Corrected Street',$dom->query('//input[@name="contact[address1]"]')->item(0)->getAttribute('value'),'Submitted valid fields retained inline');
     same($before,$op->fresh()->getRawOriginal(),'Invalid whole contact preserves encrypted paid snapshot');
     same($account,ContactDetails::collect($user),'Invalid recovery cannot save account fields');

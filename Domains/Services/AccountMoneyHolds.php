@@ -41,9 +41,7 @@ final class AccountMoneyHolds
 
     public static function cause(array $hold): string
     {
-        $invoice=self::invoiceName($hold['invoice_id']);
-        $text='Payment on '.$invoice.($hold['state']==='lost'?' was lost to':' is under').' a bank dispute.';
-        return $hold['bill_invoice_id']!==null?$text.' '.self::invoiceName($hold['bill_invoice_id']).' is unpaid.':$text;
+        return 'Payment on '.self::invoiceName($hold['invoice_id']).($hold['state']==='lost'?' was lost to':' is under').' a bank dispute.';
     }
 
     public static function refusal(array $hold): string

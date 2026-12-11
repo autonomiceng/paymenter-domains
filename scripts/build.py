@@ -21,7 +21,10 @@ MANIFEST = 'Domains/manifest.json'
 NO_RECEIPT = object()
 PREFIX = 'Paymenter\\Extensions\\Servers\\Domains\\'
 FORBIDDEN = {'scripts', 'tests', 'docs', 'private', 'node_modules', 'vendor', 'conversion', 'conversions', 'pins', 'dev'}
-LEGAL = {'LICENSE', 'NOTICE', 'NOTICE.txt', 'ATTRIBUTION', 'ATTRIBUTION.txt'}
+LEGAL = {'LICENSE', 'LICENSE.txt', 'NOTICE', 'NOTICE.txt', 'ATTRIBUTION', 'ATTRIBUTION.txt'}
+# Unmodified third-party archives the runtime reads in place, by SHA-256 (Management/Contacts/Phone/README.md).
+BUNDLED = {'Management/Contacts/Phone/libphonenumber-for-php-lite-9.0.45.zip':
+           'b12adff5b51ae45f110c458013c731367bf2259463ae40c491119d6487959646'}
 
 def php_list(tokens):
     """Split a PHP comma list without splitting nested expressions or strings."""
@@ -139,11 +142,14 @@ def validate_runtime(members):
     present = {name.split('/')[0] for name in relative if '/' in name}
     if roots - present:
         raise ValueError('Runtime-referenced directory is missing: ' + ', '.join(sorted(roots - present)))
-    for name in relative:
+    for name, data in relative.items():
         safe_name(name)
         if name not in LEGAL | {'Domains.php'} and ('/' not in name or name.split('/')[0] not in roots):
             raise ValueError('Member is outside the extension runtime layout')
-        if name not in LEGAL | HELP_FILES and Path(name).suffix not in ALLOWED_SUFFIXES:
+        if name in BUNDLED:
+            if hashlib.sha256(data).hexdigest() != BUNDLED[name]:
+                raise ValueError('Bundled archive does not match its pinned SHA-256: ' + name)
+        elif Path(name).name not in LEGAL and name not in HELP_FILES and Path(name).suffix not in ALLOWED_SUFFIXES:
             raise ValueError('Unexpected runtime file type: ' + name)
     if 'Domains.php' not in relative or 'LICENSE' not in relative:
         raise ValueError('The extension entry point and MIT license are required')

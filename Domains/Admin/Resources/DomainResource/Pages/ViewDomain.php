@@ -282,9 +282,9 @@ class ViewDomain extends RecordDetailPage
         foreach ($items as $title=>$list) { if (($row=DomainRows::notice(strtolower((string)preg_replace('/[^A-Za-z]+/','-',$title)),$list,'domain-'.$d->id.'-'.md5($title)))!==null) { $notices[$title]=$row; } }
         if ($suspected && isset($notices['Registration'])) { $notices['Registration']->target(); }
         $this->heldNotice=$this->pageHold??($suspected?(isset($placed['Registration'])?($notices['Registration']??null):null):($heldIn!==null?($notices[$heldIn]??null):null));
-        // An open account hold opens Billing, with Release hold beside it (P-ACT-11).
+        // An open account hold opens Billing, with Release hold beside it (P-ACT-11), and Billing leads the page so the hold is seen first.
         $money=$this->accountHolds($d); $this->transferHoldNotice=$money[0]??null;
-        if ($money!==[]) { $placed['Billing']??=[]; }
+        if ($money!==[]) { $placed=['Billing'=>$placed['Billing']??[]]+$placed; }
         $sections=[];
         foreach ($placed as $title=>$labels) {
             $rows=[];
@@ -294,7 +294,7 @@ class ViewDomain extends RecordDetailPage
             $sections[]=Section::make($title,[...$notice,...($held?[$held]:[]),...$rows]);
         }
         $records=[$this->recordFamilies($d,$facts,$edits,$notices['Registrar records']??null)];
-        return $d->status==='active'?[...$records,...$sections]:[...$sections,...$records];
+        return $d->status==='active'&&$money===[]?[...$records,...$sections]:[...$sections,...$records];
     }
     /** @return array{0: ?int, 1: ?int} First definite absence and last definite recheck. */
     private static function departureReadTimes(Domain $d, ?int $latest): array

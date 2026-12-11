@@ -29,7 +29,7 @@ expect($dom->query('//input[@name="contact[phone]"][@aria-invalid="true"]')->len
 expect($dom->query('//input[@name="contact[phone]"][@aria-invalid="true"]/ancestor::dialog[@open]')->length>0,'Invalid contact forms open without script');
 $phone=$dom->query('//input[@name="contact[phone]"][@aria-invalid="true"]')->item(0);$phoneErrors=[];
 foreach(explode(' ',$phone->getAttribute('aria-describedby'))as$id){foreach($dom->query('//p[@id="'.$id.'"]')as$node){$phoneErrors[]=trim($node->textContent);}}
-same([\Paymenter\Extensions\Servers\Domains\Services\OwnerFormValidation::PHONE],$phoneErrors,'The phone field\'s own error explains the expected format');
+same(['Enter the number with + and its country code.'],$phoneErrors,'The phone field\'s own error explains the expected format');
 $r=$post('auth_code_email');$controller->manage($r,$d->id,'auth_code_email');
 $dto=$owners->present($d->fresh());same([],$dto->management['auth_code_email']['actions'],'Email cooldown removes the action while retaining its stored status');
 $peer=$d->operations()->where('action','auth_code_email')->sole();Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$peer->id)->update(['state'=>'uncertain']);

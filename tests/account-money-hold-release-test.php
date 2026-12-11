@@ -54,8 +54,21 @@ staffPanel();CustomerAccountHold::boot();
 $customerPage=fn($actor,int $customer)=>Livewire\Livewire::actingAs($actor)->test(App\Admin\Resources\UserResource\Pages\EditUser::class,['record'=>$customer])->assertSuccessful()->html();
 $holdEntry=function(string $html):?DOMElement {$dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="utf-8"?>'.$html);
     return (new DOMXPath($dom))->query('//*[@id="'.AccountMoneyHoldActions::ANCHOR.'"]')->item(0);};
-$shown=$holdEntry($customerPage($staff,$other->id));
-expect($shown!==null&&str_contains($shown->textContent,(string)($otherBill->number?:$otherBill->id)),'Staff see the unpaid bill on the owner page');
+// One box per loss: the hold names the lost payment, then its bill with the bill's state and a link to it.
+$box=function(string $html,string $dispute):array {$dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="utf-8"?>'.$html);$x=new DOMXPath($dom);
+    $bill=$x->query('//*[contains(@id,"row-hold-bill-'.hash('sha256',$dispute).'")]')->item(0);
+    return [trim((string)$x->query('//*[@id="'.AccountMoneyHoldActions::ANCHOR.'"]')->item(0)?->textContent),$bill?preg_replace('/\s+/',' ',$bill->textContent):null,
+        $bill?array_map(fn($a)=>$a->getAttribute('href'),iterator_to_array($x->query('.//a[@href]',$bill))):[]];};
+$named=fn(Invoice $i)=>AccountMoneyHolds::invoiceName((int)$i->id);
+[$notice,$billRow,$links]=$box($customerPage($staff,$other->id),$row['dispute']);
+expect(str_contains($notice,'Payment on '.$named($original).' was lost to a bank dispute.')&&!str_contains($notice,$named($otherBill)),'The owner page hold names the lost payment once');
+expect($billRow!==null&&str_contains($billRow,'Awaiting payment')&&str_contains($billRow,'billed again on '.$named($otherBill)),'The owner page hold names the bill with its state');
+expect(array_filter($links,fn($h)=>str_contains($h,'/invoices/'.$otherBill->id))!==[],'The owner page hold links the bill');
+LostHoldGateway::$accountRows[$user->id]=[[...$row,'dispute'=>'stripe:dispute:synthetic_domain']];
+[$notice,$billRow,$links]=$box(Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$op->domain_id])->assertSuccessful()->html(),'stripe:dispute:synthetic_domain');
+expect(str_contains($notice,'Payment on '.$named($invoice).' was lost to a bank dispute.')&&$billRow!==null&&str_contains($billRow,'billed again on '.$named($bill))
+    &&array_filter($links,fn($h)=>str_contains($h,'/invoices/'.$bill->id))!==[],'The domain page shows the same one box with the bill and its link');
+LostHoldGateway::$accountRows[$user->id]=[$row];
 same(null,$holdEntry($customerPage($staff,$user->id)),'The released account shows no hold');
 $usersOnly=staffUser(['admin.users.viewAny','admin.users.view','admin.users.update']);
 same(null,$holdEntry($customerPage($usersOnly,$other->id)),'Staff without domain access see no hold');

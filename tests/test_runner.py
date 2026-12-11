@@ -791,7 +791,8 @@ class RunnerTests(unittest.TestCase):
             path = ROOT/name
             self.assertFalse(private.intersection(Path(name).parts))
             self.assertFalse(path.is_symlink())
-            if path.is_file(): self.assertLessEqual(len(path.read_bytes().splitlines()), 800, name)
+            # The line cap is for text; a bundled archive (a NUL byte) has no lines to read.
+            if path.is_file() and b'\0' not in (data := path.read_bytes()): self.assertLessEqual(len(data.splitlines()), 800, name)
         self.assertEqual((ROOT/'LICENSE').read_bytes(), (ROOT/'Domains/LICENSE').read_bytes())
 
 
