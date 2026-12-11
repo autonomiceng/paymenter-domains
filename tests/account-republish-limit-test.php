@@ -23,7 +23,7 @@ if(!Illuminate\Support\Facades\Schema::hasTable('cache_locks')){Illuminate\Suppo
     $t->string('key')->primary();$t->string('owner');$t->integer('expiration');});}
 $actor=staffUser(array_keys(Staff::permissions()));Auth::setUser($actor);
 $writer=new Writer(new Projection($native),$clock,static fn()=>null,static fn()=>true);
-$commands=new StaffCommands($writer,$bindings);
+$commands=new StaffCommands($writer);
 $writes=new class($native,$bindings) extends StaffSettingsWrites {public StaffCommands $commands;protected function catalogue():?StaffCommands{return $this->commands;}};$writes->commands=$commands;
 $review=static fn(string $action)=>new Review($actor->id,$binding->serverId,null,$action,Review::ticket($actor->id,$binding->serverId,null,$action,Review::stamp($binding->serverId,null)),'Synthetic account save');
 $server=App\Models\Server::findOrFail($binding->serverId);$account=static fn()=>Account::where('server_id',$binding->serverId)->sole();
@@ -51,7 +51,7 @@ DB::table('domains_tlds')->where('id',$com->id)->increment('catalogue_revision')
 $attempted=[];
 $failing=new StaffCommands(new Writer(new Projection($native),$clock,static function($command)use(&$attempted):void{
     $attempted[]=$command->tld();if($command->tld()==='com'){throw new DomainException('Synthetic publication refusal');}
-},static fn()=>true),$bindings);
+},static fn()=>true));
 same(['failed'=>['com'],'left'=>0],$failing->republishSold($binding->serverId),'A failure is recorded without abandoning siblings');
 expect(($attempted[0]??null)==='com'&&in_array('net',array_slice($attempted,1),true),'The sibling is published after the first TLD fails');
 $published=Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($sibling->fresh()->catalogue_published_revision);

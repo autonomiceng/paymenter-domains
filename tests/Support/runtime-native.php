@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 $entry=new Domains;$entry->installed();extract(commerceFixture(true,static fn()=>null));
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);app()->instance(AccountBindings::class,$bindings);app()->instance(NativeCatalogue::class,$native);app()->instance(PriceCatalogue::class,$prices);
 // Use the normal installed adapters rather than binding module-only private ports into the container.
-$prices=new PriceCatalogue(new \Paymenter\Extensions\Servers\Domains\Services\PricingRules);$native=new NativeCatalogue($prices);
+$prices=new PriceCatalogue();$native=new NativeCatalogue();
 foreach([PriceCatalogue::class=>$prices,NativeCatalogue::class=>$native] as $type=>$value){app()->instance($type,$value);}
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true,'domains.enom_writes.renewal'=>true]);
 $enom=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole());

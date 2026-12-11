@@ -17,7 +17,7 @@ $defaults=OfferState::decode(Account::where('server_id',$t->server_id)->sole()->
 DB::table('domains_accounts')->where('server_id',$t->server_id)->update(['catalogue_defaults'=>OfferState::json([...$defaults,'defaultSell'=>true])]);
 $submit=static function()use($actor,$t){return Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id])->mountAction('seller')->setActionData(['seller'=>$t->server_id,'register'=>true,'transfer'=>false,'reason'=>'Choose this registrar for new orders']);};
 $guard=static function(int $seller,string $reason)use($actor,$t,$native,$clock,$bindings):void {
-    $commands=new StaffCommands(new Writer(new Projection($native),$clock,static fn()=>null,static fn()=>true),$bindings);
+    $commands=new StaffCommands(new Writer(new Projection($native),$clock,static fn()=>null,static fn()=>true));
     $ticket=Review::ticket($actor->id,$t->server_id,$t->id,'seller',StaffCommands::stamp($t->server_id,$t->id));
     $review=new Review($actor->id,$t->server_id,$t->id,'seller',$ticket,'Choose this registrar for new orders');
     tldRefusal(fn()=>$commands->run($review,['seller'=>$seller,'register'=>true,'transfer'=>false]),$reason);

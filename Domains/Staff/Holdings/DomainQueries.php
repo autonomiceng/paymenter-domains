@@ -5,7 +5,6 @@ namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts,OperationQueries,StaffDomainInputs};
 use Illuminate\Database\Eloquent\Builder;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts;
 /** Exact holding binding, independent of today's seller. No financial interpretation of state labels. */
 final class DomainQueries
 {
@@ -53,12 +52,6 @@ final class DomainQueries
     public static function attention(Builder $q, array $states = ['held','uncertain']): Builder
     {
         return self::related($q,fn($ops)=>$ops->whereIn('attention.state',$states));
-    }
-    /** Unresolved alerts, excluding staff releases through the detail list's shared read scope. */
-    public static function openAlerts(Builder $q): Builder
-    {
-        return $q->whereExists(ObligationAlerts::open()->selectRaw('1')
-            ->whereColumn('domains_obligation_alerts.domain_id','domains_domains.id'));
     }
     /** Domains whose row shows an alert. The SQL alert rows only pick the candidates. */
     public static function openAlertCount(Builder $q): int

@@ -15,11 +15,11 @@ require __DIR__.'/Support/offer-commerce.php';extract(offerCommerceFixture());tl
 $actor=staffUser(array_keys(Staff::permissions()));Auth::setUser($actor);$id=$tlds[0]->id;$sync=0;
 $writer=new Writer(new Projection($native),$clock,static fn()=>null,static fn()=>true);
 $work=new \Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork($writer,$clock,new \Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($clock),static fn()=>throw new RuntimeException('Staff save must not resolve feed'),static fn()=>0);
-$commands=new StaffCommands($writer,$bindings,static function($b)use(&$sync,$work){same(0,DB::transactionLevel(),'Sync only schedules outside locks');$sync++;$work->sync($b);});
+$commands=new StaffCommands($writer,static function($b)use(&$sync,$work){same(0,DB::transactionLevel(),'Sync only schedules outside locks');$sync++;$work->sync($b);});
 $source=new StaffCatalogue($ports,$clock,$work,static fn()=>true);
 $review=static fn(string $action,?int $tld=null)=>new Review($actor->id,$binding->serverId,$tld,$action,Review::ticket($actor->id,$binding->serverId,$tld,$action,StaffCommands::stamp($binding->serverId,$tld)),'Synthetic reverse review');
 $run=static fn(string $action,array $data=[],?int $tld=null)=>$commands->run($review($action,$tld),$data);
-$routed=new class($prices) extends NativeCatalogue {public StaffCommands $commands;protected function catalogue():?StaffCommands{return $this->commands;}};$routed->commands=$commands;
+$routed=new class extends NativeCatalogue {public StaffCommands $commands;protected function catalogue():?StaffCommands{return $this->commands;}};$routed->commands=$commands;
 $writes=new class($native,$bindings) extends StaffSettingsWrites {public StaffCommands $commands;protected function catalogue():?StaffCommands{return $this->commands;}};$writes->commands=$commands;
 // Restore uses the routed settings path and keeps row choice distinct from account defaults.
 $restore=['enabled'=>true,'register'=>true,'renew'=>true,'transfer'=>true,'min_years'=>1,'max_years'=>3,'verified'=>true];

@@ -54,11 +54,11 @@ $registry->register('namesilo',['api_key'],new AccountVerifier,static fn()=>thro
     adoptionReaderFactory:$factory,authenticator:new CredentialAuthenticator(Environment::Live));
 // Normal active routing for the admitted read handle; pricing evidence is a separate module fixture.
 app()->instance(AccountBindings::class,$bindings);\Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::reset();app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Services\RuntimePorts::class);\Paymenter\Extensions\Servers\Domains\Services\Runtime::register();
-$baseNative=new \Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue(new \Paymenter\Extensions\Servers\Domains\Services\PriceCatalogue(new \Paymenter\Extensions\Servers\Domains\Services\PricingRules));
+$baseNative=new \Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue();
 $offerPorts=new \Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts(new \Paymenter\Extensions\Servers\Domains\Catalogue\Projection($baseNative),$clock,$bindings,static fn()=>null,static fn()=>true);
 $offerCaps=new \Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities($offerPorts,$clock,static fn()=>null);
-$prices=new \Paymenter\Extensions\Servers\Domains\Services\PriceCatalogue(new \Paymenter\Extensions\Servers\Domains\Services\PricingRules,$offerCaps,$offerPorts);
-$native=new \Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue($prices);
+$prices=new \Paymenter\Extensions\Servers\Domains\Services\PriceCatalogue($offerCaps,$offerPorts);
+$native=new \Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue();
 $query=new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($binding,['com'],'register');$offerRevision=fn()=>$offerPorts->readOffers($query,\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision;
 $costs=[];foreach(['register','renew','transfer'] as $action){$costs[]=new \Paymenter\Extensions\Servers\Domains\Catalogue\Cost($action,1,true,'8.0000',\Paymenter\Extensions\Servers\Domains\Data\CostUnit::TermTotal,'synthetic',$clock->now(),$clock->now()->modify('+1 day'));}
 $offerPorts->apply(new \Paymenter\Extensions\Servers\Domains\Catalogue\FeedObserved($binding,'com',$costs),$offerRevision());
@@ -71,7 +71,7 @@ $order=Order::create(['user_id'=>$owner->id,'currency_code'=>'USD']);
 $service=Service::withoutEvents(function()use($owner,$order,$product,$plan){
 $service=Service::create(['user_id'=>$owner->id,'order_id'=>$order->id,'product_id'=>$product->id,'plan_id'=>$plan->id,'quantity'=>1,'price'=>'10.00','currency_code'=>'USD','status'=>'pending']);
 $service->properties()->create(['key'=>'domain','value'=>'example-import.com']);return $service;});
-$mapping=new AdoptionMapping($native,$prices,$clock,$bindings);$reader=new AdoptionReader($bindings,$mapping,$clock);$commit=new AdoptionCommit($mapping,$bindings,$clock);
+$mapping=new AdoptionMapping($native,$bindings);$reader=new AdoptionReader($bindings,$mapping,$clock);$commit=new AdoptionCommit($mapping,$bindings,$clock);
 $target=new Target('example-import.com',$service->id,$owner->id,$server->id,Environment::Live);
 $GLOBALS['importCalls']=0;$GLOBALS['importReply']=['code'=>300,'detail'=>'success','created'=>'2020-01-01','expires'=>'2027-11-02','status'=>'Active','locked'=>'Yes','private'=>'No','auto_renew'=>'No',
     'nameservers'=>[['nameserver'=>'ns1.example.net','position'=>1],['nameserver'=>'ns2.example.net','position'=>2]]];

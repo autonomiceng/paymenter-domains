@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier,Clock,Creden
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\{Enom\EnomLiveReservationPolicy,NameSilo\NameSiloLiveReservationPolicy};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, Installation, LiveReservations, EnomLiveCallSchema, LocalAccountEnrollment, NativeCatalogue, PriceCatalogue, PricingRules};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, Installation, LiveReservations, EnomLiveCallSchema, LocalAccountEnrollment, NativeCatalogue};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
@@ -93,7 +93,7 @@ foreach(['enom','namesilo'] as $provider){
     // Production worker retains its 25-read minute ceiling for either origin; no provider attempt is allowed.
     $minute=new AccountReadBudget($clock);$lease=$minute->reserve($binding,RequestOrigin::Interactive,25);$minute->release($binding,RequestOrigin::Interactive,$lease);
     $attempts=0;config(['domains.provider_send_guard'=>static function()use(&$attempts):never{$attempts++;throw new RuntimeException('No send.');}]);
-    $writer=new Writer(new Projection(new NativeCatalogue(new PriceCatalogue(new PricingRules))),$clock,static function():void{},static fn()=>false);
+    $writer=new Writer(new Projection(new NativeCatalogue()),$clock,static function():void{},static fn()=>false);
     foreach([RequestOrigin::Background,RequestOrigin::Interactive] as $origin){
         $worker=$ports->worker($writer);$worker->sync($binding,$origin);$worker->accountTurn($binding->serverId);
         same(null,$worker->status($binding)['tried_at'],'Minute exhaustion defers '.$provider.' catalogue '.$origin->value.' before a feed attempt');

@@ -82,7 +82,7 @@ same([$scanCom->id, $scanNet->id], $scanCart->items()->orderBy('id')->pluck('id'
     'A failed local scan preserves every cart line until a removal can be reported');
 Illuminate\Support\Facades\DB::table('domains_tlds')->where('id', $netRow->id)->update(['catalogue_intent' => $savedIntent]);
 // Simulate another tab replacing the observed line between mapping and the removal write.
-$raceNative = new class($prices) extends Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue {
+$raceNative = new class extends Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue {
     public Closure $replace;
     public function mapping(App\Models\Product $product, ?App\Models\Plan $plan = null): ?array {
         $mapping = parent::mapping($product, $plan); ($this->replace)(); return $mapping;

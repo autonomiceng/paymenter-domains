@@ -13,15 +13,15 @@ final readonly class ReturnOutcome
     /** @param list<array> $plans each return, refund first, with released allocations moved to credit
      * @param list<array{0:array,1:array}> $active each unreleased allocation with the owner's row
      * @param list<?int> $releasedAt each released share's decision time */
-    private function __construct(private Operation $op, public array $plans, private array $active, private int $removed, public ?\DomainException $problem, private array $releasedAt=[]) {}
+    private function __construct(public array $plans, private array $active, private int $removed, public ?\DomainException $problem, private array $releasedAt=[]) {}
 
     /** $money: the caller's invoice record. Without one, the plain projection is read once, only for an operation with a
      * recorded return, and handed back for the caller's next read. An unreadable record is review, never zero. */
     public static function of(Operation $op,?array &$money=null): self
     {
-        if($op->return_to===null&&$money===null){return new self($op,[],[],0,null);}
+        if($op->return_to===null&&$money===null){return new self([],[],0,null);}
         try{$money??=InvoiceMoney::project((int)$op->invoice_id);}
-        catch(\Throwable $e){return new self($op,[],[],0,new OperationRefused(OperationFailure::PaymentReview,'Payment return records do not agree. Reconcile them with the gateway before retrying.',$e));}
+        catch(\Throwable $e){return new self([],[],0,new OperationRefused(OperationFailure::PaymentReview,'Payment return records do not agree. Reconcile them with the gateway before retrying.',$e));}
         $plans=$money['returns'][$op->id]??[];$released=$money['released'][$op->id]??[];$active=$releasedAt=[];
         foreach($plans as &$p){
             foreach($p['allocations'] as $i=>$a){
@@ -33,7 +33,7 @@ final readonly class ReturnOutcome
             }
         }unset($p);
         $removed=array_sum(array_column(array_filter($money['assessments'],fn($x)=>$x['operation_id']===(int)$op->id),'removed'));
-        return new self($op,$plans,$active,$removed,null,$releasedAt);
+        return new self($plans,$active,$removed,null,$releasedAt);
     }
     public static function done(array $entry): bool { return in_array($entry['state'],['refunded','credited'],true); }
     /** The recorded total of every return. */

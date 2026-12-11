@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{Projection, Writer};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\{CredentialFeed, OfferPorts};
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock};
 use Paymenter\Extensions\Servers\Domains\Data\{Environment, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, EnomTestCallLimit, EnomTestSendLimit, Installation, NativeCatalogue, PriceCatalogue, PricingRules};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, EnomTestCallLimit, EnomTestSendLimit, Installation, NativeCatalogue};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\OfferTransport;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, Transport, Environment as EnomEnvironment};
@@ -82,7 +82,7 @@ $attempts = 0;
 config(['domains.provider_send_guard' => static function () use (&$attempts): never {
     $attempts++; throw new RuntimeException('Synthetic no-send boundary');
 }]);
-$writer = new Writer(new Projection(new NativeCatalogue(new PriceCatalogue(new PricingRules))), $clock,
+$writer = new Writer(new Projection(new NativeCatalogue()), $clock,
     static function (): void {}, static fn () => false);
 $worker = $ports->worker($writer);
 foreach ([RequestOrigin::Background, RequestOrigin::Interactive] as $origin) {

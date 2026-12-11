@@ -22,8 +22,8 @@ installedPanel();
 [$d,$driver,$original]=$holding(placeholderComFixtureName('record-runtime-placeholder.com'));
 // Prepare the Enom fixture before installing its runtime read composition.
 // The installed contract must inspect normal adapters, not the arithmetic fixture's injected reader.
-$runtimePrices=new PriceCatalogue(new \Paymenter\Extensions\Servers\Domains\Services\PricingRules);
-$runtimeNative=new NativeCatalogue($runtimePrices);
+$runtimePrices=new PriceCatalogue();
+$runtimeNative=new NativeCatalogue();
 foreach([AccountBindings::class=>$readBindings,NativeCatalogue::class=>$runtimeNative,PriceCatalogue::class=>$runtimePrices] as $type=>$value){app()->instance($type,$value);}
 // Install the real producer and rebuild services after changing the scoped account reader/clock.
 app()->instance(RuntimePorts::class,new RuntimePorts);

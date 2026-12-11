@@ -47,14 +47,14 @@ function commerceFixture(bool $eligible = false, ?Closure $activation = null, En
             public function authenticate(Environment $environment,array $credentials):void { /* Synthetic connectivity only. */ }
         }:null);
     }
-    $bindings = new AccountBindings($registry); $prices = new PriceCatalogue(new PricingRules);
-    $native = new NativeCatalogue($prices);
+    $bindings = new AccountBindings($registry); $prices = new PriceCatalogue();
+    $native = new NativeCatalogue();
     $now = new DateTimeImmutable('2026-10-18T12:00:00Z');
     $clock=new \Paymenter\Extensions\Servers\Domains\Tests\FakeClock($now);
     // Callers that test permissions pass the installed staff rule; staff arranging below then needs a staff actor.
     $ports=new \Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts(new \Paymenter\Extensions\Servers\Domains\Catalogue\Projection($native),$clock,$bindings,$authorize??static fn()=>null,static fn()=>true);
     $caps=new \Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities($ports,$clock,static fn()=>null);
-    $prices=new PriceCatalogue(new PricingRules,$caps,$ports);$native=new NativeCatalogue($prices);
+    $prices=new PriceCatalogue($caps,$ports);$native=new NativeCatalogue();
     $offers=new \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers($ports,$bindings,$native);
     app()->instance(AccountBindings::class,$bindings);app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
     if ($catalogue === null) {

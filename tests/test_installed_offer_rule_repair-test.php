@@ -28,7 +28,7 @@ foreach(['register','transfer'] as $action){
         'Retained renewal edits cannot reopen '.$action.' under an unreadable rule');
 }
 same('15.00',OfferState::money($t->fresh()->catalogue_retained_annual_retail,2),'The retained renewal edit still saves');
-$staff=new StaffCommands($ports->writer(),$bindings);
+$staff=new StaffCommands($ports->writer());
 $review=static fn()=>new Review($actor->id,$binding->serverId,$t->id,'override',
     Review::ticket($actor->id,$binding->serverId,$t->id,'override',StaffCommands::stamp($binding->serverId,$t->id)),
     'Replace unreadable fixed pricing with reviewed fixed prices');

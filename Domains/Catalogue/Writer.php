@@ -75,7 +75,7 @@ final class Writer
 
     /** One global review saves once; each account then publishes independently, matching the legacy F51 result. */
     public function defaultPricing(StaffSettingsReview $review, array $rule, array $fee): array
-    { return (new DefaultPricing($this, $this->clock, $this->current))->publish($review, $rule, $fee); }
+    { return (new DefaultPricing($this, $this->current))->publish($review, $rule, $fee); }
 
     /** One reviewed batch, with the complete shared prefix locked before any row mutation.
      * @return array{rows:array<string,Revision>,failures:array<string,string>} */

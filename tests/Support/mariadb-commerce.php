@@ -1,7 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering. Offline commerce composition shared by native MariaDB processes.
 declare(strict_types=1);
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CartAdmission, HolderPricing, InvoiceBinding, NativeCatalogue, NativeDomainGuard, NativeIdentity, PriceCatalogue, PricingRules};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CartAdmission, HolderPricing, InvoiceBinding, NativeCatalogue, NativeDomainGuard, NativeIdentity, PriceCatalogue};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Tests\{FakeClock,FakeRegistrar};
 $clock=new FakeClock(new DateTimeImmutable('2026-10-18T12:00:00Z'));
@@ -16,7 +16,7 @@ foreach(['enom','namesilo']as$key){$registry->register($key,['token'],$verifier,
             \Paymenter\Extensions\Servers\Domains\Data\SendState::Sent,\Paymenter\Extensions\Servers\Domains\Data\ResultReason::Acknowledged,
             new \Paymenter\Extensions\Servers\Domains\Data\Evidence(premium:false,available:true)));
 });}
-$bindings=new AccountBindings($registry);$prices=new PriceCatalogue(new PricingRules);$native=new NativeCatalogue($prices);
+$bindings=new AccountBindings($registry);$prices=new PriceCatalogue();$native=new NativeCatalogue();
 foreach([RegistrarRegistry::class=>$registry,AccountBindings::class=>$bindings,PriceCatalogue::class=>$prices,NativeCatalogue::class=>$native,\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class=>$clock]as$class=>$instance){app()->instance($class,$instance);}
 // Each native process composes the same offline offer reader as the seed fixture.
 $ports=new \Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts(new \Paymenter\Extensions\Servers\Domains\Catalogue\Projection($native),$clock,$bindings,static fn()=>null,static fn()=>true);

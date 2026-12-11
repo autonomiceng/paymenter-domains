@@ -69,7 +69,7 @@ final class CallerRouting
             OfferScheduler::class => $scheduler, Capabilities::class => $caps,
             AcquisitionOffers::class => new AcquisitionOffers($ports, $bindings, app(NativeCatalogue::class)),
             SalesSetup::class => new SalesSetup($writer, $clock, $bindings, $feature, $work->requestSoldFacts(...)),
-            StaffCommands::class => new StaffCommands($writer, $bindings, $work->sync(...)),
+            StaffCommands::class => new StaffCommands($writer, $work->sync(...)),
             StaffCatalogue::class => new StaffCatalogue($ports, $clock, $work, static function (AccountBinding $b, bool $requireFeed) use ($bindings, $current): bool {
                 $current();
                 try { $bindings->offerCredentialRevision($b); return !$requireFeed || Offers::catalogueReadable($b); }

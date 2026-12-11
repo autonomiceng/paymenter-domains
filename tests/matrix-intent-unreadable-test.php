@@ -12,7 +12,7 @@ $actor=staffUser(array_keys(Staff::permissions()));Auth::setUser($actor);
 $source=new StaffCatalogue($ports,$clock);
 $list=new class extends PriceList {public StaffCatalogue $source;protected function catalogue():?StaffCatalogue{return $this->source;}};$list->source=$source;
 $broken=$tlds[0]->fresh()->replicate();$broken->tld='invalid';$broken->save();
-$commands=new StaffCommands(new Writer(new Projection($native),$clock,static fn()=>null,static fn()=>true),$bindings);
+$commands=new StaffCommands(new Writer(new Projection($native),$clock,static fn()=>null,static fn()=>true));
 foreach(['{"sell":','"invalid"',OfferState::json(['sell'=>[]]),OfferState::json(['longest'=>11])] as $bad){
     DB::table('domains_tlds')->where('id',$broken->id)->update(['catalogue_intent'=>$bad]);
     $before=StaffCommands::stamp($binding->serverId);

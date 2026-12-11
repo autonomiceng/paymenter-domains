@@ -32,8 +32,8 @@ function installedFreshCommerceFixture(): array
         public function authenticate(Environment $environment,#[SensitiveParameter] array $credentials): void {}
     });
     $bindings=new Paymenter\Extensions\Servers\Domains\Services\AccountBindings($registry);
-    $prices=new Paymenter\Extensions\Servers\Domains\Services\PriceCatalogue(new Paymenter\Extensions\Servers\Domains\Services\PricingRules);
-    $native=new Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue($prices);
+    $prices=new Paymenter\Extensions\Servers\Domains\Services\PriceCatalogue();
+    $native=new Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue();
     $now=installedFreshTime();
     app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new Paymenter\Extensions\Servers\Domains\Tests\FakeClock($now));
     foreach([Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class=>$bindings,Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue::class=>$native,
