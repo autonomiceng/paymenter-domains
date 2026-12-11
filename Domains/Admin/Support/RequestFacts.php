@@ -636,12 +636,12 @@ final class RequestFacts
         return ['title'=>ucfirst($history).' gave no clear answer, so checks have stopped.','tone'=>'warning','primary'=>'enom_answer',
             'body'=>implode(' ',array_filter(['Ask '.$who.' support whether they made the '.$kind.'. Use Copy details on Registrar reply, then record their answer.',$hold]))];
     }
-    /** A paid renewal waiting out Enom's 24-hour repeat refusal: why, the fixed time it goes and that nothing is needed. Blue: it is not a problem. */
+    /** A paid renewal waiting out Enom's 24-hour repeat refusal: why and the fixed time it goes. Blue: it is not a problem. */
     private static function repeatWait(Operation $op, \DateTimeImmutable $until): array
     {
         $wait=\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait::class;
         $paid=$op->funding_basis==='paid_invoice'?'Paid. ':'';
-        return ['title'=>$wait::STAFF.'.','tone'=>'info','body'=>new \Illuminate\Support\HtmlString(e($paid.$wait::NOTHING.' '.$wait::GOES).' '
+        return ['title'=>$wait::STAFF.'.','tone'=>'info','body'=>new \Illuminate\Support\HtmlString(e($paid.$wait::GOES).' '
             .Sheet::moment($until->getTimestamp())->toHtml().e(', after fresh checks.'))];
     }
     /** What release sends, in the words staff see. */
