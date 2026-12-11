@@ -20,7 +20,7 @@ function restoreCommerceDatabase(?string $operationSnapshot = null, ?array &$cat
         return false;
     }
     $sql=file_get_contents($path);
-    same((string)getenv($prefix.'_SHA256'),hash('sha256',$sql),'Installed fixture snapshot retains admitted bytes');
+    expect((string)getenv($prefix.'_SHA256')===hash('sha256',$sql),'Installed fixture snapshot retains admitted bytes');
     if ($seeded) {
         expect(preg_match('/^-- operation-catalogue: (.+)$/m', $sql, $state) === 1, 'Snapshot records the operation catalogue');
         $catalogue = json_decode($state[1], true, flags: JSON_THROW_ON_ERROR);
