@@ -79,9 +79,9 @@ of Order ownership or Service owner/order/product/plan was found. Product settin
 config and User-property bulk writes, pivot writes, FK cascades and destructive import
 are recorded separately. FK effects bypass child events; ordinary parent deletion events
 need an explicit refusal policy before activation. Raw SQL,
-query-builder bulk writes, direct PDO and deliberate event suppression retain the
-privileged-maintenance exclusion in storage's Reservation authority and Account binding
-authority sections. No activation safety is claimed beyond that boundary. Adoption stays off.
+query-builder bulk writes, direct PDO and deliberate event suppression remain
+privileged maintenance outside reservation and account binding authority. No
+activation safety is claimed beyond that boundary. Adoption stays off.
 
 ### A0 route identity refusals (adoption remains off)
 

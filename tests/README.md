@@ -13,5 +13,7 @@ Native checks require an explicitly selected pristine Paymenter dependency. `nat
 only the disposable copy; `native-fixture-test.php` proves the harness's migration/model/rollback and
 HTTP guards. The failure-exit regression is skipped explicitly when native is omitted. Native tests
 install the Domains extension in that copy and exercise checkout, billing, renewal, management, ownership
-and staff pages; `test_installed_*` files run against the installed package. The `package` suite builds
+and staff pages. `test_installed_package*.py` install the built ZIP; other `test_installed_*` files that boot
+`Support/installed-app.php` load classes from the installed copy, and those that boot `native-app.php` load the
+checkout. The `package` suite builds
 and verifies the runtime ZIP, and the `ui` suite drives registration and staff refund pages in a browser.

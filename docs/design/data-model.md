@@ -150,14 +150,15 @@ Holding writers (`HoldingLocks::take`):
 1. Native rows (`Money/Native/HoldingNativeLocks::take`): owner and staff users, staff role, owner properties and
    credit, invoices, invoice items and adjustment notes, orders, services, products, plans and cancellations,
    service configs and properties, product settings, product upgrades and config links, tax rate.
-2. An optional caller step (`beforeCatalogue`), used by the pay check for its offer batch.
+2. An optional caller step (`beforeCatalogue`). The pay check uses it to admit its offer batch again through
+   `OfferReader`, which locks servers, accounts, sales policies by ending, offers, then prices.
 3. Server, account, that server's settings, the offer (`domains_tlds`), its renew prices, the holding, its
    requests.
 4. Native payment rows of the locked invoices (`HoldingNativeLocks::transactions`; a plain read inside a
    `FreshTransaction`).
 5. Steps, attempts and evidence of the locked requests.
 
-This sequence takes no sales policy row.
+Without the pay check's step 2, this sequence takes no sales policy row.
 
 Reviewed catalogue publication (`Catalogue/Publication/ReviewedPublication::locks`):
 
@@ -166,5 +167,6 @@ Reviewed catalogue publication (`Catalogue/Publication/ReviewedPublication::lock
 3. Every Domains server, then their accounts (`StaffSettingsReview::lockAccounts`).
 4. Sales policies by ending, offers (`domains_tlds`), Domains prices, then the settings of every Domains server.
 
-Server settings come before offers and prices in the first sequence and after them in the second. SQLite tests
-check the order; MariaDB interleavings are covered by the `mariadb` suite.
+Server settings come before offers and prices in the first sequence (without step 2) and after them in the second.
+Both sequences lock the server row first, so they wait on it rather than cross. No test checks the settings and
+offers order directly.

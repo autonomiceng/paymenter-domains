@@ -4,15 +4,17 @@ NameSilo may return a successful price list in which one ending's row is unusabl
 reads each row on its own and turns an unusable row into an explicit null; it never becomes a zero or a confirmed
 no-price quote. `Registrars/NameSilo/OfferFeed` needs all three prices (registration, renewal, transfer): one unusable
 field quarantines the whole ending, and the feed records every annual cost of that ending as unknown. Other endings
-keep refreshing.
+keep refreshing. Two replies are still refused whole, so no ending refreshes: one with an ending key that is not a
+valid name, and one in which no row is usable (`ResponseParser::prices`).
 
 The feed's result goes through the offer writer (`Catalogue/Publication/OfferMutation` and `Catalogue/Pricing/PriceWriter`)
 under the offer writer's locks and revision check ([lock order](data-model.md#lock-order)). An unknown cost is stored as
 unknown, never as zero, and only a newer observation replaces a saved cost. The facts check for an ending also
 refuses a quarantined row, so a quarantined ending is not offered for new orders.
 
-Staff see a quarantined ending on **What you sell** as **Cost missing** (`Catalogue/Staff/Snapshots`). A holding
-whose renewal cost is unknown raises the `unknown_cost` alert (`RenewalReminders`), shown on the staff domain page
+Staff see a quarantined ending on **What you sell** as **Cost missing** (`Catalogue/Staff/Snapshots`). An active
+holding with a known expiry whose renewal cost is unknown raises the `unknown_cost` alert (`RenewalReminders`; a
+holding without a known expiry raises `unknown_expiry` instead), shown on the staff domain page
 under **Renewal price**; its renewal retail is kept. Existing invoices and frozen obligations are unchanged. A fresh
 valid price row restores the ending.
 
