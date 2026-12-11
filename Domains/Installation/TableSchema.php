@@ -53,4 +53,7 @@ abstract class TableSchema
             SchemaVerifier::verify($table, $definition);
         }
     }
+
+    public static function verifyTable(string $table): void
+    { SchemaVerifier::verify($table, static::definitions()[$table] ?? throw new \LogicException('Unknown Domains table: '.$table)); }
 }

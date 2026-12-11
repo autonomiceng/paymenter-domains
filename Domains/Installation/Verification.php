@@ -21,18 +21,23 @@ final class Verification
         self::finish();
     }
 
-    /** Check and repair every table without recording success; the baseline migration calls this before Laravel records it. */
-    public static function check(?string $version = null): void
+    /**
+     * Check and repair every table of the current shape, or of the shape the recorded $history leaves, without
+     * recording success. The baseline migration and the installer's upgrade call this before Laravel records more.
+     */
+    public static function check(?string $version = null, ?array $history = null): void
     {
         // Invalidate first: a failed explicit check must not leave an older success usable.
         self::$checked = null; self::record()->delete();
         // Read before the check, or keep the identity a schema-only retry already checked: a later swap then fails current().
         $version ??= Registry::version();
-        if (Registry::tables() !== Registry::expectedTables()) {
+        $shape = $history === null ? Registry::current() : Registry::shape($history);
+        if (Registry::tables() !== array_keys($shape)) {
             throw new \RuntimeException('Retained Domains table inventory differs from the installed schema.');
         }
-        SchemaVerifier::batch(static function (): void { foreach (Registry::SCHEMAS as $schema) { $schema::verify(); } });
-        self::$checked = ['version'=>$version, 'schema'=>SchemaVerifier::fingerprint()];
+        SchemaVerifier::batch(static function () use ($shape): void { foreach ($shape as $table => $schema) { $schema::verifyTable($table); } });
+        // Only a check of the current shape can stand for the record finish() writes.
+        if ($shape === Registry::current()) { self::$checked = ['version'=>$version, 'schema'=>SchemaVerifier::fingerprint()]; }
     }
 
     /** Record exactly what the full check saw; an unchecked or changed shape takes the full check first. */
@@ -76,7 +81,7 @@ final class Verification
     {
         $ran = app(Migrator::class)->getRepository()->getRan(); sort($ran);
         $domains = array_values(array_filter($ran, static fn ($name) => str_contains(strtolower($name), 'domains')));
-        if ($domains !== [Registry::BASELINE]) {
+        if ($domains !== array_keys(Registry::migrations())) {
             throw new \RuntimeException('Retained Domains migration history is incomplete.');
         }
         return json_encode(['version'=>$checked['version'],'migrations'=>$ran,'schema'=>$checked['schema']], JSON_THROW_ON_ERROR);

@@ -11,11 +11,11 @@ return new class extends Migration {
         if (!Installer::recovering()) {
             throw new \DomainException('Domains schema creation requires the owning installation intent.');
         }
-        foreach (Registry::SCHEMAS as $schema) {
+        foreach (Registry::BASELINE_SCHEMAS as $schema) {
             $schema::install();
         }
         // A malformed table fails here, so Laravel leaves this migration pending and a retry after repair recreates it.
-        Verification::check();
+        Verification::check(history: [Registry::BASELINE]);
     }
 
     public function down(): void

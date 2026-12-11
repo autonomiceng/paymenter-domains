@@ -21,6 +21,7 @@ final class Installer
     public const STAFF = 'Ask your site admin to verify the Domains installation, then try again.';
 
     private static ?self $owner = null;
+    private static bool $upgrading = false;
     private function __construct(private readonly string $intent, private readonly string $manifest) {}
 
     public static function legacy(): void
@@ -87,6 +88,10 @@ final class Installer
     public static function recovering(): bool
     { if (self::$owner === null) { return false; } self::$owner->check(); return true; }
 
+    /** True only while this installer runs pending migrations after their history and tables were checked. */
+    public static function upgrading(): bool
+    { return self::$upgrading; }
+
     /** Capability check: only the current lifecycle invocation can complete its proven durable intent. */
     public function check(bool $complete = false): array
     {
@@ -98,7 +103,7 @@ final class Installer
         self::progress($complete); self::empty();
         if ($complete) { self::work(); }
         if ($complete && (self::manifest() !== $this->manifest
-            || array_diff(array_keys(self::files()), DB::table('migrations')->orderBy('id')->lockForUpdate()->pluck('migration')->all()))) {
+            || array_diff(array_keys(Registry::migrations()), DB::table('migrations')->orderBy('id')->lockForUpdate()->pluck('migration')->all()))) {
             throw new \DomainException('Domains initialization source or migration history changed.');
         }
         return $state;
@@ -110,7 +115,7 @@ final class Installer
             if (!DB::table('migrations')->where('migration', Registry::BASELINE)->exists()) {
                 throw new \DomainException('Retained Domains data has no installation record.');
             }
-            self::connectionLock('domains-retained-install-', Verification::run(...));
+            self::connectionLock('domains-retained-install-', static function (): void { self::migrate(); Verification::run(); });
             ReminderTemplates::ensure();
         });
     }
@@ -140,22 +145,44 @@ final class Installer
         try {
             $owner->check();
             // The baseline migration checks every table before Laravel records it, so a retry after repair can recreate one.
-            app(Migrator::class)->run([dirname(__DIR__).'/database/migrations'], ['force'=>true]);
+            self::migrate();
             Verification::finish(); ReminderTemplates::ensure();
             CatalogueActivation::initialize($owner);
         } finally { self::$owner = null; CallerRouting::reset(); }
     }
 
+    /**
+     * Run this package's pending migrations in order, each recorded only after its own check. The recorded history
+     * must be an exact prefix of the package's list and the tables the shape that prefix leaves; otherwise nothing runs.
+     */
+    private static function migrate(): void
+    {
+        $files = Registry::migrations();
+        $ran = array_values(array_filter(DB::table('migrations')->orderBy('id')->pluck('migration')->all(),
+            static fn ($name) => str_contains(strtolower($name), 'domains')));
+        if ($ran !== array_slice(array_keys($files), 0, count($ran))) {
+            throw new \DomainException('Domains migration history does not match this package. Keep processing paused, then upload the package that recorded it or restore the backup taken with that package.');
+        }
+        $pending = array_slice($files, count($ran));
+        if ($pending === []) { return; }
+        if ($ran !== []) {
+            try { Verification::check(history: $ran); }
+            catch (\RuntimeException $e) {
+                throw new \DomainException('Domains tables differ from the shape their recorded migrations leave, so the upgrade did not start. If an earlier upgrade stopped part way, restore the backup taken before it and upload this package again.', 0, $e);
+            }
+        }
+        self::$upgrading = true;
+        try { foreach ($pending as $path) { app(Migrator::class)->runPending([$path], ['force'=>true]); } }
+        finally { self::$upgrading = false; }
+    }
+
     private static function activation(): Builder
     { return Setting::whereNull('settingable_type')->whereNull('settingable_id')->where('key', CatalogueActivation::KEY); }
-
-    private static function files(): array
-    { return app(Migrator::class)->getMigrationFiles([dirname(__DIR__).'/database/migrations']); }
 
     private static function history(): bool
     {
         $ran = app(Migrator::class)->getRepository()->getRan();
-        return array_intersect($ran, array_keys(self::files())) !== []
+        return array_intersect($ran, array_keys(Registry::migrations())) !== []
             || array_filter($ran, static fn ($name) => str_contains(strtolower($name),'domains')) !== [];
     }
 
@@ -219,7 +246,7 @@ final class Installer
     /** The source-bound package owns only this storage, not every empty domains_* table. */
     private static function progress(bool $complete): void
     {
-        $expected = array_keys(self::files());
+        $expected = array_keys(Registry::migrations());
         $ran = DB::table('migrations')->orderBy('id')->lockForUpdate()->pluck('migration')->all();
         $extra = array_filter($ran, static fn ($name) => str_contains(strtolower($name),'domains') && !in_array($name,$expected,true));
         $tables = Registry::tables();
