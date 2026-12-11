@@ -50,7 +50,7 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
                 $l=HoldingLocks::take($seed);$op=$l['operations']->firstWhere('invoice_id',$invoiceId);
                 return $op ? $this->context($op,$l,true) : null;
             });
-        }catch(\Throwable){return null;}
+        }catch(\Exception){return null;}
     }
 
     /** Plain-read final check for gateways already holding payment locks; errors never grant a debit. */

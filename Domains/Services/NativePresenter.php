@@ -119,7 +119,7 @@ final readonly class NativePresenter
         $service=$item->reference_type===(new Service)->getMorphClass()&&(int)$item->reference_id===(int)$op->service_id;
         $retained=in_array($op->action,['renew','privacy_purchase','privacy_renew'],true)&&$item->reference_type===null&&$item->reference_id===null;
         if($op->funding_basis==='complimentary'){return ($service||$retained)&&ComplimentaryInvoices::receipt($op,$item->invoice,$item,$item->invoice->items,$item->invoice->transactions);}
-        try{return ($service||$retained)&&(string)$item->quantity==='1'&&PricingRule::minor($op->amount)>0;}catch(\Throwable){return false;}
+        try{return ($service||$retained)&&(string)$item->quantity==='1'&&PricingRule::minor($op->amount)>0;}catch(\Exception){return false;}
     }
     /** Neutral owner-scoped edit target; no receipt or provider identity enters the URL. */
     public function checkout(User $owner,CartItem $item): ?array

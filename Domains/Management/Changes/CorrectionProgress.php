@@ -30,7 +30,7 @@ final class CorrectionProgress
     {
         $link=$op->policy['management']['correction_link']??null;
         try { $expected=self::link(['operations'=>collect([$original])],$original->operation_key,$op->action); }
-        catch (\Throwable) { return false; }
+        catch (\Exception) { return false; }
         return $link===$expected&&($op->policy['management']['correction']??null)===$original->operation_key
             &&$original->domain_id===$d->id&&$op->domain_id===$d->id
             &&$original->authority_generation===$d->authority_generation&&$op->authority_generation===$d->authority_generation

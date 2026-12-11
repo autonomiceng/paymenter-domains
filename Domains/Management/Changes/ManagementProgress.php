@@ -199,7 +199,7 @@ final class ManagementProgress
     }
     private static function readSince(Operation $op, Domain $d): bool
     {
-        try { $current=ObservationProjection::nameservers($d); } catch (\Throwable) { return false; }
+        try { $current=ObservationProjection::nameservers($d); } catch (\Exception) { return false; }
         return $current!==null && $current->state==='observed' && $current->at!==null && new \DateTimeImmutable($current->at)>$op->updated_at;
     }
     private static function nameserversChanged(Operation $op, Domain $d): bool

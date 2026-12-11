@@ -14,7 +14,7 @@ final class TestCatalogueFacts
     {
         try {return $cached!==null&&$cached==self::read($binding,
             app(AccountBindings::class)->credentialRevision($binding),$tld,$clock);}
-        catch(\Throwable){return false;}
+        catch(\Exception){return false;}
     }
     private static function account(AccountBinding $binding,string $revision): array
     {

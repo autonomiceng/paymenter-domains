@@ -20,7 +20,7 @@ final class EnomTestTransfer
             $b=AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$serverId)->sole());
             if ($caps=\Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::routed()) { return self::accepted($b)?$caps->endings($b,'transfer'):[]; }
             return [];
-        }catch(\Throwable){return [];}
+        }catch(\Exception){return [];}
     }
     public static function deploymentEnabled(): bool
     { return config('domains.enom_writes.transfer')===true&&config('domains.enom_identity.environment')==='test'&&config('domains.enom_catalogue.enabled')===true

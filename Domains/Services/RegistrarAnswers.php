@@ -140,7 +140,7 @@ final class RegistrarAnswers
             $attempt=ReconciliationEvidence::attempt($op,$d,AccountBindings::binding(Account::where('server_id',$op->server_id)->sole()));
             return $op->state === 'rejected' || self::readFirst($op, $attempt, $now);
         }
-        catch(\Throwable){return false;}
+        catch(\Exception){return false;}
     }
     /** A sent Enom renewal that kept Enom's order number, with no proof or charge, whose checks stopped at the limit. Staff
      * then record either answer. A staff restart resets the count, so the answer waits for checks to stop again. */

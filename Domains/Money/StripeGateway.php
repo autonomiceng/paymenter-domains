@@ -70,7 +70,7 @@ final readonly class StripeGateway
     public static function disputeReadAvailable(): bool
     {
         try { $row=self::discover()[0]??null;return !$row||method_exists(self::checked($row)->gateway,'accountDisputes'); }
-        catch (\Throwable) { return false; }
+        catch (\Exception) { return false; }
     }
     public static function losses(Gateway $row,int $at,string $key): array { return self::checked($row)->gateway->lostDisputes($at,$key,100); }
 }

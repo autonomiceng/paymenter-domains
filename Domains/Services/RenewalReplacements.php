@@ -42,7 +42,7 @@ final class RenewalReplacements
         if ($op->action !== 'renew' || $op->state !== 'rejected' || $op->safe_code !== 'refund_approved') { return false; }
         // An unreadable policy or refund proof is never a reviewed replacement. requireSettled proves the exact return from native rows.
         try { $p=$op->policy['renewal_replacement']??null; RefundProof::requireReturnable($op,$d); }
-        catch(\PDOException $e){throw $e;}catch(\Throwable){return false;}
+        catch(\PDOException $e){throw $e;}catch(\Exception){return false;}
         return is_array($p)
             &&array_keys($p)===['actor_id','operation_key','generation','expiry','at']&&($p['actor_id']===null||is_int($p['actor_id'])&&$p['actor_id']>0)
             &&$p['operation_key']===$op->operation_key&&$p['generation']===$d->authority_generation
@@ -73,7 +73,7 @@ final class RenewalReplacements
     {
         try { RefundProof::requireReturnable($op,$l['domain']);
             return $op->returnDecided()&&self::returnSettled($op,$l);
-        }catch(\PDOException $e){throw $e;}catch(\Throwable){return false;}
+        }catch(\PDOException $e){throw $e;}catch(\Exception){return false;}
     }
     /** A returned receipt is no longer spendable funding. Prove only the exact replacement settlement: one return that
      * covers every receipt in full. */

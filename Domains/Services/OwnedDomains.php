@@ -88,7 +88,7 @@ final readonly class OwnedDomains
     private static function creditUnsafe(Operation $op, array $money): bool
     { return DisputeRecoveries::creditRemoved($op,$money)||$money['N']+$money['recoveredElsewhere']<0; }
     private static function defaultNameservers(Operation $op): bool
-    { try { return NewDomainDns::forOperation($op) !== []; } catch (\Throwable) { return false; } }
+    { try { return NewDomainDns::forOperation($op) !== []; } catch (\Exception) { return false; } }
     /** A cancelled order nobody paid or is paying: a normal cancel with nothing to review.
      * $paying: invoice ids with a payment that succeeded or is processing, from the caller's batch (DomainStateInputs::paying). Null reads this invoice. */
     private static function unpaidCancel(Operation $op, ?Invoice $invoice, ?array $paying): array
@@ -152,7 +152,7 @@ final readonly class OwnedDomains
     private static function supported(Domain $d, ?Capabilities $caps, string $cap): bool
     { return $d->status==='active' && $d->service?->status==='active' && $caps?->get($cap==='srv'?'dns':$cap)->support===Support::Supported; }
     public function offersAuthCode(Domain $d): bool
-    { try { return self::supported($d,$this->ports->forDomain($d)->capabilities(),'auth_code_email'); } catch (\Throwable) { return false; } }
+    { try { return self::supported($d,$this->ports->forDomain($d)->capabilities(),'auth_code_email'); } catch (\Exception) { return false; } }
     public function present(Domain $d, bool $forms = true): OwnedDomain
     {
         if ($d->adoptionPending()) {

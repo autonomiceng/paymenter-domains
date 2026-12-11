@@ -50,7 +50,7 @@ final class ComplimentaryCosts
                 && (AcquisitionAttempt::key($op->action) !== null ? AcquisitionRetryProof::unsealed($op) : $op->action === 'renew' && RenewalAttempt::of($op)->unsealed())
                 && AcquisitionResult::admissionOpen($op, $now??app(Clock::class)->now());
         }
-        catch (\Throwable) { return false; }
+        catch (\Exception) { return false; }
     }
     /** What is wrong and the one next step, for a held complimentary request whose registrar cost is above the usual. */
     public static function need(Operation $op,bool $canApprove=false):?string

@@ -30,6 +30,6 @@ final readonly class RenewalAutoPay
                 ->whereDoesntHave('cancellation')->whereHas('plan', fn ($q) => $q->where('type', 'recurring'))
                 ->whereIn('billing_agreement_id', BillingAgreement::where('user_id', $user->id)->whereIn('gateway_id', $gateways->filter(StripeGateway::known(...))->pluck('id'))->select('id'))
                 ->exists();
-        } catch (\Throwable) { return false; }
+        } catch (\Exception) { return false; }
     }
 }

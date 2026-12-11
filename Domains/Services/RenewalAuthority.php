@@ -123,7 +123,7 @@ final readonly class RenewalAuthority
         $p = $renewal ? ($renewal->settlement()['evidence'] ?? []) : ($purchase?->reconciliation() ?? []);
         try { if ($op->action === 'transfer' && (($p['transfer_status'] ?? null) !== 'completed'
             || !is_numeric($op->term) || !($base = $purchase?->transferAdmission()['base_expiry'] ?? null) || ($p['base_expiry'] ?? null) !== $base
-            || TermSupport::extend(\Carbon\CarbonImmutable::parse($base), (int) $op->term)->format('Y-m-d') !== ($p['expiry'] ?? null))) { return false; } } catch (\Throwable) { return false; }
+            || TermSupport::extend(\Carbon\CarbonImmutable::parse($base), (int) $op->term)->format('Y-m-d') !== ($p['expiry'] ?? null))) { return false; } } catch (\Exception) { return false; }
         if ($op->state !== 'succeeded' || !in_array($op->action, ['register', 'renew', 'transfer'], true) || $op->service_id !== $domain->service_id
             || $op->server_id !== $domain->server_id || $op->registrar_key !== $domain->registrar_key
             || $op->account_fingerprint !== $binding->fingerprint || $op->authority_generation !== $domain->authority_generation
@@ -154,6 +154,6 @@ final readonly class RenewalAuthority
                 $attempt->executionFacts->requireAttempt($attempt);
             }
             return ($p['order_reference'] ?? null) === $op->provider_order_id;
-        } catch (\Throwable) { return false; }
+        } catch (\Exception) { return false; }
     }
 }

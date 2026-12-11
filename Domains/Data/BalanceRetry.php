@@ -71,7 +71,7 @@ final readonly class BalanceRetry
     {
         try {RefundProof::requireUnsent($op,$op->domain);return OperationTerminalProof::recordedPurchase($op)
             && OperationTerminalProof::safe($op,$op->domain);}
-        catch(\Throwable){return false;}
+        catch(\Exception){return false;}
     }
     private static function stamp(\DateTimeImmutable $at): string {return $at->setTimezone(new \DateTimeZone('UTC'))->format(DATE_ATOM);}
     private static function at(mixed $at): \DateTimeImmutable

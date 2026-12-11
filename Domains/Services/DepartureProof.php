@@ -17,7 +17,7 @@ final class DepartureProof
     /** The frozen record matches every identity field of this row. Reservation is not checked here. */
     public static function matches(Domain $d): bool
     {
-        try{$record=$d->renewal_policy['departure']??null;}catch(\Throwable){return false;}
+        try{$record=$d->renewal_policy['departure']??null;}catch(\Exception){return false;}
         if(!is_array($record)||!is_array($record['identity']??null)||!in_array($record['reason']??null,array_keys(HoldingDeparture::REASONS),true)
             ||!is_string($record['confirmed_at']??null)||!is_int($record['actor_id']??null)||!is_array($record['invoices']??null)){return false;}
         return $record['identity']===self::identity($d);

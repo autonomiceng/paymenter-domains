@@ -38,7 +38,7 @@ final class EnomTestSendLimit
     { return ApiCallLimits::read(Environment::Test,$uid); }
     /** The saved login, or null when it is missing or cannot be decrypted. */
     public static function login(Account $account): ?string
-    { try{$uid=$account->stable_identity;return is_string($uid)&&$uid!==''?$uid:null;}catch(\Throwable){return null;} }
+    { try{$uid=$account->stable_identity;return is_string($uid)&&$uid!==''?$uid:null;}catch(\Exception){return null;} }
     /** The same key LIVE uses: server rows that share a login share a limit. */
     public static function account(string $uid): string { return hash('sha256',strtolower($uid)); }
     public static function admit(Environment $environment,string $uid,string $command): void

@@ -14,7 +14,7 @@ final class NameSiloSandbox
     public const PREFIX='namesilo-ote-enrollment:';
     public static function enabled(): bool {return config('domains.namesilo_sandbox_enrollment.enabled',false)===true;}
     public static function enrolled(Account $a): bool
-    {try{$identity=$a->stable_identity;return is_string($identity)&&str_starts_with($identity,self::PREFIX);}catch(\Throwable){return false;}}
+    {try{$identity=$a->stable_identity;return is_string($identity)&&str_starts_with($identity,self::PREFIX);}catch(\Exception){return false;}}
     public static function bootstrap(RegistrarRegistry $registry): bool
     {
         if(!self::enabled()){return false;}

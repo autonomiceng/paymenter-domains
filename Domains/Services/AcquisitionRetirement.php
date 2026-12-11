@@ -259,7 +259,7 @@ final readonly class AcquisitionRetirement
             Operation::loadAcquisitionAttempts($ops);
             return self::observations($ops, $rows->whereNotNull('invoice_id')) + ['operationsByDomain' => $ops->groupBy('domain_id')];
         }
-        catch(\Throwable){ return null; /* Individual inspection retains its usual diagnostics on an unreadable batch. */ }
+        catch(\Exception){ return null; /* Individual inspection retains its usual diagnostics on an unreadable batch. */ }
     }
     /** Sweeps recover financial changes and missed native status observations. */
     public function inspect(int $id,?array $observations=null): void
@@ -342,7 +342,7 @@ final readonly class AcquisitionRetirement
         });
     }
     private static function money(Operation $op, \Illuminate\Support\Collection $transactions): ?array
-    { try{return InvoiceMoney::project((int)$op->invoice_id,$transactions);}catch(\Throwable){return null;} }
+    { try{return InvoiceMoney::project((int)$op->invoice_id,$transactions);}catch(\Exception){return null;} }
     private static function identity(Domain $d,?string $service,?string $invoice,\Illuminate\Support\Collection $transactions,?array $projection): string
     {
         $basis=[$service,$invoice,AcquisitionClosure::payments($transactions),$projection['attentionFingerprint']??'unreadable'];

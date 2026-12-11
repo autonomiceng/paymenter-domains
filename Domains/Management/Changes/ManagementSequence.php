@@ -94,7 +94,7 @@ final class ManagementSequence
                 return false;
             }
             return $step->state==='succeeded' && ManagementEvidence::resolved($step,$parent->domain);
-        } catch (\Throwable) { return false; }
+        } catch (\Exception) { return false; }
     }
     /** Every claim and consume rechecks the frozen link; retired/replaced parents cannot create contacts. */
     public static function requireCurrent(array $locked, Operation $op): void

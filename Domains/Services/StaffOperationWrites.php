@@ -22,7 +22,7 @@ final class StaffOperationWrites
     {
         if(!self::holdable($op)){return false;}
         try { self::requireUnattempted($op,['domain'=>$op->domain]);return true; }
-        catch(\Throwable){return false;}
+        catch(\Exception){return false;}
     }
     public static function hold(Operation $op,array $l): void
     {
@@ -45,7 +45,7 @@ final class StaffOperationWrites
     /** A free change whose send is unknown. Reads alone never settle it, so only staff can. The offer and the writer use this one test. */
     public static function failable(Operation $op): bool
     {
-        try { $p=$op->policy['management']??null; $sealed=$op->managementAttempt()?->sealed()??false; } catch (\Throwable) { return false; }
+        try { $p=$op->policy['management']??null; $sealed=$op->managementAttempt()?->sealed()??false; } catch (\Exception) { return false; }
         return is_array($p)&&!array_intersect_key($p,array_flip(['sequence','sequence_parent','prerequisite']))
             &&!($op->managementAttempt()?->facts?->reading(app(Clock::class)->now()) ?? false)
             &&$op->funding_basis==='non_billable_management'&&$op->invoice_id===null&&$op->state==='uncertain'&&$sealed;

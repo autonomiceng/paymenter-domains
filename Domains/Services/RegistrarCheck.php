@@ -127,7 +127,7 @@ final class RegistrarCheck
             $attempt = ReconciliationEvidence::attempt($op, $op->domain, AccountBindings::binding(Account::where('server_id', $op->server_id)->firstOrFail()));
             return HistoryResumption::policy($op, $attempt, $now) !== null
                 || $attempt->binding->registrarKey === 'namesilo' && !self::exhausted($op) && !self::unreadable($op, $attempt, $now);
-        } catch (\Throwable) { return false; }
+        } catch (\Exception) { return false; }
     }
     /** Called under the existing review locks; a resume resets scheduling, never the sealed attempt. */
     public static function resumed(Operation $op, int $now): void

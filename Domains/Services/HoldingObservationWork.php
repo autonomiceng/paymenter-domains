@@ -45,7 +45,7 @@ final class HoldingObservationWork
             $binding=AccountBindings::binding($account);
             if((TestCatalogue::testDeployment($binding)||EnomLive::deployment($binding))
                 &&!EnomTestManagement::accepted($binding)){return null;}
-        } catch (\Throwable) { return null; }
+        } catch (\Exception) { return null; }
         $job=self::current($d,true)->orderByDesc('id')->first();
         if ($job===null||$job->safe_code==='records_disabled') { return null; }
         $first=in_array($job->safe_code,[null,self::INITIAL_READ],true)&&(int)$job->resumes===0

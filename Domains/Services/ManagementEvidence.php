@@ -25,7 +25,7 @@ final class ManagementEvidence
             ||$op->account_fingerprint!==$d->account_fingerprint||$op->authority_generation!==$d->authority_generation){return false;}
         if(self::idle($op)||self::staffFailed($op)){return true;}
         if($op->state==='rejected'&&$op->funding_basis==='non_billable_management'&&$op->completed_at!==null&&$m?->sealed()&&$m->refusal===['operation_key'=>$op->operation_key,'generation'=>$op->authority_generation,'action'=>$op->action]){return true;}
-        if($op->state==='rejected'&&$op->returnDecided()){try{RefundProof::requireUnsent($op,$d);return true;}catch(\Throwable){return false;}}
+        if($op->state==='rejected'&&$op->returnDecided()){try{RefundProof::requireUnsent($op,$d);return true;}catch(\Exception){return false;}}
         return $op->state==='succeeded'&&$op->completed_at!==null&&$m?->sealed()
             &&($r['operation_key']??null)===$op->operation_key&&($r['generation']??null)===$op->authority_generation&&($r['action']??null)===$op->action
             &&(($r['confirmed']??null)===true||$op->action==='auth_code_email'&&($r['email_accepted']??null)===true)

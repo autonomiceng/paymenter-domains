@@ -25,13 +25,13 @@ final class EnomLateRenewal
                 &&($e['expiry_timezone']??null)==='America/Los_Angeles'
                 &&($e['deadline']??null)==='expiry_plus_delete_day'
                 &&($e['price']??null)==='getextendinfo_check_renewal';
-        }catch(\Throwable){return false;}
+        }catch(\Exception){return false;}
     }
     public static function stored(AccountBinding $b): bool
     {
         try{$s=Server::findOrFail($b->serverId)->settings()->where('key',EnomLive::key($b,self::KEY))->first();
             return $s?->encrypted===true&&json_decode($s->value,true,8,JSON_THROW_ON_ERROR)===self::agreement($b);
-        }catch(\Throwable){return false;}
+        }catch(\Exception){return false;}
     }
     private static function agreement(AccountBinding $b): array
     {return ['fingerprint'=>$b->fingerprint,'contract'=>self::CONTRACT,...($b->environment===Environment::Live?['evidence'=>hash('sha256',json_encode(EnomLive::account($b)['late_renewal_evidence']??null,JSON_THROW_ON_ERROR))]:[])];}
