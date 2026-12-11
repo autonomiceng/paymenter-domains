@@ -5,7 +5,8 @@ require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 require __DIR__.'/Support/namesilo-no-id-registered.php';
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Data\{Action, Disposition, Query, RenewalCode, RenewalRequest, RenewalStatus, RequestBudget, RequestContext, RequestOrigin, ResultReason, SendState};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, RenewalAuthority};
+use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission;
 // Ordinary admission uses the completed nonpremium purchase, never a fabricated provider domain ID.

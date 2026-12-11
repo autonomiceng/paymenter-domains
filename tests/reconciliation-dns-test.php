@@ -7,7 +7,8 @@ require_once __DIR__.'/Support/reserved-fixtures.php';
 use Paymenter\Extensions\Servers\Domains\Data\{DateEvidence, Disposition, DriverResult, Evidence, ExpiryPrecision, HistoryAcceptance, RegistrationEvidence, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\Environment as EnomEnvironment;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
-use Paymenter\Extensions\Servers\Domains\Services\{HistoryAcceptances, ReconciliationEvidence, RenewalAuthority};
+use Paymenter\Extensions\Servers\Domains\Services\{HistoryAcceptances, ReconciliationEvidence};
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 // Exercise optional read failures through the real Client and RequestContext admission.
 require_once __DIR__.'/Support/WireLimit.php';
 $dnsFault = (object) ['mode' => ''];

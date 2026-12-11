@@ -204,7 +204,7 @@ class AdoptDomain extends Page
         }
         if ($this->adoptedId !== null) {
             $d = Domain::findOrFail($this->adoptedId);
-            $sections[] = Section::make('Imported')->description(\Paymenter\Extensions\Servers\Domains\Services\RenewalStop::adopted(['domain' => $d]) ? 'Renewal off. No renewal invoices or reminders are scheduled.' : 'Domain imported. Renewals follow the normal rules.')
+            $sections[] = Section::make('Imported')->description(\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop::adopted(['domain' => $d]) ? 'Renewal off. No renewal invoices or reminders are scheduled.' : 'Domain imported. Renewals follow the normal rules.')
                 ->schema([TextEntry::make('adopted')->label('Domain')->state($d->domain.', Service #'.$d->service_id.', Expires '.StaffTime::day($d->provider_expires_at)),
                     Actions::make([Action::make('holding')->label('View imported domain')->url(DomainResource::getUrl('view', ['record' => $d->id]))])]);
         }

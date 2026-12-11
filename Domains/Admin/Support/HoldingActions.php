@@ -9,7 +9,8 @@ use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\{Auth,Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks,RenewalStop,StaffHoldingReview,HoldingNativeIdentity,StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks,StaffHoldingReview,HoldingNativeIdentity,StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 /** Owned holding actions only; native service controls remain upstream. */
 final class HoldingActions

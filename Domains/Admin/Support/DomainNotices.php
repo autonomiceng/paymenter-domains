@@ -8,7 +8,8 @@ use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Services\{ObligationAlerts, ObservationWork, RenewalStop};
+use Paymenter\Extensions\Servers\Domains\Services\{ObligationAlerts, ObservationWork};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 /** The staff domain page head: the most urgent notice, its links, and request links in status text. Request-local; never cache across actors. */

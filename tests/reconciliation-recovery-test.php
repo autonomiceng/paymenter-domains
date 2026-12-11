@@ -75,7 +75,7 @@ foreach(['accepted','not_processed'] as $outcome){
     if($outcome==='accepted'){
         same('succeeded',$reconcile->run($op->id)->state,'Exact supported order read settles old uncertainty');
         same('staff_answer',$op->fresh()->acquisitionAttempt()?->reconciliation()['source'],'Completion distinguishes staff evidence from a captured wire reply');
-        expect(\Paymenter\Extensions\Servers\Domains\Services\RenewalAuthority::completed($op->fresh(),$op->domain->fresh(),\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->sole())),'Supported completion independently reconstructs its evidence');
+        expect(\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority::completed($op->fresh(),$op->domain->fresh(),\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->sole())),'Supported completion independently reconstructs its evidence');
         expect(!in_array(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand::Orders,$observation->calls,true),'Support order never searches outside the history window');
     }else{
         same(null, MoneyFacts::returnOf($op), 'Final no-order/no-charge answer leaves the payment for Staff Credit');

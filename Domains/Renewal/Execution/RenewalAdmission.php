@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Execution;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Action, Disposition, Environment, ExpiryPrecision, Query, RenewalCode, RenewalDecision, RenewalRequest, RenewalStatus, RequestBudget, RequestContext, RequestOrigin, SendState};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceReads, EnomLateRenewal, EntryDeadline, OperationClaims, ReadDeferred, RenewalAuthority, RenewalRefused, Runtime, WriteMoney};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceReads, EnomLateRenewal, EntryDeadline, OperationClaims, ReadDeferred, RenewalRefused, Runtime, WriteMoney};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 /** Prospective admission only: no obligation, invoice, claim, seal, funding grant or provider write. */
 final readonly class RenewalAdmission

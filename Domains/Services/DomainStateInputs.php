@@ -7,6 +7,7 @@ use Illuminate\Support\Collection;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 /** What DomainStates::project reads for a set of owned domains, in a fixed number of queries for up to 250 domains.
  * The Domains list loads a batch; the domain page loads its one domain. Reads only: no locks, writes or provider calls. */
 final class DomainStateInputs

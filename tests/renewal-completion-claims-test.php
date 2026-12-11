@@ -40,6 +40,6 @@ $review=new $reviewClass($staff->id,$op->server_id,null,'enom_answer',$reviewCla
     'attempt_hash'=>\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::identity($op->fresh()),'outcome'=>'accepted','order_reference'=>'9002','case_reference'=>'synthetic-renewal-case','evidence'=>'Exact account and sealed renewal attempt were processed as order 9002.','confirmed'=>true],$clock->now());
 same('succeeded',$completion->run($op->id)->state,'Supported renewal settles only through exact charge and expiry proof');
 same($attempt,\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($op->fresh())->identity(),'Original sealed renewal evidence remains unchanged');
-expect(\Paymenter\Extensions\Servers\Domains\Services\RenewalAuthority::completed($op->fresh(),$d->fresh(),$b),'Staff-supported renewal proof anchors the next cycle');
+expect(\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority::completed($op->fresh(),$d->fresh(),$b),'Staff-supported renewal proof anchors the next cycle');
 same($writes+1,$state->writes,'Support answer and reconciliation never send another renewal');
 echo "Renewal claim safety and staff answer passed\n"; $nativeSuccessful=true;

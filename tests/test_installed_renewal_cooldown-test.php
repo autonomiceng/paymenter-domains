@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, FeedObserved, OfferState, Query, TermSupport};
 use Paymenter\Extensions\Servers\Domains\Data\CostUnit;
 use Paymenter\Extensions\Servers\Domains\Models\{Operation, Tld};
-use Paymenter\Extensions\Servers\Domains\Services\RenewalAuthority;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 
 // Two funded native cycles on one holding are needed to reproduce the R18b same-day pattern.
 // A pure date-rule test would miss admission, immutable billing and the final single-send boundary.
