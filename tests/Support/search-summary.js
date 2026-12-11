@@ -50,7 +50,7 @@ async function run(states, {failure, instead = false} = {}) {
         return {ok: ![503, 429, 419].includes(failure), status: typeof failure === 'number' ? failure : 200,
             json: async () => {
                 if (failure === 'malformed') throw new SyntaxError('Synthetic JSON failure');
-                return failure === 'missing html' ? {} : {html: pending.shift()};
+                return {rows: failure === 'missing html' ? [{}] : pending.splice(0).map(html => ({html}))};
             }};
     };
     vm.runInNewContext(script, {document, fetch, window: {}, navigator: {}, console});
@@ -83,12 +83,15 @@ async function announce(states) { return (await run(states)).text; }
         assert.equal(retry.textContent, 'Retry'); assert.equal(retry.type, 'button');
         assert.ok(Object.hasOwn(retry.dataset, 'domainsRetry'));
     }
+    const search = await run(['available', 'taken', 'available']);
+    assert.equal(search.bodies.length, 1, 'One request checks every name of a search');
+    assert.deepEqual(search.bodies[0].names.map(row => row.domain), ['example.com', 'example.com', 'example.com']);
     for (const instead of [false, true]) {
         const {bodies} = await run(['available'], {instead});
         assert.equal(bodies.length, 1);
-        assert.equal(bodies[0].domain, 'example.com'); assert.equal(bodies[0]._request_key, 'key');
+        assert.equal(bodies[0].names[0].domain, 'example.com'); assert.equal(bodies[0]._request_key, 'key');
         assert.equal(Object.hasOwn(bodies[0], 'instead'), instead, 'Only alternative-name mode sends instead');
         if (instead) assert.equal(bodies[0].instead, 1);
     }
-    console.log('Search summary, failed fetches and alternative-name bodies: 12 cases passed.');
+    console.log('Search summary, failed fetches and alternative-name bodies: 13 cases passed.');
 })().catch(error => { console.error(error.message); process.exit(1); });

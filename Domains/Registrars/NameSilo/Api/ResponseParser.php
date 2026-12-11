@@ -117,6 +117,8 @@ final class ResponseParser
     private function availability(RegistrarRequest $request, array $reply): array
     {
         $requested = explode(',', $request->parameters()['domains']);
+        // In a list, a missing or garbled row leaves only its own name unchecked; a one-name reply is the whole answer.
+        $list = count($requested) > 1;
         $seen = [];
         foreach (['available', 'unavailable', 'invalid'] as $field) {
             if (!array_key_exists($field, $reply)) { continue; }
@@ -128,8 +130,8 @@ final class ResponseParser
                 && is_array($records['domain']) && !array_is_list($records['domain'])) {
                 $records = [$records['domain']];
             }
-            $records = array_is_list($records) ? $records : [$records];
-            foreach ($records as &$record) {
+            $kept = [];
+            foreach (array_is_list($records) ? $records : [$records] as $record) {
                 $domain = $record['domain'] ?? null;
                 if (is_string($domain)) { $domain = strtolower($domain); }
                 if (!is_string($domain) || !in_array($domain, $requested, true) || isset($seen[$domain])) {
@@ -140,18 +142,18 @@ final class ResponseParser
                 // OTE renewal metadata is not an account quote; ignore it by name.
                 unset($record['renew']);
                 if ($field === 'available') {
-                    if (!$this->availabilityAmount($record['price'] ?? null)) { throw new \UnexpectedValueException('Invalid availability price.'); }
                     $premium = $record['premium'] ?? null;
-                    if ($premium !== null && !in_array($premium, [0,1,'0','1'], true)) {
-                        throw new \UnexpectedValueException('Invalid premium evidence.');
-                    }
+                    $error = !$this->availabilityAmount($record['price'] ?? null) ? 'Invalid availability price.'
+                        : ($premium !== null && !in_array($premium, [0,1,'0','1'], true) ? 'Invalid premium evidence.' : null);
+                    if ($error !== null && $list) { continue; }
+                    if ($error !== null) { throw new \UnexpectedValueException($error); }
                     $record['premium'] = $premium === null ? null : (bool) $premium;
                 }
+                $kept[] = $record;
             }
-            unset($record);
-            $reply[$field] = $records;
+            $reply[$field] = $kept;
         }
-        if (count($seen) !== count($requested)) { throw new \UnexpectedValueException('Incomplete availability result.'); }
+        if (!$list && count($seen) !== count($requested)) { throw new \UnexpectedValueException('Incomplete availability result.'); }
         return $reply;
     }
 

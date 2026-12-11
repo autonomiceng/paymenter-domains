@@ -96,7 +96,9 @@ missing premium evidence is explicit null, never ordinary-name proof. On 2026-10
 showed list rows for `available`, and direct domain-string objects for `unavailable`/`invalid`.
 OTE additionally returned `available:{domain:{domain,price,premium,duration,renew}}` for one requested
 name. Normalize only that exact wrapper, only for single-name registration checks, into one row.
-Correlate every row by exact lowercase name; do not trim or infer identity. The existing row
+Correlate every row by exact lowercase name; do not trim or infer identity. In a multi-name registration check, a
+missing row or one with a malformed price or premium leaves only that name unknown; an unrequested or repeated name
+makes the whole reply unknown. A one-name reply stays all or nothing. The existing row
 price/premium validation, optional duration projection and missing-premium unknown eligibility stay
 identical. No nested-wrapper support is inferred for transfer checks or the unavailable/invalid siblings.
 Monetary JSON lexemes are preserved before float conversion. Grouping was observed only in balance and catalogue amounts. Financial amounts accept plain digits or strictly grouped thousands

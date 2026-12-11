@@ -3,10 +3,10 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 
-use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Catalogue\TermSupport};
+use Paymenter\Extensions\Servers\Domains\{Contracts\AvailabilityList, Contracts\Clock, Contracts\RegistrarDriver, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Data\{Action, Disposition, Query, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Presentation\{StaffTime, TermFacts, TransferWay};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
+use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\CanonicalName, CurlGroup};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, SalesPolicy, Tld};
 
 /** Explicit customer projection. No model, seller, cost, provider text or read evidence reaches Blade. */
@@ -129,8 +129,46 @@ class Storefront
         return $ids->filter(static fn ($id) => ($environments[$id] ?? null) === 'test')->keys()->all();
     }
 
-    /** Safe public result only. Any reservation has the SAME response regardless of owner or lifecycle. */
-    public function check(string $input, bool $transferOnly = false): array
+    /**
+     * Safe public result only. Any reservation has the SAME response regardless of owner or lifecycle.
+     * $suggestion: a suggested name on Register shows only when available, so a taken one needs no transfer read.
+     */
+    public function check(string $input, bool $transferOnly = false, bool $suggestion = false): array
+    {
+        $result = $this->checkAll([[$input, $suggestion]], $transferOnly)[0];
+        return $result instanceof \Throwable ? throw $result : $result;
+    }
+
+    /**
+     * One search: each [input, suggestion] pair's check() result under the same key, or the \Throwable that check() would
+     * throw for it. The names a seller account reads in one list call share that call; others get full checks, a few at
+     * once (group()). Every read shares one search deadline, and each answer is kept as it returns, however long later
+     * reads take. The typed name's transfer read waits until every group has released its account.
+     */
+    public function checkAll(array $names, bool $transferOnly = false): array
+    {
+        $deadline = $this->clock->now()->modify('+'.self::SEARCH_SECONDS.' seconds');
+        $results = []; $groups = [];
+        foreach ($names as $key => [$input, $suggestion]) {
+            try {
+                $row = $this->prepare($input, $transferOnly, $suggestion && !$transferOnly);
+                if (isset($row['read'])) { $groups[$row['read']['selection']->serverId][$key] = $row['read']; } else { $results[$key] = $row; }
+            } catch (\Throwable $error) { $results[$key] = $error; }
+        }
+        foreach ($groups as $serverId => $group) {
+            try {
+                foreach ($this->read($serverId, $group, $deadline) as $key => $answer) {
+                    try { $results[$key] = $answer instanceof \Throwable ? throw $answer : $this->project($group[$key], $transferOnly, $answer); }
+                    catch (\Throwable $error) { $results[$key] = $error; }
+                }
+            } catch (\Throwable $error) { $results += array_fill_keys(array_keys($group), $error); }
+        }
+        $results = array_map(static fn ($result) => $result instanceof \Closure ? $result() : $result, $results);
+        return array_replace(array_fill_keys(array_keys($names), null), $results);
+    }
+
+    /** The result decided before any registrar read, or ['read' => what the availability read needs]. */
+    private function prepare(string $input, bool $transferOnly, bool $suggestion): array
     {
         $name = CanonicalName::normalize($input);
         $ending = PolicyEndings::parse($name)['tld'];
@@ -150,32 +188,102 @@ class Storefront
         }
         $offers = $this->registerOffers($display);
         if (!$offers && !$transfer) { return [...$base, 'status' => 'held']; }
-        if (!$offers) { return $this->transferResult($name, $transfer, $base, $transferOnly); }
-        $selection = reset($offers)['selection'];
-        $driver = $this->bindings->reader($selection->serverId);
-        if ($driver->binding()->fingerprint !== $selection->fingerprint) { throw new \DomainException('Search account changed.'); }
-        $started = $this->clock->now();
-        // Installed contexts share interactive headroom with background work.
-        $context = new RequestContext($driver->binding(), RequestOrigin::Interactive, $started->modify('+'.self::SEARCH_SECONDS.' seconds'), new RequestBudget(1), $this->clock, Runtime::limiter());
-        $query = new Query($name, Action::Register, $offers ? (int) array_key_first($offers) : 1);
-        $r = null; $admitUntil = $started->modify('+'.self::ADMISSION_SECONDS.' seconds');
-        // A refusal here is local admission only: no request reached the registrar. Background reads give way to a waiting
-        // search, so keep asking for the same single slot for a few seconds, inside the same absolute deadline.
-        for ($wait = 0; ; $wait++) {
-            try { $r = $driver->availability($query, $context); break; }
-            catch (ReadDeferred) {}
-            if ($wait >= self::ADMISSION_WAITS) { return [...$base, 'status' => 'busy']; }
-            $this->waitForRead();
-            if ($this->clock->now() >= $admitUntil) { return [...$base, 'status' => 'busy']; }
-            $context = new RequestContext($driver->binding(), RequestOrigin::Interactive, $context->deadline, new RequestBudget(1), $this->clock, Runtime::limiter());
+        if (!$offers) { return $suggestion ? [...$base, 'status' => 'held'] : $this->transferResult($name, $transfer, $base, $transferOnly); }
+        return ['read' => ['name' => $name, 'base' => $base, 'offers' => $offers, 'transfer' => $transfer, 'suggestion' => $suggestion,
+            'selection' => reset($offers)['selection']]];
+    }
+
+    /** One seller account's answers by key, each yielded as its read returns: [result, context, started, answered], null when busy, or a \Throwable. */
+    private function read(int $serverId, array $group, \DateTimeImmutable $deadline): \Generator
+    {
+        $driver = $this->bindings->reader($serverId);
+        $names = [];
+        foreach ($group as $key => $row) {
+            if ($driver->binding()->fingerprint !== $row['selection']->fingerprint) { yield $key => new \DomainException('Search account changed.'); }
+            else { $names[$key] = $row['name']; }
         }
-        $driver->binding()->requireMatch($r->binding);
-        $this->catalogue()?->validate($selection);
-        if ($r->disposition !== Disposition::Accepted || $context->now() >= $context->deadline) {
+        $budget = Runtime::limiter();
+        if (!$driver instanceof AvailabilityList && $budget instanceof AccountReadBudget && count($names) > 1) {
+            yield from $this->group($driver, $budget, $group, $names, $deadline);
+            return;
+        }
+        if ($driver instanceof AvailabilityList && count($names) > 1) {
+            try { $list = $this->admitted($driver, $deadline, static fn (RequestContext $context) => $driver->availabilityList(array_values($names), $context)); }
+            catch (\Throwable $error) { $list = $error; }
+            foreach ($names as $key => $name) { yield $key => $list instanceof \Throwable || $list === null ? $list : [$list[0][$name], ...array_slice($list, 1)]; }
+            return;
+        }
+        foreach ($names as $key => $name) {
+            $query = new Query($name, Action::Register, (int) array_key_first($group[$key]['offers']));
+            try { $answer = $this->admitted($driver, $deadline, static fn (RequestContext $context) => $driver->availability($query, $context)); }
+            catch (\Throwable $error) { $answer = $error; }
+            yield $key => $answer;
+        }
+    }
+
+    /**
+     * Full checks, up to GROUP_WIDTH at once in page order (the typed name first), while one account lease holds the
+     * shared read slot. Each wire is charged to the account's minute budget as it starts; a refused charge leaves its
+     * row busy. The lease ends a little after the search deadline, so a crashed request frees the slot on its own.
+     */
+    private function group(RegistrarDriver $driver, AccountReadBudget $budget, array $group, array $names, \DateTimeImmutable $deadline): \Generator
+    {
+        $binding = $driver->binding();
+        $token = $this->admission(static fn () => $budget->reserve($binding, RequestOrigin::Interactive, 0, $deadline->modify('+5 seconds')));
+        if ($token === null) { yield from array_fill_keys(array_keys($names), null); return; }
+        $limiter = $budget->group($token); $reads = [];
+        foreach ($names as $key => $name) {
+            $query = new Query($name, Action::Register, (int) array_key_first($group[$key]['offers']));
+            $reads[$key] = function () use ($driver, $binding, $query, $deadline, $limiter): ?array {
+                $started = $this->clock->now();
+                $context = new RequestContext($binding, RequestOrigin::Interactive, $deadline, new RequestBudget(1), $this->clock, $limiter);
+                try { return [$driver->availability($query, $context), $context, $started, $this->clock->now()]; }
+                catch (ReadDeferred) { return null; }
+            };
+        }
+        try { yield from CurlGroup::run($reads, self::GROUP_WIDTH); }
+        finally { $budget->release($binding, RequestOrigin::Interactive, $token); }
+    }
+
+    /**
+     * One read inside one search deadline. A refusal here is local admission only: no request reached the registrar.
+     * Background reads give way to a waiting search, so keep asking for the same single slot for a few seconds.
+     */
+    private function admitted(RegistrarDriver $driver, \DateTimeImmutable $deadline, \Closure $read): ?array
+    {
+        $started = $this->clock->now();
+        return $this->admission(function () use ($driver, $deadline, $read, $started): array {
+            // Installed contexts share interactive headroom with background work.
+            $context = new RequestContext($driver->binding(), RequestOrigin::Interactive, $deadline, new RequestBudget(1), $this->clock, Runtime::limiter());
+            return [$read($context), $context, $started, $this->clock->now()];
+        });
+    }
+
+    /** $admit's result, asked again while the account's read slot is busy; null when it stays busy. */
+    private function admission(\Closure $admit): mixed
+    {
+        $admitUntil = $this->clock->now()->modify('+'.self::ADMISSION_SECONDS.' seconds');
+        for ($wait = 0; ; $wait++) {
+            try { return $admit(); }
+            catch (ReadDeferred) {}
+            if ($wait >= self::ADMISSION_WAITS) { return null; }
+            $this->waitForRead();
+            if ($this->clock->now() >= $admitUntil) { return null; }
+        }
+    }
+
+    private function project(array $row, bool $transferOnly, ?array $answer): array|\Closure
+    {
+        ['name' => $name, 'base' => $base, 'offers' => $offers, 'transfer' => $transfer, 'suggestion' => $suggestion] = $row;
+        if ($answer === null) { return [...$base, 'status' => 'busy']; }
+        [$r, $context, $started, $answered] = $answer; // A late answer is judged when its read returned.
+        $context->binding->requireMatch($r->binding);
+        $this->catalogue()?->validate($row['selection']);
+        if ($r->disposition !== Disposition::Accepted || $answered >= $context->deadline) {
             // Safe diagnostics only: whether the answer came too late, and the read's disposition.
             \Illuminate\Support\Facades\Log::warning('Domains search failed.',[...CartHandoffFailure::context(new EligibilityUnconfirmed($r->registrarCode),'search'),
-                'read_disposition' => $r->disposition->value, 'deadline_passed' => $context->now() >= $context->deadline,
-                'seconds' => $context->now()->getTimestamp() - $started->getTimestamp()]);
+                'read_disposition' => $r->disposition->value, 'deadline_passed' => $answered >= $context->deadline,
+                'seconds' => $answered->getTimestamp() - $started->getTimestamp()]);
             return $transferOnly?$this->transferRefusal($base):$this->unchecked($base);
         }
         if ($r->evidence()->premium === true) { return $transferOnly ? $this->transferRefusal($base, 'premium') : [...$base, 'status' => 'premium']; }
@@ -188,7 +296,8 @@ class Storefront
             return [...$base, 'status' => 'available', 'price' => $offers[$term]['price'], 'renew' => $offers[$term]['renew'],
                 'term' => $term, 'terms' => array_map(static fn ($offer) => $offer['price'], $offers), 'facts' => $facts];
         }
-        return $transfer ? $this->transferResult($name, $transfer, $base, $transferOnly, registrationTaken: !$transferOnly) : $base;
+        // The typed name's transfer read needs the account's read slot, so checkAll() runs it once the search's reads are done.
+        return $transfer && !$suggestion ? fn () => $this->transferResult($name, $transfer, $base, $transferOnly, registrationTaken: !$transferOnly) : $base;
     }
 
     /** Transfer eligibility has its own registrar/RDAP checks; registration term gates grant no authority here. */
@@ -249,11 +358,13 @@ class Storefront
                 : 'We couldn’t get an answer from the registrar for this name. Retry in a minute.'];
     }
 
-    /** One search may take this long in all. Enom TEST sometimes needs more than 10 seconds to answer a Check. */
-    private const SEARCH_SECONDS = 20;
+    /** One search request may read for this long in all (its route lock covers it). Enom TEST sometimes needs more than 10 seconds to answer a Check. */
+    public const SEARCH_SECONDS = 20;
     /** Admission waits for one search: up to 25 short waits and 4 seconds, leaving the rest of the search deadline for the read. */
     private const ADMISSION_WAITS = 25;
     private const ADMISSION_SECONDS = 4;
+    /** Full checks one search sends at once to one account. */
+    private const GROUP_WIDTH = 6;
     /** Short pause while another read holds the slot; no provider call or lock is held. */
     protected function waitForRead(): void { usleep(150000); }
 

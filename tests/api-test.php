@@ -177,12 +177,18 @@ foreach ([254,250,200,268] as $code) {
     $body = ['request' => ['operation' => 'registerDomain'], 'reply' => ['code' => $code, 'detail' => 'synthetic']];
     same(Outcome::Unknown, $parser->parse(json_encode($body, JSON_THROW_ON_ERROR), $purchases[0], 'test-api-key')->outcome, 'Post-purchase refusal not definitive');
 }
-foreach (['missing', 'duplicate', 'extra'] as $case) {
+foreach (['duplicate', 'extra'] as $case) {
     $body = $fixtures['checkRegisterAvailability'];
-    if ($case === 'missing') { unset($body['reply']['unavailable']); }
-    if ($case === 'duplicate') { $body['reply']['unavailable']['domain'] = 'example.com'; }
-    if ($case === 'extra') { $body['reply']['unavailable']['domain'] = 'example.us'; }
-    same(Outcome::Unknown, $parser->parse(json_encode($body, JSON_THROW_ON_ERROR), $requests[0], 'test-api-key')->outcome, 'Availability correlation fails closed');
+    $body['reply']['unavailable']['domain'] = $case === 'duplicate' ? 'example.com' : 'example.us';
+    same(Outcome::Unknown, $parser->parse(json_encode($body, JSON_THROW_ON_ERROR), $requests[0], 'test-api-key')->outcome, 'An unattributable availability row fails the whole list');
+}
+// A list row that is missing or garbled leaves only its own name without an answer.
+foreach (['missing', 'garbled'] as $case) {
+    $body = $fixtures['checkRegisterAvailability'];
+    if ($case === 'missing') { unset($body['reply']['unavailable']); } else { $body['reply']['available'][0]['price'] = 'malformed'; }
+    $result = $parser->parse(json_encode($body, JSON_THROW_ON_ERROR), $requests[0], 'test-api-key');
+    same([Outcome::Success, $case === 'missing' ? ['example.com'] : [], ['example.org']], [$result->outcome,
+        array_column($result->value('available', []), 'domain'), array_column($result->value('invalid', []), 'domain')], 'A '.$case.' list row drops only that name');
 }
 $body = $fixtures['checkTransferAvailability'];
 unset($body['reply']['available'][0]['premium']);

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api;
 
-use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\ReadRefusal,CurlExchange};
+use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\ReadRefusal,CurlExchange,CurlGroup};
 
 final class CurlTransport implements Transport
 {
@@ -54,7 +54,7 @@ final class CurlTransport implements Transport
             $checkReservationDay();
             $reply = CurlExchange::exchange($options[CURLOPT_URL], $options[CURLOPT_POSTFIELDS], $options[CURLOPT_HTTPHEADER],
                 $remaining, $command->bodyLimit(), static function () use ($handle, &$body): array {
-                    if (curl_exec($handle) === false) { throw new \RuntimeException('Registrar transport incomplete.'); }
+                    if ((CurlGroup::send($handle) ?? curl_exec($handle)) === false) { throw new \RuntimeException('Registrar transport incomplete.'); }
                     return ['status' => curl_getinfo($handle, CURLINFO_RESPONSE_CODE), 'body' => $body];
                 });
             if ($reply['status'] !== 200 || strlen($reply['body']) > $command->bodyLimit()) {

@@ -49,7 +49,9 @@ requests) and merge known glue hosts; unknown/missing sections are never invente
 and named management reads. Durable account-locked admission shares a local 60-wire/minute
 ceiling across origins. NameSilo support's 2026-10-18 statement additionally caps `/api`
 at one active request and one-second start spacing, `/apibatch` at two active requests.
-Enom uses a conservative local serial ceiling, with no new vendor rate claim. Each wire
+Enom uses a conservative local serial ceiling, with no new vendor rate claim. One storefront
+search is the exception: its lease holds that slot until shortly after the search deadline
+while up to six full Checks run at once, each charged to the minute as it starts. Each wire
 uses its remaining deadline and at most 25seconds; 30-second leases retain crashed slots.
 Failure releases concurrency but consumes quota. No waiting, network retries or quota refunds.
 

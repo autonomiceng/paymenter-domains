@@ -264,64 +264,76 @@
                     + (errors === 1 ? ' name. Retry to check it.' : ' names. Retry to check them.')) : '')
                 + (busy ? (available || errors ? ' ' : '') + 'Try again in a moment to check the remaining names.' : '');
         };
-        const check = async row => {
-            if (row.dataset.busy) return;
+        const fail = (row, note) => {
+            row.dataset.state = 'error';
+            if (row.dataset.registerTile !== undefined) { row.hidden = true; return; }
+            const status = row.querySelector('.domains-result__status');
+            status.replaceChildren(); const badge = document.createElement('span');
+            badge.className = list.dataset.mode === 'transfer' ? 'domains-result-label' : 'domains-badge domains-status domains-tone-bad'; badge.textContent = 'Couldn’t check'; status.append(badge);
+            row.querySelector('.domains-result__price').replaceChildren();
+            const message = row.querySelector('.domains-result__note'); message.textContent = note;
+            if (list.dataset.supportUrl && !/expired|Too many/.test(note)) {
+                const support = document.createElement('a'); support.className = 'domains-a';
+                support.href = list.dataset.supportUrl; support.textContent = 'Contact support'; message.append(' ', support);
+            }
+            const actions = row.querySelector('.domains-result__action'); actions.replaceChildren();
+            const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = 'Retry'; retry.ariaLabel = 'Retry ' + row.dataset.domain;
+            retry.className = 'domains-btn domains-btn--secondary'; retry.dataset.domainsRetry = ''; actions.append(retry);
+        };
+        const show = (row, data) => {
             // A suggestion tile shows only when available; any other result, failures included, hides it.
-            const tile = row.dataset.registerTile !== undefined;
-            row.dataset.busy = '1'; row.setAttribute('aria-busy', 'true');
-            row.dataset.state = 'idle';
-            if (!tile) {
+            if (row.dataset.registerTile !== undefined && data.status !== 'available') { row.dataset.state = data.status; row.hidden = true; return; }
+            const template = document.createElement('template'); template.innerHTML = data.html.trim();
+            const next = template.content.firstElementChild;
+            if (!registration) next.classList.toggle('is-first', row.classList.contains('is-first'));
+            row.replaceWith(next);
+            if (registration && !selectedOrder) selectOrder(next.querySelector('[data-register-order]'));
+        };
+        const tooMany = 'Too many searches. Wait a minute, then retry.';
+        // One request checks every given row; each row then shows its own answer.
+        const check = async rows => {
+            rows = rows.filter(row => !row.dataset.busy);
+            if (!rows.length) return;
+            rows.forEach(row => {
+                row.dataset.busy = '1'; row.setAttribute('aria-busy', 'true');
+                row.dataset.state = 'idle';
+                if (row.dataset.registerTile !== undefined) return;
                 row.querySelector('.domains-result__status').innerHTML = '<span class="domains-checking">Checking</span>';
                 row.querySelector('.domains-result__price').replaceChildren();
                 row.querySelector('.domains-result__note').textContent = '';
                 row.querySelector('.domains-result__action').replaceChildren();
-            }
+            });
             let note = list.dataset.mode === 'transfer' ? 'We couldn’t check this transfer right now. Try again in a few minutes.'
                 : 'We couldn’t check this name right now. Retry in a minute.';
+            let answers = [];
             try {
                 const response = await fetch(list.dataset.domainsResults, {method: 'POST', credentials: 'same-origin',
                     headers: {'Content-Type': 'application/json', 'Accept': 'application/json',
                         'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''},
-                    body: JSON.stringify({domain: row.dataset.domain, _request_key: list.dataset.requestKey,
+                    body: JSON.stringify({_request_key: list.dataset.requestKey,
                         ...(list.dataset.mode === 'transfer' ? {mode: 'transfer'} : {}), ...(list.dataset.replace ? {replace: list.dataset.replace} : {}),
-                        ...(list.dataset.instead ? {instead: 1} : {}), ...(row.dataset.term ? {term: row.dataset.term} : {}), ...(tile ? {tile: 1} : {})})});
-                if (response.status === 429) note = 'Too many searches. Wait a minute, then retry.';
+                        ...(list.dataset.instead ? {instead: 1} : {}),
+                        names: rows.map(row => ({domain: row.dataset.domain, ...(row.dataset.term ? {term: row.dataset.term} : {}),
+                            ...(row.dataset.registerTile !== undefined ? {tile: 1} : {})}))})});
+                if (response.status === 429) note = tooMany;
                 if (response.status === 419) {
                     note = expiredNote;
-                    if (tile) suggestionsExpired = true;
+                    if (rows.some(row => row.dataset.registerTile !== undefined)) suggestionsExpired = true;
                 }
-                if (!response.ok) throw new Error();
-                const data = await response.json();
-                if (!data.html) throw new Error();
-                if (tile && data.status !== 'available') { row.dataset.state = data.status; row.hidden = true; return; }
-                const template = document.createElement('template'); template.innerHTML = data.html.trim();
-                const next = template.content.firstElementChild;
-                if (!registration) next.classList.toggle('is-first', row.classList.contains('is-first'));
-                row.replaceWith(next);
-                if (registration && !selectedOrder) selectOrder(next.querySelector('[data-register-order]'));
-            } catch {
-                if (tile) { row.dataset.state = 'error'; row.hidden = true; return; }
-                row.dataset.state = 'error';
-                const status = row.querySelector('.domains-result__status');
-                status.replaceChildren(); const badge = document.createElement('span');
-                badge.className = list.dataset.mode === 'transfer' ? 'domains-result-label' : 'domains-badge domains-status domains-tone-bad'; badge.textContent = 'Couldn’t check'; status.append(badge);
-                row.querySelector('.domains-result__price').replaceChildren();
-                const message = row.querySelector('.domains-result__note'); message.textContent = note;
-                if (list.dataset.supportUrl && !/expired|Too many/.test(note)) {
-                    const support = document.createElement('a'); support.className = 'domains-a';
-                    support.href = list.dataset.supportUrl; support.textContent = 'Contact support'; message.append(' ', support);
-                }
-                const actions = row.querySelector('.domains-result__action'); actions.replaceChildren();
-                const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = 'Retry'; retry.ariaLabel = 'Retry ' + row.dataset.domain;
-                retry.className = 'domains-btn domains-btn--secondary'; retry.dataset.domainsRetry = ''; actions.append(retry);
-            } finally { delete row.dataset.busy; row.removeAttribute('aria-busy'); summary(); }
+                if (response.ok) answers = (await response.json()).rows || [];
+            } catch {}
+            rows.forEach((row, index) => {
+                // A name past the search limit is refused on its own row; the names before it keep their answers.
+                if (answers[index]?.html) show(row, answers[index]); else fail(row, answers[index]?.message === tooMany ? tooMany : note);
+                delete row.dataset.busy; row.removeAttribute('aria-busy');
+            });
+            summary();
         };
-        list.addEventListener('click', async e => {
-            if (e.target.closest('[data-domains-retry]')) check(e.target.closest('[data-domains-result]'));
+        list.addEventListener('click', e => {
+            if (e.target.closest('[data-domains-retry]')) check([e.target.closest('[data-domains-result]')]);
             if (suggestionsExpired || !e.target.closest('[data-register-retry]')) return;
-            const tiles = unchecked(); failed.hidden = true;
-            tiles.forEach(tile => { tile.dataset.state = 'idle'; });
-            for (const tile of tiles) await check(tile);
+            failed.hidden = true;
+            check(unchecked());
         });
         if (registration) {
             list.addEventListener('change', event => {
@@ -338,9 +350,8 @@
                 selectOrder(select.form.querySelector('[data-register-order]'));
             });
         }
-        // Serial human-origin requests; no automatic retry and no optional shared account limiter yet.
-        const queue = [...list.querySelectorAll('[data-state="idle"]')];
-        (async () => { for (const row of queue) await check(row); })();
+        // One human-origin request for the whole search; no automatic retry.
+        check([...list.querySelectorAll('[data-state="idle"]')]);
     });
 })();
 </script>

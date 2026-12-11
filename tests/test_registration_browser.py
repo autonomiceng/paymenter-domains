@@ -92,23 +92,27 @@ const localUrl = path => new URL(path, localOrigin).href;
             }
             if (method === 'POST' && url.href === orderUrl) return route.fulfill({status: 204});
             if (method !== 'POST' || url.href !== checkUrl) return refuse('Unexpected method or destination');
-            const {domain, tile} = request.postDataJSON();
-            if (domain === 'example.net' && !tile && retryCount++ === 0) return route.fulfill({status: 503});
-            if (domain === 'retry.test' && expired) return route.fulfill({status: 419});
-            if (domain === 'retry.test' && suggestionFailures++ === 0) return route.fulfill({status: 503});
-            const answer = answers[(tile ? 'tile:' : '') + domain];
-            assert.ok(answer, 'Lookup asks for a rendered name: ' + domain);
-            return route.fulfill({json: typeof answer === 'string' ? {status: 'available', html: answer} : answer});
+            // One request answers every row of a search; an expired session refuses the whole request.
+            const {names} = request.postDataJSON();
+            if (expired && names.some(row => row.domain === 'retry.test')) return route.fulfill({status: 419});
+            return route.fulfill({json: {rows: names.map(({domain, tile}) => {
+                if (domain === 'example.net' && !tile && retryCount++ === 0) return {status: 'error', message: 'Couldn’t check this name.'};
+                if (domain === 'retry.test' && suggestionFailures++ === 0) return {status: 'error', message: 'Couldn’t check this name.'};
+                const answer = answers[(tile ? 'tile:' : '') + domain];
+                assert.ok(answer, 'Lookup asks for a rendered name: ' + domain);
+                return typeof answer === 'string' ? {status: 'available', html: answer} : answer;
+            })}});
         });
         await page.goto(localUrl('/'));
         const search = page.getByRole('search');
         const name = search.getByRole('textbox');
+        const asks = (request, domain, tile) => request.method() === 'POST' && request.url() === checkUrl
+            && request.postDataJSON().names.some(row => row.domain === domain && Boolean(row.tile) === tile);
         const fields = async submitted => {
             const posted = new URLSearchParams((await submitted).postData());
             return [posted.get('domain'), posted.get('term'), posted.get('quoted_total')];
         };
-        const retried = page.waitForRequest(request => request.method() === 'POST'
-            && request.url() === checkUrl && request.postDataJSON().domain === 'example.net');
+        const retried = page.waitForRequest(request => asks(request, 'example.net', false));
         await page.getByRole('button', {name: 'Retry example.net'}).click();
         await retried;
         const typed = page.getByRole('listitem').filter({has: page.getByRole('combobox')});
@@ -124,8 +128,7 @@ const localUrl = path => new URL(path, localOrigin).href;
         await page.waitForFunction(() => !document.querySelector('[data-register-tile][data-state="idle"]'));
         assert.deepEqual(await shownTiles(), ['example.org'], 'Only the available suggestion stays');
         // A failed check is not a taken name: the page offers Retry, which checks the same name again.
-        const recheck = page.waitForRequest(request => request.method() === 'POST' && request.url() === checkUrl
-            && request.postDataJSON().domain === 'retry.test' && request.postDataJSON().tile);
+        const recheck = page.waitForRequest(request => asks(request, 'retry.test', true));
         await page.locator('[data-register-failed]').getByRole('button', {name: 'Retry', exact: true}).click();
         await recheck;
         await tiles.getByRole('button', {name: 'Add to cart, retry.test'}).waitFor();
@@ -139,8 +142,7 @@ const localUrl = path => new URL(path, localOrigin).href;
         await page.getByRole('status').filter({hasText: '.invalid'}).waitFor();
         assert.equal(await name.inputValue(), 'example.invalid');
         await name.fill('example.net');
-        const resolved = page.waitForRequest(request => request.method() === 'POST'
-            && request.url() === checkUrl && request.postDataJSON().domain === 'example.net');
+        const resolved = page.waitForRequest(request => asks(request, 'example.net', false));
         await search.getByRole('button', {name: 'Search'}).click();
         await resolved;
         assert.equal(await name.inputValue(), 'example.net', 'A sold ending other than the first stays in the field');

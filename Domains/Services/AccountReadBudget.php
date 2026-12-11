@@ -14,15 +14,18 @@ final class AccountReadBudget implements ReadLimiter
     public function restricted(int $limit): self { return new self($this->clock,min($limit,$this->backgroundLimit),$this->interactiveLimit); }
     public function acquire(AccountBinding $binding, RequestOrigin $origin): string
     { return $this->reserve($binding,$origin,1); }
-    /** Reserve all physical reads before sending. One lease spans the bounded feed deadline. */
-    public function reserve(AccountBinding $binding, RequestOrigin $origin, int $calls): string
+    /**
+     * Reserve all physical reads before sending. One lease spans the bounded feed deadline. A search group reserves no
+     * calls and gives its own short lease end: each of its wires is charged as it starts (charge()).
+     */
+    public function reserve(AccountBinding $binding, RequestOrigin $origin, int $calls, ?\DateTimeImmutable $until = null): string
     {
-        if($calls<1||$calls>60){throw new \InvalidArgumentException('Invalid read group.');}
+        if($calls<($until===null?1:0)||$calls>60){throw new \InvalidArgumentException('Invalid read group.');}
         OperationClaims::outside();
-        $token=DB::transaction(function () use ($binding,$origin,$calls): ?string {
+        $token=DB::transaction(function () use ($binding,$origin,$calls,$until): ?string {
             $a=Account::where('server_id',$binding->serverId)->lockForUpdate()->firstOrFail();
             $binding->requireMatch(AccountBindings::binding($a));
-            $now=$this->micros(); $q=DB::table('domains_read_budgets');
+            $now=self::micros($this->clock->now()); $q=DB::table('domains_read_budgets');
             $row=(clone $q)->where('server_id',$binding->serverId)->lockForUpdate()->first();
             $leases=$row?json_decode($row->leases,true,8,JSON_THROW_ON_ERROR):[];
             if ($row && $row->account_fingerprint!==$binding->fingerprint) { throw new \DomainException('Read budget binding changed.'); }
@@ -50,7 +53,7 @@ final class AccountReadBudget implements ReadLimiter
             if (!$shared && $interactive && $row && $now<(int)$row->next_api_at) {
                 throw new ReadDeferred('Account read budget unavailable.', (int)$row->next_api_at-$now);
             }
-            $token=bin2hex(random_bytes(16)); $leases[$token]=['route'=>$route,'until'=>$now+max(30000000,$calls*25000000+5000000)];
+            $token=bin2hex(random_bytes(16)); $leases[$token]=['route'=>$route,'until'=>$until?self::micros($until):$now+max(30000000,$calls*25000000+5000000)];
             $values=['account_fingerprint'=>$binding->fingerprint,'window_at'=>$window,'used'=>$used+$calls,'leases'=>json_encode($leases,JSON_THROW_ON_ERROR),
                 'next_api_at'=>!$shared && $interactive?$now+1000000:($row->next_api_at??0)];
             $q->updateOrInsert(['server_id'=>$binding->serverId],$values); return $token;
@@ -93,5 +96,30 @@ final class AccountReadBudget implements ReadLimiter
             $q->update(['leases'=>json_encode($leases,JSON_THROW_ON_ERROR)]);
         });
     }
-    private function micros(): int { $now=$this->clock->now(); return (int)$now->format('U')*1000000+(int)$now->format('u'); }
+    /** Count one search group wire against the shared minute before it is sent; failed sends stay counted. */
+    public function charge(AccountBinding $binding, string $token): void
+    {
+        OperationClaims::outside();
+        $charged=DB::transaction(function () use ($binding,$token): bool {
+            $a=Account::where('server_id',$binding->serverId)->lockForUpdate()->firstOrFail(); $binding->requireMatch(AccountBindings::binding($a));
+            $q=DB::table('domains_read_budgets')->where('server_id',$binding->serverId); $row=(clone $q)->lockForUpdate()->firstOrFail();
+            if ($row->account_fingerprint!==$binding->fingerprint) { throw new \DomainException('Read budget binding changed.'); }
+            $now=self::micros($this->clock->now()); $window=(int)$row->window_at; $used=(int)$row->used;
+            if ($now-$window>=60000000) { $window=$now; $used=0; }
+            $lease=json_decode($row->leases,true,8,JSON_THROW_ON_ERROR)[$token]??null;
+            if (($lease['until']??0)<=$now || $used>=$this->interactiveLimit) { return false; }
+            $q->update(['window_at'=>$window,'used'=>$used+1]); return true;
+        });
+        if (!$charged) { throw new ReadDeferred('Account read budget unavailable.'); }
+    }
+    /** The limiter of one search group's wires: each charges the minute under the group's lease, which stays held until released here. */
+    public function group(string $token): ReadLimiter
+    {
+        return new class($this, $token) implements ReadLimiter {
+            public function __construct(private readonly AccountReadBudget $budget, private readonly string $token) {}
+            public function acquire(AccountBinding $binding, RequestOrigin $origin): string { $this->budget->charge($binding, $this->token); return $this->token; }
+            public function release(AccountBinding $binding, RequestOrigin $origin, string $token): void {}
+        };
+    }
+    private static function micros(\DateTimeImmutable $at): int { return (int)$at->format('U')*1000000+(int)$at->format('u'); }
 }
