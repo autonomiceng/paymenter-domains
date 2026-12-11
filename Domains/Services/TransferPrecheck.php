@@ -11,6 +11,8 @@ use Paymenter\Extensions\Servers\Domains\Models\Tld;
 /** External one-year code transfers only. No dispatch or new registry-schema acceptance. */
 final readonly class TransferPrecheck
 {
+    public const LOCK_POLICY_INVALID = 'Invalid transfer lock policy.';
+    public const CHECK_EXPIRED = 'Transfer check expired.';
     public function __construct(private Rdap $rdap) {}
     public const ENDINGS_KEY = 'domains_transfer_endings';
     public const ENDING_REFUSED = 'Transfer ending is not accepted.';
@@ -34,7 +36,7 @@ final readonly class TransferPrecheck
         $days = [];
         foreach (['domains_transfer_creation_lock_days', 'domains_transfer_previous_lock_days'] as $key) {
             $v = $settings->get($key)?->value ?? 60;
-            if (filter_var($v, FILTER_VALIDATE_INT) === false || (int) $v < 0 || (int) $v > 365) { throw new \DomainException('Invalid transfer lock policy.'); }
+            if (filter_var($v, FILTER_VALIDATE_INT) === false || (int) $v < 0 || (int) $v > 365) { throw new \DomainException(self::LOCK_POLICY_INVALID); }
             $days[] = (int) $v;
         }
         return $days;
@@ -46,7 +48,7 @@ final readonly class TransferPrecheck
         $r = $driver->availability(new Query($name, Action::Transfer, 1), $context);
         $driver->binding()->requireMatch($r->binding);
         $rdap = $this->rdap->precheck($name, $days[0], $days[1], $context->now(), $context);
-        if ($context->now() >= $context->deadline) { throw new \DomainException('Transfer check expired.'); }
+        if ($context->now() >= $context->deadline) { throw new \DomainException(self::CHECK_EXPIRED); }
         if (!$rdap['allowed'] && $rdap['code'] === 'transfer_not_registered') { throw new WriteHeld('transfer_not_registered'); }
         if (!$rdap['allowed']) { throw new TransferRestriction($rdap['code'], isset($rdap['retry_at']) ? new \DateTimeImmutable($rdap['retry_at']) : null, $days, $rdap['registrar_locked'] ?? false); }
         // A public restriction can explain a refusal, but never replaces positive registrar eligibility.

@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\{Models\OfferRow, Models\Tld, Money\MoneyDisplay};
 use Paymenter\Extensions\Servers\Domains\Services\{EndingChoices,PriceList};
@@ -99,7 +100,7 @@ final class SellTable
     private function grants(): StaffGrants { return $this->grants??=Staff::requireView(); }
     public function rule(int $server): array { return $this->rules[$server]??=$this->source()->rule($server); }
     /** Why this row can't be saved, or null when it can. */
-    public function blocked(OfferRow $row): ?string { return EndingChoices::hidden($row->tld)?'This TLD is hidden.':null; }
+    public function blocked(OfferRow $row): ?string { return EndingChoices::hidden($row->tld)?OfferTerms::HIDDEN:null; }
     /** @return array{label:string,tone:string,next?:string,open?:?string} */
     public function status(OfferRow $row): array
     {

@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
 /** Reviewed longer renewal terms. Annual renewal retains its existing authority. */
 final class TermSupport
 {
+    public const RENEWAL_TERM_UNAVAILABLE = 'Renewal term unavailable.';
     public const FIRST_PASS = ['com', 'net', 'org'];
     public const EXACT_QUOTES = Offers::EXACT_RENEWAL_QUOTES;
     public const REVIEWED_EVIDENCE = Offers::REVIEWED_RENEWAL_EVIDENCE;
@@ -97,7 +98,7 @@ final class TermSupport
     public static function cap(array $terms, int $years): ?array
     {
         $term = $terms[$years] ?? null;
-        if ($term === null || !$term['available']) { throw new \DomainException('Renewal term unavailable.'); }
+        if ($term === null || !$term['available']) { throw new \DomainException(self::RENEWAL_TERM_UNAVAILABLE); }
         return $term['cost'] === null ? null : ['amount' => $term['cost'], 'currency' => 'USD'];
     }
 

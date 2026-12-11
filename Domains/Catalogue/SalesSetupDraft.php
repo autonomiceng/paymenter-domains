@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CatalogueFreshness};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
-use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferReader, OfferTerms};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionOffers, CardFee, NativeCatalogue, PricingRules, SiteDnsDefault, StaffSettingsReview as Review, StaffSettingsReview};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferPublication;
@@ -20,6 +20,12 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferPublication;
 /** A normalized selection. Both the preview and the locked writer rebuild its local evidence. */
 final readonly class SalesSetupDraft
 {
+    public const IDENTITY_UNREADABLE='Registrar account identity unreadable.';
+    public const FRESHNESS_UNREADABLE='Registrar price freshness unreadable.';
+    public const SETTINGS_UNREADABLE='Registrar sales settings unreadable.';
+    public const TERMS_UNSUPPORTED='Requested registrar terms are unsupported.';
+    public const OPTIONS_INVALID='Invalid sales setup options.';
+    public const PRICING_INVALID='Invalid pricing fields.';
     public array $suffixes;
     private array $actions;
     private ?int $longest;
@@ -44,7 +50,7 @@ final readonly class SalesSetupDraft
             || !$options['register'] && !$options['transfer']
             || !in_array($options['pricing'] ?? null, ['keep','default','custom'], true)
             || isset($options['longest']) && (!is_int($options['longest']) || !TermSupport::valid($options['longest']))) {
-            throw new \InvalidArgumentException('Invalid sales setup options.');
+            throw new \InvalidArgumentException(self::OPTIONS_INVALID);
         }
         $this->actions = array_values(array_filter(['register','transfer'], static fn ($a) => $options[$a]));
         $this->pricing = $options['pricing'];
@@ -52,7 +58,7 @@ final readonly class SalesSetupDraft
         $fields = $options['rule'] ?? [];
         if (!is_array($fields) || $this->pricing !== 'custom' && $fields !== []
             || array_diff(array_keys($fields), ['mode','markup','round_up','fixed_register','fixed_renew','fixed_transfer'])) {
-            throw new \InvalidArgumentException('Invalid pricing fields.');
+            throw new \InvalidArgumentException(self::PRICING_INVALID);
         }
         $this->ruleFields = $fields;
     }
@@ -98,11 +104,11 @@ final readonly class SalesSetupDraft
             try {
                 $bindings[$id] = AccountBindings::binding($a);
             } catch (\DomainException|\InvalidArgumentException|\TypeError|\ValueError|\Illuminate\Contracts\Encryption\DecryptException) {
-                $accountErrors[$id] = 'Registrar account identity unreadable.';
+                $accountErrors[$id] = self::IDENTITY_UNREADABLE;
                 continue;
             }
             if (!isset($freshness[$id])) {
-                $accountErrors[$id] = 'Registrar price freshness unreadable.';
+                $accountErrors[$id] = self::FRESHNESS_UNREADABLE;
                 continue;
             }
             $b = $bindings[$id];
@@ -168,7 +174,7 @@ final readonly class SalesSetupDraft
                 $row['reason'] = match ($block) {
                     null => null,
                     'unsupported_facts' => OfferTerms::unsupportedCause($facts, $binding->registrarKey, $name),
-                    default => 'Requested registrar terms are unsupported.',
+                    default => self::TERMS_UNSUPPORTED,
                 };
                 [$row, $command] = $this->propose($row, $t, $before, $intent, $block, $rule, $defaultRule, $fee, $showCosts,
                     $readiness[$this->serverId], $now, $native[$t->id] ?? []);
@@ -218,7 +224,7 @@ final readonly class SalesSetupDraft
     {
         foreach ([$t, ...$prices] as $p) {
             if ($p->account_fingerprint !== $binding->fingerprint || $p->registrar_key !== $binding->registrarKey) {
-                throw new \DomainException('Offer or price binding changed.');
+                throw new \DomainException(OfferReader::PRICE_BINDING_CHANGED);
             }
         }
         return OfferState::snapshot($binding, $t, self::defaults($account, $t, $policy), $policy, $prices, $retail, true, freshness: $freshness, nameservers: $nameservers);
@@ -232,7 +238,7 @@ final readonly class SalesSetupDraft
             OfferState::revision($offer, $defaults, $policy);
             return $defaults;
         } catch (\JsonException|\DomainException|\InvalidArgumentException|\ValueError|\TypeError) {
-            throw new \DomainException('Registrar sales settings unreadable.');
+            throw new \DomainException(self::SETTINGS_UNREADABLE);
         }
     }
 

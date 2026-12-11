@@ -6,25 +6,43 @@ namespace Paymenter\Extensions\Servers\Domains\Data\Adoption;
 /** Safe staff projection; no provider ID, binding, request key/digest or private reply. */
 final readonly class Review implements \JsonSerializable
 {
+    public const READY = 'ready';
+    public const PERMISSION_DENIED = 'permission_denied';
+    public const MAPPING_UNCONFIRMED = 'mapping_unconfirmed';
+    public const NATIVE_EXPIRY_PRESENT = 'native_expiry_present';
+    public const ACCOUNT_UNCONFIRMED = 'account_unconfirmed';
+    public const COMPETING_HOLDING = 'competing_holding';
+    public const UNRESOLVED_DEBT = 'unresolved_debt';
+    public const IDENTITY_UNCONFIRMED = 'identity_unconfirmed';
+    public const PREVIEW_FAILED = 'preview_failed';
+    public const READ_FAILED = 'read_failed';
+    public const AUTO_RENEW_ON = 'auto_renew_on';
+    public const AUTO_RENEW_UNKNOWN = 'auto_renew_unknown';
+    public const EXPIRY_UNCONFIRMED = 'expiry_unconfirmed';
+    public const EXPIRY_DISAGREES = 'expiry_disagrees';
+    public const EXPIRED = 'expired';
+    public const STATE_UNCONFIRMED = 'state_unconfirmed';
+    public const CHANGED = 'changed';
+    public const PRICE_UNCONFIRMED = 'price_unconfirmed';
     public const LABELS = [
-        'ready' => 'Checks passed. Import is off on this site.',
-        'permission_denied' => "You don't have permission to preview imports.",
-        'mapping_unconfirmed' => "Couldn't confirm the customer, order or annual domain service.",
-        'native_expiry_present' => 'The service still has an expiry date. Ask the site administrator to set it up for Domains billing first.',
-        'account_unconfirmed' => "Couldn't confirm the account, its mode or this site.",
-        'competing_holding' => 'Another service or domain uses this name, including cancelled services.',
-        'unresolved_debt' => 'An open registrar request or an unpaid or unconfirmed invoice blocks import.',
-        'identity_unconfirmed' => "Couldn't confirm the exact name, account owner or registrar domain ID.",
-        'preview_failed' => "Couldn't finish the check. Try again later. If it repeats, contact the site administrator.",
-        'read_failed' => "Couldn't read from the registrar. Try again later.",
-        'auto_renew_on' => 'Registrar auto-renew is on. Turn it off at the registrar, then check again.',
-        'auto_renew_unknown' => "Couldn't confirm that registrar auto-renew is off.",
-        'expiry_unconfirmed' => "Couldn't confirm the exact expiry at the registrar.",
-        'expiry_disagrees' => 'The registrar expiry differs from another read or the old record. Fix the dates first.',
-        'expired' => 'This domain has expired. Import needs a future expiry.',
-        'state_unconfirmed' => "Couldn't confirm the domain is active with no hold or redemption.",
-        'changed' => 'The service, permissions, account or price changed during the check. Check again.',
-        'price_unconfirmed' => "Couldn't confirm the annual price, charge, tax or invoice timing.",
+        self::READY => 'Checks passed. Import is off on this site.',
+        self::PERMISSION_DENIED => "You don't have permission to preview imports.",
+        self::MAPPING_UNCONFIRMED => "Couldn't confirm the customer, order or annual domain service.",
+        self::NATIVE_EXPIRY_PRESENT => 'The service still has an expiry date. Ask the site administrator to set it up for Domains billing first.',
+        self::ACCOUNT_UNCONFIRMED => "Couldn't confirm the account, its mode or this site.",
+        self::COMPETING_HOLDING => 'Another service or domain uses this name, including cancelled services.',
+        self::UNRESOLVED_DEBT => 'An open registrar request or an unpaid or unconfirmed invoice blocks import.',
+        self::IDENTITY_UNCONFIRMED => "Couldn't confirm the exact name, account owner or registrar domain ID.",
+        self::PREVIEW_FAILED => "Couldn't finish the check. Try again later. If it repeats, contact the site administrator.",
+        self::READ_FAILED => "Couldn't read from the registrar. Try again later.",
+        self::AUTO_RENEW_ON => 'Registrar auto-renew is on. Turn it off at the registrar, then check again.',
+        self::AUTO_RENEW_UNKNOWN => "Couldn't confirm that registrar auto-renew is off.",
+        self::EXPIRY_UNCONFIRMED => "Couldn't confirm the exact expiry at the registrar.",
+        self::EXPIRY_DISAGREES => 'The registrar expiry differs from another read or the old record. Fix the dates first.',
+        self::EXPIRED => 'This domain has expired. Import needs a future expiry.',
+        self::STATE_UNCONFIRMED => "Couldn't confirm the domain is active with no hold or redemption.",
+        self::CHANGED => 'The service, permissions, account or price changed during the check. Check again.',
+        self::PRICE_UNCONFIRMED => "Couldn't confirm the annual price, charge, tax or invoice timing.",
     ];
     public static function priceNotice(?string $code): string
     { return match ($code) {

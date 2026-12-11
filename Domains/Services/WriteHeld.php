@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 final class WriteHeld extends \DomainException
 {
+    public const MESSAGE = 'Registrar write is held.';
     /** A retry cannot change these answers, so the way out is to cancel and credit. */
     public const FINAL_REFUSALS = ['name_unavailable', 'premium_name', 'order_not_supported'];
     /** Raised by preflight reads and order checks, before the seal, so nothing reached the registrar. */
@@ -13,6 +14,6 @@ final class WriteHeld extends \DomainException
         if (!in_array($reason, ['namesilo_account_guard', 'transfer_not_registered', 'write_disabled', 'processing', 'write_acceptance_required', 'write_rate_limited', 'contact_profile_proof_required', 'nameservers_required', 'registry_details_unsupported', 'usd_balance_required','enom_test_transfer_usd_balance_required', 'enom_test_setup_required', ...self::UNSENT_REFUSALS], true)) {
             throw new \InvalidArgumentException('Invalid write hold.');
         }
-        parent::__construct('Registrar write is held.');
+        parent::__construct(self::MESSAGE);
     }
 }

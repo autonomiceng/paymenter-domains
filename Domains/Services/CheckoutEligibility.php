@@ -11,6 +11,10 @@ use Paymenter\Extensions\Servers\Domains\Data\{Action,Disposition,Query,RequestB
 /** Short-lived server-side read evidence. A receipt never replaces locked seller admission. */
 class CheckoutEligibility
 {
+    public const ACTION_UNAVAILABLE = 'Acquisition unavailable.';
+    public const ACCOUNT_CHANGED = 'Eligibility account changed.';
+    public const TRANSFERS_UNCONFIGURED = 'Transfer eligibility is not configured.';
+    public const CART_LOCKED = 'Eligibility reads require an unlocked cart.';
     protected function catalogue(): AcquisitionOffers
     { return CallerRouting::resolve(AcquisitionOffers::class) ?? throw new \DomainException(FreshInstallation::MESSAGE); }
 
@@ -21,7 +25,7 @@ class CheckoutEligibility
     /** Registration refreshes share one bounded read per cart/name/account/offer. */
     public function refresh(string $token, string $name, SaleSelection $selection, array $identity, ?CheckoutRefreshBudget $batch = null): string
     {
-        if (DB::transactionLevel() !== 0) { throw new \LogicException('Eligibility reads require an unlocked cart.'); }
+        if (DB::transactionLevel() !== 0) { throw new \LogicException(self::CART_LOCKED); }
         $batch?->remainingMilliseconds();
         $receipt = Cache::get('domains.checkout.'.$token);
         if (is_array($receipt) && ($receipt['identity'] !== $identity || $receipt['name'] !== $name)) {
@@ -54,7 +58,7 @@ class CheckoutEligibility
 
     public function observe(string $name, SaleSelection $selection, array $identity, ?CheckoutRefreshBudget $batch = null): string
     {
-        if (DB::transactionLevel() !== 0) { throw new \LogicException('Eligibility reads require an unlocked cart.'); }
+        if (DB::transactionLevel() !== 0) { throw new \LogicException(self::CART_LOCKED); }
         if ($selection->action !== 'register') { return $this->observeFresh($name, $selection, $identity, $batch); }
         $key = 'domains.checkout.refresh.'.hash('sha256', json_encode([$name, $identity, get_object_vars($selection)], JSON_THROW_ON_ERROR));
         $read = function () use ($key, $name, $selection, $identity, $batch): string {
@@ -80,16 +84,16 @@ class CheckoutEligibility
 
     private function observeFresh(string $name, SaleSelection $selection, array $identity, ?CheckoutRefreshBudget $batch = null): string
     {
-        if (DB::transactionLevel() !== 0) { throw new \LogicException('Eligibility reads require an unlocked cart.'); }
-        if (!in_array($selection->action, ['register', 'transfer'], true)) { throw new \DomainException('Acquisition unavailable.'); }
+        if (DB::transactionLevel() !== 0) { throw new \LogicException(self::CART_LOCKED); }
+        if (!in_array($selection->action, ['register', 'transfer'], true)) { throw new \DomainException(self::ACTION_UNAVAILABLE); }
         $this->catalogue()->validate($selection, name: $name);
         $driver = $this->bindings->reader($selection->serverId);
-        if ($driver->binding()->fingerprint !== $selection->fingerprint) { throw new \DomainException('Eligibility account changed.'); }
+        if ($driver->binding()->fingerprint !== $selection->fingerprint) { throw new \DomainException(self::ACCOUNT_CHANGED); }
         $started = $this->clock->now();
         $transfer = null;
         if ($selection->action === 'transfer') {
             $deadline = $started->modify('+'.min(25000, $batch?->remainingMilliseconds() ?? 25000).' milliseconds');
-            $transfer = ($this->transfers ?? throw new \DomainException('Transfer eligibility is not configured.'))->check($name, $selection, $driver,
+            $transfer = ($this->transfers ?? throw new \DomainException(self::TRANSFERS_UNCONFIGURED))->check($name, $selection, $driver,
                 new RequestContext($driver->binding(), RequestOrigin::Interactive, $deadline, new RequestBudget(3), $this->clock, Runtime::limiter()));
             $batch?->remainingMilliseconds();
         } else {

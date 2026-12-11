@@ -12,6 +12,9 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 /** Dormant read-only refresh. The financial reconciliation/completion services are never called. */
 final class DomainObservation
 {
+    public const DEADLINE_REACHED='Observation deadline reached.';
+    public const NAME_CHANGED='Observation name changed.';
+    public const UNAVAILABLE='Observation unavailable.';
     public function __construct(private readonly AccountBindings $bindings, private readonly Clock $clock, private readonly ReadLimiter $budget, private readonly ?OwnerPorts $records=null, private readonly ?\Closure $recordGate=null, private readonly ?\Closure $observationReader=null) {}
     /** A core-only observer cannot fill record inventory; do not repeatedly wake it for missing families. */
     public function readsRecords(): bool { return $this->records!==null||$this->observationReader!==null; }
@@ -52,9 +55,9 @@ final class DomainObservation
                 $result=$reader->reconcile($attempt,$ctx); $result->requireAttempt($attempt); $facts=$result->result()->evidence();
                 $snapshot=$facts->domain; $transfer=$facts->transfer;
             } else { $result=$reader->readDomain($seed->domain,$ctx); $binding->requireMatch($result->binding); $snapshot=$result->evidence()->domain; }
-            if ($snapshot) { $binding->requireMatch($snapshot->binding); if ($snapshot->name!==$seed->domain) { throw new \DomainException('Observation name changed.'); } }
-            if ($this->clock->now()>=$ctx->deadline) { throw new \DomainException('Observation deadline reached.'); }
-            if (!$snapshot&&$transfer===TransferStatus::Unknown) { throw new \DomainException('Observation unavailable.'); }
+            if ($snapshot) { $binding->requireMatch($snapshot->binding); if ($snapshot->name!==$seed->domain) { throw new \DomainException(self::NAME_CHANGED); } }
+            if ($this->clock->now()>=$ctx->deadline) { throw new \DomainException(self::DEADLINE_REACHED); }
+            if (!$snapshot&&$transfer===TransferStatus::Unknown) { throw new \DomainException(self::UNAVAILABLE); }
         } catch (ReadDeferred|EnomTestCallLimit $e) { throw $e; }
         catch (\Throwable $e) {
             $failureCode=ReadFailure::code($e);
@@ -79,7 +82,7 @@ final class DomainObservation
                     foreach ($records['not_applicable']??[] as $kind) { if (isset($capabilities['families'][$kind])) { $capabilities['families'][$kind]='unsupported'; } }
                     $failedFamily=$records['failed_family']??null;
                     if (isset($records['failure_code'])) { $failureCode=ReadFailure::safe($records['failure_code']); }
-                    if ($this->clock->now()>=$ctx->deadline) { throw new \DomainException('Observation deadline reached.'); }
+                    if ($this->clock->now()>=$ctx->deadline) { throw new \DomainException(self::DEADLINE_REACHED); }
                 } catch (ReadDeferred|EnomTestCallLimit) { $records=null; $deferred=true; }
                 catch (GlueDiscoveryLimit) { $records=null; $recordOverflow=true; }
                 catch (\Throwable $error) { $records=['glue'=>['state'=>'partial','records'=>$knownGlue]]; $recordFailed=true; $failureCode=ReadFailure::code($error); }

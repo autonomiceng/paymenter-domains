@@ -9,6 +9,8 @@ use Paymenter\Extensions\Servers\Domains\Models\Account;
 /** Local 60-wire/minute ceiling, shared across origins. Vendor limits are additional, never inferred. */
 final class AccountReadBudget implements ReadLimiter
 {
+    public const BINDING_CHANGED='Read budget binding changed.';
+    public const UNAVAILABLE='Account read budget unavailable.';
     public function __construct(private readonly Clock $clock, private readonly int $backgroundLimit=60, private readonly int $interactiveLimit=60) {if($backgroundLimit<1||$backgroundLimit>60||$interactiveLimit<1||$interactiveLimit>60){throw new \InvalidArgumentException;}}
     /** A narrower background consumer shares usage and leases without double counting. */
     public function restricted(int $limit): self { return new self($this->clock,min($limit,$this->backgroundLimit),$this->interactiveLimit); }
@@ -28,7 +30,7 @@ final class AccountReadBudget implements ReadLimiter
             $now=self::micros($this->clock->now()); $q=DB::table('domains_read_budgets');
             $row=(clone $q)->where('server_id',$binding->serverId)->lockForUpdate()->first();
             $leases=$row?json_decode($row->leases,true,8,JSON_THROW_ON_ERROR):[];
-            if ($row && $row->account_fingerprint!==$binding->fingerprint) { throw new \DomainException('Read budget binding changed.'); }
+            if ($row && $row->account_fingerprint!==$binding->fingerprint) { throw new \DomainException(self::BINDING_CHANGED); }
             // Lease outlives the adapter's fixed25s timeout. Crashed senders cannot free a live slot early.
             $leases=array_filter($leases,static fn($l)=>$l['until']>$now);
             $shared = $binding->registrarKey !== 'namesilo';
@@ -51,7 +53,7 @@ final class AccountReadBudget implements ReadLimiter
             }
             if ($interactive && $waiting) { unset($leases[self::WAITING]); }
             if (!$shared && $interactive && $row && $now<(int)$row->next_api_at) {
-                throw new ReadDeferred('Account read budget unavailable.', (int)$row->next_api_at-$now);
+                throw new ReadDeferred(self::UNAVAILABLE, (int)$row->next_api_at-$now);
             }
             $token=bin2hex(random_bytes(16)); $leases[$token]=['route'=>$route,'until'=>$until?self::micros($until):$now+max(30000000,$calls*25000000+5000000)];
             $values=['account_fingerprint'=>$binding->fingerprint,'window_at'=>$window,'used'=>$used+$calls,'leases'=>json_encode($leases,JSON_THROW_ON_ERROR),
@@ -59,7 +61,7 @@ final class AccountReadBudget implements ReadLimiter
             $q->updateOrInsert(['server_id'=>$binding->serverId],$values); return $token;
         });
         // Thrown after commit, so a waiting search keeps its marker.
-        if ($token===null) { throw new ReadDeferred('Account read budget unavailable.'); }
+        if ($token===null) { throw new ReadDeferred(self::UNAVAILABLE); }
         return $token;
     }
     /** Time is read after both locks, so waiting behind another account transaction never shortens the shared minute. */
@@ -103,14 +105,14 @@ final class AccountReadBudget implements ReadLimiter
         $charged=DB::transaction(function () use ($binding,$token): bool {
             $a=Account::where('server_id',$binding->serverId)->lockForUpdate()->firstOrFail(); $binding->requireMatch(AccountBindings::binding($a));
             $q=DB::table('domains_read_budgets')->where('server_id',$binding->serverId); $row=(clone $q)->lockForUpdate()->firstOrFail();
-            if ($row->account_fingerprint!==$binding->fingerprint) { throw new \DomainException('Read budget binding changed.'); }
+            if ($row->account_fingerprint!==$binding->fingerprint) { throw new \DomainException(self::BINDING_CHANGED); }
             $now=self::micros($this->clock->now()); $window=(int)$row->window_at; $used=(int)$row->used;
             if ($now-$window>=60000000) { $window=$now; $used=0; }
             $lease=json_decode($row->leases,true,8,JSON_THROW_ON_ERROR)[$token]??null;
             if (($lease['until']??0)<=$now || $used>=$this->interactiveLimit) { return false; }
             $q->update(['window_at'=>$window,'used'=>$used+1]); return true;
         });
-        if (!$charged) { throw new ReadDeferred('Account read budget unavailable.'); }
+        if (!$charged) { throw new ReadDeferred(self::UNAVAILABLE); }
     }
     /** The limiter of one search group's wires: each charges the minute under the group's lease, which stays held until released here. */
     public function group(string $token): ReadLimiter

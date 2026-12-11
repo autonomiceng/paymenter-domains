@@ -2,6 +2,9 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol;
+use Paymenter\Extensions\Servers\Domains\Data\RequestContext;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 /** Closed read diagnostics. Exception messages, account secrets and provider bodies are never stored. */
 final class ReadFailure
 {
@@ -21,19 +24,13 @@ final class ReadFailure
         if ($error instanceof \Paymenter\Extensions\Servers\Domains\Registrars\Contract\DomainNotInAccount) { return 'domain_not_in_account'; }
         // Match only known local messages; arbitrary exception text cannot become a diagnostic code.
         return match ($error->getMessage()) {
-            'Registrar read failed.', 'Catalogue batch read failed.', 'Catalogue read failed.', 'Enom price read failed.',
-            'Management transport unavailable.', 'Management response unavailable.'=>'read_failed',
-            'Registrar request deadline reached.', 'Observation deadline reached.'=>'read_deadline',
-            'Observation unavailable.'=>'read_no_evidence', 'Observation name changed.'=>'read_identity_changed',
-            'Domains server is unavailable.', 'Unavailable catalogue account.', 'Unavailable registrar server.'=>'account_unavailable',
-            'Registrar binding mismatch.', 'Observation queue binding changed.', 'Catalogue binding mismatch.'=>'binding_mismatch',
-            'Registrar configuration could not be verified.'=>'configuration_unverified',
-            'Catalogue reader unavailable.', 'Registrar reader could not be created.',
-            'Registrar reader factory returned an invalid handle.'=>'catalogue_reader_unavailable',
-            'Catalogue acceptance is unavailable.'=>'catalogue_acceptance_unavailable',
-            'Acceptance changed during refresh.'=>'catalogue_acceptance_changed',
-            'No catalogue evidence.'=>'catalogue_evidence_missing',
-            'Unaccepted catalogue evidence.', 'Unaccepted refresh subset.'=>'catalogue_evidence_invalid',
+            RequestContext::READ_FAILED, ManagementProtocol::TRANSPORT_UNAVAILABLE, ManagementProtocol::RESPONSE_UNAVAILABLE=>'read_failed',
+            RequestContext::DEADLINE_REACHED, DomainObservation::DEADLINE_REACHED=>'read_deadline',
+            DomainObservation::UNAVAILABLE=>'read_no_evidence', DomainObservation::NAME_CHANGED=>'read_identity_changed',
+            AccountBindings::SERVER_OFF, AccountBindings::CATALOGUE_ACCOUNT_OFF=>'account_unavailable',
+            AccountBindings::BINDING_MISMATCH, HoldingObservationWork::QUEUE_BINDING_CHANGED=>'binding_mismatch',
+            AccountBindings::CONFIGURATION_UNVERIFIED=>'configuration_unverified',
+            RegistrarRegistry::READER_UNAVAILABLE, RegistrarRegistry::READER_INVALID=>'catalogue_reader_unavailable',
             default=>in_array($fallback,self::CODES,true)?$fallback:'read_exception',
         };
     }

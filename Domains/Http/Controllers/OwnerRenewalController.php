@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
 use Illuminate\Http\Request;
+use Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, OwnedDomains, RuntimeIneligible, RuntimeReason};
 /** Owner renewal request: creates or returns this cycle's renewal invoice; never sends a registrar request. */
@@ -31,10 +32,10 @@ final readonly class OwnerRenewalController
             RuntimeReason::OutsideCalendar=>'This domain is too close to its expiry date to renew online. Contact support to renew it.',
             default=>self::UNAVAILABLE}; }
         return $e instanceof \DomainException ? match($e->getMessage()) {
-            'Renewal is off for this adopted registration.'=>'Auto-renew is off for this domain. Contact support if you want to renew it.',
-            'Renewal term exceeds the registry horizon.'=>'Domains can be registered for at most 10 years ahead. Choose a shorter term.',
-            'Renewal term unavailable.'=>'Renewals longer than 1 year aren’t available for this domain yet. Renew for 1 year at a time.',
-            'Existing renewal obligation requires review.'=>match($status) { 'cancelled'=>self::CANCELLED,
+            DomainBilling::RENEWAL_OFF=>'Auto-renew is off for this domain. Contact support if you want to renew it.',
+            DomainBilling::HORIZON_EXCEEDED=>'Domains can be registered for at most 10 years ahead. Choose a shorter term.',
+            TermSupport::RENEWAL_TERM_UNAVAILABLE=>'Renewals longer than 1 year aren’t available for this domain yet. Renew for 1 year at a time.',
+            DomainBilling::OBLIGATION_REVIEW=>match($status) { 'cancelled'=>self::CANCELLED,
                 'review'=>'This renewal is under review. Contact support if you need an update on this renewal.',
                 default=>'This domain already has a renewal invoice for a different term. Pay that invoice, or contact support to change it.'},
             default=>self::UNAVAILABLE} : self::UNAVAILABLE;

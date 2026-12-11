@@ -11,6 +11,9 @@ use Paymenter\Extensions\Servers\Domains\Services\{NativeActivationInformation, 
 /** One-way native projection. Caller owns native locks before server/account/policy/offer locks. */
 final class Projection
 {
+    public const PLAN_INVALID='Invalid or duplicate domain plan.';
+    public const DUPLICATE_PRICE='Duplicate domain price.';
+    public const PRICE_INVALID='Invalid checkout price.';
     /** Exact price objects a publication is saving; NativeDomainGuard refuses every other catalogue price write. */
     private static ?\WeakMap $writes = null;
     public function __construct(private readonly NativeCatalogue $native) {}
@@ -31,19 +34,19 @@ final class Projection
     public static function publicationEvidence(Tld $tld, ?array $actions, array $prices): array
     {
         if ($actions === null || count($actions) !== self::productsFor([$tld])->count()) {
-            throw new \DomainException('Invalid domain product mapping.');
+            throw new \DomainException(NativeCatalogue::PRODUCT_MAPPING_INVALID);
         }
         $evidence = [];
         foreach ($actions as $name => $action) {
             $product = $action['product'];
             $evidence[$name] = ['product' => $product->id, 'stock' => $product->stock, 'plans' => []];
             if ($action['product']->plans->count() !== count($action['plans'])) {
-                throw new \DomainException('Invalid or duplicate domain plan.');
+                throw new \DomainException(self::PLAN_INVALID);
             }
             foreach ($action['plans'] as $years => $plan) {
                 $term = $prices[$name.':'.$years] ?? null;
                 if (!isset($term['after'])) { continue; }
-                if ($plan->prices->count() > 1) { throw new \DomainException('Duplicate domain price.'); }
+                if ($plan->prices->count() > 1) { throw new \DomainException(self::DUPLICATE_PRICE); }
                 $usd = $plan->prices->first();
                 if ($usd !== null) { self::priceDiffers($usd, $term['after']); }
                 $evidence[$name]['plans'][$years] = [$plan->id, $usd?->id, $usd?->getRawOriginal('price'), $usd?->getRawOriginal('setup_fee')];
@@ -61,7 +64,7 @@ final class Projection
             return !$price->exists || PricingRule::minor($price->getRawOriginal('price')) !== PricingRule::units($retail, 2)
                 || PricingRule::minor($price->getRawOriginal('setup_fee')) !== 0;
         } catch (\RuntimeException) {
-            throw new \DomainException('Invalid checkout price.');
+            throw new \DomainException(self::PRICE_INVALID);
         }
     }
 
@@ -90,9 +93,9 @@ final class Projection
         // The batch locks all suffixes together. Publish only identities claimed by this offer's slug or marker.
         foreach (self::productsFor([$tld])->pluck('id') as $id) {
             $product = $products->get($id) ?? throw new \DomainException('Domain product group changed; retry.');
-            $map = $this->native->mapping($product) ?? throw new \DomainException('Reserved domain slug collision.');
-            if ($map['tld']->id !== $tld->id) { throw new \DomainException('Domain product identity changed.'); }
-            if (isset($byAction[$map['action']])) { throw new \DomainException('Duplicate domain product.'); }
+            $map = $this->native->mapping($product) ?? throw new \DomainException(NativeCatalogue::SLUG_COLLISION);
+            if ($map['tld']->id !== $tld->id) { throw new \DomainException(NativeCatalogue::IDENTITY_CHANGED); }
+            if (isset($byAction[$map['action']])) { throw new \DomainException(NativeCatalogue::DUPLICATE_PRODUCT); }
             $byAction[$map['action']] = $product;
         }
         foreach (['register', 'transfer'] as $action) {
@@ -130,7 +133,7 @@ final class Projection
                 $plan->sort = $term;
                 if ($plan->isDirty()) { $plan->save(); }
                 $rows = $plan->prices()->select('*')->selectRaw('CAST(price AS CHAR) AS price, CAST(setup_fee AS CHAR) AS setup_fee')->where('currency_code', 'USD')->get();
-                if ($rows->count() > 1) { throw new \DomainException('Duplicate domain price.'); }
+                if ($rows->count() > 1) { throw new \DomainException(self::DUPLICATE_PRICE); }
                 $price = $rows->first() ?? $plan->prices()->make(['currency_code' => 'USD']);
                 // Native decimal casts may have different scale. Compare exact cents before assigning.
                 if (self::priceDiffers($price, $retail)) {

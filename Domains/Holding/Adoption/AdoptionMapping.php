@@ -7,7 +7,7 @@ use App\Models\{Invoice, Service, User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
 use Paymenter\Extensions\Servers\Domains\{Registrars\Contract\CanonicalName, Renewal\BillingCalendar};
-use Paymenter\Extensions\Servers\Domains\Data\Adoption\{StaffContext, Target};
+use Paymenter\Extensions\Servers\Domains\Data\Adoption\{Review, StaffContext, Target};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DepartureProof, FreshInstallation, HoldingIdentityLock, NativeCatalogue, NativeDomainGuard, PricingRule};
 use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
@@ -22,67 +22,67 @@ final class AdoptionMapping
         $service = $lock ? $lock->nativeRows($target->customerId)['service'] : Service::find($target->serviceId);
         $extension = $lock?->extensionRows();
         $matches = Domain::where(fn ($q) => $q->where('reservation_name', $target->name)->orWhere('domain', $target->name))->orderBy('id')->limit(101)->when($lock, fn ($q) => $q->lockForUpdate())->get();
-        if ($matches->count() > 100) { throw new \DomainException('competing_holding'); }
+        if ($matches->count() > 100) { throw new \DomainException(Review::COMPETING_HOLDING); }
         $departedServices = []; $departureStamps = []; $pending = [];
         foreach ($matches as $match) {
             if ($match->adoptionPending()) { $pending[] = $match; continue; }
             $departureStamps[] = self::departed($match, $target, $lock);
-            if (isset($departedServices[$match->service_id])) { throw new \DomainException('competing_holding'); }
+            if (isset($departedServices[$match->service_id])) { throw new \DomainException(Review::COMPETING_HOLDING); }
             $departedServices[$match->service_id] = $match;
         }
         $matches = collect($pending);
-        if ($matches->count() > 1) { throw new \DomainException('competing_holding'); }
+        if ($matches->count() > 1) { throw new \DomainException(Review::COMPETING_HOLDING); }
         $domain = $matches->first();
-        if (!$service || (int) $service->user_id !== $target->customerId) { throw new \DomainException('mapping_unconfirmed'); }
+        if (!$service || (int) $service->user_id !== $target->customerId) { throw new \DomainException(Review::MAPPING_UNCONFIRMED); }
         $l = $lock ? $lock->nativeRows($target->customerId) : HoldingNativeLocks::take($target->customerId, $target->serviceId, $staff->actorId, true, $domain, adoption: true);
         $service = $l['service']; $order = $l['orders']->firstWhere('id', $service->order_id);
         if (!$order || (int) $order->user_id !== $target->customerId || (int) $service->user_id !== $target->customerId
             || $service->quantity !== 1 || $service->currency_code !== 'USD' || $order->currency_code !== 'USD'
             || !in_array($service->status, ['pending', 'active'], true) || $l['configs']->isNotEmpty()
             || $l['cancel']->where('service_id', $service->id)->contains(fn ($c) => $c->type !== 'end_of_period') || $service->upgrade()->exists()) {
-            throw new \DomainException('mapping_unconfirmed');
+            throw new \DomainException(Review::MAPPING_UNCONFIRMED);
         }
-        if ($service->expires_at !== null) { throw new \DomainException('native_expiry_present'); }
+        if ($service->expires_at !== null) { throw new \DomainException(Review::NATIVE_EXPIRY_PRESENT); }
         $mapping = $lock ? ['action' => $l['markers']->where('key', 'domains_action')->sole()->value, 'tld' => $extension['tld']] : $this->native->mapping($l['product'], $l['plan']);
         $annual = $lock ? $l['plan'] : $this->native->annualPlan($l['product']);
         $tld = $mapping['tld'] ?? null;
         $properties = $l['properties']->where('key', 'domain');
         if (!$tld || ($mapping['action'] ?? null) !== 'register' || (int) $annual->id !== (int) $service->plan_id || (int) $tld->server_id !== $target->serverId
-            || $properties->count() !== 1 || $properties->first()->value !== $target->name) { throw new \DomainException('mapping_unconfirmed'); }
+            || $properties->count() !== 1 || $properties->first()->value !== $target->name) { throw new \DomainException(Review::MAPPING_UNCONFIRMED); }
         CanonicalName::parse($target->name, [$tld->tld]);
         try { $account = $extension['account'] ?? Account::where('server_id', $target->serverId)->sole(); }
-        catch (\Throwable) { throw new \DomainException('account_unconfirmed'); }
+        catch (\Throwable) { throw new \DomainException(Review::ACCOUNT_UNCONFIRMED); }
         $binding = AccountBindings::binding($account);
         if ($binding->registrarKey !== $tld->registrar_key || $binding->environment !== $target->environment
-            || $binding->fingerprint !== $tld->account_fingerprint) { throw new \DomainException('account_unconfirmed'); }
+            || $binding->fingerprint !== $tld->account_fingerprint) { throw new \DomainException(Review::ACCOUNT_UNCONFIRMED); }
         $this->bindings->requireAdoptionSource($binding->registrarKey);
         if ($domain && ((int) $domain->service_id !== $target->serviceId || (int) $domain->user_id !== $target->customerId
             || (int) $domain->server_id !== $target->serverId || $domain->registrar_key !== $binding->registrarKey
-            || $domain->account_fingerprint !== $binding->fingerprint)) { throw new \DomainException('mapping_unconfirmed'); }
+            || $domain->account_fingerprint !== $binding->fingerprint)) { throw new \DomainException(Review::MAPPING_UNCONFIRMED); }
         $sourceExpiry = $domain?->renewal_policy['source_expiry'] ?? $domain?->provider_expires_at?->format('Y-m-d');
         if ($domain) {
             try { new \Paymenter\Extensions\Servers\Domains\Data\DateEvidence($sourceExpiry ?? '', \Paymenter\Extensions\Servers\Domains\Data\ExpiryPrecision::Date, 'import_source'); }
-            catch (\Throwable) { throw new \DomainException('expiry_unconfirmed'); }
-            if ($domain->provider_expires_at !== null && $sourceExpiry !== $domain->provider_expires_at->format('Y-m-d')) { throw new \DomainException('expiry_disagrees'); }
+            catch (\Throwable) { throw new \DomainException(Review::EXPIRY_UNCONFIRMED); }
+            if ($domain->provider_expires_at !== null && $sourceExpiry !== $domain->provider_expires_at->format('Y-m-d')) { throw new \DomainException(Review::EXPIRY_DISAGREES); }
         }
-        if (Domain::where('service_id', $service->id)->when($domain, fn ($q) => $q->whereKeyNot($domain->id))->exists()) { throw new \DomainException('competing_holding'); }
+        if (Domain::where('service_id', $service->id)->when($domain, fn ($q) => $q->whereKeyNot($domain->id))->exists()) { throw new \DomainException(Review::COMPETING_HOLDING); }
         // Canonical syntax permits surrounding ASCII spaces and one trailing dot; include both candidate spellings.
         $peers = Service::whereKeyNot($service->id)
             ->whereHas('properties', fn ($q) => $q->where('key', 'domain')->whereRaw('lower(trim(value)) in (?, ?)', [$target->name, $target->name.'.']))->orderBy('id')->limit(101)->get();
-        if ($peers->count() > 100) { throw new \DomainException('competing_holding'); }
+        if ($peers->count() > 100) { throw new \DomainException(Review::COMPETING_HOLDING); }
         $peerStamps = [];
         foreach ($peers as $peer) {
             $peerNames = $peer->properties()->where('key', 'domain')->orderBy('id')->limit(101)->get();
             if ($peerNames->count() > 100 || !$peerNames->contains(function ($property) use ($target): bool {
                 try { return CanonicalName::normalize($property->value) === $target->name; } catch (\Throwable) { return false; }
-            })) { throw new \DomainException('competing_holding'); }
+            })) { throw new \DomainException(Review::COMPETING_HOLDING); }
             $p = $peer->product; $server = $p?->server;
             $departed = $departedServices[$peer->id] ?? null;
             if ($departed && ((int) $peer->user_id !== (int) $departed->user_id || $peer->status !== 'cancelled'
-                || Domain::where('service_id', $peer->id)->whereKeyNot($departed->id)->exists())) { throw new \DomainException('competing_holding'); }
+                || Domain::where('service_id', $peer->id)->whereKeyNot($departed->id)->exists())) { throw new \DomainException(Review::COMPETING_HOLDING); }
             if (!$departed && (!$p || $p->settings()->whereIn('key', ['domains_catalogue', 'domains_tld_id', 'domains_action', 'domains_registrar'])->exists()
                 || $p->server_id !== null)) {
-                throw new \DomainException('competing_holding');
+                throw new \DomainException(Review::COMPETING_HOLDING);
             }
             $peerStamps[] = self::stamp([$peer->getRawOriginal(), $p?->getRawOriginal(), $server?->getRawOriginal(), $peerNames->map(fn ($n) => $n->getRawOriginal())->all()]);
         }
@@ -92,7 +92,7 @@ final class AdoptionMapping
         if ($ops->count() > 100 || $items->count() > 100 || $ops->contains(fn ($op) => !$domain || !OperationTerminalProof::safe($op, $domain))
             || $invoices->count() !== $items->pluck('invoice_id')->unique()->count()
             || $invoices->contains(fn ($i) => (int) $i->user_id !== $target->customerId || !in_array($i->status, ['paid', 'cancelled'], true))) {
-            throw new \DomainException('unresolved_debt');
+            throw new \DomainException(Review::UNRESOLVED_DEBT);
         }
         try {
             if ($caps=($lock ? \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::afterPrefix(\Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::class) : \Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::routed())) { $caps->requireRenewal($binding,$tld->tld,$lock ? $tld : null); } else {
@@ -107,13 +107,13 @@ final class AdoptionMapping
                 $retail=new \Paymenter\Extensions\Servers\Domains\Data\RenewalPrice($retail->id,$retail->revision,$retail->retail,$retail->currency,true,'below_cost');
             }
             $gross = NativeDomainGuard::gross($retail->retail, $l['tax']);
-        } catch (\Throwable) { throw new \DomainException('price_unconfirmed'); }
+        } catch (\Throwable) { throw new \DomainException(Review::PRICE_UNCONFIRMED); }
         $settings = $extension['settings'] ?? \App\Models\Server::findOrFail($binding->serverId)->settings()->orderBy('id')->get();
         $calendarRows = $settings->whereIn('key', ['domains_issue_days', 'domains_due_days']);
         try {
             if ($calendarRows->groupBy('key')->contains(fn ($r) => $r->count() !== 1)) { throw new \DomainException; }
             $timing = BillingCalendar::timing($settings);
-        } catch (\Throwable) { throw new \DomainException('price_unconfirmed'); }
+        } catch (\Throwable) { throw new \DomainException(Review::PRICE_UNCONFIRMED); }
         $native = ['user_id' => $target->customerId, 'service_id' => $service->id, 'order_id' => $order->id,
             'product_id' => $l['product']->id, 'annual_plan_id' => $annual->id, 'server_id' => $binding->serverId, 'route_action' => $mapping['action'], 'catalogue_slug' => $l['product']->slug,
             'domain_property_id' => $properties->first()->id, 'domain_property' => $target->name];
@@ -155,7 +155,7 @@ final class AdoptionMapping
      * Only operation identity and terminal state are read; late receipt bookkeeping cannot revoke this proof. */
     private static function departed(Domain $domain, Target $target, ?HoldingIdentityLock $lock): string
     {
-        if (!DepartureProof::verified($domain) || (int) $domain->service_id === $target->serviceId) { throw new \DomainException('competing_holding'); }
+        if (!DepartureProof::verified($domain) || (int) $domain->service_id === $target->serviceId) { throw new \DomainException(Review::COMPETING_HOLDING); }
         $ops = Operation::where(fn ($q) => $q->where('domain_id', $domain->id)->orWhere('service_id', $domain->service_id))
             ->orderBy('id')->limit(101)->when($lock, fn ($q) => $q->lockForUpdate())->get(['id', 'domain_id', 'service_id', 'server_id',
                 'registrar_key', 'account_fingerprint', 'authority_generation', 'action', 'state', 'completed_at']);
@@ -164,7 +164,7 @@ final class AdoptionMapping
             || $op->account_fingerprint !== $domain->account_fingerprint || $op->authority_generation < 1
             || $op->authority_generation > $domain->authority_generation
             || !in_array($op->state, ['succeeded', 'rejected'], true)
-            || ($op->state === 'succeeded' && $op->completed_at === null))) { throw new \DomainException('competing_holding'); }
+            || ($op->state === 'succeeded' && $op->completed_at === null))) { throw new \DomainException(Review::COMPETING_HOLDING); }
         return self::stamp([$domain->renewal_policy['departure'], $ops->map(fn ($op) => $op->getRawOriginal())->all()]);
     }
     public static function stamp(mixed $value): string { return hash('sha256', json_encode($value, JSON_THROW_ON_ERROR)); }

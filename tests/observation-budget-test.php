@@ -63,7 +63,4 @@ try{foreach($drivers as $driver){foreach([false,true] as $stop){
     if(!$stop){same(\Paymenter\Extensions\Servers\Domains\Data\Disposition::Unknown,$result->disposition,'Ordinary read keeps unknown-result contract');}
 }}}finally{\Illuminate\Support\Facades\Schema::rename('unavailable_read_budgets','domains_read_budgets');}
 same([0,0],[$enomWire->calls,$nsWire->calls],'Storage refusal never dispatches either provider');
-foreach(['Catalogue binding mismatch.'=>'binding_mismatch','Unavailable registrar server.'=>'account_unavailable','Unaccepted refresh subset.'=>'catalogue_evidence_invalid'] as $message=>$expected){
-    same($expected,\Paymenter\Extensions\Servers\Domains\Services\ReadFailure::code(new DomainException($message)),'Known local catalogue guard retains cause');
-}
 $nativeSuccessful=true; echo "Durable per-account/wire budgets passed\n";

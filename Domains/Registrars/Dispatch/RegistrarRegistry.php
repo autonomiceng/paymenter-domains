@@ -13,6 +13,8 @@ use Paymenter\Extensions\Servers\Domains\Services\{ApiCallLimits, EnomTestCallLi
 /** The shared account registry: verifiers, credential fields and the provider reader factories for each registrar. */
 final class RegistrarRegistry
 {
+    public const READER_UNAVAILABLE = 'Registrar reader could not be created.';
+    public const READER_INVALID = 'Registrar reader factory returned an invalid handle.';
     public const CALL_LIMIT_MAX = ApiCallLimits::MAX;
     public const CREDENTIAL_MAX = 4096;
     public const CREDENTIAL_KEYS = ['enom' => ['uid', 'token'], 'namesilo' => ['api_key']];
@@ -143,9 +145,9 @@ final class RegistrarRegistry
             $factory = $this->boundReaders[$binding->fingerprint] ?? ($balanceOnly ? ($entry[3] ?? $entry[2]) : $entry[2]);
             $driver = $factory($binding, $this->credentials($binding->registrarKey, $credentials)); }
         catch (IdentityRefused $error) { throw new IdentityRefused($error->reason); }
-        catch (\Throwable) { throw new \RuntimeException('Registrar reader could not be created.'); }
+        catch (\Throwable) { throw new \RuntimeException(self::READER_UNAVAILABLE); }
         if (!$driver instanceof RegistrarDriver || $driver instanceof AdmittedRegistrarDriver || $driver instanceof RenewalWriter) {
-            throw new \RuntimeException('Registrar reader factory returned an invalid handle.');
+            throw new \RuntimeException(self::READER_INVALID);
         }
         $binding->requireMatch($driver->binding());
         return $driver;

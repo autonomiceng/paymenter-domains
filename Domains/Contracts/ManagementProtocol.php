@@ -11,6 +11,8 @@ abstract class ManagementProtocol implements ObservationReader
 {
     /** The DNS records at the registrar changed since they were read, so nothing was sent. */
     public const DNS_CHANGED='DNS records changed.';
+    public const TRANSPORT_UNAVAILABLE='Management transport unavailable.';
+    public const RESPONSE_UNAVAILABLE='Management response unavailable.';
     private readonly \SensitiveParameterValue $exchange;
     private ?WriteReservation $reservation=null;
     final public function useReservation(WriteReservation $reservation): void
@@ -137,8 +139,8 @@ abstract class ManagementProtocol implements ObservationReader
         try { $body = ($this->exchange->getValue())($this->origin($c), $command, $parameters, min(25000, $remaining)); }
         catch (ReadDeferred $e) { throw $e; }
         catch (EnomTestCallLimit) { throw new EnomTestCallLimit; }
-        catch (\Throwable) { throw new \RuntimeException('Management transport unavailable.'); }
-        if (!is_string($body) || strlen($body) > 1048576) { throw new \RuntimeException('Management response unavailable.'); }
+        catch (\Throwable) { throw new \RuntimeException(self::TRANSPORT_UNAVAILABLE); }
+        if (!is_string($body) || strlen($body) > 1048576) { throw new \RuntimeException(self::RESPONSE_UNAVAILABLE); }
         return $body;
     }
     final public function __debugInfo(): array { return []; }
