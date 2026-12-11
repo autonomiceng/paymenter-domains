@@ -17,5 +17,7 @@ Auth::setUser(staffUser([Staff::VIEW]));
 writePanelPage($out.'/staff-domains-list.html',Livewire::test(ListDomains::class));
 // A search that hides every row, and an Active domain with a row it can't read.
 writePanelPage($out.'/staff-domains-no-match.html',Livewire::test(ListDomains::class)->searchTable('no-such-domain'));
-writePanelPage($out.'/staff-domain-missing.html',Livewire::test(ViewDomain::class,['record'=>$active->id]));
+writePanelPage($page=$out.'/staff-domain-missing.html',Livewire::test(ViewDomain::class,['record'=>$active->id]));
+// Without its script the tab row selects nothing, so mark the first tab's panel active as a browser would.
+writeRenderArtifact($page,preg_replace('~(role="tabpanel"[^>]*class="fi-sc-tabs-tab)"~','$1 fi-active"',(string)file_get_contents($page),1));
 $nativeSuccessful=true;echo "Staff Domains list rendered.\n";
