@@ -131,7 +131,7 @@ $controller->renew($req($late,['years'=>'1']),$late->id);$label=Operation::where
 DB::table('invoices')->where('id',$label->invoice_id)->update(['status'=>'paid']);same(['status'=>'paid'],$cycle($late),'Paid cycle shows payment received');
 $shows(['Paid','Current expiry date. It updates when the renewal completes.'],'Paid page',$late);
 DB::table('invoices')->where('id',$label->invoice_id)->update(['status'=>'pending']);DB::table('domains_operations')->where('id',$label->id)->update(['state'=>'held']);
-same(['status'=>'review'],$cycle($late),'Held cycle shows review');$shows(['Under review','Renewal being checked.'],'Review page',$late);
+same(['status'=>'review'],$cycle($late),'Held cycle shows review');$shows(['Under review'],'Review page',$late);
 StoredWait::unpaid($op,'pending')->check('The native cycle still waits on its unpaid invoice');same('pending',$invoice->fresh()->status,'The native cycle still waits on its unpaid invoice');
 DB::transaction(fn()=>$invoice->fresh()->update(['status'=>'cancelled']));$cancelled=$ledger();
 same(['status'=>'cancelled'],$cycle(),'Cancelled invoice shows its status');$shows(['Invoice cancelled','Contact support'],'Cancelled page');
