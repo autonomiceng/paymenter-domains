@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, RequestContext};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\DomainNotInAccount;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Client, CurlTransport, Environment as WireEnvironment, ProtocolResult, ReadCommand, Transport};
 use Paymenter\Extensions\Servers\Domains\Services\{EnomLiveCalls, EnomTestCallLimit, EnomTestCalls, EnomTestSendLimit, ProviderSendGuard};
 
@@ -36,7 +37,7 @@ final class ReadAdapter
             }
         });
         $context->requireReadSuccess($result->status === 'success',
-            $result->code === 'domain_not_in_account' ? new \RuntimeException('Domain is not in registrar account.') : null);
+            $result->code === 'domain_not_in_account' ? new DomainNotInAccount() : null);
         return $result;
     }
 

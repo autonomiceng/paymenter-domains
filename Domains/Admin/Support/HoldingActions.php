@@ -31,7 +31,7 @@ final class HoldingActions
     public static function make(Domain $d): array
     {
         if(!Staff::can('admin.domains.manage')){return [];}
-        try{$l=HoldingLocks::take($d,advisory:true);$stamp=StaffHoldingReview::stamp($l);$stopped=RenewalStop::blocked($l);}catch(\Throwable){return [];}
+        try{$l=HoldingLocks::take($d,advisory:true);$stamp=StaffHoldingReview::stamp($l);$stopped=RenewalStop::blocked($l);}catch(\Exception){return [];}
         $out=[];
         foreach(StaffHoldingReview::ACTIONS as$name=>$unused){
             $label=self::LABELS[$name];

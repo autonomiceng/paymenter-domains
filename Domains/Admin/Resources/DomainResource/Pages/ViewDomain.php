@@ -46,7 +46,7 @@ class ViewDomain extends RecordDetailPage
             if(!\Paymenter\Extensions\Servers\Domains\Services\HoldingReadRetry::retryableHold($d)){return null;}
             $read=\Paymenter\Extensions\Servers\Domains\Services\HoldingReadRetry::status($d);
             return $read['read_stopped']?null:$read['next_read'];
-        } catch (\Throwable) { return null; }
+        } catch (\Exception) { return null; }
     }
     /** How long the page keeps following waiting changes in the background. Sync now keeps its own window (syncPending). */
     public const FOLLOW_SECONDS=900;
@@ -602,7 +602,7 @@ class ViewDomain extends RecordDetailPage
         try{if(self::renewalUnsettled($d)){return [];}
             if(\Paymenter\Extensions\Servers\Domains\Services\RenewalStop::stopped(\Paymenter\Extensions\Servers\Domains\Services\RenewalStop::read($d))||($d->renewal_policy['automatic_spend_paused']??false)){return [];}
             return array_filter(app(\Paymenter\Extensions\Servers\Domains\Services\RenewalCycles::class)->complimentaryOptions((int)$d->id,Auth::user())['terms'],fn($t)=>$t['cost']!==null);
-        }catch(\Throwable){return [];}
+        }catch(\Exception){return [];}
     }
     /** A renewal of this domain is open or unconfirmed, or one already renewed the current expiry: a free one now could renew it twice at our cost. */
     public static function renewalUnsettled(Domain $d): bool

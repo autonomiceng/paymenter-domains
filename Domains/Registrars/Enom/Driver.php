@@ -350,11 +350,10 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
                 // Expected local admission failures cannot discard proven completion.
             } catch (\DomainException $error) {
                 // RequestContext uses this exact base exception for a refused provider read.
-                if ($error::class !== \DomainException::class || $error->getMessage() !== 'Registrar read failed.') { throw $error; }
+                if ($error::class !== \DomainException::class || $error->getMessage() !== \Paymenter\Extensions\Servers\Domains\Data\RequestContext::READ_FAILED) { throw $error; }
             } catch (\RuntimeException $error) {
-                // Keep known request capacity failures neutral without hiding programming errors.
-                if ($error::class !== \RuntimeException::class || !in_array($error->getMessage(),
-                    ['Registrar request budget exhausted.', 'Registrar request deadline reached.'], true)) { throw $error; }
+                // Keep the request budget failure neutral without hiding programming errors; deadlines are caught above.
+                if ($error::class !== \RuntimeException::class || $error->getMessage() !== \Paymenter\Extensions\Servers\Domains\Data\RequestBudget::EXHAUSTED) { throw $error; }
             }
             if ($reply !== null) {
                 $nameservers = self::readNameservers($reply, $context->now());

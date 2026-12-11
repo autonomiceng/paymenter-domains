@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Data;
 
 final class RequestBudget
 {
+    public const EXHAUSTED = 'Registrar request budget exhausted.';
     private int $used = 0;
     public function __construct(public readonly int $limit)
     {
@@ -13,7 +14,7 @@ final class RequestBudget
     public function remaining(): int { return $this->limit - $this->used; }
     public function consume(): void
     {
-        if ($this->remaining() < 1) { throw new \RuntimeException('Registrar request budget exhausted.'); }
+        if ($this->remaining() < 1) { throw new \RuntimeException(self::EXHAUSTED); }
         $this->used++;
     }
 }

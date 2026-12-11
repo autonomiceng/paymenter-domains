@@ -29,10 +29,12 @@ final class OfferState
     }
 
     public static function json(mixed $value): string { return json_encode($value, JSON_THROW_ON_ERROR); }
+    /** A stored value that is not a JSON object is unreadable, like malformed JSON. */
     public static function decode(mixed $value): array
     {
         if (is_array($value)) { return $value; }
-        return $value === null ? [] : json_decode($value, true, 32, JSON_THROW_ON_ERROR);
+        $decoded = $value === null ? [] : json_decode($value, true, 32, JSON_THROW_ON_ERROR);
+        return is_array($decoded) ? $decoded : throw new \JsonException('Stored value is not a JSON object.');
     }
     /** Account defaults as a defaults save sees them. The save replaces them whole, so defaults that can't be decoded
      * read as empty, and a bad revision keeps only the readable defaults beside it, above all the cost limit.

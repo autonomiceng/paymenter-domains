@@ -422,6 +422,6 @@ final class AccountChecklist
     {
         if(!Staff::can(Staff::COSTS)){return [];}
         try{return array_values(array_filter(\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue::routed()?->preview($t,\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing::rule($t))??[],fn($r)=>$r['action']==='register'));}
-        catch(\Throwable){return [];}
+        catch(\Exception){return [];}
     }
 }

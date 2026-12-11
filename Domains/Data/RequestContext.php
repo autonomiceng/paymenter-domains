@@ -8,6 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\PurchaseReadFact;
 
 final class RequestContext
 {
+    public const READ_FAILED = 'Registrar read failed.';
     public function __construct(public readonly AccountBinding $binding, public readonly RequestOrigin $origin,
         public readonly \DateTimeImmutable $deadline, public readonly RequestBudget $budget, private readonly Clock $clock = new SystemClock, private readonly ?\Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter $limiter = null, private readonly bool $stopOnReadFailure = false, public readonly bool $readNameservers = false, private readonly ?\Closure $current = null,
         public readonly bool $deferOnReservationLimit = false, private readonly ?string $observationName = null) {}
@@ -124,7 +125,7 @@ final class RequestContext
 
     /** Observation opts into conservative failure holds even when adapters return failure values. */
     public function requireReadSuccess(bool $successful, #[\SensitiveParameter] ?\RuntimeException $failure=null): void
-    { if ($successful) { $this->completedReads++; } if ($this->stopOnReadFailure&&!$successful) { throw $failure??new \DomainException('Registrar read failed.'); } }
+    { if ($successful) { $this->completedReads++; } if ($this->stopOnReadFailure&&!$successful) { throw $failure??new \DomainException(self::READ_FAILED); } }
 
     /** Observation/freshness checks must use the same accepted clock as request deadlines. */
     public function now(): \DateTimeImmutable { return $this->clock->now(); }

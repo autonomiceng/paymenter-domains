@@ -27,7 +27,7 @@ final class SettingsCatalogue
     public static function syncReadable(?Account $account): bool
     {
         try{return $account!==null&&StaffCatalogue::routed()?->readable(AccountBindings::binding($account));}
-        catch(\Throwable){return false;}
+        catch(\Exception){return false;}
     }
     public static function queueSync(int $actor,int $server,string $key): void
     {
@@ -45,7 +45,7 @@ final class SettingsCatalogue
             $safe=$catalogue->restorable($t);$register=$safe['register'];
             $max=max(TermSupport::MIN_YEARS,$catalogue->setting($t,'max_years'),...$register);
             return ['ending'=>$t->tld,'register'=>$register,'max'=>$max,'register_allowed'=>$register!==[],'transfer_allowed'=>$safe['transfer']];
-        }catch(\Throwable){return null;}
+        }catch(\Exception){return null;}
     }
 
     private static function catalogue(): StaffCatalogue

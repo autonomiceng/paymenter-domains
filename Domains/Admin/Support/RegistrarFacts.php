@@ -75,7 +75,7 @@ final class RegistrarFacts
                     }
                     return true;
                 });
-        } catch (\Throwable) { return null; }
+        } catch (\Exception) { return null; }
         if ($selling) { return null; }
         // A standby account that takes orders has a second fix: turn its Orders off.
         if ($reasons===[]) { return 'No TLDs are for sale. Choose what you sell, or turn Orders off.'; }

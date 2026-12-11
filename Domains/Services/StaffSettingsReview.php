@@ -12,6 +12,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 final class StaffSettingsReview
 {
     public const KEY='domains_staff_settings_audit';
+    public const CHANGED='Settings changed. Reload this page.';
+    public const INVALID_KEY='Invalid review key.';
     public const HISTORY_LIMIT=50;
     /** Stands in for a server id for business-wide pricing. */
     public const ALL_ACCOUNTS=0;
@@ -81,11 +83,11 @@ final class StaffSettingsReview
         if($catalogueStamp===null){
         if($this->tldId&&!Tld::where(['id'=>$this->tldId,'server_id'=>$this->serverId])->lockForUpdate()->first()){throw new \DomainException('TLD account changed.');}
         }
-        try{$t=json_decode(Crypt::decryptString($this->ticket),true,8,JSON_THROW_ON_ERROR);}catch(\Throwable){throw new \DomainException('Invalid review key.');}
+        try{$t=json_decode(Crypt::decryptString($this->ticket),true,8,JSON_THROW_ON_ERROR);}catch(\Throwable){throw new \DomainException(self::INVALID_KEY);}
         if(($t['actor']??null)!==$this->actorId||($t['server']??null)!==$this->serverId||($t['tld']??null)!==$this->tldId||($t['action']??null)!==$this->action
             ||!is_int($t['until']??null)||$t['until']<=now()->getTimestamp()||!is_string($t['key']??null)||!preg_match('/^[a-f0-9]{32}$/D',$t['key'])||!is_string($t['stamp']??null)
             ||($this->action==='activate'&&EnomLiveActivation::enabling(Account::where('server_id',$this->serverId)->sole(),$this->input)&&($t['ready']??null)!==EnomLiveActivation::stamp(Account::where('server_id',$this->serverId)->sole(),true))
-            ||!hash_equals($this->synced??$t['stamp'],($this->action==='new_account_limits'?\Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::stamp(true):($catalogueStamp!==null?$catalogueStamp():self::stamp($this->serverId,$this->tldId,true))))){throw new \DomainException('Settings changed. Reload this page.');}
+            ||!hash_equals($this->synced??$t['stamp'],($this->action==='new_account_limits'?\Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::stamp(true):($catalogueStamp!==null?$catalogueStamp():self::stamp($this->serverId,$this->tldId,true))))){throw new \DomainException(self::CHANGED);}
         $used=self::used($t['key'],true);
         if($inFlight&&(!$used||$this->verified!==$t)){throw new \DomainException('Verified in-flight review required.');}
         if($used&&!$inFlight){throw new \DomainException('Review key used.');}

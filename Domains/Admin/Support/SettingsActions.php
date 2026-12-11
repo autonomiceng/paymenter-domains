@@ -255,7 +255,7 @@ final class SettingsActions
                 $rule=static fn()=>$savedRule()['rule'];
                 $fields[]=\Filament\Schemas\Components\Text::make(fn()=>'Missing: '.$savedRule()['error'].'. Enter valid prices below or choose Default pricing.')
                     ->key('invalid_saved_rule')->visible(fn()=>$savedRule()['error']!==null);
-                $default=self::cached(static function(){try{return (new PricingRules)->defaultRule();}catch(\Throwable){return null;}});
+                $default=self::cached(static function(){try{return (new PricingRules)->defaultRule();}catch(\Exception){return null;}});
                 $own=static fn($get)=>$name!=='override'||$get('pricing')!=='default';
                 if($name==='override'){
                     // "Use Default pricing" saves as remove_override, so it keeps that permission and history label.
@@ -266,7 +266,7 @@ final class SettingsActions
                         ->default(fn()=>(SettingsCatalogue::usesDefault($tld)&&self::canSee(Review::permission('remove_override')))||!self::canSee(Review::permission('override'))?'default':'custom');
                 }
                 array_push($fields,...self::pricingRuleFields($rule,$own,allowFixed:$name!=='default_pricing'));
-                $saved=self::cached(static function():?array{try{return CardFee::read();}catch(\Throwable){return null;}});
+                $saved=self::cached(static function():?array{try{return CardFee::read();}catch(\Exception){return null;}});
                 if($name==='default_pricing'){
                     $fields[]=TextInput::make('fee_percent')->label('Card fee (%)')->default(fn()=>$saved()['percent']??null)->required()->maxLength(6)->live(debounce:500);
                     $fields[]=TextInput::make('fee_fixed')->label('Plus a fixed amount (USD)')->default(fn()=>$saved()['fixed']??null)->required()->maxLength(12)->live(debounce:500);
@@ -279,14 +279,14 @@ final class SettingsActions
                     try{return PricingRule::validate(['mode'=>$get('mode'),'markup'=>$get('markup')??'0','round_up'=>$get('round_up')??'none',
                         'fixed'=>['register'=>$get('fixed_register'),'renew'=>$get('fixed_renew'),'transfer'=>$get('fixed_transfer')],
                         ...($get('mode')==='markup_fee_percent'?['card_fee'=>$name==='override'?$saved():$newFee($get)]:[])]);}
-                    catch(\Throwable){return null;}
+                    catch(\Exception){return null;}
                 };
                 $fields[]=\Filament\Schemas\Components\Text::make(fn($get)=>($r=$entered($get))!==null?'Customer pays: '.PricingRule::describe($r)
                     :($get('mode')!=='fixed'&&($bad=self::margin($get('markup'),$rule()['markup']??null,$get('mode'),$rule()['mode']??null))!==null?$bad:'Enter prices to see what customers pay.'))->key('formula');
                 if($name==='override'){$fields[]=\Filament\Schemas\Components\Html::make(fn($get)=>self::preview($tld,$entered($get)))->key('preview');}
                 else{
                     $reach=self::cached(static fn()=>self::reach());
-                    $feeMoves=static function($get)use($saved,$newFee):bool{try{return $newFee($get)!==$saved();}catch(\Throwable){return false;}};
+                    $feeMoves=static function($get)use($saved,$newFee):bool{try{return $newFee($get)!==$saved();}catch(\Exception){return false;}};
                     $fields[]=\Filament\Schemas\Components\Text::make(fn()=>self::reachDefault($reach()))->key('reach');
                     $fields[]=\Filament\Schemas\Components\Text::make(fn()=>$reach()['own'].' '.($reach()['own']===1?'TLD':'TLDs').' with '.($reach()['own']===1?'its':'their').' own pricing '.($reach()['own']===1?'counts':'count').' the card fee and also '.($reach()['own']===1?'changes':'change').'.')->key('reach_own')->visible(fn($get)=>$reach()['own']>0&&$feeMoves($get));
                     $fields[]=\Filament\Schemas\Components\Text::make(fn()=>'Off in Paymenter, so skipped: '.implode(', ',$reach()['off']).'. Prices there catch up once it is back on.')->key('reach_off')->visible(fn()=>$reach()['off']!==[]);
@@ -411,7 +411,6 @@ final class SettingsActions
                                 'call_limits'=>'Further calls wait while usage is at or above a limit.',default=>null})->send();
                         if($name==='processing'){$livewire->redirect(\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::getUrl(['account'=>$server]));}
                     }catch(\Throwable $error){
-                        if($name!=='call_limits'&&$error instanceof \DomainException&&$error->getMessage()==='Terms unchanged.'){Notification::make()->info()->title('Nothing to save')->body('These terms are the same as before.')->send();return;}
                         if($name==='call_limits'){
                             Notification::make()->danger()->title("Couldn't save call limits")->body($error instanceof \DomainException?$error->getMessage():'Reload the account page, then try again.')->send();return;
                         }
@@ -593,7 +592,7 @@ final class SettingsActions
             $a=Account::where('server_id',$server)->sole();
             if($visibility&&$a->environment!==$m[1]){return false;}
             return RegistrarRegistry::settings(AccountBindings::binding($a))->switch($m[2])[$visibility?'available':'on'];
-        }catch(\Throwable){return false;}
+        }catch(\Exception){return false;}
     }
     private static function switchOn(string $id,int $server): bool
     {
@@ -655,20 +654,22 @@ final class SettingsActions
     /** The real reason a change to a TLD's terms was refused, in plain words; null leaves the shared guidance. */
     private static function termsRefusal(string $message,array $data,int $server,?int $tld): ?string
     {
-        $a=self::allowedTerms($server,$tld);$ending=isset($a['ending'])?'.'.$a['ending']:'this TLD';
         $min=filter_var($data['min_years']??null,FILTER_VALIDATE_INT);$max=filter_var($data['max_years']??null,FILTER_VALIDATE_INT);
+        // Pick the words first, so a refusal that is not about terms never reads the catalogue.
         $text=match($message){
-            'Explicit verified widening required.'=>match(true){
+            'Explicit verified widening required.'=>fn(?array $a,string $ending)=>match(true){
                 $a!==null&&$a['register']===[]=>'This account is not set up to sell new '.$ending.' registrations. Change this under What you sell.',
                 $a!==null&&(!in_array($min,$a['register'],true)||!in_array($max,$a['register'],true))=>'This account is set up to sell '.$ending.' for '.self::years($a['register']).'. '.(count($a['register'])===max($a['register'])-min($a['register'])+1?'Pick from '.min($a['register']).' to '.max($a['register']).', or change What you sell.':'Pick only those, or change What you sell.'),
                 default=>'To add years, tick the box to confirm they match this account’s setup. Check What you sell.'},
-            'Explicit restoration required.'=>'To turn sales back on, tick the box to confirm this account is set up for them. Check What you sell.',
-            'Acquisition acceptance unavailable.'=>($data['transfer']??false)&&$a!==null&&!$a['transfer_allowed']?'Transfers are not set up for '.$ending.' on this account. Change sales under What you sell. Turn off Transfers.'
+            'Explicit restoration required.'=>fn()=>'To turn sales back on, tick the box to confirm this account is set up for them. Check What you sell.',
+            'Acquisition acceptance unavailable.'=>fn(?array $a,string $ending)=>($data['transfer']??false)&&$a!==null&&!$a['transfer_allowed']?'Transfers are not set up for '.$ending.' on this account. Change sales under What you sell. Turn off Transfers.'
                 :'These '.$ending.' sales are not set up on this account. Check What you sell.',
-            'Catalogue publication evidence missing.','Catalogue publication evidence changed.'=>'Prices for '.$ending.' are missing or out of date. See the last successful refresh and next due on the TLD page. Sync prices is an optional retry.',
-            'Retained holders require annual renewal support.'=>'Customers still own '.$ending.' domains here, so renewals must stay on.',
+            'Catalogue publication evidence missing.','Catalogue publication evidence changed.'=>fn(?array $a,string $ending)=>'Prices for '.$ending.' are missing or out of date. See the last successful refresh and next due on the TLD page. Sync prices is an optional retry.',
+            'Retained holders require annual renewal support.'=>fn(?array $a,string $ending)=>'Customers still own '.$ending.' domains here, so renewals must stay on.',
             default=>null};
-        return $text===null?null:$text.' Nothing was saved.';
+        if($text===null){return null;}
+        $a=self::allowedTerms($server,$tld);
+        return $text($a,isset($a['ending'])?'.'.$a['ending']:'this TLD').' Nothing was saved.';
     }
     /** Says what stopped the send. Only over_limit, or no finer reason, is about the count. */
     private static function testRefusal(EnomTestCallLimit $error,string $name,int $server,array $data): string

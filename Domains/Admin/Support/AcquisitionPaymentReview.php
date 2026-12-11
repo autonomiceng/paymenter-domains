@@ -17,7 +17,7 @@ final class AcquisitionPaymentReview
     public static function actions(Domain $d): array
     {
         $actor=Auth::user();if(!$actor instanceof \App\Models\User||self::count($d)===0){return [];}
-        try{$ticket=app(AcquisitionPaymentReviews::class)->ticket($actor,(int)$d->id);}catch(\Throwable){return [];}
+        try{$ticket=app(AcquisitionPaymentReviews::class)->ticket($actor,(int)$d->id);}catch(\Exception){return [];}
         return [Action::make('review_late_payment')->label('Record payment review')->color('warning')->modalWidth('lg')
             ->modalDescription('Saves your review and clears these payment alerts.')
             ->schema([Hidden::make('review_key')->default($ticket),

@@ -18,9 +18,9 @@ final class ReadFailure
         if ($error instanceof \Illuminate\Database\Eloquent\ModelNotFoundException) { return 'account_unavailable'; }
         if ($error instanceof \Illuminate\Database\QueryException) { return 'storage_unavailable'; }
         if ($error instanceof \Paymenter\Extensions\Servers\Domains\Data\AccountBindingMismatch) { return 'binding_mismatch'; }
+        if ($error instanceof \Paymenter\Extensions\Servers\Domains\Registrars\Contract\DomainNotInAccount) { return 'domain_not_in_account'; }
         // Match only known local messages; arbitrary exception text cannot become a diagnostic code.
         return match ($error->getMessage()) {
-            'Domain is not in registrar account.'=>'domain_not_in_account',
             'Registrar read failed.', 'Catalogue batch read failed.', 'Catalogue read failed.', 'Enom price read failed.',
             'Management transport unavailable.', 'Management response unavailable.'=>'read_failed',
             'Registrar request deadline reached.', 'Observation deadline reached.'=>'read_deadline',

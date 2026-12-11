@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\{Admin\Support\Panel\Row, Admin\Support
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
-use Paymenter\Extensions\Servers\Domains\Services\{DepartureBlocked,DepartureChecks,HoldingDeparture,HoldingLocks,MoneyDecisions,MoneyOutcome,StaffHoldingReview,StaffReason};
+use Paymenter\Extensions\Servers\Domains\Services\{DepartureBlocked,DepartureChecks,HoldingDeparture,HoldingLocks,InvoiceMoney,MoneyDecisions,MoneyOutcome,StaffHoldingReview,StaffReason};
 /** Confirm transferred away: the head action, its blocking line and its dialog. Facts are read-only previews; the
  * confirmation checks them all again. */
 final class DepartureConfirm
@@ -28,6 +28,7 @@ final class DepartureConfirm
         'Invalid review key. Reload this page.'=>self::CHANGED,'Holding changed. Reload this page and review it again.'=>self::CHANGED,
         'Review key used.'=>self::CHANGED,'Holding native authority changed.'=>self::CHANGED,
         'Holding audit full or unavailable.'=>'History for this domain is full. Ask your site admin.',
+        InvoiceMoney::OWNER_CHANGED=>InvoiceMoney::OWNER_CHANGED,
     ];
     /** Staff who may confirm and see the action. */
     public static function allowed(): bool
@@ -68,7 +69,7 @@ final class DepartureConfirm
     { $name=Facts::invoiceName($id); return ctype_digit($name)?'Invoice #'.$name:$name; }
     public static function action(Domain $d): Action
     {
-        $suspected=static function()use($d):bool{try{return DepartureChecks::suspected($d);}catch(\Throwable){return false;}};
+        $suspected=static function()use($d):bool{try{return DepartureChecks::suspected($d);}catch(\Exception){return false;}};
         return Action::make('confirm_departure')->label(self::LABEL)->color('primary')
             ->visible(fn()=>self::allowed()&&$suspected())
             // Muted, focusable and described by the Departure check row while a line blocks it.

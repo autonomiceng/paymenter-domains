@@ -12,6 +12,8 @@ final class CatalogueActivation
 {
     public const KEY = 'domains_catalogue_activation';
     public const INVALID_STATE = 'Catalogue activation state is invalid; keep maintenance active.';
+    public const INVALID_CONTRACT = 'Invalid active catalogue contract.';
+    public const INVALID_INTENT = 'Invalid Domains initialization intent.';
 
     private static function query(): \Illuminate\Database\Eloquent\Builder
     { return Setting::whereNull('settingable_type')->whereNull('settingable_id')->where('key', self::KEY); }
@@ -30,9 +32,9 @@ final class CatalogueActivation
             || !is_int($state['generation'] ?? null) || $state['generation'] < 1) {
             throw new \DomainException(self::INVALID_STATE);
         }
-        if ($state['state'] === 'active' && (!is_string($state['contract'] ?? null) || !is_string($state['digest'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D', $state['contract']) || !preg_match('/^[a-f0-9]{64}$/D', $state['digest']))) { throw new \DomainException('Invalid active catalogue contract.'); }
+        if ($state['state'] === 'active' && (!is_string($state['contract'] ?? null) || !is_string($state['digest'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D', $state['contract']) || !preg_match('/^[a-f0-9]{64}$/D', $state['digest']))) { throw new \DomainException(self::INVALID_CONTRACT); }
         if ($state['state'] === 'initializing' && (!is_string($state['intent'] ?? null) || !preg_match('/^[a-f0-9]{32}$/D', $state['intent'])
-            || !is_string($state['manifest'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D', $state['manifest']))) { throw new \DomainException('Invalid Domains initialization intent.'); }
+            || !is_string($state['manifest'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D', $state['manifest']))) { throw new \DomainException(self::INVALID_INTENT); }
         return $state;
     }
 

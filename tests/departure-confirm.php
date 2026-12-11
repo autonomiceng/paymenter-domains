@@ -73,6 +73,14 @@ $at=$clock->instant;$clock->instant=$clock->now()->modify('+25 hours');
 $blocked(fn()=>$confirm($staff),HoldingDeparture::STALE,'Line 9');
 $clock->instant=$at;
 
+// An invoice moved to another customer: the page already blocks on line 8, and confirmation itself names the owner
+// change instead of unreadable payment records.
+$other=App\Models\User::create(['first_name'=>'Other','last_name'=>'Customer','email'=>'other-owner@example.test','password'=>'synthetic-password']);
+DB::table('invoices')->where('id',$invoice->id)->update(['user_id'=>$other->id]);
+$result=$confirm($staff);
+same([MoneyOutcome::Failed,'Invoice owner changed. Review the original invoice before retrying.'],[$result->outcome,$result->error?->getMessage()],'Confirmation names the changed invoice owner');
+DB::table('invoices')->where('id',$invoice->id)->update(['user_id'=>$d->user_id]);
+
 // Confirmation: one decision closes the unpaid renewal, cancels the service and freezes the record.
 $credit=DB::table('credits')->where('user_id',$d->user_id)->get()->map(fn($r)=>(array)$r)->all();
 // A stopped sync has nothing to resume once the domain departs; an unrelated alert stays open.
