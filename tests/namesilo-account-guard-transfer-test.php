@@ -4,11 +4,10 @@ declare(strict_types=1);
 $fixtureRetainedTransfer = true;
 require __DIR__.'/Support/transfer-fixture.php';
 require_once __DIR__.'/Support/namesilo-local-acquisition.php';
-$guard=(object)['email'=>'expected@example.com','id'=>'900','default'=>'1','mode'=>'singleton','reads'=>0];
+$guard=(object)['preflightDelay'=>0];
 $raw=$exchange;$paid=0;
 $exchange=static function($origin,$command,$params,$timeout)use($raw,$guard,&$paid,$clock):string {
     if($command==='contactAdd'&&($guard->preflightDelay??0)>0){$clock->instant=$clock->now()->modify('+'.$guard->preflightDelay.' seconds');$guard->preflightDelay=0;}
-    if($command==='contactList'&&$params===[]){return nameSiloGuardWire($guard);}
     if($command==='transferDomain'){$paid++;}
     return $raw($origin,$command,$params,$timeout);
 };

@@ -49,7 +49,7 @@ foreach (['enom','namesilo'] as $registrar) {
     $contract=$driver->observationCapabilities();
     same($registrar.'-records-1',$contract['revision'],'Provider names its read contract');
     same('supported',$contract['families']['glue'],'Current glue discovery retained');
-    same($registrar==='enom'?'supported':'unsupported',$contract['families']['ds'],'Read discovery is independent of DS mutation');
+    same('supported',$contract['families']['ds'],'Read discovery is independent of DS mutation');
     same(null,$driver->dsMutationPolicy('example.com'),'No new DS mutation policy installed');
     if($registrar==='namesilo'){same([],$driver->dsRegistryFacts($now),'Default DS deployment facts stay empty');same(Support::Unsupported,$driver->capabilities()->get('ds')->support,'NameSilo DS remains Off');}
 }

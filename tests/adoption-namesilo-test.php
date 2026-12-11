@@ -40,6 +40,9 @@ same([false,true,false,false],[$facts['auto_renew'],$facts['ordinary'],$facts['r
 same([WireEnvironment::Sandbox,RequestContext::Interactive,'getDomainInfo',['domain'=>'example.com'],25000],$wire->calls[0],'One exact-name bounded interactive read');
 same(['privacy'=>true,'locked'=>true,'nameservers'=>['ns1.example.net','ns2.example.net']],$facts['settings'],'Complete observed flags and nameservers retained');
 $original=$wire->reply;
+// The OTE wraps the nameservers as bare names in list order.
+$wire->reply['nameservers']=['nameserver'=>['NS1.EXAMPLE.NET','NS2.EXAMPLE.NET']];
+same(['privacy'=>true,'locked'=>true,'nameservers'=>['ns1.example.net','ns2.example.net']],$reader->read('example.com','com')->facts()['settings'],'Wrapped nameserver names are read');
 foreach ([['auto_renew','Yes','auto_renew_on'],['auto_renew',null,'read_failed'],['auto_renew','unknown','read_failed'],
     ['status','Expired','state_unconfirmed'],['status','Redemption','state_unconfirmed'],['status','Pending','state_unconfirmed'],
     ['expires','2026-11-02','expired'],['expires','2027-02-30','expiry_unconfirmed'],['expires','2027-11-02T00:00:00Z','expiry_unconfirmed'],

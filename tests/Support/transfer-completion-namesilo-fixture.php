@@ -27,7 +27,7 @@ $wire=new class($observe) implements DeadlineTransport {
             'getDomainInfo'=>['created'=>'2020-01-01',
                 ...(($s->missingExpiry ?? false) ? [] : ['expires'=>$s->fault==='short'?'2027-01-01':'2028-01-01']),
                 'status'=>$s->fault==='inactive'?'active':'Active','auto_renew'=>$s->fault==='auto'?'Yes':'No',
-                'private'=>$s->fault==='privacy'?'Yes':'No','locked'=>'Yes',
+                'private'=>$s->fault==='privacy'?'Yes':'No','locked'=>'Yes',...(isset($s->contactIds)?['contact_ids'=>$s->contactIds]:[]),
                 ...($s->fault==='missing_nameservers'?[]:['nameservers'=>[['nameserver'=>'ns1.provider.example'],['nameserver'=>'ns2.provider.example']]])],
             'listOrders'=>['order'=>in_array($s->fault,['nocharge','reject','rejectowned'],true)?[]:[['order_number'=>'9001']]]+($s->fault==='paged'?['pager'=>['page'=>1]]:[]),
             'orderDetails'=>['order_number'=>'9001','order_date'=>$s->fault==='late'?'2026-10-18 05:10:00':'2026-10-18 05:00:01',

@@ -94,7 +94,7 @@ $clock=app(Clock::class);$context=static fn()=>new RequestContext($binding,Reque
 $registry->requireDomainReads('namesilo'); // Normal verification must recognize the composed TEST holding reader.
 $reader=$bindings->reader($server->id);$result=$reader->readDomain('example.com',$context())->evidence()->domain;
 same(['example.com',true],[$result?->name,$result?->owned],'Same account reads its domain after authentication');
-Accounts::checkNameSiloAccount($binding,$context(),static fn()=>throw new \RuntimeException('Authenticated local lineage must not need a default-contact read'));
+Accounts::checkNameSiloAccount($binding,$context());
 $usage=static fn()=>(new LiveReservations(new TestReservationPolicy,Environment::Test))->usage($binding);
 same(['used'=>1,'spend_micros'=>0],$usage(),'Domain read consumes the same TEST budget and no spend');
 // The demo's retained transfer fixture returns provider code 200: composition cannot claim ownership.

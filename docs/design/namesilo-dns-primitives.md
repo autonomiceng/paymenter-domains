@@ -1,9 +1,9 @@
-# Dormant NameSilo DNS primitives
+# NameSilo DNS primitives
 
-`NameSilo\Dns` and `NameSilo\DnsMapping` are pure adapters. No caller, capability, form,
-request, scheduler or transport was changed. DNS editing remains unsupported.
+`NameSilo\Dns` and `NameSilo\DnsMapping` are pure adapters. The runtime's `NameSilo\Management`
+uses them for DNS record changes, and each write goes through its sequence step's grant.
 `DnsMapping` is deliberately outside `RegistrarRequest`; existing clients and
-transports refuse it. A later sequence integration must authorize each write.
+transports refuse it.
 
 `Dns::inventory(body, domain)` returns `state` (`complete`, `partial`, `unknown`)
 and `records`. Bind the supplied body to the requested account/domain before use.

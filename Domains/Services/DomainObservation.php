@@ -75,6 +75,8 @@ final class DomainObservation
                     if (RegistrarRegistry::namedGlue($binding->registrarKey)) { $knownGlue=GlueRecords::known($seed,$knownGlue,$snapshot?->nameservers?->nameservers??[]); }
                     $r=new \Paymenter\Extensions\Servers\Domains\Data\ManagementRequest($binding,'observation:'.$seed->id,$seed->domain,'discovery',[],$seed->provider_domain_id,domainId:(int)$seed->id);
                     $records=$port->discover($r,$ctx,$knownGlue);
+                    // A family the current delegation does not use is not expected, so it never holds the domain.
+                    foreach ($records['not_applicable']??[] as $kind) { if (isset($capabilities['families'][$kind])) { $capabilities['families'][$kind]='unsupported'; } }
                     $failedFamily=$records['failed_family']??null;
                     if (isset($records['failure_code'])) { $failureCode=ReadFailure::safe($records['failure_code']); }
                     if ($this->clock->now()>=$ctx->deadline) { throw new \DomainException('Observation deadline reached.'); }

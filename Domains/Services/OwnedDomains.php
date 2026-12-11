@@ -21,7 +21,6 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 final readonly class OwnedDomains
 {
     /** Owner and staff see the same reason and next step while records can't be changed here. */
-    public const DNS_OFF='You can’t change DNS records here yet. Contact support for a change.';
     /** History change label for each management request action. */
     private const CHANGES = ['nameservers'=>'Nameservers','contacts'=>'Contacts','contact_profile'=>'Contacts','lock'=>'Transfer lock',
         'privacy_enable'=>'WHOIS privacy','privacy_disable'=>'WHOIS privacy','privacy_purchase'=>'WHOIS privacy','privacy_renew'=>'WHOIS privacy',
@@ -323,10 +322,6 @@ final readonly class OwnedDomains
                 if ($busyLabel!==null && $supported) { $section['waiting']='Opens when the '.$busyLabel.' change finishes.'; } else { unset($management[$key]); }
             } unset($section);
             $unavailable=!array_filter($management,fn($section)=>$section['actions']) && !array_filter($progressBySetting,fn($row)=>$row['pending']);
-        }
-        if ($forms && $caps && $d->registrar_key==='namesilo' && $d->status==='active' && !isset($management['dns']) && $caps->get('dns')->support!==Support::Supported) {
-            try { $read=ObservationProjection::sections($d);$saved=OwnerRecords::forDomain($d,$read); } catch (\Throwable) { $read=$saved=[]; }
-            $management['dns']=['label'=>'DNS records','unavailable'=>true,'actions'=>[],'url'=>null,'records'=>$saved['dns']??null,'fixed'=>$saved['dns_fixed']??[],'asOf'=>isset($saved['dns'])?($read['dns']['at']??null):null];
         }
         // A change in progress holds every section of its setting; its result shows only in its own section.
         foreach ($management as $key=>&$section) { $row=$progressBySetting[ManagementProgress::setting($key)]??null; if ($row && !$row['pending'] && $row['section']!==$key) { $row=$row['sections'][$key]??null; } unset($row['sections']); $section['progress']=($row['settled']??false)?null:self::askUs($row,(bool)$section['actions']); } unset($section);

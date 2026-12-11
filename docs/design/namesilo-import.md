@@ -1,7 +1,8 @@
 # NameSilo import
 
-Dormant adapter for the existing shared preview/commit path. No bootstrap, routes, account
-registration, processing flags or writer ports are changed. Enom keeps its import reader.
+Adapter for the existing shared preview/commit path. The deployment's NameSilo registration supplies it through
+`RegistrarFactories::nameSiloAdoption`, and Import domain lists every account whose registrar has an import reader.
+No routes, processing flags or writer ports are changed. Enom keeps its import reader.
 
 `NameSiloAdoptionReader::factory($runtime, $limiter)` adapts the account-bound closure returned
 by `AccountBindings::nameSiloRuntimeReaderFactory($binding, $clock, $readAcceptance)` to the
@@ -9,7 +10,7 @@ registry's existing `adoptionReaderFactory` argument. Activation must explicitly
 the domain-read account and this import source. The balance-only enrollment composition stays
 insufficient. The import factory does not accept a raw key or construct a fallback transport.
 The runtime retains exact account/site/credential-revision acceptance and physical call limits.
-The existing runtime is Live-only; this work does not claim connected Test/Live acceptance.
+Test and Live deployments both compose it from their own read runtime.
 
 The source exposes only `binding` and one-name `read`. It makes one interactive `getDomainInfo`
 request, with a one-read/90-second context and the usual 25-second exchange limit. No price,

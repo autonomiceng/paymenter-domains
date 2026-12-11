@@ -24,7 +24,8 @@ $cases['contacts']=static function()use($holding,$submit,$management,$ms,$writes
     same(null,ManagementProfiles::approved($d),'A used stage is no longer offered');
     same($op->id,$management->request($user,$d->id,'contacts',$input,$stageNonce,$driver)->id,'Same request remains idempotent');
     $management->run($op->id,$driver); same(1,count($writes()),'Async association never retries');
-    $clock->instant=$clock->now()->modify('+1 hour'); $ms->route='apibatch'; $ms->ids=array_fill_keys(['registrant','administrative','technical','billing'],$id);
+    $clock->instant=$clock->now()->modify('+1 hour'); $ms->route='apibatch'; // NameSilo OTE sends contact_ids as integers; the readback still confirms the association.
+    $ms->ids=array_fill_keys(['registrant','administrative','technical','billing'],(int)$id);
     same('succeeded',$management->reconcile($op->id,$driver)->state,'Delayed readback confirms association'); same(1,count($writes()),'Readback sends no association');
     Cache::flush(); $ms->route='api'; $ms->apply=true; $newStage=$submit($d,$driver,'contact_profile',$input);
     same('succeeded',$management->run($newStage->id,$driver)->state,'Later matching profile stage');

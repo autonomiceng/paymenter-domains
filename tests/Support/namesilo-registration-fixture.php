@@ -12,7 +12,6 @@ $nsNew = static function ($name) use ($nsProduct, $user) {
     App\Models\InvoiceTransaction::create(['invoice_id' => $op->invoice_id, 'amount' => $op->amount, 'fee' => '0.00', 'status' => 'succeeded']); return $op;
 };
 $binding = $bindingFor(1);
-\App\Models\Server::findOrFail($binding->serverId)->settings()->updateOrCreate(['key'=>'domains_namesilo_expected_default_contact_email'],['value'=>'expected@example.com','type'=>'string','encrypted'=>true]);
 $exchange = static function ($origin, $command, $parameters, $timeout) use ($registration): string {
     same(0, Illuminate\Support\Facades\DB::transactionLevel(), 'All profile/purchase/follow-up work outside locks');
     same('https://ote.namesilo.com/apibatch', $origin, 'Fixed batch route'); expect($timeout > 0 && $timeout <= 25000, 'Bounded request');

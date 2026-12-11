@@ -61,7 +61,7 @@ foreach (['record_id', 'ttl', 'distance', 'value', 'host', 'type'] as $field) {
     same([$expected], $parsed['records'], 'Valid rows survive a malformed sibling');
 }
 foreach (['record_id' => 'bad id', 'ttl' => '1e3', 'distance' => -1, 'value' => 'not-an-ip',
-    'host' => 'example.com.evil.example', 'type' => 'INVENTED'] as $field => $value) {
+    'host' => 'example.com.evil.example.', 'type' => 'INVENTED'] as $field => $value) {
     $bad = array_replace($row, [$field => $value]);
     same('partial', Dns::inventory($body(['resource_record' => [$row, $bad]]), 'example.com')['state'], 'Invalid or unproven row prevents complete inventory');
 }

@@ -15,8 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAdmission, Re
 expect(method_exists(RenewalWriter::class,'useReservation'),'Renewal writer needs an exact pre-seal reservation seam');
 (new Installation)->install();$installedFixture=true;$fixtureEnvironment=Environment::Live;config(['app.url'=>'https://billing.example.com']);
 require __DIR__.'/Support/namesilo-no-id-registered.php';
-require __DIR__.'/Support/namesilo-write-wire.php';require_once __DIR__.'/Support/namesilo-account-guard.php';
-nameSiloGuardExpected($binding,'expected@example.com');
+require __DIR__.'/Support/namesilo-write-wire.php';
 $rb=new AccountBindings($registry);$authority=new RenewalAuthority($rb,$clock,offers: $GLOBALS['caps']??null);
 $guard=new NativeDomainGuard(new HolderPricing($prices),$clock);$guard->boot();Queue::fake();
 $billing=new DomainBilling($bindings,$guard,$clock,catalogue: $GLOBALS['caps']??null);$holding=$result->domain->fresh();
@@ -33,7 +32,6 @@ $observeAnnual=static function()use($clock,$binding,$ports):void {
     same('8.9500',$ports->loadBatch([$q],Context::Holder)[0][0]->costPrice($clock->now())->wholesale,'Physical renewal starts from current normalized annual cost');
 };
 $mode='success';$GLOBALS['nsReply']=static function($cmd,$p)use(&$mode):string {
-    if($cmd==='contactList'){return nameSiloDefaultContactReply();}
     same('renewDomain',$cmd,'Renewal owns one named mutation');same(['domain'=>'native-history-placeholder.com','years'=>'1','auto_renew'=>'0'],$p,'Exact annual, balance-funded mapping');
     if($mode==='lost'){throw new \RuntimeException('Synthetic reply loss');}
     return json_encode(['request'=>['operation'=>$cmd],'reply'=>['code'=>300,'detail'=>'synthetic','domain'=>$p['domain'],'order_amount'=>'8.95']]);

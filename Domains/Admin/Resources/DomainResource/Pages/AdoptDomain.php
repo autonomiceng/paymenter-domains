@@ -19,7 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\{RefusalCode, Review, StaffContext, Target};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Reader, StaffTime, State};
-use Paymenter\Extensions\Servers\Domains\Services\StaffReason;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, StaffReason};
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionReader, AdoptionRefused};
 /** Native staff wizard. Private review facts stay in an encrypted ticket. */
 class AdoptDomain extends Page
@@ -71,10 +71,13 @@ class AdoptDomain extends Page
         return User::where(fn ($q) => $id !== null ? $q->whereKey($id) : $q->where('first_name', 'like', $like)->orWhere('last_name', 'like', $like)->orWhere('email', 'like', $like))
             ->orderBy('id')->limit(25)->get()->mapWithKeys(fn ($u) => [$u->id => $details ? $u->name.', '.$u->email : 'Customer #'.$u->id])->all();
     }
-    /** Enom accounts by name, with their mode. */
+    /** Accounts whose registrar can read a domain for import, by name, with their mode. */
     public static function accountOptions(): array
     {
-        $accounts = Account::where('registrar_key', 'enom')->orderBy('server_id')->get(); $names = Server::whereIn('id', $accounts->pluck('server_id'))->pluck('name', 'id');
+        $bindings = app(AccountBindings::class);
+        $accounts = Account::orderBy('server_id')->get()->filter(function (Account $a) use ($bindings): bool {
+            try { $bindings->requireAdoptionSource($a->registrar_key); return true; } catch (\Throwable) { return false; }
+        }); $names = Server::whereIn('id', $accounts->pluck('server_id'))->pluck('name', 'id');
         return $accounts->mapWithKeys(fn ($a) => [$a->server_id => ($names[$a->server_id] ?? 'Account #'.$a->server_id).', '.($a->environment === 'test' ? 'Test' : 'Live')])->all();
     }
     /** The import target for this service and account, or the sentence that says why it can't be one. */

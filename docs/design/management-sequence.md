@@ -23,8 +23,7 @@ The existing contact-profile prerequisite remains supported. Enom does not opt i
 keeps its current whole-list behavior. Provider wire mapping stays outside the sequence
 engine.
 
-`NameSilo\DnsManagement` is a dormant adapter; no runtime factory or form selects it.
-It plans updates, deletions and additions from a complete `Dns` inventory using NS11's
+The NameSilo runtime's `Management` plans DNS records as a sequence. It plans updates, deletions and additions from a complete `Dns` inventory using NS11's
 per-record mappings. Every child rechecks the entire ID/content/TTL preimage. Readback
 must show exactly its delta while retaining every unrelated row. Add/update recovery
 requires a unique new ID and the original acknowledged ID when available; deletion

@@ -11,15 +11,11 @@ use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{CataloguePreview, TransferState};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\RegistrationCommand;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{AccountGuard, ActivationEvidence, CredentialAuthenticator};
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\DefaultContact;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomLive, EnomLiveActivation, EnomTestManagement, EnomTestRegistration,
     EnomTestRenewal, EnomTestTransfer, NameSiloFeatureSettings, NameSiloSandbox, RenewalBillingSettings, StaffSettingsReview, StorefrontCatalogueCache, TestCatalogue};
 
 final readonly class Accounts
 {
-    public const NAMESILO_EXPECTED_CONTACT = AccountGuard::EXPECTED;
-    public const NAMESILO_CONTACT_PIN = AccountGuard::PIN;
-
     private const SWITCHES = ['renewal' => EnomTestRenewal::class, 'management' => EnomTestManagement::class, 'transfer' => EnomTestTransfer::class];
 
     public function __construct(private AccountBinding $binding) {}
@@ -161,9 +157,9 @@ final readonly class Accounts
                 || ($action === null || $action === Action::Transfer) && EnomTestTransfer::enabled($this->binding));
     }
 
-    public function guardPurchase(\Closure $context, #[\SensitiveParameter] \Closure $exchange): void
+    public function guardPurchase(\Closure $context): void
     {
-        if ($this->binding->registrarKey === 'namesilo') { self::checkNameSiloAccount($this->binding, $context(), $exchange); }
+        if ($this->binding->registrarKey === 'namesilo') { self::checkNameSiloAccount($this->binding, $context()); }
     }
 
     public static function nameSiloLiveContactCreationDisabled(string $feature): bool
@@ -171,18 +167,13 @@ final readonly class Accounts
         return ActivationEvidence::contactCreationDisabled($feature);
     }
 
-    public static function checkNameSiloAccount(AccountBinding $binding, RequestContext $context, #[\SensitiveParameter] \Closure $exchange): void
+    public static function checkNameSiloAccount(AccountBinding $binding, RequestContext $context): void
     {
-        AccountGuard::check($binding, $context, $exchange);
+        AccountGuard::check($binding, $context);
     }
 
     public static function checkNameSiloSandboxKey(#[\SensitiveParameter] array $credentials): void
     {
         CredentialAuthenticator::checkSandboxKey($credentials);
-    }
-
-    public static function nameSiloDefaultContactEmail(#[\SensitiveParameter] mixed $value): string
-    {
-        return DefaultContact::email($value);
     }
 }

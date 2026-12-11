@@ -104,12 +104,14 @@ final class Dns
     }
 
     /** Provider owners are absolute, whether or not their wire spelling includes a root dot. */
+    /** Owners come absolute or, as the OTE lists them, relative to the zone; a root dot always means absolute. */
     private static function providerHost(string $domain, #[\SensitiveParameter] string $host): string
     {
-        $absolute = strtolower(self::withoutRootDot($host));
-        if ($absolute === $domain) { return ''; }
-        if (!str_ends_with($absolute, '.'.$domain)) { throw new \DomainException; }
-        return self::host($domain, substr($absolute, 0, -strlen('.'.$domain)));
+        $name = strtolower(self::withoutRootDot($host));
+        if ($name === $domain || $name === '') { return ''; }
+        if (str_ends_with($name, '.'.$domain)) { return self::host($domain, substr($name, 0, -strlen('.'.$domain))); }
+        if (str_ends_with($host, '.')) { throw new \DomainException; }
+        return self::host($domain, $name);
     }
 
     /** Shared unrooted owners are relative; only a root dot selects an absolute owner. Apex is empty. */

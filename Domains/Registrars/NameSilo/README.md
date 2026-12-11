@@ -46,14 +46,12 @@ sealed/funded/owned writes, identity/routing acceptance and safe renewal control
 actual-charge correlation, historical date zones/statuses/completeness and lag acceptance. No
 provider calls or production usability are established by offline tests.
 
-Paid registration, transfer and renewal now require **Expected default contact email (NameSilo)**
-in the native Domains server configuration. Each dispatch reads the account's default contact;
-the email must match after trimming and ignoring case. The first accepted contact ID and email
-are retained encrypted in that server's settings and must continue to match. This is a contact
-continuity check, not provider account identity proof. A missing setting, unreadable inventory,
-missing/ambiguous default or changed fingerprint holds the funded request before any paid call.
-Staff can correct the key or expected email and release the hold for fresh checks. Editing the
-expected email never replaces the retained fingerprint. The staff panel has no action that accepts
-a deliberately changed default contact, so after such a change paid requests on that account stay
-held.
-Availability and pricing reads remain independent of this guard.
+Before a paid registration, transfer or renewal, the account must still be enabled, bound as the request expects and
+configured; otherwise the funded request is held before any paid call. Availability and pricing reads do not use this check.
+
+Import domain lists NameSilo accounts. Their import reader reads through the deployment's admitted read runtime with
+the shared clock and read limiter, so the shared preview and commit rechecks apply.
+
+`Management` is the runtime's one management class: nameservers, contacts, flags, glue, DNS records and DS records.
+DNS records change as a sequence of one-record writes, each confirmed against a fresh complete list. DS changes stay
+off until reviewed registry facts allow a suffix. Refresh reads DNS and DS records through `ObservationReader`.

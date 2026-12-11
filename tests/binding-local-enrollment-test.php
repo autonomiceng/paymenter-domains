@@ -117,8 +117,8 @@ $guardClock = new \Paymenter\Extensions\Servers\Domains\Data\SystemClock;
 $guardContext = new \Paymenter\Extensions\Servers\Domains\Data\RequestContext($localBinding,
     \Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Interactive, $guardClock->now()->modify('+10 seconds'),
     new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(1), $guardClock);
-Accounts::checkNameSiloAccount($localBinding, $guardContext, static fn () => throw new RuntimeException('Default contact must not be read for local enrollment'));
-same(1, $guardContext->budget->remaining(), 'Local Live account guard needs no default email acceptance');
+Accounts::checkNameSiloAccount($localBinding, $guardContext);
+same(1, $guardContext->budget->remaining(), 'Local Live account guard reads nothing');
 $local->setProcessing(10, true, syntheticActivation());
 $rotated = $local->configure(10, 'namesilo', Environment::Live, ['api_key' => 'placeholder-key-two'], $review(10));
 same($localBinding->fingerprint, $rotated->fingerprint, 'Key rotation retains local budget and holding lineage');

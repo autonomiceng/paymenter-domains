@@ -42,7 +42,7 @@ final class RenewalWriter
     }
     public function guardAccount(RequestContext $context): void
     {
-        RegistrarRegistry::settings($this->binding)->guardPurchase(static fn () => $context, $this->exchange->getValue());
+        RegistrarRegistry::settings($this->binding)->guardPurchase(static fn () => $context);
     }
     public function requirePolicy(AccountBinding $binding, WriteFeatures $features, RenewalAcceptance $accepted): void
     {
