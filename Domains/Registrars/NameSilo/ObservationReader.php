@@ -28,12 +28,13 @@ final class ObservationReader extends Management
         $out=array_fill_keys(['dns','srv','ds'],['state'=>'unknown','records'=>[]]);
         $out['glue']=['state'=>'partial','records'=>array_filter($knownGlue,fn($ip)=>$ip!=='')];
         $out['settings']=array_fill_keys(['nameservers','contacts','flags'],['state'=>'unknown','facts'=>[]]);
-        $ns=[];
+        $ns=null;
         try { $ns=ManagementPayload::nameservers(array_map(fn($row)=>$row['nameserver']??null,$facts['nameservers']??[]));
             $out['settings']['nameservers']=['state'=>'complete','facts'=>['nameservers'=>$ns]];
         } catch (\Throwable) {}
-        $records=$this->records&&Dns::defaultDns($ns);
-        if (!$records) { $out['not_applicable']=['dns','ds']; }
+        // Only a read nameserver list away from NameSilo makes records not applicable; an unread list leaves them unknown.
+        $records=$this->records&&$ns!==null&&Dns::defaultDns($ns);
+        if (!$this->records||($ns!==null&&!$records)) { $out['not_applicable']=['dns','ds']; }
         $flags=array_intersect_key($facts,array_flip(['locked','privacy','auto_renew']));
         $out['settings']['flags']=['state'=>in_array(null,$flags,true)?'partial':'complete','facts'=>$flags];
         $family='dns';

@@ -48,6 +48,13 @@ foreach ([['example.com.example.com', 'example.com'], ['www.example.com.example.
     same($wireOwner, DnsMapping::update('example.com', $observed, $observed)->parameters()['rrhost'],
         'Parsed relative owner survives the update builder without moving the record');
 }
+// The bare root and rooted owners outside the zone are not this zone's records.
+foreach (['.', 'other.example.'] as $providerOwner) {
+    $body = json_encode(['request' => ['operation' => 'dnsListRecords'], 'reply' => ['code' => 300, 'detail' => 'synthetic',
+        'resource_record' => [['record_id' => 'outside', 'type' => 'A', 'host' => $providerOwner,
+            'value' => '192.0.2.1', 'ttl' => 300, 'distance' => 0]]]], JSON_THROW_ON_ERROR);
+    same('unknown', Dns::inventory($body, 'example.com')['state'], 'A rooted owner outside the zone is not read as a record');
+}
 foreach ([['@', ''], ['', ''], ['www', 'www'], ['nested.www', 'nested.www'], ['example.com', 'example.com'],
     ['www.example.com', 'www.example.com'], ['example.com.', ''], ['www.example.com.', 'www']] as [$owner, $wireOwner]) {
     $r = array_replace($record, ['name' => $owner]);

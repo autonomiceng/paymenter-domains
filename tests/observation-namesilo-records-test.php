@@ -60,4 +60,9 @@ $before=$d->fresh()->observation;$dnsFault=true;
 \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::failPrimary($d->fresh(),$clock->now());
 same($before['records'],$d->fresh()->observation['records'],'Failed primary preserves exact prior encrypted inventory/time');
 
+// An unread nameserver list proves no outside delegation: DNS and DS stay unknown and unread.
+$ms->ns=[];$unread=$ns15->discover($request,$ctx());
+same([null,'unknown','unknown'],[$unread['not_applicable']??null,$unread['settings']['nameservers']['state'],$unread['dns']['state']],
+ 'Unread nameservers leave DNS and DS unknown');
+
 $nativeSuccessful=true;echo "NameSilo fair pending window and durable follow-up passed\n";
