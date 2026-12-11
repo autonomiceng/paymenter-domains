@@ -37,7 +37,7 @@ $picker=static fn($page)=>$page->mountAction('seller')->call('$refresh')->assert
 $modal=static fn($page)=>$page->effects['partials']['action-modals.0']??'';
 $link='href="'.e(RegistrarAccount::getUrl(['account'=>$silo->server_id])).'"';
 $blocked=$open($actor)->assertActionHidden('start_selling');
-expect(str_contains($blocked->html(),$link),'Sales recovery opens the NameSilo account with Import rights and a price reader. '.TldFacts::salesState($enom->fresh())['reason']);
+expect(str_contains($blocked->html(),$link),'Sales recovery opens the NameSilo account with Import rights and a price reader. '.TldFacts::snapshot($enom->fresh())['sales']['reason']);
 $rule=PricingRule::validate(['mode'=>'fixed','round_up'=>'none','fixed'=>['register'=>'5','renew'=>'10','transfer'=>'5']]);
 $held=collect(StaffCatalogue::routed()->preview($enom->fresh(),$rule))->firstWhere('action','register');
 same(['5.00','unsupported_facts'],[$held['new'],$held['hold']],'Enom terms keep a below-cost registration off sale');
@@ -85,7 +85,7 @@ $open(staffUser([Staff::VIEW,Staff::POLICY,Review::permission('seller')]))->asse
 
 // A stale or forged selection reaches the command guard, not ModelNotFoundException or a generic toast.
 $commands=new Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands(
-    new Paymenter\Extensions\Servers\Domains\Catalogue\Writer(new Paymenter\Extensions\Servers\Domains\Catalogue\Projection($native),$clock,static fn()=>null,static fn()=>true),$bindings);
+    new Paymenter\Extensions\Servers\Domains\Catalogue\Writer(new Paymenter\Extensions\Servers\Domains\Catalogue\Projection($native),$clock,static fn()=>null,static fn()=>true));
 $reviewClass=Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::class;
 $r=new $reviewClass($actor->id,$enom->server_id,$enom->id,'seller',$reviewClass::ticket($actor->id,$enom->server_id,$enom->id,'seller',
     Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::stamp($enom->server_id,$enom->id)),'Choose another registrar');

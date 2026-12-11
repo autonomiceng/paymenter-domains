@@ -14,7 +14,6 @@ final class SellerAvailability
     public const MISSING='missing';
     /** A saved 1-year cost that can't be read, even beside readable ones. A price sync replaces it. */
     public const UNREADABLE='unreadable';
-    public static function hasPrices(Account $account,?Tld $t): bool {return self::state($account,$t)===self::READY;}
     public static function state(Account $account,?Tld $t): string
     {
         if(!$t||$t->account_fingerprint!==$account->account_fingerprint||$t->registrar_key!==$account->registrar_key){return self::MISSING;}

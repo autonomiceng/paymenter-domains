@@ -261,15 +261,6 @@ final class OperationAttempts
         return $found;
     }
 
-    /** Of the given operations, those whose step has a sealed attempt. */
-    public static function sealedOperations(array $operationIds, StepKey $key): array
-    {
-        if (!$operationIds) { return []; }
-        return DB::table(OperationSchema::STEPS.' as s')->join(OperationSchema::ATTEMPTS.' as a', 'a.step_id', '=', 's.id')
-            ->whereIn('s.operation_id', $operationIds)->where(['s.step_type' => $key->type, 's.sequence' => $key->sequence])
-            ->whereNotNull('a.sealed_at')->distinct()->pluck('s.operation_id')->map(fn ($id) => (int) $id)->all();
-    }
-
     /** The active sealed attempt of each operation's step, keyed by operation id, in one read; as in sealed(), a released seal is history. */
     public static function sealedMany(array $operationIds, StepKey $key): array
     {
@@ -398,17 +389,6 @@ final class OperationAttempts
             ->where(['s.operation_id' => $operationId, 's.step_type' => $key->type, 's.sequence' => $key->sequence, 'e.operation_id' => $operationId, 'e.kind' => $kind])
             ->whereNotNull('a.sealed_at')->orderBy('e.id')->first(['e.source', 'e.outcome', 'e.observed_at', 'e.recorded_at', 'e.evidence']);
         return $row ? self::decodeEvidenceRow($row) : null;
-    }
-
-    /** Ids of these operations whose sealed attempt on the step retained evidence of one kind, in one read. */
-    public static function sealedWithEvidence(array $operationIds, StepKey $key, string $kind): array
-    {
-        $ids = array_values(array_unique(array_map('intval', $operationIds)));
-        if (!$ids) { return []; }
-        return DB::table(OperationSchema::EVIDENCE.' as e')->join(OperationSchema::ATTEMPTS.' as a', 'a.id', '=', 'e.attempt_id')
-            ->join(OperationSchema::STEPS.' as s', 's.id', '=', 'a.step_id')
-            ->whereIn('s.operation_id', $ids)->where(['s.step_type' => $key->type, 's.sequence' => $key->sequence, 'e.kind' => $kind])
-            ->whereColumn('e.operation_id', 's.operation_id')->whereNotNull('a.sealed_at')->distinct()->pluck('s.operation_id')->map(static fn ($id) => (int) $id)->all();
     }
 
     /** Logical step and attempt facts for authority stamps. Evidence is left out, so a read's own proof keeps the stamp. */

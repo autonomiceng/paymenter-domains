@@ -5,8 +5,8 @@ declare(strict_types=1);
 function installedModuleRouting($bindings,$precheck): array
 {
     $namespace='Paymenter\\Extensions\\Servers\\Domains\\Services\\';
-    $prices=new \Paymenter\Extensions\Servers\Domains\Services\PriceCatalogue(new \Paymenter\Extensions\Servers\Domains\Services\PricingRules);
-    $native=new \Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue($prices);
+    $prices=new \Paymenter\Extensions\Servers\Domains\Services\PriceCatalogue();
+    $native=new \Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue();
     foreach(['AccountBindings'=>$bindings,'PriceCatalogue'=>$prices,'NativeCatalogue'=>$native,'TransferPrecheck'=>$precheck] as $type=>$value){app()->instance($namespace.$type,$value);}
     config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,
         'domains.enom_writes.registration'=>true,'domains.enom_writes.renewal'=>true,'domains.enom_writes.transfer'=>true]);

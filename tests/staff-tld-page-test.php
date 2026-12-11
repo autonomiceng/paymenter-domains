@@ -120,7 +120,7 @@ same(1,substr_count($plain,'New orders go to this account.'),'Prices: only the a
 $accountLinks=static fn(string $html,int $server):int=>substr_count($html,'href="'.e(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::getUrl(['account'=>$server])).'"');
 same(1,$accountLinks($page->html(),(int)$enom->server_id),'The account section opens the account for new orders');
 $page->assertDontSee('Last good prices')->assertDontSee('Sync failed')->assertDontSee('Valid until');$clean($page->html(),'TLD page synced');
-same(['label'=>'For sale','tone'=>'success','reason'=>null],TldFacts::salesState($enom->fresh()),'Healthy TLD is for sale');
+same(['label'=>'For sale','tone'=>'success','reason'=>null],TldFacts::snapshot($enom->fresh())['sales'],'Healthy TLD is for sale');
 
 // The detail table shares page facts for prices, sellers and holders as accounts grow.
 $detailRead=static function($grants)use($enom):array{
@@ -211,7 +211,7 @@ same(1,substr_count($text($page->html()),TldFacts::NO_SELLER),'The head says why
 expect(str_contains($text($page->html()),'Registrar for new orders Not set Use Choose registrar above.'),'The Not set row says what to do, not the notice reason again');
 same(1,$accountLinks($page->html(),(int)$enom->server_id),'The account section still opens the account');
 $clean($page->html(),'TLD page no registrar');
-same(['label'=>'Not for sale','tone'=>'gray','reason'=>TldFacts::NO_SELLER],TldFacts::salesState($enom->fresh()),'No registrar for new orders is not for sale');
+same(['label'=>'Not for sale','tone'=>'gray','reason'=>TldFacts::NO_SELLER],TldFacts::snapshot($enom->fresh())['sales'],'No registrar for new orders is not for sale');
 $page->assertSee('Not for sale')->assertDontSee('For sale');
 $list=Livewire::actingAs($u)->test(ListTlds::class)->assertSuccessful()->assertSee(TldFacts::NO_SELLER)->assertDontSee('For sale');
 expect(!str_contains($text($list->html()),'new orders'),'List: no account takes new orders');
@@ -222,14 +222,14 @@ DB::table('domains_sales_policies')->where('tld','com')->update(['server_id'=>$e
 activeCommerceFacts($now,$now->modify('+30 days'));
 $clock->instant=$now->modify('+2 days');app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 Carbon\Carbon::setTestNow($clock->now());
-same(['label'=>'Not for sale','tone'=>'gray','reason'=>'Cost out of date'],TldFacts::salesState($enom->fresh()),'The saved-cost age cap has a recoverable staff sales status: '.json_encode(TldFacts::salesState($enom->fresh())));
+same(['label'=>'Not for sale','tone'=>'gray','reason'=>'Cost out of date'],TldFacts::snapshot($enom->fresh())['sales'],'The saved-cost age cap has a recoverable staff sales status: '.json_encode(TldFacts::snapshot($enom->fresh())['sales']));
 Livewire::actingAs($u)->test(ViewTld::class,['record'=>$enom->id])->assertSuccessful()->assertSee('Cost out of date')->assertSee('Sync prices');
 $clock->instant=$now;Carbon\Carbon::setTestNow($now);
 
 // Below cost: red Cost with its reason, and the TLD is not for sale.
 $rules=new \Paymenter\Extensions\Servers\Domains\Services\PricingRules;
 saveDefaultRule(['mode'=>'fixed','markup'=>'0','round_up'=>'none','fixed'=>array_fill_keys(['register','renew','transfer'],'1.00')],static fn($ending)=>activeFixtureRepublish($fixturePorts,$fixtureClock,$ending));
-same(['label'=>'Not for sale','tone'=>'gray','reason'=>'Below cost'],TldFacts::salesState($enom->fresh()),'Below cost is not for sale');
+same(['label'=>'Not for sale','tone'=>'gray','reason'=>'Below cost'],TldFacts::snapshot($enom->fresh())['sales'],'Below cost is not for sale');
 $list=Livewire::actingAs($u)->test(ListTlds::class)->assertSuccessful()->assertSee('Not for sale')->assertSee(State::BelowCost->label())->assertSee('$1.00');
 $clean($list->html(),'List below cost');
 $page=Livewire::actingAs($u)->test(ViewTld::class,['record'=>$enom->id])->assertSuccessful()->assertSee('Not for sale')->assertSee('Below cost');

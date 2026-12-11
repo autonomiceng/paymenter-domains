@@ -17,13 +17,4 @@ final class EndingChoices
     {
         return in_array($ending, self::hiddenList(), true);
     }
-
-    /** Hidden endings read like ones staff turned off: no new sales, renewals unchanged. */
-    public static function closeHidden(array $endings): array
-    {
-        foreach ($endings as $ending => $row) {
-            if (self::hidden((string) $ending)) { $endings[$ending] = ['register' => [], 'transfer' => [], 'registry' => false] + $row; }
-        }
-        return $endings;
-    }
 }

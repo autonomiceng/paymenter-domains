@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Jobs\SyncPrices;
 use Paymenter\Extensions\Servers\Domains\Data\{Environment, RequestContext};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, DomainObservation, HoldingObservationWork, Installation, NativeCatalogue, PriceCatalogue, PricingRules};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, DomainObservation, HoldingObservationWork, Installation, NativeCatalogue};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 $phase = getenv('OFFER_PHASE'); $prefix = (string)getenv('SCHEMA_PREFIX');
@@ -61,7 +61,7 @@ $feed = new class implements PricedFeed {
     }
 };
 $budget = new AccountReadBudget($clock,25,25);
-$writer = new Writer(new Projection(new NativeCatalogue(new PriceCatalogue(new PricingRules))), $clock, static fn () => null, static fn () => false, current:$guard);
+$writer = new Writer(new Projection(new NativeCatalogue()), $clock, static fn () => null, static fn () => false, current:$guard);
 $worker = new OfferWork($writer,$clock,$budget,static fn () => $feed,static fn () => 25,null,$generation,$guard);
 $observer = new DomainObservation($bindings,$clock,$budget);
 $scheduler = new OfferScheduler($worker,new HoldingObservationWork($observer,$clock),$clock,$guard);

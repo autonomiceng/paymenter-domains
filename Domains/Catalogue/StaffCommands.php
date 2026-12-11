@@ -15,8 +15,7 @@ final class StaffCommands
     public const NO_SELLER='No registrar chosen for new orders.';
     public const OTHER_SELLER='Another registrar account takes new orders.';
     public const ACTIONS=['acceptance','override','remove_override','default_pricing','tld_settings','seller','publish','import'];
-    public function __construct(private readonly Writer $writer,private readonly AccountBindings $bindings,
-        private readonly ?\Closure $sync=null) {}
+    public function __construct(private readonly Writer $writer,private readonly ?\Closure $sync=null) {}
 
     /** Columns only background price and terms reads and publication write. A staff save never depends on them being
      * unchanged since the page opened: the stamp below covers everything staff edit, so it is what catches another staff

@@ -22,7 +22,7 @@ $writer = new Writer(new Projection($native), $clock, static function ($command)
     $beforePublication = null;
     $next();
 }, static fn () => true);
-$commands=new StaffCommands($writer,$bindings);
+$commands=new StaffCommands($writer);
 $writes=new class($native,$bindings) extends StaffSettingsWrites {public StaffCommands $commands;protected function catalogue():?StaffCommands{return $this->commands;}};$writes->commands=$commands;
 $review=static fn(string $action,int $server=Review::ALL_ACCOUNTS,?int $tld=null)=>new Review($actor->id,$server,$tld,$action,Review::ticket($actor->id,$server,$tld,$action,StaffCommands::stamp($server,$tld)),'Synthetic global pricing review');
 $data=static fn(string $price)=>['mode'=>'markup_amount','markup'=>$price,'round_up'=>'none','fee_percent'=>'3.00','fee_fixed'=>'0.30'];

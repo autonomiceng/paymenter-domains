@@ -7,7 +7,7 @@ use Filament\Actions\Testing\TestAction;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\{DB,Queue};
 use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Services\{HolderPricing,NativeDomainGuard,NativeIdentity,NativeServiceRefusal,PriceCatalogue,PricingRules};
+use Paymenter\Extensions\Servers\Domains\Services\{HolderPricing,NativeDomainGuard,NativeIdentity,NativeServiceRefusal,PriceCatalogue};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 require_once dirname(__DIR__).'/native-app.php';
 // Native auditing defaults on; include CLI events for this isolated acceptance matrix.
@@ -16,7 +16,7 @@ config(['audit.enabled'=>true,'audit.console'=>true]);
 // observer order before installation rather than changing the refused-write expectations.
 if($guardFirst){
     require_once __DIR__.'/FakeRegistrar.php';
-    $guard=new NativeDomainGuard(new HolderPricing(new PriceCatalogue(new PricingRules)),new FakeClock(new DateTimeImmutable('2026-10-18T12:00:00Z')));
+    $guard=new NativeDomainGuard(new HolderPricing(new PriceCatalogue()),new FakeClock(new DateTimeImmutable('2026-10-18T12:00:00Z')));
     $guard->boot();
 }
 require __DIR__.'/operation-fixture.php';

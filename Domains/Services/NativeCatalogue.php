@@ -12,8 +12,6 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
 class NativeCatalogue
 {
     private const KEYS = ['domains_catalogue', 'domains_tld_id', 'domains_action', 'domains_registrar'];
-    public function __construct(private readonly PriceCatalogue $prices) {}
-
     protected function catalogue(): ?\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands
     {return \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::resolve(\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::class);}
     public static function slug(Tld $tld, string $action): string

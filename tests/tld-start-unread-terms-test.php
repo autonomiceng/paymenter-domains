@@ -28,7 +28,7 @@ same(null,OfferState::decode($t->fresh()->catalogue_intent)['sell']??null,'.com 
 same(false,OfferState::facts($t->fresh()->catalogue_facts)->fresh($now),'.com terms are out of date');
 $page=Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id])->assertActionVisible('start_selling');
 // Not set to sell while its terms wait: the words promise no sale.
-same('Not sold by default',TldFacts::salesState($t->fresh())['reason'],'The TLD list says .com is not sold by default');
+same('Not sold by default',TldFacts::snapshot($t->fresh())['sales']['reason'],'The TLD list says .com is not sold by default');
 expect(str_contains($said($page),'Not sold by default'),'The page says .com is not sold by default: '.$said($page));
 same('primary',$page->instance()->startSellingAction()->getColor(),'Start selling is the primary button');
 $page->mountAction('start_selling');$confirm=$page->instance()->getMountedAction()->getModalDescription();
@@ -39,17 +39,17 @@ same(true,OfferState::decode($current->catalogue_intent)['sell']??null,'Start se
 same(true,StaffCatalogue::routed()->setting($current,'enabled'),'.com is on');
 // Set to sell while its terms wait: the words say so without promising a sale, and Stop selling is the one sales action.
 $page->assertActionHidden('start_selling')->assertActionVisible('stop_selling');
-same('Set to sell; checking registrar terms',TldFacts::salesState($current)['reason'],'The TLD list says .com is set to sell while its terms are checked');
+same('Set to sell; checking registrar terms',TldFacts::snapshot($current)['sales']['reason'],'The TLD list says .com is set to sell while its terms are checked');
 expect(str_contains($said($page),'Set to sell; checking registrar terms'),'The page says .com is set to sell while its terms are checked: '.$said($page));
 // Fresh terms need nameservers at registration, but no site template is selected. Stop selling stays.
 $facts([1,3],0,true);
 $page=Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id])->assertActionHidden('start_selling')->assertActionVisible('stop_selling');
-same(['label'=>'Not for sale','tone'=>'warning','reason'=>'Set to sell, but this registrar needs nameservers at registration'],TldFacts::salesState($t->fresh()),'The TLD list names the requirement .com fails, with the amber mark');
+same(['label'=>'Not for sale','tone'=>'warning','reason'=>'Set to sell, but this registrar needs nameservers at registration'],TldFacts::snapshot($t->fresh())['sales'],'The TLD list names the requirement .com fails, with the amber mark');
 expect(str_contains($said($page),'Set to sell, but this registrar needs nameservers at registration'),'The page names the requirement: '.$said($page));
-same(SiteDnsDefault::NONE,TldFacts::fixText(TldFacts::salesState($t->fresh())['reason']),'The list Note directs staff to choose the DNS template');
+same(SiteDnsDefault::NONE,TldFacts::fixText(TldFacts::snapshot($t->fresh())['sales']['reason']),'The list Note directs staff to choose the DNS template');
 expect(str_contains($said($page),SiteDnsDefault::NONE),'The page gives the DNS template fix');
 Auth::setUser(staffUser([Staff::VIEW,Staff::POLICY,StaffSettingsReview::permission('seller')]));
-same(SiteDnsDefault::fix(false),TldFacts::fixText(TldFacts::salesState($t->fresh())['reason']),'Staff with seller rights but without DNS rights are directed to DNS staff');
+same(SiteDnsDefault::fix(false),TldFacts::fixText(TldFacts::snapshot($t->fresh())['sales']['reason']),'Staff with seller rights but without DNS rights are directed to DNS staff');
 Auth::setUser($actor);
 $change=collect($page->instance()->getCachedHeaderActions())->first(fn($a)=>$a instanceof \Filament\Actions\Action&&$a->getName()==='seller');
 same(null,$change,'Changing registrar is not the primary action when the template is missing');
@@ -60,13 +60,13 @@ same($needs.' Nothing was saved.',Paymenter\Extensions\Servers\Domains\Admin\Sup
 // Stopped by staff with the same terms: Start selling can't lift the block, and the words drop "Set to sell".
 $ports->apply(Edit::override($binding,'com',new Intent(sell:true,stops:['register','transfer'])),$offer('register')->revision);
 $page=Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id])->assertActionHidden('start_selling')->assertActionHidden('stop_selling');
-same('This registrar needs nameservers at registration',TldFacts::salesState($t->fresh())['reason'],'A stopped .com names the block without Set to sell');
+same('This registrar needs nameservers at registration',TldFacts::snapshot($t->fresh())['sales']['reason'],'A stopped .com names the block without Set to sell');
 // Fresh terms take only 3-year registrations, longer than .com's 1 year, so they rule the sale out. Start selling is not offered; the head names the block
 // and its fix holds the primary spot.
 $ports->apply(Edit::override($binding,'com',new Intent(longest:1,stops:[])),$offer('register')->revision);
 $facts([3],0);
 $page=Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id])->assertActionHidden('start_selling');
-same('Not offered by this registrar',TldFacts::salesState($t->fresh())['reason'],'The TLD list names the registrar block');
+same('Not offered by this registrar',TldFacts::snapshot($t->fresh())['sales']['reason'],'The TLD list names the registrar block');
 expect(str_contains($said($page),'Not offered by this registrar'),'The page names the registrar block: '.$said($page));
 $change=collect($page->instance()->getCachedHeaderActions())->first(fn($a)=>$a instanceof \Filament\Actions\Action&&$a->getName()==='seller');
 same(['Change registrar','primary'],[$change?->getLabel(),$change?->getColor()],'Change registrar is the primary button');

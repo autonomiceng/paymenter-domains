@@ -7,11 +7,11 @@ require_once __DIR__.'/native-commerce.php';
 require_once __DIR__.'/catalogue-snapshot.php';
 
 use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
-use Paymenter\Extensions\Servers\Domains\Services\{NativeCatalogue, PriceCatalogue, PricingRules, Runtime};
+use Paymenter\Extensions\Servers\Domains\Services\{NativeCatalogue, PriceCatalogue, Runtime};
 
 extract(commerceFixture(true, registrars: ['enom']));
-$prices = new PriceCatalogue(new PricingRules);
-$native = new NativeCatalogue($prices);
+$prices = new PriceCatalogue();
+$native = new NativeCatalogue();
 app()->instance(NativeCatalogue::class, $native);
 app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Services\RuntimePorts::class);
 Runtime::register();

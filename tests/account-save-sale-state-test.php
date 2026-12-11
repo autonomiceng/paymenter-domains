@@ -24,7 +24,7 @@ if(!Illuminate\Support\Facades\Schema::hasTable('cache_locks')){Illuminate\Suppo
     $t->string('key')->primary();$t->string('owner');$t->integer('expiration');});}
 $actor=staffUser(array_keys(Staff::permissions()));Auth::setUser($actor);
 $writer=new Writer(new Projection($native),$clock,static fn()=>null,static fn()=>true);
-$commands=new StaffCommands($writer,$bindings);
+$commands=new StaffCommands($writer);
 $writes=new class($native,$bindings) extends StaffSettingsWrites {public StaffCommands $commands;protected function catalogue():?StaffCommands{return $this->commands;}};$writes->commands=$commands;
 $review=static fn(string $action)=>new Review($actor->id,$binding->serverId,null,$action,Review::ticket($actor->id,$binding->serverId,null,$action,Review::stamp($binding->serverId,null)),'Synthetic account save');
 $server=App\Models\Server::findOrFail($binding->serverId);$account=static fn()=>Account::where('server_id',$binding->serverId)->sole();

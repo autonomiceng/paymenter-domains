@@ -9,16 +9,14 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
 use Paymenter\Extensions\Servers\Domains\{Registrars\Contract\CanonicalName, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\{StaffContext, Target};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DepartureProof, FreshInstallation, HoldingIdentityLock, NativeCatalogue, NativeDomainGuard, PriceCatalogue, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DepartureProof, FreshInstallation, HoldingIdentityLock, NativeCatalogue, NativeDomainGuard, PricingRule};
 use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 
 /** Same capture for preview and confirmation; locked confirmation retains the A0 prefix. */
 final class AdoptionMapping
 {
-    public function __construct(private readonly NativeCatalogue $native, private readonly PriceCatalogue $prices, private readonly Clock $clock,
-        private readonly AccountBindings $bindings) {}
+    public function __construct(private readonly NativeCatalogue $native, private readonly AccountBindings $bindings) {}
     public function capture(Target $target, StaffContext $staff, ?HoldingIdentityLock $lock = null): array
     {
         $service = $lock ? $lock->nativeRows($target->customerId)['service'] : Service::find($target->serviceId);

@@ -15,7 +15,7 @@ final class PriceCatalogue
     protected function catalogue(): ?\Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts
     { return $this->reads ?? CallerRouting::resolve(\Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts::class); }
 
-    public function __construct(private readonly PricingRules $rules, private readonly ?\Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities $offers = null,
+    public function __construct(private readonly ?\Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities $offers = null,
         private readonly ?\Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts $reads = null) {}
 
     /** Published annual retail survives unknown/stale costs and rule republication failures.

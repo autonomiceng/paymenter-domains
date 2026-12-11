@@ -19,7 +19,7 @@ $public=$storefront->offer('com','register',1);$user=commerceUser();$cart=commer
 commerceAdd($cart,$public['product'],'purchase-price.com');commerceCheckout($user,$cart);
 $d=Paymenter\Extensions\Servers\Domains\Models\Operation::firstOrFail()->domain;
 $service=App\Models\Service::findOrFail($d->service_id);$purchase=$service->price;Auth::setUser($actor);
-$commands=new StaffCommands(new Writer(new Projection($native),$clock,static fn()=>null,static fn()=>true),$bindings);
+$commands=new StaffCommands(new Writer(new Projection($native),$clock,static fn()=>null,static fn()=>true));
 $r=new Review($actor->id,$binding->serverId,$t->id,'override',Review::ticket($actor->id,$binding->serverId,$t->id,'override',StaffCommands::stamp($binding->serverId,$t->id)),'Change standard renewal price');
 $commands->run($r,['mode'=>'fixed','fixed_register'=>'12.00','fixed_renew'=>'14.00','fixed_transfer'=>'13.00']);
 $price=Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::for($d->fresh())['Renewal price'];

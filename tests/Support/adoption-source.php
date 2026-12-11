@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionMapping, AdoptionReader};
 
 /** Reuse the native fixture to prove mapping, holding locks and a local-only confirmation together. */
-function exerciseSharedImport($native,$prices,$clock,$staff,$owner,$context,$converted,$enomBinding): void
+function exerciseSharedImport($native,$clock,$staff,$owner,$context,$converted,$enomBinding): void
 {
     $state=(object)['binding'=>null,'resultBinding'=>null,'calls'=>0,'factories'=>0,'facts'=>[
         'name'=>'import-placeholder.com','provider_id'=>null,
@@ -38,7 +38,7 @@ function exerciseSharedImport($native,$prices,$clock,$staff,$owner,$context,$con
             };
         });
     $bindings=new AccountBindings($registry);
-    $mapping=new AdoptionMapping($native,$prices,$clock,$bindings);$tld=Tld::where('registrar_key','namesilo')->sole();
+    $mapping=new AdoptionMapping($native,$bindings);$tld=Tld::where('registrar_key','namesilo')->sole();
     $binding=$bindings->configure($tld->server_id,'namesilo',Environment::Live,['token'=>'account-namesilo']);
     $unwired=new RegistrarRegistry;
     $unwired->register('namesilo',['token'],$verifier,static fn()=>throw new LogicException('No general-reader fallback'));
@@ -87,7 +87,7 @@ function exerciseSharedImport($native,$prices,$clock,$staff,$owner,$context,$con
     same('account_unconfirmed',$reader->preview($target,$context)->code,'Cross-account source refuses before read');
     same($calls,$state->calls,'Mismatched source makes no read');$state->binding=null;
     $unwiredBindings=new AccountBindings($unwired);
-    $unwiredMapping=new AdoptionMapping($native,$prices,$clock,$unwiredBindings);
+    $unwiredMapping=new AdoptionMapping($native,$unwiredBindings);
     $beforeAdmission=[$state->factories,$state->calls];$admitted=[];
     $mapping->capture($target,$context);
     try { $unwiredMapping->capture($target,$context);$admitted[]='mapping'; }

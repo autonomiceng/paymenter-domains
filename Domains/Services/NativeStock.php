@@ -25,12 +25,4 @@ final class NativeStock
             if(NativeIdentity::productRows(NativeIdentity::rows($p))){$p->stock=null;}
         });
     }
-    public static function normalize(): void
-    {
-        Product::whereNotNull('stock')->orderBy('id')->chunkById(100,static function($products):void {
-            foreach($products as$p){if(NativeIdentity::productRows([$p->getAttributes()])){
-                \Illuminate\Support\Facades\DB::table('products')->where('id',$p->id)->update(['stock'=>null]);
-            }}
-        });
-    }
 }

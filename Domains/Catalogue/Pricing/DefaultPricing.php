@@ -6,14 +6,13 @@ namespace Paymenter\Extensions\Servers\Domains\Catalogue\Pricing;
 use App\Models\Server;
 use Illuminate\Support\Facades\{DB, Log};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CatalogueActivation, Edit, OfferState, Pricing, StaffCommands, Writer};
-use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BusinessSetting, CardFee, PricingRule, PricingRules, StaffSettingsReview, StorefrontCatalogueCache};
 
 /** One global review saves once; each account then publishes independently, matching the legacy F51 result. */
 final class DefaultPricing
 {
-    public function __construct(private readonly Writer $writer, private readonly Clock $clock, private readonly ?\Closure $current) {}
+    public function __construct(private readonly Writer $writer, private readonly ?\Closure $current) {}
 
     public function publish(StaffSettingsReview $review, array $rule, array $fee): array
     {
