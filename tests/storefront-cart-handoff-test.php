@@ -120,7 +120,7 @@ same('545',end($logger->warnings)[1]['registrar_code']??null,'Real Enom parser c
 $faultStore=new class extends Storefront {
     public Throwable $fault;
     public function __construct() {}
-    public function check(string $input,bool $transferOnly=false): array { throw $this->fault; }
+    public function checkAll(array $names,bool $transferOnly=false): array { return array_map(fn()=>$this->fault,$names); }
 };
 $failureController=new StorefrontController($faultStore);
 foreach([new \Paymenter\Extensions\Servers\Domains\Services\WriteHeld('registrar_read_failed'),new \Paymenter\Extensions\Servers\Domains\Services\ReadDeferred($secret),new \Paymenter\Extensions\Servers\Domains\Services\EligibilityUnconfirmed('115')] as $failure){

@@ -56,4 +56,13 @@ foreach (['net' => 1, 'org' => 2] as $ending => $index) {
 $wire->calls = []; $wire->reply['unavailable'] = [['domain' => 'other-placeholder.net']];
 same(['available', 'error', 'error', 'error'], array_column($search($names), 'status'), 'An unattributable row leaves the group unchecked');
 same(1, count($wire->calls), 'Still one call');
+// The per-minute search limit has room for 5 of 12 names: the first 5 in page order are checked, the rest refused.
+$limit = 'domains.search.ip:'.hash('sha256', '192.0.2.41');
+Illuminate\Support\Facades\RateLimiter::clear($limit); Illuminate\Support\Facades\RateLimiter::increment($limit, 60, 25);
+$budget = array_map(static fn ($i) => 'budget-'.$i.'-placeholder.'.['net', 'org', 'io'][$i % 3], range(0, 11));
+$wire->calls = []; $wire->reply = ['available' => array_map(static fn ($name) => ['domain' => $name, 'price' => '9.99', 'premium' => 0, 'duration' => 1], array_slice($budget, 0, 5))];
+$rows = $search(array_map(static fn ($name) => ['domain' => $name], $budget));
+same([['checkRegisterAvailability', ['domains' => implode(',', array_slice($budget, 0, 5))]]], $wire->calls, 'Only the 5 admitted names are read');
+same([...array_fill(0, 5, 'available'), ...array_fill(0, 7, 'error')], array_column($rows, 'status'), 'The first 5 are checked');
+same(array_fill(0, 7, 'Too many searches. Wait a minute, then retry.'), array_column(array_slice($rows, 5), 'message'), 'The rest get the search limit refusal');
 $nativeSuccessful = true; echo "One search request and the NameSilo list call passed.\n";

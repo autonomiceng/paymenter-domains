@@ -9,6 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\StorefrontController;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, Runtime, Storefront};
+require dirname(__DIR__).'/Domains/routes/web.php';
 extract(commerceFixture(true));
 $eligibility = activeFixtureEligibility($bindings, $clock, $offers);
 $store = new class($native, $bindings, $eligibility, $clock) extends Storefront {
@@ -34,7 +35,7 @@ $registry->registerBoundReader($b, static function ($binding, $credentials) use 
                 ? Paymenter\Extensions\Servers\Domains\Data\ResultReason::Acknowledged : Paymenter\Extensions\Servers\Domains\Data\ResultReason::Unresolved,
             new Paymenter\Extensions\Servers\Domains\Data\Evidence(premium: false, available: true)));
     $driver->beforeRead = static function ($method, $ctx) use (&$seconds, $clock) {
-        $ctx->withinClaimedWire($ctx->binding, static function () use (&$seconds, $clock) { $clock->instant = $clock->instant->modify('+'.$seconds.' seconds'); });
+        $ctx->withinClaimedWire($ctx->binding, static function () use (&$seconds, $clock) { $clock->instant = $clock->instant->modify('+'.(is_array($seconds) ? array_shift($seconds) : $seconds).' seconds'); });
     };
     return $driver;
 });
@@ -65,4 +66,15 @@ expect(str_contains($data['html'], 'data-domains-retry'), 'The row keeps Retry')
 $script = file_get_contents(dirname(__DIR__).'/Domains/resources/views/partials/client-script.blade.php');
 expect(str_contains($script, ": 'We couldn’t check this name right now. Retry in a minute.'"), 'A failed request names the next step');
 expect(str_contains(file_get_contents(dirname(__DIR__).'/Domains/resources/views/search.blade.php'), 'data-support-url='), 'The search list carries the support link');
+// One search request (a list of $seconds delays its reads in order): a row that answered in time keeps its answer and
+// Add button while a later row runs past the deadline.
+$seconds = [2, 25]; $disposition = Paymenter\Extensions\Servers\Domains\Data\Disposition::Accepted;
+$r = Request::create('/domains/check', 'POST', ['names' => [['domain' => 'early-placeholder.com'], ['domain' => 'later-placeholder.com', 'tile' => 1]]]);
+$r->setLaravelSession(app('request')->session()); $r->request->set('_request_key', FormKeys::issue($r, 'search'));
+$rows = $controller->check($r)->getData(true)['rows'];
+same(['available', 'error'], array_column($rows, 'status'), 'The early answer stays available; only the late row is unchecked');
+$dom = storefrontDom($rows[0]['html']);
+same(1, $dom->query('//button[@data-register-order]')->length, 'The early row keeps its Add button');
+$order = Request::create('/domains/order', 'POST', ['domain' => 'early-placeholder.com', '_request_key' => $dom->evaluate('string(//input[@name="_request_key"]/@value)')]);
+$order->setLaravelSession(app('request')->session()); FormKeys::verify($order, 'order:early-placeholder.com');
 $nativeSuccessful = true; echo "Storefront slow registrar Check passed.\n";

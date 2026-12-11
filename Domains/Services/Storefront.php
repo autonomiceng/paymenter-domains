@@ -142,9 +142,11 @@ class Storefront
     /**
      * One search: each [input, suggestion] pair's check() result under the same key, or the \Throwable that check() would
      * throw for it. The names a seller account reads in one list call share that call; others are read one after another.
+     * Every read shares one search deadline, and each answer is kept as it returns, however long later reads take.
      */
     public function checkAll(array $names, bool $transferOnly = false): array
     {
+        $deadline = $this->clock->now()->modify('+'.self::SEARCH_SECONDS.' seconds');
         $results = []; $groups = [];
         foreach ($names as $key => [$input, $suggestion]) {
             try {
@@ -153,12 +155,12 @@ class Storefront
             } catch (\Throwable $error) { $results[$key] = $error; }
         }
         foreach ($groups as $serverId => $group) {
-            try { $answers = $this->read($serverId, $group); }
-            catch (\Throwable $error) { $answers = array_fill_keys(array_keys($group), $error); }
-            foreach ($group as $key => $row) {
-                try { $results[$key] = $answers[$key] instanceof \Throwable ? throw $answers[$key] : $this->project($row, $transferOnly, $answers[$key]); }
-                catch (\Throwable $error) { $results[$key] = $error; }
-            }
+            try {
+                foreach ($this->read($serverId, $group, $deadline) as $key => $answer) {
+                    try { $results[$key] = $answer instanceof \Throwable ? throw $answer : $this->project($group[$key], $transferOnly, $answer); }
+                    catch (\Throwable $error) { $results[$key] = $error; }
+                }
+            } catch (\Throwable $error) { $results += array_fill_keys(array_keys($group), $error); }
         }
         return array_replace(array_fill_keys(array_keys($names), null), $results);
     }
@@ -189,39 +191,40 @@ class Storefront
             'selection' => reset($offers)['selection']]];
     }
 
-    /** One seller account's availability answers by key: [result, context, started], null when admission stayed busy, or a \Throwable. */
-    private function read(int $serverId, array $group): array
+    /** One seller account's answers by key, each yielded as its read returns: [result, context, started, answered], null when busy, or a \Throwable. */
+    private function read(int $serverId, array $group, \DateTimeImmutable $deadline): \Generator
     {
         $driver = $this->bindings->reader($serverId);
-        $answers = []; $names = [];
+        $names = [];
         foreach ($group as $key => $row) {
-            if ($driver->binding()->fingerprint !== $row['selection']->fingerprint) { $answers[$key] = new \DomainException('Search account changed.'); }
+            if ($driver->binding()->fingerprint !== $row['selection']->fingerprint) { yield $key => new \DomainException('Search account changed.'); }
             else { $names[$key] = $row['name']; }
         }
         if ($driver instanceof AvailabilityList && count($names) > 1) {
-            $list = $this->admitted($driver, static fn (RequestContext $context) => $driver->availabilityList(array_values($names), $context));
-            foreach ($names as $key => $name) { $answers[$key] = $list === null ? null : [$list[0][$name], $list[1], $list[2]]; }
-            return $answers;
+            try { $list = $this->admitted($driver, $deadline, static fn (RequestContext $context) => $driver->availabilityList(array_values($names), $context)); }
+            catch (\Throwable $error) { $list = $error; }
+            foreach ($names as $key => $name) { yield $key => $list instanceof \Throwable || $list === null ? $list : [$list[0][$name], ...array_slice($list, 1)]; }
+            return;
         }
         foreach ($names as $key => $name) {
             $query = new Query($name, Action::Register, (int) array_key_first($group[$key]['offers']));
-            $answers[$key] = $this->admitted($driver, static fn (RequestContext $context) => $driver->availability($query, $context));
+            try { $answer = $this->admitted($driver, $deadline, static fn (RequestContext $context) => $driver->availability($query, $context)); }
+            catch (\Throwable $error) { $answer = $error; }
+            yield $key => $answer;
         }
-        return $answers;
     }
 
     /**
      * One read inside one search deadline. A refusal here is local admission only: no request reached the registrar.
      * Background reads give way to a waiting search, so keep asking for the same single slot for a few seconds.
      */
-    private function admitted(RegistrarDriver $driver, \Closure $read): ?array
+    private function admitted(RegistrarDriver $driver, \DateTimeImmutable $deadline, \Closure $read): ?array
     {
-        $started = $this->clock->now();
-        $deadline = $started->modify('+'.self::SEARCH_SECONDS.' seconds'); $admitUntil = $started->modify('+'.self::ADMISSION_SECONDS.' seconds');
+        $started = $this->clock->now(); $admitUntil = $started->modify('+'.self::ADMISSION_SECONDS.' seconds');
         for ($wait = 0; ; $wait++) {
             // Installed contexts share interactive headroom with background work.
             $context = new RequestContext($driver->binding(), RequestOrigin::Interactive, $deadline, new RequestBudget(1), $this->clock, Runtime::limiter());
-            try { return [$read($context), $context, $started]; }
+            try { $result = $read($context); return [$result, $context, $started, $this->clock->now()]; }
             catch (ReadDeferred) {}
             if ($wait >= self::ADMISSION_WAITS) { return null; }
             $this->waitForRead();
@@ -233,14 +236,14 @@ class Storefront
     {
         ['name' => $name, 'base' => $base, 'offers' => $offers, 'transfer' => $transfer, 'suggestion' => $suggestion] = $row;
         if ($answer === null) { return [...$base, 'status' => 'busy']; }
-        [$r, $context, $started] = $answer;
+        [$r, $context, $started, $answered] = $answer; // A late answer is judged when its read returned.
         $context->binding->requireMatch($r->binding);
         $this->catalogue()?->validate($row['selection']);
-        if ($r->disposition !== Disposition::Accepted || $context->now() >= $context->deadline) {
+        if ($r->disposition !== Disposition::Accepted || $answered >= $context->deadline) {
             // Safe diagnostics only: whether the answer came too late, and the read's disposition.
             \Illuminate\Support\Facades\Log::warning('Domains search failed.',[...CartHandoffFailure::context(new EligibilityUnconfirmed($r->registrarCode),'search'),
-                'read_disposition' => $r->disposition->value, 'deadline_passed' => $context->now() >= $context->deadline,
-                'seconds' => $context->now()->getTimestamp() - $started->getTimestamp()]);
+                'read_disposition' => $r->disposition->value, 'deadline_passed' => $answered >= $context->deadline,
+                'seconds' => $answered->getTimestamp() - $started->getTimestamp()]);
             return $transferOnly?$this->transferRefusal($base):$this->unchecked($base);
         }
         if ($r->evidence()->premium === true) { return $transferOnly ? $this->transferRefusal($base, 'premium') : [...$base, 'status' => 'premium']; }
@@ -314,8 +317,8 @@ class Storefront
                 : 'We couldn’t get an answer from the registrar for this name. Retry in a minute.'];
     }
 
-    /** One search may take this long in all. Enom TEST sometimes needs more than 10 seconds to answer a Check. */
-    private const SEARCH_SECONDS = 20;
+    /** One search request may read for this long in all (its route lock covers it). Enom TEST sometimes needs more than 10 seconds to answer a Check. */
+    public const SEARCH_SECONDS = 20;
     /** Admission waits for one search: up to 25 short waits and 4 seconds, leaving the rest of the search deadline for the read. */
     private const ADMISSION_WAITS = 25;
     private const ADMISSION_SECONDS = 4;

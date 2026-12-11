@@ -289,6 +289,7 @@
             row.replaceWith(next);
             if (registration && !selectedOrder) selectOrder(next.querySelector('[data-register-order]'));
         };
+        const tooMany = 'Too many searches. Wait a minute, then retry.';
         // One request checks every given row; each row then shows its own answer.
         const check = async rows => {
             rows = rows.filter(row => !row.dataset.busy);
@@ -314,7 +315,7 @@
                         ...(list.dataset.instead ? {instead: 1} : {}),
                         names: rows.map(row => ({domain: row.dataset.domain, ...(row.dataset.term ? {term: row.dataset.term} : {}),
                             ...(row.dataset.registerTile !== undefined ? {tile: 1} : {})}))})});
-                if (response.status === 429) note = 'Too many searches. Wait a minute, then retry.';
+                if (response.status === 429) note = tooMany;
                 if (response.status === 419) {
                     note = expiredNote;
                     if (rows.some(row => row.dataset.registerTile !== undefined)) suggestionsExpired = true;
@@ -322,7 +323,8 @@
                 if (response.ok) answers = (await response.json()).rows || [];
             } catch {}
             rows.forEach((row, index) => {
-                if (answers[index]?.html) show(row, answers[index]); else fail(row, note);
+                // A name past the search limit is refused on its own row; the names before it keep their answers.
+                if (answers[index]?.html) show(row, answers[index]); else fail(row, answers[index]?.message === tooMany ? tooMany : note);
                 delete row.dataset.busy; row.removeAttribute('aria-busy');
             });
             summary();

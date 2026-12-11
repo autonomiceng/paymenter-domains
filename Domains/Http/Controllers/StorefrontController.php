@@ -76,7 +76,7 @@ final class StorefrontController extends Controller
         if (!is_array($rows) || !array_is_list($rows) || !$rows || count($rows) > SuggestedEndings::MOST || array_filter($rows, 'is_array') !== $rows) {
             return response()->json(['status' => 'invalid', 'message' => 'Enter a valid domain name.'], 422);
         }
-        if ($limited = $this->limit($request, count($rows))) { return $limited; }
+        if (!is_int($admitted = $this->limit($request, count($rows)))) { return $admitted; }
         $transfer = $request->input('mode') === 'transfer';
         $replace = $this->lines()->find($request->input('replace'));
         // A replace page whose line left the cart (removed in another tab) stays in replace mode: order() refuses it
@@ -86,6 +86,8 @@ final class StorefrontController extends Controller
         }
         $answers = []; $reads = [];
         foreach ($rows as $index => $row) {
+            // Names past the search limit are refused in page order, each as a lone search would be.
+            if ($index >= $admitted) { $answers[$index] = [['status' => 'error', 'message' => self::TOO_MANY], 429]; continue; }
             $input = $row['domain'] ?? null;
             try { $name = is_string($input) && strlen($input) <= 253 ? CanonicalName::normalize($input) : throw new \InvalidArgumentException; }
             catch (\InvalidArgumentException) { $answers[$index] = [['status' => 'invalid', 'message' => 'Enter a valid domain name.'], 422]; continue; }
@@ -145,8 +147,8 @@ final class StorefrontController extends Controller
         $input = $request->input('domain');
         abort_unless(is_string($input) && strlen($input) <= 253, 422);
         FormKeys::verify($request, 'order:'.$input);
-        if ($this->limit($request)) {
-            return $this->refused($request, $input, 'Too many searches. Wait a minute, then retry.');
+        if (!is_int($this->limit($request))) {
+            return $this->refused($request, $input, self::TOO_MANY);
         }
         FormKeys::consume($request, 'order:'.$input);
         $replace = null;
@@ -191,18 +193,22 @@ final class StorefrontController extends Controller
         return \App\Classes\Cart::add($offer['product'], $offer['plan'], [], $config, 1, $replace);
     }
 
-    /** Each name checked counts as one search toward the per-minute limits. */
-    private function limit(Request $request, int $names = 1)
+    private const TOO_MANY = 'Too many searches. Wait a minute, then retry.';
+    /** Each name checked counts as one search toward the per-minute limits: how many leading names fit, or the refusal when none does. */
+    private function limit(Request $request, int $names = 1): int|\Illuminate\Http\JsonResponse
     {
         $keys = ['domains.search.ip:'.hash('sha256', (string) $request->ip()) => 30];
         if ($request->user()) { $keys['domains.search.user:'.$request->user()->id] = 60; }
+        $admitted = $names;
         foreach ($keys as $key => $max) {
-            if (RateLimiter::increment($key, 60, $names) > $max) {
-                return response()->json(['status' => 'error', 'message' => 'Too many searches. Wait a minute, then retry.'], 429)
+            $admitted = min($admitted, max(0, $max - RateLimiter::attempts($key)));
+            if ($admitted === 0) {
+                return response()->json(['status' => 'error', 'message' => self::TOO_MANY], 429)
                     ->header('Retry-After', (string) RateLimiter::availableIn($key));
             }
         }
-        return null;
+        foreach ($keys as $key => $max) { RateLimiter::increment($key, 60, $admitted); }
+        return $admitted;
     }
     /** The TLD a search starts on: .com when it is on sale, otherwise the first A to Z. */
     public static function defaultEnding(array $names): ?string
