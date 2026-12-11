@@ -41,7 +41,7 @@ writePanelPage($out.'/attention-fresh.html',$list);
 $clock->instant=$clock->now()->modify('+2 days');
 $list=Livewire\Livewire::actingAs($actor)->test(ListDomains::class)->filterTable('alerts',true)->assertCanSeeTableRecords([$d]);
 writePanelPage($out.'/attention.html',$list);
-writeRenderArtifact($out.'/attention.txt',\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::alertCause('departure_review',$d->fresh()));
+writeRenderArtifact($out.'/attention.txt',\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::alertCause('departure_review',$d->fresh()));
 // Staff money and legacy-marker variants use the same real page and synthetic native debt.
 $invoice=App\Models\Invoice::create(['user_id'=>$user->id,'number'=>'INV-142','currency_code'=>'USD','status'=>'pending','due_at'=>'2026-11-26']);
 $invoice->update(['number'=>'142']);

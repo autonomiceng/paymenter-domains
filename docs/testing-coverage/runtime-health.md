@@ -22,6 +22,6 @@ fallback, unchanged paid operation/financial bytes, zero sends and one diagnosti
 across scheduler ticks and a second RuntimePorts instance. Fresh healthy processes recover the
 same registration and transfer through genuine action bridges and exercise the real expiry guard.
 Both native-paid matrices check the shared process notice in NativePaidHooks, Registrars,
-DomainFacts and ViewDomain, then clear it by restoring the original saving callbacks. Lost invoice
+DomainDecisions and ViewDomain, then clear it by restoring the original saving callbacks. Lost invoice
 Paid wake recovery remains independent. These are offline SQLite/kernel/Livewire checks, not
 installed worker, browser, registrar or shared-database acceptance.

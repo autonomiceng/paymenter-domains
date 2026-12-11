@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\TransferPolling;
+use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
 /** Customer-safe reason and next step, shared with staff. Staff controls are added by the staff projection. */
 final class TransferNotice
 {

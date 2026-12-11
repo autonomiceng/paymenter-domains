@@ -6,7 +6,7 @@ require __DIR__.'/management.php';
 require_once __DIR__.'/staff-panel.php';
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts,Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ObservationReader;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainObservation, ObservationProjection, ObservationSchema};
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;

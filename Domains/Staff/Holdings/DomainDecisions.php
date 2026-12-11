@@ -1,5 +1,4 @@
 <?php
-// Adapted from Enom 444f31c Admin/Support/DomainFacts and DomainAdministration read paths.
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;

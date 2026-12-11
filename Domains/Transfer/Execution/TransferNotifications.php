@@ -1,10 +1,11 @@
 <?php
 // Adapted from Enom 444f31c Services/TransferNotifications.php; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Services;
+namespace Paymenter\Extensions\Servers\Domains\Transfer\Execution;
 use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
+use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryInvoices, ObligationAlerts, RefundProof, TransferInputs};
 /** Missing-code notices use retained paid time and current native funding, never callback time. */
 final class TransferNotifications
 {

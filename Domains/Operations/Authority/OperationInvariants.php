@@ -6,7 +6,8 @@ namespace Paymenter\Extensions\Servers\Domains\Operations\Authority;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEvidence;
 use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, CapturedChargeReview, ContactSetup, ManagementEvidence, OwnerSetup,
-    RegistrarAnswers, TransferInputs, TransferRejections};
+    RegistrarAnswers, TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections;
 
 /**
  * What every operation write keeps true: bindings and original terms never change, evidence is only added, and each

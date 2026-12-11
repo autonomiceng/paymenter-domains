@@ -18,6 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementNameservers, ManagementProgress};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{DisputeRecoveries, ReceiptReturns};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
+use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections;
 final readonly class OwnedDomains
 {
     /** Owner and staff see the same reason and next step while records can't be changed here. */

@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Operations\Authority;
 
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
-use Paymenter\Extensions\Servers\Domains\Services\TransferFollowup;
+use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferFollowup;
 
 final readonly class AcquisitionWindow
 {

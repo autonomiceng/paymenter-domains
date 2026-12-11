@@ -484,7 +484,7 @@ DB::table(OperationSchema::EVIDENCE)->where('id',$reply->id)->update(['evidence'
 $unchecked=$lostRenew->fresh();$policy=$unchecked->policy;unset($policy['status_check']);$unchecked->policy=$policy;
 same(null,RegistrarCheck::status($unchecked),'Unreadable evidence cannot report a lost reply before the first check');
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$lostRenew->id])->assertSuccessful()->assertActionHidden('enom_answer')->assertSee($lostDomain->domain)
-    ->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::UNREADABLE);
+    ->assertSee(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::UNREADABLE);
 same([false,$writes],[RegistrarAnswers::ready($lostRenew->fresh(),$clock->now()),$state->writes],'An unreadable reply is never ready for an answer and sends nothing');
 // One unreadable reply hides only its own request: a batch read keeps the other renewal's facts, and the domain history still reads.
 $batch=RenewalAttempt::loaded([$lostRenew->fresh(),$limitRenew->fresh()]);

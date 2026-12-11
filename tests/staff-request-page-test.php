@@ -421,7 +421,7 @@ same(true,RequestFacts::automaticTransfer($transfer),'A newly started transfer c
 sealTransferForPolling($transfer,$readNow-8*86400);
 $policy['reconciliation']=['transfer_status'=>'pending','reason'=>'transfer_deadline_passed','staff_alert'=>true,
     'read_at'=>$readNow-3600,'next_at'=>$readNow+3600,'final_check'=>'done'];
-$policy = Paymenter\Extensions\Servers\Domains\Services\TransferFollowup::record($transfer, $policy, $readNow-3600, 'pending');
+$policy = Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferFollowup::record($transfer, $policy, $readNow-3600, 'pending');
 $transfer->update(['policy'=>$policy]);
 $filter('status',['delayed'])->assertCanSeeTableRecords([$transfer]);
 $filter('status',['under_review'])->assertCanNotSeeTableRecords([$transfer]);
@@ -442,7 +442,7 @@ foreach ([false, true] as $checking) {
     $policy['reconciliation'] = $failedRead + ($checking ? [
         'final_check'=>'running', 'next_at'=>$readNow+3600,
     ] : []);
-    $policy = Paymenter\Extensions\Servers\Domains\Services\TransferFollowup::record($transfer, $policy, $lastReadAt, 'unavailable');
+    $policy = Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferFollowup::record($transfer, $policy, $lastReadAt, 'unavailable');
     $transfer->update(['policy'=>$policy]);
     $page = Livewire::actingAs($manager)->test(ViewOperation::class, ['record'=>$transfer->id])->assertSuccessful();
     $checks = RequestFacts::transferChecks($transfer);
@@ -471,7 +471,7 @@ foreach ([null, $readNow+120] as $reservation) {
     sealTransferForPolling($transfer,$nearCutoff,$reservation);
     $policy['reconciliation'] = ['reason'=>'resumed','transfer_status'=>'needs_action',
         'transfer_privacy_blocked'=>true,'manual_check'=>true,'final_check'=>'done'];
-    $policy = Paymenter\Extensions\Servers\Domains\Services\TransferFollowup::record($transfer, $policy, $lastReadAt, 'needs_action');
+    $policy = Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferFollowup::record($transfer, $policy, $lastReadAt, 'needs_action');
     $transfer->update(['policy'=>$policy]);
     $instruction = RequestFacts::transferChecks($transfer)['customer_action'];
     expect($instruction !== null, 'The stored response requires action at the old registrar');

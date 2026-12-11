@@ -69,7 +69,7 @@ foreach(['broken ciphertext',Illuminate\Support\Facades\Crypt::encryptString('nu
     (clone $reminder)->where('id',$last->id)->update(['details'=>$unreadable]);
     same(null,TldFacts::accountHistory($server),'Unreadable reminder event makes combined history unreadable');
     \Livewire\Livewire::actingAs($u)->test(\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarHistory::class,['account'=>$server])
-        ->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::UNREADABLE)->assertDontSee('No changes yet');
+        ->assertSee(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::UNREADABLE)->assertDontSee('No changes yet');
 }
 (clone $reminder)->where('id',$last->id)->update(['details'=>$last->details]);
 \Paymenter\Extensions\Servers\Domains\Services\ReminderSchedules::accounts()->where('server_id',$server)->update(['reminder_revision'=>null]);

@@ -1,13 +1,14 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Services;
+namespace Paymenter\Extensions\Servers\Domains\Transfer\Execution;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{PurchaseEvidence, PurchaseFinalAnswer, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\TransferState;
 use Paymenter\Extensions\Servers\Domains\Data\TransferStatus;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, ComplimentaryInvoices, PricingRule, ReconciliationEvidence, RefundProof, RegistrarAnswers, WriteMoney};
 /** One finally failed transfer, with an audited account-specific answer. Never a no-send proof or retry authority. */
 final class TransferRejections
 {

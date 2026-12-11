@@ -12,7 +12,8 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisition
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, ComplimentaryInvoices, ContactRecovery,
     FreshTransaction, FundsWaits, HoldingLocks, InvoiceMoney, MoneyDecisions, MoneyOutcome, NativeDomainGuard,
     OperationClaims, OperationFailure, OperationRefused, PayCheck, PricingRule, PrivacyRetirement, RefundProof, RegistrarAnswers,
-    StaffFinancialRights, StaffOperationReview, StaffReviewRefused, TransferInputs, TransferRejections};
+    StaffFinancialRights, StaffOperationReview, StaffReviewRefused, TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections;
 
 trait CreditsRejectedRequests
 {
