@@ -1,26 +1,28 @@
 <?php
-// Account reset service; MIT, Copyright (c) 2026 Autonomic Engineering.
+// Account reset action and service; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/namesilo-fingerprint-reset.php';
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
-// The installed account page no longer offers the retained default-contact reset.
-Livewire::actingAs($actor)->test(RegistrarAccount::class,['account'=>$server->id])->assertSuccessful()->assertActionDoesNotExist('accept_namesilo_account');
-// The account reset service keeps its full refusal and audit matrix without a page action.
+// Staff accept a deliberate default contact change from the account page's More menu; the refusal matrix below drives the service.
+$page=Livewire::actingAs($actor)->test(RegistrarAccount::class,['account'=>$server->id])->assertSuccessful()->assertActionVisible('accept_namesilo_account');
 $reset=app(Paymenter\Extensions\Servers\Domains\Services\NameSiloAccountReset::class);
 same(0,$wire->calls,'Opening the account page sends no provider request');
-$review=$reset->preview($server->id);$details=$reset->details($server->id,$review);
+$page->mountAction('accept_namesilo_account')->assertActionMounted('accept_namesilo_account');
+$review=$page->get('mountedActions.0.data.review');expect(is_string($review),'Opening the action reads the current account');
+$details=$reset->details($server->id,$review);
 same(['binding'=>$binding->fingerprint,'contact_id'=>'900','email'=>'old@example.com'],$details['pinned'],'Fresh comparison keeps the saved account');
 same(['binding'=>$binding->fingerprint,'contact_id'=>'901','email'=>'new@example.com'],$details['live'],'Fresh comparison reads the current account');
 same(1,$wire->calls,'Comparison requires a fresh read through the runner transport');
 // A typed reason is required before another read or a local change.
 $ticket=$review;$reads=$wire->calls;
+$page->setActionData(['reason'=>''])->callMountedAction()->assertHasActionErrors(['reason'=>'required']);
 try{$reset->accept($server->id,$review,'');expect(false,'Missing reason must refuse');}catch(DomainException $e){same('Enter a one-line reason between 5 and 500 characters.',$e->getMessage(),'Missing reason refused');}
 same($reads,$wire->calls,'Missing reason sends no fresh submit read');
 // The fixture clock advances as staff types a reason, beyond the shared one-second read interval.
 $clock->instant=$clock->now()->modify('+2 seconds');
-$reset->accept($server->id,$review,'Default contact changed after staff review');
+$page->setActionData(['reason'=>'Default contact changed after staff review'])->callMountedAction()->assertHasNoActionErrors()->assertSet('mountedActions',[]);
 $pin=$server->settings()->where('key',Accounts::NAMESILO_CONTACT_PIN)->sole();
 same(['binding'=>$binding->fingerprint,'contact_id'=>'901','email'=>'new@example.com'],json_decode($pin->value,true,8,JSON_THROW_ON_ERROR),'Explicit staff acceptance replaces the encrypted fingerprint');
 expect($pin->encrypted&&!str_contains($pin->getRawOriginal('value'),'new@example.com'),'New fingerprint stays encrypted at rest');
@@ -66,6 +68,7 @@ $reject(fn()=>$accept($reviewed),'The current contact changed. Open this review 
 same('901',json_decode($server->settings()->where('key',$guardKey)->sole()->value,true)['contact_id'],'Unreviewed contact is never saved');
 // Revocation is checked on direct calls and after the fresh read.
 $reviewed=$preview();$reads=$wire->calls;$actor->role->update(['permissions'=>['admin.domains.view']]);
+Livewire::actingAs($actor)->test(RegistrarAccount::class,['account'=>$server->id])->assertActionHidden('accept_namesilo_account');
 try{$accept($reviewed);expect(false,'Manage permission is required');}catch(Symfony\Component\HttpKernel\Exception\HttpException $e){same(403,$e->getStatusCode(),'Direct acceptance denies missing manage permission');}
 same($reads,$wire->calls,'Denied actor sends no read');$actor->role->update(['permissions'=>['admin.domains.view','admin.domains.manage']]);
 $reviewed=$preview();$wire->during=static function()use($actor):void {$actor->role->update(['permissions'=>['admin.domains.view']]);};

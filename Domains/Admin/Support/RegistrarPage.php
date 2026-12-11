@@ -12,6 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Section;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus, Reader, State};
 use Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\NameSiloAccountAction;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 /** What a registrar account's tabs share: the head with the account's own state, the setup actions, the tabs, and the
  * notices that say why the account is not simply Active. Data only; the page types draw it. */
@@ -67,7 +68,7 @@ trait RegistrarPage
     {
         $id = $this->account;$setup = fn (string $name) => SettingsActions::setup($id, $this->reviewStamp, $name);
         if (!$this->record()) { return [$setup('configure'), $setup('enroll_sandbox')]; }
-        return [...($this->record()->environment === 'test' && !$this->record()->processing_enabled ? [$setup('processing')->name('activate_test')->label('Activate')] : []), ActionGroup::make([$setup('configure')])
+        return [...($this->record()->environment === 'test' && !$this->record()->processing_enabled ? [$setup('processing')->name('activate_test')->label('Activate')] : []), ActionGroup::make([$setup('configure'), NameSiloAccountAction::make($id)])
             ->label('More')->button()->outlined()->color('gray')->size('sm')->icon('heroicon-m-chevron-down')->iconPosition('after')];
     }
     protected function afterActionCalled(Action $action): void

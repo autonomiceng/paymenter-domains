@@ -13,12 +13,15 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\RegistrationCommand
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{AccountGuard, ActivationEvidence, CredentialAuthenticator};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\DefaultContact;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomLive, EnomLiveActivation, EnomTestManagement, EnomTestRegistration,
-    EnomTestRenewal, EnomTestTransfer, NameSiloFeatureSettings, NameSiloSandbox, RenewalBillingSettings, StaffSettingsReview, StorefrontCatalogueCache, TestCatalogue};
+    EnomTestRenewal, EnomTestTransfer, NameSiloAccountReset, NameSiloFeatureSettings, NameSiloSandbox, RenewalBillingSettings, StaffSettingsReview, StorefrontCatalogueCache, TestCatalogue};
 
 final readonly class Accounts
 {
     public const NAMESILO_EXPECTED_CONTACT = AccountGuard::EXPECTED;
     public const NAMESILO_CONTACT_PIN = AccountGuard::PIN;
+    public const NAMESILO_ACCOUNT_RESET = NameSiloAccountReset::LABEL;
+    /** Staff acceptance of a deliberate NameSilo default contact change, for the account page. */
+    public static function nameSiloAccountReset(): NameSiloAccountReset { return app(NameSiloAccountReset::class); }
 
     private const SWITCHES = ['renewal' => EnomTestRenewal::class, 'management' => EnomTestManagement::class, 'transfer' => EnomTestTransfer::class];
 
