@@ -37,7 +37,8 @@ foreach ([['206 555 0100','US','+1.2065550100'],['(206) 555-0100','CA','+1.20655
     ['+44 (0)20 7946 0958','GB','+44.2079460958'],['+442079460958','GB','+44.2079460958'],['44 20 7946 0958','GB','+44.2079460958'],['0044 20 7946 0958','US','+44.2079460958'],
     ['0412 345 678','AU','+61.412345678'],['090-1234-5678','JP','+81.9012345678'],['02 1234 5678','IT','+39.0212345678'],
     // The country's own international prefix, digits in another script, and a mistyped area code.
-    ['0011 44 20 7946 0958','AU','+44.2079460958'],['001 44 20 7946 0958','SG','+44.2079460958'],['٠٥٠ ١٢٣ ٤٥٦٧','AE','+971.501234567'],
+    ['0011 44 20 7946 0958','AU','+44.2079460958'],['001 44 20 7946 0958','SG','+44.2079460958'],['٠٥٠ ١٢٣ ٤٥٦٧','AE','+971.501234567'],['२०६ ५५५ ०१००','US','+1.2065550100'],
+    ['206 555 0100१','US','Enter a full phone number, such as 206 555 0100.'],
     ['+44 1111 111111','GB','Check the area code and number: this is not a valid +44 number.'],['200 555 0100','US','Check the area code and number: this is not a valid +1 number.'],
     // 00 then 1 is also Singapore's own prefix 001: the two readings name different numbers, so neither is guessed.
     ['00 1 678 555 0100','SG','Enter the number with + and its country code.'],['00 1 206 555 0100','GB','+1.2065550100'],
@@ -46,6 +47,8 @@ foreach ([['206 555 0100','US','+1.2065550100'],['(206) 555-0100','CA','+1.20655
     ['20 7123 4567','','Enter the number with + and its country code.'],['call me','GB','Enter one phone number using digits only, without letters or an extension.']] as [$typed,$country,$expected]) {
     same($expected,$phone($typed,$country),'Phone '.$typed.' in '.($country?:'no country'));
 }
+$wide=['country'=>'US','state_province'=>'WA','phone'=>'+１ ２０６ ５５５ ０１００']+ContactDetails::collect($user)['registrant'];
+same('2065550100',ContactDetails::validate('namesilo',OrderContact::roles($wide))['registrant']['phone'],'NameSilo counts typed digits, not their bytes');
 foreach ([['+44.2071234567','GB'],['+229.0197000100','BJ'],['+36.55123456','HU']] as [$saved,$country]) {
     same($saved,$phone(ContactDetails::phoneField($saved,$country),$country),'A saved phone survives an unchanged save: '.$saved);
 }

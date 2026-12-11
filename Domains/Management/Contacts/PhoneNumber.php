@@ -28,6 +28,8 @@ final class PhoneNumber
         $typed = trim($typed); $region = strtoupper(trim($country)); $util = self::util();
         // Digits in any script, separated by spaces, dashes, dots, slashes and brackets; anything else could change the number.
         if ($typed !== '' && !preg_match('/^\+?[\p{Nd}\h().\/\p{Pd}]+$/uD', $typed)) { return new self(null, self::DIGITS_ONLY); }
+        // Each digit becomes 0-9 first: the bundled library maps only some scripts and drops the others' digits.
+        $typed = preg_replace_callback('/\p{Nd}/u', static fn (array $digit): string => (string) \IntlChar::charDigitValue($digit[0]), $typed);
         // 00 is read with the country's own international prefix (001 in Singapore) and as + (any country).
         $attempts = str_starts_with($typed, '00') ? [$typed, '+'.substr($typed, 2)] : [$typed];
         $refusal = 'Enter the number with + and its country code.'; $valid = [];

@@ -55,7 +55,8 @@ final class ContactDetails
             if (array_diff(array_keys($input), self::FIELDS)) { $errors[] = 'contacts.'.$role; }
             foreach (self::FIELDS as $field) {
                 $value = $input[$field] ?? ''; $limit = $limits[$field];
-                if (!is_string($value) || strlen($value) > $limit || preg_match('/[\x00-\x1f\x7f]/', $value)) {
+                // A phone is sent as ASCII digits, so a typed digit in any script counts once.
+                if (!is_string($value) || ($field === 'phone' ? mb_strlen($value) : strlen($value)) > $limit || preg_match('/[\x00-\x1f\x7f]/', $value)) {
                     $errors[] = 'contacts.'.$role.'.'.$field; $value = '';
                 }
                 $row[$field] = trim($value);
