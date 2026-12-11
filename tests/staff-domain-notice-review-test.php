@@ -79,7 +79,7 @@ Illuminate\Support\Facades\Auth::setUser($money);$stopped=DomainFacts::notice($l
 expect(($stopped['resume']??false)===true&&str_contains((string)$stopped['body'],'Payment received after credit.'),'The stopped read leads and the payment stays beside it');
 expect(!DomainDecisions::syncNow($long->fresh()),'This viewer cannot sync the held domain');
 expect(str_starts_with((string)$stopped['body'],DomainDecisions::restart($long->fresh())),'The glue hold supplies the recovery step available to this viewer');
-$step=(string)DomainFacts::head($long->fresh(),DomainFacts::status($long->fresh()),DomainFacts::for($long->fresh()),(int)$order->id)['step'];
+$step=(string)DomainFacts::head($long->fresh(),DomainFacts::status($long->fresh()),(int)$order->id)['step'];
 expect(str_contains($step,'href="'.e($invoiceUrl).'"'),'The invoice link stays beside a stopped read that names a request');
 expect(str_contains($step,'>Check request #'.$order->id.'</a>'),'The stopped read still names its request');
 // One page render reads the payment notice once. The replacement history loads its invoice items per read.

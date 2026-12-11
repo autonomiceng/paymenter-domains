@@ -110,7 +110,7 @@ ObservationProjection::save($active->fresh(),new DomainSnapshot($binding,$active
 $dnsMissing[]=[$value($active,'DNS records'),$sub($active,'DNS records')];
 same([['Not read',null],['Not read',null]],$dnsMissing,'Unread on-demand DNS is a plain state, not Missing');
 $unread=DomainFacts::for($active->fresh())['DNS records'];same(null,$unread['tone'],'Unread DNS has no tone');
-same('success',DomainFacts::head($active->fresh(),DomainFacts::status($active->fresh()),['DNS records'=>$unread])['tone'],'A healthy domain stays green with its DNS unread');
+same('success',DomainFacts::head($active->fresh(),DomainFacts::status($active->fresh()))['tone'],'A healthy domain stays green with its DNS unread');
 Auth::setUser(staffUser([Staff::VIEW,'admin.domains.manage']));same(['Not read','Use Sync now to read them.'],[$value($active,'DNS records'),$sub($active,'DNS records')],'Staff who can sync are told how');Auth::setUser($viewer);
 same([null,'Registrar did not return it. Check the domain at the registrar.'],[$value($active,'Nameservers'),$sub($active,'Nameservers')],'Unread core facts keep their own recovery guidance');
 Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertSee('DNS records')->assertSee('Not read');
@@ -247,10 +247,9 @@ same([1,'Auto-renew Off Stopped by staff',[]],$renewalRow(Livewire::actingAs($vi
 DB::table('domains_domains')->where('id',$active->id)->update(['renewal_policy'=>encrypt(json_encode($policy),false)]);
 foreach(['Saved facts','Assignment generation','Observation drift','Follow-up','Data retention','Server #','Domain #','Account spending holds','Preview adoption','Scheduled reads'] as $old){$page->assertDontSee($old);}
 same([DomainResource::getUrl('index')=>'Domains','active.example.com'],$page->instance()->getBreadcrumbs(),'Breadcrumb names the domain');
-// One head line: no box on the page. The mark keeps its word's tone; the step says the rows need work.
+// One head line: no box on the page. The mark keeps its word's tone; each row says what it needs.
 $page->assertDontSeeHtml('fi-callout');
-$missingHead=DomainFacts::head($active->fresh(),DomainFacts::status($active->fresh()),DomainFacts::for($active->fresh()));
-same(['success','Some details are Missing. Each row says what to do.'],[$missingHead['tone'],$missingHead['step']],'Active over a Missing row stays green and says where to look');
+same('success',DomainFacts::head($active->fresh(),DomainFacts::status($active->fresh()))['tone'],'Active over a Missing row stays green');
 same(null,DomainFacts::notice($active->fresh()),'A healthy domain has no notice');
 $notice=DomainFacts::notice($held);
 same(['Transfer sent: old registrar needs approval. Ask the customer to check approval, the domain lock and the auth code with their old registrar.','Check request #'.$held->operations()->sole()->id],[$notice['title'],$notice['action']['label']],'The approval notice says the transfer was sent and gives the fix');
@@ -288,15 +287,15 @@ $synced=Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable($acti
 same(State::NeedsReview->label(),$synced->getTable()->getColumn('status')->record($synced->getTableRecords()->firstWhere('id',$active->id))->getState(),'A stopped sync asks staff to look');
 same('success',DomainFacts::listTone(['tone'=>'success'],null),'A healthy row stays green in the list');same('danger',DomainFacts::listTone(['tone'=>'danger'],'failed'),'A stopped sync never softens a worse status');
 Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$active->id])->assertSee('The registrar read stopped.')->assertSee('Resume sync')->assertSee('Read stopped')->assertSee('Stopped after 5 attempts.')->assertDontSee('Cause: read_unavailable.');
-Auth::setUser($staff);$stoppedHead=DomainFacts::head($active->fresh(),DomainFacts::status($active->fresh()),DomainFacts::for($active->fresh()));
+Auth::setUser($staff);$stoppedHead=DomainFacts::head($active->fresh(),DomainFacts::status($active->fresh()));
 same('warning',$stoppedHead['tone'],'Active over a stopped sync turns amber');
 expect(str_contains((string)$stoppedHead['step'],'The registrar read stopped. Use Resume sync below.')&&!str_contains((string)$stoppedHead['step'],'data-domains-tone'),'The state is the one mark');
-Auth::setUser($viewer);expect(str_contains((string)DomainFacts::head($active->fresh(),DomainFacts::status($active->fresh()),DomainFacts::for($active->fresh()))['step'],'Ask staff who can resume sync.'),'Without the right the step names who can');
+Auth::setUser($viewer);expect(str_contains((string)DomainFacts::head($active->fresh(),DomainFacts::status($active->fresh()))['step'],'Ask staff who can resume sync.'),'Without the right the step names who can');
 // One rule for the request a page names: the one that needs staff, in the head and on the rows alike, and none when nothing does.
 Auth::setUser($staff);
 $request=static fn(string $key,string $state,string $code,array $more=[])=>$active->operations()->create(['server_id'=>$active->server_id,'registrar_key'=>$active->registrar_key,'account_fingerprint'=>$active->account_fingerprint,
     'service_id'=>$active->service_id,'authority_generation'=>$active->authority_generation,'operation_key'=>$key,'action'=>'contacts','state'=>$state,'safe_code'=>$code,...MoneyFacts::blank(),'cost'=>[],...$more]);
-$headOf=static fn(?int $held=null)=>(string)DomainFacts::head($active->fresh(),DomainFacts::status($active->fresh()),DomainFacts::for($active->fresh()),$held)['step'];
+$headOf=static fn(?int $held=null)=>(string)DomainFacts::head($active->fresh(),DomainFacts::status($active->fresh()),$held)['step'];
 $done=$request('done-ui','succeeded','readback_confirmed');
 expect(!str_contains($headOf(),'Check request'),'A finished request is no step for staff');
 $stuck=$request('stuck-ui','held','management_unconfirmed'); $closed=$request('closed-ui','rejected','management_retired');
@@ -330,7 +329,7 @@ $beforeEnded=$active->fresh()->observation;$endedReadAt='2026-10-19T08:17:00+00:
 ObservationRecords::save($active->fresh(),['glue'=>['state'=>'partial','records'=>[$glueHost=>'8.8.8.8']]],new DateTimeImmutable($endedReadAt));
 ObservationRecords::hold($active->fresh(),'call_cap',new DateTimeImmutable('2026-10-19T08:20:00+00:00'),null,'dns');
 Auth::setUser($staff); DB::table('domains_domains')->where('id',$active->id)->update(['status'=>'cancelled']);
-$ended=DomainFacts::head($active->fresh(),DomainFacts::status($active->fresh()),DomainFacts::for($active->fresh()));
+$ended=DomainFacts::head($active->fresh(),DomainFacts::status($active->fresh()));
 same('gray',$ended['tone'],'An ended domain keeps its own tone');
 expect(!str_contains((string)$ended['step'],'Sync'),'An ended domain has no sync step');
 expect($value($active,'Last sync')!=='Read stopped','An ended domain does not ask for a resume');

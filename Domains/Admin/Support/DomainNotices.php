@@ -8,7 +8,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Presentation\Missing;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Services\{ObligationAlerts, ObservationWork, RenewalReplacements, RenewalStop};
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
@@ -46,18 +45,17 @@ final class DomainNotices
      * Active can't stay green over a stopped sync or rows that need work. An amber or red state is already the mark, so its words get none of their own.
      * $held is the request holding changes. It comes first, then the request the status names, and no request names none.
      * @return array{tone:string,step:string|HtmlString|null} */
-    public static function head(Domain $d, array $status, array $facts, ?int $held=null, array|false|null $notice=false): array
+    public static function head(Domain $d, array $status, ?int $held=null, array|false|null $notice=false): array
     {
         if ($notice===false) { $notice=self::notice($d); } $request=self::headRequest($d,$status,$held,$notice);
         // A stopped read names its request beside any invoice link late money added: staff need both.
         if (($notice['resume']??false)&&$request) { $notice['action']=['label'=>'Check request #'.$request,'url'=>self::requestUrl(['request'=>$request])]; }
-        $missing=array_filter($facts,fn(array $fact)=>$fact['value']===null&&!Missing::needsNothing($fact['sub']));
         // A danger notice, such as unreadable saved data, is red whatever the status says. Otherwise the mark keeps its
-        // word's tone: Missing rows say so in their own rows, so they don't turn a green Active amber.
+        // word's tone: unread rows say so in their own rows, so they don't turn a green Active amber.
         $tone=match(true) { ($notice['tone']??null)==='danger'=>'danger',$status['tone']==='success'&&($notice['resume']??false)=>'warning',default=>$status['tone'] };
         $mark=!in_array($tone,['warning','danger'],true);
         $step=match(true) { $notice!==null=>self::noticeHtml($notice,$mark),$held!==null=>self::holdHtml($held,$mark),default=>self::stepHtml($status,$mark) };
-        return ['tone'=>$tone,'step'=>$step??($missing!==[]?'Some details are Missing. Each row says what to do.':null)];
+        return ['tone'=>$tone,'step'=>$step];
     }
     /** The one request the head names, or null. A notice names one only beside Resume sync. Rows name no other (withProgress). */
     public static function headRequest(Domain $d, array $status, ?int $held=null, array|false|null $notice=false): ?int
