@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use App\Models\Server;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
@@ -13,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, OperationCla
  * showed each, never replies. */
 final class EnomBillZones
 {
-    public const KEY = 'domains_enom_bill_zone', ZONES = ['America/Los_Angeles', 'America/Denver'];
+    public const KEY = SettingsInventory::BILL_ZONE, ZONES = ['America/Los_Angeles', 'America/Denver'];
     private const ORDERS = 100;
     public static function measured(AccountBinding $binding, ?Server $loaded = null): ?string
     {
@@ -33,7 +34,7 @@ final class EnomBillZones
                 $server = Server::whereKey($binding->serverId)->lockForUpdate()->firstOrFail();
                 $binding->requireMatch(AccountBindings::binding(Account::where('server_id', $binding->serverId)->lockForUpdate()->sole()));
                 $setting = $server->settings()->where('key', self::KEY)->lockForUpdate()->first();
-                $state = $setting ? self::state($binding, $setting) : ['counts'=>[], 'orders'=>[]];
+                $state = self::state($binding, $setting);
                 $order = hash('sha256', $binding->fingerprint.':'.$sample['order']);
                 if ($state === null || in_array($order, $state['orders'], true) || ($state['counts'][$sample['zone']] ?? 0) > 0) { return; }
                 $state['counts'][$sample['zone']] = ($state['counts'][$sample['zone']] ?? 0) + 1;
@@ -55,7 +56,7 @@ final class EnomBillZones
     /** Null for a malformed or foreign setting; no setting is an empty state. */
     private static function state(AccountBinding $binding, mixed $setting): ?array
     {
-        if (!$setting) { return ['counts'=>[], 'orders'=>[]]; }
+        if (!$setting) { return SettingsInventory::SERVER[self::KEY]['default']; }
         try {
             $data = $setting->encrypted ? json_decode((string)$setting->value, true, 8, JSON_THROW_ON_ERROR) : null;
             if (!is_array($data) || ($data['fingerprint'] ?? null) !== $binding->fingerprint || !is_array($data['counts'] ?? null) || !is_array($data['orders'] ?? null)) { return null; }

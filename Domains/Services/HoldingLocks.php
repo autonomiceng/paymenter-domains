@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 
 use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities;
@@ -33,7 +34,7 @@ final class HoldingLocks
         $routed = $advisory ? Capabilities::routed() : \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::afterPrefix(Capabilities::class);
         $catalogue ??= $routed;
         if ($routed) { \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::current(\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation::generation()); }
-        $settings = $server->settings()->when($advisory,fn($q)=>$q->whereIn('key',['domains_credentials','domains_verified_credentials','domains_dns_tools']))->orderBy('id')->when(!$advisory,fn($q)=>$q->lockForUpdate())->get();
+        $settings = $server->settings()->when($advisory,fn($q)=>$q->whereIn('key',[SettingsInventory::CREDENTIALS,SettingsInventory::VERIFIED_CREDENTIALS,SettingsInventory::DNS_TOOLS]))->orderBy('id')->when(!$advisory,fn($q)=>$q->lockForUpdate())->get();
         $tld = Tld::where(['server_id' => $seed->server_id, 'tld' => $seed->tld])->when(!$advisory,fn($q)=>$q->lockForUpdate())->firstOrFail();
         $prices = Price::where(['server_id' => $seed->server_id, 'tld' => $seed->tld, 'action' => 'renew'])->orderBy('id')->when(!$advisory,fn($q)=>$q->lockForUpdate())->get();
         $offer = $catalogue?->holding(AccountBindings::binding($account), $tld, $prices);

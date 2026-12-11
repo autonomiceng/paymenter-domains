@@ -2,17 +2,18 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Cycle;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
 use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview;
 /** Staff-reviewed renewal billing switches and calendar. Native server settings stay the only source; issued debts keep their own calendar. */
 final class RenewalBillingSettings
 {
-    public const SCHEDULED='domains_billing_enabled';
-    public const MANUAL='domains_manual_renewals_enabled';
-    public const ISSUE='domains_issue_days';
-    public const DUE='domains_due_days';
-    public const KEYS=[self::SCHEDULED,self::MANUAL,self::ISSUE,self::DUE];
+    public const SCHEDULED=SettingsInventory::BILLING_ENABLED;
+    public const MANUAL=SettingsInventory::MANUAL_RENEWALS;
+    public const ISSUE=SettingsInventory::ISSUE_DAYS;
+    public const DUE=SettingsInventory::DUE_DAYS;
+    public const KEYS=[self::SCHEDULED,self::MANUAL,...SettingsInventory::CALENDAR];
     public const CONFIRM_REQUIRED='Explicit renewal billing confirmation required.';
     public const INVALID_INPUT='Invalid renewal billing input.';
     public const UNCHANGED='Renewal billing unchanged.';
@@ -22,7 +23,7 @@ final class RenewalBillingSettings
         $server=Server::find($serverId);$query=$server?->settings()->whereIn('key',self::KEYS)->orderBy('id');
         $rows=$query?($lock?$query->lockForUpdate():$query)->get():collect();$values=$rows->pluck('value','key');
         try{$timing=BillingCalendar::timing($rows);}catch(\DomainException){$timing=null;}
-        return ['scheduled'=>self::on($values->get(self::SCHEDULED)),'manual'=>self::on($values->get(self::MANUAL)),
+        return ['scheduled'=>self::enabled($values), 'manual'=>self::enabled($values, true),
             'issue_days'=>$timing['issue']??null,'due_days'=>$timing['due']??null,'calendar_saved'=>$values->has(self::ISSUE)||$values->has(self::DUE)];
     }
     public static function facts(int $serverId): array
@@ -63,6 +64,10 @@ final class RenewalBillingSettings
             $row->value=$on?'1':'0';$row->type='boolean';$row->encrypted=false;$row->save();
         }
     }
-    private static function on(mixed $value): bool
-    {return filter_var($value,FILTER_VALIDATE_BOOLEAN,FILTER_NULL_ON_FAILURE)===true;}
+    /** Read a switch from the caller's existing settings snapshot. */
+    public static function enabled(\Illuminate\Support\Collection $values, bool $manual = false): bool
+    {
+        $key = $manual ? self::MANUAL : self::SCHEDULED;
+        return filter_var($values->get($key, SettingsInventory::SERVER[$key]['default']), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) === true;
+    }
 }

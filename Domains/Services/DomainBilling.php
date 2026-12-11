@@ -231,7 +231,7 @@ final class DomainBilling
             $annual = $l['domain']->price_mode==='complimentary'?'0.00':$this->native->quote($l)['annual_gross'];
             $support = self::renewalTerms($l, $this->clock);
             $terms = array_keys(array_filter($support, static fn (array $term) => $term['available']));
-            $scheduled = self::enabled($l['settings']->pluck('value', 'key')->get(RenewalBillingSettings::SCHEDULED, false))
+            $scheduled = RenewalBillingSettings::enabled($l['settings']->pluck('value', 'key'))
                 && !RenewalStop::stopped($l) && in_array(1, $terms, true);
             return ['terms' => $terms, 'order_by' => BillingCalendar::shift($l['domain']->provider_expires_at, -1),
                 'lines' => array_combine($terms, array_map(static fn (int $y) => TermSupport::lines($annual, $annual, $y)
@@ -248,7 +248,7 @@ final class DomainBilling
         $expiry = $l['domain']->provider_expires_at ?? throw new RuntimeIneligible(RuntimeReason::MissingAnchor);
         $calendar = BillingCalendar::dates($expiry, ...$timing);
         $settings = $l['settings']->pluck('value', 'key');
-        if (!self::enabled($settings->get($manual ? 'domains_manual_renewals_enabled' : 'domains_billing_enabled', false))) {
+        if (!RenewalBillingSettings::enabled($settings, $manual)) {
             throw new RuntimeIneligible(RuntimeReason::BillingOff);
         }
         // No new Enom invoice for a renewal that can't go out, site gate and the other environment included. Issued invoices stay payable; paid renewals wait with their reason.
@@ -267,9 +267,4 @@ final class DomainBilling
     }
 
     public static function expired(Domain $domain, \DateTimeImmutable $now): bool { return BillingCalendar::reached($domain->provider_expires_at?->format('Y-m-d'), $now); }
-
-    private static function enabled(mixed $value): bool
-    {
-        return filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) === true;
-    }
 }

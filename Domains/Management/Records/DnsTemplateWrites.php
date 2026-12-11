@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Records;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Services\{BusinessSetting, SiteDnsDefault, StaffReason};
 use App\Models\User;
@@ -14,14 +15,14 @@ final class DnsTemplateWrites
 {
     public const VIEW='admin.domains.dns.view',MANAGE='admin.domains.dns.manage';
     public const UNREADABLE='Saved DNS records cannot be read. Ask your site admin to restore this template.';
-    public const INVENTORY='dns_template_revision';
+    public const INVENTORY=SettingsInventory::DNS_TEMPLATE_REVISION;
     public const CHANGED='The saved details changed. Reload and try again.';
     public const RELOAD='Reload and try again.';
     public const TARGETS_INVALID='Enter one DNS target per line.';
     public static function inventoryRevision(bool $lock=false): int
     {
         $row=BusinessSetting::row(self::INVENTORY,$lock);
-        if(!$row){return 0;}
+        if(!$row){return SettingsInventory::BUSINESS[self::INVENTORY]['default'];}
         $revision=filter_var($row->value,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>PHP_INT_MAX-1]]);
         return $revision!==false && $row->value===(string)$revision?$revision:-1;
     }

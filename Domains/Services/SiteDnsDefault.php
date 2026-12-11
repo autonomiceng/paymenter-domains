@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use App\Models\User;
@@ -12,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites;
 /** The DNS template selected for new registrations. */
 final class SiteDnsDefault
 {
-    public const KEY='site_dns_template';
+    public const KEY=SettingsInventory::SITE_DNS_TEMPLATE;
     public const MANAGE='admin.domains.settings.new_domain_dns';
     public const NONE='New domains have no nameservers to use. Choose a template in Domains > DNS templates.';
     public const MISSING='Default nameservers are Missing. '.self::NONE;

@@ -2,6 +2,7 @@
 // Adapted from Enom 444f31c Services/Catalogue{,Runtime}.php; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CatalogueActivation, Pricing};
 
 use App\Models\Server;
@@ -12,9 +13,9 @@ final class PricingRules
 {
     public const ACCOUNT_REQUIRED = 'Bound Domains account required.';
     public const DEFAULT_INVALID = 'Invalid default pricing rule.';
-    public const KEY = 'pricing_rule';
+    public const KEY = SettingsInventory::PRICING_RULE;
     /** Until staff save Default pricing: count card fees, add 8%, then round up to .99. */
-    private const NEW_ACCOUNT_DEFAULT = [...PricingRule::DEFAULT, 'mode' => 'markup_fee_percent', 'markup' => '8.00', 'round_up' => 'ending_99'];
+    private const NEW_ACCOUNT_DEFAULT = SettingsInventory::BUSINESS[self::KEY]['default'];
     /** Fee snapshot for list reads; locked writers omit it. */
     public function rule(Tld $tld, bool $lock = false, ?array $fee = null): array
     {

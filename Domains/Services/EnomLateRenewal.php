@@ -2,12 +2,13 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 /** Account opt-in only. Live requires dated provider evidence in the deployment, never prefilled lifecycle settings. */
 final class EnomLateRenewal
 {
-    public const KEY='domains_enom_test_late_renewal';
+    public const KEY=SettingsInventory::ENOM_LATE_RENEWAL;
     public const PAUSED='late_renewal_paused';
     public const CONTRACT='enom_grace_v1';
     public const HELP='Renews expired domains for one year after fresh registrar checks. The invoice uses the current cost plus the regular margin. Auto Pay follows the domain’s settings and tries once. Redemption needs support.';

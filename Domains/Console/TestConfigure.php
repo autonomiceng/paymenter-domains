@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Console;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 
 use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
@@ -37,7 +38,7 @@ final class TestConfigure extends TestCommand
     /** The saved account must be this registrar in TEST with exactly these encrypted credentials. */
     public static function requireSame(Server $server, Account $account, string $registrar, #[\SensitiveParameter] array $credentials, AccountBindings $bindings): void
     {
-        $stored = $server->settings()->where('key', 'domains_credentials')->first();
+        $stored = $server->settings()->where('key', SettingsInventory::CREDENTIALS)->first();
         $same = $stored && $stored->encrypted && $account->registrar_key === $registrar && $account->environment === 'test'
             && $bindings->configurationStatus((int) $server->id) === 'matched'
             && json_decode((string) $stored->value, true, 8) === $credentials;

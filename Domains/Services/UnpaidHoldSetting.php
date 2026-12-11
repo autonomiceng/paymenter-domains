@@ -2,12 +2,13 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use App\Models\Server;
 /** How long an unpaid new domain order keeps its name. A bad saved value falls back to the default. */
 final class UnpaidHoldSetting
 {
-    public const KEY='domains_unpaid_hold_minutes';
-    public const DEFAULT=60;
+    public const KEY=SettingsInventory::UNPAID_HOLD;
+    public const DEFAULT=SettingsInventory::SERVER[self::KEY]['default'];
     public const MIN=5;
     public const MAX=10080;
     public static function minutes(int $serverId): int

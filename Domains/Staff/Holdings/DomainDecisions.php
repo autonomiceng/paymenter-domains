@@ -2,6 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainNotices,Facts,RegistrarFacts,Staff,StaffDomainInputs,StaffDomainStatus};
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -117,7 +119,7 @@ final class DomainDecisions
             $f['Nameservers']=Facts::row($nameservers,sub:$nameservers?null:$unread,demo:$nameservers&&$account&&DemoData::is($account));
             try { $sections=ObservationProjection::sections($d); $records=OwnerRecords::forDomain($d,$sections); }
             catch (\Illuminate\Contracts\Encryption\DecryptException) { $sections=$records=[]; }
-            if ($d->registrar_key==='enom'&&filter_var($d->server?->settings()->where('key','domains_dns_tools')->value('value'),FILTER_VALIDATE_BOOLEAN)) {
+            if ($d->registrar_key==='enom'&&Accounts::dnsToolsEnabled($d->server?->settings()->where('key',SettingsInventory::DNS_TOOLS)->value('value'))) {
                 $count=isset($records['dns'])?count($records['dns']):null;
                 $f['DNS records']=Facts::row($count===null?(ObservationRecords::limitNotice($d)===null?Missing::NOT_READ:null):$count.' '.($count===1?'record':'records'),sub:$count===null?(ObservationRecords::limitNotice($d)??(Staff::can('admin.domains.manage')?'Use Sync now to read them.':null)):(empty($records['srv'])?null:count($records['srv']).' SRV '.(count($records['srv'])===1?'record':'records').'.'));
                 if ($count!==null) { $f['DNS records']['asOf']=$sections['dns']['at']??null; }

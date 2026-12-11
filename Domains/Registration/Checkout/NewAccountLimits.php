@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 
 use App\Models\{InvoiceTransaction, Setting, User};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -13,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{BusinessSetting, InvoiceMoney
 final class NewAccountLimits
 {
     public const CODE = 'new_account_review_required';
-    public const KEY = 'domains_new_account_limits';
+    public const KEY = SettingsInventory::NEW_ACCOUNT_LIMITS;
     public const UNREADABLE = "Couldn't read the new account order limit or age. Edit the settings before confirming domains.";
 
     private static function settings()
@@ -23,7 +24,7 @@ final class NewAccountLimits
     {
         try {
             $rows = self::settings()->get();
-            if ($rows->isEmpty()) { return ['age_days'=>60, 'limit_minor'=>2000]; }
+            if ($rows->isEmpty()) { return SettingsInventory::SITE[self::KEY]['default']; }
             $value = json_decode($rows->sole()->value, true, 8, JSON_THROW_ON_ERROR);
             return is_int($value['age_days']??null) && $value['age_days']>0 && $value['age_days']<=36500
                 && is_int($value['limit_minor']??null) && $value['limit_minor']>0 ? $value : null;

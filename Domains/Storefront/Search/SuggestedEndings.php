@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Storefront\Search;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 
 use App\Models\Setting;
 use Illuminate\Support\Facades\DB;
@@ -9,8 +10,8 @@ use Illuminate\Support\Facades\DB;
 /** The endings a search checks after the typed name, in the order staff saved them. Display only: no price or sale rule. */
 final class SuggestedEndings
 {
-    public const KEY = 'domains_suggested_endings';
-    public const DEFAULT = ['com', 'net', 'org', 'co', 'io', 'ai', 'app', 'dev', 'us', 'info', 'biz', 'xyz'];
+    public const KEY = SettingsInventory::SUGGESTED_ENDINGS;
+    public const DEFAULT = SettingsInventory::SITE[self::KEY]['default'];
     /** A search checks at most twelve names, and the list holds at most as many. */
     public const MOST = 12;
 

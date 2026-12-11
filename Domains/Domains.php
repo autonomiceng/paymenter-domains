@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use App\Attributes\ExtensionMeta;
 use App\Classes\Extension\Server;
 use App\Models\Service;
@@ -27,7 +28,7 @@ class Domains extends Server
     public function getConfig($values = []): array
     {
         Runtime::register();app(Services\NativeServerGuard::class)->boot();
-        return [['name'=>'domains_setup_note','type'=>'placeholder','label'=>'Connect accounts and choose TLDs in Domains → Registrars. Staff who can edit servers can see saved credentials.']];
+        return [['name'=>SettingsInventory::SETUP_NOTE,'type'=>'placeholder','label'=>'Connect accounts and choose TLDs in Domains → Registrars. Staff who can edit servers can see saved credentials.']];
     }
     public function getProductConfig($values = []): array { return []; }
     public function getCheckoutConfig($product, $values = [], $settings = []): array

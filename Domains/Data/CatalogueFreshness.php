@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Data;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 
 use App\Models\Server;
 use Illuminate\Support\Collection;
@@ -12,8 +13,8 @@ use Paymenter\Extensions\Servers\Domains\Services\{StaffSettingsReview,Storefron
 /** One per-account age policy for bulk observations; metadata and order quotes keep independent ages. */
 final readonly class CatalogueFreshness
 {
-    public const KEY = 'domains_price_freshness_hours';
-    public function __construct(public int $hours = 48)
+    public const KEY = SettingsInventory::PRICE_FRESHNESS;
+    public function __construct(public int $hours = SettingsInventory::SERVER[self::KEY]['default'])
     { if ($hours < 24 || $hours > 168) { throw new \InvalidArgumentException('Enter 24 to 168 hours.'); } }
     public function maxAge(): int { return $this->hours * 3600; }
     public static function forAccount(int $server): self

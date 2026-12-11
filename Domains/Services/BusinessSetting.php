@@ -2,14 +2,13 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 
 use Illuminate\Support\Facades\DB;
 
 /** Site-wide pricing, card fee and DNS choices: one owned row, which is also their lock. Values are stored as JSON. */
 final class BusinessSetting
 {
-    private const CHOICES = ['pricing_rule', 'card_fee', 'site_dns_template', 'dns_template_revision'];
-
     private static function choices(): \Illuminate\Database\Query\Builder
     { return DB::table('domains_business_choices')->where('id', 1); }
 
@@ -24,7 +23,7 @@ final class BusinessSetting
     /** Null when unset; otherwise the decoded value, which is null when the saved bytes cannot be read. */
     public static function row(string $choice, bool $lock = false): ?object
     {
-        if (!in_array($choice, self::CHOICES, true)) { throw new \LogicException('Unknown business choice.'); }
+        if (!isset(SettingsInventory::BUSINESS[$choice])) { throw new \LogicException('Unknown business choice.'); }
         $raw = $lock ? self::lock()->{$choice} : self::choices()->value($choice);
         return $raw === null ? null : (object) ['value' => json_decode((string) $raw, true)];
     }
@@ -39,6 +38,9 @@ final class BusinessSetting
     public static function stamp(bool $lock = false): array
     {
         $row = $lock ? self::lock() : self::choices()->first();
-        return $row === null ? [] : ['pricing_rule' => $row->pricing_rule, 'card_fee' => $row->card_fee];
+        return $row === null ? [] : [
+            SettingsInventory::PRICING_RULE => $row->{SettingsInventory::PRICING_RULE},
+            SettingsInventory::CARD_FEE => $row->{SettingsInventory::CARD_FEE},
+        ];
     }
 }

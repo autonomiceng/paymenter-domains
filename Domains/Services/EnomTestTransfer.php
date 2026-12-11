@@ -2,13 +2,14 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 /** Enom inbound transfers reuse the audited catalogue route, annual terms and USD predicates.
  * enabled() and accepted() gate new work; Live captured attempts reconcile under catalogue authority. */
 final class EnomTestTransfer
 {
-    public const KEY='domains_enom_test_transfer';
+    public const KEY=SettingsInventory::ENOM_TRANSFER;
     public static function enabled(AccountBinding $b): bool { return (new Accounts($b))->purchaseEnabled('transfer'); }
     public static function accepted(AccountBinding $b): bool { return (new Accounts($b))->purchaseAccepted('transfer'); }
     public static function stored(AccountBinding $b): bool { return (new Accounts($b))->purchaseStored('transfer'); }

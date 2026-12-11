@@ -2,6 +2,8 @@
 // Adapted from Enom 444f31c DomainOperations/DomainManager; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ManagementProtocol};
@@ -217,7 +219,7 @@ final class DomainManagement
         if ((($d->status !== 'active' || $l['service']->status !== 'active') && !ManagementCorrections::pending($l, $action, $correction)) || RenewalStop::blocksExisting($l)
             || ($d->renewal_policy['automatic_spend_paused'] ?? false)) { throw new \DomainException(self::LIFECYCLE_HELD); }
         if (in_array($action, ['dns', 'srv', 'ds_add', 'ds_delete'], true)
-            && !filter_var($l['settings']->firstWhere('key', 'domains_dns_tools')?->value ?? false, FILTER_VALIDATE_BOOLEAN)) { throw new \DomainException(self::DNS_TOOLS_OFF); }
+            && !Accounts::dnsToolsEnabled($l['settings']->firstWhere('key', SettingsInventory::DNS_TOOLS)?->value)) { throw new \DomainException(self::DNS_TOOLS_OFF); }
         $owner=$actor===(int)$l['service']->user_id;
         // Only transfer-out intents are held. In advisory mode the lock control reflects its saved state.
         if ($action==='auth_code_email' || $action==='lock' && ($advisory?OwnedDomains::storedFlag($d,'lock','locked')!==false:($input['locked']??null)!==true)) {
