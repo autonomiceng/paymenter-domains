@@ -29,7 +29,7 @@ final class HoldingIdentityLock
         $service = $native['service']; $order = $native['orders']->firstWhere('id', $orderId);
         if (!$order || (int) $service->order_id !== $orderId || (int) $service->user_id !== $ownerId
             || (int) $order->user_id !== $ownerId || (int) $native['user']->id !== $ownerId) {
-            throw new \DomainException('Holding native authority changed.');
+            throw new \DomainException(HoldingNativeIdentity::AUTHORITY_CHANGED);
         }
         self::$contexts ??= new \WeakMap;
         if (HookRegistration::claim(Event::getFacadeRoot(),self::class)) {
@@ -57,7 +57,7 @@ final class HoldingIdentityLock
         if (!$this->active || !isset(self::$contexts[$this]) || DB::connection() !== $this->connection || DB::transactionLevel() !== 1 || !$this->connection->getPdo()->inTransaction()) {
             throw new \LogicException('Identity lock expired.');
         }
-        if ($expectedOwnerId !== $this->ownerId) { throw new \DomainException('Holding native authority changed.'); }
+        if ($expectedOwnerId !== $this->ownerId) { throw new \DomainException(HoldingNativeIdentity::AUTHORITY_CHANGED); }
         return ['order_id' => $this->orderId, 'service_id' => $this->serviceId,
             'order_user_id' => $this->ownerId, 'service_user_id' => $this->ownerId];
     }
@@ -73,7 +73,7 @@ final class HoldingIdentityLock
     public function nativeIdentity(\Paymenter\Extensions\Servers\Domains\Models\Domain $domain): array
     {
         $this->owners((int) $domain->user_id);
-        if ((int) $domain->service_id !== $this->serviceId) { throw new \DomainException('Holding native authority changed.'); }
+        if ((int) $domain->service_id !== $this->serviceId) { throw new \DomainException(HoldingNativeIdentity::AUTHORITY_CHANGED); }
         $key = [$domain->user_id, $domain->service_id, $domain->server_id, $domain->domain, $domain->tld, $domain->registrar_key, $domain->account_fingerprint];
         if ($this->prepared !== null) {
             if ($this->prepared['key'] !== $key) { throw new \DomainException('Prepared holding identity changed.'); }

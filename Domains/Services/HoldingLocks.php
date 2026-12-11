@@ -51,7 +51,7 @@ final class HoldingLocks
             || $domain->adoptionPending() || !$domain->billing_managed || $domain->reservation_name !== ($released ? null : $domain->domain) || $domain->authority_generation < 1
             || $server->extension !== 'Domains' || $account->account_fingerprint !== $domain->account_fingerprint || $account->registrar_key !== $domain->registrar_key
             || $tld->account_fingerprint !== $domain->account_fingerprint || $tld->registrar_key !== $domain->registrar_key) {
-            throw new \DomainException('Holding native authority changed.');
+            throw new \DomainException(HoldingNativeIdentity::AUTHORITY_CHANGED);
         }
         $nativeIdentity = HoldingNativeIdentity::capture($domain, $nativeLocks, $tld);
         $identity_source = HoldingIdentitySource::resolve($domain, $nativeIdentity, $account, $cancel);

@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\{Admin\Support\Panel\Row, Admin\Support
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
-use Paymenter\Extensions\Servers\Domains\Services\{DepartureBlocked,DepartureChecks,HoldingDeparture,HoldingLocks,InvoiceMoney,MoneyDecisions,MoneyOutcome,StaffHoldingReview,StaffReason};
+use Paymenter\Extensions\Servers\Domains\Services\{DepartureBlocked,DepartureChecks,HoldingDeparture,HoldingLocks,InvoiceMoney,MoneyDecisions,MoneyOutcome,StaffHoldingReview,StaffReason,HoldingNativeIdentity,StaffSettingsReview};
 /** Confirm transferred away: the head action, its blocking line and its dialog. Facts are read-only previews; the
  * confirmation checks them all again. */
 final class DepartureConfirm
@@ -22,12 +22,12 @@ final class DepartureConfirm
     public const LABEL='Confirm transferred away';
     private const CHANGED='This domain changed. Reload the page and try again.';
     private const FAILURES=[
-        'Current staff permissions required. Reload this page.'=>"You don't have permission to confirm a departure.",
-        'Enter a one-line reason between 5 and 500 characters.'=>'Enter a staff note (5 to 500 characters).',
-        'Choose a reason.'=>'Choose a reason.',
-        'Invalid review key. Reload this page.'=>self::CHANGED,'Holding changed. Reload this page and review it again.'=>self::CHANGED,
-        'Review key used.'=>self::CHANGED,'Holding native authority changed.'=>self::CHANGED,
-        'Holding audit full or unavailable.'=>'History for this domain is full. Ask your site admin.',
+        StaffHoldingReview::STAFF_REQUIRED=>"You don't have permission to confirm a departure.",
+        StaffReason::REQUIRED=>'Enter a staff note (5 to 500 characters).',
+        HoldingDeparture::REASON_MISSING=>'Choose a reason.',
+        StaffHoldingReview::INVALID_KEY=>self::CHANGED,StaffHoldingReview::CHANGED=>self::CHANGED,
+        StaffSettingsReview::KEY_USED=>self::CHANGED,HoldingNativeIdentity::AUTHORITY_CHANGED=>self::CHANGED,
+        StaffHoldingReview::HISTORY_FULL=>'History for this domain is full. Ask your site admin.',
         InvoiceMoney::OWNER_CHANGED=>InvoiceMoney::OWNER_CHANGED,
     ];
     /** Staff who may confirm and see the action. */

@@ -9,27 +9,27 @@ use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\{Auth,Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement,HoldingLocks,StaffHoldingReview};
+use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement,HoldingLocks,StaffHoldingReview,HoldingNativeIdentity,InvoiceBinding};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 final class AcquisitionActions
 {
     public const DESCRIPTION='Closes the unpaid order and releases the domain name.';
     /** Service refusals => the dialog's failure line. Unknown refusals get the generic line. */
     private const FAILURES=[
-        'Current staff permissions required. Reload this page.'=>"You don't have permission to cancel orders.",
-        'A review reason is required.'=>'Enter a reason.',
-        'Invalid review key. Reload this page.'=>'Reload the page and try again.',
-        'Order changed. Reload this page and review it again.'=>'This order changed. Reload the page and try again.',
-        'Holding native authority changed.'=>'This order changed. Reload the page and try again.',
-        'Holding product markers changed.'=>'This order changed. Reload the page and try again.',
-        'Frozen checkout identity changed.'=>'This order changed. Reload the page and try again.',
-        'Frozen domain invoice binding changed.'=>'This order changed. Reload the page and try again.',
-        'The service is cancelled but its invoice is still open. Review the order and invoice; the name stays reserved.'=>"Can't cancel: the invoice is still open. Cancel the invoice first.",
-        'This unpaid invoice also contains other items. Cancel it through the native billing workflow before retiring this order.'=>"Can't cancel: the invoice has other items. Cancel it in Paymenter.",
-        'Only an unpaid order with no other requests or registrar evidence can be retired.'=>"Can't cancel: the order is no longer pending, or it has other requests or registrar details.",
-        'This order has a payment or payment attempt, so it cannot be retired. The name stays reserved.'=>"Can't cancel: this order has a payment or a payment attempt.",
-        'A registrar request may have started. Review its outcome; the name stays reserved.'=>"Can't cancel: a registrar request may have started.",
-        'Unpaid terminal proof is unavailable.'=>"Can't cancel: couldn't confirm the order is unpaid.",
+        StaffHoldingReview::STAFF_REQUIRED=>"You don't have permission to cancel orders.",
+        AcquisitionRetirement::REASON_REQUIRED=>'Enter a reason.',
+        StaffHoldingReview::INVALID_KEY=>'Reload the page and try again.',
+        AcquisitionRetirement::ORDER_CHANGED=>'This order changed. Reload the page and try again.',
+        HoldingNativeIdentity::AUTHORITY_CHANGED=>'This order changed. Reload the page and try again.',
+        HoldingNativeIdentity::MARKERS_CHANGED=>'This order changed. Reload the page and try again.',
+        InvoiceBinding::CHECKOUT_CHANGED=>'This order changed. Reload the page and try again.',
+        InvoiceBinding::BINDING_CHANGED=>'This order changed. Reload the page and try again.',
+        AcquisitionRetirement::INVOICE_OPEN=>"Can't cancel: the invoice is still open. Cancel the invoice first.",
+        AcquisitionRetirement::SHARED_INVOICE=>"Can't cancel: the invoice has other items. Cancel it in Paymenter.",
+        UnpaidAcquisitionProof::NOT_RETIRABLE=>"Can't cancel: the order is no longer pending, or it has other requests or registrar details.",
+        UnpaidAcquisitionProof::PAYMENT_SEEN=>"Can't cancel: this order has a payment or a payment attempt.",
+        UnpaidAcquisitionProof::MAY_HAVE_STARTED=>"Can't cancel: a registrar request may have started.",
+        UnpaidAcquisitionProof::UNPROVEN=>"Can't cancel: couldn't confirm the order is unpaid.",
     ];
     public static function make(Domain $d): array
     {
@@ -44,7 +44,7 @@ final class AcquisitionActions
                     ->rules(['regex:'.StaffReason::SINGLE_LINE])->validationMessages(['regex'=>'Use one line.'])])
             ->action(function(array $data,$livewire)use($d):void {
                 try{
-                    $actor=Auth::user();if(!$actor instanceof \App\Models\User){throw new \DomainException('Current staff permissions required. Reload this page.');}
+                    $actor=Auth::user();if(!$actor instanceof \App\Models\User){throw new \DomainException(StaffHoldingReview::STAFF_REQUIRED);}
                     app(AcquisitionRetirement::class)->retire((int)$d->id,$actor,(string)($data['review_key']??''),trim((string)($data['reason']??'')));
                     Notification::make()->success()->title('Order cancelled')->send();
                     $livewire->redirect(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource::getUrl('view',['record'=>$d->id]));

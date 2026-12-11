@@ -9,6 +9,7 @@ use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\{Auth,Log};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Services\AcquisitionPaymentReviews;
+use Paymenter\Extensions\Servers\Domains\Services\StaffHoldingReview;
 /** Retained payment discrepancy and audited acknowledgement, with no financial disposition. */
 final class AcquisitionPaymentReview
 {
@@ -26,7 +27,7 @@ final class AcquisitionPaymentReview
                     ->rules(['regex:'.StaffReason::SINGLE_LINE])->validationMessages(['regex'=>'Use one line.'])])
             ->action(function(array $data,$livewire)use($d):void {
                 try{
-                    $actor=Auth::user();if(!$actor instanceof \App\Models\User){throw new \DomainException('Current staff permissions required. Reload this page.');}
+                    $actor=Auth::user();if(!$actor instanceof \App\Models\User){throw new \DomainException(StaffHoldingReview::STAFF_REQUIRED);}
                     app(AcquisitionPaymentReviews::class)->review($actor,(int)$d->id,(string)($data['review_key']??''),trim((string)($data['reason']??'')),($data['confirmed']??false)===true);
                     Notification::make()->success()->title('Payment review recorded')->send();
                     $livewire->redirect(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource::getUrl('view',['record'=>$d->id]));

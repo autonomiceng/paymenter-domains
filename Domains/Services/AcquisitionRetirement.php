@@ -19,6 +19,10 @@ use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundPa
 final readonly class AcquisitionRetirement
 {
     public const PERMISSION='admin.domains.acquisitions.retire';
+    public const REASON_REQUIRED='A review reason is required.';
+    public const ORDER_CHANGED='Order changed. Reload this page and review it again.';
+    public const INVOICE_OPEN='The service is cancelled but its invoice is still open. Review the order and invoice; the name stays reserved.';
+    public const SHARED_INVOICE='This unpaid invoice also contains other items. Cancel it through the native billing workflow before retiring this order.';
     public function __construct(private Clock $clock){}
     public function retire(int $id,?User $actor=null,?string $ticket=null,?string $reason=null): void
     {
@@ -28,10 +32,10 @@ final readonly class AcquisitionRetirement
             if($actor){$this->review($l,$actor,$ticket,$reason);}
             $op=UnpaidAcquisitionProof::require($l);$invoice=$l['invoices']->firstWhere('id',$op->invoice_id);
             if(!$actor&&$invoice->status!=='cancelled'){
-                if($s->status==='cancelled'){throw new \DomainException('The service is cancelled but its invoice is still open. Review the order and invoice; the name stays reserved.');}return;
+                if($s->status==='cancelled'){throw new \DomainException(self::INVOICE_OPEN);}return;
             }
             if($invoice->status==='pending'&&$l['items']->where('invoice_id',$invoice->id)->count()!==1){
-                throw new \DomainException('This unpaid invoice also contains other items. Cancel it through the native billing workflow before retiring this order.');
+                throw new \DomainException(self::SHARED_INVOICE);
             }
             $this->closeLocked($l,$op,$actor?(int)$l['staff']->id:null,$reason??'Native unpaid cancellation',PayCheck::notice('cancelled'));
         });
@@ -237,13 +241,13 @@ final readonly class AcquisitionRetirement
     {
         $staff=$l['staff'];$d=$l['domain'];
         if(!$staff||!$staff->hasPermission('admin.domains.view')||!$staff->hasPermission('admin.domains.manage')
-            ||!$staff->hasPermission(self::PERMISSION)){throw new \DomainException('Current staff permissions required. Reload this page.');}
-        if($reason===null){throw new StaffReviewRefused('A review reason is required.');}
+            ||!$staff->hasPermission(self::PERMISSION)){throw new \DomainException(StaffHoldingReview::STAFF_REQUIRED);}
+        if($reason===null){throw new StaffReviewRefused(self::REASON_REQUIRED);}
         StaffReason::require($reason);
-        try{$t=json_decode(Crypt::decryptString($ticket??''),true,8,JSON_THROW_ON_ERROR);}catch(\Throwable){throw new \DomainException('Invalid review key. Reload this page.');}
+        try{$t=json_decode(Crypt::decryptString($ticket??''),true,8,JSON_THROW_ON_ERROR);}catch(\Throwable){throw new \DomainException(StaffHoldingReview::INVALID_KEY);}
         if(($t['actor']??null)!==(int)$actor->id||($t['domain']??null)!==(int)$d->id||($t['action']??null)!=='retire_unpaid'
             ||!is_int($t['until']??null)||$t['until']<=$this->clock->now()->getTimestamp()||!is_string($t['stamp']??null)
-            ||!hash_equals($t['stamp'],StaffHoldingReview::stamp($l))){throw new \DomainException('Order changed. Reload this page and review it again.');}
+            ||!hash_equals($t['stamp'],StaffHoldingReview::stamp($l))){throw new \DomainException(self::ORDER_CHANGED);}
     }
     /** Reads a scan page's financial history once, so each row's inspection shares it.
      * Every alert writer still rereads under its native locks. */

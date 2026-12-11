@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Services\ManagementPayload;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms;
 /** Pure provider deltas and unique independent readback. No grants, queue or sender. */
 final class DnsSequence
 {
@@ -21,7 +22,7 @@ final class DnsSequence
     }
     public static function replacement(array $inventory,#[\SensitiveParameter] array $payload): array
     {
-        if (self::digest($inventory)!==($payload['preimage_digest']??null)) { throw new \DomainException('Current records required.'); }
+        if (self::digest($inventory)!==($payload['preimage_digest']??null)) { throw new \DomainException(ManagementForms::RECORDS_REQUIRED); }
         $saved=array_values(array_filter($inventory['records'],fn($row)=>in_array($row['type'],Dns::STANDARD,true)));
         $originals=ManagementPayload::recordSources($payload,$saved,'dns');$desired=[];
         foreach ($payload['records'] as $i=>$row) {

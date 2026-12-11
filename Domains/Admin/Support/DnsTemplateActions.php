@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource;
 use Paymenter\Extensions\Servers\Domains\Models\DnsTemplate;
 use Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault;
 use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites as Writes;
+use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites;
 /** Staff actions bind the DNS template revision loaded by the page. */
 final class DnsTemplateActions
 {
@@ -44,8 +45,8 @@ final class DnsTemplateActions
         $changed='This template changed. Reload the page and try again.';
         if(!$e instanceof \DomainException && !$e instanceof \InvalidArgumentException){return $changed;}
         return match($e->getMessage()){
-            'The saved details changed. Reload and try again.','Reload and try again.'=>$changed,
-            'Enter one DNS target per line.'=>'Enter one value per line.',
+            DnsTemplateWrites::CHANGED,DnsTemplateWrites::RELOAD=>$changed,
+            DnsTemplateWrites::TARGETS_INVALID=>'Enter one value per line.',
             Writes::UNREADABLE=>Writes::UNREADABLE,
             default=>$e->getMessage()};
     }

@@ -17,6 +17,11 @@ final class ContactRecovery
     private const READMISSION = 'contact_readmission';
     private const DISPOSITION = 'contact_disposition';
     private const READMISSION_LIMIT = 10;
+    public const OWNER_CHANGED='Contact ownership changed.';
+    public const UNAVAILABLE='Contact recovery unavailable.';
+    public const INPUTS_REVIEW='Saved transfer inputs require review.';
+    public const LIMIT_REACHED='Contact recovery limit reached.';
+    public const MAYBE_SENT='This request is not proven unsent.';
 
     /** Each audited contact readmission, oldest first. */
     public static function readmissions(Operation $op, bool $lock = false): array
@@ -95,7 +100,7 @@ final class ContactRecovery
             $users = User::whereKey([$actor->id, $ownerId])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             $currentActor = $users->get($actor->id); $owner = $users->get($ownerId);
             if (!$currentActor || !$owner || ((int) $actor->id !== (int) $ownerId && !$currentActor->hasPermission('admin.domains.manage'))) {
-                throw new \DomainException('Contact recovery unavailable.');
+                throw new \DomainException(self::UNAVAILABLE);
             }
             if ($review) { $currentActor->setRelation('role', $currentActor->role()->lockForUpdate()->first()); }
             $funding = InvoiceFunding::lock($hint->invoice_id);
@@ -122,7 +127,7 @@ final class ContactRecovery
                 ...($contact === null ? [] : ['source' => 'order_form', 'saved_account' => $saveAccount])];
             // requireReplacement refused a full history under these locks; the ordinal makes a concurrent copy fail.
             if (!OperationWriter::at($readmitted)->recordContact((int) $op->id, self::READMISSION, $entry, self::READMISSION.':'.($count + 1))) {
-                throw new \DomainException('Contact recovery limit reached.');
+                throw new \DomainException(self::LIMIT_REACHED);
             }
             $review?->record($locked);
             if ($contact !== null && $saveAccount) { OrderContact::saveAccount($owner, $contacts['registrant']); }
@@ -134,19 +139,19 @@ final class ContactRecovery
     public static function requireReplacement(Operation $op,array $l,array $ownerContacts,\DateTimeImmutable $now): array
     {
         $domain=$l['domain'];
-        if((int)$l['user']->id!==(int)$domain->user_id){throw new \DomainException('Contact ownership changed.');}
+        if((int)$l['user']->id!==(int)$domain->user_id){throw new \DomainException(self::OWNER_CHANGED);}
         InvoiceFunding::requireInitialFacts($op,$l);
         self::identity($op,$domain,$l['service'],$l['product']);self::unsent($op);
         if (!in_array($op->action, ['register', 'transfer'], true) || $op->state !== 'held' || $op->safe_code !== 'contact_details_required'
             || $domain->status !== ($op->action === 'register' ? 'registration_pending' : 'transfer_pending')
             || $domain->provider_domain_id !== null || $domain->provider_expires_at !== null
             || $l['operations']->contains(static fn ($peer) => $peer->id !== $op->id && $peer->state !== 'rejected')) {
-            throw new \DomainException('Contact recovery unavailable.');
+            throw new \DomainException(self::UNAVAILABLE);
         }
         if ($op->action === 'transfer') {
-            if (!TransferInputs::contactsEditable($op, $now)) { throw new \DomainException('Saved transfer inputs require review.'); }
+            if (!TransferInputs::contactsEditable($op, $now)) { throw new \DomainException(self::INPUTS_REVIEW); }
         }
-        if(count(self::readmissions($op))>=self::READMISSION_LIMIT){throw new \DomainException('Contact recovery limit reached.');}
+        if(count(self::readmissions($op))>=self::READMISSION_LIMIT){throw new \DomainException(self::LIMIT_REACHED);}
         $contacts=ContactDetails::validate($op->registrar_key,$ownerContacts);
         RegistryInputs::validate($op->registrar_key,$domain->tld,$op->payload['registry_schema']??null,$op->payload['registry']??null);
         return $contacts;
@@ -164,7 +169,7 @@ final class ContactRecovery
             [$orders, $services] = HoldingNativeLocks::lockServices([(int) $hint->service_id]);
             $service = $services->firstWhere('id', $hint->service_id) ?? throw new \DomainException('Missing native service.');
             $order = $orders->firstWhere('id', $service->order_id);
-            if (!$order || (int) $order->user_id !== (int) $service->user_id) { throw new \DomainException('Holding native authority changed.'); }
+            if (!$order || (int) $order->user_id !== (int) $service->user_id) { throw new \DomainException(HoldingNativeIdentity::AUTHORITY_CHANGED); }
             $product = $service->product()->lockForUpdate()->firstOrFail();
             [$domain, $operations] = self::lock($hint); $op = $operations->firstWhere('id', $hint->id);
             self::identity($op, $domain, $service, $product); self::unsent($op);
@@ -222,7 +227,7 @@ final class ContactRecovery
             || $domain->reservation_name !== $domain->domain || (int) $service->user_id !== (int) $domain->user_id
             || (int) $product->server_id !== (int) $domain->server_id || !$domain->billing_managed
             || $service->currency_code !== 'USD' || !in_array($service->status, [Service::STATUS_PENDING, Service::STATUS_ACTIVE], true)) {
-            throw new \DomainException('Contact ownership changed.');
+            throw new \DomainException(self::OWNER_CHANGED);
         }
     }
 
@@ -238,7 +243,7 @@ final class ContactRecovery
         if (AcquisitionAttempt::key($op->action)) {
             if ($op->completed_at !== null || $op->returnMarked()
                 || OperationAttempts::purchaseSend($op)->state !== PurchaseSendState::NeverClaimed) {
-                throw new \DomainException('This request is not proven unsent.');
+                throw new \DomainException(self::MAYBE_SENT);
             }
             return;
         }
@@ -249,7 +254,7 @@ final class ContactRecovery
             || array_key_exists('dispatch_attempted_at', $op->policy ?? [])
             || $op->returnMarked()
             || $op->managementAttempt()?->recorded()) {
-            throw new \DomainException('This request is not proven unsent.');
+            throw new \DomainException(self::MAYBE_SENT);
         }
     }
 

@@ -6,5 +6,6 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 final class OwnerFormStale extends \DomainException
 {
     public const MESSAGE = 'Your contact details changed after you opened this form, so nothing was saved. Open Edit to see the current details and try again.';
-    public function __construct() { parent::__construct('Opened details changed.'); }
+    public const REFUSAL='Opened details changed.';
+    public function __construct() { parent::__construct(self::REFUSAL); }
 }

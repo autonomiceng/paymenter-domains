@@ -14,6 +14,8 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 /** Synchronous native hooks. No jobs, provider calls or spending grants. */
 final class InvoiceBinding
 {
+    public const CHECKOUT_CHANGED='Frozen checkout identity changed.';
+    public const BINDING_CHANGED='Frozen domain invoice binding changed.';
     private \WeakMap $creating;
     private array $prepared = [];
     private array $services = [];
@@ -172,7 +174,7 @@ final class InvoiceBinding
         $product ??= $service->product()->firstOrFail();
         foreach (['user_id' => $service->user_id, 'order_id' => $service->order_id, 'service_id' => $service->id,
             'product_id' => $service->product_id, 'annual_plan_id' => $service->plan_id, 'invoice_id' => $invoice->id, 'invoice_item_id' => $item->id] as $key => $id) {
-            if (!isset($c[$key]) || $c[$key] !== (int) $id) { throw new \DomainException('Frozen checkout identity changed.'); }
+            if (!isset($c[$key]) || $c[$key] !== (int) $id) { throw new \DomainException(self::CHECKOUT_CHANGED); }
         }
         if ((int) $op->domain_id !== (int) $domain->id || (int) $op->service_id !== (int) $service->id || (int) $domain->service_id !== (int) $service->id
             || (int) $domain->user_id !== (int) $service->user_id || (int) $invoice->user_id !== (int) $service->user_id
@@ -183,7 +185,7 @@ final class InvoiceBinding
             || $service->currency_code !== 'USD' || $invoice->currency_code !== 'USD' || $op->authority_generation !== $domain->authority_generation || $domain->authority_generation < 1
             || $op->server_id !== $domain->server_id || $op->registrar_key !== $domain->registrar_key || $op->account_fingerprint !== $domain->account_fingerprint
             || (int) $product->id !== (int) $service->product_id || (int) $product->server_id !== (int) $domain->server_id || PricingRule::minor($c['total'] ?? null) !== PricingRule::minor($op->funding_basis === 'complimentary' ? '0.00' : $item->price)) {
-            throw new \DomainException('Frozen domain invoice binding changed.');
+            throw new \DomainException(self::BINDING_CHANGED);
         }
     }
     private static function price(PriceSnapshot $s): array

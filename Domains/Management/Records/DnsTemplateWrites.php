@@ -15,6 +15,9 @@ final class DnsTemplateWrites
     public const VIEW='admin.domains.dns.view',MANAGE='admin.domains.dns.manage';
     public const UNREADABLE='Saved DNS records cannot be read. Ask your site admin to restore this template.';
     public const INVENTORY='dns_template_revision';
+    public const CHANGED='The saved details changed. Reload and try again.';
+    public const RELOAD='Reload and try again.';
+    public const TARGETS_INVALID='Enter one DNS target per line.';
     public static function inventoryRevision(bool $lock=false): int
     {
         $row=BusinessSetting::row(self::INVENTORY,$lock);
@@ -25,7 +28,7 @@ final class DnsTemplateWrites
     public static function advanceInventory(?int $expected=null): void
     {
         $revision=self::inventoryRevision(true);
-        if($revision<0 || ($expected!==null && $revision!==$expected)){throw new \DomainException('The saved details changed. Reload and try again.');}
+        if($revision<0 || ($expected!==null && $revision!==$expected)){throw new \DomainException(self::CHANGED);}
         BusinessSetting::saveLocked(self::INVENTORY,(string)($revision+1));
     }
     public static function authorize(User $actor): void
@@ -38,7 +41,7 @@ final class DnsTemplateWrites
             self::authorize($actor);
             self::advanceInventory($id?null:$revision);
             $row=$id?DnsTemplate::whereKey($id)->lockForUpdate()->firstOrFail():new DnsTemplate;
-            if($id && (int)$row->revision!==$revision){throw new \DomainException('The saved details changed. Reload and try again.');}
+            if($id && (int)$row->revision!==$revision){throw new \DomainException(self::CHANGED);}
             if($action==='save'){
                 if($defaultId!==null && (SiteDnsDefault::uses($id,true) ? $id : 0) !== $defaultId){throw new \DomainException('The default nameservers changed. Reload the page and try again.');}
                 if(SiteDnsDefault::uses($id,true)){SiteDnsDefault::authorize($actor);}
@@ -48,7 +51,7 @@ final class DnsTemplateWrites
             if($action==='enable'){
                 if(!$row->exists || $row->enabled){throw new \DomainException('Reload the disabled profile first.');}$row->enabled=true;$row->edited_by=$actor->id;$row->reason=$reason;
             }elseif(in_array($action,['disable','delete'],true)){
-                if(!$row->exists){throw new \DomainException('Reload and try again.');}
+                if(!$row->exists){throw new \DomainException(self::RELOAD);}
                 if($reasonBlocked=SiteDnsDefault::usesRefusal((int)$row->id,true)){throw new \DomainException($reasonBlocked);}
                 if($action==='delete'){
                     // Delete only an unreferenced template here; the audit remains append-only.
@@ -57,14 +60,14 @@ final class DnsTemplateWrites
                         'after_revision'=>(string)($before+1),'data'=>['name'=>$row->name],'at'=>now()],null,'dns_profile');
                     $row->newQuery()->whereKey($row->id)->delete();self::authorize($actor);return;
                 }
-                if(!$row->enabled){throw new \DomainException('The saved details changed. Reload and try again.');}
+                if(!$row->enabled){throw new \DomainException(self::CHANGED);}
                 $row->enabled=false;$row->edited_by=$actor->id;$row->reason=$reason;
             }elseif($action==='save'){
                 $row->edited_by=$actor->id;$row->reason=$reason;
                 $row->name=(string)($input['name']??'');self::requireUniqueName($row->name,$row->exists?(int)$row->id:null,true);
                 $records = self::routingProfile($input);
                 $row->nameservers = $records->nameservers;
-            }else{throw new \DomainException('Reload and try again.');}
+            }else{throw new \DomainException(self::RELOAD);}
             $row->revision=$before+1;
             $row->save();
             self::authorize($actor);
@@ -90,5 +93,5 @@ final class DnsTemplateWrites
         return new RoutingProfile(self::lines($input['nameservers'] ?? ''));
     }
     private static function lines(mixed $value): array
-    { if(!is_string($value) || strlen($value)>8192){throw new \DomainException('Enter one DNS target per line.');}return array_values(array_filter(array_map('trim',preg_split('/\R/',$value)))); }
+    { if(!is_string($value) || strlen($value)>8192){throw new \DomainException(self::TARGETS_INVALID);}return array_values(array_filter(array_map('trim',preg_split('/\R/',$value)))); }
 }

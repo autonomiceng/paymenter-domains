@@ -270,7 +270,7 @@ final class NativeDomainGuard
     {
         if (DB::transactionLevel() !== 1) { throw new \LogicException('Projection requires holding locks.'); }
         $domain = $locked['domain']; $service = $locked['service'];
-        if (($locked['advisory'] ?? true) || $service->isDirty()) { throw new \DomainException('Holding native authority changed.'); }
+        if (($locked['advisory'] ?? true) || $service->isDirty()) { throw new \DomainException(HoldingNativeIdentity::AUTHORITY_CHANGED); }
         if ($domain->price_mode !== 'standard') { throw new \DomainException('Complimentary authority belongs to renewal execution.'); }
         $price = $this->quote($locked);
         self::persist($service, ['price' => $price['annual_gross'], 'expires_at' => null]);

@@ -17,6 +17,7 @@ final readonly class ManagementForms
     public const NAMESERVERS_RISK='If the new nameservers aren’t set up, your website and email stop working.';
     public const CONTACTS_RISK='Changing the owner’s name, organization or email can block transfers for 60 days.';
     public const RECORDS_RISK='Anything that uses these records, like your website or email, can stop working.';
+    public const RECORDS_REQUIRED='Current records required.';
     public function __construct(private DomainManagement $management, private OwnerPorts $ports) {}
     public static function lockRisk(string $domain, ?string $transferOutDate = null): string
     {
@@ -37,7 +38,7 @@ final readonly class ManagementForms
             throw new OwnerFormValidation(['privacy']);
         }
         $records=in_array($action,['dns','srv'],true);
-        $current=$records?(OwnerRecords::forDomain($d)[$action]??throw new \DomainException('Current records required.')):null;
+        $current=$records?(OwnerRecords::forDomain($d)[$action]??throw new \DomainException(self::RECORDS_REQUIRED)):null;
         $payload=match($action) {
             'nameservers'=>['nameservers'=>OwnerNameservers::parse($p['nameservers']??null,false,$d->registrar_key)],
             'lock'=>['locked'=>match($p['locked']??null){'1'=>true,'0'=>false,default=>throw new \DomainException}],
@@ -60,7 +61,7 @@ final readonly class ManagementForms
         };
         if ($risky&&($p['confirmed']??null)!=='1') { throw new OwnerConfirmRequired; }
         if ($action==='dns'&&RegistrarRegistry::dnsDelta($d->registrar_key)) {
-            $payload=RegistrarRegistry::dnsReplacement(OwnerRecords::nameSilo($d)??throw new \DomainException('Current records required.'),$payload);
+            $payload=RegistrarRegistry::dnsReplacement(OwnerRecords::nameSilo($d)??throw new \DomainException(self::RECORDS_REQUIRED),$payload);
         }
         $engine=Runtime::management($d,$this->management); $driver=$this->ports->forDomain($d);
         $op=$engine->request($actor,(int)$d->id,$action,$payload,$nonce,$driver,recordIdentity:$records?ObservationRecords::identity($d):null,contactsDigest:$contactsDigest);

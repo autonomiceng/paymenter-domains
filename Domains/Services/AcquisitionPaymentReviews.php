@@ -37,7 +37,7 @@ final class AcquisitionPaymentReviews
         FreshTransaction::run(function()use($actor,$seed,$ticket,$reason,$confirmed):void {
             $l=$this->snapshot($seed,$actor,false);$d=$l['domain'];StaffReason::require($reason);
             if(!$confirmed){throw new \DomainException('Confirm that you reviewed the invoice, payments and account credit.');}
-            try{$t=json_decode(Crypt::decryptString($ticket),true,8,JSON_THROW_ON_ERROR);}catch(\Throwable){throw new \DomainException('Invalid review key. Reload this page.');}
+            try{$t=json_decode(Crypt::decryptString($ticket),true,8,JSON_THROW_ON_ERROR);}catch(\Throwable){throw new \DomainException(StaffHoldingReview::INVALID_KEY);}
             $now=$this->clock->now()->getTimestamp();
             if(($t['actor']??null)!==(int)$actor->id||($t['domain']??null)!==(int)$d->id||($t['action']??null)!=='acquisition_payment_review'
                 ||!is_int($t['until']??null)||$t['until']<=$now||$t['until']>$now+900
@@ -57,7 +57,7 @@ final class AcquisitionPaymentReviews
     {
         // Match retirement's native prefix, then domain, operations and alerts in ID order, then payment rows.
         $l=HoldingNativeLocks::take((int)$seed->user_id,(int)$seed->service_id,(int)$actor->id,$advisory,$seed,completeInvoices:true);
-        if(!self::allowed($l['staff'])){throw new \DomainException('Current staff permissions required. Reload this page.');}
+        if(!self::allowed($l['staff'])){throw new \DomainException(StaffHoldingReview::STAFF_REQUIRED);}
         $d=Domain::whereKey($seed->id)->when(!$advisory,fn($q)=>$q->lockForUpdate())->firstOrFail();
         if($d->user_id!==$seed->user_id||$d->service_id!==$seed->service_id||$d->account_fingerprint!==$seed->account_fingerprint
             ||$d->authority_generation!==$seed->authority_generation||$l['service']->user_id!==$d->user_id){throw new \DomainException('Payment review identity changed. Reload this page.');}
