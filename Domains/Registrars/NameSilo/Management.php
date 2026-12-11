@@ -14,7 +14,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Environment, O
  * records change through planned sequences of one-record writes. DS stays off until reviewed registry facts allow it. */
 class Management extends ManagementProtocol
 {
-    public const DNS_CHANGED='DNS records changed.';
     private readonly \SensitiveParameterValue $wire;
     public function __construct(AccountBinding $binding, #[\SensitiveParameter] \Closure $exchange,
         private readonly array $dsFacts = DsRegistryPolicy::DEPLOYMENT_FACTS, private readonly Clock $clock = new SystemClock)

@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Tld};
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,RequestBudget,RequestContext,RequestOrigin,SystemClock};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\SandboxEnrollment;
 use Paymenter\Extensions\Servers\Domains\Installation\{Installer,Verification};
 /** Local reviews and deliberately composed account reads; connection access defaults off. */
 class StaffSettingsWrites
@@ -66,8 +67,8 @@ class StaffSettingsWrites
         if($r->action==='unpaid_hold'){UnpaidHoldSetting::save($r,$data);return null;}
         if($r->action==='enroll_sandbox'){
             if(($data['confirmed']??false)!==true){throw new \DomainException(self::SANDBOX_CONFIRM);}
-            if(!is_string($data['label']??null)||array_diff(array_keys($data),['environment','label','api_key','confirmed','reason','review_key'])){throw new \DomainException(NameSiloSandbox::INVALID_INPUT);}
-            if(($data['environment']??null)!=='test'){throw new \DomainException(NameSiloSandbox::UNAVAILABLE);}
+            if(!is_string($data['label']??null)||array_diff(array_keys($data),['environment','label','api_key','confirmed','reason','review_key'])){throw new \DomainException(SandboxEnrollment::INVALID_INPUT);}
+            if(($data['environment']??null)!=='test'){throw new \DomainException(SandboxEnrollment::UNAVAILABLE);}
             $this->bindings->enrollSandbox($r->serverId,Environment::Test,
                 $data['label'],['api_key'=>$data['api_key']??''],$r);return null;
         }

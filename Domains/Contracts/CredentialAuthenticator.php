@@ -12,5 +12,7 @@ interface CredentialAuthenticator
     public const REFUSED = 'Registrar refused the key.';
     /** The registrar did not answer at all. */
     public const UNANSWERED = 'Registrar did not answer.';
+    /** A test key that the registrar did not confirm during test enrollment. */
+    public const SANDBOX_CHECK_FAILED = 'Sandbox key check failed.';
     public function authenticate(Environment $environment, #[\SensitiveParameter] array $credentials): void;
 }

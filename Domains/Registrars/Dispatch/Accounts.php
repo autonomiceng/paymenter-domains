@@ -19,6 +19,8 @@ final readonly class Accounts
     private const SWITCHES = ['renewal' => EnomTestRenewal::class, 'management' => EnomTestManagement::class, 'transfer' => EnomTestTransfer::class];
     /** A renewal switch that does not fit this account or site, by environment. */
     public const RENEWAL_UNAVAILABLE = ['Live' => 'Live renewal deployment is unavailable.', 'TEST' => 'TEST renewal deployment is unavailable.'];
+    /** The same for a management switch, raised by EnomTestManagement::review. */
+    public const MANAGEMENT_UNAVAILABLE = ['Live' => 'Live management deployment is unavailable.', 'TEST' => 'TEST management deployment is unavailable.'];
 
     public function __construct(private AccountBinding $binding) {}
 

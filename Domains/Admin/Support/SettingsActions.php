@@ -18,11 +18,11 @@ use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Utilities\{Get,Set};
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomTestCallLimit,EnomTestSendLimit,CardFee,PriceCatalogue,PricingRule,PricingRules,StaffSettingsReview as Review,StaffSettingsWrites,CatalogueImportFailure,IdentityRefused,NameSiloSandbox,RenewalBillingSettings,EnomTestManagement};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomTestCallLimit,EnomTestSendLimit,CardFee,PriceCatalogue,PricingRule,PricingRules,StaffSettingsReview as Review,StaffSettingsWrites,CatalogueImportFailure,IdentityRefused,RenewalBillingSettings};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,RegistrarRegistry,RegistrarFactories};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\SandboxEnrollment;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Installation\Installer;
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\CredentialAuthenticator as NameSiloCredentials;
 final class SettingsActions
 {
     private const OUTCOME_NEXT='Open the account page to check before you try again; trying again may send another key check.';
@@ -720,11 +720,11 @@ final class SettingsActions
                 StaffReason::REQUIRED=>$name==='enroll_sandbox'?'Enter a one-line reason between 5 and 500 characters. '.self::NO_KEY_CHECK:'Enter a one-line reason between 5 and 500 characters. Nothing was changed.',
                 AccountBindings::KEY_ENROLLED=>'This test key is already on another registrar account. Each key can be used once. Keep using that account, or use a different key on a new registrar account. '.self::NOT_SENT,
                 AccountBindings::ENROLLMENT_UNREADABLE=>'Another test account’s saved details can’t be read, so we can’t check this key. Restore those details, then try again. '.self::NOT_SENT,
-                NameSiloSandbox::UNAVAILABLE=>'NameSilo test accounts are off on this site, and live NameSilo accounts can’t be connected. '.self::NOT_SENT,
+                SandboxEnrollment::UNAVAILABLE=>'NameSilo test accounts are off on this site, and live NameSilo accounts can’t be connected. '.self::NOT_SENT,
                 AccountBindings::ENROLLMENT_FIXED=>'This older test enrollment cannot rotate its key. Connect a new registrar account to use a different key. '.self::NOT_SENT,
                 \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::FRESH_SERVER=>'This registrar account already has saved settings, records or domains. Use a new registrar account. '.self::NO_KEY_CHECK,
-                NameSiloSandbox::INVALID_INPUT=>'Check the label and key. The label must be one line of up to 128 bytes with no spaces at the start or end, and can’t contain the key. The key can be up to 256 characters, with no spaces or control characters. '.self::NOT_SENT,
-                NameSiloCredentials::SANDBOX_CHECK_FAILED=>'Nothing was saved. NameSilo did not confirm the key. It may be wrong, or the reply may be missing or unclear. Check the key and try again. Trying again may send another key check.',
+                SandboxEnrollment::INVALID_INPUT=>'Check the label and key. The label must be one line of up to 128 bytes with no spaces at the start or end, and can’t contain the key. The key can be up to 256 characters, with no spaces or control characters. '.self::NOT_SENT,
+                \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator::SANDBOX_CHECK_FAILED=>'Nothing was saved. NameSilo did not confirm the key. It may be wrong, or the reply may be missing or unclear. Check the key and try again. Trying again may send another key check.',
                 AccountBindings::ENROLLMENT_UNSAVED=>self::SAVED_OUTCOME_UNKNOWN,
                 IdentityRefused::NAMESILO_UNAVAILABLE=>'NameSilo did not confirm the key. Check the API key and account mode. Nothing was saved.',
                 Review::KEY_USED=>$name==='enroll_sandbox'?'This was already submitted, so no new key check was sent. An earlier try may still be running, and this page can’t show that. Wait for it to finish. '.self::OUTCOME_NEXT:'This was already submitted. Check this page, then try again if you need to.',
@@ -735,8 +735,8 @@ final class SettingsActions
                 BillingCalendar::INVALID=>'Issue days must be more than due days. Issue days can be at most 365 and due days at least 1. Nothing was saved.',
                 RenewalBillingSettings::UNCHANGED=>'Renewal billing is unchanged. Nothing was saved.',
                 Accounts::RENEWAL_UNAVAILABLE['Live']=>'Live renewals are off for this account or site. Check the Renewals row on the account page. Nothing was saved.',
-                EnomTestManagement::UNAVAILABLE['Live']=>'Live changes are off for this account or site. Check the DNS, nameservers and contacts row on the account page. Nothing was saved.',
-                EnomTestManagement::UNAVAILABLE['TEST']=>'Test changes are off for this account or site. Check the DNS, nameservers and contacts row on the account page. Nothing was saved.',
+                Accounts::MANAGEMENT_UNAVAILABLE['Live']=>'Live changes are off for this account or site. Check the DNS, nameservers and contacts row on the account page. Nothing was saved.',
+                Accounts::MANAGEMENT_UNAVAILABLE['TEST']=>'Test changes are off for this account or site. Check the DNS, nameservers and contacts row on the account page. Nothing was saved.',
                 Accounts::RENEWAL_UNAVAILABLE['TEST']=>'Test renewals are off for this account or site. Check the Renewals row on the account page. Nothing was saved.',
                 default=>match($name){'enroll_sandbox'=>self::GENERIC_OUTCOME_UNKNOWN,'seller'=>'The registrar change could not be saved. Reopen Change registrar and try again.',default=>'Check this page, then try again. If it fails again, open System checks on the registrar account.'}};
     }

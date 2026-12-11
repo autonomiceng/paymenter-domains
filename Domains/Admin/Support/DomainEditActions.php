@@ -12,7 +12,6 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, ContactValidation, OwnedDomains, OwnerFormValidation, OwnerFormStale};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementForms, ManagementProgress, TransferOutHeld};
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Management as NameSiloManagement;
 /** Staff edits on the domain page: the owner's form path and every check it runs, credited to the staff member. */
 final class DomainEditActions
 {
@@ -28,7 +27,7 @@ final class DomainEditActions
         DomainManagement::PERMISSION_REQUIRED=>"You don't have permission to change domains.",
         ManagementForms::RECORDS_REQUIRED=>'This changed after you opened it. Reload the page and try again.',
         OwnerFormStale::REFUSAL=>'This changed after you opened it. Reload the page and try again.',
-        NameSiloManagement::DNS_CHANGED=>'The records changed at the registrar, so nothing was sent. Reload the page and try again.',
+        \Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol::DNS_CHANGED=>'The records changed at the registrar, so nothing was sent. Reload the page and try again.',
         DomainManagement::DNS_TOOLS_OFF=>'DNS tools are off for this registrar account. Open the account in Registrars and turn on DNS tools under Domain settings, or ask staff who manage registrar settings to do so. Then try again.',
         DomainManagement::UNSUPPORTED=>"This registrar doesn't support this change.",
     ];
