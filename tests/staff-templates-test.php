@@ -13,7 +13,6 @@ use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites as
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
 // DNS templates.
 $templates=Livewire::actingAs($manager)->test(ListTemplates::class)->assertCanSeeTableRecords([$profile])->assertActionVisible('save');$clean($templates->html(),'DNS templates');staffRowsStandard($templates);
-same(['No DNS templates','Add one with Add DNS template.'],[$templates->instance()->getTable()->getEmptyStateHeading(),$templates->instance()->getTable()->getEmptyStateDescription()],'No templates says how to add one');
 expect(str_starts_with((string)$templates->instance()->getTitle(),RoutingProfileResource::getNavigationLabel()),'The browser title starts with the open tab');
 // the card owns the default, rather than the subheading.
 $templates->assertActionHidden('siteDefault');

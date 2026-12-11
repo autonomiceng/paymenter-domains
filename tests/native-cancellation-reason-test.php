@@ -24,7 +24,7 @@ Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::record($op->doma
 Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::record($op->domain->fresh(),'operation_review',time(),$op->id);
 $domain=$op->domain->fresh();
 $facts=Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::for($domain);
-$head=Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::head($domain,Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::status($domain),$facts);
+$head=Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::head($domain,Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::status($domain));
 // Request review leads over a cost alert, so the head owns the review step and its one request link.
 $step=(string)$head['step'];
 $text=html_entity_decode(strip_tags($step),ENT_QUOTES);

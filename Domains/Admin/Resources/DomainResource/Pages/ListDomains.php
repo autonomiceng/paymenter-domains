@@ -83,7 +83,7 @@ class ListDomains extends RecordListPage
     }
     protected function defaultSort(): ?array { return ['domain', 'asc']; }
     protected function searchLabel(): ?string { return 'Search domain or customer'; }
-    protected function emptyLine(): array { return ['No domains yet', 'They show here after a customer orders one.', 'No domains match']; }
+    protected function emptyLine(): array { return ['No domains yet', 'No domains match']; }
     private function orders(): array { return $this->orders ??= OperationQueries::ordersOffAccounts(); }
     /** The Orders switches are read at boot or when Filament builds the notices earlier, so a switch that changes
      * while the page is built can't split the notices, filter and rows. */

@@ -16,7 +16,7 @@ final class HistoryTable
     {
         $saved=false;$read=function()use(&$saved,$read):?array {return $saved===false?($saved=$read()):$saved;};
         // Unreadable history says so and nothing else.
-        return EmptyTable::apply($table,$empty,'Changes show here as they happen.','No changes match',fn()=>$read()===null?DomainFacts::UNREADABLE:null)
+        return EmptyTable::apply($table,$empty,'No changes match',fn()=>$read()===null?DomainFacts::UNREADABLE:null)
             ->searchable()->searchPlaceholder('Search changes')->defaultSort('time','desc')
             ->records(function(?string $search,?string $sortDirection,array $filters,int $page,int $recordsPerPage)use($read): LengthAwarePaginator {
                 $rows=collect($read()??[])
@@ -29,8 +29,8 @@ final class HistoryTable
             ->columns([
                 OneLine::apply(TextColumn::make('time')->label('Time')->sortable()->default(Missing::LABEL)
                     ->formatStateUsing(fn(string $state)=>$state===Missing::LABEL?$state:Sheet::moment($state))
-                    ->color(fn($state)=>$state===Missing::LABEL?Missing::color(RequestFacts::NO_TIME):'gray')->icon(fn($state)=>$state===Missing::LABEL?Missing::icon(RequestFacts::NO_TIME):null)
-                    ->description(fn($state)=>$state===Missing::LABEL?RequestFacts::NO_TIME:null)),
+                    ->color(fn($state)=>$state===Missing::LABEL?Missing::color(Missing::NO_TIME):'gray')->icon(fn($state)=>$state===Missing::LABEL?Missing::icon(Missing::NO_TIME):null)
+                    ->description(fn($state)=>$state===Missing::LABEL?Missing::NO_TIME:null)),
                 // A change is a short event name: one complete line (P-TBL-7), so a narrow screen scrolls the table instead.
                 OneLine::apply(TextColumn::make('change')->label('Change')),
                 // Long text: Detail wraps to 2 lines (P-TBL-8) at a readable width. Longer text is on hover, so a next step stays reachable.

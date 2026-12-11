@@ -27,7 +27,7 @@ final readonly class OwnedDomains
         'privacy_enable'=>'WHOIS privacy','privacy_disable'=>'WHOIS privacy','privacy_purchase'=>'WHOIS privacy','privacy_renew'=>'WHOIS privacy',
         'auto_renew_off'=>'Auto-renew','auth_code_email'=>'Auth code','dns'=>'DNS records','srv'=>'DNS records',
         'ds_add'=>'DNSSEC','ds_delete'=>'DNSSEC','glue_add'=>'Glue records','glue_update'=>'Glue records','glue_delete'=>'Glue records'];
-    /** Holds only the owner can clear, so "nothing you need to do" would be false. */
+    /** Holds only the owner can clear. */
     private const OWNER_HOLDS = ['contact_details_required','nameservers_required','transfer_setup_review_required'];
     public function __construct(private Clock $clock, private OwnerPorts $ports, private ?DomainManagement $engine = null, private ?DomainBilling $billing = null) {}
     /** Always query current native AND ledger ownership; IDs are locators, never authority. */

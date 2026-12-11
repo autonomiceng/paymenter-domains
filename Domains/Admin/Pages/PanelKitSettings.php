@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Pages;
 use Filament\Pages\Enums\SubNavigationPosition;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{Sheet, Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, SettingsRow, Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{Section, SettingsPage};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Plain, Reader};
@@ -22,18 +22,17 @@ class PanelKitSettings extends SettingsPage
     protected function head(): Head { return Head::make('Enom TEST settings', Reader::Staff)->tag(true, false); }
     protected function sections(): array
     {
-        $account = 'Set by staff on the registrar account.';
         return [
             Section::make('Orders', [
-                SettingsRow::toggle('Registrations', true, PanelKit::kit('registrations', 'Registrations'), $account),
-                SettingsRow::toggle('Renewals', false, PanelKit::kit('renewals', 'Renewals'), $account),
-                SettingsRow::toggle('Transfers', false, PanelKit::kit('transfers', 'Transfers'), $account)
-                    ->blocked('Transfers can\'t be turned on without a Live registrar account.', Sheet::link('kit_live', 'Connect a Live account', '#sec-orders')),
+                SettingsRow::toggle('Registrations', true, PanelKit::kit('registrations', 'Registrations')),
+                SettingsRow::toggle('Renewals', false, PanelKit::kit('renewals', 'Renewals')),
+                SettingsRow::toggle('Transfers', false, PanelKit::kit('transfers', 'Transfers'))
+                    ->blocked('Transfers can\'t be turned on without a Live registrar account.'),
             ]),
             Section::make('Registrar account', [
-                SettingsRow::toggle('Low balance alert', false, PanelKit::kit('low_balance', 'Low balance alert'), $account, 'Emails staff when the balance falls below $25.00.'),
+                SettingsRow::toggle('Low balance alert', false, PanelKit::kit('low_balance', 'Low balance alert'), 'Emails staff when the balance falls below $25.00.'),
             ], 'All amounts in USD.'),
-            Section::make('Payment', [SettingsRow::setting('Auto Pay', Value::plain(Plain::On), 'Set by the customer on their payment page.')]),
+            Section::make('Payment', [SettingsRow::make('Auto Pay', Value::plain(Plain::On))]),
         ];
     }
 }

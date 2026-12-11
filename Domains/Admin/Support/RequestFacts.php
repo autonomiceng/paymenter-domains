@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Services\{StaffOperationReview, TransferPolling};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundCandidates};
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\Returns\ReturnOutcome, Presentation\RequestStatus, Presentation\State};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\Returns\ReturnOutcome, Presentation\Missing, Presentation\RequestStatus, Presentation\State};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, Operations};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, ComplimentaryCosts, ContactProfileHold, ContactStepRetries, EnomTestRegistration, ManagementEvidence, RegistrarCheck, RegistrationDns, RenewalCycles, RenewalReplacements, StaffOperationWrites, WriteHeld};
@@ -20,7 +20,6 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
  * several requests passes each renewal's facts from one RenewalAttempt::loaded() read. */
 final class RequestFacts
 {
-    public const NO_TIME='No time recorded. No action needed.';
     private const CHECK_STATUS='Use Check status to ask the registrar for the result.';
     private const ORDERS_OFF='Orders are off for this account.';
     /** Staff words for a credit record that cannot be read or is still blocked; customers see ReceiptReturns::REVIEW. */
@@ -96,7 +95,7 @@ final class RequestFacts
                     try{if($invoice){$projected=\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project($invoice);}}catch(\Throwable){}
                     $out['invoice_state'] = self::invoiceState($op, $invoice, $reversals, $projected);
                 }
-                $out['invoice_sub']=$op->invoice_id ? null : 'No invoice linked. No action needed.';
+                $out['invoice_sub']=$op->invoice_id ? null : Missing::NO_INVOICE;
             }
             $codeMissing=$op->safe_code==='staff_review_required'&&OperationActions::customerOwes($op)==='code';
             if ($op->state==='held' && ($op->safe_code==='transfer_setup_review_required'||$codeMissing) && AcquisitionRetryProof::virgin($op) && OperationActions::transferCutoff($op)) {
@@ -130,7 +129,7 @@ final class RequestFacts
             elseif (RefundCandidates::matches($op) || ($p['renewal_execution']['refundable_later']??false)===true) {
                 $out['refund']='No credit added'; $out['refund_fix']=$op->state==='held' ? 'refund' : 'credit'; $waits=true;
             }
-            elseif ($paid && $op->state==='rejected' && $op->funding_basis!=='paid_invoice') { [$out['refund'],$out['refund_sub']]=[null,'No paid invoice recorded. No action needed.']; }
+            elseif ($paid && $op->state==='rejected' && $op->funding_basis!=='paid_invoice') { [$out['refund'],$out['refund_sub']]=[null,Missing::NO_PAID_INVOICE]; }
             elseif ($closed && $op->funding_basis==='paid_invoice') {
                 // Only the closed unpaid order sweep returns these; a rejected transfer gets no refund.
                 $out['refund']='No credit added'; $waits=$op->safe_code===\Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof::CODE;
@@ -257,7 +256,7 @@ final class RequestFacts
     }
     /** What staff ask of the customer when the old registrar has not approved a sent transfer. */
     public const OLD_REGISTRAR_FIX='Ask the customer to check approval, the domain lock and the auth code with their old registrar.';
-    public const AUTO_TRANSFER='Transfer pending. We keep checking. There is nothing you need to do.';
+    public const AUTO_TRANSFER='Transfer pending. We keep checking.';
     /** An overdue registrar wait, including a check still running when further reads are no longer scheduled. */
     public static function delayedTransfer(Operation $op): bool
     {
@@ -338,11 +337,11 @@ final class RequestFacts
     /** Lists and history preload invoices once; detail callers may read their single invoice directly. */
     private static function invoiceStatus(Operation $op): ?string
     { return $op->relationLoaded('invoice')?$op->invoice?->status:\App\Models\Invoice::whereKey($op->invoice_id)->value('status'); }
-    public const PAID_GOES='Paid. It goes to the registrar automatically. Nothing to do yet.';
+    public const PAID_GOES='Paid. It goes to the registrar automatically.';
     /** A paid request on its way, for the moments its saved state has no words: queued, while its worker sends (Operations::worker),
      * then sent, until the registrar answers. */
-    private const PAID_MOVING=['queued'=>self::PAID_GOES,'sending'=>'Paid. Sending to the registrar now. Nothing to do yet.',
-        'pending'=>'Sent to the registrar. Nothing to do yet.'];
+    private const PAID_MOVING=['queued'=>self::PAID_GOES,'sending'=>'Paid. Sending to the registrar now.',
+        'pending'=>'Sent to the registrar.'];
     private static function paidMoving(Operation $op): ?string
     {
         if (!isset(self::PAID_MOVING[$op->state]) || $op->funding_basis!=='paid_invoice' || !$op->invoice_id) { return null; }
@@ -637,12 +636,12 @@ final class RequestFacts
         return ['title'=>ucfirst($history).' gave no clear answer, so checks have stopped.','tone'=>'warning','primary'=>'enom_answer',
             'body'=>implode(' ',array_filter(['Ask '.$who.' support whether they made the '.$kind.'. Use Copy details on Registrar reply, then record their answer.',$hold]))];
     }
-    /** A paid renewal waiting out Enom's 24-hour repeat refusal: why, the fixed time it goes and that nothing is needed. Blue: it is not a problem. */
+    /** A paid renewal waiting out Enom's 24-hour repeat refusal: why and the fixed time it goes. Blue: it is not a problem. */
     private static function repeatWait(Operation $op, \DateTimeImmutable $until): array
     {
         $wait=\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait::class;
         $paid=$op->funding_basis==='paid_invoice'?'Paid. ':'';
-        return ['title'=>$wait::STAFF.'.','tone'=>'info','body'=>new \Illuminate\Support\HtmlString(e($paid.$wait::NOTHING.' '.$wait::GOES).' '
+        return ['title'=>$wait::STAFF.'.','tone'=>'info','body'=>new \Illuminate\Support\HtmlString(e($paid.$wait::GOES).' '
             .Sheet::moment($until->getTimestamp())->toHtml().e(', after fresh checks.'))];
     }
     /** What release sends, in the words staff see. */

@@ -1,5 +1,5 @@
 <?php
-// MIT, Copyright (c) 2026 Autonomic Engineering. Staff domain list: the customer's status words, and one next step under them.
+// MIT, Copyright (c) 2026 Autonomic Engineering. Staff domain list: the customer's status words, and a next step under them when staff must act.
 declare(strict_types=1);
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/staff-panel.php';
@@ -59,7 +59,7 @@ $d=$row('registration_pending','register','held','nameservers_required');
 $cases['nameservers hold']=[$d,'action_required','Action required','Finish setup. Not sent: nameservers missing. '.$req($d)];
 $d=$row('registration_pending','register','uncertain');
 $cases['unconfirmed registration']=[$d,'pending_registration','Pending registration','Registrar has not confirmed the result. '.$req($d)];
-$cases['queued registration']=[$row('registration_pending','register','queued'),'pending_registration','Pending registration','Registration in progress. Nothing to do yet.'];
+$cases['queued registration']=[$row('registration_pending','register','queued'),'pending_registration','Pending registration','Registration in progress.'];
 // A transfer that needs the old registrar, or is sealed with no reply, is a real order: staff-transfer-status-test.php.
 $cases['queued with an alert']=[$row('registration_pending','register','queued',null,120,['unknown_cost']),'pending_registration','Pending registration',"Cost missing. Check the registrar account's price."];
 $cases['stored review']=[$row('needs_review','transfer','succeeded'),'under_review','Under review','Check the domain and its requests.'];
@@ -71,7 +71,7 @@ $cases['grace']=[$row('grace','transfer','succeeded',null,-5),'expired','Expired
 $cases['redemption']=[$row('redemption','transfer','succeeded',null,-40),'redemption','Redemption','Check renewal options and status at the registrar.'];
 $cases['rejected']=[$row('registration_rejected','register','rejected','preflight_failed'),'failed','Failed','Registration did not finish.'];
 $cases['cancelled order']=[$row('cancelled','register','rejected','acquisition_cancelled_unpaid'),'cancelled','Cancelled',null];
-$waiting=$row('something_new','nameservers','queued');$cases['unknown status with a request waiting']=[$waiting,'under_review','Under review','Nameservers in progress. Nothing to do yet.'];
+$waiting=$row('something_new','nameservers','queued');$cases['unknown status with a request waiting']=[$waiting,'under_review','Under review','Nameservers in progress.'];
 $stuck=$row('something_new','nameservers','held','management_unconfirmed');$cases['unknown status keeps the customer word, then the request']=[$stuck,'under_review','Under review','Registrar has not confirmed the result. Check request #'.$stuck->operations()->sole()->id.'.'];
 $unknown=$row('something_new','transfer','succeeded');$cases['unknown status']=[$unknown,'under_review','Under review','Status missing. Check request #'.$unknown->latestAcquisition->id.'.'];
 // An order reads as it does for the customer once its invoice is known. Paid orders keep only what the customer still owes.
@@ -87,12 +87,12 @@ $cases['credited order']=[$credited->fresh(),'cancelled','Cancelled','Order canc
 $unpaid='Invoice not paid. Customer has not paid the invoice. Not sent yet.';
 $cases['order: unpaid invoice']=[$invoiced($row('registration_pending','register','waiting'),'pending'),'awaiting_payment','Awaiting payment',$unpaid];
 $cases['order: paid invoice of another customer']=[$invoiced($row('registration_pending','register','waiting'),'paid',999),'awaiting_payment','Awaiting payment',$unpaid];
-$cases['order: paid, nothing left for the customer']=[$invoiced($row('registration_pending','register','waiting'),'paid'),'pending_registration','Pending registration','Registration in progress. Nothing to do yet.'];
+$cases['order: paid, nothing left for the customer']=[$invoiced($row('registration_pending','register','waiting'),'paid'),'pending_registration','Pending registration','Registration in progress.'];
 $cases['order: paid, auth code missing']=[$invoiced($row('transfer_pending','transfer','waiting'),'paid'),'action_required','Action required','Auth code needed. Customer has not added the auth code. Not sent yet.'];
 // Saving the code completes the customer's part before the worker picks up the code wait.
 $codeSaved=$invoiced($row('transfer_pending','transfer','waiting','transfer_code_required'),'paid');
 $codeSaved->latestAcquisition->forceFill(['payload'=>['epp'=>'synthetic-transfer-code']])->saveQuietly();
-$cases['order: paid, code saved before pickup']=[$codeSaved->fresh(),'pending_transfer','Pending transfer','Transfer in progress. Nothing to do yet.'];
+$cases['order: paid, code saved before pickup']=[$codeSaved->fresh(),'pending_transfer','Pending transfer','Transfer in progress.'];
 $d=$invoiced($row('registration_pending','register','waiting'),'paid');
 DB::table('domains_domains')->where('id',$d->id)->update(['registrar_key'=>'namesilo']); DB::table('domains_operations')->where('domain_id',$d->id)->update(['registrar_key'=>'namesilo']);
 // No NameSilo account here, so the list note leads with that, as the domain's head does.
@@ -142,7 +142,7 @@ $d=$row('active',null,null,null,730); $blocked=$request($d,'renew','waiting',$se
 ObligationAlerts::record($d,'held_obligation',$timestamp,(int)$blocked->id);
 $cases['unpaid renewal blocked for staff']=[$d->fresh(),'active','Active','Renewal on hold. Check the request before expiry. Check request #'.$blocked->id.'.'];
 $d=$row('active',null,null,null,730); $request($d,'renew','queued',$sent($d));
-$cases['renewal on its way']=[$d->fresh(),'active','Active','Renewal in progress. Nothing to do yet.'];
+$cases['renewal on its way']=[$d->fresh(),'active','Active','Renewal in progress.'];
 $d=$row('active',null,null,null,730); $held=$request($d,'renew','held',$sent($d));
 $cases['renewal on hold']=[$d->fresh(),'active','Active','Not sent. Check request #'.$held->id.'.'];
 // Request #42: held, released, finished while sync was paused. The hold's alert is over, whatever the Sync says.
@@ -165,6 +165,7 @@ foreach ($cases as $name=>$case) {
     if ($list!==[$shown,$note]) { $wrong[]=$name.': list shows "'.implode(' / ',array_filter($list)).'", want "'.implode(' / ',array_filter([$shown,$note])).'"'; }
     $line=DomainFacts::statusLine($status);
     if ([$status['label'],$line]!==[$label,$step]) { $wrong[]=$name.': domain page shows "'.implode(' / ',array_filter([$status['label'],$line])).'", want the same as the list'; }
+    if ($status['act'] && blank($line)) { $wrong[]=$name.': staff must act but read no next step'; }
     $members[$key][]=$d->id;
 }
 // One head word: for every status, staff read the customer's word and add their detail in the step.
@@ -173,12 +174,12 @@ same([],$heads,'Customers and staff read one head word for every status');
 // The amber note is for staff jobs only.
 same([true,false],array_map(fn(string $name)=>DomainFacts::status($cases[$name][0]->fresh())['act'],['walk: paid registration held for staff (1)','unpaid invoice']),'A staff job gets the mark, waiting on the customer does not');
 same(false,DomainFacts::status($codeSaved->fresh())['act'],'A paid transfer with its code saved needs no staff action');
-Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$codeSaved->id])->assertSee('Transfer in progress. Nothing to do yet.')->assertDontSee('Request status unclear.');
+Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$codeSaved->id])->assertSee('Transfer in progress.')->assertDontSee('Request status unclear.');
 Account::where('server_id',$seed->server_id)->update(['processing_enabled'=>false]);
 same([true,'Not sent. Orders are off for this account. Turn them on in Registrars.'],[DomainFacts::status($codeSaved->fresh())['act'],DomainFacts::status($codeSaved->fresh())['step']],'A code saved before pickup still respects Orders off');
 Account::where('server_id',$seed->server_id)->update(['processing_enabled'=>true]);
 same(false,isset(DomainFacts::for($cases['past expiry'][0]->fresh())['Next invoice']),'An expired domain has no next invoice to chase');
-// A paid renewal stays unsent while Orders are off, so staff must read that, not Nothing to do yet.
+// A paid renewal stays unsent while Orders are off, so staff must read that, not in progress.
 $d=$row('active',null,null,null,730); $paid=Invoice::withoutEvents(fn()=>Invoice::create(['user_id'=>$d->user_id,'currency_code'=>'USD','status'=>'paid','due_at'=>now()]));
 $stopped=$request($d,'renew','queued',[...$sent($d),'invoice_id'=>$paid->id]); $members['active'][]=$d->id;
 Account::where('server_id',$stopped->server_id)->update(['processing_enabled'=>false]);
@@ -230,8 +231,8 @@ foreach ([
     $check('Alert: '.$name,$want,$open($d,$action==='renew'&&$state==='held'?'held_obligation':'operation_review',$op->id));
 }
 if ($wrong) { fwrite(STDERR,implode("\n",$wrong)."\n"); }
-same([],$wrong,'Every row has one status and one next step');
-expect(!isset($columns['alert']),'No separate alert column: the next step is under the status');
+same([],$wrong,'Every row has one status and the line staff read under it');
+expect(!isset($columns['alert']),'No separate alert column: a next step is under the status');
 // The filter offers the customer statuses: staff read the same words, and Under review includes held domains.
 same(array_keys(\Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::SET),array_keys(DomainResource::statusOptions()),'Status filter set');
 foreach (array_keys(DomainResource::statusOptions()) as $key) {
@@ -438,4 +439,4 @@ expect(DomainQueries::alerting(Domain::whereKey($d->id))->exists(),'A visible st
 $table=Livewire::actingAs($viewer)->test(ListDomains::class)->instance()->getTable();
 same(State::UnderReview->label(),$table->getColumn('status')->record($d)->getState(),'A held registration reads Under review');
 expect(str_contains((string)$table->getColumn('note')->record($d)->getState(),'Check request'),'Its note names the request to check');
-$nativeSuccessful=true; echo "Staff domain status: customer words and one next step per row.\n";
+$nativeSuccessful=true; echo "Staff domain status: customer words, and a next step where staff must act.\n";

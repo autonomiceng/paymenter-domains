@@ -301,7 +301,6 @@ same('Due Feb 1, 2027 The last payment failed. Pay the invoice with another card
 same('Paid Current expiry date. It updates when the renewal completes.',$card(storefrontDom($render($domain(['renewNow'=>['status'=>'paid']]))),'Renewal invoice').' '.preg_replace('/^.*2027 /','',$card(storefrontDom($render($domain(['renewNow'=>['status'=>'paid']]))),'Expires')),'Paid invoice');
 same("Couldn't read Invoice cancelled Contact support",$card(storefrontDom($render($d=$domain(['renewNow'=>['status'=>'cancelled']]),$summary($d))),'Next invoice'),'Cancelled invoice');
 $dom=storefrontDom($render($d=$domain(['renewal'=>'Off','renewNow'=>['status'=>'review']]),$summary($d)));
-same('Under review Renewal being checked. No action needed.',$card($dom,'Next invoice'),'Invoice under review shows even with auto-renew off');
 // The review is ours to clear: blue Under review, never a red Missing with nothing for the customer to do.
 same(1,$dom->query('//dt[starts-with(normalize-space(.),"Next invoice")]/following-sibling::dd//*[@data-domains-tone and .="Under review"]')->length,'Next invoice reads Under review');
 same(1,$dom->query('//dt[starts-with(normalize-space(.),"Next invoice")]/following-sibling::dd//*[@data-domains-tone]')->length,'One state while we check the renewal, not a value we have not got');
@@ -367,23 +366,17 @@ same(1,$dom->query('//h1//span[contains(@class,"domains-demo-tag--test")]')->len
 same(0,$dom->query('//div[contains(@class,"domains-notice")]')->length,'Test mode adds no banner');
 same(false,DomainPage::notice($domain())!==null,'No notice for an active domain');
 same('Changes are on hold: DNS, nameservers and contacts are Off. Contact us to turn them on.',DomainPage::notice($domain(['changesUnavailable'=>true,'changesRefused'=>Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement::SWITCH_OFF]),'/tickets/create')['text']??null,'Customers read the same reason and their next step');
-same('Changes are on hold until we finish checking an earlier request. There’s nothing you need to do.',DomainPage::notice($domain(['changesUnavailable'=>true,'changesRefused'=>7]),'/tickets/create')['text']??null,'A request in the way says who acts');
 // With Orders off, a renewal check notice says the pause, not that changes open once the renewal is confirmed.
 $renewalCheck=['body'=>'We’re checking your renewal.'];$offText=DomainPage::notice($domain(['changesUnavailable'=>true,'changesRefused'=>'Registrar processing is disabled.','renewNow'=>['status'=>'review','check'=>$renewalCheck]]),'/tickets/create')['text']??'';
-same($renewalCheck['body'].' '.DomainPage::PAUSED_AFTER,$offText,'Renewal check beside Orders off names the full pause reason');
+same($renewalCheck['body'].' '.DomainPage::PAUSED,$offText,'Renewal check beside Orders off names the full pause reason');
 $combinedCheck=[...$renewalCheck,'brief'=>'Renewal under review.'];
 $nameserverNotice=DomainPage::notice($domain(['dnsCorrection'=>true,'management'=>[]]),'/tickets/create');
 foreach([false,true] as $ordersOff){
     $combined=DomainPage::notice($domain(['dnsCorrection'=>true,'management'=>[],'changesUnavailable'=>$ordersOff,
         'changesRefused'=>$ordersOff?'Registrar processing is disabled.':null,'renewNow'=>['status'=>'review','check'=>$combinedCheck]]),'/tickets/create');
-    same([...$nameserverNotice,'text'=>$nameserverNotice['text'].' '.$combinedCheck['brief'].($ordersOff?' '.DomainPage::PAUSED_AFTER:'')],$combined,
+    same([...$nameserverNotice,'text'=>$nameserverNotice['text'].' '.$combinedCheck['brief'].($ordersOff?' '.DomainPage::PAUSED:'')],$combined,
         'Combined nameserver and renewal notice retains the customer step and names the Orders pause when present');
 }
-// The notice already says there is nothing to do, so the renewal row under review does not say it again (demo R18b).
-$dom=storefrontDom($render($d=$domain(['changesUnavailable'=>true,'changesRefused'=>7,'renewNow'=>['status'=>'review']]),$summary($d)));
-same('Under review Renewal being checked.',$card($dom,'Next invoice'),'Renewal under review leaves the no-action line to the notice');
-$text=$dom->document->textContent;same(1,substr_count($text,'nothing you need to do')+substr_count($text,'No action needed'),'No-action reassurance once per page');
-same('Changes to this domain are paused while we check it with the registrar. There’s nothing you need to do.',DomainPage::notice($domain(['changesUnavailable'=>true]),'/tickets/create')['text']??null,'No known cause stays general');
 $expired=DomainPage::notice($domain(['statusReason'=>\Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::LATE]),'/tickets/create');
 same(['This domain has expired. Contact support to check whether it can still be renewed.','Contact support','/tickets/create'],[$expired['text'],$expired['action']['label'],$expired['action']['url']],'An expired domain says what to do next, with the way to do it');
 

@@ -92,7 +92,7 @@ class ViewDomain extends RecordDetailPage
         return $head->note('Not in our registrar account.')->detail(\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementNameservers::registrar($d).($d->server?->name?', '.$d->server->name:'').'.'.($at?' Read '.StaffTime::at($at).'.':''));
     }
     private function absenceReadAt(): ?int { return HoldingDeparture::absenceAt($this->getRecord()); }
-    private function headLine(): array { return $this->head??=DomainFacts::head($this->getRecord(),$this->status(),$this->facts(),$this->edits()['request'],$this->notice()); }
+    private function headLine(): array { return $this->head??=DomainFacts::head($this->getRecord(),$this->status(),$this->edits()['request'],$this->notice()); }
     /** The head's step as plain text, so rows and Activity can leave out what it already says. */
     private function said(): ?string
     { $step=$this->headLine()['step']; return $step===null?null:html_entity_decode(strip_tags($step instanceof Htmlable?$step->toHtml():$step),ENT_QUOTES|ENT_HTML5); }

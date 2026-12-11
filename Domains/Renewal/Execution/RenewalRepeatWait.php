@@ -15,7 +15,6 @@ final class RenewalRepeatWait
     public const WHY = 'The registrar accepts one renewal of a domain every 24 hours.';
     /** Ends with the time, which each page draws in the viewer's time zone. */
     public const GOES = self::WHY.' The renewal goes to the registrar automatically at';
-    public const NOTHING = 'Nothing more to pay or do.';
     /** Staff only: why it waits. Lists show it as the request's reason. */
     public const STAFF = 'Waiting: Enom refuses a second renewal of the same domain within 24 hours';
     /** Ends with the time: the Renew dialog says it before an invoice is made. */

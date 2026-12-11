@@ -207,9 +207,9 @@ final class AccountChecklist
         try{$rule=$offers?->pricing((int)$a->server_id)??(new PricingRules)->defaultRule();$value=ucfirst(PricingRule::describe($rule));}catch(\Throwable){$value=null;}
         try{$fee=CardFee::describe($offers?->fee((int)$a->server_id)??CardFee::read()).' per payment';}catch(\Throwable){$fee=null;}
         return [
-            [...self::row('Customer pays',$value,null,$value===null?'Default pricing could not be read. Use Edit to fix it.':'Used by '.$defaults.' '.($defaults===1?'TLD':'TLDs'),null,'The default pricing rule. A TLD can use its own rule instead.'),
+            [...self::row('Customer pays',$value,null,$value===null?'Default pricing could not be read.':'Used by '.$defaults.' '.($defaults===1?'TLD':'TLDs'),null,'The default pricing rule. A TLD can use its own rule instead.'),
                 'edit'=>true,'buttons'=>[SettingsActions::defaultPricing()->name('default_pricing_customer_pays')]],
-            [...self::row('Card fee',$fee,null,$fee===null?'The card fee could not be read. Use Edit to fix it.':null,null,'The estimated fee per payment used by pricing rules that include the card fee.'),
+            [...self::row('Card fee',$fee,null,$fee===null?'The card fee could not be read.':null,null,'The estimated fee per payment used by pricing rules that include the card fee.'),
                 'edit'=>true,'buttons'=>[SettingsActions::defaultPricing()->name('default_pricing_card_fee')]],
         ];
     }

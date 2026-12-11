@@ -13,7 +13,7 @@ final class Value implements Htmlable
 {
     /** @param list<Fact> $extra Staff only. */
     private function __construct(public readonly string $kind, public readonly string $word, public readonly ?Tone $tone, public readonly ?Fact $fact,
-        public readonly ?string $sub, public readonly ?Reader $reader, public readonly ?string $record, public readonly array $extra = [], public readonly ?State $state = null, public readonly ?Fact $subAt = null, public readonly ?\Illuminate\Support\HtmlString $tag = null, public readonly ?string $then = null, public readonly bool $labelled = false, public readonly ?string $note = null)
+        public readonly ?string $sub, public readonly ?Reader $reader, public readonly ?string $record, public readonly array $extra = [], public readonly ?State $state = null, public readonly ?Fact $subAt = null, public readonly ?\Illuminate\Support\HtmlString $tag = null, public readonly bool $labelled = false, public readonly ?string $note = null)
     { assert($sub === null || trim($sub) !== '' && !Fact::isWord($sub), 'A line under a value is a sentence, never a state or plain word: '.$sub); }
 
     /** $record names the record the state belongs to, so a skin sweeps the mark only on a real change. */
@@ -26,11 +26,11 @@ final class Value implements Htmlable
     /** A state over a sentence that ends in a short label and its time, read like a fact's: "Couldn't read" over
      * "The check got no clear answer. Last tried <time>", beside answer rows that read the same. */
     public static function stateAt(State $state, Reader $reader, string $label, Fact $at): self
-    { return new self('state', $state->label(), $state->tone($reader), null, $label, $reader, null, [], $state, $at, null, null, true); }
+    { return new self('state', $state->label(), $state->tone($reader), null, $label, $reader, null, [], $state, $at, null, true); }
     /** A provider code's state. An unmapped code keeps the code on the staff line. */
     public static function coded(Coded $coded, Reader $reader, ?string $reason = null, ?string $record = null): self
     { $value = self::state($coded->state, $reader, $reason, $record); return $coded->code === null ? $value : $value->detail($coded->code); }
-    /** $at ends the sentence with its time, as a finished change reads: "Turned off. Confirmed at the registrar, <time>." */
+    /** $at ends the sentence with its time, as a finished change reads: "Confirmed at the registrar, <time>." */
     public static function plain(Plain $plain, ?string $sub = null, ?Fact $at = null): self
     {
         if ($at !== null && $sub === null) { throw new \InvalidArgumentException('A time ends a sentence.'); }
@@ -59,7 +59,7 @@ final class Value implements Htmlable
         $sentence = trim($sentence);
         if ($this->reader === null) { throw new \LogicException('Only a state has a staff line.'); }
         if ($sentence === '' || !str_ends_with($sentence, '.')) { throw new \InvalidArgumentException('The staff line ends with a sentence.'); }
-        return new self($this->kind, $this->word, $this->tone, $this->fact, $this->sub, $this->reader, $this->record, $this->extra, $this->state, $this->subAt, $this->tag, $this->then, $this->labelled, $sentence);
+        return new self($this->kind, $this->word, $this->tone, $this->fact, $this->sub, $this->reader, $this->record, $this->extra, $this->state, $this->subAt, $this->tag, $this->labelled, $sentence);
     }
     /** The staff line's closing sentence, empty for customers. */
     public function shownNote(): ?string { return $this->reader === Reader::Staff ? $this->note : null; }
@@ -69,16 +69,9 @@ final class Value implements Htmlable
     public function shownExtra(): array { return $this->reader === Reader::Staff ? $this->extra : []; }
     /** The Demo tag that belongs after the first line, beside the name it marks. */
     public function tagged(?\Illuminate\Support\HtmlString $tag): self
-    { return $tag === null ? $this : new self($this->kind, $this->word, $this->tone, $this->fact, $this->sub, $this->reader, $this->record, $this->extra, $this->state, $this->subAt, $tag, $this->then, $this->labelled, $this->note); }
+    { return $tag === null ? $this : new self($this->kind, $this->word, $this->tone, $this->fact, $this->sub, $this->reader, $this->record, $this->extra, $this->state, $this->subAt, $tag, $this->labelled, $this->note); }
     /** The first line only, for a list cell (P-TBL-7) whose reason repeats on every row and is on the record's page. */
     public function line(): self
-    { return new self($this->kind, $this->word, $this->tone, $this->fact, null, $this->reader, $this->record, [], $this->state, null, $this->tag, null); }
-    /** One more sentence at the end of the line under the value, such as who sets a setting. */
-    public function then(string $sentence): self
-    {
-        $sentence = trim($sentence);
-        if ($sentence === '' || !str_ends_with($sentence, '.')) { throw new \InvalidArgumentException('The line under a value ends with a sentence.'); }
-        return new self($this->kind, $this->word, $this->tone, $this->fact, $this->sub, $this->reader, $this->record, $this->extra, $this->state, $this->subAt, $this->tag, $sentence, $this->labelled, $this->note);
-    }
+    { return new self($this->kind, $this->word, $this->tone, $this->fact, null, $this->reader, $this->record, [], $this->state, null, $this->tag); }
     public function toHtml(): string { return view('domains::components.panel.value', ['value' => $this])->render(); }
 }

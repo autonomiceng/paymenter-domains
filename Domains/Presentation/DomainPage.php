@@ -15,26 +15,18 @@ final class DomainPage
     public static function initialRead(OwnedDomain $d): bool
     { return collect($d->management)->contains(fn ($section) => $section['family']['initial_read_pending'] ?? false); }
     /** The cause on each value while reads are stopped. The page notice carries the one fix, so the rows stay calm. */
-    public const TEAM_CHECK = 'Our team needs to check this domain. '.Missing::NO_ACTION;
-    public const NOTHING_TO_DO = 'There’s nothing you need to do.';
-    /** Why changes wait while registrar orders are off. A renewal check says the pause beside it, without its own no-action line. */
-    public const PAUSED_AFTER = 'We’ve paused requests to the registrar for now. Changes open once we resume them.';
-    public const PAUSED = self::PAUSED_AFTER.' '.self::NOTHING_TO_DO;
+    public const TEAM_CHECK = 'Our team needs to check this domain.';
+    /** Why changes wait while registrar orders are off. */
+    public const PAUSED = 'We’ve paused requests to the registrar for now. Changes open once we resume them.';
     /** How long a transfer takes, said wherever the customer waits for one. */
     public const TRANSFER_TIME = 'Most transfers finish within 5 to 7 days.';
     /** The work under way on a paid order, with the time frame for a transfer. */
     public static function finishing(string $word): string
     { return 'We’re finishing the '.$word.'.'.($word === 'transfer' ? ' '.self::TRANSFER_TIME : ''); }
     /** The page notice while reads are stopped. When it shows, the rows need not repeat it. */
-    public const READ_HELD = 'We can’t read this domain’s details right now. '.DomainStatus::ON_IT.'.';
+    public const READ_HELD = 'We can’t read this domain’s details right now.';
     public static function readHeldSaid(?array $notice): bool
     { return ($notice['text'] ?? null) === self::READ_HELD; }
-    /** True when the page notice already tells the customer there is nothing for them to do. */
-    public static function noActionSaid(?array $notice): bool
-    { return str_contains($notice['text'] ?? '', self::NOTHING_TO_DO) || str_contains($notice['text'] ?? '', Missing::NO_ACTION); }
-    /** True when the page may still say there is nothing to do: not said yet, and no step for the customer in the status or notice. */
-    private static function reassure(OwnedDomain $d, ?array $notice): bool
-    { return !self::noActionSaid($notice) && !DomainStatus::asksCustomer($d->status) && !in_array($notice['tone'] ?? null, ['warn', 'bad'], true) && !($notice['asks'] ?? false); }
     public static function checkHeld(OwnedDomain $d): bool
     { return collect($d->management)->contains(fn ($section) => $section['recordCheckHeld'] ?? false); }
     /** Held or unconfirmed work without a scheduled status check needs review instead of a completion estimate. */
@@ -52,10 +44,10 @@ final class DomainPage
         $nameservers = self::nameserverNotice($d, $contact);
         $notice = match (true) {
             // A nameserver step restores service, so it stays with its action and the renewal check is said beside it.
-            $renewalCheck!==null && $nameservers!==null => [...$nameservers, 'text' => $nameservers['text'].' '.($renewalCheck['brief'] ?? $renewalCheck['body']).($d->changesUnavailable && $d->changesRefused===self::PROCESSING_OFF ? ' '.self::PAUSED_AFTER : '')],
+            $renewalCheck!==null && $nameservers!==null => [...$nameservers, 'text' => $nameservers['text'].' '.($renewalCheck['brief'] ?? $renewalCheck['body']).($d->changesUnavailable && $d->changesRefused===self::PROCESSING_OFF ? ' '.self::PAUSED : '')],
             // The rows lose their Edit while changes wait, so the one notice says why (DESIGN.md P-ACT-8).
             // Confirming the renewal does not reopen changes the account switched Off, an earlier request holds or Orders off pauses, so those cases say what does.
-            $renewalCheck!==null => ['tone'=>'info','text'=>$renewalCheck['body'].(!$d->changesUnavailable ? '' : ($d->changesRefused === DomainManagement::SWITCH_OFF ? ' '.self::SWITCH_OFF_AFTER : (is_int($d->changesRefused) ? ' '.self::EARLIER_AFTER : (($d->changesRefused === self::PROCESSING_OFF) ? ' '.self::PAUSED_AFTER : ' '.self::CHANGES_AFTER)))),'action'=>$contact,'asks'=>$renewalCheck['asks']??false],
+            $renewalCheck!==null => ['tone'=>'info','text'=>$renewalCheck['body'].(!$d->changesUnavailable ? '' : ($d->changesRefused === DomainManagement::SWITCH_OFF ? ' '.self::SWITCH_OFF_AFTER : (is_int($d->changesRefused) ? ' '.self::EARLIER_AFTER : (($d->changesRefused === self::PROCESSING_OFF) ? ' '.self::PAUSED : ' '.self::CHANGES_AFTER)))),'action'=>$contact,'asks'=>$renewalCheck['asks']??false],
             $d->syncPaused => self::ours('Sync paused: the demo registrar is off. Nameservers show when it resumes.', $contact),
             $d->setupPending => self::ours('We’re confirming this domain. Changes and renewals start after that. If it expires soon, let us know.', $contact),
             $order === 'unpaid' => ['tone' => 'warn', 'text' => 'This order isn’t paid yet. Pay the invoice to start the '.$word.'.', 'action' => ['label' => 'Pay invoice', 'url' => $d->order['invoice'], 'button' => true]],
@@ -75,15 +67,15 @@ final class DomainPage
             $order === 'paid' && ($d->order['confirmation']??false) => self::ours('Payment received. Your domain order is waiting for staff confirmation.', $contact),
             $order === 'paid' && self::orderHeld($d->order) => self::ours('This '.$word.' is under review. We’ll check it and update you.', $contact),
             // A complimentary order has nothing paid, so it says what it is, as its receipt does.
-            $order === 'paid' && in_array($d->order['next'] ?? null, [null, 'setup_optional'], true) => self::ours((($d->order['complimentary'] ?? false) ? 'Complimentary. ' : 'Paid. ').self::finishing($word).' '.self::NOTHING_TO_DO, $contact),
+            $order === 'paid' && in_array($d->order['next'] ?? null, [null, 'setup_optional'], true) => self::ours((($d->order['complimentary'] ?? false) ? 'Complimentary. ' : 'Paid. ').self::finishing($word), $contact),
             // An Off switch is why changes stop, so its own notice below wins over a stopped read, which the rows already say.
             self::checkHeld($d) && !($d->changesUnavailable && $d->changesRefused === DomainManagement::SWITCH_OFF) => self::ours(self::READ_HELD, $contact),
             $d->statusReason === DomainStatus::LATE => ['tone' => 'bad', 'text' => 'This domain has expired. '.DomainStatus::LATE.'.', 'action' => $contact],
             $d->dnsCorrection => $nameservers,
             self::initialRead($d) => ['tone'=>'info','text'=>self::INITIAL_READ,'action'=>null],
             $d->changesUnavailable && $d->changesRefused === DomainManagement::SWITCH_OFF => ['tone' => 'info', 'text' => 'Changes are on hold: DNS, nameservers and contacts are Off. Contact us to turn them on.', 'action' => $contact],
-            $d->changesUnavailable && is_int($d->changesRefused) => ['tone' => 'info', 'text' => 'Changes are on hold until we finish checking an earlier request. '.self::NOTHING_TO_DO, 'action' => $contact],
-            $d->changesUnavailable => self::ours(self::HELD[$d->changesRefused] ?? 'Changes to this domain are paused while we check it with the registrar. '.self::NOTHING_TO_DO, $contact),
+            $d->changesUnavailable && is_int($d->changesRefused) => ['tone' => 'info', 'text' => 'Changes are on hold until we finish checking an earlier request.', 'action' => $contact],
+            $d->changesUnavailable => self::ours(self::HELD[$d->changesRefused] ?? 'Changes to this domain are paused while we check it with the registrar.', $contact),
             default => null,
         };
         // Funding describes the issued order even when setup or a registrar check supplies its next step.
@@ -102,8 +94,8 @@ final class DomainPage
     }
     /** Why changes wait, in the customer's words, by the refusal reason DomainManagement gives. */
     private const HELD = [
-        'Prior operation unresolved.' => 'Changes open once an earlier change finishes. '.self::NOTHING_TO_DO,
-        'Current records required.' => 'Changes open once we’ve read this domain’s records from the registrar. '.self::NOTHING_TO_DO,
+        'Prior operation unresolved.' => 'Changes open once an earlier change finishes.',
+        'Current records required.' => 'Changes open once we’ve read this domain’s records from the registrar.',
         'Management lifecycle held.' => 'Changes are on hold for this domain right now.',
         self::PROCESSING_OFF => self::PAUSED,
     ];
@@ -170,13 +162,11 @@ final class DomainPage
         return match (true) {
             $state === 'pending' => ['value' => $due ? ($d->earlyRenewal ? RequestStatus::earlyRenewal($due) : 'Due '.StaffTime::day($due)) : 'Due',
                 ...(($d->renewNow['declined'] ?? false) ? ['note' => self::DECLINED] : []), 'action' => isset($d->renewNow['invoice']) ? ['label' => 'Pay invoice', 'url' => $d->renewNow['invoice']] : null],
-            $state === 'paid' => ['label' => self::PAID_LABEL, 'value' => self::INVOICE['paid'], ...(($goes = $d->renewNow['goes'] ?? $d->renewalInvoice['goes'] ?? null) ? ['note' => RenewalRepeatWait::NOTHING.' '.RenewalRepeatWait::GOES, 'at' => $goes] : [])],
+            $state === 'paid' => ['label' => self::PAID_LABEL, 'value' => self::INVOICE['paid'], ...(($goes = $d->renewNow['goes'] ?? $d->renewalInvoice['goes'] ?? null) ? ['note' => RenewalRepeatWait::GOES, 'at' => $goes] : [])],
             $state === 'closed' => ['value' => self::INVOICE['closed'], 'action' => $contact],
             $state === 'returned' => ['value' => self::INVOICE['returned'], 'note' => $d->renewNow['note'] ?? $d->renewalInvoice['note'] ?? null],
             $state === 'cancelled' => ['missing' => true, 'cause' => self::INVOICE['cancelled'], 'fix' => $contact],
-            // The row says there is nothing to do unless the page notice already says so,
-            // or the status or notice gives the customer a step (an expired domain: contact support).
-            $state !== null => ['value' => self::INVOICE['review'], 'tone' => 'info', 'note' => 'Renewal being checked.'.(self::reassure($d, self::notice($d, $support, $s)) ? ' '.Missing::NO_ACTION : '')],
+            $state !== null => ['value' => self::INVOICE['review'], 'tone' => 'info', 'note' => 'Renewal being checked.'],
             // An expired domain keeps a renewal invoice that was never issued, so the page never says it issues on a passed date.
             $s !== null && ($s->renewalInvoiceMissing || $s->renewalInvoiceOverdue) => ['missing' => true, 'notIssued' => true, 'cause' => 'Not issued yet'.($s->renewalIssueAt ? '. Expected '.StaffTime::day($s->renewalIssueAt).'.' : ''), 'fix' => $contact],
             $s?->renewalIssueAt !== null => ['value' => 'Issues '.StaffTime::day($s->renewalIssueAt).($s->renewalDueAt ? '. Due '.StaffTime::day($s->renewalDueAt).'.' : '')],

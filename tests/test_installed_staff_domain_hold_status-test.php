@@ -41,7 +41,7 @@ foreach([false,true] as $ordersOn){
     [$head,$request,$entry,$text,$xpath]=$page($op);
     $check(!str_contains(strtolower($head.' '.$request),'put on hold by staff')&&!str_contains(strtolower($head.' '.$request),'put on hold by alex admin'),'Released header and request activity drop the old staff hold');
     if($ordersOn){
-        $check(str_contains($head,'Pending transfer')&&str_contains($head,'Transfer in progress. Nothing to do yet.'),'Running orders leave the domain transfer in progress');
+        $check(str_contains($head,'Pending transfer')&&str_contains($head,'Transfer in progress.'),'Running orders leave the domain transfer in progress');
         $check(str_contains($request,State::Queued->label())||str_contains($request,State::Checking->label()),'Running orders leave the request activity in progress');
     }else{
         $check(str_contains($head,'Pending transfer')&&str_contains($head,'Orders are off for this account.'),'Paused orders are the current header cause: '.$head);

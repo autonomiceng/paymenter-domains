@@ -48,7 +48,7 @@ $at = static fn (string $html): bool => str_contains($html, 'datetime="'.$goes->
 $text = static fn (string $html): string => trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags(preg_replace('~<(style|script)\b[^>]*>.*?</\1>~si', '', $html)), ENT_QUOTES)));
 $staffWhy = 'Waiting: Enom refuses a second renewal of the same domain within 24 hours';
 // Customers read why it waits, not only when it goes.
-$customer = 'Nothing more to pay or do. The registrar accepts one renewal of a domain every 24 hours. The renewal goes to the registrar automatically at';
+$customer = 'The registrar accepts one renewal of a domain every 24 hours. The renewal goes to the registrar automatically at';
 
 $check($op->safe_code === 'renewal_repeat_wait', 'reason: its own reason, not renewal_rate_limited (got '.$op->safe_code.')');
 $check(($op->policy['renewal_execution']['eligible_at'] ?? null) !== null
@@ -65,12 +65,12 @@ $check(($notice['title'] ?? null) === $staffWhy.'.', 'staff notice: why it waits
 $page = Livewire\Livewire::actingAs($staff)->test(ViewOperation::class, ['record' => $op->id]);
 $staffHtml = $page->html(); $staffText = $text($staffHtml);
 $check(str_contains($staffText, $staffWhy.'.'), 'staff page: why it waits');
-$check(str_contains($staffText, 'Paid. '.$customer), 'staff page: paid and nothing to do, same words as customers');
+$check(str_contains($staffText, 'Paid. '.$customer), 'staff page: paid, same words as customers');
 $check($at($staffHtml) && str_contains($staffText, 'after fresh checks.'), 'staff page: the fixed time, after fresh checks');
 $check(!str_contains($staffText, 'request limit'), 'staff page: no rate-limit words');
 $check(substr_count($staffText, $staffWhy) === 1, 'staff page: the reason once');
 
-// Customer domain page and list: Paid, nothing to do, and when it goes. No amber, no Under review.
+// Customer domain page and list: Paid, and when it goes. No amber, no Under review.
 require __DIR__.'/Support/owner-pages.php'; // Replaces \$ports with the owner page ports.
 $present = $owners->present($d->fresh());
 $summary = (new DomainSummaries)->one($user, $d->id, $clock->now()->getTimestamp());
@@ -81,12 +81,12 @@ app('view')->share('errors', new Illuminate\Support\ViewErrorBag);
 $showHtml = view('domains::show', ['domain' => $present, 'summary' => $summary])->render(); $showText = $text($showHtml);
 $dom = new DOMDocument; @$dom->loadHTML($showHtml);
 $card = (new DOMXPath($dom))->query('//section[@id="renewal"]//dt[normalize-space(text())="Renewal invoice"]/following-sibling::dd[1]')->item(0);
-$check($card !== null && str_starts_with(trim(preg_replace('/\s+/', ' ', $card->textContent)), 'Paid '.$customer), 'customer page: Paid, nothing to do, goes automatically');
+$check($card !== null && str_starts_with(trim(preg_replace('/\s+/', ' ', $card->textContent)), 'Paid '.$customer), 'customer page: Paid, goes automatically');
 $check($at($showHtml), 'customer page: the fixed time in the viewer\'s zone');
 $check(substr_count($showText, $customer) === 1, 'customer page: said once');
 $row = DomainListRow::renewal($summary);
 $listHtml = view('domains::index', ['domains' => new Illuminate\Pagination\LengthAwarePaginator([$summary], 1, 25)])->render(); $listText = $text($listHtml);
-$check(($row['note'] ?? null) === 'Renewal invoice paid. '.$customer && str_contains($listText, 'Renewal invoice paid. '.$customer), 'customer list: Paid, nothing to do, goes automatically');
+$check(($row['note'] ?? null) === 'Renewal invoice paid. '.$customer && str_contains($listText, 'Renewal invoice paid. '.$customer), 'customer list: Paid, goes automatically');
 $check($at($listHtml), 'customer list: the fixed time in the viewer\'s zone');
 $check(!str_contains($showText.$listText, 'Under review') && !str_contains($showText.$listText, 'request limit'), 'customer: no review or limit words');
 expect($failed === [], 'Repeat-renewal wait facts missing: '.implode('; ', $failed));

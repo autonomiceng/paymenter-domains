@@ -71,7 +71,7 @@ class RegistrarSetup extends QueryListPage
     protected function rowUrl(Model $record): ?string { return RegistrarAccount::getUrl(['account'=>$record->id]); }
     protected function defaultSort(): ?array { return ['id','asc']; }
     protected function searchLabel(): ?string { return 'Search account'; }
-    protected function emptyLine(): array { return ['No registrar accounts','Add one to start selling domains.','No accounts match']; }
+    protected function emptyLine(): array { return ['No registrar accounts','No accounts match']; }
     protected function columns(): array
     {
         $row=fn(Server $s)=>$this->row($s);

@@ -38,7 +38,7 @@ final class DomainFacts
     public static function stepHtml(array $status, bool $mark=true): string|HtmlString|null { return DomainNotices::stepHtml($status, $mark); }
     public static function holdHtml(int $request, bool $mark=true): HtmlString { return DomainNotices::holdHtml($request, $mark); }
     public static function linkRequest(string|HtmlString $words, int $request): string|HtmlString { return DomainNotices::linkRequest($words, $request); }
-    public static function head(Domain $d, array $status, array $facts, ?int $held=null, array|false|null $notice=false): array { return DomainNotices::head($d, $status, $facts, $held, $notice); }
+    public static function head(Domain $d, array $status, ?int $held=null, array|false|null $notice=false): array { return DomainNotices::head($d, $status, $held, $notice); }
     public static function headRequest(Domain $d, array $status, ?int $held=null, array|false|null $notice=false): ?int { return DomainNotices::headRequest($d, $status, $held, $notice); }
     public static function requestLink(string $url, string $label): string { return DomainNotices::requestLink($url, $label); }
     public static function noteStep(string $note, array $status): string|HtmlString { return DomainNotices::noteStep($note, $status); }

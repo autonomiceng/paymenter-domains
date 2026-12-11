@@ -20,19 +20,19 @@ checkedWait(StoredWait::paidUnclaimed($op),fn()=>\App\Helpers\ExtensionHelper::a
 $account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->sole();
 DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
 $paid=RequestFacts::status($op->fresh());
-same(['In progress','Paid. It goes to the registrar automatically. Nothing to do yet.'],[$paid['label'],$paid['reason']],'A paid request not yet picked up reads paid');
+same(['In progress','Paid. It goes to the registrar automatically.'],[$paid['label'],$paid['reason']],'A paid request not yet picked up reads paid');
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->assertSee('Paid. It goes to the registrar automatically.')->assertDontSee('Customer has not paid the invoice');
 same('Paid',RequestFacts::for($op->fresh())['invoice_state']??null,'The invoice row says the invoice is paid');
 // The request list's Note reads what its Status column does: paid, never that the customer has not paid.
 $note=static function($record=null)use($staff,$op):?string{\Illuminate\Support\Facades\Auth::setUser($staff);
     return Livewire::actingAs($staff)->test(ListOperations::class)->instance()->getTable()->getColumn('note')->record(($record??$op)->fresh())->getState();};
-same('Paid. It goes to the registrar automatically. Nothing to do yet.',$note(),'The list note reads paid while the request waits to be picked up');
+same('Paid. It goes to the registrar automatically.',$note(),'The list note reads paid while the request waits to be picked up');
 // A paid order keeps saying where it is from its worker's claim and seal to the registrar's reply, on the list and the request page.
 $sent=$new('staff-request-sent-placeholder.com');
 same(['paid_invoice',null],[$sent->funding_basis,$sent->acquisitionAttemptFacts()],'Fixture: a paid order no worker has picked up');
 $says=static function(string $case,string $words)use($sent,$note):void{same([$words,$words],[$note($sent),RequestFacts::status($sent->fresh())['reason']],'A paid request '.$case.' says where it is');};
-$says('not yet picked up','Paid. It goes to the registrar automatically. Nothing to do yet.');
-$sending='Paid. Sending to the registrar now. Nothing to do yet.';$seen=['claimed'=>[],'sealed'=>[]];$wires=$writer->calls;
+$says('not yet picked up','Paid. It goes to the registrar automatically.');
+$sending='Paid. Sending to the registrar now.';$seen=['claimed'=>[],'sealed'=>[]];$wires=$writer->calls;
 $preflight->during=static function()use($sent,$says,$sending,$clock,&$seen):void{
     $facts=$sent->fresh()->acquisitionAttemptFacts();expect($facts?->claiming($clock->now())===true,'Fixture: the worker holds a live claim before its seal');
     $says('picked up',$sending);$seen['claimed'][]=get_object_vars($facts->token);};

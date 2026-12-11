@@ -46,7 +46,7 @@ class PanelKitRecords extends QueryListPage
     }
     protected function defaultSort(): ?array { return ['server_id', 'asc']; }
     protected function searchLabel(): ?string { return 'Search account'; }
-    protected function emptyLine(): array { return ['No registrar accounts yet.', 'Connect an account in Registrars.']; }
+    protected function emptyLine(): array { return ['No registrar accounts yet.']; }
     protected function bulkActions(): array
     {
         return [BulkAction::make('kit_check')->label('Check balances')->action(static function (Collection $records): void {

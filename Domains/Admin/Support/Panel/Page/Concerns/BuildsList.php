@@ -21,9 +21,9 @@ trait BuildsList
     abstract protected function columns(): array;
     /** @return list<Filter> */
     protected function filters(): array { return []; }
-    /** What fills the list when it is empty and the next step, then what a search or filter that hid every row says:
-     * ['No DNS templates', 'Add a DNS template.', 'No DNS templates match']. Without the
-     * third, the list type's own line shows. @return array{0:string,1:string,2?:string} */
+    /** One short line for a list that never had rows, then what a search or filter that hid every row says:
+     * ['No DNS templates', 'No DNS templates match']. Without the second, the list type's own line shows. The next step
+     * is emptyAction(), never a line. @return array{0:string,1?:string} */
     abstract protected function emptyLine(): array;
     /** Native bulk actions on the rows staff tick. Each checks its own permission when it runs. @return list<BulkAction> */
     protected function bulkActions(): array { return []; }
@@ -70,7 +70,7 @@ trait BuildsList
     private function standardTable(Table $table, array $columns, array $filters, string $noMatch): Table
     {
         // The no-match line is read when the table draws, so a filter applied after the table was built names itself.
-        [$empty, $next] = $this->emptyLine();$fallback = $noMatch;$noMatch = fn (): string => $this->emptyLine()[2] ?? $fallback;
+        $empty = $this->emptyLine()[0];$fallback = $noMatch;$noMatch = fn (): string => $this->emptyLine()[1] ?? $fallback;
         $bulk = array_values($this->bulkActions());
         foreach ($bulk as $action) { if (!$action instanceof BulkAction) { throw new \InvalidArgumentException('A bulk action is a native Filament bulk action.'); } }
         $built = array_map(static fn (Column $c) => $c->toColumn(), $columns);
@@ -79,14 +79,13 @@ trait BuildsList
             foreach ($columns as $i => $c) { if (!$c->fills()) { $built[$i]->width('1%')->extraAttributes(['class' => 'domains-nowrap'], merge: true); } }
         }
         $hidden = array_values(array_map(static fn (Column $c): string => $c->name, array_filter($columns, static fn (Column $c): bool => $c->isOptional())));
-        $table = TableColumns::choose(EmptyTable::apply($table, $empty, $next, $noMatch), $built, $hidden)
+        $table = TableColumns::choose(EmptyTable::apply($table, $empty, $noMatch, next: $this->emptyAction()), $built, $hidden)
             ->filters(array_map(static fn (Filter $f) => $f->toFilter(), $filters))
             ->paginated([25, 50, 100])->defaultPaginationPageOption(25);
         $row = array_values($this->recordActions());
         foreach ($row as $action) { if (!$action instanceof Action && !$action instanceof ActionGroup) { throw new \InvalidArgumentException('A row action is a native Filament action.'); } }
         if (count($row) > 2) { throw new \InvalidArgumentException('A row has at most two actions; the rest go in an ActionGroup.'); }
         if ($row !== []) { $table->recordActions($row); }
-        if (($next = $this->emptyAction()) !== null) { $table->emptyStateActions([$next]); }
         if ($bulk !== []) { $table->toolbarActions([BulkActionGroup::make($bulk)->label('Selected')]); }
         $label = $this->searchLabel();
         return $label === null ? $table : $table->searchPlaceholder($label);

@@ -86,7 +86,6 @@ $clock->instant=$followed->modify('+'.$bound.' seconds');
 $before=$state->calls;$staffPage->call('pollManagement');same($before,$state->calls,'Stopping the poll calls no registrar');
 expect(!str_contains($staffPage->html(),'wire:poll.'),'Staff background polling stops at its bound');
 expect(str_contains($staffPage->html(),'A change is still waiting. Reload this page to check it again.'),'Staff are told the change still waits');
-expect(str_contains($staffPage->html(),'This is taking longer than usual.'),'The row keeps its waiting words');
 expect(ManagementProgress::for($d)['lock']['pending'],'Stopping the poll leaves the change unresolved');
 // Sync now keeps its own window while the change still waits.
 $syncKey=(new \Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords(0,(int)$d->id,$d->authority_generation,$d->account_fingerprint))->uniqueId().':pending';

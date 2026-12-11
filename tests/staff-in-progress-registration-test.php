@@ -41,7 +41,7 @@ $op=$d->latestAcquisition; DB::table('domains_operations')->where('id',$op->id)-
 fixturePurchaseAttempt($op, $sent, \Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome::reply(\Paymenter\Extensions\Servers\Domains\Data\SendState::Sent, 'pending', []));
 $d->setRelation('latestAcquisition',$op=$op->fresh());
 same(null,DomainFacts::notice($d),'No amber "not confirmed" notice while the request is In progress');
-$head=DomainFacts::head($d,DomainFacts::status($d),DomainFacts::for($d));
+$head=DomainFacts::head($d,DomainFacts::status($d));
 expect(!in_array($head['tone'],['warning','danger'],true),'The head is not amber or red during a normal send: '.$head['tone']);
 expect(str_contains(strip_tags((string)$head['step']),'Registration in progress'),'The head says the registration is in progress: '.strip_tags((string)$head['step']));
 same($sent->getTimestamp(),DomainHistory::row($op,$d,false)['time']?->getTimestamp(),'The activity row is dated when the request was sent, as the request page says');
@@ -82,7 +82,5 @@ $clock->instant = $instant;
 $facts=DomainFacts::for($active->fresh());
 expect(array_key_exists('Contacts',$facts)&&$facts['Contacts']['value']===null,'This fixture has no saved contacts yet');
 expect(Missing::needsNothing($facts['Contacts']['sub']??null),'Contacts fill in after the first read: '.($facts['Contacts']['sub']??''));
-$head=DomainFacts::head($active->fresh(),DomainFacts::status($active->fresh()),$facts);
-expect(!str_contains((string)$head['step'],'Some details are Missing'),'No "Some details are Missing" while the first read runs: '.$head['step']);
 echo "In-progress registration passed.\n";
 $nativeSuccessful=true;

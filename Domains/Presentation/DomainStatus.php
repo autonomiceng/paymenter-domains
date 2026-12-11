@@ -17,17 +17,15 @@ final class DomainStatus
     ];
     /** Shared support fallback for a managed domain past expiry. */
     public const LATE = 'Contact support to check whether it can still be renewed';
-    /** A stopped registration needs nothing from the customer. Staff get their step instead. */
-    public const ON_IT = 'We are on it, nothing for you to do';
     /** A stopped registration keeps the Pending registration word for everyone, so the tab and its rows agree (approved mock).
-     * The hold shows in the reason line: staff read their step, customers read ON_IT. Staff must act, so it is amber. state => tone */
+     * Staff read their step in the reason line; customers have none. Staff must act, so it is amber. state => tone */
     public const STOPPED = ['registration_held' => 'warning', 'registration_unconfirmed' => 'warning'];
     /** Internal state => [status key, default reason line]. Domain status column values, request states seen on a domain,
      * derived states: renewal_off_expiring (auto-renew off, expiry within 30 days),
      * active_no_expiry (active without a confirmed expiry), expires_today and setup_required (held until the customer finishes setup). */
     public const STATES = [
         'active' => ['active', null], 'registration_pending' => ['pending_registration', null], 'transfer_pending' => ['pending_transfer', null],
-        'registration_held' => ['pending_registration', self::ON_IT], 'registration_unconfirmed' => ['pending_registration', self::ON_IT],
+        'registration_held' => ['pending_registration', null], 'registration_unconfirmed' => ['pending_registration', null],
         'awaiting_payment' => ['awaiting_payment', 'Invoice not paid'], 'awaiting_code' => ['action_required', 'Auth code needed'],
         'renewal_off_expiring' => ['action_required', 'Auto-renew off'],
         'setup_required' => ['action_required', 'Finish setup'],
@@ -53,16 +51,8 @@ final class DomainStatus
     public static function for(?string $state, ?string $reason = null): array
     {
         [$label, $tone] = self::SET[self::key($state)];
-        return ['label' => $label, 'tone' => self::STOPPED[$state] ?? $tone, 'reason' => $reason ?? (self::STATES[$state] ?? [null, self::ON_IT])[1]];
+        return ['label' => $label, 'tone' => self::STOPPED[$state] ?? $tone, 'reason' => $reason ?? self::STATES[$state][1] ?? null];
     }
     /** The SET key a state belongs to; unknown states count as under_review. */
     public static function key(?string $state): string { return (self::STATES[$state] ?? ['under_review'])[0]; }
-    /** Statuses that give the customer a step (pay, act, contact support). A page showing one never says there is nothing for them to do. */
-    public const CUSTOMER_STEP = ['awaiting_payment', 'action_required', 'expired', 'redemption', 'failed'];
-    /** True when this status label gives the customer a step. */
-    public static function asksCustomer(?string $label): bool
-    {
-        foreach (self::CUSTOMER_STEP as $key) { if (self::SET[$key][0] === $label) { return true; } }
-        return false;
-    }
 }

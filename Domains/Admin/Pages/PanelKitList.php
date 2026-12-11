@@ -41,7 +41,7 @@ class PanelKitList extends ListPage
             Notification::make()->title('Paused '.implode(', ', $rows->pluck('domain')->all()))->success()->send();
         })];
     }
-    protected function emptyLine(): array { return ['No domains yet.', 'Add a domain.']; }
+    protected function emptyLine(): array { return ['No domains yet.']; }
     private const ROWS = [
         ['domain' => 'fieldnote.example', 'status' => 'active', 'customer' => 'Ada Park', 'note' => 'Nameservers match the template.'],
         ['domain' => 'harbor-lights.example', 'status' => 'needs_review', 'customer' => 'Rui Costa', 'note' => 'Expires in 11 days.'],

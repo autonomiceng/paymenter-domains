@@ -76,5 +76,5 @@ class ListOperations extends RecordListPage
     }
     protected function defaultSort(): ?array { return ['id', 'desc']; }
     protected function searchLabel(): ?string { return 'Search domain'; }
-    protected function emptyLine(): array { return ['No registrar requests', 'Requests show here when a customer orders a domain.', 'No requests match']; }
+    protected function emptyLine(): array { return ['No registrar requests', 'No requests match']; }
 }

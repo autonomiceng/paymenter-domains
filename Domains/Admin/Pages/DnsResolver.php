@@ -51,14 +51,14 @@ class DnsResolver extends SettingsPage
      * scheduler uses, so the page can't drift from the code. */
     private function automaticActions(): Section
     {
-        $system='Set by the system.';$tries=count(ContactStepRetries::WAITS);
+        $tries=count(ContactStepRetries::WAITS);
         return Section::make('Automatic actions',[
-            SettingsRow::setting('Name taken',Value::plain(Plain::On,'The customer gets account credit on the next check. The same goes for premium names and names the registrar refuses.'),$system),
-            SettingsRow::setting('Registrar balance short',Value::fact(Fact::waits([FundsWaits::WAIT_DAYS*86400]),'Then the customer gets account credit.'),$system),
+            SettingsRow::make('Name taken',Value::plain(Plain::On,'The customer gets account credit on the next check. The same goes for premium names and names the registrar refuses.')),
+            SettingsRow::make('Registrar balance short',Value::fact(Fact::waits([FundsWaits::WAIT_DAYS*86400]),'Then the customer gets account credit.')),
             // General on purpose (Ilya, Nov 14, 2026): today only a contact step feeds it (ContactStepRetries::candidate).
-            SettingsRow::setting('Held by our checks',Value::fact(Fact::waits(ContactStepRetries::WAITS),'Orders our own checks stopped before they reached the registrar, such as when the contact details couldn\'t be set up. We try '.$tries.' more times, then the order waits for staff to release it, or cancel and refund it.'),$system),
-            SettingsRow::setting('Orders turned on',Value::plain(Plain::On,'Held orders go back to the queue when Orders turn on.'),$system),
-        ],'What happens to a paid order without a staff step.','automatic-actions');
+            SettingsRow::make('Held by our checks',Value::fact(Fact::waits(ContactStepRetries::WAITS),'Orders our own checks stopped before they reached the registrar, such as when the contact details couldn\'t be set up. We try '.$tries.' more times, then the order waits for staff to release it, or cancel and refund it.')),
+            SettingsRow::make('Orders turned on',Value::plain(Plain::On,'Held orders go back to the queue when Orders turn on.')),
+        ],null,'automatic-actions');
     }
     protected function head(): Head { return Head::make('Domains', Reader::Staff); }
     protected function actions(): array { return $this->getHeaderActionsList(); }
@@ -66,28 +66,28 @@ class DnsResolver extends SettingsPage
     {
         abort_unless(self::canAccess(),403);
         [$endpoint,$reason,$forced]=app(DnsResolverSettings::class)->configuration();
-        $default=SiteDnsDefault::profile();$staff=Reader::Staff;$who='Set by staff.';$system='Set by the system.';
+        $default=SiteDnsDefault::profile();$staff=Reader::Staff;
         $canEdit=Staff::canEditDefaultDns();$refusal=SiteDnsDefault::refusal($canEdit);
         $fix=Staff::can(DnsTemplateWrites::MANAGE)?$this->edit('edit')->link():null;
         $missingDefault=!$default||$refusal;
-        $nameservers=SettingsRow::setting(DefaultNameservers::TITLE,$refusal===null&&$default?Value::fact(Fact::names([$default->name]),implode(', ',$default->nameservers).'.'):Value::state(State::NotSet,$staff,$refusal??'New domains have no nameservers to use.'),'Set by staff in Domains > DNS templates.')
+        $nameservers=SettingsRow::make(DefaultNameservers::TITLE,$refusal===null&&$default?Value::fact(Fact::names([$default->name]),implode(', ',$default->nameservers).'.'):Value::state(State::NotSet,$staff,$refusal??'New domains have no nameservers to use.'))
             ->actions(Sheet::link('defaults',$canEdit?'Change':'View',DefaultNameservers::url())->extraAttributes(['aria-label'=>($canEdit?'Change':'View').' default nameservers in DNS templates']));
-        $resolver=SettingsRow::setting('Resolver',$endpoint?Value::fact(Fact::names([$endpoint->host])):($forced?Value::plain(Plain::ServerDefault):Value::state(State::NotSet,$staff,$reason)),$who)
+        $resolver=SettingsRow::make('Resolver',$endpoint?Value::fact(Fact::names([$endpoint->host])):($forced?Value::plain(Plain::ServerDefault):Value::state(State::NotSet,$staff,$reason)))
             ->help("If the resolver fails, checks retry once with the server's resolver.");
         if(!$endpoint&&!$forced&&$fix!==null){$resolver->actions($fix);}
         return [
             Section::make('Registrar settings',[
                 ...($missingDefault?[Row::notice('default-nameservers',Value::state(State::NotSet,$staff,$refusal??SiteDnsDefault::fix($canEdit)))]:[]),
                 $nameservers,
-                SettingsRow::setting('Registrar refresh',Value::plain(Plain::Daily,'Reads domain facts daily. Sync now reads DNS, SRV, DS and glue.'),$system)
+                SettingsRow::make('Registrar refresh',Value::plain(Plain::Daily,'Reads domain facts daily. Sync now reads DNS, SRV, DS and glue.'))
                     ->help('Registrar changes come from the registrar only.'),
-                SettingsRow::setting('Registrar read failure emails',Value::plain(Plain::None,'Shown on the domain page.'),$system),
+                SettingsRow::make('Registrar read failure emails',Value::plain(Plain::None,'Shown on the domain page.')),
             ]),
             $this->automaticActions(),
             Section::make('DNS resolver',[
                 ...($forced?[Row::notice('resolver-forced',Value::state(State::NotSupported,$staff,$reason))]:[]),
                 $resolver,
-                ...($endpoint!==null?[SettingsRow::setting('Resolver IP address',Value::fact(Fact::ip($endpoint->ip)??Fact::code($endpoint->ip)),$who)]:[]),
+                ...($endpoint!==null?[SettingsRow::make('Resolver IP address',Value::fact(Fact::ip($endpoint->ip)??Fact::code($endpoint->ip)))]:[]),
             ]),
         ];
     }

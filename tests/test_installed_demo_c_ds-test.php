@@ -47,7 +47,7 @@ $pending=Operation::create(['domain_id'=>$active->id,'service_id'=>$active->serv
 $fixtureAt=new DateTimeImmutable(NATIVE_FIXTURE_INSTANT);fixtureManagementSeal($pending,$fixtureAt);
 $fact=DsState::staff($active);$same('Checking the result…',$fact['value'],'Staff DS row shows in-flight state');
 $check(str_contains($fact['progress']['text'],'independent registrar read'),'Staff DS row has staff progress words');
-$same('We’re checking this change with the registrar. Nothing to do yet.',DsState::progress($active)['ds']['text'],'Customer polling does not infer dispatch from the seal');
+$same('We’re checking this change with the registrar.',DsState::progress($active)['ds']['text'],'Customer polling does not infer dispatch from the seal');
 $pending=$pending->fresh();$check(!str_contains(DsState::event($pending,$active)['text'],'Sent.')&&str_contains(DsState::event($pending,$active,true)['text'],'independent registrar read'),'A seal is not transport evidence; staff copy names independent evidence');
 $pending->created_at=now()->subSeconds(31);$check(str_contains(DsState::event($pending,$active)['text'],'longer'),'After 30 seconds keeps checking');
 $held->update(['status'=>'active']);

@@ -100,7 +100,7 @@ $settings = new class extends SettingsPage {
 $refused(static fn () => $settings->content(Filament\Schemas\Schema::make($settings)), 'A settings page refuses a row that is not a setting');
 $detail = new class extends DetailPage {
     protected function head(): Head { return Head::make('Example', Reader::Staff); }
-    protected function sections(): array { return [Section::make('Domain', [SettingsRow::setting('Mode', Value::plain(Plain::Test), 'Set by staff.')])]; }
+    protected function sections(): array { return [Section::make('Domain', [SettingsRow::make('Mode', Value::plain(Plain::Test))])]; }
     protected function rail(): array { return ['<aside>Activity</aside>']; }
     protected function actions(): array { return ['<button>Renew</button>']; }
     protected function poll(): ?array { return ['notAMethod', 5]; }
@@ -138,7 +138,7 @@ $rows = new class extends Paymenter\Extensions\Servers\Domains\Admin\Support\Pan
     protected function columns(): array { return [Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Column::text('name', 'Name')]; }
     protected function filters(): array { return [Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Filter::toggle('live', 'Live', static fn ($q) => $q)]; }
     protected function rows(): array { return []; }
-    protected function emptyLine(): array { return ['None yet.', 'Add one.']; }
+    protected function emptyLine(): array { return ['None yet.']; }
     protected function bulkActions(): array { return [Filament\Actions\Action::make('pause')]; }
 };
 $refused(static fn () => $rows->table(Filament\Tables\Table::make($rows)), 'An array list refuses a filter that runs a query');
@@ -153,7 +153,7 @@ $summary = new class extends Paymenter\Extensions\Servers\Domains\Admin\Support\
     protected function head(): Head { return Head::make('Example', Reader::Staff); }
     protected function columns(): array { return [Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Column::text('name', 'Name')]; }
     protected function rows(): array { return []; }
-    protected function emptyLine(): array { return ['None yet.', 'Add one.']; }
+    protected function emptyLine(): array { return ['None yet.']; }
     protected function summary(): array { return [Section::make('Account', [Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Partial::make('domains::partials.moment', ['at' => null])])]; }
 };
 $refused(static fn () => $summary->content(Filament\Schemas\Schema::make($summary)), 'A list summary refuses partial views');
@@ -180,7 +180,7 @@ foreach ([[static fn () => ['<a>Open</a>'], 'A row action is a native action'], 
         protected function head(): Head { return Head::make('Example', Reader::Staff); }
         protected function columns(): array { return [Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Column::text('name', 'Name')]; }
         protected function rows(): array { return []; }
-        protected function emptyLine(): array { return ['None yet.', 'Add one.']; }
+        protected function emptyLine(): array { return ['None yet.']; }
         protected function recordActions(): array { return ($this->made)(); }
     };
     $refused(static fn () => $rowActions->table(Filament\Tables\Table::make($rowActions)), $why);

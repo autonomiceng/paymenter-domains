@@ -42,7 +42,7 @@ same(['warn','Enter the auth code from your current registrar.',['label'=>'Enter
     [$notice['tone'],$notice['text'],$notice['action']],'The code action stays conspicuous above the calm expiry');
 
 // Red with the hexagon when the reader must act. Muted, with no icon, when it fills in by itself or needs nothing.
-foreach(['Fills in by itself within a day','No time recorded. No action needed.'] as $calm){
+foreach(['Fills in by itself within a day',Missing::NO_TIME] as $calm){
     same(['gray',null,true],[Missing::color($calm),Missing::icon($calm),Missing::needsNothing($calm)],$calm);
     $html=(string)Missing::html($calm);
     expect(str_contains($html,'domains-missing--calm')&&!str_contains($html,'<svg'),'Muted markup: '.$calm);

@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
-use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Reader, State};
+use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Reader, State};
 use Paymenter\Extensions\Servers\Domains\Services\{RegistrarAnswers, StaffOperationReview, StaffSettingsReview};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 /** A registrar request: its notice and facts in the sheet, its history on the rail. */
@@ -179,11 +179,11 @@ class ViewOperation extends RecordDetailPage
         $request[]=self::linked(Row::make('Registrar account',RequestRows::text($account['value'],$account['sub'])),$link==='registrars'?($notice['link_label']??'Open account'):'Open account',$accountUrl);
         // History opens with Request created and its time, so the sheet says it only when History can't be read.
         $history=StaffReviewHistory::rows($op,$grants);
-        if ($history===null) { $request[]=Row::make('Created',RequestRows::time($op->created_at,RequestFacts::NO_TIME)); }
+        if ($history===null) { $request[]=Row::make('Created',RequestRows::time($op->created_at,Missing::NO_TIME)); }
         // A renewal waiting out Enom's repeat refusal goes at a fixed time; the notice says why, this row says when.
-        if (($goes=\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait::until($op))!==null) { $review[]=Row::make('Goes to registrar',RequestRows::time($goes,RequestFacts::NO_TIME)); }
+        if (($goes=\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait::until($op))!==null) { $review[]=Row::make('Goes to registrar',RequestRows::time($goes,Missing::NO_TIME)); }
         // Sent to registrar is hidden while the request has not been sent. An unsure send is History's to say, once.
-        if (($sent=self::sentAt($op,$renewal))!==null) { $request[]=Row::make(StaffReviewHistory::SENT,RequestRows::time($sent,RequestFacts::NO_TIME)); }
+        if (($sent=self::sentAt($op,$renewal))!==null) { $request[]=Row::make(StaffReviewHistory::SENT,RequestRows::time($sent,Missing::NO_TIME)); }
         if (!($facts['unreadable']??false)) {
             $reply=$facts['registrar_reply']??$facts['send_failure']??null;
             if ($reply!==null||$answers||$check!==null||$copy!==null||$fail!==null||RequestFacts::answerState($op)!==null) {
