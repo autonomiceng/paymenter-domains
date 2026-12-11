@@ -161,7 +161,7 @@
       "mail": {
         "consumers": [
           "Domains/Mail/DomainNotice.php",
-          "Domains/Services/ReminderDelivery.php",
+          "Domains/Renewal/Reminders/ReminderDelivery.php",
           "Domains/Renewal/Reminders/ReminderTemplates.php",
           "Domains/Mail/WatchNotice.php",
           "Domains/Services/WatchNoticeDelivery.php",

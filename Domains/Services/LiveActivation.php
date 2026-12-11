@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,HistoryAcceptance}
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Presentation\Missing;
 use Paymenter\Extensions\Servers\Domains\Installation\Installer;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 /** Local readiness and retained receipts only. No transport, feature writes or processing authority. */
 final class LiveActivation
 {

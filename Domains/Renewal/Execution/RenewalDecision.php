@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Execution;
 
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Disposition, DomainSnapshot, OrderEvidence, SendState};
-use Paymenter\Extensions\Servers\Domains\Services\{RenewalHold, WriteMoney};
+use Paymenter\Extensions\Servers\Domains\Services\WriteMoney;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 
 /** Decisions for a worker holding the current operation facts. */

@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRefused;
 /** Closed vocabulary only: never derive a diagnostic from an exception message. */
 enum RuntimeReason: string
 {

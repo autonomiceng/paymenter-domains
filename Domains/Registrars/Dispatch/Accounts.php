@@ -12,7 +12,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{CataloguePreview, Tran
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\RegistrationCommand;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{AccountGuard, ActivationEvidence, CredentialAuthenticator};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomLive, EnomLiveActivation, EnomTestManagement, EnomTestRegistration,
-    EnomTestRenewal, EnomTestTransfer, NameSiloFeatureSettings, NameSiloSandbox, RenewalBillingSettings, StaffSettingsReview, StorefrontCatalogueCache, TestCatalogue};
+    EnomTestRenewal, EnomTestTransfer, NameSiloFeatureSettings, NameSiloSandbox, StaffSettingsReview, StorefrontCatalogueCache, TestCatalogue};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 
 final readonly class Accounts
 {

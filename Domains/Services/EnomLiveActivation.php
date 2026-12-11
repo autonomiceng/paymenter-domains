@@ -8,6 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\OfferReadiness;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,HistoryAcceptance};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 /** Local activation only. Provider evidence comes from reviewed deployment input, never a staff checkbox or TEST defaults. */
 final class EnomLiveActivation
 {

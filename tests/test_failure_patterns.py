@@ -33,7 +33,7 @@ BASELINE = {
     'Services/CartCheckoutRefresh.php': (0, 1),
     'Services/HoldingDeparture.php': (0, 1), 'Services/HoldingReadRetry.php': (0, 1),
     'Services/NativePresenter.php': (0, 1), 'Services/PublicRegistryReader.php': (0, 1), 'Services/Rdap.php': (0, 2),
-    'Services/ReminderDelivery.php': (0, 1),
+    'Renewal/Reminders/ReminderDelivery.php': (0, 1),
     'Services/TransferInputs.php': (0, 2),
     'Staff/Holdings/DomainHistory.php': (0, 1), 'Support/DemoData.php': (0, 1),
     'Transfer/Execution/TransferPayments.php': (0, 1),

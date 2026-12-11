@@ -125,7 +125,7 @@ foreach($cases as $case=>$rounds){
         try{app(RenewalAuthority::class)->capture(new RenewalRequest((int)$d->id,max(1,(int)$d->authority_generation),max(1,(int)$d->confirmed_revision),'2030-01-01',null));$thrown=null;}
         catch(Throwable $error){$thrown=$error;}
         $signal('busy-done');
-        same(['Paymenter\\Extensions\\Servers\\Domains\\Services\\RenewalBusy',1205],[$thrown===null?null:$thrown::class,(int)($thrown?->getPrevious()?->errorInfo[1]??0)],'busy: a lock wait timeout in the authority read is the named retryable error');
+        same([\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalBusy::class,1205],[$thrown===null?null:$thrown::class,(int)($thrown?->getPrevious()?->errorInfo[1]??0)],'busy: a lock wait timeout in the authority read is the named retryable error');
         same($before,$state($op),'busy: nothing changed');
         $proofs[]=$case;continue;
     }

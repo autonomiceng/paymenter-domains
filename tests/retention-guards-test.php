@@ -120,7 +120,7 @@ $deleting=$owner->fresh();$deleting->id=$other->id;$deleting->delete();
 expect($other->properties()->where('key','phone')->exists(),'Changed in-memory key cannot erase another customer contact');
 $remnant=DB::table(Audit::TABLE)->find($ownerEvent);same(['expired',null,null,null,null,null],[$remnant->kind,$remnant->subject_id,$remnant->actor_id,$remnant->owner_id,$remnant->occurred_at,$remnant->details],'Erased owner replay key retains no identity or digest');
 expect(!DB::table(Audit::TABLE)->where('id',$coldEvent)->exists(),'Cold owner history erased despite different actor');
-same(null,DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Services\ReminderDelivery::reserve(123,'erased-notice','synthetic',[],$owner,now()->getTimestamp())),'Erasure never permits a second claim');
+same(null,DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderDelivery::reserve(123,'erased-notice','synthetic',[],$owner,now()->getTimestamp())),'Erasure never permits a second claim');
 expect(DB::table(UserDeletionSchema::TABLE)->where('user_id',$uid)->exists(),'Deletion retains the fence for the erased customer');
 expect(!DB::table(UserDeletionSchema::TABLE)->where('user_id',$other->id)->exists(),'Changed in-memory key cannot fence another customer');
 DB::transaction(fn()=>NativeUserDeletion::requireOwner((int)$other->id));

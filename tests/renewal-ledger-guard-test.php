@@ -12,7 +12,8 @@ use Paymenter\Extensions\Servers\Domains\Money\Allocations\{PostingSource, Renew
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationEvent, Operations, OperationWriter, SealTerms, StepKey, Transition, WireOutcome};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Data\{Money, SendState};
-use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks,PricingRule,RenewalRetries,RuntimeDispatch};
+use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks,PricingRule,RuntimeDispatch};
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRetries;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\HistoryRecovery;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;

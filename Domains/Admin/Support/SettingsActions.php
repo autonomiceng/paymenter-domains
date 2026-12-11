@@ -18,7 +18,8 @@ use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Utilities\{Get,Set};
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomTestCallLimit,EnomTestSendLimit,CardFee,PriceCatalogue,PricingRule,PricingRules,StaffSettingsReview as Review,StaffSettingsWrites,CatalogueImportFailure,IdentityRefused,RenewalBillingSettings};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomTestCallLimit,EnomTestSendLimit,CardFee,PriceCatalogue,PricingRule,PricingRules,StaffSettingsReview as Review,StaffSettingsWrites,CatalogueImportFailure,IdentityRefused};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,RegistrarRegistry,RegistrarFactories};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\SandboxEnrollment;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
@@ -349,7 +350,7 @@ final class SettingsActions
                         Tld::findOrFail($tld)->tld, $policy()?->server_id, $proposed($get), $get)]);
             }
             if($name==='renewal_billing'){
-                $billing=static fn()=>\Paymenter\Extensions\Servers\Domains\Services\RenewalBillingSettings::read($server);
+                $billing=static fn()=>\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings::read($server);
                 $fields[]=TextInput::make('issue_days')->label('Issue invoices this many days before expiry')->integer()->minValue(BillingCalendar::MIN_DUE + 1)->maxValue(BillingCalendar::MAX_ISSUE)->required()->default(fn()=>$billing()['issue_days']??BillingCalendar::DEFAULT_ISSUE)->helperText('Default '.BillingCalendar::DEFAULT_ISSUE.'. Must be more than the due days; at most '.BillingCalendar::MAX_ISSUE.'.')
                     ->rule(fn(\Filament\Schemas\Components\Utilities\Get $get)=>FieldRules::rule(static function(mixed $value,\Closure $fail)use($get):void {$due=filter_var($get('due_days'),FILTER_VALIDATE_INT);if($due!==false&&filter_var($value,FILTER_VALIDATE_INT)!==false&&(int)$value<=$due){$fail('Must be more than the due days ('.$due.').');}}));
                 $fields[]=TextInput::make('due_days')->label('Invoices fall due this many days before expiry')->integer()->minValue(BillingCalendar::MIN_DUE)->maxValue(BillingCalendar::MAX_ISSUE - 1)->required()->default(fn()=>$billing()['due_days']??BillingCalendar::DEFAULT_DUE)->helperText('Default '.BillingCalendar::DEFAULT_DUE.'. At least '.BillingCalendar::MIN_DUE.'.');
@@ -601,14 +602,14 @@ final class SettingsActions
         return match($id){'processing'=>(bool)Account::where('server_id',$server)->value('processing_enabled'),
             'dns_tools'=>Accounts::dnsToolsOn($server),
             'late_renewal'=>\Paymenter\Extensions\Servers\Domains\Services\EnomLateRenewal::stored(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id',$server)->sole())),
-            'renew_early'=>\Paymenter\Extensions\Servers\Domains\Services\RenewalBillingSettings::read($server)['manual'],
-            'renewals'=>\Paymenter\Extensions\Servers\Domains\Services\RenewalBillingSettings::anyOn($server),default=>self::featureSwitch($server,$id)};
+            'renew_early'=>\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings::read($server)['manual'],
+            'renewals'=>\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings::anyOn($server),default=>self::featureSwitch($server,$id)};
     }
     /** What the writer needs beyond the form. A switch sends the opposite of what is saved; its ticket refuses a page that showed something else.
      * Only a TEST switch vouches for its own check: no real money moves there. A Live switch rechecks activation and setup before turning on. */
     private static function saved(string $id,int $server): array
     {
-        $billing=isset(self::SHARED[$id])||$id==='renewal_billing'?\Paymenter\Extensions\Servers\Domains\Services\RenewalBillingSettings::read($server):[];
+        $billing=isset(self::SHARED[$id])||$id==='renewal_billing'?\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings::read($server):[];
         return match(true){$id==='processing'=>['enabled'=>!self::switchOn($id,$server),'confirmed'=>true],
             $id==='dns_tools'=>['enabled'=>!self::switchOn($id,$server)],
             $id==='renewal_billing'=>['scheduled'=>$billing['scheduled'],'manual'=>$billing['manual'],'confirmed'=>true],

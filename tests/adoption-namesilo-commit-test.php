@@ -102,7 +102,7 @@ foreach([$owner,null] as $actor){
 same(['eligible'=>false,'reason'=>'imported_renewal_unproven'],$review->details['renewal_eligibility']??null,'Ready import does not promise a renewal');
 // Past the invoice date no renewal invoice appears, by design: the staff alert says why with the import words, not "Renewal invoice missing".
 $alerts=[];$locks=DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Services\HoldingLocks::take($d->fresh()));
-same(null,\Paymenter\Extensions\Servers\Domains\Services\RenewalReminders::plan($locks,(object)['before_days'=>'[30]','after_days'=>'[1]'],$clock->now(),$alerts,$bindings),'No reminder for a renewal we do not bill');
+same(null,\Paymenter\Extensions\Servers\Domains\Renewal\Reminders\RenewalReminders::plan($locks,(object)['before_days'=>'[30]','after_days'=>'[1]'],$clock->now(),$alerts,$bindings),'No reminder for a renewal we do not bill');
 $codes=DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->pluck('code')->all();
 same([true,false],[in_array('imported_renewal_unproven',$codes,true),in_array('missing_obligation',$codes,true)],'Unproven import alert replaces the missing invoice alert: '.implode(',',$codes));
 same(\Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility::STAFF,\Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::LABELS['imported_renewal_unproven'],'The alert uses the import label staff see on the review');

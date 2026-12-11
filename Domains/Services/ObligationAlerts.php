@@ -15,6 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementCorrection
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership;
 /** Safe durable staff inbox; expiry/account/generation/obligation distinguish once-only alerts. */
 final class ObligationAlerts
 {
