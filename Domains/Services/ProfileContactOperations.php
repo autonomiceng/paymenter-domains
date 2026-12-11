@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,WriteReservation};
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,AccountBindingMismatch,Money,RequestContext,RequestOrigin,SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,AccountBindingMismatch,Money,RequestBudget,RequestContext,RequestDeadlineReached,RequestOrigin,SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptToken,Operations,OperationWriter,ProfileAttempt,SealTerms,StepKey,Transition,WireOutcome};
 /** One contactAdd on the order's profile step, then read-only recovery by its durably returned ID. Explicit injection only. */
@@ -65,8 +65,8 @@ final class ProfileContactOperations
         if($worker!==null||$state!=='ready'){return new WriteHeld('contact_profile_proof_required');}
         if(!Account::where('server_id',$this->binding->serverId)->value('processing_enabled')){return new WriteHeld('processing');}
         // Local limits hold as rate limited, outside the quick requeue, so ContactStepRetries paces and bounds every retry.
-        if($e instanceof ReadDeferred||$e instanceof LiveReservationLimit
-            ||$e instanceof \RuntimeException&&in_array($e->getMessage(),['Registrar request deadline reached.','Registrar request budget exhausted.'],true)){return new WriteHeld('write_rate_limited');}
+        if($e instanceof ReadDeferred||$e instanceof LiveReservationLimit||$e instanceof RequestDeadlineReached
+            ||$e instanceof \RuntimeException&&$e->getMessage()===RequestBudget::EXHAUSTED){return new WriteHeld('write_rate_limited');}
         return new WriteHeld('contact_profile_proof_required');
     }
     private function create(Operation $op,RequestContext $ctx,array $parameters,?AttemptToken &$worker): void

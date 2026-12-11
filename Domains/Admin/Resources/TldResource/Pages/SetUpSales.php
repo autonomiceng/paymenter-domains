@@ -302,7 +302,7 @@ class SetUpSales extends RecordDetailPage
             try {
                 $this->outcome = $writer->save($server, $this->selected, $options, $review['review_key'], $reason);
             } catch (\DomainException $error) {
-                if (!in_array($error->getMessage(), ['Settings changed. Reload this page.', 'Invalid review key.'], true)) {
+                if (!in_array($error->getMessage(), [Review::CHANGED, Review::INVALID_KEY], true)) {
                     throw $error;
                 }
                 // The old rows are for display only. Saving again needs a newly reviewed key.

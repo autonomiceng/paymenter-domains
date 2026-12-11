@@ -37,9 +37,9 @@ final class SyncPrices implements ShouldQueue,ShouldBeUnique
         $user=User::find($this->actor);
         if(!Staff::allows($user,Staff::POLICY)||!Staff::allows($user,Review::permission('import'))){return;}
         try{
-            if($this->catalogueGeneration!==CatalogueActivation::generation()){throw new \DomainException('Settings changed. Reload this page.');}
+            if($this->catalogueGeneration!==CatalogueActivation::generation()){throw new \DomainException(Review::CHANGED);}
             $account=Account::where('server_id',$this->server)->sole();
-            if(!hash_equals($this->fingerprint,AccountBindings::binding($account)->fingerprint)){throw new \DomainException('Settings changed. Reload this page.');}
+            if(!hash_equals($this->fingerprint,AccountBindings::binding($account)->fingerprint)){throw new \DomainException(Review::CHANGED);}
             if(($scheduler=OfferScheduler::routed())!==null){
                 // Reviewed imports continue through StaffSettingsWrites, preserving their current ticket.
                 if($this->reviewKey!==null){app(StaffSettingsWrites::class)->run(new Review($this->actor,$this->server,null,'import',$this->reviewKey,''),[]);}

@@ -329,7 +329,7 @@ class Storefront
             if ($transferOnly) {
                 // Only known local reason codes can reach customers, never exception/provider text.
                 $reason = $error instanceof WriteHeld ? $error->reason : ($error instanceof TransferRestriction ? $error->getMessage()
-                    : ($error::class === \DomainException::class && $error->getMessage() === 'Transfer ending is not accepted.' ? 'ending' : null));
+                    : ($error::class === \DomainException::class && $error->getMessage() === TransferPrecheck::ENDING_REFUSED ? 'ending' : null));
                 return $this->transferRefusal($base, $reason, $error instanceof TransferRestriction ? ($error->appliedDays ?? [60, 60]) : [60, 60],
                     $error instanceof TransferRestriction ? $error->retryAt : null, $error instanceof TransferRestriction && $error->registrarLocked);
             }

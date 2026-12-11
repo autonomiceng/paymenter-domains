@@ -20,7 +20,7 @@ final class ReadFailure
         if ($error instanceof \Paymenter\Extensions\Servers\Domains\Data\AccountBindingMismatch) { return 'binding_mismatch'; }
         // Match only known local messages; arbitrary exception text cannot become a diagnostic code.
         return match ($error->getMessage()) {
-            'Domain is not in registrar account.'=>'domain_not_in_account',
+            \Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter::NOT_IN_ACCOUNT=>'domain_not_in_account',
             'Registrar read failed.', 'Catalogue batch read failed.', 'Catalogue read failed.', 'Enom price read failed.',
             'Management transport unavailable.', 'Management response unavailable.'=>'read_failed',
             'Registrar request deadline reached.', 'Observation deadline reached.'=>'read_deadline',

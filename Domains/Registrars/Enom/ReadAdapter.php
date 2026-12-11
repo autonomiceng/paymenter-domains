@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{EnomLiveCalls, EnomTestCallLi
 /** AccountBindings and RegistrarRegistry remain the credential authority. */
 final class ReadAdapter
 {
+    public const NOT_IN_ACCOUNT = 'Domain is not in registrar account.';
     private readonly Client $client;
 
     public function __construct(#[\SensitiveParameter] public readonly AccountBinding $binding, #[\SensitiveParameter] string $uid,
@@ -36,7 +37,7 @@ final class ReadAdapter
             }
         });
         $context->requireReadSuccess($result->status === 'success',
-            $result->code === 'domain_not_in_account' ? new \RuntimeException('Domain is not in registrar account.') : null);
+            $result->code === 'domain_not_in_account' ? new \RuntimeException(self::NOT_IN_ACCOUNT) : null);
         return $result;
     }
 

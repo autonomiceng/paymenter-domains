@@ -64,7 +64,7 @@ final class HoldingDeparture
             // Locked authority. An unreadable record is line 1; any block below rolls back what a load wrote.
             $money=function(int $id)use($l,&$records):?array{
                 if(array_key_exists($id,$records)){return $records[$id];}
-                try{return $records[$id]=InvoiceMoney::load($l,$id);}catch(\DomainException $e){if($e->getMessage()==='Invoice owner changed.'){throw $e;}return $records[$id]=null;}
+                try{return $records[$id]=InvoiceMoney::load($l,$id);}catch(\DomainException $e){if($e->getMessage()===InvoiceMoney::OWNER_CHANGED){throw $e;}return $records[$id]=null;}
             };
             $a=self::assess($l,$money,$now->getTimestamp(),AccountMoneyHolds::open($l['user']));
             if($a['block']!==null){throw new DepartureBlocked($a['block']);}

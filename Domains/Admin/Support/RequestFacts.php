@@ -59,7 +59,7 @@ final class RequestFacts
                     $out['contact_ready']=self::contactReady($op);
                 }catch(\Paymenter\Extensions\Servers\Domains\Services\ContactValidation $error){$out['contact_missing']=$error->missingMessage();}
                 catch(\DomainException $error){
-                    if($error->getMessage()==='Adoption evidence unavailable; staff review required.'){throw $error;}
+                    if($error->getMessage()===\Paymenter\Extensions\Servers\Domains\Services\HoldingIdentitySource::EVIDENCE_UNAVAILABLE){throw $error;}
                     $out['contact_recovery']=self::CONTACT_RECOVERY[$error->getMessage()]??'Customer details need a check before this can go on.';
                 }
             }

@@ -223,7 +223,7 @@ class WhatYouSell extends Page implements HasTable
         try{$summary=app(StaffSettingsWrites::class)->run(new Review($actor,$server,null,'acceptance',Review::ticket($actor,$server,null,'acceptance',$this->reviewStamp),''),['sell'=>$sell]);}
         catch(\Throwable $error){
             if(!$error instanceof \DomainException&&!$error instanceof \InvalidArgumentException){Log::warning('Domains what you sell save failed.',['exception_class'=>$error::class]);}
-            $stale=$error instanceof \DomainException&&$error->getMessage()==='Settings changed. Reload this page.';
+            $stale=$error instanceof \DomainException&&$error->getMessage()===Review::CHANGED;
             if($stale){$this->reload();}
             Notification::make()->danger()->title("Couldn't save")->body($stale?'Someone else changed this account. Check the list and try again.':SettingsActions::refusal($error,'acceptance',[],$server))->send();
             return;

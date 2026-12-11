@@ -411,7 +411,6 @@ final class SettingsActions
                                 'call_limits'=>'Further calls wait while usage is at or above a limit.',default=>null})->send();
                         if($name==='processing'){$livewire->redirect(\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::getUrl(['account'=>$server]));}
                     }catch(\Throwable $error){
-                        if($name!=='call_limits'&&$error instanceof \DomainException&&$error->getMessage()==='Terms unchanged.'){Notification::make()->info()->title('Nothing to save')->body('These terms are the same as before.')->send();return;}
                         if($name==='call_limits'){
                             Notification::make()->danger()->title("Couldn't save call limits")->body($error instanceof \DomainException?$error->getMessage():'Reload the account page, then try again.')->send();return;
                         }

@@ -13,6 +13,7 @@ final readonly class TransferPrecheck
 {
     public function __construct(private Rdap $rdap) {}
     public const ENDINGS_KEY = 'domains_transfer_endings';
+    public const ENDING_REFUSED = 'Transfer ending is not accepted.';
 
     public static function rules(SaleSelection $s, bool $locked = false): array
     {
@@ -29,7 +30,7 @@ final readonly class TransferPrecheck
         }
         if ($s->action !== 'transfer' || $s->term !== 1
             || !Offers::transferEnding($s->registrar, $s->tld, $saved, $s->serverId)
-            || !RegistryInputs::supported($s->registrar, $s->tld, $facts->registryFields)) { throw new \DomainException('Transfer ending is not accepted.'); }
+            || !RegistryInputs::supported($s->registrar, $s->tld, $facts->registryFields)) { throw new \DomainException(self::ENDING_REFUSED); }
         $days = [];
         foreach (['domains_transfer_creation_lock_days', 'domains_transfer_previous_lock_days'] as $key) {
             $v = $settings->get($key)?->value ?? 60;

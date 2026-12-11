@@ -16,6 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Returns\DisputeRecoveries;
  * Operation returns keep their own completion checks; returnBlocked only vetoes completion on unsafe invoice evidence. */
 final class InvoiceMoney
 {
+    public const OWNER_CHANGED = 'Invoice owner changed. Review the original invoice before retrying.';
     public const MOVING = [InvoiceTransactionStatus::Succeeded, InvoiceTransactionStatus::Processing];
 
     public static function net(InvoiceTransaction $row): int
@@ -142,7 +143,7 @@ final class InvoiceMoney
         if (DB::transactionLevel() < 1 || ($l['advisory'] ?? true)) { throw new \LogicException('Money reads require holding locks.'); }
         InvoiceScope::cover($l, $invoiceId);
         $invoice = $l['invoices']->firstWhere('id', $invoiceId);
-        if (!$invoice || (int)$invoice->user_id !== (int)$l['user']->id) { throw new OperationRefused(OperationFailure::PaymentReview,'Invoice owner changed. Review the original invoice before retrying.'); }
+        if (!$invoice || (int)$invoice->user_id !== (int)$l['user']->id) { throw new OperationRefused(OperationFailure::PaymentReview,self::OWNER_CHANGED); }
         $peers = Operation::where('invoice_id', $invoiceId)->orderBy('id')->lockForUpdate()->get();
         $record = self::lockedRecord($l, $invoiceId, $peers);
         foreach ($record['ledger'] as $entry) {

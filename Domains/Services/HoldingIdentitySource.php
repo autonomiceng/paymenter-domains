@@ -7,10 +7,11 @@ use Paymenter\Extensions\Servers\Domains\Models\Domain;
 /** Derives provenance from retained locked rows, never a caller-provided identity. */
 final class HoldingIdentitySource
 {
+    public const EVIDENCE_UNAVAILABLE = 'Adoption evidence unavailable; staff review required.';
     public static function resolve(Domain $d, array $native, $account, ?\Illuminate\Support\Collection $cancel = null): array
     {
         try { $snapshot = $d->snapshot ?? []; }
-        catch (\Throwable) { throw new \DomainException('Adoption evidence unavailable; staff review required.'); }
+        catch (\Throwable) { throw new \DomainException(self::EVIDENCE_UNAVAILABLE); }
         if (!isset($snapshot['holding']) && $d->provenance !== 'adopted') {
             $c = $snapshot['checkout'] ?? [];
             foreach (['user_id', 'service_id', 'order_id', 'product_id', 'annual_plan_id'] as $key) {
