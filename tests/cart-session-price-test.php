@@ -101,7 +101,7 @@ if (isset($argv[1])) {
 same([1,1],$totals(),'An unchanged total cannot authorize changed line amounts');
 $html=$effects['html'];
 expect(str_contains($html,'$32.25')&&str_contains($html,'$7.25')&&str_contains($html,'$39.50'),'Stock cart displays the revised lines and unchanged aggregate');
-if (isset($argv[1])) { require __DIR__.'/Support/demo-c-r11-cart-render.php'; }
+if (isset($argv[1])) { require __DIR__.'/Support/cart-reprice-render.php'; }
 $update($reviewed,[],$checkout);
 same([2,2],$totals(),'One click on the revised quote places one order and invoice');
 same([725,3225],Invoice::latest('id')->firstOrFail()->items()->orderBy('price')->pluck('price')
