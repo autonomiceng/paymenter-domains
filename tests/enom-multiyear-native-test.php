@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, FeedObserved, OfferState, Query, TermSupport};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CostUnit, Environment, Money};
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
-use Paymenter\Extensions\Servers\Domains\Services\{RenewalCycles};
+
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 
 // Native debt, funding, seal and completion need the existing financial fixture; a pure rule test cannot
 // prove invoice totals, the final no-send boundary or preservation of an incurred charge discrepancy.

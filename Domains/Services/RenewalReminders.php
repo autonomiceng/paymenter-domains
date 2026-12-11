@@ -8,6 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibi
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 /** Produces only scalar customer data from current locked holding/obligation evidence. */
 final class RenewalReminders
 {

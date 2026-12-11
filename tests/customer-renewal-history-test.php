@@ -6,7 +6,8 @@ require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/Support/renewal-execution.php';
 require_once __DIR__.'/Support/money-receipt.php';
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{PricingRule, Refunds, RenewalCycles};
+use Paymenter\Extensions\Servers\Domains\Services\{PricingRule, Refunds};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 $earlyTime=new DateTimeImmutable('2027-09-26T12:00:00Z');
 $early=static fn()=>$clock->instant=$earlyTime;
 // Label-only checks read stored states on their own renewal, so the financial path keeps its native billed row.

@@ -11,7 +11,8 @@ use App\Models\{EmailLog,Notification,NotificationTemplate};
 use Illuminate\Support\Facades\{DB,Mail};
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Contracts\Reads;
-use Paymenter\Extensions\Servers\Domains\Services\{ReminderSchedules,ReminderTemplates,Reminders,TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Services\{ReminderSchedules,ReminderTemplates,TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 $oldReturn="If we don't have it by then, we'll cancel the transfer and add {{ \$amount }} to your account credit.";
 $newReturn="If we don't have it by then, we'll cancel the transfer and return {{ \$amount }} to your original payment method where we can, otherwise as account credit.";
 foreach(['domains_transfer_code_paid','domains_transfer_code_reminder'] as $key){

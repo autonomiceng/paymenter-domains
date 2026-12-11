@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\{DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerRenewalController;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Presentation\TermChoice;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, OwnedDomains, RenewalCycles, RuntimeIneligible, RuntimeReason};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, OwnedDomains, RuntimeIneligible, RuntimeReason};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 // Real native checkout, controller rendering and locked financial rows need the installed fixture.
 $registrationNames=['owner-renew-placeholder.com','owner-renew-late-placeholder.com','owner-last-day-on-placeholder.com','owner-last-day-off-placeholder.com','owner-late-credited-placeholder.com'];
 require __DIR__.'/Support/owner-renewal-fixture.php';

@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use App\Models\Invoice;
 use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 final class AccountComplimentaryRenewals
 {
     /** Same frozen complimentary authorization shape consumed by RenewalFunding and RenewalExecution. */

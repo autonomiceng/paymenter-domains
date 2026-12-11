@@ -1,13 +1,14 @@
 <?php
 // Adapted from Enom 444f31c Services/{Reminders,TransferNotifications}.php; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Services;
+namespace Paymenter\Extensions\Servers\Domains\Renewal\Reminders;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\Returns\DisputeRecoveries, Money\Returns\ReceiptReturns};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferNotifications;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountMoneyHolds, FreshTransaction, HoldingLocks, InvoiceMoney, ObligationAlerts, OperationClaims, PricingRule, ReminderDelivery, ReminderSchedules, RenewalReminders};
 /** Dormant explicit worker. No provider calls, financial mutation, registration or default activation. */
 final readonly class Reminders
 {

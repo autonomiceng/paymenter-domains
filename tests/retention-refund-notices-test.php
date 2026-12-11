@@ -6,7 +6,8 @@ require __DIR__.'/Support/reminder-mail.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 use Illuminate\Support\Facades\{DB,Mail};
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
-use Paymenter\Extensions\Servers\Domains\Services\{ReminderSchedules,Reminders};
+use Paymenter\Extensions\Servers\Domains\Services\ReminderSchedules;
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\EventRetention;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 

@@ -69,7 +69,7 @@ $role = Role::create(['name'=>'Invariant refunds', 'permissions'=>['admin.domain
 $staff->update(['role_id'=>$role->id]);
 $refunds = new Refunds($clock);
 $balance = static fn(): int => PricingRule::minor((string) (Credit::where('user_id', $user->id)->where('currency_code', 'USD')->value('amount') ?? '0.00'));
-app()->instance(\Paymenter\Extensions\Servers\Domains\Services\Reminders::class,new \Paymenter\Extensions\Servers\Domains\Services\Reminders($clock,$bindings));
+app()->instance(\Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders::class,new \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders($clock,$bindings));
 $projectionChecks = 0; $projectionFailures = [];
 $assertProjection = static function($expected, $actual, string $message) use (&$projectionFailures): void {
     if ($expected !== $actual) { $projectionFailures[] = $message; echo 'PROJECTION_FAIL '.json_encode(compact('expected','actual','message'), JSON_THROW_ON_ERROR)."\n"; }
@@ -482,7 +482,8 @@ expect($unexpected === [] && $missing === [], 'Caller violation baseline changed
 expect($projectionFailures === [], 'Projection checks failed: '.count($projectionFailures));
 
 // Recovery oracle: native Credit deltas and immutable peer shares, independently of the recovery calculation.
-use Paymenter\Extensions\Servers\Domains\Services\{AccountMoneyHolds,ReminderSchema,ReminderSchedules,ReminderTemplates,Reminders,StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountMoneyHolds,ReminderSchema,ReminderSchedules,ReminderTemplates,StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\DisputeRecoveries;
 require __DIR__.'/Support/reminder-mail.php';
 ReminderSchema::install();ReminderTemplates::ensure();

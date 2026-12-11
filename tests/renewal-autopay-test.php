@@ -13,7 +13,8 @@ use App\Models\{BillingAgreement, Credit, Gateway, Invoice, Notification, Notifi
 use Illuminate\Support\Facades\{DB, Log, Mail, Queue};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{RequestFacts, StaffGrants};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, HoldingLocks, HolderPricing, NativeDomainGuard, RenewalAutoPay, RenewalCycles, RenewalFunding};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, HoldingLocks, HolderPricing, NativeDomainGuard, RenewalFunding};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{RenewalAutoPay, RenewalCycles};
 
 require __DIR__.'/Support/money-receipt.php';
 class DomainRenewalGateway extends MoneyReceiptGateway

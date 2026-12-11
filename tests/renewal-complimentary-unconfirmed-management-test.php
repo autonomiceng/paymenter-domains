@@ -5,7 +5,8 @@ require __DIR__.'/Support/management.php';
 use App\Models\Role;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\Money;
-use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks, ManagementEvidence, RenewalCycles, RenewalFunding};
+use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks, ManagementEvidence, RenewalFunding};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 
 $staff = commerceUser();
 $staff->update(['role_id' => Role::create(['name' => 'Renewal funding', 'permissions' => ['admin.domains.manage', 'admin.domains.fund']])->id]);

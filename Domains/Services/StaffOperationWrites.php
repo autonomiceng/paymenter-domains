@@ -9,6 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementAuthority;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionResult, AcquisitionRetryProof, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 /** Explicit local writers. Never clears attempt evidence, sends a request or releases paid uncertainty. */
 final class StaffOperationWrites
 {

@@ -59,7 +59,7 @@ foreach ([['status'=>'adoption_pending','provenance'=>null],['status'=>'active',
     DB::table('invoices')->where('id',$registration->invoice_id)->update(['status'=>'paid']);
     DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->delete();
     DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'paid']);
-    app()->instance(RuntimeDispatch::class,$dispatch);app()->instance(\Paymenter\Extensions\Servers\Domains\Services\Reminders::class,$reminders);
+    app()->instance(RuntimeDispatch::class,$dispatch);app()->instance(\Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders::class,$reminders);
     (new \Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,new \Paymenter\Extensions\Servers\Domains\Services\RuntimePorts))->invoice($invoice->id);Queue::assertNothingPushed();
     expect(DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','operation_review')->exists(),'Payment creates review alert without dispatch');
     DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'pending']);

@@ -9,7 +9,8 @@ use App\Models\{Credit, InvoiceTransaction, Role};
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationWriter;
-use Paymenter\Extensions\Servers\Domains\Services\{PricingRule, Refunds, RenewalCycles, RenewalFunding, HoldingLocks};
+use Paymenter\Extensions\Servers\Domains\Services\{PricingRule, Refunds, RenewalFunding, HoldingLocks};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 \Paymenter\Extensions\Servers\Domains\Services\ReminderSchema::install();
 
