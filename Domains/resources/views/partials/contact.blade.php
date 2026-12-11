@@ -82,6 +82,8 @@ window.domainsPhone ??= (() => {
     document.addEventListener('change', event => {
         const found = event.target.matches?.('.domains-fields select[name$="[country]"]') && parts(event.target);
         if (!found || !found.phone || !found.code) return;
+        // A phone refused under the old country is read again at Apply.
+        if (found.phone.validity?.customError) clear(found.phone);
         sync(found.code, found.country.value, found.phone.value);
     });
     // The server's refusals of a draft, {'contact.state_province': message}, on the fields of form root.

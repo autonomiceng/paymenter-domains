@@ -7,8 +7,9 @@ use libphonenumber\{CountryCodeToRegionCodeMap, NumberParseException, PhoneNumbe
 
 /**
  * A typed phone read with the selected country: the registry form (+44.2079460958), or a refusal that says what is
- * wrong and how to enter the number. Without a + or 00 the country's calling code applies, and compact forms work.
- * Letters, extensions and other symbols are refused, never converted or dropped. Every contact form and signup read
+ * wrong and how to enter the number. Without a + the country's calling code and its own international prefix apply;
+ * 00 works from any country, and compact forms and digits in any script work. Letters, extensions and other symbols
+ * are refused, never converted or dropped. Every contact form and signup read
  * phones here. Numbering plans come from the bundled libphonenumber (Phone/README.md).
  */
 final class PhoneNumber
@@ -24,28 +25,36 @@ final class PhoneNumber
 
     public static function read(string $typed, string $country): self
     {
-        $typed = trim($typed);
-        // Spaces, dashes, dots, slashes and brackets separate digits; anything else could change the number.
-        if ($typed !== '' && !preg_match('/^\+?[0-9\h().\/\p{Pd}]+$/uD', $typed)) { return new self(null, self::DIGITS_ONLY); }
-        if (str_starts_with($typed, '00')) { $typed = '+'.substr($typed, 2); }
-        $util = self::util(); $international = str_starts_with($typed, '+');
-        $code = $international ? 0 : $util->getCountryCodeForRegion(strtoupper(trim($country)));
-        if (!$international && $code === 0) { return new self(null, 'Enter the number with + and its country code.'); }
-        try {
-            $number = $util->parse($typed, $international ? null : strtoupper(trim($country)));
-        } catch (NumberParseException $error) {
-            if ($error->getErrorType() === NumberParseException::INVALID_COUNTRY_CODE) {
-                return new self(null, 'Enter a valid country code after the +.');
+        $typed = trim($typed); $region = strtoupper(trim($country)); $util = self::util();
+        // Digits in any script, separated by spaces, dashes, dots, slashes and brackets; anything else could change the number.
+        if ($typed !== '' && !preg_match('/^\+?[\p{Nd}\h().\/\p{Pd}]+$/uD', $typed)) { return new self(null, self::DIGITS_ONLY); }
+        // The country's own international prefix (0011 in Australia) is read first; 00 also works from any country.
+        $attempts = str_starts_with($typed, '00') ? [$typed, '+'.substr($typed, 2)] : [$typed];
+        $refusal = 'Enter the number with + and its country code.';
+        foreach ($attempts as $text) {
+            $international = str_starts_with($text, '+');
+            $code = $international ? 0 : $util->getCountryCodeForRegion($region);
+            if (!$international && $code === 0) { continue; }
+            try {
+                $number = $util->parse($text, $international ? null : $region);
+            } catch (NumberParseException $error) {
+                if ($error->getErrorType() === NumberParseException::INVALID_COUNTRY_CODE) { $refusal = 'Enter a valid country code after the +.'; continue; }
+                // Calling codes are prefix-free, so a typed number starts with at most one.
+                $digits = PhoneNumberUtil::normalizeDigitsOnly($text);
+                foreach ([1, 2, 3] as $size) { if (!$code && isset(array_flip(self::callingCodes())[substr($digits, 0, $size)])) { $code = (int) substr($digits, 0, $size); } }
+                $refusal = self::length($code, $error->getErrorType() === NumberParseException::TOO_LONG);
+                continue;
             }
-            // Calling codes are prefix-free, so a typed number starts with at most one.
-            $digits = preg_replace('/[^0-9]/', '', $typed);
-            foreach ([1, 2, 3] as $size) { if (!$code && isset(array_flip(self::callingCodes())[substr($digits, 0, $size)])) { $code = (int) substr($digits, 0, $size); } }
-            return new self(null, self::length($code, $error->getErrorType() === NumberParseException::TOO_LONG));
+            if ($util->isValidNumber($number)) {
+                return new self('+'.$number->getCountryCode().'.'.$util->getNationalSignificantNumber($number), null);
+            }
+            $reason = $util->isPossibleNumberWithReason($number); $code = (int) $number->getCountryCode();
+            // A possible length with an unknown area code or prefix is a mistyped digit, not a short number.
+            $refusal = $reason === ValidationResult::IS_POSSIBLE && $code !== 1
+                ? 'Check the area code and number: this is not a valid +'.$code.' number.'
+                : self::length($code, $reason === ValidationResult::TOO_LONG);
         }
-        if ($util->isValidNumber($number)) {
-            return new self('+'.$number->getCountryCode().'.'.$util->getNationalSignificantNumber($number), null);
-        }
-        return new self(null, self::length((int) $number->getCountryCode(), $util->isPossibleNumberWithReason($number) === ValidationResult::TOO_LONG));
+        return new self(null, $refusal);
     }
 
     /** Calling codes by country, for the label beside the phone field. */

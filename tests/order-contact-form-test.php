@@ -36,8 +36,11 @@ foreach ([['206 555 0100','US','+1.2065550100'],['(206) 555-0100','CA','+1.20655
     ['021 11 2345 6789','BR','+55.1123456789'],['011 15 2345 6789','AR','+54.91123456789'],['8 912 345-67-89','RU','+7.9123456789'],
     ['+44 (0)20 7946 0958','GB','+44.2079460958'],['+442079460958','GB','+44.2079460958'],['44 20 7946 0958','GB','+44.2079460958'],['0044 20 7946 0958','US','+44.2079460958'],
     ['0412 345 678','AU','+61.412345678'],['090-1234-5678','JP','+81.9012345678'],['02 1234 5678','IT','+39.0212345678'],
+    // The country's own international prefix, digits in another script, and a mistyped area code.
+    ['0011 44 20 7946 0958','AU','+44.2079460958'],['001 44 20 7946 0958','SG','+44.2079460958'],['٠٥٠ ١٢٣ ٤٥٦٧','AE','+971.501234567'],
+    ['+44 1111 111111','GB','Check the area code and number: this is not a valid +44 number.'],
     ['555 0100','US','Enter a full phone number, such as 206 555 0100.'],['012','GB',$length.'9 or 10 digits after the country code +44.'],
-    ['+2065550100','US',$length.'8 to 10 digits after the country code +20.'],['15 2345 6789','AR',$length.'10 digits after the country code +54.'],
+    ['+2065550100','US','Check the area code and number: this is not a valid +20 number.'],['15 2345 6789','AR','Check the area code and number: this is not a valid +54 number.'],
     ['20 7123 4567','','Enter the number with + and its country code.'],['call me','GB','Enter one phone number using digits only, without letters or an extension.']] as [$typed,$country,$expected]) {
     same($expected,$phone($typed,$country),'Phone '.$typed.' in '.($country?:'no country'));
 }
