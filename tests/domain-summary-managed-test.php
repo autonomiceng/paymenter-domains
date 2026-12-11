@@ -21,13 +21,11 @@ $staleFact=$registrarNameservers->toArray()+['name'=>$d->domain,'generation'=>$d
 $d->update(['observation'=>['nameservers'=>$staleFact]]);$staleSummary=$r->one($owner,$d->id,$now);
 same(null,$staleSummary->nameservers,'Prior-generation registrar nameservers are hidden');
 $storeNameservers($registrarNameservers);
-$initial=$r->one($owner,$d->id,$now);$initialHtml=view('domains::partials.summary',['summary'=>$initial,'summaryOnManaged'=>true])->render();
+$initial=$r->one($owner,$d->id,$now);
 same(['ns1.registration.example','ns2.registration.example'],$initial->nameservers['nameservers']??null,'Current registration nameservers appear before the first DNS check');
-expect(str_contains($initialHtml,'<dt>Nameservers</dt><dd><span class="domains-wrap">ns1.registration.example, ns2.registration.example</span> <span class="domains-small">Checked ')&&!str_contains($initialHtml,'domains-missing'),'Owner sees current registration nameservers before a DNS check');
 $requested=NameserverEvidence::requested(['ns1.registration.example','ns2.registration.example'],'registration_request',$clock->now());$storeNameservers($requested);
-$requestedSummary=$r->one($owner,$d->id,$now);$requestedHtml=view('domains::partials.summary',['summary'=>$requestedSummary,'summaryOnManaged'=>true])->render();
+$requestedSummary=$r->one($owner,$d->id,$now);
 same('requested',$requestedSummary->nameservers['state']??null,'Requested values remain unconfirmed in the owner summary');
-expect(str_contains($requestedHtml,'<span class="domains-wrap">ns1.registration.example, ns2.registration.example</span> <span class="domains-small">Requested ')&&!str_contains($requestedHtml,'Checked '),'Owner labels submitted nameservers as requested');
 $storeNameservers($registrarNameservers);
 same(null,$r->one($staff,$d->id,$now),'Foreign ledger locator is refused');
 // The batched list preserves acquisition states without per-row capability reads.

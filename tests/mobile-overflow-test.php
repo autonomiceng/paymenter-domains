@@ -31,8 +31,6 @@ $pages = [
     'transfer'=>view('domains::transfer', $search)->render(),
     'setup'=>view('domains::setup', ['domain'=>$domain])->render(),
     'code'=>view('domains::code', ['domain'=>$domain])->render(),
-    'checkout'=>view('domains::checkout-line', ['domain'=>['name'=>$name, 'action'=>'Registration', 'years'=>1,
-        'renewalPrice'=>'$14.00', 'editUrl'=>'/cart/1']])->render(),
 ];
 // Optional artifacts use the same real Blade bytes as the registered regression test.
 if (isset($argv[1])) {

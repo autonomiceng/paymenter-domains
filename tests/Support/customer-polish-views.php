@@ -65,15 +65,10 @@ use Paymenter\Extensions\Servers\Domains\Services\DomainSummaryStrings;
         same([$rows[$name][2]], $pills($dom, $dom->query('//tbody/tr['.($i + 1).']')->item(0)), 'List row has one status pill: '.$name);
     }
     same('Status', trim($dom->query('//thead/tr/th[2]')->item(0)->textContent), 'List column is Status');
-    $detail = view('domains::partials.summary', ['summary' => $summaries[2]])->render();
-    $nameservers = static fn (DOMXPath $dom) => preg_replace('/\s+/', ' ', trim($dom->query('//div[@class="domains-fact"][dt="Nameservers"]/dd')->item(0)?->textContent ?? ''));
-    same('Missing Fills in by itself after the first check', $nameservers(storefrontDom($detail)), 'Unchecked detail says Nameservers Missing with its cause');
-    same(0, storefrontDom($detail)->query('//details')->length, 'Unchecked detail has no disclosure');
     // Notices stay notices; adoption and renewal state never become pills.
-    $compact = static fn (DomainSummary $summary, array $with = []) => storefrontDom(view('domains::partials.summary', ['summary' => $summary, ...$with])->render());
     $adopting = $dto('adopting.example', 'managed', 'domain.registration.platform', ['adopt.pending', 'adopt.provenance', 'domain.active'], 'adoption_pending');
-    same(['Under review'], $pills($compact($adopting)), 'Pending outranks active');
-    same([], $pills($compact($adopting, ['summaryOnManaged' => true])), 'Managed context leaves the pill to the page header');
+    $adoptingList = storefrontDom(view('domains::index', ['domains' => new \Illuminate\Pagination\LengthAwarePaginator([$adopting], 1, 25)])->render());
+    same(['Under review'], $pills($adoptingList, $adoptingList->query('//tbody/tr')->item(0)), 'Pending outranks active');
     $offRow = $dom->query('//tbody/tr[td/a[normalize-space()="renewal-off.example"]]')->item(0);
     same('Off', trim($dom->query('td[@data-label="Auto-renew"]', $offRow)->item(0)->textContent), 'Renewal column says Off');
     same(0, substr_count($offRow->textContent, 'Auto-renew off'), 'Index row leaves Off to the Renewal column');

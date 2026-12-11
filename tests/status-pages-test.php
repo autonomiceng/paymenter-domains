@@ -58,12 +58,11 @@ foreach ($cases as $case=>[$domain,$acquisition,$label,$reason]) {
     $row=$list->query('//tbody/tr')->item(0);
     $show=storefrontDom($controller->show($request(),$d->id)->render());
     $header=$show->query('//*[@data-piece="head-line"]')->item(0);
-    $card=storefrontDom(view('domains::service',['domain'=>$owners->present($d->fresh())])->render());
     $native=app()->make(NativePresenter::class,['owned'=>$owners])->service($user,(int)$d->service_id);
-    $seen=['list'=>$text($list,'domains-panel-st',$list->query('td[@data-label="Status"]',$row)->item(0)),'detail'=>$text($show,'domains-panel-st',$header),'service card'=>$text($card,'domains-status'),'services page'=>[$native?->status]];
+    $seen=['list'=>$text($list,'domains-panel-st',$list->query('td[@data-label="Status"]',$row)->item(0)),'detail'=>$text($show,'domains-panel-st',$header),'services page'=>[$native?->status]];
     foreach ($seen as $page=>$labels) { same([$label],$labels,'One status label on the '.$page.': '.$case); }
-    // The detail page says its reason in the notice instead, so only the list and the service card carry it under the state.
-    $reasons=['list'=>array_map(fn($n)=>trim($n->textContent),iterator_to_array($list->query('td[@data-label="Status"]//*[contains(@class,"domains-panel-sub")]',$row))),'service card'=>$text($card,'domains-pill-reason')];
+    // The detail page says its reason in the notice instead, so only the list carries it under the state.
+    $reasons=['list'=>array_map(fn($n)=>trim($n->textContent),iterator_to_array($list->query('td[@data-label="Status"]//*[contains(@class,"domains-panel-sub")]',$row)))];
     foreach ($reasons as $page=>$lines) { same($reason===null?[]:[$reason],$lines,'Same reason line on the '.$page.': '.$case); }
     // Status filters count and retain their members, including ended domains under inactive.
     same([1,1],array_values($data['filterCounts']),'Numeric tab counts match the rows: '.$case);

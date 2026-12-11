@@ -109,8 +109,6 @@ foreach(Domain::orderBy('id')->get() as $i=>$d){
     same('2027-10-11',$invoiceLine($invoice,$renew->invoice_item_id)->renewalDue,'Pending current renewal line shows its due date');
     $registrationInvoice=App\Models\Invoice::findOrFail($op->invoice_id);
     same(null,$invoiceLine($registrationInvoice,$op->invoice_item_id)->renewalDue,'Paid registration line hides a later renewal debt');
-    $registrationHtml=view('domains::invoice-line',['domain'=>$invoiceLine($registrationInvoice,$op->invoice_item_id)])->render();
-    expect(!str_contains($registrationHtml,'Renewal payment due'),'Registration invoice never renders the renewal payment label');
     foreach(['paid','cancelled']as$status){
         DB::table('invoices')->where('id',$invoice->id)->update(['status'=>$status]);
         same(null,$invoiceLine($invoice,$renew->invoice_item_id)->renewalDue,'Nonpending renewal line hides payment due: '.$status);

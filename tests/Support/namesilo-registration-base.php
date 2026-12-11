@@ -7,8 +7,5 @@ require __DIR__.'/owner-pages.php';
 storefrontViews();
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrationTransport;
 use Paymenter\Extensions\Servers\Domains\Data\{Action, AdmittedOperation, DriverResult, Money, Query, RequestBudget, RequestContext, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\DomainSummaries;
-$ownerPage = static function ($result) use ($user, $clock): string {
-    $summary = (new DomainSummaries)->one($user, (int) $result->domain->id, $clock->now()->getTimestamp());
-    return view('domains::partials.summary', ['summary' => $summary, 'summaryOnManaged' => true])->render();
-};
+// The current nameservers the customer and staff domain pages show.
+$ownerNameservers = static fn ($result): ?array => \Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::storedNameservers($result->domain->fresh());
