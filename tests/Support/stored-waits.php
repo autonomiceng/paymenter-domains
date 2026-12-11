@@ -68,30 +68,30 @@ final class StoredWait
     {
         $op = Operation::findOrFail($this->op->id);
         $label .= ' ('.$this->kind.' wait)';
-        self::same($this->pair(), $op->only(['state', 'safe_code']), $label.': stored state and reason');
+        same($this->pair(), $op->only(['state', 'safe_code']), $label.': stored state and reason');
         $invoice = DB::table('invoices')->where('id', $op->invoice_id)->first();
         expect($invoice !== null, $label.': native invoice exists');
         $item = DB::table('invoice_items')->where('id', $op->invoice_item_id)->first();
-        self::same([(int) $invoice->id, 'USD'], [(int) ($item?->invoice_id ?? 0), $invoice->currency_code], $label.': invoice line and currency');
+        same([(int) $invoice->id, 'USD'], [(int) ($item?->invoice_id ?? 0), $invoice->currency_code], $label.': invoice line and currency');
         $total = (int) DB::table('invoice_items')->where('invoice_id', $invoice->id)->get()->sum(static fn ($row) => self::minor($row->price) * (int) $row->quantity);
         // Settled money is net of refunds, as native money reads it: a refunded receipt leaves the invoice short.
         $settled = (int) DB::table('invoice_transactions')->where('invoice_id', $invoice->id)->where('status', 'succeeded')->get()
             ->sum(static fn ($row) => self::minor($row->amount) - self::minor($row->refunded_amount ?? '0.00'));
         $complimentary = $op->funding_basis === 'complimentary';
-        self::same([$this->invoice, $this->covered], [$invoice->status, $complimentary || $settled >= $total], $label.': invoice status and settled money');
-        self::same(0, self::attemptRows($op), $label.': no attempt row on any step');
+        same([$this->invoice, $this->covered], [$invoice->status, $complimentary || $settled >= $total], $label.': invoice status and settled money');
+        same(0, self::attemptRows($op), $label.': no attempt row on any step');
         $policy = $op->policy ?? [];
         if ($this->kind === 'missing-code') {
-            self::same([false, false, false], [isset($op->payload['epp']), array_key_exists('code_saved_at', $policy), array_key_exists('code_cleared', $policy)], $label.': no code was ever entered');
+            same([false, false, false], [isset($op->payload['epp']), array_key_exists('code_saved_at', $policy), array_key_exists('code_cleared', $policy)], $label.': no code was ever entered');
         } elseif (in_array($this->kind, ['code-before-payment', 'code-after-payment', 'code-queued'], true)) {
-            self::same([true, true], [TransferInputs::validCode($op->payload['epp'] ?? null), is_string($policy['code_saved_at'] ?? null)], $label.': saved code and its time');
+            same([true, true], [TransferInputs::validCode($op->payload['epp'] ?? null), is_string($policy['code_saved_at'] ?? null)], $label.': saved code and its time');
         }
         if ($this->kind === 'code-before-payment') {
-            self::same(false, array_key_exists('paid_at', $policy), $label.': no payment time before payment');
+            same(false, array_key_exists('paid_at', $policy), $label.': no payment time before payment');
         } elseif (in_array($this->kind, ['missing-code', 'code-after-payment', 'code-queued'], true)) {
             $paidAt = $complimentary ? $op->created_at->utc()->format(DATE_ATOM) : self::fullSettlement($op, $total);
             expect($paidAt !== null, $label.': the invoice has a full settlement time');
-            self::same([$paidAt, (new DateTimeImmutable((string) $paidAt))->modify('+30 days')->format(DATE_ATOM)],
+            same([$paidAt, (new DateTimeImmutable((string) $paidAt))->modify('+30 days')->format(DATE_ATOM)],
                 [$policy['paid_at'] ?? null, TransferInputs::deadline($op, new DateTimeImmutable('9999-12-31T00:00:00Z'))?->format(DATE_ATOM)], $label.': payment time and deadline');
         }
     }
@@ -100,7 +100,7 @@ final class StoredWait
     public function returned(mixed $result, string $label): void
     {
         if (!$result instanceof Operation) { return; }
-        self::same([(int) $this->op->id, $this->pair()], [(int) $result->id, $result->only(['state', 'safe_code'])], $label.' ('.$this->kind.' wait): returned operation');
+        same([(int) $this->op->id, $this->pair()], [(int) $result->id, $result->only(['state', 'safe_code'])], $label.' ('.$this->kind.' wait): returned operation');
     }
 
     private function pair(): array
@@ -132,10 +132,6 @@ final class StoredWait
         }
         return null;
     }
-
-    /** A failed fact names what was found, so the report shows the actual row. */
-    private static function same(mixed $expected, mixed $actual, string $label): void
-    { same($expected, $actual, $label.': expected '.json_encode($expected).', found '.json_encode($actual)); }
 
     private static function minor(mixed $amount): int { return (int) round(((float) $amount) * 100); }
 }
