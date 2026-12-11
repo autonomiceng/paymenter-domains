@@ -46,13 +46,14 @@ final class FeedQueue
             throw new \DomainException('Offer work superseded or expired.');
         }
     }
+    /** $values['offer_work'] is the turn's decoded work; hints saved meanwhile are merged into it before it is written. */
     public function save(AccountBinding $b, object $job, array $values): void
     {
         $this->edit($b, function ($q, $row) use ($b, $job, $values): void {
             $this->current($b, $job);
             if (isset($values['offer_work'])) {
                 // Hints may arrive outside locks while the provider read is in flight.
-                $stored = OfferState::decode($row->offer_work); $next = OfferState::decode($values['offer_work']);
+                $stored = OfferState::decode($row->offer_work); $next = $values['offer_work'];
                 $copied = $job->factsRead;
                 foreach ($stored['facts'] ?? [] as $tld => $state) {
                     if ($state !== ($copied[$tld] ?? null)) { $next['facts'][$tld] = $state; }

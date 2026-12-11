@@ -8,10 +8,12 @@ require __DIR__.'/Support/commerce.php';
 require __DIR__.'/Support/offer-commerce.php';
 use App\Models\{Plan, Product};
 use Illuminate\Support\Facades\{Cache, DB};
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, Edit, FactsObserved, Facts, FeedObserved, Intent, Query};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, Edit, FactsObserved, Facts, FeedObserved, Intent, PricedFeed, Query};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
+use Paymenter\Extensions\Servers\Domains\Data\RequestContext;
 use Paymenter\Extensions\Servers\Domains\Data\CostUnit;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, SalesPolicy, Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomTestTransfer, NativeCatalogue, PricingRule, Storefront};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, EnomTestTransfer, NativeCatalogue, PricingRule, Storefront};
 
 extract(commerceFixture(true, ending: 'net', registrars: ['enom']));
 $b = AccountBindings::binding(Account::where('server_id', $tlds[0]->server_id)->sole());
@@ -71,16 +73,47 @@ DB::transaction(function () use ($names, $base, $native): void {
 });
 same($count + 1, Tld::count(), 'Scale catalogue holds every ending');
 
-// The read's own peak, above what the process already holds; the PHP default limit stays in force.
-$ceiling = 64 * 1024 * 1024;
-$measure = static function (callable $read): array {
-    gc_collect_cycles(); $before = memory_get_usage(); memory_reset_peak_usage();
-    $start = hrtime(true); $result = $read();
-    return [$result, memory_get_peak_usage() - $before, intdiv(hrtime(true) - $start, 1000000)];
+// Each path's own peak above what the process already holds, used and allocated: the PHP limit counts allocated memory,
+// which a fragmented heap keeps above used. The PHP default limit stays in force. The test app has Paymenter's development
+// packages, whose query recorder keeps the bindings of the last 200 queries; production installs without them, and here
+// the recorder would hold each saved feed buffer many times over.
+app(Spatie\LaravelIgnition\Recorders\QueryRecorder\QueryRecorder::class)->setReportBindings(false)->reset();
+$measure = static function (callable $run): array {
+    gc_collect_cycles(); $used = memory_get_usage(); $real = memory_get_usage(true); memory_reset_peak_usage();
+    $start = hrtime(true); $result = $run();
+    return [$result, memory_get_peak_usage() - $used, memory_get_peak_usage(true) - $real, intdiv(hrtime(true) - $start, 1000000)];
 };
-[$rows, $peak, $ms] = $measure(static fn () => $offers->priceMatches());
-echo 'Price check at '.($count + 1).' endings: peak '.$peak.' bytes, '.$ms." ms\n";
-expect($peak < $ceiling, 'Price check stays under 64 MB at '.($count + 1).' endings; peak '.$peak);
+$mb = static fn (int $bytes): string => round($bytes / 1048576, 1).' MB';
+
+// domains:test-refresh and the runtime tick publish a price feed in account turns: the first buffers every ending's
+// costs, then each turn publishes 25 of them. Turns that held copies of the whole buffer ran out of 128 MB on the demo.
+// The feed observes the seed's costs again, so every ending must still publish exactly what the seed does.
+$clock->instant = $now = $now->modify('+1 minute');
+$observed = array_map(static fn (Cost $c) => new Cost($c->action, $c->term, $c->enabled, $c->total, $c->sourceUnit, $c->source, $now, $now->modify('+1 day')), $costs);
+$feed = new class($b, ['net', ...$names], $observed) implements PricedFeed {
+    public function __construct(private readonly object $b, private readonly array $endings, private readonly array $costs) {}
+    public function priceReads(): int { return 1; }
+    public function factsReads(): int { return 0; }
+    public function prices(RequestContext $context): iterable { foreach ($this->endings as $e) { yield new FeedObserved($this->b, $e, $this->costs); } }
+    public function facts(string $tld, RequestContext $context): FactsObserved { throw new LogicException('No facts reads.'); }
+};
+$worker = new OfferWork($ports->writer(), $clock, new AccountReadBudget($clock, 25), static fn () => $feed, static fn () => 100);
+$worker->sync($b); $turnCeiling = 16 * 1024 * 1024;
+foreach (['Feed read turn', 'Publication turn'] as $label) {
+    [$result, $peak, $real, $ms] = $measure(static fn () => $worker->accountTurn($b->serverId));
+    echo $label.' at '.($count + 1).' endings: peak '.$mb($peak).', allocated '.$mb($real).', '.$ms." ms\n";
+    same('worked', $result, $label.' works');
+    expect($peak < $turnCeiling && $real < $turnCeiling, $label.' stays under 16 MB at '.($count + 1).' endings; peak '.$peak.', allocated '.$real);
+}
+same($count + 1 - 2 * OfferWork::BATCH, $worker->status($b)['remaining'], 'Each turn publishes one batch of the buffered feed');
+while ($worker->status($b)['remaining'] > 0) { $worker->accountTurn($b->serverId); }
+$observedAt = DB::table('domains_prices')->where('server_id', $b->serverId)->where('action', 'register')->where('term', 10)->pluck('observed_at');
+same([$count + 1, [$now->getTimestamp()]], [count($observedAt), array_values(array_unique(array_map(static fn ($at) => (new DateTimeImmutable($at))->getTimestamp(), $observedAt->all())))],
+    'The feed reached every ending');
+
+[$rows, $peak, $real, $ms] = $measure(static fn () => $offers->priceMatches());
+echo 'Price check at '.($count + 1).' endings: peak '.$mb($peak).', allocated '.$mb($real).', '.$ms." ms\n";
+expect($peak < 64 * 1024 * 1024, 'Price check stays under 64 MB at '.($count + 1).' endings; peak '.$peak);
 $shape = static fn (array $rows): array => array_map(static fn ($r) => [$r['action'], $r['term'], $r['catalogue'], $r['plan'] !== null, $r['mismatch']], $rows);
 $byEnding = [];
 foreach ($rows as $row) { $byEnding[$row['tld']][] = $row; }
@@ -89,9 +122,9 @@ same([], array_keys(array_filter($byEnding, static fn ($r) => $shape($r) !== $sh
 unset($rows, $byEnding);
 
 Cache::flush();
-[$rows, $peak, $ms] = $measure(static fn () => $store->catalogueEndings());
-echo 'Cold storefront list at '.($count + 1).' endings: peak '.$peak.' bytes, '.$ms." ms\n";
-expect($peak < $ceiling, 'Cold storefront list stays under 64 MB at '.($count + 1).' endings; peak '.$peak);
+[$rows, $peak, $real, $ms] = $measure(static fn () => $store->catalogueEndings());
+echo 'Cold storefront list at '.($count + 1).' endings: peak '.$mb($peak).', allocated '.$mb($real).', '.$ms." ms\n";
+expect($peak < 64 * 1024 * 1024, 'Cold storefront list stays under 64 MB at '.($count + 1).' endings; peak '.$peak);
 same($count + 1, count($rows), 'Storefront lists every ending');
 same([], array_column(array_filter($rows, static fn ($row) => [...$row, 'tld' => 'net'] !== $seed[0]), 'tld'), 'Every ending shows the same terms and prices as the seed');
 $nativeSuccessful = true;
