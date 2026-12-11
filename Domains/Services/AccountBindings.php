@@ -489,7 +489,8 @@ final class AccountBindings
     {
         $binding = new AccountBinding($account->registrar_key, (int) $account->server_id,
             Environment::from($account->environment), $account->stable_identity);
-        if (!hash_equals($binding->fingerprint, $account->account_fingerprint)) { throw new \DomainException('Registrar binding mismatch.'); }
+        // An account without a stored fingerprint is a mismatch, not a type error.
+        if (!hash_equals($binding->fingerprint, (string) $account->account_fingerprint)) { throw new \DomainException('Registrar binding mismatch.'); }
         return $binding;
     }
 
