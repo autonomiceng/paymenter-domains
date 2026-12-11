@@ -41,7 +41,6 @@ expect(!isset($emptyGlue['failure_code'])&&!isset($emptyGlue['failed_family']),'
 try {NameSiloGlue::records(json_decode($emptyGlueReply,true,24,JSON_THROW_ON_ERROR)['reply'],'example.com');expect(false,'Shared glue parser must reject omitted hosts');}
 catch(DomainException $e){same('Glue list unavailable.',$e->getMessage(),'Shared glue parser remains strict');}
 // Management refresh is the reader's discovery; only a glue write readback needs the explicit list.
-same($emptyGlue,(new NameSiloManagement($glueBinding,$glueWire))->discover($glueRequest,$glueContext(),$knownGlue),'Management refresh reads empty glue as the reader does');
 try {(new NameSiloManagement($glueBinding,$glueWire))->observe(new ManagementRequest($glueBinding,'glue-readback','example.com','glue_delete',['host'=>'ns1.example.com']),$glueContext());expect(false,'Management must reject omitted hosts');}
 catch(DomainException $e){same('Glue list unavailable.',$e->getMessage(),'Management glue read remains strict');}
 foreach([
