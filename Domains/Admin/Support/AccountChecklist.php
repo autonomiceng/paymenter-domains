@@ -57,7 +57,6 @@ final class AccountChecklist
         $rows[]=self::transfers($a,$binding,$gates['transfer'],$off);
         $settings=$binding?RegistrarRegistry::settings($binding):null;
         foreach(['renewal'=>['Renewals',self::RENEWALS],'management'=>['DNS, nameservers and contacts',self::MANAGEMENT]] as $key=>[$label,$help]){
-            if($key==='management'&&$a->registrar_key==='namesilo'){$help='Sends nameserver and contact changes to NameSilo. DNS records and DNSSEC are not offered for NameSilo.';}
             $switch=$settings?->switch($key);
             $row=match(true){
                 $switch===null=>[...self::unavailable($label,$help),'cause'=>'Restore the API connection first.'],

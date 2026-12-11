@@ -7,7 +7,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadRefusal;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails,ManagementPayload,ReadFailure};
 /** Named reads only. DNS records and DS records are read only when $records is on, as the runtimes and management readback
- * do; without it a sync reads nameservers, flags, glue and contacts and never reports the record families as failed.
+ * do, and the domain uses NameSilo's nameservers; otherwise they are reported as not applicable, so a domain on outside
+ * nameservers still reads nameservers, flags, glue and contacts and is never held for them.
  * Reading DS records grants no DS change: that stays on the reviewed registry facts. */
 final class ObservationReader extends Management
 {
@@ -27,14 +28,17 @@ final class ObservationReader extends Management
         $out=array_fill_keys(['dns','srv','ds'],['state'=>'unknown','records'=>[]]);
         $out['glue']=['state'=>'partial','records'=>array_filter($knownGlue,fn($ip)=>$ip!=='')];
         $out['settings']=array_fill_keys(['nameservers','contacts','flags'],['state'=>'unknown','facts'=>[]]);
+        $ns=[];
         try { $ns=ManagementPayload::nameservers(array_map(fn($row)=>$row['nameserver']??null,$facts['nameservers']??[]));
             $out['settings']['nameservers']=['state'=>'complete','facts'=>['nameservers'=>$ns]];
         } catch (\Throwable) {}
+        $records=$this->records&&Dns::defaultDns($ns);
+        if (!$records) { $out['not_applicable']=['dns','ds']; }
         $flags=array_intersect_key($facts,array_flip(['locked','privacy','auto_renew']));
         $out['settings']['flags']=['state'=>in_array(null,$flags,true)?'partial':'complete','facts'=>$flags];
         $family='dns';
         try {
-            if ($this->records) {
+            if ($records) {
                 $out['dns']=Dns::inventory($this->read($r,$c,'dnsListRecords',['domain'=>$r->name]),$r->name);
                 if ($out['dns']['state']!=='complete') { throw new \DomainException('DNS incomplete.'); }
                 // Only an explicit list is complete; a missing collection stays unknown, never empty.

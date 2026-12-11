@@ -41,7 +41,7 @@ $wire=new class($state) implements DeadlineTransport {
     public function sendWithin($e,$c,$r,#[SensitiveParameter]string $key,int $timeout):TransportResponse{
         same(0,DB::transactionLevel(),'Legacy holding reads outside locks');same('getDomainInfo',$r->command,'Scheduled legacy read has no offer or write command');
         expect($timeout>0&&$timeout<=25000,'Legacy read deadline bounded');$this->state->calls[]=$r->command;
-        return new TransportResponse(200,json_encode(['request'=>['operation'=>$r->command],'reply'=>['code'=>300,'detail'=>'synthetic','created'=>'2020-01-01','expires'=>'2028-01-01','status'=>'Active','auto_renew'=>'No','private'=>'No','locked'=>'Yes','contact_ids'=>array_fill_keys(['registrant','administrative','technical','billing'],'900001'),'nameservers'=>[['nameserver'=>'ns1.provider.example.net'],['nameserver'=>'ns2.provider.example.net']]]]));
+        return new TransportResponse(200,json_encode(['request'=>['operation'=>$r->command],'reply'=>['code'=>300,'detail'=>'synthetic','created'=>'2020-01-01','expires'=>'2028-01-01','status'=>'Active','auto_renew'=>'No','private'=>'No','locked'=>'Yes','contact_ids'=>array_fill_keys(['registrant','administrative','technical','billing'],'900001'),'nameservers'=>[['nameserver'=>'ns1.dnsowl.com'],['nameserver'=>'ns2.dnsowl.com']]]]));
     }
 };
 $registry=new RegistrarRegistry;$registry->register('namesilo',['token'],new class implements Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier{
@@ -90,7 +90,7 @@ same([...$installed['families'],'dns'=>'supported'],$saved['expected_families'],
 same([$t0->format(DATE_ATOM),2],[$saved['at'],$saved['sequence']],'The whole-observation time and sequence stay');
 same(['unknown','unknown'],[$saved['families']['srv']['state'],$saved['families']['ds']['state']],'Unsupported siblings stay unknown');
 same([$versioned['families']['glue']['state'],$versioned['families']['glue']['records']],[$saved['families']['glue']['state'],$saved['families']['glue']['records']],'Saved glue evidence stays');
-// Refresh through the explicitly supplied DNS adapter reads complete DNS and settings and sends no change.
+// Refresh of a domain on NameSilo's nameservers reads complete DNS and settings and sends no change.
 $clock->instant=$later->modify('+1 minute');$adapterCalls=[];
 $contact=['first_name'=>'Synthetic','last_name'=>'Person','company'=>'','address'=>'1 Example Street','address2'=>'','city'=>'Portland','state'=>'OR','zip'=>'97201','country'=>'US','email'=>'synthetic@example.com','phone'=>'+1.5035550123'];
 $adapterExchange=static function($origin,$cmd,$p,$timeout)use(&$adapterCalls,$contact):string {
@@ -98,7 +98,7 @@ $adapterExchange=static function($origin,$cmd,$p,$timeout)use(&$adapterCalls,$co
     if($cmd==='listRegisteredNameServers'){return '{"request":{"operation":"listRegisteredNameServers"},"reply":{"code":300,"detail":"success","hosts":[{"host":"ns1","ip":"8.8.8.8"}]}}';}
     $reply=['code'=>300,'detail'=>'synthetic']+match($cmd){
         'getDomainInfo'=>['created'=>'2020-01-01','expires'=>'2028-01-01','status'=>'Active','auto_renew'=>'No','private'=>'No','locked'=>'Yes',
-            'nameservers'=>[['nameserver'=>'ns1.provider.example.net'],['nameserver'=>'ns2.provider.example.net']],'contact_ids'=>array_fill_keys(['registrant','administrative','technical','billing'],'900001')],
+            'nameservers'=>[['nameserver'=>'ns1.dnsowl.com'],['nameserver'=>'ns2.dnsowl.com']],'contact_ids'=>array_fill_keys(['registrant','administrative','technical','billing'],'900001')],
         'dnsListRecords'=>['resource_record'=>[['record_id'=>'fresh1','type'=>'A','host'=>'legacy-observed-placeholder.com','value'=>'192.0.2.3','ttl'=>'300','distance'=>'0']]],
         'dnsSecListRecords'=>['ds_record'=>[]],
         'contactList'=>['contact'=>[...$contact,'contact_id'=>$p['contact_id']]],
