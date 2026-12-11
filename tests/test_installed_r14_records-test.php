@@ -5,7 +5,8 @@ require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-panel.php';
 use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Services\Installation;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{Staff,DomainFacts};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies;
 (new Installation)->install();staffPanel();[, $d]=staffData(ordinaryCompleted:true);
 $actor=staffUser(array_keys(Staff::permissions()));Auth::setUser($actor);
@@ -16,7 +17,7 @@ app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new
 $d->update(['observation'=>['record_failure'=>['identity'=>ObservationRecords::identity($d),'at'=>$now->format(DATE_ATOM)],'read_retry'=>['at'=>$now->format(DATE_ATOM)]],'last_synced_at'=>null]);
 DB::table('domains_observation_work')->insert(['domain_id'=>$d->id,'server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint,'generation'=>$d->authority_generation,'phase'=>'holding','due_at'=>$now->getTimestamp()+60,'tries'=>2,'safe_code'=>'read_failed']);
 $d->server->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['type'=>'boolean','value'=>true]);
-$facts=DomainFacts::for($d->fresh());$recordFamilies=RecordFamilies::read($d->fresh(),$now);
+$facts=DomainDecisions::for($d->fresh());$recordFamilies=RecordFamilies::read($d->fresh(),$now);
 $body=view('domains::partials.record-families',compact('recordFamilies')+['staff'=>true])->render();
 $nativePage=new \Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 $row=new ReflectionMethod($nativePage,'row');$rows=[];
@@ -30,7 +31,7 @@ same(null,$facts['DNS records']['sub'],'DNS records does not repeat the failed r
 foreach(['Last sync','DNS records']as$label){$text=json_encode($facts[$label]);
  if($label==='Last sync'&&!str_contains($text,'The registrar read failed.')){$errors[]=$label.' does not explain the failed read';}
  if(str_contains($text,'Fills in by itself')||str_contains($text,'Use Sync now')){$errors[]=$label.' promises a day or asks for a manual sync';}}
-$d->update(['provider_expires_at'=>null]);$facts=DomainFacts::for($d->fresh());
+$d->update(['provider_expires_at'=>null]);$facts=DomainDecisions::for($d->fresh());
 expect(!str_contains($facts['Contacts']['sub']??'','Next automatic retry:'),'Missing Contacts retain their own repair instruction');
 expect(!str_contains($facts['Expires']['sub']??'','Next automatic retry:'),'Missing confirmed expiry does not promise an observation confirmation');
 same([null,null],[$facts['Nameservers']['value'],$facts['Nameservers']['sub']],'Unread nameservers stay Missing; Last sync names the automatic retry once');
@@ -44,18 +45,18 @@ $known=['state'=>'complete','records'=>[]];
 $d->update(['observation'=>['records'=>['identity'=>ObservationRecords::identity($d->fresh()),'at'=>$now->format(DATE_ATOM),'sequence'=>0,'format'=>1,'capability_revision'=>$d->registrar_key.'-records-1',
     'expected_families'=>array_fill_keys(['dns','srv','ds','glue'],'supported'),'families'=>array_fill_keys(['dns','srv','ds','glue'],$known),
     'settings'=>['nameservers'=>['state'=>'complete','facts'=>['nameservers'=>['ns1.example.net','ns2.example.net']]],'contacts'=>['state'=>'complete','facts'=>[]],'flags'=>['state'=>'complete','facts'=>[]]]]]]);
-$contactsFamily=array_column(RecordFamilies::read($d->fresh(),$now)['rows'],null,'kind')['contacts'];$contactsFact=DomainFacts::for($d->fresh())['Contacts'];
+$contactsFamily=array_column(RecordFamilies::read($d->fresh(),$now)['rows'],null,'kind')['contacts'];$contactsFact=DomainDecisions::for($d->fresh())['Contacts'];
 same([null,'complete'],[$contactsFact['value'],$contactsFamily['state']],'Fixture: contacts read complete, none saved');
 $familyRow=new ReflectionMethod($nativePage,'familyRow');
 $contactsHtml=\Filament\Schemas\Schema::make($nativePage)->components([$familyRow->invoke($nativePage,$contactsFamily,$contactsFact,[])])->toHtml();
 $contactsDom=new DOMDocument;@$contactsDom->loadHTML($contactsHtml);$contactsXp=new DOMXPath($contactsDom);
 same(\Paymenter\Extensions\Servers\Domains\Presentation\State::NotSet->label(),panelRowValue($contactsHtml,'Contacts'),'A complete read with no saved contacts reads Not set, not a failed read');
 expect(str_contains($contactsHtml,'data-domains-tone="warn"'),'No saved contacts stays a job for staff');
-expect(str_contains($contactsHtml,DomainFacts::ADD_CONTACTS),'Missing contacts keep their own step during a failed read');
+expect(str_contains($contactsHtml,DomainDecisions::ADD_CONTACTS),'Missing contacts keep their own step during a failed read');
 // ui-r15 R5: once the read stopped, a sync won't help. DS is a plain red Missing, and partial families ask for no refresh.
 DB::table('domains_observation_work')->where('domain_id',$d->id)->update(['safe_code'=>'read_unavailable','tries'=>5,'due_at'=>0]);
 $s=$d->fresh()->observation;$s['records']['families']['ds']=['state'=>'unknown','records'=>[]];$s['records']['families']['glue']=['state'=>'partial','records'=>[]];$d->update(['observation'=>$s]);
-same('Read stopped',DomainFacts::for($d->fresh())['Last sync']['value'],'Fixture: the read stopped');
+same('Read stopped',DomainDecisions::for($d->fresh())['Last sync']['value'],'Fixture: the read stopped');
 $ds=\Paymenter\Extensions\Servers\Domains\Presentation\DsState::staff($d->fresh());same([null,null],[$ds['value'],$ds['sub']],'Stopped read: DS is plain Missing');
 $dsHtml=\Filament\Schemas\Schema::make($nativePage)->components([$familyRow->invoke($nativePage,array_column(RecordFamilies::read($d->fresh(),$now)['rows'],null,'kind')['ds'],$ds,[])])->toHtml();
 expect(!str_contains($dsHtml,'Sync this domain')&&str_contains($dsHtml,'data-domains-tone="err"'),'Stopped read: the DS row is red and asks for no sync');

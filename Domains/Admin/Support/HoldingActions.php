@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\{Auth,Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks,RenewalStop,StaffHoldingReview,HoldingNativeIdentity,StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 /** Owned holding actions only; native service controls remain upstream. */
 final class HoldingActions
 {
@@ -35,7 +36,7 @@ final class HoldingActions
         foreach(StaffHoldingReview::ACTIONS as$name=>$unused){
             $label=self::LABELS[$name];
             $out[]=Action::make($name)->label($label)->color('gray')->modalSubmitAction(fn(Action $action)=>$name==='stop'?$action->color('danger'):$action)
-                ->visible(fn()=>Staff::can(StaffHoldingReview::permission($name))&&($name==='stop'?!$stopped&&DomainFacts::registered($d):$stopped))
+                ->visible(fn()=>Staff::can(StaffHoldingReview::permission($name))&&($name==='stop'?!$stopped&&DomainDecisions::registered($d):$stopped))
                 ->requiresConfirmation()->modalHeading($name==='stop'?'Turn off auto-renew?':'Turn on auto-renew?')->modalDescription(self::description($name))->modalSubmitActionLabel($label.' auto-renew')->modalWidth('lg')
                 ->schema([Hidden::make('review_key')->default(fn()=>StaffHoldingReview::ticket((int)Auth::id(),(int)$d->id,$name,$stamp,app(Clock::class))),
                     Textarea::make('reason')->label('Reason')->required()->minLength(5)->maxLength(500)->rows(3)

@@ -7,7 +7,7 @@ require __DIR__.'/Support/departure-render.php';
 $nativeSuccessful=false;
 $page->assertActionEnabled('stop');
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,State};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Contracts\DnsReader;
@@ -20,7 +20,7 @@ $note=$table->getColumn('note')->record($record);$rendered=(string)$note->format
 $dom=Dom\HTMLDocument::createFromString('<!doctype html><meta charset="utf-8">'.$rendered,LIBXML_NOERROR);
 $word=$dom->querySelector('[data-domains-tone]');$reason=$dom->querySelector('[data-piece="sub"]');
 $check($word!==null&&trim($word->textContent)===State::Delayed->label(),'The delayed attention item exposes its state');
-$cause=DomainFacts::alertCause('departure_review',$record);
+$cause=DomainDecisions::alertCause('departure_review',$record);
 $check($reason!==null&&str_contains($reason->textContent,explode('. ',$cause)[1])&&str_contains($reason->textContent,Fact::day($record->provider_expires_at)->text),'The delayed item retains its next step and expiry data');
 $check($table->getRecordUrl($record)===\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource::getUrl('view',['record'=>$record->id]),'The departure next step opens its domain');
 $check($table->getColumn('auto_renew')->record($record)->getState()===State::Paused->label(),'The list shows paused renewal authority');

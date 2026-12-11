@@ -61,11 +61,11 @@ foreach (['policy' => [$operation, 'enom_test_reconciliation_call_cap'], 'eviden
     $data->update([$field => 'd09-explicit-unreadable-fixture']);
     $operation->update(['safe_code' => $code]);
     $unreadablePage=Livewire::actingAs($metadataViewer)->test(ViewDomain::class,['record'=>$pending->id])->assertSuccessful()
-        ->assertSee('Registration not confirmed by the registrar.')->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::UNREADABLE)
+        ->assertSee('Registration not confirmed by the registrar.')->assertSee(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::UNREADABLE)
         ->assertSee('Check request #'.$request->id)->assertDontSee('Error 545 - Name server does not exist');
     $checkLink($unreadablePage->html());
     if($field==='policy'){Livewire::actingAs($metadataViewer)->test(ViewOperation::class,['record'=>$request->id])
-        ->assertSuccessful()->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::UNREADABLE);}
+        ->assertSuccessful()->assertSee(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::UNREADABLE);}
     $data->update([$field => $original]);
     $operation->update(['safe_code'=>$request->safe_code]);
 }

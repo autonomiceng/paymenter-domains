@@ -47,7 +47,7 @@ final class PaidUncertainty
     public static function accounts(?int $server=null): ?\Illuminate\Support\HtmlString
     {
         $lines=[];
-        foreach (self::holds($server) as $h) { $lines[]=($h['url']?DomainFacts::requestLink($h['url'],$h['label']):e($h['label'])).' '.e(self::line($h)); }
+        foreach (self::holds($server) as $h) { $lines[]=($h['url']?DomainNotices::requestLink($h['url'],$h['label']):e($h['label'])).' '.e(self::line($h)); }
         return $lines?new \Illuminate\Support\HtmlString(implode('<br>',$lines)):null;
     }
     /** The Registrars list Note for a held account: the same step as its banner, so the list never shows the account as clear. */
@@ -90,7 +90,7 @@ final class PaidUncertainty
             // A request the list can't show (an older registration of the domain) is still named, by itself.
             $count=max(1,(int)($review->total??0)); $first=$count===1?((int)($review->first??0) ?: (int)$oldest):0;
             [$label,$url,$until]=$count===1
-                ? ['Check request #'.$first,DomainFacts::requestUrl(['request'=>$first]),'it is checked']
+                ? ['Check request #'.$first,DomainNotices::requestUrl(['request'=>$first]),'it is checked']
                 : ['Check '.$count.' requests',RegistrarFacts::requestsUrl((int)$id,[],paidUncertainty:true),'they are checked'];
             $out[]=['server_id'=>(int)$id,'label'=>$label,'url'=>$url,'until'=>$until,'name'=>(string)($names->get($id) ?: 'this registrar account'),'count'=>$count,'state'=>($op=$firstOps->get($id)) !== null && self::waitState($op, $renewals[$op->id] ?? null) === State::Delayed ? State::Delayed : State::Checking];
         }

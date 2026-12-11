@@ -9,7 +9,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarAccount,Registrar
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ListDomains;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ListOperations;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts,RegistrarFacts,Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{RegistrarFacts,Staff};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 // One staff price read checks staff access and the catalogue gate a fixed few times; per term it would add 36 here.
@@ -129,7 +130,7 @@ same('Domains on this registrar account with open alerts. The sidebar counts all
 parse_str((string)parse_url((string)$alerts['buttons'][0]->getUrl(),PHP_URL_QUERY),$query);
 $records=Livewire::actingAs($staff)->withQueryParams($query)->test(ListDomains::class)->assertSuccessful()->instance()->getTableRecords();
 same($expected,collect($records->items())->pluck('id')->sort()->values()->all(),'View domains opens exactly the domains needing staff');
-expect(DomainFacts::status($live)['alert']!==null&&DomainFacts::status($held)['act'],'Each listed row asks staff to act');
+expect(DomainDecisions::status($live)['alert']!==null&&DomainDecisions::status($held)['act'],'Each listed row asks staff to act');
 same('6',(string)DomainResource::getNavigationBadge(),'The menu badge counts the same rows');
 // Native encrypted casts must contain one unreadable request without breaking every candidate row.
 foreach(['queued','held'] as $state){
@@ -137,8 +138,8 @@ foreach(['queued','held'] as $state){
     Domain::whereKey($bad->domain_id)->update(['status'=>'transfer_pending']);
     DB::table('domains_operations')->where('id',$bad->id)->update(['payload'=>'synthetic-unreadable-ciphertext']);
     $domain=$bad->domain()->firstOrFail();
-    $status=DomainFacts::status($domain);
-    same(DomainFacts::UNREADABLE.' Check request #'.$bad->id.'.',$status['step'],'Unreadable request has a named recovery step');
+    $status=DomainDecisions::status($domain);
+    same(DomainDecisions::UNREADABLE.' Check request #'.$bad->id.'.',$status['step'],'Unreadable request has a named recovery step');
     expect($status['act'],'Unreadable request requires staff');
     ObligationAlerts::record($domain,'operation_review',now()->getTimestamp(),(int)$bad->id);
     same(1,Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries::status(Domain::whereKey($domain->id),[$status['key']])->count(),

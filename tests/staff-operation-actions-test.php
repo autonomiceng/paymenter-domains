@@ -11,7 +11,8 @@ use Livewire\Livewire;
 use Filament\Notifications\Notification;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts,Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,AccountReadBudget,HistoryAcceptances,DomainObservation,ObligationAlerts,ObservationSchema,ObservationWork,Refunds,RenewalReplacements,StaffOperationReview,StaffOperations};
 $all[]=Staff::COSTS;$staff->role->update(['permissions'=>$all]);
@@ -180,7 +181,7 @@ same(1,$secondaryReads,'The read control reaches the secondary request lookup');
 $paused=$new(placeholderComFixtureName('staff-hold-release-placeholder.com'));$stages=[];
 $inspect=static function($op)use($clock):void{$d=$op->domain->fresh();$now=$clock->now()->getTimestamp();ObligationAlerts::finish($d,ObligationAlerts::retained(['domain'=>$d,'operations'=>$d->operations()->get()],$now),$now);};
 $stage=static fn(string $at,$op)=>[$at,$op->fresh()->state,DB::table('domains_obligation_alerts')->where('domain_id',$op->domain_id)->where('code','operation_review')
-    ->where('operation_id',$op->id)->whereNull('resolved_at')->exists(),DomainFacts::status($op->domain->fresh())['step']];
+    ->where('operation_id',$op->id)->whereNull('resolved_at')->exists(),DomainDecisions::status($op->domain->fresh())['step']];
 $run($paused,'hold');ObligationAlerts::record($paused->domain->fresh(),'operation_review',$clock->now()->getTimestamp(),(int)$paused->id);$inspect($paused);$stages[]=$stage('held',$paused);
 $clock->instant=$clock->now()->modify('+60 seconds');$run($paused->fresh(),'release');$stages[]=$stage('released',$paused);
 Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$paused->domain_id])->assertSee('Pending registration')->assertDontSee('Registrar request needs a check');
@@ -190,7 +191,7 @@ $named='Registrar request needs a check. Check request #'.$paused->id.'.';$movin
 same([['held','held',true,$holdText.'. Check request #'.$paused->id.'.'],['released','queued',true,$moving],['inspected','queued',false,$moving],['raised again','queued',true,$named]],
     $stages,'A staff hold keeps its alert; the release lets the request move and the next inspection closes the alert, until it is raised again');
 // Held while open, a request names its check once: on the status line, not again on the Registrar row.
-$run($paused->fresh(),'hold');same(false,str_contains((string)DomainFacts::for($paused->domain->fresh())['Registrar']['sub'],'needs a check'),'Held request is named once, not again on the Registrar row');
+$run($paused->fresh(),'hold');same(false,str_contains((string)DomainDecisions::for($paused->domain->fresh())['Registrar']['sub'],'needs a check'),'Held request is named once, not again on the Registrar row');
 // A registration that settles with a below-cost charge keeps its alert. A request that succeeds clean closes its own alert:
 // management-correction-deferral-test.php.
 [$settling]=$prepare(placeholderComFixtureName('staff-settle-below-placeholder.com'));

@@ -60,9 +60,9 @@ same($context->reason, $d->snapshot['holding']['reason'], 'Imported reason is re
 // A retained billing-window alert must never contradict original renewal-off intent.
 staffPanel(); \Illuminate\Support\Facades\Auth::login($staff);
 $d->update(['observation' => [...($d->observation ?? []), 'adoption_review' => ['inside_issue_window' => true, 'near_due' => true]]]);
-$facts = \Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::for($d->fresh());
+$facts = \Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($d->fresh());
 same(['Off', 'Set at import'], [$facts['Renewal']['value'], $facts['Renewal']['sub']], 'Renewal-off staff fact reflects original intent');
-same(null, \Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::notice($d->fresh()), 'Renewal off at import: no cutoff notice');
+same(null, \Paymenter\Extensions\Servers\Domains\Admin\Support\DomainNotices::notice($d->fresh()), 'Renewal off at import: no cutoff notice');
 \Livewire\Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class, ['record' => $d->id])
     ->assertSee('Set at import')->assertDontSee('Imported after the invoice date');
 same($money, scenarioMoney(), 'Adoption history never rewrites invoice/payment/reference/credit'); same(0, Operation::count(), 'History never fabricates operation/funding/refund candidates');

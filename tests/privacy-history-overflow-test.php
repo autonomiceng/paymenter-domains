@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/Support/nameserver-pages.php';
 use Illuminate\Support\Facades\{Auth,Cache,DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
 $afterLockChecks=$clock->now()->modify('+61 seconds');
 [$requested,$driver]=$holding('requested-page-placeholder.com',NameserverEvidence::requested(['ns1.example.net','ns2.example.net'],'registration_request',$clock->now()));
@@ -18,7 +18,7 @@ foreach (['privacy_enable'=>true,'privacy_disable'=>false] as $action=>$enabled)
     Cache::flush(); $toggle=$submit($requested,$driver,$action);
     same('succeeded',$management->run($toggle->id,$driver)->state,'Enom privacy toggle has confirmed readback');
     same($enabled,$owners->present($requested->fresh())->management['privacy']['state'],'Customer reads confirmed Enom privacy');
-    same($enabled?'On':null,DomainFacts::for($requested->fresh())['WHOIS privacy']['value']??null,'Staff sees Enom privacy only while it is on');
+    same($enabled?'On':null,DomainDecisions::for($requested->fresh())['WHOIS privacy']['value']??null,'Staff sees Enom privacy only while it is on');
 }
 Cache::flush();$toggle=$submit($requested,$driver,'privacy_enable');
 same('succeeded',$management->run($toggle->id,$driver)->state,'Privacy overflow retains the latest real enable readback');

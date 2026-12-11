@@ -6,7 +6,8 @@ use App\Admin\Resources\{OrderResource, UserResource};
 use Filament\Actions\{Action, ActionGroup};
 use Illuminate\Contracts\Encryption\DecryptException;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource, OperationResource};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts, EnomAnswerAction, Facts, HistoryRecovery, Labels, OperationActions, PaidUncertainty, RegistrarFacts, RequestFacts, RequestRows, Sheet, Staff, StaffReviewHistory, SupportDetails};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{EnomAnswerAction, Facts, HistoryRecovery, Labels, OperationActions, PaidUncertainty, RegistrarFacts, RequestFacts, RequestRows, Sheet, Staff, StaffReviewHistory, SupportDetails};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Row, Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailPage, Section};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -27,7 +28,7 @@ class ViewOperation extends RecordDetailPage
     {
         Staff::requireView(); $op=$this->getRecord();
         $domain=$op->domain;
-        try { $test=$domain!==null&&DomainFacts::test($domain); } catch (DecryptException) { $test=false; }
+        try { $test=$domain!==null&&DomainDecisions::test($domain); } catch (DecryptException) { $test=false; }
         $head=Head::make('Request #'.$op->id,Reader::Staff)->tag(OperationResource::demo($op),$test)
             ->state(RequestRows::state(RequestFacts::status($op,true,$op->domain),$op),'request-'.$op->id);
         if (($name=Fact::host($domain?->domain))!==null) { $head->fact(Labels::action($op->action).' of',$name); }
@@ -163,7 +164,7 @@ class ViewOperation extends RecordDetailPage
         $domainValue = RequestRows::text($domain?->domain, cause: 'Domain not found.');
         if ($domain !== null) {
             try {
-                $tag = DemoData::label(DemoData::is($domain), DomainFacts::test($domain), inline: true);
+                $tag = DemoData::label(DemoData::is($domain), DomainDecisions::test($domain), inline: true);
                 if ($tag->toHtml() !== '') {
                     $domainValue = $domainValue->tagged($tag);
                 }
@@ -223,7 +224,7 @@ class ViewOperation extends RecordDetailPage
                 $row=Row::make($facts['refund_label']??'Credit',RequestRows::text($facts['refund'],$facts['refund_sub']??null));
                 $payment[]=$fix?->isVisible()?$row->actions(Sheet::button($fix)):$row;
             }
-        } elseif ($check!==null) { $review[]=Row::make('Registrar reply',RequestRows::text(null,cause:DomainFacts::UNREADABLE))->actions($check); }
+        } elseif ($check!==null) { $review[]=Row::make('Registrar reply',RequestRows::text(null,cause:DomainDecisions::UNREADABLE))->actions($check); }
         return [
             ...($review===[]?[]:[Section::make($transferChecks!==null?'Registrar checks':'Review',$review)]),
             Section::make('Request',$request),
@@ -278,7 +279,7 @@ class ViewOperation extends RecordDetailPage
     protected function rail(): array
     {
         $op=$this->getRecord(); $rows=StaffReviewHistory::rows($op,Staff::requireView());
-        if ($rows===null) { return [Section::make('History',[Row::notice('history',Value::state(State::CouldntRead,Reader::Staff,DomainFacts::UNREADABLE))])]; }
+        if ($rows===null) { return [Section::make('History',[Row::notice('history',Value::state(State::CouldntRead,Reader::Staff,DomainDecisions::UNREADABLE))])]; }
         $steps=array_reverse(StaffReviewHistory::timeline($op,$rows,self::renewal($op)));
         if ($steps===[]) { return [Section::make('History',[],'No history yet.')]; }
         return [Section::make('History',[RequestRows::trace($steps)])];

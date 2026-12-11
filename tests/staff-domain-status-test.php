@@ -11,7 +11,8 @@ use Illuminate\Support\Facades\{Auth, DB, Schema};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource, OperationResource};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{ListDomains, ViewDomain};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts,Labels,RequestFacts,Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainNotices,Labels,RequestFacts,Staff};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainStatus, RequestStatus, State};
@@ -96,7 +97,7 @@ $cases['order: paid, code saved before pickup']=[$codeSaved->fresh(),'pending_tr
 $d=$invoiced($row('registration_pending','register','waiting'),'paid');
 DB::table('domains_domains')->where('id',$d->id)->update(['registrar_key'=>'namesilo']); DB::table('domains_operations')->where('domain_id',$d->id)->update(['registrar_key'=>'namesilo']);
 // No NameSilo account here, so the list note leads with that, as the domain's head does.
-$cases['order: paid, setup not finished']=[$d->fresh(),'action_required','Action required','Finish setup. Customer has not finished setup. Not sent yet.',DomainFacts::NO_ACCOUNT];
+$cases['order: paid, setup not finished']=[$d->fresh(),'action_required','Action required','Finish setup. Customer has not finished setup. Not sent yet.',DomainDecisions::NO_ACCOUNT];
 $d=$invoiced($row('registration_pending','register','waiting'),'pending'); DB::table('services')->where('id',$d->service_id)->update(['status'=>'cancelled']);
 $cases['order: closed with an open invoice']=[$d,'under_review','Under review','Order cancelled. Check the domain and its requests.'];
 // The live demo rows from the round 2 click test. An alert left by an old request must not outrank the open one.
@@ -158,32 +159,32 @@ $ids=static fn(string $key)=>DomainQueries::status(Domain::query()->where('domai
 $members=[]; $wrong=[];
 foreach ($cases as $name=>$case) {
     [$d,$key,$label,$step]=$case; $note=isset($case[4])?$case[4].' '.$step:$step;
-    $cell=$columns['status']->record($records[$d->id]); $status=DomainFacts::status($d->fresh());
+    $cell=$columns['status']->record($records[$d->id]); $status=DomainDecisions::status($d->fresh());
     $list=[$cell->getState(),$columns['note']->record($records[$d->id])->getState()];
     // The list draws On hold as Under review, from the closed word list; the note keeps who held it.
     $shown=$key==='on_hold'?State::UnderReview->label():$label;
     if ($list!==[$shown,$note]) { $wrong[]=$name.': list shows "'.implode(' / ',array_filter($list)).'", want "'.implode(' / ',array_filter([$shown,$note])).'"'; }
-    $line=DomainFacts::statusLine($status);
+    $line=DomainDecisions::statusLine($status);
     if ([$status['label'],$line]!==[$label,$step]) { $wrong[]=$name.': domain page shows "'.implode(' / ',array_filter([$status['label'],$line])).'", want the same as the list'; }
     if ($status['act'] && blank($line)) { $wrong[]=$name.': staff must act but read no next step'; }
     $members[$key][]=$d->id;
 }
 // One head word: for every status, staff read the customer's word and add their detail in the step.
-$heads=[]; foreach ($cases as $name=>[$d]) { $s=DomainFacts::status($d->fresh()); $customer=$s['key']==='on_hold'?'Under review':DomainStatus::SET[$s['key']][0]; if ($s['label']!==$customer) { $heads[]=$name.': staff "'.$s['label'].'", customer "'.$customer.'"'; } }
+$heads=[]; foreach ($cases as $name=>[$d]) { $s=DomainDecisions::status($d->fresh()); $customer=$s['key']==='on_hold'?'Under review':DomainStatus::SET[$s['key']][0]; if ($s['label']!==$customer) { $heads[]=$name.': staff "'.$s['label'].'", customer "'.$customer.'"'; } }
 same([],$heads,'Customers and staff read one head word for every status');
 // The amber note is for staff jobs only.
-same([true,false],array_map(fn(string $name)=>DomainFacts::status($cases[$name][0]->fresh())['act'],['walk: paid registration held for staff (1)','unpaid invoice']),'A staff job gets the mark, waiting on the customer does not');
-same(false,DomainFacts::status($codeSaved->fresh())['act'],'A paid transfer with its code saved needs no staff action');
+same([true,false],array_map(fn(string $name)=>DomainDecisions::status($cases[$name][0]->fresh())['act'],['walk: paid registration held for staff (1)','unpaid invoice']),'A staff job gets the mark, waiting on the customer does not');
+same(false,DomainDecisions::status($codeSaved->fresh())['act'],'A paid transfer with its code saved needs no staff action');
 Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$codeSaved->id])->assertSee('Transfer in progress.')->assertDontSee('Request status unclear.');
 Account::where('server_id',$seed->server_id)->update(['processing_enabled'=>false]);
-same([true,'Not sent. Orders are off for this account. Turn them on in Registrars.'],[DomainFacts::status($codeSaved->fresh())['act'],DomainFacts::status($codeSaved->fresh())['step']],'A code saved before pickup still respects Orders off');
+same([true,'Not sent. Orders are off for this account. Turn them on in Registrars.'],[DomainDecisions::status($codeSaved->fresh())['act'],DomainDecisions::status($codeSaved->fresh())['step']],'A code saved before pickup still respects Orders off');
 Account::where('server_id',$seed->server_id)->update(['processing_enabled'=>true]);
-same(false,isset(DomainFacts::for($cases['past expiry'][0]->fresh())['Next invoice']),'An expired domain has no next invoice to chase');
+same(false,isset(DomainDecisions::for($cases['past expiry'][0]->fresh())['Next invoice']),'An expired domain has no next invoice to chase');
 // A paid renewal stays unsent while Orders are off, so staff must read that, not in progress.
 $d=$row('active',null,null,null,730); $paid=Invoice::withoutEvents(fn()=>Invoice::create(['user_id'=>$d->user_id,'currency_code'=>'USD','status'=>'paid','due_at'=>now()]));
 $stopped=$request($d,'renew','queued',[...$sent($d),'invoice_id'=>$paid->id]); $members['active'][]=$d->id;
 Account::where('server_id',$stopped->server_id)->update(['processing_enabled'=>false]);
-same('Not sent. Orders are off for this account. Turn them on in Registrars.',DomainFacts::status($d->fresh())['step'],'Queued renewal says Orders are off on the domain: '.DomainFacts::status($d->fresh())['step']);
+same('Not sent. Orders are off for this account. Turn them on in Registrars.',DomainDecisions::status($d->fresh())['step'],'Queued renewal says Orders are off on the domain: '.DomainDecisions::status($d->fresh())['step']);
 same('Not sent. Orders are off for this account.',RequestFacts::reason($stopped->fresh()),'Queued renewal says Orders are off on the request');
 Account::where('server_id',$stopped->server_id)->update(['processing_enabled'=>true]);
 // An inspection closes only what is proven cleared, and the alert never flips while a fix moves along.
@@ -259,13 +260,13 @@ expect(in_array($link,panelNoticeLinks(Livewire::actingAs($viewer)->test(ViewDom
 same(null,$columns['note']->record($records[$one->id])->getUrl(),'No request link when there is nothing to open');
 // Auto-renew off near expiry reads as the customer sees it, and the filter finds it.
 $soon=$row('active','transfer','succeeded',null,10); $soon->forceFill(['renewal_policy'=>['owner_auto_renew'=>false]])->saveQuietly();
-same(['Action required','Auto-renew off'],array_values(array_intersect_key(DomainFacts::status($soon->fresh()),['label'=>1,'reason'=>1])),'Auto-renew off near expiry');
+same(['Action required','Auto-renew off'],array_values(array_intersect_key(DomainDecisions::status($soon->fresh()),['label'=>1,'reason'=>1])),'Auto-renew off near expiry');
 expect(in_array($soon->id,$ids('action_required'),true),'The status filter reads auto-renew off');
 // A list row is amber when its sync stopped, so its note says so too. The same request on a healthy domain stays as it is.
 $job=['reason'=>null,'step'=>'Registrar request needs a check. Check request #9.','act'=>true,'request'=>9];
-same(['text'=>'Sync stopped. Registrar request needs a check. Check request #9.','act'=>true],DomainFacts::note($job,'failed'),'A stopped sync is in the note');
-same(['text'=>'Registrar request needs a check. Check request #9.','act'=>true],DomainFacts::note($job,null),'No stopped sync, no mention');
-same('Sync stopped after a failed check. Use Resume sync below.',DomainFacts::note(['reason'=>null,'step'=>'Sync stopped after a failed check. Use Resume sync below.','act'=>true,'request'=>null],'failed')['text'],'A step about the sync does not say it twice');
+same(['text'=>'Sync stopped. Registrar request needs a check. Check request #9.','act'=>true],DomainDecisions::note($job,'failed'),'A stopped sync is in the note');
+same(['text'=>'Registrar request needs a check. Check request #9.','act'=>true],DomainDecisions::note($job,null),'No stopped sync, no mention');
+same('Sync stopped after a failed check. Use Resume sync below.',DomainDecisions::note(['reason'=>null,'step'=>'Sync stopped after a failed check. Use Resume sync below.','act'=>true,'request'=>null],'failed')['text'],'A step about the sync does not say it twice');
 // The Registrar column is hidden by default, so a missing registrar account shows in the Note, amber like the domain's head.
 $orphan=$row('active','transfer','succeeded'); DB::table('domains_domains')->where('id',$orphan->id)->update(['account_fingerprint'=>str_repeat('0',64)]);
 $page=$caseList();
@@ -275,24 +276,24 @@ same(['Registrar account not found. Check Registrars.',State::NeedsReview->label
 $pausedPolicy=['automatic_spend_paused'=>true];
 $ended=$row('cancelled','register','rejected','acquisition_cancelled_unpaid'); $ended->forceFill(['renewal_policy'=>$pausedPolicy])->saveQuietly();
 $live=$row('active','transfer','succeeded'); $live->forceFill(['renewal_policy'=>$pausedPolicy])->saveQuietly();
-expect(!str_contains((string)DomainFacts::for($ended->fresh())['Registrar']['sub'],'orders paused'),'Cancelled domain has no paused orders');
-expect(str_contains((string)DomainFacts::for($live->fresh())['Registrar']['sub'],'orders paused'),'Live domain keeps the pause');
+expect(!str_contains((string)DomainDecisions::for($ended->fresh())['Registrar']['sub'],'orders paused'),'Cancelled domain has no paused orders');
+expect(str_contains((string)DomainDecisions::for($live->fresh())['Registrar']['sub'],'orders paused'),'Live domain keeps the pause');
 // Orders off: the list and the heading read the customer's word, then the request's reason. The request reads the same word.
 $offTransfer=$row('transfer_pending','transfer','held','processing'); $offChange=$row('something_new','nameservers','queued');
 Account::where('server_id',$seed->server_id)->update(['processing_enabled'=>false]);
 $page=$caseList();
 $columns=$page->instance()->getTable()->getColumns(); $records=$page->instance()->getTableRecords()->keyBy('id');
 foreach ([$offTransfer,$offChange] as $d) {
-    $op=$d->operations()->sole(); $line=RequestFacts::status($op); $status=DomainFacts::status($d->fresh());
+    $op=$d->operations()->sole(); $line=RequestFacts::status($op); $status=DomainDecisions::status($d->fresh());
     same('Under review',$line['label'],'The request reads its domain\'s word');
     $read=['Under review',rtrim((string)$line['reason'],'.').'.'.($op->state==='queued'?RequestFacts::ordersStep($line['reason']):' Check request #'.$op->id.'.')];
-    same($read,[$status['label'],DomainFacts::statusLine($status)],'The heading keeps the customer word, then the request');
+    same($read,[$status['label'],DomainDecisions::statusLine($status)],'The heading keeps the customer word, then the request');
     same($read,[$columns['status']->record($records[$d->id])->getState(),$columns['note']->record($records[$d->id])->getState()],'The list reads as its request');
 }
 // POL-held: staff registration holds differ from customer presentation, including the request filter.
 $pol=$row('registration_pending','register','held','staff_review_required'); $polOp=$pol->operations()->sole();
 same(['Under review','warning'],array_values(array_intersect_key(RequestFacts::status($polOp),array_flip(['label','tone']))),'Staff request is Under review in amber');
-same(['Under review','warning'],[DomainFacts::status($pol)['label'],DomainFacts::status($pol)['tone']],'Staff domain is Under review in amber');
+same(['Under review','warning'],[DomainDecisions::status($pol)['label'],DomainDecisions::status($pol)['tone']],'Staff domain is Under review in amber');
 same(['Under review','info'],array_slice(array_values(\Paymenter\Extensions\Servers\Domains\Presentation\StatusPill::of('registration_held')),0,2),'Customer domain stays Under review in blue');
 expect(\Paymenter\Extensions\Servers\Domains\Admin\Support\OperationQueries::status(Operation::query(),['on_hold'])->whereKey($polOp->id)->exists(),'Staff On hold filter includes registration hold');
 expect(!\Paymenter\Extensions\Servers\Domains\Admin\Support\OperationQueries::status(Operation::query(),['under_review'])->whereKey($polOp->id)->exists(),'Staff Under review filter excludes registration hold');
@@ -310,11 +311,11 @@ $accounts=Account::where('server_id',$seed->server_id); $accounts->update(['proc
 $queuedOff=$row('registration_pending','register','queued'); $queuedOp=$queuedOff->operations()->sole();
 $closedOff=$row('registration_pending','register','queued'); DB::table('services')->where('id',$closedOff->service_id)->update(['status'=>'cancelled']);
 $setupOff=$row('registration_pending','register','held','contact_details_required');
-$word=static fn(Domain $d)=>[DomainFacts::status($d->fresh())['label'],RequestFacts::status($d->operations()->sole())['label']];
+$word=static fn(Domain $d)=>[DomainDecisions::status($d->fresh())['label'],RequestFacts::status($d->operations()->sole())['label']];
 same(['Under review','Under review'],$word($queuedOff),'Queued registration with Orders off: domain and request');
 same(['Under review','Under review'],$word($closedOff),'A closed order reads Under review too; only the Status filter key tells them apart');
 same(['Action required','Action required'],$word($setupOff),'Customer setup keeps its word');
-same('warning',DomainFacts::status($queuedOff->fresh())['tone'],'The held registration is amber');
+same('warning',DomainDecisions::status($queuedOff->fresh())['tone'],'The held registration is amber');
 $onHold=DomainQueries::status(Domain::whereKey([$queuedOff->id,$closedOff->id,$setupOff->id]),['on_hold'])->pluck('id')->all();
 same([$queuedOff->id],$onHold,'Domain Status filter: only the stopped registration is On hold');
 expect(in_array($queuedOff->id,DomainQueries::status(Domain::whereKey($queuedOff->id),['under_review'])->pluck('id')->all(),true),'The Under review filter includes the held registration');
@@ -367,7 +368,7 @@ $accounts->update(['processing_enabled'=>true]);
 $d=$row('transfer_pending','transfer','uncertain','reconciliation_required');$op=$d->latestAcquisition;
 $op->update(['policy'=>['reconciliation'=>['transfer_status'=>'pending','reason'=>'transfer_pending','staff_alert'=>false]]]);
 sealTransferForPolling($op,$timestamp);
-$d=$d->fresh();$status=DomainFacts::status($d);
+$d=$d->fresh();$status=DomainDecisions::status($d);
 expect(!$status['act']&&!str_contains((string)$status['step'],'Check request'), 'Pending transfer never asks staff to check what the worker is watching');
 same('pending_transfer',$status['key'],'A transfer monitored by the registrar keeps its pending state');
 expect(DomainQueries::status(Domain::whereKey($d->id),['pending_transfer'])->exists(),'The status filter includes the monitored transfer');
@@ -378,7 +379,7 @@ expect(Paymenter\Extensions\Servers\Domains\Admin\Support\OperationQueries::stat
 // The sweep clears its review alert, so an older saved one and the domain page head ask nothing of staff either.
 Auth::setUser($viewer);ObligationAlerts::record($d,'operation_review',$timestamp-60,(int)$op->id);$d=$d->fresh();
 same([],Paymenter\Extensions\Servers\Domains\Admin\Support\StaffDomainInputs::for([$d])[$d->id]['alerts'],'A saved review alert on the automatic wait is outdated');
-same(null,DomainFacts::notice($d),'The domain page head names no request to check during the automatic wait');
+same(null,DomainNotices::notice($d),'The domain page head names no request to check during the automatic wait');
 expect(!DomainQueries::alerting(Domain::whereKey($d->id))->exists(),'The open alerts count leaves the automatic wait out');
 // An accepted transfer before its first status read is the same automatic wait in the sweep, the list and the count.
 $d=$row('transfer_pending','transfer','uncertain','reconciliation_required');$op=$d->latestAcquisition;
@@ -386,7 +387,7 @@ $op->update(['policy'=>['reconciliation'=>['reason'=>'transfer_read_deferred','p
 sealTransferForPolling($op,$timestamp, reply: ['execution'=>['disposition'=>'accepted']]);
 $d=$d->fresh();$op=$op->fresh();
 same(ObligationAlerts::CLEAR,ObligationAlerts::review($op,$d->operations()->get(),$d,$timestamp),'The sweep reads the first-poll wait as clear');
-$status=DomainFacts::status($d);
+$status=DomainDecisions::status($d);
 expect(!$status['act'],'The list asks nothing of staff before the first transfer read: '.$status['step']);
 expect(!DomainQueries::alerting(Domain::whereKey($d->id))->exists(),'The open alerts count leaves the first-poll wait out');
 expect(!Paymenter\Extensions\Servers\Domains\Admin\Support\OperationQueries::status(Operation::whereKey($op->id),['under_review'])->exists(),'The request review filter leaves the first-poll wait out');

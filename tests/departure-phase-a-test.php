@@ -5,7 +5,8 @@ require __DIR__.'/Support/observation-records-ready.php';
 use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Services\{DepartureChecks,DomainStates,HoldingObservationWork,HoldingReadRetry,ObligationAlerts,PublicRegistryReader,RenewalOwnership};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts,Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{ListDomains,ViewDomain};
 use Paymenter\Extensions\Servers\Domains\Contracts\DnsReader;
@@ -60,10 +61,10 @@ foreach([0,172800] as $elapsed){
     $clock->instant=$at->modify('+'.$elapsed.' seconds');
     $list=Livewire\Livewire::actingAs($actor)->test(ListDomains::class)->filterTable('alerts',true)->assertSuccessful()->assertCanSeeTableRecords([$d]);
     $record=$list->instance()->getTableRecords()->firstWhere('id',$d->id);
-    $cause=DomainFacts::alertCause(RenewalOwnership::REVIEW,$record);
+    $cause=DomainDecisions::alertCause(RenewalOwnership::REVIEW,$record);
     $note=$list->instance()->getTable()->getColumn('note')->record($record)->getState();
     expect(str_contains($note,$cause)&&str_contains($note,\Paymenter\Extensions\Servers\Domains\Presentation\Fact::day($record->provider_expires_at)->text),'Needing-action row retains its current departure alert and expiry at '.$elapsed.' seconds');
-    expect(str_contains(DomainFacts::for($record)['Renewal']['sub'],$cause),'The registered Renewal row carries the same departure alert');
+    expect(str_contains(DomainDecisions::for($record)['Renewal']['sub'],$cause),'The registered Renewal row carries the same departure alert');
     same(DomainResource::getUrl('view',['record'=>$d->id]),$list->instance()->getTable()->getRecordUrl($record),'The attention row opens the suspected domain');
     same((string)$list->instance()->getTableRecords()->total(),DomainResource::getNavigationBadge(),'Needing-action list and navigation count agree');
 }

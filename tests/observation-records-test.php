@@ -67,12 +67,12 @@ require_once __DIR__.'/Support/staff-panel.php';
 // Completion queued this exact holding already; model its first automatic retry in place.
 $existing=\Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::current($d)->sole();
 DB::table('domains_observation_work')->where('id',$existing->id)->update(['due_at'=>$clock->now()->getTimestamp()+60,'safe_code'=>'read_failed','tries'=>1]);
-same(null,\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::recordHold($d->fresh()),'Scheduled recovery needs no staff warning before retries finish');
+same(null,\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::recordHold($d->fresh()),'Scheduled recovery needs no staff warning before retries finish');
 $partialJob=\Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::current($d)->sole();
 DB::table('domains_observation_work')->where('id',$partialJob->id)->update(['safe_code'=>'records_incomplete']);
-same("Sync stopped: couldn't read SRV records. Other domain facts were saved. Use Sync now to try again.",\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::recordHold($d->fresh()),'Staff record notice names the stopped read');
+same("Sync stopped: couldn't read SRV records. Other domain facts were saved. Use Sync now to try again.",\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::recordHold($d->fresh()),'Staff record notice names the stopped read');
 $unsafe=clone $d->fresh();$unsafeFacts=$unsafe->observation;$unsafeFacts['record_hold']['code']='PRIVATE-PROVIDER-PAYLOAD';$unsafe->observation=$unsafeFacts;
-same("Sync stopped: couldn't read SRV records. Other domain facts were saved. Use Sync now to try again.",\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::recordHold($unsafe),'Arbitrary stored payload cannot become a displayed cause');
+same("Sync stopped: couldn't read SRV records. Other domain facts were saved. Use Sync now to try again.",\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::recordHold($unsafe),'Arbitrary stored payload cannot become a displayed cause');
 \Illuminate\Support\Facades\Auth::login($user);
 $r=$d->fresh()->observation['records'];same('complete',$r['families']['dns']['state'],'Independent completed family remains proven');
 same('unknown',$r['families']['srv']['state'],'Failed family unknown');same('unknown',$r['families']['ds']['state'],'Unattempted family unknown');
@@ -125,14 +125,14 @@ $observation->years=1;$clock->instant=$clock->now()->modify('+61 seconds');$obse
 // An exact not-found read outranks older ownership facts until a strictly newer read of the same identity proves ownership.
 $readJob=\Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::current($d)->sole();
 $staffViewer=staffUser([\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW]);\Illuminate\Support\Facades\Auth::login($staffViewer);
-$membership=static fn()=>\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::for($d->fresh())['In registrar account']['value'];
+$membership=static fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($d->fresh())['In registrar account']['value'];
 same(true,$d->fresh()->observation['facts']['owned'],'Absence premise: saved facts prove ownership');same('Yes',$membership(),'Owned holding shows membership');
 $observation->fault='absent';$clock->instant=$clock->now()->modify('+61 seconds');
 same('domain_not_in_account',$observer->run($d->id,readRecords:true),'Exact Enom not-found read stops as absence');
 DB::table('domains_observation_work')->where('id',$readJob->id)->update(['safe_code'=>'domain_not_in_account','tries'=>1,'claim'=>null,'lease_until'=>0]);
 same(true,$d->fresh()->observation['facts']['owned'],'The failed read keeps the older ownership facts');
 same('No',$membership(),'Membership follows the current not-found read, not older facts');
-same('Domain is not in the registrar account.',\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::notice($d->fresh())['title'],'Staff see the absence notice');
+same('Domain is not in the registrar account.',\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainNotices::notice($d->fresh())['title'],'Staff see the absence notice');
 expect(\Paymenter\Extensions\Servers\Domains\Services\HoldingReadRetry::absent($d->fresh()),'The not-found read is current absence');
 foreach(['provider_domain_id'=>'999','authority_generation'=>2] as $field=>$value){$copy=clone $d->fresh();$copy->$field=$value;
     expect(!\Paymenter\Extensions\Servers\Domains\Services\HoldingReadRetry::absent($copy),'Absence for another '.$field.' does not apply');}
@@ -149,7 +149,7 @@ same('refreshed',$observer->run($d->id,readRecords:true),'Newer owned read with 
 same('domain_not_in_account',$d->fresh()->observation['record_failure']['code'],'Incomplete families keep the saved read failure');
 expect(ObservationRecords::held($d->fresh()),'The incomplete family keeps its record hold');
 same('Yes',$membership(),'Membership follows the newer ownership read');
-same(null,\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::notice($d->fresh()),'Queued record recovery does not need a staff warning');
+same(null,\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainNotices::notice($d->fresh()),'Queued record recovery does not need a staff warning');
 $status=\Paymenter\Extensions\Servers\Domains\Services\HoldingReadRetry::status($d->fresh());
 same([null,false],[$status['read_code'],$status['read_stopped']],'The queued recovery is no longer a stopped absence');
 expect(!\Paymenter\Extensions\Servers\Domains\Services\HoldingReadRetry::absent($d->fresh()),'Newer ownership proof ends absence');

@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/Support/demo-c-c1-observation.php';
 use Illuminate\Support\Facades\{Auth,Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts,Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainNotices,Staff};
 use Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ObservationReader;
 use Paymenter\Extensions\Servers\Domains\Services\{DomainObservation,HoldingObservationWork,HoldingReadRetry};
@@ -24,7 +24,7 @@ same('read_failed',$worker->turn($queue,$guard),'A partial settings read schedul
 same([1,60],[(int)$work()->tries,$work()->due_at-$clock->now()->getTimestamp()],'First partial failure uses the existing backoff');
 expect(ObservationRecords::held($d->fresh()),'Partial settings remain unconfirmed');
 same('complete',$d->fresh()->observation['records']['families']['dns']['state'],'Successful DNS is saved');
-same(null,DomainFacts::notice($d->fresh()),'Automatic retry needs no staff warning');
+same(null,DomainNotices::notice($d->fresh()),'Automatic retry needs no staff warning');
 expect(!HoldingObservationWork::stopped($d->fresh()),'Retryable settings do not stop the job');
 $page=Livewire\Livewire::actingAs($actor)->test(ViewDomain::class,['record'=>$d->id]);
 $page->assertSee('Sync will retry automatically')->assertActionEnabled('sync_now');
@@ -62,11 +62,11 @@ for($try=1;$try<=HoldingReadRetry::LIMIT;$try++){
     same($try,(int)$work()->tries,'Each failed attempt consumes its retry budget');
     same(HoldingReadRetry::delay($try),$work()->due_at-$clock->now()->getTimestamp(),'Bounded backoff '.$try);
     same($try===HoldingReadRetry::LIMIT,HoldingObservationWork::stopped($d->fresh()),'Warning appears only after the retry budget');
-    if($try<HoldingReadRetry::LIMIT){same(null,DomainFacts::notice($d->fresh()),'No warning before retries finish');}
+    if($try<HoldingReadRetry::LIMIT){same(null,DomainNotices::notice($d->fresh()),'No warning before retries finish');}
     $due();
 }
 $state->calls=[];same('idle',$worker->turn($queue,$guard),'Exhausted work stays stopped');same([],$state->calls,'Exhaustion sends no more reads');
-$notice=DomainFacts::notice($d->fresh());
+$notice=DomainNotices::notice($d->fresh());
 same("Couldn't read lock, auto-renew and privacy settings after 5 attempts; use Sync now to try again.",$notice['title'],'Exhausted warning names the settings and one action');
 same(null,$notice['body'],'No duplicate recovery instruction');
 $page->call('pollManagement')->assertSee('after 5 attempts')->assertActionEnabled('sync_now');
@@ -78,7 +78,7 @@ same(0,(int)$work()->tries,'Manual success resets the exhausted budget');
 $state->dns[]=$caa;$tick();HoldingObservationWork::current($d)->update(['due_at'=>$clock->now()->getTimestamp()]);
 $worker->turn($queue,$guard);
 expect(HoldingObservationWork::stopped($d->fresh()),'Unsupported CAA stops immediately');
-expect(str_contains(DomainFacts::notice($d->fresh())['title'],"CAA records"),'Permanent cause stays explicit');
+expect(str_contains(DomainNotices::notice($d->fresh())['title'],"CAA records"),'Permanent cause stays explicit');
 same($money,$nativeMoney(),'Read retries make no financial changes');
 same($originalBefore,$original->fresh()->getAttributes(),'Read retries preserve the original registration');
 foreach($state->calls as [$command]){expect(str_starts_with($command,'Get')||$command==='CheckNSStatus','Retries send only reads');}

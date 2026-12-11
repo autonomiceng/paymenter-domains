@@ -23,8 +23,8 @@ $op->domain->update(['status'=>'active']);
 Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::record($op->domain->fresh(),'below_cost',time());
 Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::record($op->domain->fresh(),'operation_review',time(),$op->id);
 $domain=$op->domain->fresh();
-$facts=Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::for($domain);
-$head=Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::head($domain,Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::status($domain));
+$facts=Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($domain);
+$head=Paymenter\Extensions\Servers\Domains\Admin\Support\DomainNotices::head($domain,Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($domain));
 // Request review leads over a cost alert, so the head owns the review step and its one request link.
 $step=(string)$head['step'];
 $text=html_entity_decode(strip_tags($step),ENT_QUOTES);
@@ -35,7 +35,7 @@ same(1,substr_count($step,'Check request #'.$op->id),'Domain head names this req
 expect(!str_contains((string)$facts['Registrar']['sub'],'Check request'),'Registrar row leaves the request to the head');
 foreach ([['rejected','management_retired'],['held','staff_hold'],['uncertain','management_unconfirmed']] as [$state,$code]) {
     DB::table('domains_operations')->where('id',$op->id)->update(['state'=>$state,'safe_code'=>$code]);
-    $status=Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::status($domain->fresh());
+    $status=Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($domain->fresh());
     expect(!str_contains((string)$status['step'],'Request failed.'),'Closed, held and unconfirmed requests are not labelled failed: '.$state);
 }
 echo "Unverified cancellation reason passed.\n";

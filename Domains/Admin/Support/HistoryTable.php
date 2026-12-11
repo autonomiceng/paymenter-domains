@@ -8,6 +8,7 @@ use Filament\Tables\Table;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Str;
 use Paymenter\Extensions\Servers\Domains\Presentation\Missing;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 /** The History tab's table: Time, Change, Detail, By. A row's url, when it has one, opens its request. */
 final class HistoryTable
 {
@@ -16,7 +17,7 @@ final class HistoryTable
     {
         $saved=false;$read=function()use(&$saved,$read):?array {return $saved===false?($saved=$read()):$saved;};
         // Unreadable history says so and nothing else.
-        return EmptyTable::apply($table,$empty,'No changes match',fn()=>$read()===null?DomainFacts::UNREADABLE:null)
+        return EmptyTable::apply($table,$empty,'No changes match',fn()=>$read()===null?DomainDecisions::UNREADABLE:null)
             ->searchable()->searchPlaceholder('Search changes')->defaultSort('time','desc')
             ->records(function(?string $search,?string $sortDirection,array $filters,int $page,int $recordsPerPage)use($read): LengthAwarePaginator {
                 $rows=collect($read()??[])

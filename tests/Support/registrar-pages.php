@@ -294,7 +294,7 @@ unset($alerts,$row);gc_collect_cycles();gc_mem_caches();
 // The same alert on a domain whose service still exists: the Service row keeps its value and link, with the cause below in danger.
 Route::name('filament.admin.')->prefix($panel->getPath())->group(fn()=>App\Admin\Resources\ServiceResource::registerRoutes($panel));app('router')->getRoutes()->refreshNameLookups();
 $serviceUrl=App\Admin\Resources\ServiceResource::getUrl('edit',['record'=>$service->id]);
-$fact=Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::for($alerted->fresh())['Service'];
+$fact=Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($alerted->fresh())['Service'];
 same([$alerted->domain.' registration','Service #'.$service->id.". Customer, order or service missing. The name stays reserved. Don't restore records by hand.",'danger',$serviceUrl],[$fact['value'],$fact['sub'],$fact['tone'],$fact['url']],'A live service keeps its value and link under the alert');
 Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$alerted->id])
     ->assertSeeHtml('href="'.e($serviceUrl).'"')->assertSeeInOrder(['Service','registration','Customer, order or service missing']);
@@ -401,7 +401,7 @@ $accountLinks=static function(int $server)use($staff):array {
     $links=\Dom\HTMLDocument::createFromString($page->html(),LIBXML_NOERROR)->querySelectorAll('a[href]');
     return array_map(fn($a)=>$a->getAttribute('href'),iterator_to_array($links));
 };
-$holdUrl=Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::requestUrl(['request'=>$held->id]);
+$holdUrl=Paymenter\Extensions\Servers\Domains\Admin\Support\DomainNotices::requestUrl(['request'=>$held->id]);
 expect($holdUrl!==null,'The held request has a staff page');
 expect(in_array($holdUrl,$accountLinks((int)$silo->server_id),true),'The hold links to its request');
 expect(!in_array($holdUrl,$accountLinks((int)$enom->server_id),true),'Other accounts do not link to the hold');

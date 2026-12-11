@@ -8,6 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Section;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Plain, Reader, State, StaffTime};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource;
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 /** What the TLD page's sections say about prices: one section per registrar account that offers the TLD, and the
  * Activity trace. Facts come from TldFacts; this only places them. */
 final class TldRows
@@ -43,7 +44,7 @@ final class TldRows
     public static function activity(Tld $t): Section
     {
         $rows = TldFacts::history((int) $t->server_id, (int) $t->id);
-        if ($rows === null) { return Section::make('Activity', [Row::make('Changes', Value::state(State::CouldntRead, Reader::Staff, DomainFacts::UNREADABLE))]); }
+        if ($rows === null) { return Section::make('Activity', [Row::make('Changes', Value::state(State::CouldntRead, Reader::Staff, DomainDecisions::UNREADABLE))]); }
         if ($rows === []) { return Section::make('Activity', [Row::make('Changes', Value::plain(Plain::None))]); }
         $trace = Trace::make(Reader::Staff);
         foreach (array_slice($rows, 0, Sheet::RAIL_STEPS) as $r) {

@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\{Cache, DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ListDomains;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts,StaffDomainInputs};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\StaffDomainInputs;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Services\{ObligationAlerts, OperationClaims};
@@ -21,14 +22,14 @@ $ready=$ready->fresh(); same('processing',$ready->safe_code,'Orders off holds th
 ObligationAlerts::record($ready->domain,'operation_review',time(),(int)$ready->id);
 // With Orders off the release check passes, so the list's step reads Ready to send; without it the step names the held request.
 $domain=$ready->domain()->with('latestAcquisition')->sole();
-$full=DomainFacts::status($domain,StaffDomainInputs::for([$domain])[$domain->id]);
-$count=DomainFacts::status($domain,StaffDomainInputs::for([$domain],null,true)[$domain->id]);
+$full=DomainDecisions::status($domain,StaffDomainInputs::for([$domain])[$domain->id]);
+$count=DomainDecisions::status($domain,StaffDomainInputs::for([$domain],null,true)[$domain->id]);
 expect(str_starts_with((string)$full['step'],'Ready to send. Orders are off for this account.'),'The list step uses the passing release check: '.$full['step']);
 expect($count['step']!==$full['step'],'Without the release check only the wording changes: '.$count['step']);
 same([true,$ready->id],[$count['act'],$count['request']],'The count still sees a job for staff on the same request');
 same([$full['act'],$full['request']],[$count['act'],$count['request']],'Skipping the release check never changes whether staff must act');
 $listed=Domain::query()->with('latestAcquisition')->orderBy('id')->get()
-    ->filter(function (Domain $d): bool { $in=StaffDomainInputs::for([$d])[$d->id]; return $in['alerts']!==[]&&DomainFacts::status($d,$in)['act']; })
+    ->filter(function (Domain $d): bool { $in=StaffDomainInputs::for([$d])[$d->id]; return $in['alerts']!==[]&&DomainDecisions::status($d,$in)['act']; })
     ->pluck('id')->values()->all();
 config(['cache.default'=>'array']); Cache::flush();
 // The fixture's writes change the signed-in user, so staff sign in again before the menu reads.

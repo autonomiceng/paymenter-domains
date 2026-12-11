@@ -23,8 +23,8 @@ DB::table('invoices')->where('id',$retired->invoice_id)->update(['status'=>'canc
 $late=Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ListDomains::class)->filterTable('status',['failed','cancelled']);
 $late->set('tableDeferredFilters',$late->get('tableFilters'))->call('applyTableFilters')->assertCanSeeTableRecords([$failed->domain,$retired->domain]);
 // The mixed order keeps its own step (registrar result not confirmed), not the late money one.
-same('Registrar has not confirmed the result. Check request #'.$mixed->id.'.',Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::status($mixed->domain->fresh())['step'],'Mixed order keeps its own next step');
-same('Payment activity after the order closed. Check the invoice.',Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::status($failed->domain->fresh())['step'],'Late payment shows its next step');
+same('Registrar has not confirmed the result. Check request #'.$mixed->id.'.',Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($mixed->domain->fresh())['step'],'Mixed order keeps its own next step');
+same('Payment activity after the order closed. Check the invoice.',Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($failed->domain->fresh())['step'],'Late payment shows its next step');
 $invoiceUrl=App\Admin\Resources\InvoiceResource::getUrl('edit',['record'=>$failed->invoice_id]);
 // The page head says the notice in place of the short step, with its invoice link.
 Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$failed->domain_id])->assertSee('Payment activity after the order closed. Check the invoice and payments before contacting the customer.')->assertSee('Open invoice')->assertSeeHtml('href="'.e($invoiceUrl).'"');

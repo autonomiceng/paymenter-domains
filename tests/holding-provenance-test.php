@@ -7,7 +7,8 @@ require_once __DIR__.'/Support/reserved-fixtures.php';
 use Illuminate\Support\Facades\{DB,Schema,Queue};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Services\{Installation,RuntimeDispatch,DomainObservation,RenewalAuthority,RenewalReminders,DomainReservations};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\DomainNotices;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 $enable();
 [$d,$invoice,$debt]=$make(reservedFixtureName('example.com'));
 $original=$d->getRawOriginal();$nativeBefore=$nativeMoney();
@@ -48,11 +49,11 @@ foreach ([['status'=>'adoption_pending','provenance'=>null],['status'=>'active',
     expect(str_contains($html,'<span class="domains-notice__tx">We’re confirming this domain. Changes and renewals start after that. If it expires soon, let us know.</span>'),'Customer knows next step');
     $visible=strip_tags(preg_replace('~<(style|script)\b[^>]*>.*?</\1>~si','',$html));
     foreach(['Enom','NameSilo','unmanaged'] as $text){expect(!str_contains($visible,$text),'Neutral held page: '.$text);}
-    Illuminate\Support\Facades\Auth::setUser($staff);same('Imported without purchase records. Check open invoices.',DomainFacts::notice($d)['title'],'Staff see reason');
-    same(\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceName((int)$invoice->id),DomainFacts::for($d)['Open invoice']['value'],'Staff sees retained payable renewal');
+    Illuminate\Support\Facades\Auth::setUser($staff);same('Imported without purchase records. Check open invoices.',DomainNotices::notice($d)['title'],'Staff see reason');
+    same(\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceName((int)$invoice->id),DomainDecisions::for($d)['Open invoice']['value'],'Staff sees retained payable renewal');
     $registration=$d->operations()->where('action','register')->sole();DB::table('invoices')->where('id',$registration->invoice_id)->update(['status'=>'pending']);
     DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'paid']);
-    same(\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceName((int)$registration->invoice_id),DomainFacts::for($d)['Open invoice']['value'],'Open registration invoice also visible');
+    same(\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceName((int)$registration->invoice_id),DomainDecisions::for($d)['Open invoice']['value'],'Open registration invoice also visible');
     DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'pending']);
     DB::table('invoices')->where('id',$registration->invoice_id)->update(['status'=>'paid']);
     DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->delete();
@@ -69,13 +70,13 @@ foreach ([['status'=>'adoption_pending','provenance'=>null],['status'=>'active',
     same($opBefore,$d->operations()->orderBy('id')->get()->map(fn($o)=>$o->getRawOriginal())->all(),'Pending reads do not resolve old operations');
 }
 $retained=$d->getRawOriginal();DB::table('domains_domains')->where('id',$d->id)->update(['provider_expires_at'=>null,'renewal_policy'=>'unreadable']);$d->refresh();
-Illuminate\Support\Facades\Auth::setUser($staff);$facts=DomainFacts::for($d);same(null,$facts['Expires']['value'],'Unreadable policy leaves staff expiry Missing');expect(isset($facts['Open invoice']),'Unreadable policy still shows the open invoice');same(['Under review','Import not confirmed. Check open invoices.'],[DomainFacts::status($d)['label'],DomainFacts::statusLine(DomainFacts::status($d))],'Unreadable policy keeps the pending import status');same(DomainFacts::UNREADABLE,DomainFacts::notice($d)['title'],'Unreadable policy names the cause');DB::table('domains_domains')->where('id',$d->id)->update($retained);
+Illuminate\Support\Facades\Auth::setUser($staff);$facts=DomainDecisions::for($d);same(null,$facts['Expires']['value'],'Unreadable policy leaves staff expiry Missing');expect(isset($facts['Open invoice']),'Unreadable policy still shows the open invoice');same(['Under review','Import not confirmed. Check open invoices.'],[DomainDecisions::status($d)['label'],DomainDecisions::statusLine(DomainDecisions::status($d))],'Unreadable policy keeps the pending import status');same(DomainDecisions::UNREADABLE,DomainNotices::notice($d)['title'],'Unreadable policy names the cause');DB::table('domains_domains')->where('id',$d->id)->update($retained);
 // Missing expiry must not present reopened debt from a terminal renewal as current.
 $holdingBefore=$d->fresh()->getRawOriginal();$debtBefore=$debt->fresh()->getRawOriginal();
 DB::table('domains_domains')->where('id',$d->id)->update(['provider_expires_at'=>null]);
 foreach(['succeeded','rejected'] as $terminal){
     DB::table('domains_operations')->where('id',$debt->id)->update(['state'=>$terminal]);
-    expect(!isset(DomainFacts::for($d->fresh())['Open invoice']),'Terminal '.$terminal.' renewal debt is not current when expiry is missing');
+    expect(!isset(DomainDecisions::for($d->fresh())['Open invoice']),'Terminal '.$terminal.' renewal debt is not current when expiry is missing');
 }
 DB::table('domains_operations')->where('id',$debt->id)->update($debtBefore);
 DB::table('domains_domains')->where('id',$d->id)->update($holdingBefore);

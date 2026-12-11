@@ -7,7 +7,8 @@ require_once __DIR__.'/Support/accounts.php';
 use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ListDomains;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts,Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 staffPanel();[$held,$active,$longHeld]=staffData();Illuminate\Support\Facades\View::addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');
@@ -67,14 +68,14 @@ foreach ($cases as $case=>[$status,$action,$state,$code]) {
     DB::table('domains_domains')->where('id',$held->id)->update(['status'=>$status,'provider_expires_at'=>null]);
     DB::table('domains_operations')->where('domain_id',$held->id)->update(['action'=>$action,'state'=>$state,'safe_code'=>$code]);
     [$columns,$records]=$list();$cell=$columns['auto_renew']->record($records[$held->id]);
-    same(DomainFacts::for($held->fresh())['Renewal']['value']??'Missing',$cell->getState(),'Auto-renew cell matches the domain page: '.$case);
+    same(DomainDecisions::for($held->fresh())['Renewal']['value']??'Missing',$cell->getState(),'Auto-renew cell matches the domain page: '.$case);
     expect(in_array($cell->getState(),['On','Off','Missing'],true),'Auto-renew cell is not blank: '.$case);
 }
 // A pending import never bills renewals: the list says Off on one line, and the domain page says Off, Until import. By status or by provenance alone.
 $saved=(array)DB::table('domains_domains')->where('id',$held->id)->first(['status','provenance','provider_expires_at']);
 foreach (['status'=>['status'=>'adoption_pending'],'provenance'=>['provenance'=>'adoption_pending']] as $case=>$pending) {
     DB::table('domains_domains')->where('id',$held->id)->update([...$pending,'provider_expires_at'=>today()->addDays(200)->format('Y-m-d')]);
-    [$columns,$records]=$list();$cell=$columns['auto_renew']->record($records[$held->id]);$page=DomainFacts::for($held->fresh())['Renewal'];
+    [$columns,$records]=$list();$cell=$columns['auto_renew']->record($records[$held->id]);$page=DomainDecisions::for($held->fresh())['Renewal'];
     same(['Off','Until import'],[$page['value'],$page['sub']],'Domain page says Off until import: pending '.$case);
     // Customers and staff see one name for the setting.
     same('Auto-renew',$columns['auto_renew']->getLabel(),'List column says Auto-renew, as the domain page row');
@@ -98,9 +99,9 @@ foreach (['test'=>true,'live'=>false] as $environment=>$paused) {
     config(['domains.enom_identity.environment'=>$environment,'domains.enom_writes.registration'=>false,'domains.enom_writes.renewal'=>false]);
     [$columns,$records]=$list();
     same($paused?'Sync paused.':null,$columns['note']->record($records[$demo->id])->getState(),'Demo list row says sync is paused: '.$environment);
-    same($paused?'Paused':null,DomainFacts::for($demo->fresh())['Last sync']['value']??null,'Staff page agrees: '.$environment);
+    same($paused?'Paused':null,DomainDecisions::for($demo->fresh())['Last sync']['value']??null,'Staff page agrees: '.$environment);
     same($paused,DemoData::syncPaused($demo->fresh()),'Customer view agrees: '.$environment);
-    same($paused?'paused':null,DomainFacts::sync($demo->fresh()),'Standalone sync lazily loads the valid demo account: '.$environment);
+    same($paused?'paused':null,DomainDecisions::sync($demo->fresh()),'Standalone sync lazily loads the valid demo account: '.$environment);
 }
 config(['domains.enom_identity.environment'=>'test']);
 same(false,DemoData::syncPaused($active->fresh()),'A real account is never demo paused');
@@ -130,8 +131,8 @@ foreach(['absent','mismatched'] as $fault){for($i=0;$i<3;$i++){
 [$columns,$records,,$queries]=$list();same($rows+18,count($records),'Missing-account controls are on the same rendered page');
 same($beforeMissing,$accountReads($queries),'Missing or mismatched accounts do not add row queries');
 foreach($missing as $i=>$id){$row=$records[$id];
-    same($i%3===0?'failed':null,DomainFacts::sync($row),'Direct callers still lazily read the identity and stopped state');
-    same(DomainFacts::NO_ACCOUNT.($i%3===0?' Sync stopped. Ask staff who can resume sync.':''),$columns['note']->record($row)->getState(),'Missing accounts never falsely pause demo sync');
+    same($i%3===0?'failed':null,DomainDecisions::sync($row),'Direct callers still lazily read the identity and stopped state');
+    same(DomainDecisions::NO_ACCOUNT.($i%3===0?' Sync stopped. Ask staff who can resume sync.':''),$columns['note']->record($row)->getState(),'Missing accounts never falsely pause demo sync');
 }
 // A long name cuts in the middle and keeps its TLD; hover and screen readers get the full name, and copy reads it once.
 $full='shop-test-fc9d1234567b02d.com';$doc=new DOMDocument();$doc->loadHTML('<?xml encoding="utf-8"?>'.Paymenter\Extensions\Servers\Domains\Presentation\DomainName::cell($full)->toHtml());$x=new DOMXPath($doc);

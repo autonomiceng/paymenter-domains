@@ -9,6 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\Fact, Presentation\Reader, Presentation\StaffTime, Presentation\State};
 use Paymenter\Extensions\Servers\Domains\Services\HoldingDeparture;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementNameservers;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 /** The staff page of a confirmed departure (mock 07), read from its saved record and the confirmation's history entry
  * only. The suspected review's sections, notices and steps no longer apply, so the page shows Departure, Registration and
  * Billing. */
@@ -32,8 +33,8 @@ final class DepartedPage
     {
         // An open account hold is the Billing notice, with Release hold, so Open alerts does not repeat it.
         $codes = array_values(array_diff(array_unique(array_column(StaffDomainInputs::for([$d])[$d->id]['alerts'] ?? [], 'code')), ['account_money_hold']));
-        $causes = array_map(fn (string $code) => DomainFacts::alertCause($code, $d), $codes);
-        $tone = array_filter($codes, fn (string $code) => (DomainFacts::ALERTS[$code][1] ?? 'warning') === 'danger') ? 'danger' : 'warning';
+        $causes = array_map(fn (string $code) => DomainDecisions::alertCause($code, $d), $codes);
+        $tone = array_filter($codes, fn (string $code) => (DomainDecisions::ALERTS[$code][1] ?? 'warning') === 'danger') ? 'danger' : 'warning';
         if ($reminderCheck && $causes === []) { $causes[] = 'A reminder needs a check.'; }
         return $causes === [] ? null : ['value' => array_values(array_unique($causes)), 'sub' => null, 'url' => null, 'tone' => $tone, 'help' => null, 'demo' => false];
     }

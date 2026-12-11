@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\{Auth, Cache, DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{ListDomains, ViewDomain};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts, Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts;
 
 Carbon::setTestNow('2026-11-02 18:00:00');
@@ -33,7 +34,7 @@ $badge=DomainResource::getNavigationBadge();
 $page=Livewire::actingAs($viewer)->test(ListDomains::class)->filterTable('alerts',true);
 $page->set('tableDeferredFilters',$page->get('tableFilters'))->call('applyTableFilters')->assertSuccessful();
 $filtered=$page->instance()->getTableRecords()->pluck('id')->sort()->values()->all();
-$cause=DomainFacts::alertCause('held_obligation');
+$cause=DomainDecisions::alertCause('held_obligation');
 // One Check request #N link at a time (#405): the head names one held request, and the held renewal waits in the rail.
 $details=[];
 foreach ([$released, $unreleased] as $d) {

@@ -5,7 +5,7 @@ require_once __DIR__.'/Support/operation-row.php';
 require __DIR__.'/Support/adopted-renewal.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use Illuminate\Support\Facades\{Auth, Cache, DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Services\{HoldingAnchor, HoldingLocks, InvoiceBinding, RenewalCycles};
@@ -136,7 +136,7 @@ $cases['refusals']=static function()use($fixed):void {extract($fixed);
     Auth::login($staff);
     $raw = $domain->getRawOriginal('snapshot'); DB::table('domains_domains')->where('id', $domain->id)->update(['snapshot' => 'not-ciphertext']);
     expect(\Paymenter\Extensions\Servers\Domains\Services\RenewalStop::adopted(['domain'=>$domain->fresh()]), 'Unreadable stop fails closed');
-    try { $facts = DomainFacts::for($domain->fresh()); expect(isset($facts['Registrar']) && $facts['Renewal']['value'] === 'Off' && !str_contains(json_encode($facts), 'not-ciphertext'), 'Unreadable proof never breaks or leaks into staff facts'); }
+    try { $facts = DomainDecisions::for($domain->fresh()); expect(isset($facts['Registrar']) && $facts['Renewal']['value'] === 'Off' && !str_contains(json_encode($facts), 'not-ciphertext'), 'Unreadable proof never breaks or leaks into staff facts'); }
     finally { DB::table('domains_domains')->where('id', $domain->id)->update(['snapshot' => $raw]); }
     // Adversarial native objects satisfy every old financial/checkout identity predicate.
     // Only the explicit adoption exclusion must reject this fabricated acquisition evidence.
