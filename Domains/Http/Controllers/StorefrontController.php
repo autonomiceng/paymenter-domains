@@ -67,15 +67,16 @@ final class StorefrontController extends Controller
         return view('domains::pricing', ['rows' => $rows, 'guest' => !$request->user(), 'testEnvironment' => $this->storefront->testEnvironment($rows)]);
     }
 
+    /** One request per search: `names` lists its rows as {domain, term, tile}, in page order. A lone `domain` checks one name. */
     public function check(Request $request)
     {
         FormKeys::verify($request, 'search');
-        if ($limited = $this->limit($request)) { return $limited; }
-        $input = $request->input('domain');
-        if (!is_string($input) || strlen($input) > 253) { return response()->json(['status' => 'invalid', 'message' => 'Enter a valid domain name.'], 422); }
-        // A name already in the cart needs no registrar read: it is the customer's own line.
-        try { $name = CanonicalName::normalize($input); }
-        catch (\InvalidArgumentException) { return response()->json(['status' => 'invalid', 'message' => 'Enter a valid domain name.'], 422); }
+        $list = $request->input('names');
+        $rows = $list ?? [['domain' => $request->input('domain'), 'term' => $request->input('term'), 'tile' => $request->boolean('tile')]];
+        if (!is_array($rows) || !array_is_list($rows) || !$rows || count($rows) > SuggestedEndings::MOST || array_filter($rows, 'is_array') !== $rows) {
+            return response()->json(['status' => 'invalid', 'message' => 'Enter a valid domain name.'], 422);
+        }
+        if ($limited = $this->limit($request, count($rows))) { return $limited; }
         $transfer = $request->input('mode') === 'transfer';
         $replace = $this->lines()->find($request->input('replace'));
         // A replace page whose line left the cart (removed in another tab) stays in replace mode: order() refuses it
@@ -83,36 +84,59 @@ final class StorefrontController extends Controller
         if (!$replace && is_string($stale = $request->input('replace')) && preg_match('/^[1-9][0-9]{0,18}$/D', $stale)) {
             $replace = ['id' => (int) $stale, 'name' => null, 'action' => null, 'term' => null];
         }
-        if ($this->lines()->contains($name)) {
-            try { $ending = PolicyEndings::parse($name)['tld']; } catch (\Throwable) { $ending = substr((string) strstr($name, '.'), 1); }
-            $result = ['domain' => $name, 'sld' => substr($name, 0, -strlen($ending) - 1), 'tld' => $ending, 'status' => 'in_cart', 'transferPage' => $transfer];
-            // On the replace page the line's own name shows what it costs now, so it reads beside the other names.
-            if (($replace['name'] ?? null) === $name && ($product = Product::find($replace['product_id']))) {
-                $facts = $this->storefront->termFacts($product)['facts'];
-                $term = $replace['term'];
-                if (isset($facts->totals[$term])) {
-                    $result += ['facts' => $facts, 'price' => MoneyDisplay::charge($facts->totals[$term]),
-                        'renew' => MoneyDisplay::charge($facts->renewal), 'term' => $term, 'action' => $replace['action']];
-                }
-            }
-            return response()->json(['status' => 'in_cart', 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'replace' => $replace,
-                'tile' => $request->boolean('tile')])->render()]);
+        $answers = []; $reads = [];
+        foreach ($rows as $index => $row) {
+            $input = $row['domain'] ?? null;
+            try { $name = is_string($input) && strlen($input) <= 253 ? CanonicalName::normalize($input) : throw new \InvalidArgumentException; }
+            catch (\InvalidArgumentException) { $answers[$index] = [['status' => 'invalid', 'message' => 'Enter a valid domain name.'], 422]; continue; }
+            // A name already in the cart needs no registrar read: it is the customer's own line.
+            if ($this->lines()->contains($name)) { $answers[$index] = [$this->inCart($request, $name, $transfer, $replace, !empty($row['tile'])), 200]; continue; }
+            $reads[$index] = [$input, !empty($row['tile'])];
         }
-        try { $result = $this->storefront->check($input, $transfer, $request->boolean('tile')); }
-        catch (\InvalidArgumentException) { return response()->json(['status' => 'invalid', 'message' => 'Enter a valid domain name.'], 422); }
-        catch (\Throwable $e) { \Illuminate\Support\Facades\Log::warning('Domains search failed.',CartHandoffFailure::context($e,'search')); return response()->json(['status' => 'error', 'message' => 'Couldn’t check this name.'], 503); }
+        // The order keys are issued together in this one request, so the session saves all of them.
+        foreach ($this->storefront->checkAll($reads, $transfer) as $index => $result) {
+            $answers[$index] = $this->answer($request, $result, $rows[$index], $replace);
+        }
+        ksort($answers);
+        return $list === null ? response()->json(...$answers[0]) : response()->json(['rows' => array_column($answers, 0)]);
+    }
+
+    private function inCart(Request $request, string $name, bool $transfer, ?array $replace, bool $tile): array
+    {
+        try { $ending = PolicyEndings::parse($name)['tld']; } catch (\Throwable) { $ending = substr((string) strstr($name, '.'), 1); }
+        $result = ['domain' => $name, 'sld' => substr($name, 0, -strlen($ending) - 1), 'tld' => $ending, 'status' => 'in_cart', 'transferPage' => $transfer];
+        // On the replace page the line's own name shows what it costs now, so it reads beside the other names.
+        if (($replace['name'] ?? null) === $name && ($product = Product::find($replace['product_id']))) {
+            $facts = $this->storefront->termFacts($product)['facts'];
+            $term = $replace['term'];
+            if (isset($facts->totals[$term])) {
+                $result += ['facts' => $facts, 'price' => MoneyDisplay::charge($facts->totals[$term]),
+                    'renew' => MoneyDisplay::charge($facts->renewal), 'term' => $term, 'action' => $replace['action']];
+            }
+        }
+        return ['status' => 'in_cart', 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'replace' => $replace, 'tile' => $tile])->render()];
+    }
+
+    /** One row's JSON body and status: its result, or the failure check() would have reported for it. */
+    private function answer(Request $request, array|\Throwable $result, array $row, ?array $replace): array
+    {
+        if ($result instanceof \InvalidArgumentException) { return [['status' => 'invalid', 'message' => 'Enter a valid domain name.'], 422]; }
+        if ($result instanceof \Throwable) {
+            \Illuminate\Support\Facades\Log::warning('Domains search failed.',CartHandoffFailure::context($result,'search'));
+            return [['status' => 'error', 'message' => 'Couldn’t check this name.'], 503];
+        }
         if (in_array($result['status'], ['available', 'transferable'], true)) {
             $result['key'] = FormKeys::issue($request, 'order:'.$result['domain']);
         }
         // Keep the line's term when offered, or show the shortest available term.
-        $term = TermSupport::parse($request->input('term')) ?? ($replace['term'] ?? null);
+        $term = TermSupport::parse($row['term'] ?? null) ?? ($replace['term'] ?? null);
         if ($term !== null && $result['status'] === 'available') {
             $result['term'] = $result['facts']->pick($term);
             $result['price'] = $result['terms'][$result['term']];
         }
         // The ending asked for is not sold: every row is another name, and its button says so.
-        return response()->json(['status' => $result['status'], 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'replace' => $replace,
-            'instead' => $request->boolean('instead'), 'tile' => $request->boolean('tile')])->render()]);
+        return [['status' => $result['status'], 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'replace' => $replace,
+            'instead' => $request->boolean('instead'), 'tile' => !empty($row['tile'])])->render()], 200];
     }
 
     /** Native cart handoff through a neutral POST. No product/account ID in customer URLs or form values. */
@@ -167,12 +191,13 @@ final class StorefrontController extends Controller
         return \App\Classes\Cart::add($offer['product'], $offer['plan'], [], $config, 1, $replace);
     }
 
-    private function limit(Request $request)
+    /** Each name checked counts as one search toward the per-minute limits. */
+    private function limit(Request $request, int $names = 1)
     {
         $keys = ['domains.search.ip:'.hash('sha256', (string) $request->ip()) => 30];
         if ($request->user()) { $keys['domains.search.user:'.$request->user()->id] = 60; }
         foreach ($keys as $key => $max) {
-            if (RateLimiter::hit($key, 60) > $max) {
+            if (RateLimiter::increment($key, 60, $names) > $max) {
                 return response()->json(['status' => 'error', 'message' => 'Too many searches. Wait a minute, then retry.'], 429)
                     ->header('Retry-After', (string) RateLimiter::availableIn($key));
             }

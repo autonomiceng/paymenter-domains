@@ -31,23 +31,25 @@ function storefrontCorruptCost(int $server,string $ending,array $actions,array $
 }
 
 /** A separate synthetic account keeps catalogue mutations isolated from other storefront scenarios. */
-function storefrontCatalogueFixture(array $fixture, array $endings, array $terms): array
+function storefrontCatalogueFixture(array $fixture, array $endings, array $terms, ?\Paymenter\Extensions\Servers\Domains\Data\AccountBinding $binding = null): array
 {
     extract($fixture);
-    $server = Server::create(['name' => 'Catalogue fixture', 'type' => 'server', 'extension' => 'Domains', 'enabled' => true]);
-    $binding = $bindings->configure($server->id, 'enom', Environment::Test, ['token' => 'catalogue-fixture-'.$server->id]);
-    $bindings->setProcessing($server->id, true, syntheticActivation());
+    if ($binding === null) {
+        $server = Server::create(['name' => 'Catalogue fixture', 'type' => 'server', 'extension' => 'Domains', 'enabled' => true]);
+        $binding = $bindings->configure($server->id, 'enom', Environment::Test, ['token' => 'catalogue-fixture-'.$server->id]);
+        $bindings->setProcessing($server->id, true, syntheticActivation());
+    } else { $server = Server::findOrFail($binding->serverId); }
     $rows = array_fill_keys($endings, ['register' => $terms, 'renew' => [1], 'transfer' => [1], 'registry' => true, 'renewal_safe' => true]);
     $catalogueTlds = [];
     foreach ($endings as $ending) {
-        $tld = Tld::create(tldColumns(['server_id' => $server->id, 'registrar_key' => 'enom', 'account_fingerprint' => $binding->fingerprint,
+        $tld = Tld::create(tldColumns(['server_id' => $server->id, 'registrar_key' => $binding->registrarKey, 'account_fingerprint' => $binding->fingerprint,
             'tld' => $ending, 'enabled' => true]));
         $rates = [new CatalogueRate('renew', 1, '8.00', 'synthetic', $now, $now->modify('+1 day')),
             new CatalogueRate('transfer', 1, '7.00', 'synthetic', $now, $now->modify('+1 day'))];
         foreach ($terms as $term) { $rates[] = new CatalogueRate('register', $term, '6.00', 'synthetic', $now, $now->modify('+1 day')); }
         fixtureObserveOfferEntry($fixturePorts,$fixtureClock,new CatalogueEntry($binding, $ending, $rates, $terms, true, true));
         $ports=$fixturePorts;$q=new Query($binding,[$ending],'register');
-        $ports->apply(new FactsObserved($binding,$ending,new Facts(['register'=>$terms,'renew'=>[1],'transfer'=>[1]],[],true,false,false,'synthetic',$now,$now->modify('+1 day'))),$ports->readOffers($q,Context::Staff)[0]->revision);
+        $ports->apply(new FactsObserved($binding,$ending,fixtureNameSiloFacts($binding,$ending,new Facts(['register'=>$terms,'renew'=>[1],'transfer'=>[1]],[],true,false,false,'synthetic',$now,$now->modify('+1 day')))),$ports->readOffers($q,Context::Staff)[0]->revision);
         storefrontFixtureEdit($fixturePorts,$tld,['sell'=>true,'longest'=>max($terms),'transfers'=>true],storefrontFixtureRule('20.00','21.00','22.00'));
         $ports->apply(Edit::seller($binding,$ending,['register','transfer']),$ports->readOffers($q,Context::Staff)[0]->revision);
         $catalogueTlds[$ending]=$tld->fresh();

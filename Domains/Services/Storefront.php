@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 
-use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Catalogue\TermSupport};
+use Paymenter\Extensions\Servers\Domains\{Contracts\AvailabilityList, Contracts\Clock, Contracts\RegistrarDriver, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Data\{Action, Disposition, Query, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Presentation\{StaffTime, TermFacts, TransferWay};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
@@ -135,7 +135,37 @@ class Storefront
      */
     public function check(string $input, bool $transferOnly = false, bool $suggestion = false): array
     {
-        $suggestion = $suggestion && !$transferOnly;
+        $result = $this->checkAll([[$input, $suggestion]], $transferOnly)[0];
+        return $result instanceof \Throwable ? throw $result : $result;
+    }
+
+    /**
+     * One search: each [input, suggestion] pair's check() result under the same key, or the \Throwable that check() would
+     * throw for it. The names a seller account reads in one list call share that call; others are read one after another.
+     */
+    public function checkAll(array $names, bool $transferOnly = false): array
+    {
+        $results = []; $groups = [];
+        foreach ($names as $key => [$input, $suggestion]) {
+            try {
+                $row = $this->prepare($input, $transferOnly, $suggestion && !$transferOnly);
+                if (isset($row['read'])) { $groups[$row['read']['selection']->serverId][$key] = $row['read']; } else { $results[$key] = $row; }
+            } catch (\Throwable $error) { $results[$key] = $error; }
+        }
+        foreach ($groups as $serverId => $group) {
+            try { $answers = $this->read($serverId, $group); }
+            catch (\Throwable $error) { $answers = array_fill_keys(array_keys($group), $error); }
+            foreach ($group as $key => $row) {
+                try { $results[$key] = $answers[$key] instanceof \Throwable ? throw $answers[$key] : $this->project($row, $transferOnly, $answers[$key]); }
+                catch (\Throwable $error) { $results[$key] = $error; }
+            }
+        }
+        return array_replace(array_fill_keys(array_keys($names), null), $results);
+    }
+
+    /** The result decided before any registrar read, or ['read' => what the availability read needs]. */
+    private function prepare(string $input, bool $transferOnly, bool $suggestion): array
+    {
         $name = CanonicalName::normalize($input);
         $ending = PolicyEndings::parse($name)['tld'];
         $base = ['domain' => $name, 'sld' => substr($name, 0, -strlen($ending)-1), 'tld' => $ending, 'status' => 'taken',
@@ -155,26 +185,57 @@ class Storefront
         $offers = $this->registerOffers($display);
         if (!$offers && !$transfer) { return [...$base, 'status' => 'held']; }
         if (!$offers) { return $suggestion ? [...$base, 'status' => 'held'] : $this->transferResult($name, $transfer, $base, $transferOnly); }
-        $selection = reset($offers)['selection'];
-        $driver = $this->bindings->reader($selection->serverId);
-        if ($driver->binding()->fingerprint !== $selection->fingerprint) { throw new \DomainException('Search account changed.'); }
-        $started = $this->clock->now();
-        // Installed contexts share interactive headroom with background work.
-        $context = new RequestContext($driver->binding(), RequestOrigin::Interactive, $started->modify('+'.self::SEARCH_SECONDS.' seconds'), new RequestBudget(1), $this->clock, Runtime::limiter());
-        $query = new Query($name, Action::Register, $offers ? (int) array_key_first($offers) : 1);
-        $r = null; $admitUntil = $started->modify('+'.self::ADMISSION_SECONDS.' seconds');
-        // A refusal here is local admission only: no request reached the registrar. Background reads give way to a waiting
-        // search, so keep asking for the same single slot for a few seconds, inside the same absolute deadline.
-        for ($wait = 0; ; $wait++) {
-            try { $r = $driver->availability($query, $context); break; }
-            catch (ReadDeferred) {}
-            if ($wait >= self::ADMISSION_WAITS) { return [...$base, 'status' => 'busy']; }
-            $this->waitForRead();
-            if ($this->clock->now() >= $admitUntil) { return [...$base, 'status' => 'busy']; }
-            $context = new RequestContext($driver->binding(), RequestOrigin::Interactive, $context->deadline, new RequestBudget(1), $this->clock, Runtime::limiter());
+        return ['read' => ['name' => $name, 'base' => $base, 'offers' => $offers, 'transfer' => $transfer, 'suggestion' => $suggestion,
+            'selection' => reset($offers)['selection']]];
+    }
+
+    /** One seller account's availability answers by key: [result, context, started], null when admission stayed busy, or a \Throwable. */
+    private function read(int $serverId, array $group): array
+    {
+        $driver = $this->bindings->reader($serverId);
+        $answers = []; $names = [];
+        foreach ($group as $key => $row) {
+            if ($driver->binding()->fingerprint !== $row['selection']->fingerprint) { $answers[$key] = new \DomainException('Search account changed.'); }
+            else { $names[$key] = $row['name']; }
         }
-        $driver->binding()->requireMatch($r->binding);
-        $this->catalogue()?->validate($selection);
+        if ($driver instanceof AvailabilityList && count($names) > 1) {
+            $list = $this->admitted($driver, static fn (RequestContext $context) => $driver->availabilityList(array_values($names), $context));
+            foreach ($names as $key => $name) { $answers[$key] = $list === null ? null : [$list[0][$name], $list[1], $list[2]]; }
+            return $answers;
+        }
+        foreach ($names as $key => $name) {
+            $query = new Query($name, Action::Register, (int) array_key_first($group[$key]['offers']));
+            $answers[$key] = $this->admitted($driver, static fn (RequestContext $context) => $driver->availability($query, $context));
+        }
+        return $answers;
+    }
+
+    /**
+     * One read inside one search deadline. A refusal here is local admission only: no request reached the registrar.
+     * Background reads give way to a waiting search, so keep asking for the same single slot for a few seconds.
+     */
+    private function admitted(RegistrarDriver $driver, \Closure $read): ?array
+    {
+        $started = $this->clock->now();
+        $deadline = $started->modify('+'.self::SEARCH_SECONDS.' seconds'); $admitUntil = $started->modify('+'.self::ADMISSION_SECONDS.' seconds');
+        for ($wait = 0; ; $wait++) {
+            // Installed contexts share interactive headroom with background work.
+            $context = new RequestContext($driver->binding(), RequestOrigin::Interactive, $deadline, new RequestBudget(1), $this->clock, Runtime::limiter());
+            try { return [$read($context), $context, $started]; }
+            catch (ReadDeferred) {}
+            if ($wait >= self::ADMISSION_WAITS) { return null; }
+            $this->waitForRead();
+            if ($this->clock->now() >= $admitUntil) { return null; }
+        }
+    }
+
+    private function project(array $row, bool $transferOnly, ?array $answer): array
+    {
+        ['name' => $name, 'base' => $base, 'offers' => $offers, 'transfer' => $transfer, 'suggestion' => $suggestion] = $row;
+        if ($answer === null) { return [...$base, 'status' => 'busy']; }
+        [$r, $context, $started] = $answer;
+        $context->binding->requireMatch($r->binding);
+        $this->catalogue()?->validate($row['selection']);
         if ($r->disposition !== Disposition::Accepted || $context->now() >= $context->deadline) {
             // Safe diagnostics only: whether the answer came too late, and the read's disposition.
             \Illuminate\Support\Facades\Log::warning('Domains search failed.',[...CartHandoffFailure::context(new EligibilityUnconfirmed($r->registrarCode),'search'),

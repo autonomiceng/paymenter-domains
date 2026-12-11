@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 
-use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, RegistrarDriver};
+use Paymenter\Extensions\Servers\Domains\Contracts\{AvailabilityList, Clock, RegistrarDriver};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEvidence, Capabilities, CostUnit, DateEvidence, Disposition,
     DomainSnapshot, DriverResult, Evidence, ExpiryPrecision, Money, NameserverEvidence, PrivacyMode, Query, QuoteEvidence, ReconciliationResult,
     RejectionBasis, RenewalEvidence, RenewalStatus, RequestContext, ResultReason, SendState, SystemClock, TransferStatus};
@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{PriceSource, Statu
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DomainName, Outcome, PurchaseMapping, RegistrarRequest as Request, RegistrarResult, ResponseParser};
 
 /** Named reads only. Construction/quotes do not prove provider identity, sale eligibility or renewal safety. */
-final class Driver implements RegistrarDriver
+final class Driver implements RegistrarDriver, AvailabilityList
 {
     public const ORDINARY_EXPIRY_MARGIN_DAYS = 2;
     private readonly array $annualActions;
@@ -79,16 +79,28 @@ final class Driver implements RegistrarDriver
     {
         $this->binding()->requireMatch($context->binding);
         if ($query->action === Action::Renew) { return $this->unsent(ResultReason::Unsupported); }
-        $reply = $this->read(Request::availability([$query->name], $query->action === Action::Transfer), $context);
-        if ($reply->outcome !== Outcome::Success) { return $this->neutral($reply); }
+        return $this->answers([$query->name], $query->action === Action::Transfer, $context)[$query->name];
+    }
+    public function availabilityList(array $names, #[\SensitiveParameter] RequestContext $context): array
+    {
+        $this->binding()->requireMatch($context->binding);
+        return $this->answers($names, false, $context);
+    }
+    /** One availability call. Each name reads its own row; a name without a usable row stays unknown. */
+    private function answers(array $names, bool $transfer, #[\SensitiveParameter] RequestContext $context): array
+    {
+        $reply = $this->read(Request::availability($names, $transfer), $context);
+        $results = [];
+        foreach ($names as $name) { $results[$name] = $reply->outcome === Outcome::Success ? $this->unknown(SendState::Sent) : $this->neutral($reply); }
+        if ($reply->outcome !== Outcome::Success) { return $results; }
         foreach (['available', 'unavailable', 'invalid'] as $field) {
             foreach ($reply->value($field, []) as $row) {
-                if ($row['domain'] === $query->name) {
-                    return $this->neutral($reply, new Evidence(available: $field === 'available', premium: $row['premium'] ?? null));
+                if (isset($results[$row['domain']])) {
+                    $results[$row['domain']] = $this->neutral($reply, new Evidence(available: $field === 'available', premium: $row['premium'] ?? null));
                 }
             }
         }
-        return $this->unknown(SendState::Sent);
+        return $results;
     }
     public function quote(Query $query, #[\SensitiveParameter] RequestContext $context): DriverResult
     {

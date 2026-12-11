@@ -140,7 +140,7 @@ def main():
         checked = subprocess.run([node, str(ROOT/'tests/Support/search-summary.js')],
                                  input=json.dumps({'script': scripts.scripts[0]}), capture_output=True, text=True, timeout=10)
         assert checked.returncode == 0, checked.stdout + checked.stderr
-        assert 'Search summary, failed fetches and alternative-name bodies: 12 cases passed.' in checked.stdout
+        assert 'Search summary, failed fetches and alternative-name bodies: 13 cases passed.' in checked.stdout
         print(checked.stdout.strip())
         # Execute the actual rendered summary closure with transfer result rows.
         checked = subprocess.run([node, '-e', r'''
@@ -148,7 +148,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const script = require('node:fs').readFileSync(0, 'utf8');
 const start = script.indexOf('const summary = () => {');
-const end = script.indexOf('const check = async row =>', start);
+const end = script.indexOf('const fail = (row, note) =>', start);
 assert.ok(start >= 0 && end > start);
 for (const [state, expected] of [['busy', 'Try again in a moment.'],
     ['transferable', 'This name can be transferred. Choose Transfer to continue.'],
