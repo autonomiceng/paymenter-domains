@@ -15,6 +15,8 @@ One MIT Paymenter server extension that sells and manages domains through Enom a
   `tests/test_registrar_api_imports.py` enforce both rules; their lists of today's exceptions may only shrink.
   Never raise a count or add an entry to make them pass: move the code instead.
 - Offline tests are in `tests/`, development tools in `scripts/`, design notes in `docs/design/`.
+- Tables, their owners, time encodings, encrypted fields, settings stores and lock order:
+  [data model](docs/design/data-model.md).
 
 ## Tests
 

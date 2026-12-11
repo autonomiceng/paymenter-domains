@@ -10,7 +10,7 @@ Domains `810f777` (D, paths relative to this repository) and Paymenter 1.5.9
 and refund owner citations were checked at Domains `2d493e51`.
 These are evidence revisions, never runtime version gates. This decision supersedes older
 completion-tied native activation, finite-stock withdrawal and native-server-admin secrecy
-requirements in [storage](storage.md) and the current [runtime description](../runtime.md).
+requirements. See also the current [runtime description](../runtime.md).
 The implementation gaps and removal gates below remain mandatory.
 
 ## Native billing and owned registrar state
