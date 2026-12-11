@@ -66,15 +66,16 @@ retain timestamp/ID ordering.
 
 The optional `OwnerPorts` on `DomainObservation` injects the accepted named discovery port; absent composition
 does not produce a record inventory. Existing account-fair work and 25-wire/250-second contexts budget all
-domain and record reads together. No GET transport, scheduler, listener, sender or processing activation is
-registered. Enom uses existing GetDomainInfo identity, GetHosts, GetDomainSRVHosts, GetDnsSec and
-CheckNSStatus parsers from frozen 444f31c. NameSilo advanced discovery remains unknown: its documented
-commands do not supply accepted completeness/identity/shape contracts. Glue cannot be enumerated by the Enom
+domain and record reads together; the runtime schedule (`Services/Runtime`) runs that work. Enom uses existing GetDomainInfo identity, GetHosts, GetDomainSRVHosts, GetDnsSec and
+CheckNSStatus parsers from frozen 444f31c. NameSilo (`Registrars/NameSilo/ObservationReader::discover`) reads
+nameservers, flags, contacts and its complete registered nameserver list (`listRegisteredNameServers`); it reads
+DNS records (`dnsListRecords`) and DS records (`dnsSecListRecords`) only for a domain on NameSilo's nameservers
+and marks them not applicable otherwise. Glue cannot be enumerated by the Enom
 source; at most 13 known hosts are refreshed in rotating order, with confirmed local history retained as
 partial across unrelated or child-host read failures. A failed record/child read sets an identity-bound
 encrypted `observation.record_hold` with reason/time. Later daily ownership/expiry/drift reads continue but
 skip record discovery. The existing bounded audited work resume clears the record hold for one new attempt;
-only exact absence removes a child host. Neither driver claims complete glue discovery.
+only exact absence removes a child host. Enom never claims complete glue discovery.
 
 Encrypted `observation.records` contains domain/name/provider/account/server/generation,
 provider domain ID, observation time, readback sequence watermark and per-family state.
