@@ -189,7 +189,7 @@ DB::table('domains_operations')->where('id',$review->id)->update(['safe_code'=>'
 same([$long->id],\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries::registrarRejected(Domain::query())->pluck('id')->all(),'Registrar rejected query');
 $review->safe_code='transfer_code_timeout'; $review->funding_basis='complimentary';
 $neverPaid=RequestFacts::for($review); expect(array_key_exists('refund',$neverPaid)&&!isset($neverPaid['refund_fix']),'Never-paid rejections do not imply customer credit');
-same([null,'No paid invoice recorded. No action needed.'],[$neverPaid['refund'],$neverPaid['refund_sub']],'Never-paid refund is Missing with its cause');
+same([null,\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NO_PAID_INVOICE],[$neverPaid['refund'],$neverPaid['refund_sub']],'Never-paid refund is Missing with its cause');
 // A cross-bound operation must never appear just because its domain_id was forged through privileged SQL.
 $ordinaryActivity=Livewire::actingAs($viewer)->test(RequestsRelationManager::class,['ownerRecord'=>$active,'pageClass'=>ViewDomain::class]);
 $ordinaryActivity->assertSee('Request #'.$active->operations()->sole()->id)->assertDontSee('Reason missing');

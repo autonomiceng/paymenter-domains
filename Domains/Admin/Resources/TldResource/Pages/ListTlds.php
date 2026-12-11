@@ -107,7 +107,7 @@ class ListTlds extends RecordListPage
     protected function emptyLine(): array
     {
         $attention=(bool)($this->tableFilters['needs_attention']['isActive']??false)&&blank($this->tableSearch);
-        return ['No TLDs yet','Choose what you sell on a registrar account.',$attention?'No TLD terms need attention':'No TLDs match'];
+        return ['No TLDs yet',$attention?'No TLD terms need attention':'No TLDs match'];
     }
     protected function emptyAction(): ?Action
     {return Action::make('choose_what_you_sell')->label('Choose what you sell')->visible(fn()=>!$this->narrowed())->url(fn()=>WhatYouSell::salesUrl());}

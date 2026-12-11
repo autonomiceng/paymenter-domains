@@ -98,7 +98,7 @@ final class ManagementProgress
         $unconfirmedEmail=$op->action==='auth_code_email'&&$pending&&$sent&&$op->state==='uncertain'&&($op->managementAttempt()?->ack['email_accepted']??null)!==true;
         $text=match(true){
             $slow&&$unconfirmedEmail=>"We couldn't confirm the registrar sent the auth code email to the ".OwnedDomains::authCodeRecipient($d).". If it hasn't arrived, contact support.",
-            $slow=>"This is taking longer than usual. We'll keep trying.",
+            $slow=>'Taking longer than usual.',
             $pending && $sent=>'Sent. Checking the result…',
             $pending && $op->action==='lock'=>($op->policy['management']['input']['locked']??false)?'Turning on…':'Turning off…',
             $pending=>'Saving…',

@@ -109,10 +109,10 @@ class PanelKit extends Page implements \Filament\Tables\Contracts\HasTable
                     Row::make('Invoice status', Value::coded(InvoiceStatus::state('STATUS_77', null, '2026-11-12'), $staff)),
                 ], null, 'kit-value-state'),
                 Sheet::section('A plain word', [
-                    SettingsRow::setting('Registrar auto-renew', Value::plain(Plain::Off), 'Set by the host and kept off.')->help('The domain renews after the invoice is paid, so the customer is never charged twice.'),
-                    SettingsRow::setting('Price sync', Value::plain(Plain::Daily), 'Set by the host.')->help('Prices sync from the registrar once a day.'),
-                    SettingsRow::setting('Registry lock', Value::plain(Plain::NotApplicable), 'Set by the registry.')->help('The .dev registry has no registry lock.'),
-                    SettingsRow::setting('New domains use', Value::plain(Plain::Default, 'ns1.example.net and ns2.example.net. Used by 597 TLDs.'), 'Set by staff in domain settings.')->actions(Sheet::link('kit_ns', 'Change', '#kit-value')),
+                    SettingsRow::make('Registrar auto-renew', Value::plain(Plain::Off))->help('The domain renews after the invoice is paid, so the customer is never charged twice.'),
+                    SettingsRow::make('Price sync', Value::plain(Plain::Daily))->help('Prices sync from the registrar once a day.'),
+                    SettingsRow::make('Registry lock', Value::plain(Plain::NotApplicable))->help('The .dev registry has no registry lock.'),
+                    SettingsRow::make('New domains use', Value::plain(Plain::Default, 'ns1.example.net and ns2.example.net. Used by 597 TLDs.'))->actions(Sheet::link('kit_ns', 'Change', '#kit-value')),
                 ], null, 'kit-value-plain'),
                 Sheet::section('A fact', [
                     Row::make('Balance', Value::fact(Fact::money('1240.00'))),
@@ -136,7 +136,7 @@ class PanelKit extends Page implements \Filament\Tables\Contracts\HasTable
                     Row::make('DNSSEC', Value::state(State::NotSupported, $staff, 'Enom TEST can\'t change DS records for .dev.')),
                 ], null, 'kit-availability-read'),
                 Sheet::section('Domain defaults', [
-                    SettingsRow::setting('Default registrar', Value::state(State::NotSet, $staff, 'New registrations need a registrar.'), 'Set by staff in domain settings.')->actions(Sheet::link('kit_default', 'Change', '#kit-availability')),
+                    SettingsRow::make('Default registrar', Value::state(State::NotSet, $staff, 'New registrations need a registrar.'))->actions(Sheet::link('kit_default', 'Change', '#kit-availability')),
                 ], null, 'kit-availability-set'),
             ], 'kit-availability'),
             Sheet::split([
@@ -144,13 +144,13 @@ class PanelKit extends Page implements \Filament\Tables\Contracts\HasTable
                     Row::make('Renewal', Value::state(State::Checking, $staff, 'Renewing for 1 year at Enom TEST.')),
                     Row::make('Transfer', Value::state(State::UnderReview, $staff, 'This paid change waits for staff review.'))->actions(Sheet::link('kit_transfer', 'Check request #84', '#kit-rows')),
                     Row::make('Nameservers', Value::fact(Fact::names(['ns1.example.net', 'ns2.example.net'])))->actions(self::kit('ns_edit', 'Edit', 'Nameservers')),
-                    Row::make('Transfer lock', Value::plain(Plain::On, 'Turning off at the registrar. The button comes back when this finishes.'))->running(Value::state(State::Checking, $staff)),
+                    Row::make('Transfer lock', Value::plain(Plain::On, 'Turning off at the registrar.'))->running(Value::state(State::Checking, $staff)),
                 ], null, 'kit-rows-domain'),
                 Sheet::section('Registrar account', [
                     Row::make('Balance', Value::fact(Fact::money('1240.00')))->actions(self::kit('balance', 'Check balance'), Sheet::link('kit_funds', 'Add funds', '#kit-rows')),
-                    SettingsRow::toggle('Auto-renew', true, self::kit('invoices', 'Auto-renew'), 'Set by staff on the registrar account.', 'Paid by an invoice we email 30 days before expiry.'),
-                    SettingsRow::setting('Mode', Value::plain(Plain::Test), 'Set by staff when the account is connected.')->help('Test and Live are separate registrar accounts, each with its own login, domains and money.'),
-                    SettingsRow::setting('Reminder schedule', $this->reminderDays(), 'Set by staff who can change domain policy.')->actions(Sheet::edit(ReminderAction::make($this->server), 'Reminder schedule')),
+                    SettingsRow::toggle('Auto-renew', true, self::kit('invoices', 'Auto-renew'), 'Paid by an invoice we email 30 days before expiry.'),
+                    SettingsRow::make('Mode', Value::plain(Plain::Test))->help('Test and Live are separate registrar accounts, each with its own login, domains and money.'),
+                    SettingsRow::make('Reminder schedule', $this->reminderDays())->actions(Sheet::edit(ReminderAction::make($this->server), 'Reminder schedule')),
                 ], Fact::IN_USD, 'kit-rows-account'),
             ], [
                 Sheet::section('Account', [
@@ -160,13 +160,13 @@ class PanelKit extends Page implements \Filament\Tables\Contracts\HasTable
             ], 'kit-rows'),
             Sheet::single([
                 Sheet::section('Orders', [
-                    SettingsRow::toggle('Registrations', true, self::kit('registrations', 'Registrations'), 'Set by staff on the registrar account.'),
-                    SettingsRow::toggle('Renewals', false, self::kit('renewals', 'Renewals'), 'Set by staff on the registrar account.'),
-                    SettingsRow::toggle('Transfers', false, self::kit('transfers', 'Transfers'), 'Set by staff on the registrar account.')
-                        ->blocked('Transfers can\'t be turned on without a Live registrar account.', Sheet::link('kit_live', 'Connect a Live account', '#kit-toggle')),
+                    SettingsRow::toggle('Registrations', true, self::kit('registrations', 'Registrations')),
+                    SettingsRow::toggle('Renewals', false, self::kit('renewals', 'Renewals')),
+                    SettingsRow::toggle('Transfers', false, self::kit('transfers', 'Transfers'))
+                        ->blocked('Transfers can\'t be turned on without a Live registrar account.'),
                 ], null, 'kit-toggle-orders'),
                 Sheet::section('Payment', [
-                    SettingsRow::setting('Auto-renew', Value::plain(Plain::On, 'Paid by Auto Pay. We charge Visa 4242 $10.99 on Oct 14, 2027.'), 'Set by the customer on their domain page.'),
+                    SettingsRow::make('Auto-renew', Value::plain(Plain::On, 'Paid by Auto Pay. We charge Visa 4242 $10.99 on Oct 14, 2027.')),
                 ], null, 'kit-toggle-payment'),
                 Sheet::section('Domain lock', [
                     Row::make('Transfer lock', Value::plain(Plain::On))->actions(self::kit('lock', 'Turn off', 'Transfer lock')),
@@ -180,7 +180,7 @@ class PanelKit extends Page implements \Filament\Tables\Contracts\HasTable
                     Row::make('Transfer lock', Value::plain(Plain::On))->key('row-blocked-lock')->actions(self::kit('blocked_lock', 'Turn off', 'Transfer lock'))->blockedBy($paused),
                 ], null, 'kit-blocked-registrar'),
                 Sheet::section('DNS', [
-                    SettingsRow::toggle('DNS hosting', false, self::kit('dns', 'DNS hosting'), 'Set by staff on the domain.'),
+                    SettingsRow::toggle('DNS hosting', false, self::kit('dns', 'DNS hosting')),
                     Row::make('Host records', Value::fact(Fact::count(3)))->actions(self::kit('records', 'Edit', 'Host records'))
                         ->blocked('Records can\'t be edited while DNS hosting is off. Turn on DNS hosting to edit them.'),
                 ], null, 'kit-blocked-dns'),
@@ -191,10 +191,10 @@ class PanelKit extends Page implements \Filament\Tables\Contracts\HasTable
             ], 'kit-blocked'),
             Sheet::single([
                 Sheet::section('Before', [Row::make('Transfer lock', Value::plain(Plain::On))->key('row-live-before')->actions(self::kit('live_before', 'Turn off', 'Transfer lock'))], null, 'kit-live-before'),
-                Sheet::section('Sent', [Row::make('Transfer lock', Value::plain(Plain::On, 'Turning off at the registrar. The button comes back when this finishes.'))->key('row-live-sent')->running(Value::state(State::Checking, $staff))], null, 'kit-live-sent'),
-                Sheet::section('After 30 seconds', [Row::make('Transfer lock', Value::plain(Plain::On, 'This is taking longer than usual. We\'ll keep trying.'))->key('row-live-slow')->running(Value::state(State::Checking, $staff))], null, 'kit-live-slow'),
+                Sheet::section('Sent', [Row::make('Transfer lock', Value::plain(Plain::On, 'Turning off at the registrar.'))->key('row-live-sent')->running(Value::state(State::Checking, $staff))], null, 'kit-live-sent'),
+                Sheet::section('After 30 seconds', [Row::make('Transfer lock', Value::plain(Plain::On, 'Taking longer than usual.'))->key('row-live-slow')->running(Value::state(State::Checking, $staff))], null, 'kit-live-slow'),
                 Sheet::section('Past its normal time, for staff', [Row::make('Transfer lock', Value::plain(Plain::On, 'The registrar has not confirmed this change. Check request #84 before sending another.'))->key('row-live-delayed')->running(Value::state(State::Delayed, $staff))], null, 'kit-live-delayed'),
-                Sheet::section('Done', [Row::make('Transfer lock', Value::plain(Plain::Off, 'Turned off. Confirmed at the registrar', Fact::date(self::AT + 120, $staff)))->key('row-live-done')->actions(self::kit('live_done', 'Turn on', 'Transfer lock'))], null, 'kit-live-done'),
+                Sheet::section('Done', [Row::make('Transfer lock', Value::plain(Plain::Off, 'Confirmed at the registrar', Fact::date(self::AT + 120, $staff)))->key('row-live-done')->actions(self::kit('live_done', 'Turn on', 'Transfer lock'))], null, 'kit-live-done'),
                 Sheet::section('Failed', [Row::make('Transfer lock', Value::plain(Plain::On))->key('row-live-failed')->result(Value::state(State::Failed, $staff, 'The registrar didn\'t answer. Nothing changed.'))->actions(self::kit('live_retry', 'Try again', 'Transfer lock'))], null, 'kit-live-failed'),
             ], 'kit-live'),
             Sheet::single([

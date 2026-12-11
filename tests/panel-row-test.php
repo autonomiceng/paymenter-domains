@@ -25,9 +25,7 @@ expect($fails(static fn () => Row::notice('paused', $on)), 'A notice starts with
 expect($fails(static fn () => Row::notice('paused', Value::state(State::OrdersPaused, Reader::Staff))->actions($act('a'), $act('b'))), 'A notice has one action');
 expect($fails(static fn () => Row::make('Lock', $on)->running($on)) && $fails(static fn () => Row::make('Lock', $on)->result(Value::fact(Fact::count(2)))), 'Live and result lines are states');
 expect($fails(static fn () => Row::make('Lock', $on)->blockedBy(Row::make('Other', $on))), 'Only a notice blocks a section');
-expect($fails(static fn () => SettingsRow::setting('Mode', $on, 'Set by staff')), 'Who sets a setting is a sentence');
-expect($fails(static fn () => SettingsRow::toggle('DNS', true, $act('a'), 'Set by staff.')->actions($act('a'), $act('b'))), 'A switch row has one control');
-expect($fails(static fn () => SettingsRow::make('Mode', $on)->toEmbeddedHtml(), LogicException::class), 'A setting always says who sets it');
+expect($fails(static fn () => SettingsRow::toggle('DNS', true, $act('a'))->actions($act('a'), $act('b'))), 'A switch row has one control');
 expect($fails(static fn () => Trace::make(Reader::Staff)->step('', State::Paid)) && $fails(static fn () => Trace::make(Reader::Staff)->step('Invoice', State::Paid, $at, null, 'Paid')), 'A step has a label and a reason that is no state word');
 same([true, false, true], [Row::make('A', Value::state(State::Checking, Reader::Staff))->waits(), Row::make('A', Value::state(State::Running, Reader::Staff))->waits(),
     Row::make('A', $on)->running(Value::state(State::Checking, Reader::Staff))->waits()], 'Only Checking waits, in the value or the live line');
@@ -96,7 +94,7 @@ $blockedDom = storefrontDom($blockedRow->toEmbeddedHtml());
 $controls = iterator_to_array($blockedDom->query('//*[@aria-disabled="true"]'));
 $attrs = implode(' ', array_map(static fn (DOMElement $c): string => implode(' ', array_map(static fn (DOMAttr $a): string => $a->name.'='.$a->value, iterator_to_array($c->attributes))), $controls));
 same([2, 0.0, false, false], [count($controls), $blockedDom->evaluate('count(//*[@href] | //*[@*[name()="wire:click"]])'), str_contains($attrs, 'registrar.example'), str_contains($attrs, 'clipboard')], 'A blocked URL or Alpine action keeps its button but has no link or handler');
-// Blocked on its own: the reason is under the value and the control points to it.
+// Blocked on its own: the control points to its reason.
 // Found by role and accessible name within its row, wherever the row draws it (a switch sits beside its word).
 foreach ([['kit-blocked-dns', 'Host records', 'Edit Host records', 'Records can\'t be edited while DNS hosting is off.'], ['kit-toggle-orders', 'Transfers', 'Transfers', 'Transfers can\'t be turned on without a Live registrar account.']] as [$section, $label, $name, $why]) {
     $controls = $q($row($section, $label), './/*[(self::button or @role="button" or @role="switch") and @aria-label="'.$name.'"]');
@@ -112,13 +110,8 @@ foreach ([['Registrations', 'true', 'On', true], ['Renewals', 'false', 'Off', tr
     same([$checked, $label, $word, $runs], [$switch?->getAttribute('aria-checked'), $switch?->getAttribute('aria-label'), trim($q($r, './/*[@class="domains-panel-plain"]')->item(0)?->nodeValue ?? ''), $switch?->hasAttribute('wire:click')], 'Switch '.$label);
 }
 
-// A setting with no control here says who sets it on the line under the value; the "?" keeps only what it means. A
-// reader with the control gets no such line.
-$tip = static fn (DOMElement $r): string => html_entity_decode((string) $q($r, './/*[contains(@class,"domains-help")]/@x-tooltip')->item(0)?->nodeValue, ENT_QUOTES);
-$under = static fn (DOMElement $r): string => trim((string) $q($r, './/*[@data-piece="value"]//*[@data-piece="sub"]')->item(0)?->textContent);
-$mode = $row('kit-rows-account', 'Mode');
-same([true, false], [$under($mode) !== '', str_contains($tip($mode), $under($mode))], 'A read-only setting says who sets it on its own line under the value, and the "?" does not repeat it');
-same(['', '', 1], [$under($row('kit-rows-account', 'Reminder schedule')), $tip($row('kit-rows-account', 'Reminder schedule')), $q($row('kit-rows-account', 'Reminder schedule'), './/button[@aria-label="Edit Reminder schedule"]')->length], 'Staff who set reminders get the control and no who-sets-it line');
+// Staff who set reminders get the control.
+same(1, $q($row('kit-rows-account', 'Reminder schedule'), './/button[@aria-label="Edit Reminder schedule"]')->length, 'Staff who set reminders get the control');
 $savedDays = panelKitSavedDays($server);
 expect($savedDays['before'] !== [] && $savedDays['after'] !== [], 'The kit has saved reminder days on both sides');
 same($savedDays, panelKitShownDays((string) $q($row('kit-rows-account', 'Reminder schedule'), './/*[@data-domains-fact]')->item(0)?->nodeValue), 'Staff see each saved reminder day on its own side of the expiry');
@@ -127,7 +120,7 @@ same($savedDays, panelKitShownDays((string) $q($row('kit-rows-account', 'Reminde
 $reader = staffUser([Staff::VIEW]);
 $dom = storefrontDom(Livewire::actingAs($reader)->test(PanelKit::class)->assertSuccessful()->html());
 $r = $dom->query('//div[@data-domains-row][normalize-space(div[@class="domains-panel-row-k"])="Reminder schedule"]')->item(0);
-same([0, true], [$dom->query('.//button[@aria-label="Edit Reminder schedule"]', $r)->length, trim((string) $dom->query('.//*[@data-piece="value"]//*[@data-piece="sub"]', $r)->item(0)?->textContent) !== ''], 'A read-only reader sees no control and a line under the value saying who sets it');
+same(0, $dom->query('.//button[@aria-label="Edit Reminder schedule"]', $r)->length, 'A read-only reader sees no control');
 // The kit is for staff on demo systems only.
 Illuminate\Support\Facades\Auth::forgetUser();expect(!PanelKit::canAccess(), 'Signed-out readers can\'t open the kit');
 Illuminate\Support\Facades\Auth::setUser(staffUser([]));expect(!PanelKit::canAccess(), 'Staff without the Domains view can\'t open the kit');

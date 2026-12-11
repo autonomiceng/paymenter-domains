@@ -186,7 +186,7 @@ $clock->instant=$clock->now()->modify('+60 seconds');$run($paused->fresh(),'rele
 Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$paused->domain_id])->assertSee('Pending registration')->assertDontSee('Registrar request needs a check');
 $inspect($paused);$stages[]=$stage('inspected',$paused);
 ObligationAlerts::record($paused->domain->fresh(),'operation_review',$clock->now()->getTimestamp()+60,(int)$paused->id);$stages[]=$stage('raised again',$paused);
-$named='Registrar request needs a check. Check request #'.$paused->id.'.';$moving='Registration in progress. Nothing to do yet.';
+$named='Registrar request needs a check. Check request #'.$paused->id.'.';$moving='Registration in progress.';
 same([['held','held',true,$holdText.'. Check request #'.$paused->id.'.'],['released','queued',true,$moving],['inspected','queued',false,$moving],['raised again','queued',true,$named]],
     $stages,'A staff hold keeps its alert; the release lets the request move and the next inspection closes the alert, until it is raised again');
 // Held while open, a request names its check once: on the status line, not again on the Registrar row.

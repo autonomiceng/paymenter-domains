@@ -22,9 +22,9 @@ final class StaffDomainStatus
     private const UNPAID = 'Customer has not paid the invoice. Not sent yet.';
     private const NO_CODE = 'Customer has not added the auth code. Not sent yet.';
     private const NO_SETUP = 'Customer has not finished setup. Not sent yet.';
-    private const REGISTERING = 'Registration in progress. Nothing to do yet.';
-    private const TRANSFERRING = 'Transfer in progress. Nothing to do yet.';
-    private const RENEWING = 'Renewal in progress. Nothing to do yet.';
+    private const REGISTERING = 'Registration in progress.';
+    private const TRANSFERRING = 'Transfer in progress.';
+    private const RENEWING = 'Renewal in progress.';
     /** Steps that wait on the customer or on work already running. Every other step is a job for staff. */
     private const WAITING = [RequestFacts::AUTO_TRANSFER,self::UNPAID, self::NO_CODE, self::NO_SETUP, self::REGISTERING, self::TRANSFERRING];
     private const CHECK = 'Check the domain.';
@@ -62,7 +62,7 @@ final class StaffDomainStatus
         if ($behind) {
             if ($step === self::CHECK) {
                 $line = RequestFacts::status($behind, accounts: $accounts);
-                [$step, $request, $act] = $line['reason'] === null ? [Labels::action($behind->action).' in progress. Nothing to do yet.', null, false] : [self::sentence($line['reason']).self::ordersOrCheck($behind,$line['reason'],$accounts), $behind->id, true];
+                [$step, $request, $act] = $line['reason'] === null ? [Labels::action($behind->action).' in progress.', null, false] : [self::sentence($line['reason']).self::ordersOrCheck($behind,$line['reason'],$accounts), $behind->id, true];
             }
             $shared = [...$shared, 'tone' => $act ? $shared['tone'] : 'info', 'reason' => null];
         } elseif ($unknown && $step === self::CHECK) {

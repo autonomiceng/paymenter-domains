@@ -19,7 +19,6 @@ class Row extends Component implements HasEmbeddedView
     protected ?Value $live = null;
     protected ?Value $result = null;
     protected ?string $blocked = null;
-    protected ?Action $fix = null;
     protected ?Row $blockedBy = null;
     /** @var list<Action> */
     protected array $controls = [];
@@ -72,8 +71,9 @@ class Row extends Component implements HasEmbeddedView
     public function running(Value $state): static { $this->live = self::needsState($state); return $this; }
     /** What the last change did, under the value, such as Failed with what failed. The value itself stays true. */
     public function result(Value $state): static { $this->result = self::needsState($state); return $this; }
-    /** Only this row's actions are blocked: $reason says so and how to clear it, under the value, with $fix as its link. */
-    public function blocked(string $reason, ?Action $fix = null): static { $this->blocked = $reason; $this->fix = $fix; $this->holdBlocked(); return $this; }
+    /** Only this row's actions are blocked: $reason says so and how to clear it. It shows at the attempt (hover, focus or
+     * tap), never as a standing line. */
+    public function blocked(string $reason): static { $this->blocked = $reason; $this->holdBlocked(); return $this; }
     /** Every change in the section is blocked, and the section's notice says why. */
     public function blockedBy(Row $notice): static
     {
@@ -103,8 +103,6 @@ class Row extends Component implements HasEmbeddedView
     { return $this->live !== null ? [] : array_values(array_filter($this->controls, static fn (Action $a): bool => $a->isVisible())); }
     /** The "?" text: what the row means, never a fact. */
     protected function tip(): ?string { return $this->help; }
-    /** The value as this reader sees it. A setting row adds who sets it when this reader has no control. */
-    protected function shownValue(): Value { return $this->rowValue; }
 
     /** A blocked action runs nothing even when a request names it, since Filament won't mount or call a disabled action.
      * It reads as enabled only while this row paints it, so its button stays focusable. This replaces any disabled
@@ -128,15 +126,16 @@ class Row extends Component implements HasEmbeddedView
             foreach ($shown as $action) {
                 // Visible, focusable and named, but it runs nothing until the cause is cleared: no link, Alpine or Livewire handler.
                 $action->url(null)->alpineClickHandler('$event.preventDefault()')->livewireClickHandlerEnabled(false)->extraAttributes(['aria-disabled' => 'true', 'aria-describedby' => $why, 'class' => 'domains-panel-blocked'], merge: true);
+                if ($this->blocked !== null) { $action->tooltip($this->blocked); }
             }
         }
         $tip = $this->tip();
         [$inline, $actions, $count] = $this->placed($shown);
         return view('domains::components.panel.row', [
-            'kind' => $this->kind, 'id' => $this->anchor(), 'linked' => $this->linked, 'label' => $this->rowLabel, 'value' => $this->shownValue(),
+            'kind' => $this->kind, 'id' => $this->anchor(), 'linked' => $this->linked, 'label' => $this->rowLabel, 'value' => $this->rowValue,
             'help' => $tip === null ? null : HelpHint::make($tip, 'About '.$this->rowLabel)->toHtml(),
             'live' => $this->live, 'result' => $this->result, 'waits' => $this->waits(),
-            'blocked' => $this->blocked, 'fix' => $this->fix?->toHtml(), 'why' => $this->blocked !== null ? $why : null,
+            'blocked' => $this->blocked, 'why' => $this->blocked !== null ? $why : null,
             'inline' => $inline, 'actions' => $actions,
             // Two actions don't fit beside a value on a phone, so the row says how many it shows and the styles stack them.
             'count' => $count,

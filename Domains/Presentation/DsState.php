@@ -54,7 +54,7 @@ final class DsState
     }
     public static function event(Operation $op,Domain $d,bool $staff=false): array
     {
-        try{return self::readableEvent($op,$d,$staff);}catch(\Illuminate\Contracts\Encryption\DecryptException){return ['state'=>'Under review','tone'=>$staff?'warning':'info','text'=>$staff?'DS evidence cannot be read. Check request #'.$op->id.'.':'We’re checking this change. Nothing to do yet.'];}
+        try{return self::readableEvent($op,$d,$staff);}catch(\Illuminate\Contracts\Encryption\DecryptException){return ['state'=>'Under review','tone'=>$staff?'warning':'info','text'=>$staff?'DS evidence cannot be read. Check request #'.$op->id.'.':'We’re checking this change.'];}
     }
     private static function readableEvent(Operation $op,Domain $d,bool $staff): array
     {
@@ -65,12 +65,12 @@ final class DsState
                 ($empty?'The registrar confirmed the last DS record was deleted. DNSSEC is Off.':'The registrar confirmed the DS change. Other records are unchanged.')];
         }
         if(in_array($op->state,['uncertain','held'],true)||$op->state==='succeeded'||$op->state==='rejected'&&!$resolved){
-            return ['state'=>'Under review','tone'=>$staff?'warning':'info','text'=>$staff?'The result is not confirmed. Check request #'.$op->id.' before sending another change.':'We could not confirm the result yet. Nothing to do yet.'];
+            return ['state'=>'Under review','tone'=>$staff?'warning':'info','text'=>$staff?'The result is not confirmed. Check request #'.$op->id.' before sending another change.':'We could not confirm the result yet.'];
         }
         if($op->state==='rejected'&&$resolved){return ['state'=>'Failed','tone'=>'danger','text'=>$staff?'Check request #'.$op->id.'.':'The registrar did not accept this change. Contact support.'];}
         $sealed=$op->managementAttempt()?->sealed()??false;
         if(!$sealed){return ['state'=>'Waiting','tone'=>'info','text'=>$staff?'Waiting for the registrar DS check. Nothing was sent. Check request #'.$op->id.'.':'Waiting for the DS check. Nothing was sent.'];}
         $slow=$op->created_at&&$op->created_at->getTimestamp()<=now()->getTimestamp()-30;
-        return ['state'=>'Checking the result…','tone'=>'info','text'=>$staff?($slow?'This is taking longer than usual. We will keep checking. ':'Dispatch has not been confirmed. ').'Waiting for an independent registrar read. Check request #'.$op->id.'.':($slow?'This is taking longer than usual. We’re still checking. Nothing to do yet.':'We’re checking this change with the registrar. Nothing to do yet.')];
+        return ['state'=>'Checking the result…','tone'=>'info','text'=>$staff?($slow?'Taking longer than usual. ':'Dispatch has not been confirmed. ').'Waiting for an independent registrar read. Check request #'.$op->id.'.':($slow?'Taking longer than usual.':'We’re checking this change with the registrar.')];
     }
 }

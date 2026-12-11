@@ -191,7 +191,7 @@ class RegistrarAccount extends DetailPage
     private function accountRows(Account $a): array
     {
         $rows = [self::fact('Registrar', TldFacts::registrar($a->registrar_key)), self::fact('Mode', RegistrarFacts::mode($a), null, RegistrarFacts::MODE_HELP)];
-        if ($a->registrar_key === 'enom') { $rows[] = [...self::fact('API user', $user = RegistrarFacts::apiUser($a), $user === null ? 'Identity not verified yet. Use Edit.' : null), 'action' => 'configure', 'edit' => true, 'mono' => true]; }
+        if ($a->registrar_key === 'enom') { $rows[] = [...self::fact('API user', $user = RegistrarFacts::apiUser($a), $user === null ? 'Identity not verified yet.' : null), 'action' => 'configure', 'edit' => true, 'mono' => true]; }
         if ($a->registrar_key === 'enom' && $a->environment === 'live') {
             try { $fingerprint = AccountBindings::binding($a)->fingerprint; } catch (\Throwable) { $fingerprint = null; }
             // Operators copy it into domains.enom_live.accounts (release-runbook.md).

@@ -64,8 +64,8 @@ $writer->during = static function (Operation $saved) use ($listed, &$inFlight): 
     throw new RuntimeException('Synthetic lost reply');
 };
 try { $engine->execute($sending->id); } finally { $writer->during = null; }
-$check('Sealed transfer with no reply', [true, null, 'pending_transfer', 'Pending transfer', 'Transfer in progress. Nothing to do yet.',
-    ['Pending transfer', 'Transfer in progress. Nothing to do yet.', ['pending_transfer']]], $inFlight);
+$check('Sealed transfer with no reply', [true, null, 'pending_transfer', 'Pending transfer', 'Transfer in progress.',
+    ['Pending transfer', 'Transfer in progress.', ['pending_transfer']]], $inFlight);
 
 foreach ([
     'accepted transfer not read yet' => [false, 'deferred', 0, false],

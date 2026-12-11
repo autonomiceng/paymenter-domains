@@ -61,7 +61,7 @@ final class TransferNotice
             return self::deadline($op, $now);
         }
         if($reason==='transfer_read_deferred'||TransferPolling::expected($op)){
-            return ['title'=>self::title('transfer_pending'),'body'=>'We keep checking. There’s nothing you need to do.','tone'=>'info'];
+            return ['title'=>self::title('transfer_pending'),'body'=>'We keep checking.','tone'=>'info'];
         }
         return null;
     }

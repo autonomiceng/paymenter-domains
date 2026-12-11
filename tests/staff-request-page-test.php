@@ -151,7 +151,7 @@ foreach(['name_unavailable','premium_name','order_not_supported'] as $code){
 DB::table('domains_operations')->where('id',$heldOp->id)->update(['safe_code'=>'configuration_unavailable']);
 $facts=RequestFacts::for($heldOp->fresh());
 same(null,$facts['invoice']??null,'No invoice is Missing');
-same('No invoice linked. No action needed.',$facts['invoice_sub']??null,'Missing invoice names its cause');
+same(\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NO_INVOICE,$facts['invoice_sub']??null,'Missing invoice names its cause');
 // A free change has no money rows, finished or not.
 DB::table('domains_operations')->where('id',$heldOp->id)->update(['action'=>'nameservers','state'=>'rejected','funding_basis'=>'none']);
 same([],array_intersect_key(RequestFacts::for($heldOp->fresh()),['invoice'=>1,'cost'=>1,'refund'=>1]),'No money rows on a free change');

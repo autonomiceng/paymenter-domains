@@ -63,5 +63,5 @@ class ListConfiguration extends RecordListPage
         return $records instanceof \Illuminate\Pagination\LengthAwarePaginator && $records->onFirstPage() && !$records->hasMorePages()
             ? $records->getCollection() : $records;
     }
-    protected function emptyLine(): array{return ['No DNS templates','Add one with Add DNS template.','No DNS templates match'];}
+    protected function emptyLine(): array{return ['No DNS templates','No DNS templates match'];}
 }

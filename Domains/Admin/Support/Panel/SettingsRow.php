@@ -5,27 +5,18 @@ namespace Paymenter\Extensions\Servers\Domains\Admin\Support\Panel;
 use Filament\Actions\Action;
 use Filament\Schemas\Components\Actions;
 use Paymenter\Extensions\Servers\Domains\Presentation\Plain;
-/** A setting: the same row as Row, for values someone chooses. It always knows who sets it, so a reader with no
- * control here (no permission, or someone else's setting) sees the value with who sets it on the line under it.
+/** A setting: the same row as Row, for values someone chooses. A reader with no control here sees the plain value.
  * A switch is the page's own native action drawn as a toggle, right before the On or Off it sets (Ilya, Nov 14, 2026),
  * so the word and the switch read together and can't disagree. A second control stays in the action column. */
 final class SettingsRow extends Row
 {
     protected string $kind = 'setting';
-    private ?string $setBy = null;
     private ?bool $on = null;
 
-    /** $setBy is one sentence: "Set by the customer on their payment page." */
-    public static function setting(string $label, Value $value, string $setBy): self
-    {
-        $row = self::make($label, $value);
-        $row->setBy = self::sentence($setBy);
-        return $row;
-    }
     /** An on or off setting that takes effect in place. $switch is the page's action that flips it. */
-    public static function toggle(string $label, bool $on, Action $switch, string $setBy, ?string $sub = null): self
+    public static function toggle(string $label, bool $on, Action $switch, ?string $sub = null): self
     {
-        $row = self::setting($label, Value::plain($on ? Plain::On : Plain::Off, $sub), $setBy);
+        $row = self::make($label, Value::plain($on ? Plain::On : Plain::Off, $sub));
         $row->on = $on;
         return $row->actions($switch);
     }
@@ -54,26 +45,12 @@ final class SettingsRow extends Row
         $column = $rest === [] ? null : $draw(array_values(array_filter($bound, static fn ($a): bool => in_array($a, $rest, true))));
         return [$inline, $column, count($rest)];
     }
-    /** Who sets it is a fact, so it goes on the visible line under the value, never in the "?". A reader with the
-     * control sets it, so they get no such line. */
-    protected function shownValue(): Value
-    {
-        $controls = array_filter($this->controls, static fn (Action $a): bool => $a->isVisible());
-        return $controls === [] && $this->setBy !== null ? parent::shownValue()->then($this->setBy) : parent::shownValue();
-    }
     public function toEmbeddedHtml(): string
     {
-        if ($this->setBy === null) { throw new \LogicException('A setting says who sets it: use SettingsRow::setting().'); }
         if ($this->on !== null && ($switch = $this->controls[0] ?? null) !== null) {
             $why = $this->blocked !== null ? $this->anchor().'-why' : $this->blockedBy?->anchor();
-            $switch->view('domains::components.panel.switch', ['on' => $this->on, 'name' => $this->rowLabel, 'why' => $why]);
+            $switch->view('domains::components.panel.switch', ['on' => $this->on, 'name' => $this->rowLabel, 'why' => $why, 'reason' => $this->blocked]);
         }
         return parent::toEmbeddedHtml();
-    }
-    private static function sentence(string $text): string
-    {
-        $text = trim($text);
-        if ($text === '' || !str_ends_with($text, '.')) { throw new \InvalidArgumentException('Who sets a setting is one sentence.'); }
-        return $text;
     }
 }

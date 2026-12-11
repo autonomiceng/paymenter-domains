@@ -11,7 +11,6 @@ use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Plain, Rea
  * Couldn't read, a feature this site does not offer yet Paused, and a failed check Failed. */
 final class RegistrarRows
 {
-    public const SET_BY = 'Set by staff on this registrar account.';
     /** Settings staff choose here: empty means Not set, never Couldn't read. */
     private const SETTINGS = ['Registrar', 'API user', 'What you sell', 'New domains use', 'Customer pays', 'Card fee'];
     private const NOT_YET = 'Not available yet';
@@ -60,7 +59,7 @@ final class RegistrarRows
     {
         if ($switch !== null) {
             [$sub] = self::line($r['cause'] ?? null);
-            $row = SettingsRow::toggle($r['label'], $r['value'] === 'On', $switch, self::SET_BY, $sub);
+            $row = SettingsRow::toggle($r['label'], $r['value'] === 'On', $switch, $sub);
             $extra = array_values(array_filter($actions))[0] ?? null;
             if ($extra !== null) { $row->also($extra); }
         } else {

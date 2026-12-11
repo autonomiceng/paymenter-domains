@@ -43,7 +43,6 @@ foreach(['net','org']as$ending){$copy=$t->replicate();$copy->tld=$ending;$copy->
 same(3,TldTerms::summary((int)$t->server_id)['total'],'Three selected endings remain');
 $list=Livewire::actingAs($actor)->test(ListTlds::class)->filterTable('server_id',(string)$t->server_id)->filterTable('needs_attention')->assertCountTableRecords(0);
 $empty=$list->html();if(!str_contains($empty,'No TLD terms need attention')){$errors[]='Attention-empty view still says no TLDs';}
-if(str_contains($empty,'Choose what you sell on a registrar account.')){$errors[]='Filtered-empty view asks to select existing endings';}
 $panel=\Filament\Facades\Filament::getCurrentPanel();$panel->viteTheme([])->theme(new \Illuminate\Support\HtmlString(''));
 $request=\Illuminate\Http\Request::create('http://domains-tests.test/','GET');$request->setLaravelSession(app('session')->driver());$request->setRouteResolver(fn()=>app('router')->getRoutes()->getByName('home'));app()->instance('request',$request);\Illuminate\Support\Facades\Facade::clearResolvedInstance('request');
 $html=Blade::render('<x-filament-panels::layout :livewire="$page">{!! $body !!}</x-filament-panels::layout>',['page'=>$list->instance(),'body'=>$empty]);

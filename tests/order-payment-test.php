@@ -121,16 +121,16 @@ $optional=OwnedDomains::order($setupDomain,$ownerSetup,$invoice('paid'));
 same(['paid','setup_optional'],[$optional['state'],$optional['next']],'Default nameservers make setup optional');
 same('registration_pending',OwnedDomains::orderStatus(['awaiting_payment',null],$d(['registrar_key'=>'namesilo']),$optional)[0],'Optional setup keeps Pending registration');
 same('Paid. We’re starting the registration. You can choose nameservers before it’s sent.',DomainListRow::orderExpires($optional,'/tickets/create')['cause'],'Expires says the choice is optional');
-same('Paid. We’re finishing the registration. There’s nothing you need to do.',DomainPage::notice($owned($optional),'/tickets/create')['text'],'Without the setup link the paid notice shows');
+same('Paid. We’re finishing the registration.',DomainPage::notice($owned($optional),'/tickets/create')['text'],'Without the setup link the paid notice shows');
 same('setup_required',OwnedDomains::orderStatus(['awaiting_payment',null],$d(['registrar_key'=>'namesilo']),$needed)[0],'Without default nameservers the owner must still finish setup');
 $notice=DomainPage::notice($owned($paid),'/tickets/create');
-same('Paid. We’re finishing the registration. There’s nothing you need to do.',$notice['text'],'Paid notice says it plainly');
+same('Paid. We’re finishing the registration.',$notice['text'],'Paid notice says it plainly');
 // slop-sweep: a complimentary order was never paid, so its notice says Complimentary, as staff and the invoice do.
-same('Complimentary. We’re finishing the registration. There’s nothing you need to do.',DomainPage::notice($owned([...$paid,'complimentary'=>true]),'/tickets/create')['text'],'Complimentary notice');
+same('Complimentary. We’re finishing the registration.',DomainPage::notice($owned([...$paid,'complimentary'=>true]),'/tickets/create')['text'],'Complimentary notice');
 // ui-r17: Complimentary once. The page notice says it, so Expires doesn't; the list row has no notice, so its Expires says the notice's words.
 $comp=[...$paid,'complimentary'=>true];
 same([true,'Fills in by itself when the registration finishes'],[($e=DomainPage::expires($owned($comp),$summary($comp),'/tickets/create'))['missing'],$e['cause']],'The page Expires leaves Complimentary to the notice');
-same('Complimentary. We’re finishing the registration. There’s nothing you need to do.',DomainListRow::expires($summary($comp))['cause'],'The list row says registration is finishing and nothing is needed');
+same('Complimentary. We’re finishing the registration.',DomainListRow::expires($summary($comp))['cause'],'The list row says registration is finishing');
 $priced=static fn(array $order,string $price)=>new DomainSummary(...[...get_object_vars($summary($order)),'renewalPrice'=>$price]);
 same(null,DomainListRow::renewal($priced($comp,Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::LABEL))['note'],'A pending complimentary row says Complimentary once');
 same(['Complimentary','Complimentary'],[Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::LABEL,DomainListRow::renewal($priced(['state'=>'active'],Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::LABEL))['note']],'The list price says Complimentary in plain words, with no /yr');
@@ -151,9 +151,9 @@ foreach(['register'=>'registration','transfer'=>'transfer'] as $action=>$kind){
             if($retry!==null){
                 expect(!isset($order['check']),'Scheduled retry keeps check details out of the customer order');
                 $cell=DomainListRow::orderExpires([...$order,'complimentary'=>true],null);
-                expect(str_contains($cell['cause']??'',DomainPage::NOTHING_TO_DO),'Scheduled complimentary acquisition check leaves no customer action in the list');
+                expect(str_contains($cell['cause']??'',DomainPage::finishing($kind)),'Scheduled complimentary acquisition check leaves no customer action in the list');
                 if($kind==='transfer'){expect(str_contains($cell['cause']??'',DomainPage::TRANSFER_TIME),'Scheduled complimentary transfer check keeps its completion estimate');}
-                same(['info','Paid. We’re finishing the '.$kind.'.'.($kind==='transfer'?' Most transfers finish within 5 to 7 days.':'').' There’s nothing you need to do.'],[$notice['tone'],$notice['text']],'Automatic retry needs no customer action; a transfer says how long it takes');
+                same(['info','Paid. We’re finishing the '.$kind.'.'.($kind==='transfer'?' Most transfers finish within 5 to 7 days.':'')],[$notice['tone'],$notice['text']],'Automatic retry needs no customer action; a transfer says how long it takes');
             }else{
                 same(Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::for($pending),$order['check'],'Stopped customer check uses the same words as staff');
                 same('warn',$notice['tone'],'Stopped check points the customer to support');
