@@ -9,8 +9,9 @@ $ms->ns=['ns1.dnsowl.com','ns2.dnsowl.com'];
 $dnsRows=[['record_id'=>'A1','type'=>'A','host'=>$d->domain,'value'=>'8.8.8.8','ttl'=>'300','distance'=>'0'],
  ['record_id'=>'CAA1','type'=>'CAA','host'=>$d->domain,'value'=>'0:issue:ca.example','ttl'=>'7207','distance'=>'0'],
  ['record_id'=>'SRV1','type'=>'SRV','host'=>'_sip._tcp.'.$d->domain,'value'=>'5:443:sip.example.','ttl'=>'600','distance'=>'7']];
-$dnsFault=false;
-$nsExchange=static function($origin,$cmd,$p,$timeout)use($managementExchange,&$dnsRows,&$dnsFault):string {
+$dnsFault=false;$nsCalls=[];
+$nsExchange=static function($origin,$cmd,$p,$timeout)use($managementExchange,&$dnsRows,&$dnsFault,&$nsCalls):string {
+ $nsCalls[]=$cmd;
  if($cmd==='dnsListRecords'){return $dnsFault?'{}':json_encode(['request'=>['operation'=>$cmd],'reply'=>['code'=>300,'detail'=>'ok','resource_record'=>$dnsRows]]);}
  if($cmd==='dnsSecListRecords'){return json_encode(['request'=>['operation'=>$cmd],'reply'=>['code'=>300,'detail'=>'ok','ds_record'=>[]]],JSON_THROW_ON_ERROR);}
  return $managementExchange($origin,$cmd,$p,$timeout);
@@ -60,9 +61,10 @@ $before=$d->fresh()->observation;$dnsFault=true;
 \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::failPrimary($d->fresh(),$clock->now());
 same($before['records'],$d->fresh()->observation['records'],'Failed primary preserves exact prior encrypted inventory/time');
 
-// An unread nameserver list proves no outside delegation: DNS and DS stay unknown and unread.
-$ms->ns=[];$unread=$ns15->discover($request,$ctx());
-same([null,'unknown','unknown'],[$unread['not_applicable']??null,$unread['settings']['nameservers']['state'],$unread['dns']['state']],
+// An unread nameserver list proves nothing about delegation: DNS and DS stay unknown, and neither is read.
+$ms->ns=[];$nsCalls=[];$unread=$ns15->discover($request,$ctx());
+same([null,'unknown','unknown','unknown'],[$unread['not_applicable']??null,$unread['settings']['nameservers']['state'],$unread['dns']['state'],$unread['ds']['state']],
  'Unread nameservers leave DNS and DS unknown');
+same([],array_values(array_intersect($nsCalls,['dnsListRecords','dnsSecListRecords'])),'No DNS or DS read without a read nameserver list');
 
 $nativeSuccessful=true;echo "NameSilo fair pending window and durable follow-up passed\n";
