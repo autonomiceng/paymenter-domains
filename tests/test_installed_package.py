@@ -41,8 +41,30 @@ def refuse_unsafe_archives(root, current):
             raise AssertionError('Unsafe archive reached native upload boundary')
 
 
+def upgrade(phase, root, database, env, receipts, installed):
+    """A retained install with paid and uncertain work upgrades across one added schema step; the same package installs fresh."""
+    phase('seed')
+    before = root/'before-upgrade.sqlite'
+    with closing(sqlite3.connect(database)) as source, closing(sqlite3.connect(before)) as target:
+        source.backup(target)
+    receipts['next'] = installed_fixture.package(installed_fixture.schema_step_source(root/'next-source'), root/'next')
+    env['PACKAGE_MIGRATIONS'] = '2'
+    phase('upgrade-stopped', 'next')
+    phase('upgrade-restart')
+    # The recovery the refusal names: restore the backup taken before the upgrade, then upload again.
+    with closing(sqlite3.connect(before)) as source, closing(sqlite3.connect(database)) as target:
+        source.backup(target)
+    phase('upload', 'next')
+    phase('upgrade-reopened')
+    phase('verify')
+    shutil.rmtree(installed)
+    fresh = root/'upgrade-fresh.sqlite'; fresh.touch()
+    env['PACKAGE_DATABASE'] = str(fresh)
+    phase('install', 'next')
+
+
 def main(scenario, *, private_copy=False):
-    if scenario not in ('held', 'fresh', 'enom-live', 'acquisition', 'enom-exchange', 'enom-test-registration', 'enom-test-renewal', 'enom-test-management', 'enom-test-transfer', 'namesilo-registration', 'namesilo-renewal', 'namesilo-enrollment'):
+    if scenario not in ('held', 'fresh', 'enom-live', 'acquisition', 'enom-exchange', 'enom-test-registration', 'enom-test-renewal', 'enom-test-management', 'enom-test-transfer', 'namesilo-registration', 'namesilo-renewal', 'namesilo-enrollment', 'upgrade'):
         raise ValueError('Unknown installed package scenario')
     began = time.monotonic()
     # Keep scenario limits above the measured identity and management costs.
@@ -70,6 +92,7 @@ def main(scenario, *, private_copy=False):
         for path in (app / "bootstrap/cache").glob("*.php"):
             path.unlink()
         current = installed_fixture.package(ROOT / "Domains", root / "current")
+        receipts = {'current': current}
         print(
             json.dumps(
                 {
@@ -105,7 +128,7 @@ def main(scenario, *, private_copy=False):
                 run_env['PACKAGE_RACE_WORKER'] = str(worker)
             if package:
                 package_started = time.monotonic()
-                run_env['PACKAGE_ZIP'] = str(installed_fixture.upload(root, package, current))
+                run_env['PACKAGE_ZIP'] = str(installed_fixture.upload(root, package, receipts[package]))
                 package_seconds = time.monotonic() - package_started
             phase_limit = 120 if name == 'enom-live' else 45
             timeout = phase_limit
@@ -208,6 +231,10 @@ def main(scenario, *, private_copy=False):
         elif scenario.startswith('namesilo-'):
             phase(scenario)
             evidence['namesilo_frozen_nexus' if scenario.endswith('registration') else 'namesilo_renewal_readback'] = True
+        elif scenario == 'upgrade':
+            upgrade(phase, root, database, env, receipts, installed)
+            evidence.update(retained_schema_step=True, stopped_step_not_recorded=True, unknown_and_out_of_order_history_refused=True,
+                            restart_after_stopped_step_refused=True, schema_step_fresh_install=True)
         elif scenario == 'acquisition':
             for group in ('guards', 'dispatch'):
                 isolated_phase('acquisition-group-'+group)
