@@ -103,6 +103,7 @@ class InstalledSelection(unittest.TestCase):
             'tests/test_installed_package_enom_transfer.py',
             'tests/test_installed_package_fresh.py',
             'tests/test_installed_package_namesilo.py',
+            'tests/test_installed_package_upgrade.py',
         }
         cases = {
             'tests/package-lifecycle.php': installed,
