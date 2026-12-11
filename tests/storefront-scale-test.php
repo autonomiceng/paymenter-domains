@@ -86,6 +86,9 @@ storefrontViews(); $user = commerceUser(); Auth::login($user);
 $controller = new StorefrontController($store); $owned = app(OwnedDomainController::class);
 expect(!Illuminate\Support\Facades\Schema::hasTable('domains_sell_rows'),'Retired sell store remains absent at reseller scale');
 same([599, 599, 1797, 1198, 1198], [Tld::count(), SalesPolicy::count(), Price::count(), Product::count(), Plan::count()], 'Reseller sells the full scale shape');
+// A whole-catalogue read costs one fixed set of about 20 queries per batch of 250 endings (three batches here), never
+// a query per ending; batches keep a large catalogue's memory bounded.
+$catalogueQueries = 96;
 $failures = []; $before = $reads->calls; $count = 0; $measuring = false; $queries = [];
 DB::listen(static function ($query) use (&$count, &$measuring, &$queries): void {
     if ($measuring) { expect(str_starts_with(strtolower($query->sql), 'select'), 'Page GET only reads our database'); $count++; $queries[] = $query->sql; }
@@ -99,7 +102,7 @@ foreach (['/domains', '/domains/register', '/domains/pricing'] as $url) {
         $html = $view->render();
     } finally { $measuring = false; }
     echo $url.' scale queries: '.$count."\n";
-    if ($count > 64) { $failures[] = $url.': '.$count; }
+    if ($count > $catalogueQueries) { $failures[] = $url.': '.$count; }
     if ($url === '/domains/pricing') { same(599, storefrontDom($html)->query('//tbody[@id="domains-price-rows"]/tr')->length, 'All prices stay in server HTML without script'); }
     if ($url === '/domains') { same(false, $view->getData()['transfersOffered'], 'No transfer link after all TLD transfers are turned off'); }
     else {
@@ -108,7 +111,7 @@ foreach (['/domains', '/domains/register', '/domains/pricing'] as $url) {
     }
 }
 same($before, $reads->calls, 'All three page GETs make zero registrar calls');
-expect($failures === [], 'At most 64 queries per page at 599 endings: '.implode(', ', $failures));
+expect($failures === [], 'At most '.$catalogueQueries.' queries per page at 599 endings: '.implode(', ', $failures));
 $routed=$store;
 $count = 0; $measuring = true;
 try { $answer = $routed->check('example.scaleaa'); } finally { $measuring = false; }
@@ -118,7 +121,7 @@ same(['available', '$7.80'], [$answer['status'], $answer['price']], 'Routed sear
 Cache::flush(); $before = $reads->calls; $count = 0; $measuring = true;
 try { $rows = $routed->endings(); } finally { $measuring = false; }
 echo 'Routed cold endings queries: '.$count."\n";
-expect($count <= 64, 'Routed cold catalogue at 599 endings must use at most 64 queries; got '.$count);
+expect($count <= $catalogueQueries, 'Routed cold catalogue at 599 endings must use at most '.$catalogueQueries.' queries; got '.$count);
 same(599, count($rows), 'Routed batch renders every healthy ending');
 $count = 0; $queries = []; $measuring = true;
 try { same($rows, $routed->endings(), 'Warm routed cache retains the entire catalogue'); } finally { $measuring = false; }

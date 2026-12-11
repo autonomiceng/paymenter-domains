@@ -120,12 +120,13 @@ final class OfferReader
                     foreach ([$tld, ...$rows] as $row) {
                         if ($row->account_fingerprint !== $b->fingerprint || $row->registrar_key !== $b->registrarKey) { throw new \DomainException('Offer binding changed.'); }
                     }
+                    $snapshots = []; // Actions differ only in readiness: share one snapshot per readiness, not one per action.
                     foreach (['register', 'renew', 'transfer'] as $action) {
                         $seed = new Query($b, [$name], $action);
                         $key = $id.':'.$action;
                         $ready[$key] ??= $servers[$id]->enabled && $servers[$id]->extension === 'Domains'
                             && ($this->ready)($b, $servers[$id], $accounts[$id], $seed, $context);
-                        $snapshot = OfferState::snapshot($b, $tld, $defaults[$id] ?? throw new \DomainException('Account defaults unreadable.'), $policies[$name] ?? null, $rows, $retail[$id.':'.$name], $ready[$key], freshness: $freshness[$id], nameservers: $dns[$b->registrarKey]);
+                        $snapshot = $snapshots[(int) $ready[$key]] ??= OfferState::snapshot($b, $tld, $defaults[$id] ?? throw new \DomainException('Account defaults unreadable.'), $policies[$name] ?? null, $rows, $retail[$id.':'.$name], $ready[$key], freshness: $freshness[$id], nameservers: $dns[$b->registrarKey]);
                         foreach (TermSupport::publicYears($action) as $term) {
                             // load() authorized this query's binding and context once; per-term reads add no new grant.
                             $q = new Query($b, [$name], $action, $term);
