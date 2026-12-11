@@ -7,7 +7,7 @@ field quarantines the whole ending, and the feed records every annual cost of th
 keep refreshing.
 
 The feed's result goes through the offer writer (`Catalogue/Publication/OfferMutation` and `Catalogue/Pricing/PriceWriter`)
-under the usual lock order and revision check ([data model](data-model.md#lock-order)). An unknown cost is stored as
+under the offer writer's locks and revision check ([lock order](data-model.md#lock-order)). An unknown cost is stored as
 unknown, never as zero, and only a newer observation replaces a saved cost. The facts check for an ending also
 refuses a quarantined row, so a quarantined ending is not offered for new orders.
 
