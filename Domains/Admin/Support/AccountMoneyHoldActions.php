@@ -2,13 +2,15 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
-use App\Models\User;
+use App\Models\{Invoice,User};
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row,Value};
+use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Reader,State};
+use Paymenter\Extensions\Servers\Domains\Presentation\Codes\InvoiceStatus;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountMoneyHolds,StaffOperationReview};
 final class AccountMoneyHoldActions
 {
@@ -25,8 +27,17 @@ final class AccountMoneyHoldActions
             $value=Value::state(State::NeedsReview,Reader::Staff,AccountMoneyHolds::cause($hold));
             $rows[]=$i>0?Row::make('Account hold',$value)->key('row-account-hold-'.$key)->actions(...array_filter([$action]))
                 :Row::notice('account-hold',$value->note('New orders, transfers out and domain payouts wait.'),$action)->target();
+            if($hold['bill_invoice_id']!==null){$rows[]=self::bill((int)$hold['bill_invoice_id'],$key);}
         }
         return $rows;
+    }
+    /** The bill for a lost payment, under its hold: its state and a link, as the customer's invoice names it. */
+    private static function bill(int $id,string $key): Row
+    {
+        $invoice=Invoice::find($id);$line='The lost payment is billed again on '.AccountMoneyHolds::invoiceName($id).'.';
+        $value=$invoice?Value::coded(InvoiceStatus::state((string)$invoice->status,$invoice->due_at?->format('Y-m-d'),app(Clock::class)->now()->format('Y-m-d')),Reader::Staff,$line)
+            :Value::state(State::Deleted,Reader::Staff,$line);
+        return Row::make('Bill',$value)->key('row-hold-bill-'.$key)->actions(Sheet::link('hold_bill_'.substr($key,0,12),'Open invoice',$invoice?Facts::invoiceUrl($id):null));
     }
     private static function open(int $customer): array
     { $owner=User::find($customer);return $owner?AccountMoneyHolds::open($owner):[]; }

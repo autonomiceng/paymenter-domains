@@ -38,7 +38,7 @@ final class DepartedPage
         return $causes === [] ? null : ['value' => array_values(array_unique($causes)), 'sub' => null, 'url' => null, 'tone' => $tone, 'help' => null, 'demo' => false];
     }
     /** @param ?Row $alerts the Open alerts row, first in Registration as on the review page
-     * @param list<Row> $holds every open account hold, first in Billing as on the review page */
+     * @param list<Row> $holds every open account hold, first in Billing as on the review page, which then leads */
     public static function sections(Domain $d, array $r, ?Row $customer, ?string $serviceUrl, ?Row $alerts = null, array $holds = []): array
     {
         $entry = DepartedHistory::entry($d); $at = self::time($r['confirmed_at'] ?? null);
@@ -78,7 +78,10 @@ final class DepartedPage
         $registration[] = Row::make('Registrar with '.$us, Value::fact(Fact::entered($registrar), $account !== '' && !Fact::isWord($account) ? $account : null));
         $service = Row::make('Service', Value::state(State::Cancelled, Reader::Staff, $d->domain.' registration, Service #'.$d->service_id.'.'))
             ->actions(Sheet::link('departed_service', 'Open service', $serviceUrl));
-        return [Section::make('Departure', $rows), Section::make('Registration', $registration), Section::make('Billing', [...$holds, ...($customer ? [$customer] : []), $service])];
+        $billing = Section::make('Billing', [...$holds, ...($customer ? [$customer] : []), $service]);
+        // An open account hold leads the page, so it is seen before the saved departure.
+        $saved = [Section::make('Departure', $rows), Section::make('Registration', $registration)];
+        return $holds === [] ? [...$saved, $billing] : [$billing, ...$saved];
     }
     private static function staff(array $r): string
     {
