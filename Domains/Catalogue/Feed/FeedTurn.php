@@ -132,7 +132,9 @@ final class FeedTurn
             if (count($rows) > 5000) { throw new \DomainException('Oversized offer feed.'); }
             $pending = [];
             foreach ($rows as $r) { $pending[] = OfferState::json(['tld' => $r->tld(), 'costs' => array_values(array_map(OfferState::encodeCost(...), $r->costs))]); }
-            if (array_sum(array_map(strlen(...), $pending)) > 8 * 1024 * 1024) { throw new \DomainException('Oversized offer feed.'); }
+            // The bound is the stored list: each row string re-encoded inside it, plus brackets and commas.
+            $stored = 1 + count($pending) + array_sum(array_map(static fn (string $row): int => strlen(OfferState::json($row)), $pending));
+            if ($stored > 8 * 1024 * 1024) { throw new \DomainException('Oversized offer feed.'); }
             $work['pending'] = $pending; $work['feed_due'] = $this->at() + 86400; $work['tries'] = 0;
             $work['origin'] = RequestOrigin::Background->value;
             // Provider success ends feed coalescing; later Sync requests need another feed.
