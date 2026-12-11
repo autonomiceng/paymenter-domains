@@ -17,7 +17,8 @@ $forms=new \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementFo
 $before=[$d->operations()->count(),$ms->calls];
 commerceReject(fn()=>$forms->submit($user,$d,'privacy_enable',['privacy'=>'1'],$key()));
 same($before,[$d->operations()->count(),$ms->calls],'Hidden free privacy cannot be enabled by posting the old form');
-foreach (['dns','ds','auth_code_display'] as $cap) { same(Support::Unsupported,$driver->capabilities()->get($cap)->support,'Advanced tools unsupported'); }
+same(Support::Supported,$driver->capabilities()->get('dns')->support,'DNS records supported');
+foreach (['ds','auth_code_display'] as $cap) { same(Support::Unsupported,$driver->capabilities()->get($cap)->support,'Advanced tools unsupported'); }
 foreach ([['nameservers',['nameservers'=>['NS3.EXAMPLE.NET.','ns4.example.net']],'changeNameServers'],['lock',['locked'=>false],'domainUnlock'],
     ['lock',['locked'=>true],'domainLock'],['privacy_enable',[],'addPrivacy'],['privacy_disable',[],'removePrivacy'],['auto_renew_off',[],'removeAutoRenewal'],['auth_code_email',[],'retrieveAuthCode']] as [$action,$payload,$cmd]) {
     Cache::flush(); $ms->calls=[]; $op=$submit($d,$driver,$action,$payload);
@@ -35,7 +36,7 @@ foreach ([['nameservers',['nameservers'=>['NS3.EXAMPLE.NET.','ns4.example.net']]
 same(['email_accepted'=>true],$op->fresh()->managementAttempt()?->ack,'Email acceptance only');
 try { $submit($d,$driver,'auth_code_email'); throw new LogicException('Missing cooldown'); } catch (DomainException) {}
 $before=Invoice::count(); $calls=$ms->calls;
-foreach (['privacy_purchase','privacy_renew','dns','ds_add','glue_add','auth_code_display'] as $action) {
+foreach (['privacy_purchase','privacy_renew','ds_add','glue_add','auth_code_display'] as $action) {
     try { $submit($d,$driver,$action); throw new LogicException('Unsupported request admitted'); } catch (DomainException) {}
 }
 foreach (['glue_add','glue_update'] as $action) {

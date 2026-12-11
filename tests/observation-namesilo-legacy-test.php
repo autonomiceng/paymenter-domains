@@ -65,6 +65,8 @@ $p['records']=['identity'=>\Paymenter\Extensions\Servers\Domains\Holding\Observa
 $fresh->update(['observation'=>$p]);
 same('unknown',\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::current($d->fresh(),$clock->now())['families']['dns']['state'],'Legacy NameSilo rows prove glue only');
 $noWire=static fn()=>throw new LogicException('No wire');
+// What a NameSilo row saved before DNS support expects: glue only.
+$installed=\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry::observationCapabilities('namesilo');
 $adapter=(new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Management($binding,$noWire))->observationCapabilities();
 $readback=['state'=>'complete','records'=>[['name'=>'@','type'=>'A','address'=>'192.0.2.1','mx_pref'=>10,'record_id'=>'made1','ttl'=>300]]];
 \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::saveDnsReadback($d->fresh(),['sequence_preimage'=>$readback],$clock->now(),$adapter);
