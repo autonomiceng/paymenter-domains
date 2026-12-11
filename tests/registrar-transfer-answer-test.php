@@ -282,14 +282,14 @@ class InterruptedTransferReceiptGateway extends MoneyReceiptGateway
     public static bool $interrupt = false;
     public static int $attempts = 0;
 
-    public function allocateReceiptReturn(App\Models\Invoice $invoice, string $receipt, string $key, int $minor, ?array $prepared = null): array
+    public function allocateReceiptReturn(App\Models\Invoice $invoice, string $receipt, string $key, int $minor): array
     {
         ++self::$attempts;
         if (self::$interrupt) {
             self::$interrupt = false;
             throw new RuntimeException('Synthetic interruption before acceptance');
         }
-        return parent::allocateReceiptReturn($invoice, $receipt, $key, $minor, $prepared);
+        return parent::allocateReceiptReturn($invoice, $receipt, $key, $minor);
     }
 }
 class_alias(InterruptedTransferReceiptGateway::class, 'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');

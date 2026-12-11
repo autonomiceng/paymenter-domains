@@ -30,12 +30,12 @@ class ReleaseGateway extends MoneyReceiptGateway
         }
         return $rows;
     }
-    public function allocateReceiptReturn(Invoice $invoice,string $receipt,string $key,int $minor,?array $prepared=null): array
+    public function allocateReceiptReturn(Invoice $invoice,string $receipt,string $key,int $minor): array
     {
         self::$attempts[]=[$key,$minor];
         self::$receipts[$key]=['invoice_id'=>$invoice->id,'user_id'=>$invoice->user_id,'currency'=>'USD','payment_intent_id'=>$receipt];
         if(self::$beforeSend){self::$beforeSend=false;throw new RuntimeException('Synthetic crash before gateway acceptance');}
-        $result=parent::allocateReceiptReturn($invoice,$receipt,$key,$minor,$prepared);
+        $result=parent::allocateReceiptReturn($invoice,$receipt,$key,$minor);
         DB::afterCommit(static function()use($key):void{if(self::$returns[$key]['state']==='reserved'){self::$returns[$key]['refund_id']=null;}});
         return $result;
     }

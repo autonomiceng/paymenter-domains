@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Services\{DepartureProof,FundsWaits,HoldingDeparture,HoldingLocks,InvoiceMoney,MoneyDecisions,MoneyOutcome,MoneyRequest,PricingRule,Refunds,RenewalCycles,StaffHoldingReview};
-use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundPayment};
+use Paymenter\Extensions\Servers\Domains\Money\{Returns\ReceiptReturns, Returns\RefundPayment, StripeGateway};
 // Every case starts from the same issued renewal followed by the registrar's definite absence. Each case adds its own
 // payment history, then runs the real staff departure decision or refund sweep against it.
 $nativeSuccessful=false;
@@ -63,9 +63,9 @@ $cases['card-credit']=static function()use($fixed):void {extract($fixed);
 // Departure never converts a card return: any reservation at the gateway blocks it.
 $cases['card-reservation']=static function()use($fixed):void {extract($fixed);
     $pin();
-    Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic card receipt','type'=>'gateway','enabled'=>true]);
+    $card=Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic card receipt','type'=>'gateway','enabled'=>true]);
     App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),'AeStripe',$renewal->amount,'0.00','departure-local-return');
-    MoneyReceiptGateway::$outcome='pending';MoneyReceiptGateway::$lost=false;$gateway=new MoneyReceiptGateway;$prepared=['departure-local-return'=>$gateway->prepareReceiptReturn($invoice->fresh(),'departure-local-return')];
+    MoneyReceiptGateway::$outcome='pending';MoneyReceiptGateway::$lost=false;$gateway=new MoneyReceiptGateway;$prepared=['departure-local-return'=>StripeGateway::checked($card)];
     $closed=MoneyDecisions::run(new MoneyRequest($d->fresh()),function(array $l)use($renewal,$clock,$prepared):bool{
         $op=$l['operations']->firstWhere('id',$renewal->id);
         FundsWaits::closeRenewal($op,$l,$clock->now(),$l['transactions']->where('invoice_id',$op->invoice_id)->pluck('id')->all());

@@ -9,7 +9,7 @@ or unreadable contract refuses money authority instead of falling back to credit
 too, because AE can hold a payment before any native row shows it. Even then, Domains attempts the
 lost-dispute read separately, holding the account and retaining recovery when a loss can be read.
 
-If a locked Close needs a card share, Domains rolls it back, prepares receipts outside the locks, then retries
+If a locked Close needs a card share, Domains rolls it back, checks each receipt's owner outside the locks, then retries
 inside the gateway scope, checking the exact receipt, owner and amount under the locks. The allocation and local
 plan commit together, and the plan must match the owner's ledger before commit. The gateway sends after commit. Each
 operation/receipt return has one stable namespaced key.

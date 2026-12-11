@@ -75,11 +75,11 @@ final class InstalledReplayGateway extends MoneyReceiptGateway
         return parent::receiptLedger($invoice);
     }
 
-    public function allocateReceiptReturn(App\Models\Invoice $invoice, string $receipt, string $key, int $minor, ?array $prepared = null): array
+    public function allocateReceiptReturn(App\Models\Invoice $invoice, string $receipt, string $key, int $minor): array
     {
         self::$handoffs++;
         expect(!self::$readOnly, 'Retained gateway allocations must never be handed off again');
-        return parent::allocateReceiptReturn($invoice, $receipt, $key, $minor, $prepared);
+        return parent::allocateReceiptReturn($invoice, $receipt, $key, $minor);
     }
 }
 class_alias(InstalledReplayGateway::class, 'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');

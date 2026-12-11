@@ -54,9 +54,8 @@ final readonly class StripeGateway
     public function cancel($invoice): bool { return $this->gateway->cancelInvoicePayments($invoice); }
     public function open($invoice): bool { return $this->gateway->invoicePaymentOpen($invoice); }
     public function consent($user): bool { return (bool)$this->gateway->autoPayDefault($user); }
-    public function prepare($invoice,$receipt): mixed { return $this->gateway->prepareReceiptReturn($invoice,$receipt); }
     public function scope($owner,$work): mixed { return $this->gateway->withReceiptScope($owner,$work); }
-    public function allocate($invoice,$receipt,$key,$minor,$proof): mixed { return $this->gateway->allocateReceiptReturn($invoice,$receipt,$key,$minor,$proof); }
+    public function allocate($invoice,$receipt,$key,$minor): mixed { return $this->gateway->allocateReceiptReturn($invoice,$receipt,$key,$minor); }
     public function facts($invoice,bool $locked): array { return $this->gateway->receiptPostingFacts($invoice,$locked); }
     public function ledger($invoice,bool $locked): mixed { return $locked?$this->gateway->receiptLedger($invoice):$this->gateway->receiptLedgerProjection($invoice); }
     public function reversals($invoice,$receipt): mixed { return $this->gateway->receiptReversalProjection($invoice,$receipt); }

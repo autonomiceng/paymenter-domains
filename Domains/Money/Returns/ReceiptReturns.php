@@ -16,10 +16,10 @@ final class ReceiptReturns
     public const REVIEW=['Refund needs a check','Our team is checking the payment return. Contact support with the invoice number.'];
     /** Staff words for a recorded return with no card share and no credit; customers read it as under review. */
     public const ZERO=['No credit added','Nothing was left on the payment to return.'];
-    /** One money decision that may reserve a card return. A share needing preparation rolls back the first locked decision.
-     * Prepare receipts outside the locks and retry inside the gateway's scope, so the key and local result commit together.
-     * A receipt first seen on that retry rolls back and retries once more. Failed preparation stays with the share that needs it.
-     * @param \Closure(array, array): mixed $decide gets the locked facts and the prepared receipts */
+    /** One money decision that may reserve a card return. A share needing its receipt owner rolls back the first locked decision.
+     * Check each receipt's owner outside the locks and retry inside the gateway's scope, so the key and local result commit together.
+     * A receipt first seen on that retry rolls back and retries once more. A failed owner check stays with the share that needs it.
+     * @param \Closure(array, array): mixed $decide gets the locked facts and each receipt's checked owner */
     public static function close(Operation $seen, MoneyRequest $request, \Closure $decide): MoneyResult
     {
         for($round=0;;$round++){
@@ -29,7 +29,7 @@ final class ReceiptReturns
             $prepared=[];$gateway=null;
             foreach($rows as $row){
                 if(PricingRule::minor($row->amount)<=0||!StripeGateway::known($row->gateway)||!is_string($row->transaction_id)||$row->transaction_id===''){continue;}
-                try{$owner=StripeGateway::checked($row->gateway);$gateway??=$owner;$prepared[$row->transaction_id]=$owner->prepare($invoice,$row->transaction_id);}
+                try{$owner=StripeGateway::checked($row->gateway);$gateway??=$owner;$prepared[$row->transaction_id]=$owner;}
                 catch(\Throwable $e){$prepared[$row->transaction_id]=$e;}
             }
             $scope=$gateway?static fn(\Closure $work):mixed=>$gateway->scope((int)$invoice->user_id,$work):null;
@@ -43,11 +43,9 @@ final class ReceiptReturns
         if(!is_string($row?->transaction_id)||$row->transaction_id===''){throw new OperationRefused(OperationFailure::PaymentReview,'Original payment identity is missing. Check the invoice transaction before retrying.');}
         $a=['transaction_id'=>(int)$row->id,'gateway_id'=>(int)$row->gateway_id,'receipt'=>$row->transaction_id,'key'=>$prefix.hash('sha256',$row->transaction_id),'amount_minor'=>$minor];
         $invoice=$l['invoices']->firstWhere('id',$op->invoice_id);self::requireReceipt($op,$l['service'],$row,$invoice,$a);
-        $evidence=array_key_exists($row->transaction_id,$prepared)?$prepared[$row->transaction_id]:throw new ReceiptUnprepared('Original payment changed. Refresh the invoice and try again.');
-        if($evidence instanceof \Throwable){throw new OperationRefused(OperationFailure::PaymentReview,'Original payment could not be checked. Review the gateway and try again.',$evidence);}
-        if($evidence!==null&&[$evidence['invoice_id']??null,$evidence['user_id']??null,$evidence['payment_intent_id']??null,$evidence['received_minor']??null]
-            !==[(int)$invoice->id,(int)$invoice->user_id,$row->transaction_id,PricingRule::minor($row->amount)]){throw new ReceiptUnprepared('Original payment changed. Refresh the invoice and try again.');}
-        StripeGateway::checked($row->gateway)->allocate($invoice,$row->transaction_id,$a['key'],$minor,$evidence);
+        $owner=array_key_exists($row->transaction_id,$prepared)?$prepared[$row->transaction_id]:throw new ReceiptUnprepared('Original payment changed. Refresh the invoice and try again.');
+        if($owner instanceof \Throwable){throw new OperationRefused(OperationFailure::PaymentReview,'Original payment could not be checked. Review the gateway and try again.',$owner);}
+        $owner->allocate($invoice,$row->transaction_id,$a['key'],$minor);
     }
     /** Caller runs inside close() with the owner/invoice/operation locks. The gateway keys, local credit and return
      * destination commit together. */
