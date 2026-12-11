@@ -56,7 +56,7 @@ class Storefront
             foreach ($this->displayEach($endings, $transferOpen) as $ending => $offers) {
                 if (isset($transferOpen[$ending], $offers['transfer:1'])) { return true; }
             }
-        } catch (\Throwable) { /* An unreadable catalogue offers nothing. */ }
+        } catch (\Exception) { /* An unreadable catalogue offers nothing. */ }
         return false;
     }
 
@@ -119,7 +119,7 @@ class Storefront
                     'renew' => $offers ? reset($offers)['renew'] : null,
                     'transfer' => $transfer === null ? null : ['price' => $transfer['price'], 'renew' => $transfer['renew']]];
             }
-        } catch (\Throwable) { return []; }
+        } catch (\Exception) { return []; }
         $rows = [];
         foreach ($endings as $ending) {
             $terms = $read[$ending]['terms'] ?? []; $open = isset($transferOpen[$ending]);
