@@ -26,9 +26,7 @@ foreach ($registrationModes as $mode) {
             same(['ns1.provider.example', 'ns2.provider.example'], $fact['nameservers'] ?? null, 'GetDNS values are stored as observed');
             same('observed', $fact['state'] ?? null, 'GetDNS provenance is explicit');
             if ($mode === 'clean') {
-                $page = $ownerPage($result);
-                expect(str_contains($page, '<dt>Nameservers</dt><dd><span class="domains-wrap">ns1.provider.example, ns2.provider.example</span>')
-                    && !str_contains($page, 'Fills in by itself after the first check'), 'Enom registration nameservers reach the owner detail page');
+                same(['ns1.provider.example', 'ns2.provider.example'], $ownerNameservers($result), 'Enom registration nameservers reach the owner detail page');
             }
         } elseif ($mode === 'lost') {
             same(['ns1.provider.example', 'ns2.provider.example'], $fact['nameservers'] ?? null, 'Submitted values are retained when GetDNS is unavailable');

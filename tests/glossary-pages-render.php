@@ -10,13 +10,11 @@ app('view')->share('keys',array_fill_keys(['setup','recovery','code','renew','au
 $data=storefrontData();
 $owned=static fn(array $setup,array $transfer)=>new OwnedDomain('example.com','In progress','info',null,'',null,['show'=>'/domains/1','setupSave'=>'/domains/1/setup','codeSave'=>'/domains/1/code','contactsSave'=>'/domains/1/contacts'],[],
     ['contacts'=>false,'required'=>true,'nameservers'=>true,'privacy'=>true,'defaults'=>true,'maxNameservers'=>12,...$setup],$transfer,[],false);
-$line=static fn(?string $price)=>view('domains::checkout-line',['domain'=>['name'=>'example.com','action'=>'Registration','years'=>1,'renewalPrice'=>$price,'editUrl'=>'/cart/1']])->render();
 $pages=[
     'help'=>(new OwnerHelpController)->show()->render(),
     'search'=>view('domains::search',$data)->render(),
     'pricing'=>view('domains::pricing',[...$data,'rows'=>$data['endings']])->render(),
     'transfer'=>view('domains::transfer',[...$data,'results'=>[]])->render(),
-    'checkout-line'=>'<html><head></head><body>'.$line('$14.00').$line(null).'</body></html>',
     'setup'=>view('domains::setup',['domain'=>$owned([],[])])->render(),
     'setup-held'=>view('domains::setup',['domain'=>$owned(['required'=>false],[])])->render(),
     'auth-code'=>view('domains::code',['domain'=>$owned(['required'=>false],['open'=>true,'received'=>true,'paid'=>true,'deadline'=>'Nov 17, 2026, 12:00 UTC','held'=>false,'unchecked'=>true,'phase'=>'pending'])])->render(),

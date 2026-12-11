@@ -77,8 +77,6 @@ class WhatYouSell extends Page implements HasTable
     /** True only while warningQuery() builds its query. */
     private bool $warningCandidates=false;
     private ?array $accountNames=null;
-    /** @var array<int,bool> */
-    private array $readers=[];
     private array $rights=[];
     public static function canAccess(): bool {return Staff::can();}
     public static function getNavigationLabel(): string {return 'What you sell';}
@@ -175,7 +173,7 @@ class WhatYouSell extends Page implements HasTable
     {
         return $this->reads??=new SellTable(
             $this->bindings(),$this->years(),$this->canSeeCosts(),fn()=>$this->getTableRecords()->items(),
-            $this->account===self::ALL,$this->catalogue(),fn()=>$this->warningQuery(),
+            $this->catalogue(),fn()=>$this->warningQuery(),
             queueRecovery:$this->account!==self::ALL&&$this->switchedOn('for_sale'),
         );
     }
@@ -193,7 +191,7 @@ class WhatYouSell extends Page implements HasTable
     }
     private function reload(): void
     {
-        $this->reads=null;$this->readers=[];
+        $this->reads=null;
         // All accounts only reads: its table shows the same rows without saving them.
         $this->reviewStamp=$this->account?\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::stamp($this->account):'';
         $this->flushCachedTableRecords();

@@ -48,7 +48,7 @@ $clock->instant=$now->modify('+1 second');
 $work=new OfferWork($ports->writer(),$clock,new AccountReadBudget($clock,25),static fn()=>$feed,static fn()=>25);
 $source=new StaffCatalogue($ports,$clock,$work,static fn()=>true);
 $table=static function(string $name)use($binding,$source):array {
-    $page=[];$table=new SellTable([$binding->serverId=>$binding],1,true,static function()use(&$page){return $page;},false,$source);
+    $page=[];$table=new SellTable([$binding->serverId=>$binding],1,true,static function()use(&$page){return $page;},$source);
     $page=$table->rows($name)->get()->all();return [$table,$page[0]];
 };
 $work->sync($binding);

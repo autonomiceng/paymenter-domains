@@ -32,9 +32,7 @@ foreach(['none'=>[false,false],'Test'=>[false,true],'Demo'=>[true,false],'Demo a
     DB::table('domains_accounts')->update(['environment'=>$test?'test':'live']);
     $snapshot=$d->fresh()->snapshot??[];unset($snapshot['offline_demo']);$d->update(['snapshot'=>$demo?[...$snapshot,'offline_demo'=>true]:$snapshot]);$d=$d->fresh();
     same($demo,DemoData::is($d),'Fixture demo marker: '.$case);
-    $dto=$owners->present($d);
-    $pages=['list'=>$controller->index($request())->render(),'domain page'=>$controller->show($request(),$d->id)->render(),
-        'service'=>view('domains::service',['domain'=>$dto])->render(),'invoice line'=>view('domains::invoice-line',['domain'=>$dto])->render()];
+    $pages=['list'=>$controller->index($request())->render(),'domain page'=>$controller->show($request(),$d->id)->render()];
     $pages['transfer code']=$controller->code($request(),$d->id)->render();
     // Setup is offered while a held transfer waits for contact details and the registrar binding resolves (test accounts here).
     $was=$op->only(['state','safe_code']);$op->update(['state'=>'held','safe_code'=>'contact_details_required']);

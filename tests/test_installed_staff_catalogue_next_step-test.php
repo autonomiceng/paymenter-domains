@@ -46,7 +46,7 @@ $clearPrice=static fn()=>$nativePrice('register',null);
 function nextTable(): array
 {
     global $source,$binding;
-    $page=[];$table=new SellTable([$binding->serverId=>$binding],1,true,static function()use(&$page){return $page;},false,$source);
+    $page=[];$table=new SellTable([$binding->serverId=>$binding],1,true,static function()use(&$page){return $page;},$source);
     $page=$table->rows('com')->get()->all();return [$table,$page[0]];
 }
 $GLOBALS['nextStepSource']=$source;
@@ -228,7 +228,7 @@ try {
     // A priced ending without a selected seller must have the same sale blocker in the list and on its detail page.
     DB::table('domains_sales_policies')->where('tld','com')->update(['server_id'=>null,'registrar_key'=>null,'account_fingerprint'=>null]);
     $pageRows=[];
-    $table=new SellTable([$binding->serverId=>$binding],1,true,static function()use(&$pageRows){return $pageRows;},false,$source,queueRecovery:false);
+    $table=new SellTable([$binding->serverId=>$binding],1,true,static function()use(&$pageRows){return $pageRows;},$source,queueRecovery:false);
     $pageRows=$table->rows('com')->get()->all();
     $detail=$source->page(collect([$t->fresh()]))[$t->id];
     same($detail['sales']['reason'],$table->status($pageRows[0])['next'],'Missing terms cannot replace the saved seller decision');
@@ -393,7 +393,7 @@ unset($accounts[$account->stable_identity]['facts'][$nt->tld]);config(['domains.
 $nsQueue=DB::table('domains_accounts')->where('server_id',$ns->serverId);
 foreach([false,true] as $alreadyQueued){
     $nsQueue->update(['offer_work'=>OfferState::json($alreadyQueued?['facts'=>[$nt->tld=>['sold_only'=>true,'due_at'=>$now->getTimestamp()+86400]]]:[])]);
-    $page=[];$table=new SellTable([$ns->serverId=>$ns],1,true,static function()use(&$page){return $page;},false,$source);
+    $page=[];$table=new SellTable([$ns->serverId=>$ns],1,true,static function()use(&$page){return $page;},$source);
     $page=$table->rows('com')->get()->all();$status=$table->status($page[0]);
     same('Checking',$status['label'],'Rejected fresh TEST facts need recovery rather than a ready step');
     same($now->getTimestamp(),$work->status($ns,$nt->tld)['due_at'],'Rejected TEST evidence is scheduled now, including an existing freshness deadline');

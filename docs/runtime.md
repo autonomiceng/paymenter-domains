@@ -49,7 +49,7 @@ Themes can use the read-only `NativePresenter` singleton:
 
 Advisory owner forms inspect at most 100 domain operations and 100 related payment rows; longer histories require staff review and expose no action. Mutation authority still checks complete locked history.
 
-`OwnedDomain::renewalDue` is the pending issued renewal invoice’s due date; `expiry` remains the registrar-confirmed domain expiry. The `domains::checkout-line` and `domains::invoice-line` partials consume these projections. No-action held registrations display “Processing.” Customer actions can still require “Needs attention.”
+`OwnedDomain::renewalDue` is the pending issued renewal invoice’s due date; `expiry` remains the registrar-confirmed domain expiry. No-action held registrations display “Processing.” Customer actions can still require “Needs attention.”
 
 Initial DNS/SRV inventories unlock editing only after a complete current-identity check. Ordinary active checks run daily after acquisition follow-up; failed record discovery is held until an audited staff resume. The staff domain view shows the current hold reason. Customer DNS/SRV lists use numeric name order, with SRV source indexes restored in that same order; canonical evidence digests are unchanged.
 

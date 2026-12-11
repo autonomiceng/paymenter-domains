@@ -6,7 +6,6 @@ use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
 use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Price,SalesPolicy,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{EnomTestRegistration,PriceCatalogue};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 /** Saved facts only. No reader factory, credentials or provider calls. */
 final class TldFacts
@@ -371,14 +370,6 @@ final class TldFacts
             'idle'=>'Not read yet','ready'=>isset($status['succeeded_at'])?'Synced':'Not read yet',
             default=>ucfirst($status['state']),
         };
-    }
-    /** Sales stop at this saved-cost age; a sync restores eligible prices. */
-    public const SYNC_WARN_DAYS=PriceCatalogue::MAX_COST_AGE_SECONDS/86400;
-    /** When this TLD's costs were last read, from its saved price rows. Null when none were. */
-    public static function lastSynced(array $prices): ?\Carbon\CarbonImmutable
-    {
-        $at=collect($prices)->where('synced',true)->pluck('observed')->filter()->max();
-        return $at===null?null:\Carbon\CarbonImmutable::parse($at)->utc();
     }
     /** Latest saved price time for an account, the time of its last good sync. */
     public static function lastPrices(int $serverId): ?\Carbon\CarbonImmutable

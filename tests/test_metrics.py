@@ -234,7 +234,7 @@ ORDINARY_WAITING = {
     'default-followers-preview-test.php': (3, 'the follower preview list of observations still to come'),
     'missing-next-step-test.php': (1, 'a customer view key proved absent'),
     'paired/renewal-authority-test.php': (2, 'the AE renewal attempt state, not an operation'),
-    'staff-domain-page-test.php': (6, 'the row progress flag'),
+    'staff-domain-page-test.php': (5, 'the row progress flag'),
     'staff-domains-test.php': (1, 'a SellRule row decision word'),
     'test-proof-sealed-renewal-test.php': (1, 'the TEST purchase receipt outcome word'),
     'tld-pricing-publish-test.php': (1, 'the pricing dialog list of accounts still to publish'),

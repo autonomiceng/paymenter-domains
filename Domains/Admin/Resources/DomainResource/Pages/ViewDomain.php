@@ -595,12 +595,6 @@ class ViewDomain extends RecordDetailPage
         }
         return $row;
     }
-    /** The lock reads as a mark: On, a hollow Off, or the change on its way with what it was. */
-    public static function lockMark(array $fact, bool $waiting): array
-    {
-        if (!$waiting) { return [...$fact,'mark'=>$fact['value']==='On'?'success':'gray']; }
-        return [...$fact,'value'=>$fact['progress']['text'],'sub'=>'Was '.strtolower($fact['value']).'.','mark'=>'info','progress'=>null];
-    }
     private static function complimentaryTerms(Domain $d): array
     {
         if(!Staff::can('admin.domains.manage')||!Staff::can('admin.domains.fund')||!Staff::can(Staff::COSTS)||$d->status!=='active'||$d->service?->status!=='active'){return [];}

@@ -51,8 +51,6 @@ foreach ($cases as $state=>[$states,$extra,$resolved,$expected,$reason]) {
     same([$expected],$pills($detail),'Detail page shows exactly one status pill: '.$state);
     same([\Paymenter\Extensions\Servers\Domains\Presentation\CustomerValues::labelled($expected)?->tone?->value],array_map(fn($n)=>$n->value,iterator_to_array($detail->query('//*[@data-piece="head-line"]//@data-domains-tone'))),'Detail state keeps its customer tone: '.$state);
     same(1,$detail->query('//*[@data-piece="head"]/*[@data-piece="head-line"]//*[@data-domains-tone]')->length,'The state sits in the detail head: '.$state);
-    $card=storefrontDom(view('domains::service',['domain'=>$owned])->render());
-    same([[$expected],$reason===null?[]:[$reason]],[$pills($card),$reasons($card)],'Service card shows the same pill and reason: '.$state);
 }
 $list=storefrontDom(view('domains::index',['domains'=>new LengthAwarePaginator($rows,count($rows),25)])->render());
 same(count($rows),count($pills($list)),'The full list shows one pill per domain and nothing else');

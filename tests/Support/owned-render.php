@@ -51,7 +51,6 @@ app('view')->share('errors',new Illuminate\Support\ViewErrorBag);
 $pages['setup-checked']=view('domains::setup',['domain'=>$setup])->render();
 $pages['setup-enom']=view('domains::setup',['domain'=>$make(false,true)])->render();
 $pages['owned-empty']=view('domains::index',['domains'=>new LengthAwarePaginator([],0,25)])->render();
-$pages['service']=view('domains::service',['domain'=>$enom])->render();
 foreach (['saved'=>'editing','pending'=>'pending','review'=>'review','cutoff'=>'cutoff','payment'=>'payment'] as $name=>$phase) {
     $copy=new OwnedDomain(...[...get_object_vars($setup),'transfer'=>[...$setup->transfer,'received'=>true,'open'=>$phase==='editing','phase'=>$phase,'unchecked'=>in_array($phase,['pending','review'],true)]]);
     $pages['transfer-'.$name]=view('domains::code',['domain'=>$copy])->render();

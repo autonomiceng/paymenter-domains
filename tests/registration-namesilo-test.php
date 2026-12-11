@@ -20,7 +20,7 @@ $paid = $nsNew(placeholderComFixtureName('ns-registration-placeholder.com'));
 StoredWait::paidUnclaimed($paid)->check('The shared order is paid and has no attempt yet');same(null,$paid->acquisitionAttempt()?->attempt(),'The shared order is paid and has no attempt yet');
 $paid = $paid->id;
 foreach ($nameSiloModes as $mode) {
-    $cases[$mode] = static function () use ($mode, $pin, $registration, $makeEngine, $binding, $exchange, $runRegistration, $paid, $assertRetained, $ownerPage, $clock, $user, &$engine, &$profiles): void {
+    $cases[$mode] = static function () use ($mode, $pin, $registration, $makeEngine, $binding, $exchange, $runRegistration, $paid, $assertRetained, $ownerNameservers, $clock, $user, &$engine, &$profiles): void {
         $pin();
         $registration->mode = $mode; $registration->calls = []; $makeEngine($binding, $exchange);
         $result = $runRegistration(Paymenter\Extensions\Servers\Domains\Models\Operation::findOrFail($paid));
@@ -43,9 +43,7 @@ foreach ($nameSiloModes as $mode) {
             if ($mode === '300') {
                 same(['ns2.provider.example', 'ns1.provider.example'], $fact['nameservers'] ?? null, 'NameSilo domain-info values are stored as observed');
                 same('observed', $fact['state'] ?? null, 'NameSilo provenance is explicit');
-                $page = $ownerPage($result);
-                expect(str_contains($page, '<dt>Nameservers</dt><dd><span class="domains-wrap">ns2.provider.example, ns1.provider.example</span>')
-                    && !str_contains($page, 'Fills in by itself after the first check'), 'NameSilo registration nameservers reach the owner detail page');
+                same(['ns2.provider.example', 'ns1.provider.example'], $ownerNameservers($result), 'NameSilo registration nameservers reach the owner detail page');
             } elseif ($mode === 'badns') {
                 same(['ns1.provider.example', 'ns2.provider.example'], $fact['nameservers'] ?? null, 'Submitted values are retained when domain-info nameservers are malformed');
                 same('requested', $fact['state'] ?? null, 'Malformed readback does not confirm submitted values');

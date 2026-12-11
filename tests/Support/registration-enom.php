@@ -12,11 +12,9 @@ $new = static function (string $name, bool $paid = true, bool $setup = true, str
 };
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrationTransport;
 use Paymenter\Extensions\Servers\Domains\Data\{Action, AdmittedOperation, DriverResult, Money, NameserverEvidence, Query, RequestBudget, RequestContext, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainOperations, DomainSummaries, WriteAcceptance, WriteFeatures};
-$ownerPage = static function ($result) use ($user, $clock): string {
-    $summary = (new DomainSummaries)->one($user, (int) $result->domain->id, $clock->now()->getTimestamp());
-    return view('domains::partials.summary', ['summary' => $summary, 'summaryOnManaged' => true])->render();
-};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainOperations, WriteAcceptance, WriteFeatures};
+// The current nameservers the customer and staff domain pages show.
+$ownerNameservers = static fn ($result): ?array => \Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::storedNameservers($result->domain->fresh());
 $binding = $bindingFor(0);
 $completionFailures = 0;
 \Paymenter\Extensions\Servers\Domains\Models\Operation::updating(static function ($op) use ($registration, &$completionFailures): void {

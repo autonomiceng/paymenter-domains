@@ -643,9 +643,6 @@ final class SettingsActions
         return match(true){$name==='enroll_sandbox'||($name==='configure'&&!$connected)=>'Connect',
             $name==='probe'=>'Test connection',$name==='default_pricing'=>'Save and publish',default=>'Save'};
     }
-    /** "the Enom test account": where Sync prices reads from. */
-    private static function seller(Account $account): string
-    { return 'the '.TldFacts::registrar($account->registrar_key).($account->environment==='live'?' live':' test').' account'; }
     /** "1 to 3 years" for a run of terms, "1 or 3 years" otherwise. */
     private static function years(array $terms): string
     {
