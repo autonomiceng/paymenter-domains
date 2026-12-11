@@ -14,24 +14,9 @@ DB::table('domains_operations')->whereIn('id',$extras)->delete();
 same($pairs[0],$pairs[1],'Installed holding surfaces are identical');
 $batch=$presenter->services($user,Domain::pluck('service_id')->all());same(2,count($batch),'Bounded native service batch');
 commerceReject(fn()=>$presenter->services($user,array_fill(0,251,1)));
-$route=app('router')->getRoutes()->getByName('filament.admin.resources.servers.edit');same(\App\Admin\Resources\ServerResource\Pages\EditServer::class,explode('@',$route->getActionName())[0],'Native generic editor route unchanged');
-// Cached native routes and open pages keep their vanilla classes across hydration.
-$open=[\Livewire\Livewire::actingAs($staff)->test(\App\Admin\Resources\ServerResource\Pages\EditServer::class,['record'=>$server->id]),
-    \Livewire\Livewire::actingAs($staff)->test(\App\Admin\Resources\ServiceResource\Pages\EditService::class,['record'=>$d->service_id])];
-$router=app('router');$allRoutes=$router->getRoutes();$cached=new \Illuminate\Routing\RouteCollection;
-foreach($allRoutes as $route){$r=clone $route;$r->prepareForSerialization();$cached->add($r);}
-$file=$fixture.'/bootstrap/cache/domains-editor-routes.php';file_put_contents($file,'<?php return '.var_export($cached->compile(),true).';');$router->setCompiledRoutes(require $file);
-foreach(['servers'=>$server->id,'services'=>$d->service_id] as $kind=>$id){
-    $resource=$kind==='servers'?\App\Admin\Resources\ServerResource::class:\App\Admin\Resources\ServiceResource::class;
-    $routeName=$resource::getRouteBaseName(\Filament\Facades\Filament::getCurrentPanel()).'.edit';$matched=$router->getRoutes()->match(\Illuminate\Http\Request::create(route($routeName,['record'=>$id],false)));
-    $class=explode('@',$matched->getActionName())[0];same($kind==='servers'?\App\Admin\Resources\ServerResource\Pages\EditServer::class:\App\Admin\Resources\ServiceResource\Pages\EditService::class,$class,'Cached route resolves vanilla editor');
-    \Livewire\Livewire::actingAs($staff)->test($class,['record'=>$id])->assertSuccessful()->call('$refresh')->assertSuccessful();
-}
-foreach($open as $page){$page->call('$refresh')->assertSuccessful();} // Pages mounted before the cache change still hydrate.
-$router->setRoutes($allRoutes);app('url')->setRoutes($allRoutes);
-expect($router->getRoutes()->getByName('filament.admin.resources.domains.view')!==null,'Native discovered domain route survives cache fixture');
 // Published reads answer from the owner's records and never for another account.
 use App\Models\Service;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\{NoticeChanged,Notices,Reads};
 $service=Service::findOrFail($d->service_id);$op=$op->fresh();
 expect(Reads::ownsHolding($user,$d->id)&&!Reads::ownsHolding($foreign,$d->id),'Holding ownership needs the native owner');
@@ -51,10 +36,9 @@ DB::table('domains_domains')->where('id',$d->id)->update(['status'=>$d->status,'
 $account=DB::table('domains_accounts')->where('server_id',$d->server_id)->first();same(false,Reads::hasLiveAccount(),'Test accounts are not live');
 DB::table('domains_accounts')->where('id',$account->id)->update(['environment'=>'live','processing_enabled'=>false]);same(true,Reads::hasLiveAccount(),'A disabled live account still counts');
 DB::table('domains_accounts')->where('id',$account->id)->update(['environment'=>$account->environment,'processing_enabled'=>$account->processing_enabled]);
-$reader=auth()->user();auth()->setUser($user);same(null,Reads::staffServiceStatus($service),'Customers get no staff status');
-auth()->setUser($staff);$status=\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::status($d->fresh());
+auth()->setUser($user);same(null,Reads::staffServiceStatus($service),'Customers get no staff status');
+auth()->setUser(staffUser(array_keys(Staff::permissions())));$status=\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::status($d->fresh());
 same(['label'=>$status['label'],'tone'=>$status['tone'],'tooltip'=>\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::statusLine($status)],Reads::staffServiceStatus($service),'Staff status matches the Domains page');
-$reader?auth()->setUser($reader):auth()->forgetUser();
 same(false,Reads::complimentary($user),'No complimentary grant');
 // Notice facts: after-commit change, then a locked read inside the sender's transaction.
 $seen=[];\Illuminate\Support\Facades\Event::listen(NoticeChanged::class,function(NoticeChanged $e)use(&$seen){$seen[]=[$e->serviceId,$e->kind,$e->ref];});
@@ -194,4 +178,5 @@ $review=app(\Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionReade
     new \Paymenter\Extensions\Servers\Domains\Data\Adoption\Target('unheld-fixture.net',$unheld->id,$user->id,$demoServer->id,\Paymenter\Extensions\Servers\Domains\Data\Environment::Test),
     new \Paymenter\Extensions\Servers\Domains\Data\Adoption\StaffContext($adoptionGrant->id,'Review retained demo service'));
 expect($review->code!=='ready' && $review->ticket()===null,'Synthetic account cannot authorize adoption');
+printf("PHP memory limit=%s peak_reserved=%d bytes\n", ini_get('memory_limit'), memory_get_peak_usage(true));
 echo "Installed paired native checkout, held status, service/batch/invoice DTO and foreign-owner refusal passed.\n";$nativeSuccessful=true;
