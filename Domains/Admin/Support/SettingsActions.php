@@ -255,7 +255,7 @@ final class SettingsActions
                 $rule=static fn()=>$savedRule()['rule'];
                 $fields[]=\Filament\Schemas\Components\Text::make(fn()=>'Missing: '.$savedRule()['error'].'. Enter valid prices below or choose Default pricing.')
                     ->key('invalid_saved_rule')->visible(fn()=>$savedRule()['error']!==null);
-                $default=self::cached(static function(){try{return (new PricingRules)->defaultRule();}catch(\Throwable){return null;}});
+                $default=self::cached(static function(){try{return (new PricingRules)->defaultRule();}catch(\Exception){return null;}});
                 $own=static fn($get)=>$name!=='override'||$get('pricing')!=='default';
                 if($name==='override'){
                     // "Use Default pricing" saves as remove_override, so it keeps that permission and history label.
@@ -266,7 +266,7 @@ final class SettingsActions
                         ->default(fn()=>(SettingsCatalogue::usesDefault($tld)&&self::canSee(Review::permission('remove_override')))||!self::canSee(Review::permission('override'))?'default':'custom');
                 }
                 array_push($fields,...self::pricingRuleFields($rule,$own,allowFixed:$name!=='default_pricing'));
-                $saved=self::cached(static function():?array{try{return CardFee::read();}catch(\Throwable){return null;}});
+                $saved=self::cached(static function():?array{try{return CardFee::read();}catch(\Exception){return null;}});
                 if($name==='default_pricing'){
                     $fields[]=TextInput::make('fee_percent')->label('Card fee (%)')->default(fn()=>$saved()['percent']??null)->required()->maxLength(6)->live(debounce:500);
                     $fields[]=TextInput::make('fee_fixed')->label('Plus a fixed amount (USD)')->default(fn()=>$saved()['fixed']??null)->required()->maxLength(12)->live(debounce:500);
@@ -279,14 +279,14 @@ final class SettingsActions
                     try{return PricingRule::validate(['mode'=>$get('mode'),'markup'=>$get('markup')??'0','round_up'=>$get('round_up')??'none',
                         'fixed'=>['register'=>$get('fixed_register'),'renew'=>$get('fixed_renew'),'transfer'=>$get('fixed_transfer')],
                         ...($get('mode')==='markup_fee_percent'?['card_fee'=>$name==='override'?$saved():$newFee($get)]:[])]);}
-                    catch(\Throwable){return null;}
+                    catch(\Exception){return null;}
                 };
                 $fields[]=\Filament\Schemas\Components\Text::make(fn($get)=>($r=$entered($get))!==null?'Customer pays: '.PricingRule::describe($r)
                     :($get('mode')!=='fixed'&&($bad=self::margin($get('markup'),$rule()['markup']??null,$get('mode'),$rule()['mode']??null))!==null?$bad:'Enter prices to see what customers pay.'))->key('formula');
                 if($name==='override'){$fields[]=\Filament\Schemas\Components\Html::make(fn($get)=>self::preview($tld,$entered($get)))->key('preview');}
                 else{
                     $reach=self::cached(static fn()=>self::reach());
-                    $feeMoves=static function($get)use($saved,$newFee):bool{try{return $newFee($get)!==$saved();}catch(\Throwable){return false;}};
+                    $feeMoves=static function($get)use($saved,$newFee):bool{try{return $newFee($get)!==$saved();}catch(\Exception){return false;}};
                     $fields[]=\Filament\Schemas\Components\Text::make(fn()=>self::reachDefault($reach()))->key('reach');
                     $fields[]=\Filament\Schemas\Components\Text::make(fn()=>$reach()['own'].' '.($reach()['own']===1?'TLD':'TLDs').' with '.($reach()['own']===1?'its':'their').' own pricing '.($reach()['own']===1?'counts':'count').' the card fee and also '.($reach()['own']===1?'changes':'change').'.')->key('reach_own')->visible(fn($get)=>$reach()['own']>0&&$feeMoves($get));
                     $fields[]=\Filament\Schemas\Components\Text::make(fn()=>'Off in Paymenter, so skipped: '.implode(', ',$reach()['off']).'. Prices there catch up once it is back on.')->key('reach_off')->visible(fn()=>$reach()['off']!==[]);
@@ -592,7 +592,7 @@ final class SettingsActions
             $a=Account::where('server_id',$server)->sole();
             if($visibility&&$a->environment!==$m[1]){return false;}
             return RegistrarRegistry::settings(AccountBindings::binding($a))->switch($m[2])[$visibility?'available':'on'];
-        }catch(\Throwable){return false;}
+        }catch(\Exception){return false;}
     }
     private static function switchOn(string $id,int $server): bool
     {

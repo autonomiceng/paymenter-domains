@@ -142,7 +142,7 @@ class WhatYouSell extends Page implements HasTable
     private function binding(): ?AccountBinding {return $this->account?$this->bindingOf($this->account):null;}
     private function bindingOf(int $server): ?AccountBinding
     {
-        try{return AccountBindings::binding(Account::where('server_id',$server)->sole());}catch(\Throwable){return null;}
+        try{return AccountBindings::binding(Account::where('server_id',$server)->sole());}catch(\Exception){return null;}
     }
     /** @return array<int,AccountBinding> the accounts this view reads */
     private function bindings(): array

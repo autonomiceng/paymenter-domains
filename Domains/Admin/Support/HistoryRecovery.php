@@ -57,6 +57,6 @@ final class HistoryRecovery
             if($a->environment!=='test'){return null;}
             $attempt=ReconciliationEvidence::attempt($op,$op->domain,AccountBindings::binding($a));
             return $attempt->replyLost()?$attempt:null;
-        }catch(\Throwable){return null;}
+        }catch(\Exception){return null;}
     }
 }

@@ -272,7 +272,7 @@ class ViewOperation extends RecordDetailPage
     private static function renewal(Operation $op): ?RenewalAttempt
     {
         if ($op->action!=='renew') { return null; }
-        try { return RenewalAttempt::of($op); } catch (\Throwable) { return null; }
+        try { return RenewalAttempt::of($op); } catch (\Exception) { return null; }
     }
     /** The rail: what happened, newest first. Each step shows its own outcome; the request's state is in the page head. */
     protected function rail(): array

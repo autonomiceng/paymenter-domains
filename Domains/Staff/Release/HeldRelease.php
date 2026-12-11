@@ -58,7 +58,7 @@ final class HeldRelease
                 ContactRecovery::requireReplacement($op,$l,ContactDetails::collect($l['user']),$now);
             }else{self::require($op,$l,$now);}
             return true;
-        }catch(\Throwable){return false;}
+        }catch(\Exception){return false;}
     }
     /** Refuses unless the decision allows release and its unsent proof, the service, the money and the saved inputs still hold. */
     public static function require(Operation $op,array $l,\DateTimeImmutable $now): void

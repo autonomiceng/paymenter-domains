@@ -46,7 +46,7 @@ final class AccountMoneyHoldActions
     public static function actions(Domain $d): array { return self::customerActions((int)$d->user_id); }
     public static function customerActions(int $customer): array
     {
-        try{StaffOperationReview::requirePermission(Auth::user(),'release',null);$holds=self::open($customer);}catch(\Throwable){return [];}
+        try{StaffOperationReview::requirePermission(Auth::user(),'release',null);$holds=self::open($customer);}catch(\Exception){return [];}
         return array_map(function($hold)use($customer): Action {
             $key=AccountMoneyHolds::key($hold['dispute']);
             return Action::make('release_money_hold_'.$key)->label('Release hold')->requiresConfirmation()->modalHeading('Release hold')

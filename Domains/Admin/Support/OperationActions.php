@@ -140,7 +140,7 @@ final class OperationActions
         if($op->state==='succeeded'){return false;}
         if($action==='resume_observation'){return !DomainFacts::ended($op->domain)&&ObservationRecords::stopped($op->domain);}
         if(PaidUncertainty::summary($op)!==null&&!in_array($action,['recheck','resume_reads','resume_observation','approve_charge'],true)){return false;}
-        if($action==='approve_charge'){try{StaffOperationReview::requirePermission(\App\Models\User::with('role')->find(Auth::id()),$action,$op);return \Paymenter\Extensions\Servers\Domains\Services\CapturedChargeReview::approvable($op);}catch(\Throwable){return false;}}
+        if($action==='approve_charge'){try{StaffOperationReview::requirePermission(\App\Models\User::with('role')->find(Auth::id()),$action,$op);return \Paymenter\Extensions\Servers\Domains\Services\CapturedChargeReview::approvable($op);}catch(\Exception){return false;}}
         return match($action){
             // Release needs what the customer still owes, so a hold here would have no way back.
             'hold'=>StaffOperationWrites::canHold($op)&&self::customerOwes($op)===null,
@@ -173,7 +173,7 @@ final class OperationActions
             if ($op->action === 'transfer' && !RefundProof::transferDispositionAvailable($op)) { return false; }
             RefundProof::requireUnsent($op, $op->domain);
             return true;
-        } catch (\Throwable) { return false; }
+        } catch (\Exception) { return false; }
     }
 
     /** Presentation only: the writer repeats returnability under HoldingLocks. */
@@ -192,7 +192,7 @@ final class OperationActions
         try {
             return (OperationTerminalProof::safe($op,$d)||ManagementEvidence::resolved($op,$d))
                 &&!collect($op->policy['staff_actions']??[])->contains(fn($row)=>($row['action']??null)==='disposition'&&($row['phase']??null)==='completed');
-        } catch (\Throwable) { return false; }
+        } catch (\Exception) { return false; }
     }
     public static function transferCutoff(Operation $op): bool
     {
@@ -207,7 +207,7 @@ final class OperationActions
             $p=$op->policy??[];
             if($op->action==='renew'
                 &&\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalCompletion::capturedChargeHeld($op)){return true;}
-        } catch (\Throwable) { return false; }
+        } catch (\Exception) { return false; }
         $now = app(Clock::class)->now()->getTimestamp();
         if (TransferPolling::followupScheduled($op, $now)) { return false; }
         if(($p['reconciliation']['reason']??null)==='transfer_deadline_passed'||($p['reconciliation']['final_check']??null)==='done'){return true;}

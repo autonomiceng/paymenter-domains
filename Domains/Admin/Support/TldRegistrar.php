@@ -99,7 +99,7 @@ final class TldRegistrar
             $binding=AccountBindings::binding(Account::where('server_id',$id)->sole());
             $first=Tld::where('server_id',$id)->orderBy('id')->first();
             return $first!==null&&$first->account_fingerprint===$binding->fingerprint&&$first->registrar_key===$binding->registrarKey;
-        }catch(\Throwable){return false;}
+        }catch(\Exception){return false;}
     }
 
     /** Explain exceptions outside the native select, so they stay visible when it opens. */
@@ -123,7 +123,7 @@ final class TldRegistrar
     private static function facts(Account $account,?Tld $row,Clock $clock): ?Facts
     {
         if($row===null||$row->account_fingerprint!==$account->account_fingerprint||$row->registrar_key!==$account->registrar_key){return null;}
-        try{return OfferState::acquisitionFacts(AccountBindings::binding($account),$row,$clock);}catch(\Throwable){return null;}
+        try{return OfferState::acquisitionFacts(AccountBindings::binding($account),$row,$clock);}catch(\Exception){return null;}
     }
     /** Known terms must fit the proposed sale. The writer can record intent while independent terms are pending. */
     private static function termsReason(Account $account,?Tld $row,?Facts $facts,\DateTimeImmutable $now,bool $register,bool $transfer): ?string

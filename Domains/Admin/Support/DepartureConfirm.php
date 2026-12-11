@@ -69,7 +69,7 @@ final class DepartureConfirm
     { $name=Facts::invoiceName($id); return ctype_digit($name)?'Invoice #'.$name:$name; }
     public static function action(Domain $d): Action
     {
-        $suspected=static function()use($d):bool{try{return DepartureChecks::suspected($d);}catch(\Throwable){return false;}};
+        $suspected=static function()use($d):bool{try{return DepartureChecks::suspected($d);}catch(\Exception){return false;}};
         return Action::make('confirm_departure')->label(self::LABEL)->color('primary')
             ->visible(fn()=>self::allowed()&&$suspected())
             // Muted, focusable and described by the Departure check row while a line blocks it.

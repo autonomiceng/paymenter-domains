@@ -268,7 +268,7 @@ final class RequestFacts
             if (TransferPolling::reading($op, $now) || TransferPolling::retryingFailedRead($op, $now)) { return true; }
             return in_array($r['transfer_status'] ?? null, [null, 'pending', 'needs_action'], true)
                 && in_array($r['reason'] ?? null, [null, 'transfer_deadline_passed', 'transfer_pending', 'transfer_read_deferred', 'original_attempt_unresolved', 'poll_limit_reached', 'resumed'], true);
-        } catch (\Throwable) { return false; }
+        } catch (\Exception) { return false; }
     }
     public static function automaticTransfer(Operation $op): bool
     {
@@ -279,7 +279,7 @@ final class RequestFacts
             &&($op->policy['reconciliation']['staff_alert']??true)===false||\Paymenter\Extensions\Servers\Domains\Services\TransferPolling::firstPoll($op))
             &&!\Paymenter\Extensions\Servers\Domains\Services\TransferPolling::expired($op,$now)
             &&($op->policy['reconciliation']['read_at']??\Paymenter\Extensions\Servers\Domains\Services\TransferPolling::start($op))>$now-86400;
-        }catch(\Throwable){return false;}
+        }catch(\Exception){return false;}
     }
     /** The closed state word for a request's status. In progress is work waiting on the registrar, so it reads Checking. @param array{label:string} $status */
     public static function state(array $status): \Paymenter\Extensions\Servers\Domains\Presentation\State
@@ -318,7 +318,7 @@ final class RequestFacts
     }
     /** A registration or renewal whose result the next scheduled check reads, so staff have nothing to record yet. */
     public static function checking(Operation $op): bool
-    { try { return $op->state==='uncertain'&&RegistrarCheck::scheduled($op); } catch (\Throwable) { return false; } }
+    { try { return $op->state==='uncertain'&&RegistrarCheck::scheduled($op); } catch (\Exception) { return false; } }
     public static function checkState(Operation $op): ?State
     { return self::checking($op) ? PaidUncertainty::waitState($op) : null; }
     /** Where an unconfirmed registration or renewal stands for staff: 'checking' while a check is scheduled, then, once checks
@@ -330,7 +330,7 @@ final class RequestFacts
             // A renewal with Enom's order number stays pending, but its checks have stopped the same way.
             if (!RegistrarCheck::stopped($op)||$op->state!=='uncertain'&&!\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::stoppedOrder($op)) { return null; }
             return \Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::ready($op,app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now())?'unclear':null;
-        } catch (\Throwable) { return null; }
+        } catch (\Exception) { return null; }
     }
     /** What the authorized cost becomes, by answerState(). */
     private const COST_NEXT=['checking'=>'Final when %s confirms the %s.','unclear'=>'Final when %s support answers.'];
@@ -442,7 +442,7 @@ final class RequestFacts
             $reconciliation=$op->policy['reconciliation']??[];
             return ($reconciliation['staff_alert']??null)===false && ($reconciliation['reason']??null)==='correction_required'
                 && RegistrationDns::corrections($op,$reconciliation['observed_corrections']??[])===['nameservers'] && $op->domain!==null;
-        }catch(\Throwable){return false;}
+        }catch(\Exception){return false;}
     }
     private static function statusAction(Operation $op): ?string
     {
@@ -681,7 +681,7 @@ final class RequestFacts
                 $minor=$outcome->returned();
                 return $minor>0&&$minor<ReceiptReturns::lineDebt($op)?'Only '.MoneyDisplay::charge($minor).' was returned for this charge.':null;
             }
-        }catch(\Throwable){return null;}
+        }catch(\Exception){return null;}
         if(array_filter($money['receipts'],fn($r)=>$r['review'])){return 'A dispute or refund on this payment is still open. The refund waits until it settles. Automatic checks continue.';}
         if($money['ownerHold']){return 'Account on hold due to a bank dispute. The refund waits until the hold clears.';}
         // A return still reserved, sending or pending, or a payment still processing, is not yet lost or returned.

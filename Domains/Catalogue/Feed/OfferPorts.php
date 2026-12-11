@@ -44,6 +44,6 @@ final class OfferPorts
         OperationClaims::outside();
         try {
             return Offers::allowance($binding, $this->revision(...));
-        } catch (\Throwable) { return 0; }
+        } catch (\Exception) { return 0; }
     }
 }

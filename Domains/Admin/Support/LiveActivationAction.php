@@ -18,7 +18,7 @@ final class LiveActivationAction
     public static function offered(Account $a): bool
     {
         if(!in_array($a->registrar_key,['enom','namesilo'],true)||$a->environment!=='live'||!Staff::can(Staff::POLICY)||!Staff::can(Staff::COSTS)||!Staff::can(Review::permission('activate'))){return false;}
-        try{AccountBindings::binding($a);return true;}catch(\Throwable){return false;}
+        try{AccountBindings::binding($a);return true;}catch(\Exception){return false;}
     }
     public static function summary(Account $a,?array $features=null): HtmlString
     {

@@ -76,7 +76,7 @@ class AdoptDomain extends Page
     {
         $bindings = app(AccountBindings::class);
         $accounts = Account::orderBy('server_id')->get()->filter(function (Account $a) use ($bindings): bool {
-            try { $bindings->requireAdoptionSource($a->registrar_key); return true; } catch (\Throwable) { return false; }
+            try { $bindings->requireAdoptionSource($a->registrar_key); return true; } catch (\Exception) { return false; }
         }); $names = Server::whereIn('id', $accounts->pluck('server_id'))->pluck('name', 'id');
         return $accounts->mapWithKeys(fn ($a) => [$a->server_id => ($names[$a->server_id] ?? 'Account #'.$a->server_id).', '.($a->environment === 'test' ? 'Test' : 'Live')])->all();
     }
