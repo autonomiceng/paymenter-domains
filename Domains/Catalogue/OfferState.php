@@ -110,6 +110,9 @@ final class OfferState
         if ($observation === null) { return null; }
         try { return CurrentCost::read($observation); } catch (\Throwable) { return null; }
     }
+    /** One buffered feed row: its own JSON string, so a feed turn decodes only the rows it applies. Buffers saved
+     * before rows were strings hold decoded rows, which read the same. */
+    public static function pendingRow(string|array $row): array { return is_string($row) ? self::decode($row) : $row; }
     public static function encodeCost(Cost $c): array
     {
         return ['action' => $c->action, 'term' => $c->term, 'enabled' => $c->enabled, 'total' => $c->total,

@@ -32,10 +32,12 @@ final class FeedTurn
         $job->credentialRevision = $credential;
         $guard = function () use ($b, $job): void { $this->queue->current($b, $job); };
         $writer = $this->writer->withGuard($guard); $work = OfferState::decode($job->offer_work); $touched = [];
+        // Each buffered row stays JSON until applied: decoded rows take several times the memory. Older buffers are rewritten.
+        $work['pending'] = array_map(static fn ($row) => is_string($row) ? $row : OfferState::json($row), $work['pending'] ?? []);
         try {
             $this->advance($writer, $b, $job, $credential, $work, $guard, $touched);
             unset($work['local_failure'], $work['local_failed_at']);
-            $this->queue->save($b, $job, ['offer_work' => OfferState::json($work), 'offer_claim' => null, 'offer_lease' => 0]);
+            $this->queue->save($b, $job, ['offer_work' => $work, 'offer_claim' => null, 'offer_lease' => 0]);
             return 'worked';
         } catch (\Throwable $error) {
             $this->keepFailure($b, $job, $work, $error);
@@ -87,7 +89,7 @@ final class FeedTurn
             $this->beginFeed($b, $job, $work);
             $work['last'] = 'feed';
             // Durable buffer precedes per-offer writes; a crash can resume without rereading.
-            if (!$this->prices($b, $job, $work, $guard)) { $this->queue->save($b, $job, ['offer_work' => OfferState::json($work)]); }
+            if (!$this->prices($b, $job, $work, $guard)) { $this->queue->save($b, $job, ['offer_work' => $work]); }
             $this->drain($writer, $b, $work, $touched);
         }
     }
@@ -97,7 +99,7 @@ final class FeedTurn
     {
         $work['local_failure'] = ReadFailure::code($error); $work['local_failed_at'] = $this->at();
         try {
-            $this->queue->save($b, $job, ['offer_work' => OfferState::json($work), 'offer_claim' => null, 'offer_lease' => 0]);
+            $this->queue->save($b, $job, ['offer_work' => $work, 'offer_claim' => null, 'offer_lease' => 0]);
         } catch (\Throwable) {
             // Superseded work releases only the claim it owns; no buffer or success changes.
             DB::table('domains_accounts')->where('server_id', $b->serverId)->where('account_fingerprint', $b->fingerprint)
@@ -129,13 +131,13 @@ final class FeedTurn
             }, $guard);
             if (count($rows) > 5000) { throw new \DomainException('Oversized offer feed.'); }
             $pending = [];
-            foreach ($rows as $r) { $pending[] = ['tld' => $r->tld(), 'costs' => array_values(array_map(OfferState::encodeCost(...), $r->costs))]; }
-            if (strlen(OfferState::json($pending)) > 8 * 1024 * 1024) { throw new \DomainException('Oversized offer feed.'); }
+            foreach ($rows as $r) { $pending[] = OfferState::json(['tld' => $r->tld(), 'costs' => array_values(array_map(OfferState::encodeCost(...), $r->costs))]); }
+            if (array_sum(array_map(strlen(...), $pending)) > 8 * 1024 * 1024) { throw new \DomainException('Oversized offer feed.'); }
             $work['pending'] = $pending; $work['feed_due'] = $this->at() + 86400; $work['tries'] = 0;
             $work['origin'] = RequestOrigin::Background->value;
             // Provider success ends feed coalescing; later Sync requests need another feed.
             unset($work['feed_claim']);
-            $this->queue->save($b, $job, ['offer_work' => OfferState::json($work), 'offer_feed_succeeded_at' => $this->at(), 'offer_feed_failure' => null]);
+            $this->queue->save($b, $job, ['offer_work' => $work, 'offer_feed_succeeded_at' => $this->at(), 'offer_feed_failure' => null]);
             return true;
         } catch (ReadRefusal) { $work['feed_due'] = $this->at() + 120; }
         catch (\Throwable $error) {
@@ -224,7 +226,7 @@ final class FeedTurn
     private function drain(Writer $writer, AccountBinding $b, array &$work, array &$touched): void
     {
         for ($i = 0; $i < OfferWork::BATCH && !empty($work['pending']) && FairDueScan::room(); $i++) {
-            $row = $work['pending'][0];
+            $row = OfferState::pendingRow($work['pending'][0]);
             $writer->apply(new FeedObserved($b, $row['tld'], array_map(OfferState::cost(...), $row['costs'])), $this->revision($b, $row['tld']));
             $touched[$row['tld']] = true;
             array_shift($work['pending']);
