@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\{Auth,Log};
 use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
-use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, ContactValidation, OwnedDomains, OwnerFormValidation};
+use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, ContactValidation, OwnedDomains, OwnerFormValidation, OwnerFormStale};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementForms, ManagementProgress, TransferOutHeld};
 /** Staff edits on the domain page: the owner's form path and every check it runs, credited to the staff member. */
 final class DomainEditActions
@@ -22,14 +22,14 @@ final class DomainEditActions
     public const HELD="Changes are on hold right now. Reload this page. If it keeps happening, check the alerts on this page.";
     /** Engine refusals => why, and what to do. Unknown refusals get the generic line. */
     private const FAILURES=[
-        'Prior operation unresolved.'=>'Another change is still running. Check History, then try again.',
-        'Management lifecycle held.'=>'This domain or its service is not active, or orders are paused. Fix that, then try again.',
-        'Management permission required.'=>"You don't have permission to change domains.",
-        'Current records required.'=>'This changed after you opened it. Reload the page and try again.',
-        'Opened details changed.'=>'This changed after you opened it. Reload the page and try again.',
-        'DNS records changed.'=>'The records changed at the registrar, so nothing was sent. Reload the page and try again.',
-        'DNS tools disabled.'=>'DNS tools are off for this registrar account. Open the account in Registrars and turn on DNS tools under Domain settings, or ask staff who manage registrar settings to do so. Then try again.',
-        'Management capability unsupported.'=>"This registrar doesn't support this change.",
+        DomainManagement::PRIOR_UNRESOLVED=>'Another change is still running. Check History, then try again.',
+        DomainManagement::LIFECYCLE_HELD=>'This domain or its service is not active, or orders are paused. Fix that, then try again.',
+        DomainManagement::PERMISSION_REQUIRED=>"You don't have permission to change domains.",
+        ManagementForms::RECORDS_REQUIRED=>'This changed after you opened it. Reload the page and try again.',
+        OwnerFormStale::REFUSAL=>'This changed after you opened it. Reload the page and try again.',
+        \Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol::DNS_CHANGED=>'The records changed at the registrar, so nothing was sent. Reload the page and try again.',
+        DomainManagement::DNS_TOOLS_OFF=>'DNS tools are off for this registrar account. Open the account in Registrars and turn on DNS tools under Domain settings, or ask staff who manage registrar settings to do so. Then try again.',
+        DomainManagement::UNSUPPORTED=>"This registrar doesn't support this change.",
     ];
     /** @return array{rows:array<string,list<Action>>,authCode:bool,held:?string,note:string|HtmlString|null,request:?int} Edits by Registration row, why none can run now as plain words and as the section note, and the request behind that when one is. */
     public static function for(Domain $d): array
@@ -136,9 +136,9 @@ final class DomainEditActions
                 try {
                     // The key covers what was typed, so a retry of this exact save finds its request and an edited form is a new one.
                     $key=hash('sha256',json_encode($data,JSON_THROW_ON_ERROR)); unset($data['_nonce']);
-                    $actor=Auth::user(); if (!$actor instanceof \App\Models\User) { throw new \DomainException('Management permission required.'); }
+                    $actor=Auth::user(); if (!$actor instanceof \App\Models\User) { throw new \DomainException(DomainManagement::PERMISSION_REQUIRED); }
                     if (!ManagementForms::accepted($actor,$d,$name,$key)) {
-                        if (array_diff_assoc($bound,$data)) { throw new \DomainException('Current records required.'); }
+                        if (array_diff_assoc($bound,$data)) { throw new \DomainException(ManagementForms::RECORDS_REQUIRED); }
                         $p=$input($data);
                         app(ManagementForms::class)->submit($actor,$d->fresh(),$name,[...$p,'confirmed'=>'1'],$key,contactsDigest:$name==='contacts'?$data['opened_contacts_digest']:null);
                     }

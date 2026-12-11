@@ -19,6 +19,11 @@ final class DomainManagement
 
     /** available() refused because the account's own switch for these changes is Off. */
     public const SWITCH_OFF = 'switch';
+    public const PRIOR_UNRESOLVED='Prior operation unresolved.';
+    public const LIFECYCLE_HELD='Management lifecycle held.';
+    public const PERMISSION_REQUIRED='Management permission required.';
+    public const DNS_TOOLS_OFF='DNS tools disabled.';
+    public const UNSUPPORTED='Management capability unsupported.';
     private readonly ManagementAuthority $attempts;
     private ?ManagementGrant $grant = null;
     private ?ManagementGrant $receiptGrant = null;
@@ -202,15 +207,15 @@ final class DomainManagement
             if($actor!==(int)$l['service']->user_id){throw new \DomainException('Privacy billing is owner-only.');}
             $this->features->requireManagement(); if(!$this->accepted||$this->intervalSeconds<25||$this->intervalSeconds>86400){throw new \DomainException('Management acceptance required.');}
         }
-        if ($actor !== (int) $l['service']->user_id && (!$l['staff'] || !$l['staff']->hasPermission('admin.domains.manage'))) { throw new \DomainException('Management permission required.'); }
+        if ($actor !== (int) $l['service']->user_id && (!$l['staff'] || !$l['staff']->hasPermission('admin.domains.manage'))) { throw new \DomainException(self::PERMISSION_REQUIRED); }
         if (!$driver->bindsTo($b) || !$driver->capabilities()->binding->matches($b)
-            || $driver->capabilities()->get(self::capability($action))->support !== Support::Supported) { throw new \DomainException('Management capability unsupported.'); }
+            || $driver->capabilities()->get(self::capability($action))->support !== Support::Supported) { throw new \DomainException(self::UNSUPPORTED); }
         if($advisory){$this->bindings->requireProcessing($b);}
         else { $this->bindings->requireProcessingLocked($l['server'], $l['account']); }
         if ((($d->status !== 'active' || $l['service']->status !== 'active') && !ManagementCorrections::pending($l, $action, $correction)) || RenewalStop::blocksExisting($l)
-            || ($d->renewal_policy['automatic_spend_paused'] ?? false)) { throw new \DomainException('Management lifecycle held.'); }
+            || ($d->renewal_policy['automatic_spend_paused'] ?? false)) { throw new \DomainException(self::LIFECYCLE_HELD); }
         if (in_array($action, ['dns', 'srv', 'ds_add', 'ds_delete'], true)
-            && !filter_var($l['settings']->firstWhere('key', 'domains_dns_tools')?->value ?? false, FILTER_VALIDATE_BOOLEAN)) { throw new \DomainException('DNS tools disabled.'); }
+            && !filter_var($l['settings']->firstWhere('key', 'domains_dns_tools')?->value ?? false, FILTER_VALIDATE_BOOLEAN)) { throw new \DomainException(self::DNS_TOOLS_OFF); }
         $owner=$actor===(int)$l['service']->user_id;
         // Only transfer-out intents are held. In advisory mode the lock control reflects its saved state.
         if ($action==='auth_code_email' || $action==='lock' && ($advisory?OwnedDomains::storedFlag($d,'lock','locked')!==false:($input['locked']??null)!==true)) {
@@ -227,7 +232,7 @@ final class DomainManagement
         if ($op->funding_basis === 'paid_invoice' && AccountSpendingHolds::query(Operation::where('account_fingerprint',$op->account_fingerprint)->where('id','!=',$op->id))->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty()) { throw new WriteHeld('write_rate_limited'); }
     }
     private function peers(array $l, ?int $except = null, ?string $correction = null, ?string $action = null): void
-    { if ($this->unresolved($l, $except, $correction, $action) !== null) { throw new ManagementDeferred('Prior operation unresolved.'); } }
+    { if ($this->unresolved($l, $except, $correction, $action) !== null) { throw new ManagementDeferred(self::PRIOR_UNRESOLVED); } }
     /** Changes an unconfirmed auth code email can't affect: the email goes to the registrant, and these leave the registrant,
      * the transfer lock and the code alone. Contacts, the lock, privacy and another email still wait for it. */
     private const BESIDE_EMAIL=['nameservers','dns','srv','ds_add','ds_delete','glue_add','glue_update','glue_delete'];

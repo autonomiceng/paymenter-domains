@@ -14,6 +14,7 @@ final class PricingRule
         'fixed' => ['register' => null, 'renew' => null, 'transfer' => null]];
 
     public const ROUNDING = ['none', 'whole', 'half', 'ending_99'];
+    public const TOO_LARGE='The calculated price is too large.';
 
     public static function units(string $value, int $places = 4): int
     {
@@ -92,7 +93,7 @@ final class PricingRule
                 'half' => intdiv($minor + 49, 50) * 50,
                 'ending_99' => intdiv($minor, 100) * 100 + 99,
             };
-            if ($minor > 999999999999) { throw new InvalidArgumentException('The calculated price is too large.'); }
+            if ($minor > 999999999999) { throw new InvalidArgumentException(self::TOO_LARGE); }
             return self::decimal($minor);
         }
         $units = self::units($cost);
@@ -113,7 +114,7 @@ final class PricingRule
             'half' => (intdiv($units, 5000) + (($units % 5000 || $remainder) ? 1 : 0)) * 50,
             'ending_99' => intdiv($units, 10000) * 100 + 99 + (($units % 10000 > 9900 || $units % 10000 === 9900 && $remainder) ? 100 : 0),
         };
-        if ($minor > 999999999999) { throw new InvalidArgumentException('The calculated price is too large.'); }
+        if ($minor > 999999999999) { throw new InvalidArgumentException(self::TOO_LARGE); }
         return self::decimal($minor);
     }
 
@@ -141,7 +142,7 @@ final class PricingRule
     {
         if (!TermSupport::valid($years)) { throw new InvalidArgumentException('Terms are 1 to 10 years.'); }
         $minor = self::units($perYear, 2) * $years;
-        if ($minor > 999999999999) { throw new InvalidArgumentException('The calculated price is too large.'); }
+        if ($minor > 999999999999) { throw new InvalidArgumentException(self::TOO_LARGE); }
         return self::decimal($minor);
     }
 }

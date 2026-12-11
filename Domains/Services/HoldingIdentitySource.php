@@ -8,6 +8,8 @@ use Paymenter\Extensions\Servers\Domains\Models\Domain;
 final class HoldingIdentitySource
 {
     public const EVIDENCE_UNAVAILABLE = 'Adoption evidence unavailable; staff review required.';
+    public const CHECKOUT_CHANGED='Holding checkout identity changed.';
+    public const ROUTE_CHANGED='Holding checkout route changed.';
     public static function resolve(Domain $d, array $native, $account, ?\Illuminate\Support\Collection $cancel = null): array
     {
         try { $snapshot = $d->snapshot ?? []; }
@@ -15,10 +17,10 @@ final class HoldingIdentitySource
         if (!isset($snapshot['holding']) && $d->provenance !== 'adopted') {
             $c = $snapshot['checkout'] ?? [];
             foreach (['user_id', 'service_id', 'order_id', 'product_id', 'annual_plan_id'] as $key) {
-                if (($c[$key] ?? null) !== $native[$key]) { throw new \DomainException('Holding checkout identity changed.'); }
+                if (($c[$key] ?? null) !== $native[$key]) { throw new \DomainException(self::CHECKOUT_CHANGED); }
             }
             if (($c['name'] ?? null) !== $d->domain || ($c['action'] ?? null) !== $native['route_action']) {
-                throw new \DomainException('Holding checkout route changed.');
+                throw new \DomainException(self::ROUTE_CHANGED);
             }
             return ['kind' => 'checkout', 'native_identity' => $native];
         }

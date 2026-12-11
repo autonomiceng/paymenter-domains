@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\{HeldRelease,ReleaseDecision};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Services\{StaffOperationReview, TransferPolling};
+use Paymenter\Extensions\Servers\Domains\Services\{StaffOperationReview, TransferPolling, ContactRecovery, HoldingIdentitySource, HoldingNativeIdentity, RegistryInputs};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundCandidates};
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\Returns\ReturnOutcome, Presentation\Missing, Presentation\RequestStatus, Presentation\State};
@@ -16,6 +16,8 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisition
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress;
 use Paymenter\Extensions\Servers\Domains\Data\{ExecutionRecord, RegistrarReply, SendFailure};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
+use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalDecision;
 /** Request page facts and its one notice. A null fact value is Missing and its "_sub" key names the cause. A page that lists
  * several requests passes each renewal's facts from one RenewalAttempt::loaded() read. */
 final class RequestFacts
@@ -33,19 +35,19 @@ final class RequestFacts
     /** Only these requests cost anything at the registrar. */
     private const PAID_ACTIONS=['register','transfer','renew','privacy_purchase','privacy_renew'];
     /** Why "Use updated account details" can't run, by service refusal. */
-    private const CONTACT_RECOVERY=['Contact ownership changed.'=>'The customer on this order changed. Check the order.',
-        'Contact recovery unavailable.'=>"The customer can't update details on this request. Contact them.",
-        'Saved transfer inputs require review.'=>'Saved transfer details need a check. Open Details below.',
-        'Contact recovery limit reached.'=>'The customer tried too many times. Contact them.',
-        'Holding native authority changed.'=>'The order or product changed after purchase. Check the order.',
-        'Holding checkout identity changed.'=>'The order or product changed after purchase. Check the order.',
-        'Holding checkout route changed.'=>'The order or product changed after purchase. Check the order.',
-        'Holding product markers changed.'=>'The order or product changed after purchase. Check the order.',
-        'Domain invoice binding is not funded.'=>'Invoice not fully paid. Check the invoice.',
-        'The full invoice must remain paid.'=>'Invoice is no longer fully paid. Check the invoice.',
-        'Acquisition lifecycle changed.'=>'This order changed. Check its status.',
-        'This request is not proven unsent.'=>'This may already have been sent. Check at the registrar.',
-        'Registry details are not supported for this ending.'=>"This TLD needs details we can't collect yet."];
+    private const CONTACT_RECOVERY=[ContactRecovery::OWNER_CHANGED=>'The customer on this order changed. Check the order.',
+        ContactRecovery::UNAVAILABLE=>"The customer can't update details on this request. Contact them.",
+        ContactRecovery::INPUTS_REVIEW=>'Saved transfer details need a check. Open Details below.',
+        ContactRecovery::LIMIT_REACHED=>'The customer tried too many times. Contact them.',
+        HoldingNativeIdentity::AUTHORITY_CHANGED=>'The order or product changed after purchase. Check the order.',
+        HoldingIdentitySource::CHECKOUT_CHANGED=>'The order or product changed after purchase. Check the order.',
+        HoldingIdentitySource::ROUTE_CHANGED=>'The order or product changed after purchase. Check the order.',
+        HoldingNativeIdentity::MARKERS_CHANGED=>'The order or product changed after purchase. Check the order.',
+        InvoiceFunding::NOT_FUNDED=>'Invoice not fully paid. Check the invoice.',
+        RenewalDecision::INVOICE_UNPAID=>'Invoice is no longer fully paid. Check the invoice.',
+        InvoiceFunding::LIFECYCLE_CHANGED=>'This order changed. Check its status.',
+        ContactRecovery::MAYBE_SENT=>'This may already have been sent. Check at the registrar.',
+        RegistryInputs::UNSUPPORTED=>"This TLD needs details we can't collect yet."];
     public static function for(Operation $op, ?StaffGrants $grants = null, ?Domain $domain = null, ?RenewalAttempt $renewal = null): array
     {
         $grants ??= Staff::requireView();

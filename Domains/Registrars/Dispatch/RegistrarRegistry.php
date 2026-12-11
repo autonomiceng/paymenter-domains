@@ -132,7 +132,7 @@ final class RegistrarRegistry
             throw new IdentityRefused($error->reason);
         }
         catch (\Throwable) { throw new \RuntimeException('Registrar account ownership could not be verified.'); }
-        if(str_starts_with($identity,LocalAccountEnrollment::PREFIX)||($key==='namesilo'&&str_starts_with($identity,NameSiloSandbox::PREFIX))){throw new IdentityRefused('namesilo_identity_unavailable');}
+        if(str_starts_with($identity,LocalAccountEnrollment::PREFIX)||($key==='namesilo'&&str_starts_with($identity,NameSiloSandbox::PREFIX))){throw new IdentityRefused(IdentityRefused::NAMESILO_UNAVAILABLE);}
         return [new AccountBinding($key, $serverId, $environment, $identity), $identity];
     }
 
@@ -185,7 +185,7 @@ final class RegistrarRegistry
 
     private function entry(string $key): array
     {
-        if ($key === 'namesilo' && !isset($this->entries[$key])) { throw new IdentityRefused('namesilo_identity_unavailable'); }
+        if ($key === 'namesilo' && !isset($this->entries[$key])) { throw new IdentityRefused(IdentityRefused::NAMESILO_UNAVAILABLE); }
         return $this->entries[$key] ?? throw new \InvalidArgumentException('Registrar is not configured.');
     }
 }

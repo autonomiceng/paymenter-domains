@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 
 final class RegistryInputs
 {
+    public const UNSUPPORTED='Registry details are not supported for this ending.';
     /** No registry-specific schema has been accepted. Missing schema is not an empty schema. */
     public static function supported(string $registrar, string $tld, mixed $schema): bool
     {
@@ -26,7 +27,7 @@ final class RegistryInputs
         // Endings such as .aaa.pro, for which Enom requires a profession, are intentionally refused.
         // Add a general way to collect registry fields before enabling an individual ending.
         if (!self::supported($registrar, $tld, $schema) || $values !== []) {
-            throw new \DomainException('Registry details are not supported for this ending.');
+            throw new \DomainException(self::UNSUPPORTED);
         }
         return [];
     }
@@ -35,13 +36,13 @@ final class RegistryInputs
     public static function nameSiloNexus(string $tld, #[\SensitiveParameter] mixed $values): ?UsNexus
     {
         if ($tld !== 'us') {
-            if ($values !== []) { throw new \DomainException('Registry details are not supported for this ending.'); }
+            if ($values !== []) { throw new \DomainException(self::UNSUPPORTED); }
             return null;
         }
         if (!is_array($values) || count($values) !== 2 || !is_string($values['usnc'] ?? null) || !is_string($values['usap'] ?? null)) {
-            throw new \DomainException('Registry details are not supported for this ending.');
+            throw new \DomainException(self::UNSUPPORTED);
         }
         try { return new UsNexus($values['usnc'], $values['usap']); }
-        catch (\InvalidArgumentException) { throw new \DomainException('Registry details are not supported for this ending.'); }
+        catch (\InvalidArgumentException) { throw new \DomainException(self::UNSUPPORTED); }
     }
 }

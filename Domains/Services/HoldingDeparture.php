@@ -24,6 +24,7 @@ final class HoldingDeparture
     /** Blocking lines in check order (mock 06c). */
     public const UNREADABLE=1, OWNER_HOLD=2, DISPUTE=3, OVERDRAWN=4, RETURN_SENDING=5, PAYMENT_PROCESSING=6, AT_REGISTRAR=7, RENEWAL_REVIEW=8, STALE=9;
     private const OPEN=['waiting','queued','held'], TERMINAL=['rejected'];
+    public const REASON_MISSING='Choose a reason.';
     public function __construct(private readonly Clock $clock){}
 
     /** Read-only preview for the staff page: advisory rows and the shared money projection. Never load, recovery or a writer.
@@ -53,11 +54,11 @@ final class HoldingDeparture
             $claim=null; // A retried attempt reserves again; the rolled-back reservation is gone.
             $d=$l['domain'];$staff=$l['staff'];
             if(!$staff||!$staff->hasPermission('admin.domains.view')||!$staff->hasPermission('admin.domains.manage')||!$staff->hasPermission(self::PERMISSION)){
-                throw new StaffReviewRefused('Current staff permissions required. Reload this page.');}
-            if(!isset(self::REASONS[$reason])){throw new StaffReviewRefused('Choose a reason.');}
+                throw new StaffReviewRefused(StaffHoldingReview::STAFF_REQUIRED);}
+            if(!isset(self::REASONS[$reason])){throw new StaffReviewRefused(self::REASON_MISSING);}
             StaffReason::require($note);
             [$t,$history]=StaffHoldingReview::verify($l,(int)$actor->id,self::ACTION,$ticket,$this->clock);
-            if(!DepartureChecks::suspected($d)){throw new \DomainException('Holding changed. Reload this page and review it again.');}
+            if(!DepartureChecks::suspected($d)){throw new \DomainException(StaffHoldingReview::CHANGED);}
             $now=$this->clock->now();$records=[];
             // Every affected invoice's peers in invoice id order before the first receipt-ledger read; later loads reuse them.
             foreach(self::invoiceIds($l) as $id){Operation::where('invoice_id',$id)->orderBy('id')->lockForUpdate()->get();}

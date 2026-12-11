@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\SandboxEnrollment;
 /** Explicit local OTE enrollment, never a provider-confirmed identity verifier. */
 final class NameSiloSandbox
 {
@@ -27,18 +28,18 @@ final class NameSiloSandbox
         return true;
     }
     public static function requireTest(Environment $environment): void
-    {if(!self::enabled()||$environment!==Environment::Test){throw new \DomainException('Sandbox enrollment unavailable.');}}
+    {if(!self::enabled()||$environment!==Environment::Test){throw new \DomainException(SandboxEnrollment::UNAVAILABLE);}}
     public static function requireEnrollment(AccountBinding $binding,#[\SensitiveParameter] array $credentials): void
     {
         self::requireTest($binding->environment);
-        if($binding->registrarKey!=='namesilo'){throw new \DomainException('Sandbox enrollment unavailable.');}
+        if($binding->registrarKey!=='namesilo'){throw new \DomainException(SandboxEnrollment::UNAVAILABLE);}
         $account=Account::where('server_id',$binding->serverId)->firstOrFail();
         $actual=new AccountBinding($account->registrar_key,(int)$account->server_id,Environment::from($account->environment),$account->stable_identity);
         $binding->requireMatch($actual);
         $server=\App\Models\Server::whereKey($binding->serverId)->where('extension','Domains')->where('enabled',true)->firstOrFail();
         $setting=$server->settings()->where('key',self::KEY)->first();
         if(!$setting||!$setting->encrypted||!is_string($setting->value)||$setting->value===''){
-            throw new \DomainException('Sandbox enrollment unavailable.');
+            throw new \DomainException(SandboxEnrollment::UNAVAILABLE);
         }
         $facts=json_decode($setting->value,true,8,JSON_THROW_ON_ERROR);
         self::validate($account,$facts,$credentials);
@@ -49,7 +50,7 @@ final class NameSiloSandbox
             ||strlen($credentials['api_key'])>256||preg_match('/[\x00-\x20\x7f]/',$credentials['api_key'])
             ||$label!==trim($label)||$label===''||strlen($label)>128||!mb_check_encoding($label,'UTF-8')
             ||preg_match('/[\p{Cc}\p{Zl}\p{Zp}]/u',$label)||str_contains($label,$credentials['api_key'])){
-            throw new \DomainException('Invalid sandbox enrollment input.');
+            throw new \DomainException(SandboxEnrollment::INVALID_INPUT);
         }
         return ['contract'=>'namesilo_ote_enrollment_v1','enrollment_id'=>bin2hex(random_bytes(16)),'server_id'=>$server,
             'label'=>$label,'key_fingerprint'=>hash('sha256',$credentials['api_key']),

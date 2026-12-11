@@ -27,7 +27,7 @@ final readonly class CredentialAuthenticator implements \Paymenter\Extensions\Se
     public static function checkSandboxKey(#[\SensitiveParameter] array $credentials): void
     {
         if (self::balance(Environment::Test, $credentials['api_key'])->outcome !== Outcome::Success) {
-            throw new \DomainException('Sandbox key check failed.');
+            throw new \DomainException(self::SANDBOX_CHECK_FAILED);
         }
     }
 

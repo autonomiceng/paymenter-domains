@@ -4,12 +4,13 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use App\Models\Server;
 use Illuminate\Support\{Facades\Blade,HtmlString};
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Facts,OfferState,StaffCatalogue};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Facts,OfferState,StaffCatalogue,StaffCommands};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\SellerAvailability;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,SalesPolicy,Tld};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,SiteDnsDefault};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferPublication,OfferReader};
 /** Registrar-choice wording lives here so the TLD page and dialog use the same causes. */
 final class TldRegistrar
 {
@@ -157,19 +158,19 @@ final class TldRegistrar
         if($ending===null){return 'This TLD changed. Reload the page and choose its registrar again.';}
         $account=Account::where('server_id',(int)($data['seller']??0))->first();
         $terms=null;
-        if($error->getMessage()==='Explicit verified widening required.'&&$account!==null){
+        if($error->getMessage()===OfferTerms::WIDENING_REQUIRED&&$account!==null){
             $row=Tld::where('server_id',$account->server_id)->where('tld',$ending)->first();
             $clock=app(Clock::class);
             $terms=self::termsReason($account,$row,self::facts($account,$row,$clock),$clock->now(),
                 (bool)($data['register']??false),(bool)($data['transfer']??false));
         }
         return match($error->getMessage()){
-            'Seller offer missing.','Seller price missing.'=>self::missingPrice($account?->registrar_key??'',$ending),
-            'Seller price unreadable.'=>self::unreadablePrice($account?->registrar_key??'',$ending),
-            'Seller account missing.'=>'This registrar account was removed. Choose another registrar.',
-            'Seller account off.'=>'This registrar account is off. Turn it on in Servers.',
-            'Explicit verified widening required.'=>$terms===null?null:$terms.' Nothing was saved.',
-            'Offer binding changed.','Price binding changed.','Seller offer group changed; retry.','Offer disappeared.'=>'Saved registrar prices changed. Reopen Change registrar and try again.',
+            StaffCommands::OFFER_MISSING,StaffCommands::PRICE_MISSING=>self::missingPrice($account?->registrar_key??'',$ending),
+            StaffCommands::PRICE_UNREADABLE=>self::unreadablePrice($account?->registrar_key??'',$ending),
+            StaffCommands::ACCOUNT_MISSING=>'This registrar account was removed. Choose another registrar.',
+            OfferPublication::ACCOUNT_OFF=>'This registrar account is off. Turn it on in Servers.',
+            OfferTerms::WIDENING_REQUIRED=>$terms===null?null:$terms.' Nothing was saved.',
+            OfferReader::BINDING_CHANGED,OfferTerms::PRICE_CHANGED,OfferPublication::GROUP_CHANGED,OfferPublication::OFFER_GONE=>'Saved registrar prices changed. Reopen Change registrar and try again.',
             default=>null,
         };
     }

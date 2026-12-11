@@ -17,6 +17,12 @@ final class AccountBindings
     public const FRESH_SERVER = 'Account enrollment requires a fresh server.';
     private const CREDENTIALS = 'domains_credentials';
     private const VERIFIED = 'domains_verified_credentials';
+    public const SANDBOX_MISMATCH='Sandbox review mismatch.';
+    public const SERVER_OFF='Domains server is unavailable.';
+    public const KEY_ENROLLED='Sandbox key already enrolled.';
+    public const ENROLLMENT_UNREADABLE='Existing sandbox enrollment unavailable.';
+    public const ENROLLMENT_FIXED='Sandbox enrollment is immutable.';
+    public const ENROLLMENT_UNSAVED='Sandbox enrollment could not be saved.';
 
     /** The old registry name is the container key until runtime assembly binds the Dispatch name. */
     public function __construct(private readonly RegistrarRegistry $registry) {}
@@ -34,7 +40,7 @@ final class AccountBindings
         try {
             $existing=Account::where('server_id',$serverId)->first();
             if($existing&&LocalAccountEnrollment::enrolled($existing)){throw new \DomainException('Local enrollment requires its original composition.');}
-            if($existing&&NameSiloSandbox::enrolled($existing)){throw new \DomainException('Sandbox enrollment is immutable.');}
+            if($existing&&NameSiloSandbox::enrolled($existing)){throw new \DomainException(self::ENROLLMENT_FIXED);}
             $credentials = $this->registry->credentials($registrar, $credentials);
             [$binding, $identity] = $this->registry->verify($registrar, $serverId, $environment, $credentials);
             $enroll=false;
@@ -43,7 +49,7 @@ final class AccountBindings
                     $review?->lockActor(); $review?->lockAccounts(); $review?->check(true);
                     $this->server($serverId, true);
                     $account = Account::where('server_id', $serverId)->lockForUpdate()->first();
-                    if ($account) { if (!$binding->matches($this->binding($account))) { throw new IdentityRefused('identity_account_changed'); } }
+                    if ($account) { if (!$binding->matches($this->binding($account))) { throw new IdentityRefused(IdentityRefused::ACCOUNT_CHANGED); } }
                     else {
                         $enroll=true;
                         $account = Account::withVerifiedBindingWrite(static fn () => Account::create(['server_id' => $serverId, 'registrar_key' => $binding->registrarKey,
@@ -147,7 +153,7 @@ final class AccountBindings
                 // Retained OTE facts still reserve their key when the old deployment opt-in is off.
                 $retained = json_decode($this->secret((int) $account->server_id, NameSiloSandbox::KEY, $server), true, 8, JSON_THROW_ON_ERROR);
                 try { NameSiloSandbox::validateLineage($account, $retained); }
-                catch (\Throwable) { throw new \DomainException('Existing sandbox enrollment unavailable.'); }
+                catch (\Throwable) { throw new \DomainException(self::ENROLLMENT_UNREADABLE); }
                 $duplicate = hash_equals($retained['key_fingerprint'], hash('sha256', $credentials['api_key']));
             }
             if ((!$sandbox && LocalAccountEnrollment::enrolled($account)) || $marked) {
@@ -180,7 +186,7 @@ final class AccountBindings
     public function enrollSandbox(int $serverId, Environment $environment, #[\SensitiveParameter] string $label,
         #[\SensitiveParameter] array $credentials, StaffSettingsReview $review): AccountBinding
     {
-        if(DB::transactionLevel()!==0||$review->action!=='enroll_sandbox'||$review->serverId!==$serverId){throw new \DomainException('Sandbox review mismatch.');}
+        if(DB::transactionLevel()!==0||$review->action!=='enroll_sandbox'||$review->serverId!==$serverId){throw new \DomainException(self::SANDBOX_MISMATCH);}
         $review->local(fn()=>null,'sandbox_enrollment_requested');$phase='sandbox_enrollment_refused';
         try {
             NameSiloSandbox::requireTest($environment);
@@ -198,7 +204,7 @@ final class AccountBindings
                     $this->saveVerifiedCredentials($binding, $credentials);
                     $review->record('sandbox_enrollment_saved');return $binding;
                 });
-            }catch(\Throwable){throw new \DomainException('Sandbox enrollment could not be saved.');}
+            }catch(\Throwable){throw new \DomainException(self::ENROLLMENT_UNSAVED);}
             $this->scheduleReads($saved, true);
             $phase='sandbox_enrollment_finished';return $saved;
         }finally{$review->finish($phase);}
@@ -229,7 +235,7 @@ final class AccountBindings
             try {
                 $sq=Server::whereKey($account->server_id);if($lock){$sq->lockForUpdate();}$server=$sq->first();
                 $marked=$server?->settings()->where('key',NameSiloSandbox::KEY)->exists()??false;
-            }catch(\Throwable){throw new \DomainException('Existing sandbox enrollment unavailable.');}
+            }catch(\Throwable){throw new \DomainException(self::ENROLLMENT_UNREADABLE);}
             // The encrypted facts row is a durable enrollment marker even when the account identity
             // itself can no longer be decrypted. Never treat an unreadable enrollment as absent.
             if(!$enrolled&&!$marked){continue;}
@@ -238,8 +244,8 @@ final class AccountBindings
                 $facts=json_decode($this->secret((int)$account->server_id,NameSiloSandbox::KEY,$server,!$lock),true,8,JSON_THROW_ON_ERROR);
                 $credentials=json_decode($this->secret((int)$account->server_id,self::CREDENTIALS,$server,!$lock),true,8,JSON_THROW_ON_ERROR);
                 NameSiloSandbox::validate($account,$facts,$credentials);
-            }catch(\Throwable){throw new \DomainException('Existing sandbox enrollment unavailable.');}
-            if(hash_equals($facts['key_fingerprint'],$candidate['key_fingerprint'])){throw new \DomainException('Sandbox key already enrolled.');}
+            }catch(\Throwable){throw new \DomainException(self::ENROLLMENT_UNREADABLE);}
+            if(hash_equals($facts['key_fingerprint'],$candidate['key_fingerprint'])){throw new \DomainException(self::KEY_ENROLLED);}
         }
     }
 
@@ -480,7 +486,7 @@ final class AccountBindings
     {
         $query = Server::whereKey($id); if ($lock) { $query->lockForUpdate(); }
         $server = $query->firstOrFail();
-        if ($server->extension !== 'Domains' || !$server->enabled) { throw new \DomainException('Domains server is unavailable.'); }
+        if ($server->extension !== 'Domains' || !$server->enabled) { throw new \DomainException(self::SERVER_OFF); }
         return $server;
     }
 

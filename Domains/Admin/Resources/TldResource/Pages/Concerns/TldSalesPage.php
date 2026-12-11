@@ -13,6 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue;
 use Paymenter\Extensions\Servers\Domains\Services\{StaffSettingsReview as Review,StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Head;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Reader,State};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 /** What both TLD tabs share: the sales actions, the head and the tab bar. The Overview and History pages each keep their own body. */
 trait TldSalesPage
 {
@@ -192,7 +193,7 @@ trait TldSalesPage
                     if((TldFacts::snapshot($t)['seller']??null)===null){Notification::make()->warning()->title('Choose a registrar for new orders.')->send();return;}
                     $start=(StaffCatalogue::routed()??throw new \DomainException(\Paymenter\Extensions\Servers\Domains\Services\FreshInstallation::MESSAGE))->start($t);
                     if($start['actions']===[]){throw new \DomainException('No acquisition actions to resume.');}
-                    if($start['block']!==null){throw new \DomainException('Explicit verified widening required.');}
+                    if($start['block']!==null){throw new \DomainException(OfferTerms::WIDENING_REQUIRED);}
                     $input=['min_years'=>1,'max_years'=>$start['years'],'sales'=>'start','verified'=>true];
                     app(StaffSettingsWrites::class)->run(new Review((int)auth()->id(),$server,$id,'tld_settings',(string)($data['review_key']??''),'Started selling from the TLD page.'),$input);
                     Notification::make()->success()->title('Change recorded')->body($this->keptTransferStop())->send();

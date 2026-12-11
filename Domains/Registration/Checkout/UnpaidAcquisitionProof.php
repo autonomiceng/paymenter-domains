@@ -12,6 +12,10 @@ use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
 final class UnpaidAcquisitionProof
 {
     public const CODE='acquisition_cancelled_unpaid';
+    public const NOT_RETIRABLE='Only an unpaid order with no other requests or registrar evidence can be retired.';
+    public const PAYMENT_SEEN='This order has a payment or payment attempt, so it cannot be retired. The name stays reserved.';
+    public const MAY_HAVE_STARTED='A registrar request may have started. Review its outcome; the name stays reserved.';
+    public const UNPROVEN='Unpaid terminal proof is unavailable.';
     /** Caller owns HoldingLocks. No transaction, status or absence of provider reads proves a send failed. */
     public static function require(array $l,bool $terminal=false): Operation
     {
@@ -21,30 +25,30 @@ final class UnpaidAcquisitionProof
             ||$d->provider_expires_at!==null||$d->provider_domain_id!==null
             ||!in_array($d->status,$terminal?['cancelled']:['registration_pending','transfer_pending'],true)
             ||!in_array($s->status,['pending','cancelled'],true)){
-            throw new OperationRefused(OperationFailure::ProviderEvidence,'Only an unpaid order with no other requests or registrar evidence can be retired.');
+            throw new OperationRefused(OperationFailure::ProviderEvidence,self::NOT_RETIRABLE);
         }
         $invoice=$l['invoices']->firstWhere('id',$op->invoice_id);$item=$l['items']->firstWhere('id',$op->invoice_item_id);
         if(!$invoice||!$item||!in_array($invoice->status,['pending','cancelled'],true)
             ||!self::depositsOnly($l,$invoice)||$op->return_to!==null){
-            throw new OperationRefused(OperationFailure::PaymentReview,'This order has a payment or payment attempt, so it cannot be retired. The name stays reserved.');
+            throw new OperationRefused(OperationFailure::PaymentReview,self::PAYMENT_SEEN);
         }
         // Retained billing can tie other invoices to this service, and closing it would strand their money.
         $billed=$l['items']->where('reference_type',$s->getMorphClass())->where('reference_id',$s->id)->pluck('invoice_id')->reject(fn($id)=>$id===$invoice->id);
         if($l['invoices']->whereIn('id',$billed)->contains('status','paid')||self::money($l,$billed)){
-            throw new OperationRefused(OperationFailure::PaymentReview,'This order has a payment or payment attempt, so it cannot be retired. The name stays reserved.');
+            throw new OperationRefused(OperationFailure::PaymentReview,self::PAYMENT_SEEN);
         }
         InvoiceBinding::requireIdentity($op,$d,$s,$invoice,$item,$l['product']);
         if(OperationAttempts::purchaseSend($op)->state!==PurchaseSendState::NeverClaimed
             ||$op->provider_order_id!==null||$op->confirmed_expires_at!==null
             ||array_diff(array_keys($op->cost??[]),['estimated','currency','unit'])
             ||array_key_exists('dispatch_attempted_at',$op->policy??[])){
-            throw new OperationRefused(OperationFailure::ProviderEvidence,'A registrar request may have started. Review its outcome; the name stays reserved.');
+            throw new OperationRefused(OperationFailure::ProviderEvidence,self::MAY_HAVE_STARTED);
         }
         if($terminal){
-            if(!self::terminal($op,$d)){throw new OperationRefused(OperationFailure::ProviderEvidence,'Unpaid terminal proof is unavailable.');}
+            if(!self::terminal($op,$d)){throw new OperationRefused(OperationFailure::ProviderEvidence,self::UNPROVEN);}
         }else{
             if(!in_array($op->state,['waiting','queued','held'],true)){
-                throw new OperationRefused(OperationFailure::ProviderEvidence,'A registrar request may have started. Review its outcome; the name stays reserved.');
+                throw new OperationRefused(OperationFailure::ProviderEvidence,self::MAY_HAVE_STARTED);
             }
             RefundProof::requireUnsent($op,$d);
         }

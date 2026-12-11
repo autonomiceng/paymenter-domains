@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\{Crypt,DB};
 final class Audit
 {
     public const TABLE='domains_events';
+    public const TOO_LARGE='Audit entry too large. Changes held.';
     public static function append(int $subject,string $kind,array $entry,?string $key=null,string $type='server',?int $owner=null): int
     {
         if(DB::transactionLevel()<1){throw new \LogicException('Audit transaction required.');}
@@ -24,7 +25,7 @@ final class Audit
         if($type==='domain'&&(!$owner||$owner<1)){throw new \DomainException('Owner audit identity required.');}
         $json=json_encode($entry,JSON_THROW_ON_ERROR);$facts=json_decode($json,true,32,JSON_THROW_ON_ERROR); // As stored: 1.0 reads back as 1.
         $payload=Crypt::encryptString($json);
-        if(strlen($payload)>64000){throw new \DomainException('Audit entry too large. Changes held.');}
+        if(strlen($payload)>64000){throw new \DomainException(self::TOO_LARGE);}
         $key??=$type==='server'?bin2hex(random_bytes(32)):null;
         if($key!==null&&!preg_match('/^[a-f0-9]{64}$/D',$key)){throw new \InvalidArgumentException('Invalid event identity.');}
         $row=['subject_type'=>$type,'subject_id'=>$subject,'kind'=>$kind,'actor_id'=>$actor,'owner_id'=>$owner,'occurred_at'=>$at->format('Y-m-d H:i:s'),'details'=>$payload,'notice_key'=>$key];

@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 /** Decisions for a worker holding the current operation facts. */
 final class RenewalDecision
 {
+    public const INVOICE_UNPAID='The full invoice must remain paid.';
     public static function awaitsAdmission(string $state): bool
     {
         return in_array($state, ['waiting', 'queued'], true);
@@ -116,7 +117,7 @@ final class RenewalDecision
             throw new \DomainException('Invalid renewal invoice total.');
         }
         if ($netMinor < $totalMinor) {
-            throw new RenewalHold('renewal_invoice_unpaid', 'The full invoice must remain paid.');
+            throw new RenewalHold('renewal_invoice_unpaid', self::INVOICE_UNPAID);
         }
     }
 }

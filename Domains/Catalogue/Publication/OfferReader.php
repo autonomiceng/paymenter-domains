@@ -14,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
  * Locked batches join checkout AFTER all native item/product/plan/price locks. */
 final class OfferReader
 {
+    public const BINDING_CHANGED='Offer binding changed.';
     public function __construct(private readonly Clock $clock, private readonly \Closure $authorize,
         private readonly \Closure $ready, private readonly ?\Closure $current = null) {}
 
@@ -118,7 +119,7 @@ final class OfferReader
                     $tld = $tlds[$id.':'.$name] ?? null; $rows = $prices[$id.':'.$name] ?? collect();
                     if (!$tld || !isset($freshness[$id])) { continue; }
                     foreach ([$tld, ...$rows] as $row) {
-                        if ($row->account_fingerprint !== $b->fingerprint || $row->registrar_key !== $b->registrarKey) { throw new \DomainException('Offer binding changed.'); }
+                        if ($row->account_fingerprint !== $b->fingerprint || $row->registrar_key !== $b->registrarKey) { throw new \DomainException(self::BINDING_CHANGED); }
                     }
                     $snapshots = []; // Actions differ only in readiness: share one snapshot per readiness, not one per action.
                     foreach (['register', 'renew', 'transfer'] as $action) {

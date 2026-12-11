@@ -8,13 +8,15 @@ use Paymenter\Extensions\Servers\Domains\Models\Domain;
 /** One structural identity from the already locked native prefix. Never acquisition proof. */
 final class HoldingNativeIdentity
 {
+    public const AUTHORITY_CHANGED='Holding native authority changed.';
+    public const MARKERS_CHANGED='Holding product markers changed.';
     public static function capture(Domain $d, array $n, \Paymenter\Extensions\Servers\Domains\Models\Tld $tld): array
     {
         $s = $n['service']; $p = $n['product']; $plan = $n['plan'];
         $order = $n['orders']->firstWhere('id', $s->order_id);
         $props = $n['properties']->where('key', 'domain'); $m = $n['markers'];
         foreach (['domains_action', 'domains_tld_id', 'domains_catalogue', 'domains_registrar'] as $key) {
-            if ($m->where('key', $key)->count() !== 1) { throw new HoldingNativeMarkersUnavailable('Holding product markers changed.'); }
+            if ($m->where('key', $key)->count() !== 1) { throw new HoldingNativeMarkersUnavailable(self::MARKERS_CHANGED); }
         }
         $action = $m->where('key', 'domains_action')->first()->value;
         $tldId = $m->where('key', 'domains_tld_id')->first()->value;
@@ -30,11 +32,11 @@ final class HoldingNativeIdentity
             || $tld->tld !== $d->tld || $tld->registrar_key !== $d->registrar_key || $tld->account_fingerprint !== $d->account_fingerprint
             || $p->slug !== NativeCatalogue::slug($tld, $action)
             || $n['configs']->isNotEmpty() || $n['upgrades']->isNotEmpty() || $n['links']->isNotEmpty()
-            || $props->count() !== 1 || $props->first()->value !== $d->domain) { throw new \DomainException('Holding native authority changed.'); }
+            || $props->count() !== 1 || $props->first()->value !== $d->domain) { throw new \DomainException(self::AUTHORITY_CHANGED); }
         foreach (['domains_catalogue' => '1', 'domains_tld_id' => $tldId, 'domains_action' => $action, 'domains_registrar' => $d->registrar_key] as $key => $value) {
             $rows = $m->where('key', $key);
             if ($rows->count() !== 1 || $rows->first()->value !== $value || $rows->first()->encrypted || $rows->first()->type !== 'string') {
-                throw new \DomainException('Holding product markers changed.');
+                throw new \DomainException(self::MARKERS_CHANGED);
             }
         }
         return ['user_id' => (int) $s->user_id, 'service_id' => (int) $s->id, 'order_id' => (int) $s->order_id,

@@ -9,6 +9,8 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 /** Named capability port. No default exchange, public command execution, purchase or retry path. */
 abstract class ManagementProtocol implements ObservationReader
 {
+    /** The DNS records at the registrar changed since they were read, so nothing was sent. */
+    public const DNS_CHANGED='DNS records changed.';
     private readonly \SensitiveParameterValue $exchange;
     private ?WriteReservation $reservation=null;
     final public function useReservation(WriteReservation $reservation): void

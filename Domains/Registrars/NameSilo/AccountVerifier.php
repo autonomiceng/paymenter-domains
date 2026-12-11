@@ -8,5 +8,5 @@ use Paymenter\Extensions\Servers\Domains\Services\IdentityRefused;
 final class AccountVerifier implements \Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier
 {
     public function verify(Environment $environment,#[\SensitiveParameter] array $credentials): string
-    {throw new IdentityRefused('namesilo_identity_unavailable');}
+    {throw new IdentityRefused(IdentityRefused::NAMESILO_UNAVAILABLE);}
 }

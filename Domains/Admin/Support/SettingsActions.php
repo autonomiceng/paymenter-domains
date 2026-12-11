@@ -18,14 +18,16 @@ use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Utilities\{Get,Set};
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomTestCallLimit,EnomTestSendLimit,CardFee,PriceCatalogue,PricingRule,PricingRules,StaffSettingsReview as Review,StaffSettingsWrites};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomTestCallLimit,EnomTestSendLimit,CardFee,PriceCatalogue,PricingRule,PricingRules,StaffSettingsReview as Review,StaffSettingsWrites,CatalogueImportFailure,IdentityRefused,RenewalBillingSettings};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,RegistrarRegistry,RegistrarFactories};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\SandboxEnrollment;
+use Paymenter\Extensions\Servers\Domains\Audit\Audit;
+use Paymenter\Extensions\Servers\Domains\Installation\Installer;
 final class SettingsActions
 {
     private const OUTCOME_NEXT='Open the account page to check before you try again; trying again may send another key check.';
     public const SAVED_OUTCOME_UNKNOWN='NameSilo accepted the key, but we can’t tell if the account saved. '.self::OUTCOME_NEXT;
     public const GENERIC_OUTCOME_UNKNOWN='We can’t tell if a key check was sent or if the account saved. '.self::OUTCOME_NEXT;
-    private const ADMIN_ORDERS='This account can’t take orders on this site yet. See System checks. Nothing was saved.';
     private const NO_KEY_CHECK='No key check was sent and nothing was saved.';
     private const REGISTRARS=['enom'=>'Enom','namesilo'=>'NameSilo'];
     private const NOT_SENT='Nothing was sent to the registrar.';
@@ -657,7 +659,7 @@ final class SettingsActions
         $min=filter_var($data['min_years']??null,FILTER_VALIDATE_INT);$max=filter_var($data['max_years']??null,FILTER_VALIDATE_INT);
         // Pick the words first, so a refusal that is not about terms never reads the catalogue.
         $text=match($message){
-            'Explicit verified widening required.'=>fn(?array $a,string $ending)=>match(true){
+            OfferTerms::WIDENING_REQUIRED=>fn(?array $a,string $ending)=>match(true){
                 $a!==null&&$a['register']===[]=>'This account is not set up to sell new '.$ending.' registrations. Change this under What you sell.',
                 $a!==null&&(!in_array($min,$a['register'],true)||!in_array($max,$a['register'],true))=>'This account is set up to sell '.$ending.' for '.self::years($a['register']).'. '.(count($a['register'])===max($a['register'])-min($a['register'])+1?'Pick from '.min($a['register']).' to '.max($a['register']).', or change What you sell.':'Pick only those, or change What you sell.'),
                 default=>'To add years, tick the box to confirm they match this account’s setup. Check What you sell.'},
@@ -687,61 +689,55 @@ final class SettingsActions
     {
         if($name==='seller'&&($message=TldRegistrar::refusal($error,$data,$tld))!==null){return $message;}
         if($name==='tld_settings'&&$error instanceof \DomainException&&($text=self::termsRefusal($error->getMessage(),$data,$server,$tld))!==null){return $text;}
-        if($name==='acceptance'&&$error->getMessage()==='Audit entry too large. Changes held.'){return 'That is too many changes for one save. Save fewer at a time. Nothing was saved.';}
+        if($name==='acceptance'&&$error->getMessage()===Audit::TOO_LARGE){return 'That is too many changes for one save. Save fewer at a time. Nothing was saved.';}
         if($error instanceof EnomTestCallLimit&&(Account::where('server_id',$server)->value('environment')??($data['environment']??null))==='live'){return 'We stopped this before it reached Enom. Earlier reads may have been sent. Check API calls on the account page.';}
         return $error instanceof EnomTestCallLimit?self::testRefusal($error,$name,$server,$data)
-                :match($error->getMessage()){\Paymenter\Extensions\Servers\Domains\Services\FreshInstallation::MESSAGE=>\Paymenter\Extensions\Servers\Domains\Services\FreshInstallation::STAFF,'The calculated price is too large.'=>'This makes a price too large to save. Lower the markup or the card fee. Nothing was changed.','Processing state unchanged.'=>'Orders are already set that way. Nothing changed.',
+                :match($error->getMessage()){\Paymenter\Extensions\Servers\Domains\Services\FreshInstallation::MESSAGE=>\Paymenter\Extensions\Servers\Domains\Services\FreshInstallation::STAFF,PricingRule::TOO_LARGE=>'This makes a price too large to save. Lower the markup or the card fee. Nothing was changed.',StaffSettingsWrites::PROCESSING_UNCHANGED=>'Orders are already set that way. Nothing changed.',
                 CardFee::INVALID=>'Enter a card fee from 0% to 99.99% and a fixed amount from $0 to $100,000, with up to two decimal places. Nothing was changed.',
-                'This TLD is hidden.'=>"That TLD isn't offered here. Nothing was saved.",
+                OfferTerms::HIDDEN=>"That TLD isn't offered here. Nothing was saved.",
                 \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::NO_SELLER=>'No registrar takes its new orders yet, so Sell would do nothing. Use Start selling on its TLD page to choose one. Nothing was saved.',
-                \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::OTHER_SELLER=>'Another registrar account takes its new orders, so Sell here would do nothing. Use Change registrar on its TLD page to move it. Nothing was saved.','Choose at least one year.'=>'Tick at least one year. Nothing was saved.','Nothing to save.'=>'Nothing changed. Nothing was saved.',
-                'Acceptance exceeds encrypted settings capacity.','Invalid catalogue acceptance.'=>'That is more TLDs than one account can save. Turn some off. Nothing was saved.',
-                'Settings changed. Reload this page.'=>$name==='enroll_sandbox'?'This expired, or someone else changed this account. '.self::NO_KEY_CHECK.' Try again.':'Someone else changed this. Nothing was saved. Try again.',
-                'Current staff permissions required.'=>$name==='enroll_sandbox'?'Your permissions changed. '.self::NO_KEY_CHECK:'Your permissions changed. Nothing was saved.',
-                'Runtime acceptance and shared workers are required.'=>($account=Account::where('server_id',$server)->first())?StaffSettingsWrites::processingBlocker($account)??'Orders setup changed. Reopen Orders and try again.':'This registrar account was removed. Choose another registrar.',
-                'Pause processing on every legacy Enom server before installing or enabling Domains.'=>'Pause orders on the old Enom accounts first.',
-                'TEST catalogue reads are unavailable.'=>'Sync prices is off for this account on this site. '.self::NOT_SENT,
-                'Catalogue ending is not accepted.'=>'Add this TLD under What you sell first. '.self::NOT_SENT,
-                'Catalogue import unavailable.'=>'Sync did not finish. Check saved prices and what is for sale. Some registrar reads may have been sent. Check What you sell, then try again.'
+                \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::OTHER_SELLER=>'Another registrar account takes its new orders, so Sell here would do nothing. Use Change registrar on its TLD page to move it. Nothing was saved.',
+                Review::CHANGED=>$name==='enroll_sandbox'?'This expired, or someone else changed this account. '.self::NO_KEY_CHECK.' Try again.':'Someone else changed this. Nothing was saved. Try again.',
+                Review::STAFF_REQUIRED=>$name==='enroll_sandbox'?'Your permissions changed. '.self::NO_KEY_CHECK:'Your permissions changed. Nothing was saved.',
+                StaffSettingsWrites::WORKERS_REQUIRED=>($account=Account::where('server_id',$server)->first())?StaffSettingsWrites::processingBlocker($account)??'Orders setup changed. Reopen Orders and try again.':'This registrar account was removed. Choose another registrar.',
+                Installer::LEGACY_ACTIVE=>'Pause orders on the old Enom accounts first.',
+                RegistrarFactories::TEST_CATALOGUE_OFF=>'Sync prices is off for this account on this site. '.self::NOT_SENT,
+                CatalogueImportFailure::MESSAGE=>'Sync did not finish. Check saved prices and what is for sale. Some registrar reads may have been sent. Check What you sell, then try again.'
                     .($error instanceof \Paymenter\Extensions\Servers\Domains\Services\CatalogueImportFailure?' '.TldFacts::syncCause($error->failureCode).'.':''),
-                'Connection checks are unavailable.'=>'Connection checks are off on this site. '.self::NOT_SENT,
-                'identity_credentials_refused'=>'Enom refused the user ID or API token. Check both for this account type.',
-                'identity_unavailable'=>'Enom did not confirm this account. Nothing was saved. Try again later.',
+                StaffSettingsWrites::CHECKS_OFF=>'Connection checks are off on this site. '.self::NOT_SENT,
+                IdentityRefused::CREDENTIALS_REFUSED=>'Enom refused the user ID or API token. Check both for this account type.',
+                IdentityRefused::UNAVAILABLE=>'Enom did not confirm this account. Nothing was saved. Try again later.',
                 \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator::UNCONFIRMED=>'Registrar key could not be confirmed. Nothing was saved. Check the API details and try again.',
                 \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator::UNANSWERED=>self::registrarName($data)." didn't answer. Nothing was saved. Try again in a few minutes.",
                 \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator::REFUSED=>self::registrarName($data).' refused this API key. Nothing was saved. Check the key, its account type and any IP limit set on it.',
-                'Connection not verified.'=>Account::where('server_id',$server)->value('registrar_key')==='namesilo'?'NameSilo did not confirm the balance. The last saved balance stays. Trying again may send one more balance read.':'Enom did not confirm the balance. The last saved balance stays.',
-                'identity_environment_refused'=>'Enom reads for this account type are off on this site. '.self::NOT_SENT,
-                'identity_account_changed'=>'These credentials belong to a different account. The saved account was kept.',
-                'Sandbox contract confirmation required.'=>'Tick the box to continue. '.self::NO_KEY_CHECK,
-                'Sandbox review mismatch.'=>'This doesn’t match the selected account. '.self::NO_KEY_CHECK.' Try again.',
-                'Registrar unavailable.','Domains server is unavailable.'=>$name==='enroll_sandbox'?'This registrar account is off or missing. '.self::NO_KEY_CHECK.' Turn it on in Servers, then try again.':'This registrar account is off or missing. Turn it on in Servers, then try again.',
-                'Invalid review key.'=>$name==='enroll_sandbox'?'This expired. '.self::NO_KEY_CHECK.' Try again.':'This expired. Nothing was changed. Try again.',
-                'Enter a one-line reason between 5 and 500 characters.'=>$name==='enroll_sandbox'?'Enter a one-line reason between 5 and 500 characters. '.self::NO_KEY_CHECK:'Enter a one-line reason between 5 and 500 characters. Nothing was changed.',
-                'Sandbox key already enrolled.'=>'This test key is already on another registrar account. Each key can be used once. Keep using that account, or use a different key on a new registrar account. '.self::NOT_SENT,
-                'Existing sandbox enrollment unavailable.'=>'Another test account’s saved details can’t be read, so we can’t check this key. Restore those details, then try again. '.self::NOT_SENT,
-                'Sandbox enrollment unavailable.'=>'NameSilo test accounts are off on this site, and live NameSilo accounts can’t be connected. '.self::NOT_SENT,
-                'Sandbox enrollment is immutable.'=>'This older test enrollment cannot rotate its key. Connect a new registrar account to use a different key. '.self::NOT_SENT,
+                StaffSettingsWrites::NOT_VERIFIED=>Account::where('server_id',$server)->value('registrar_key')==='namesilo'?'NameSilo did not confirm the balance. The last saved balance stays. Trying again may send one more balance read.':'Enom did not confirm the balance. The last saved balance stays.',
+                IdentityRefused::ENVIRONMENT_REFUSED=>'Enom reads for this account type are off on this site. '.self::NOT_SENT,
+                IdentityRefused::ACCOUNT_CHANGED=>'These credentials belong to a different account. The saved account was kept.',
+                StaffSettingsWrites::SANDBOX_CONFIRM=>'Tick the box to continue. '.self::NO_KEY_CHECK,
+                AccountBindings::SANDBOX_MISMATCH=>'This doesn’t match the selected account. '.self::NO_KEY_CHECK.' Try again.',
+                Review::REGISTRAR_OFF,AccountBindings::SERVER_OFF=>$name==='enroll_sandbox'?'This registrar account is off or missing. '.self::NO_KEY_CHECK.' Turn it on in Servers, then try again.':'This registrar account is off or missing. Turn it on in Servers, then try again.',
+                Review::INVALID_KEY=>$name==='enroll_sandbox'?'This expired. '.self::NO_KEY_CHECK.' Try again.':'This expired. Nothing was changed. Try again.',
+                StaffReason::REQUIRED=>$name==='enroll_sandbox'?'Enter a one-line reason between 5 and 500 characters. '.self::NO_KEY_CHECK:'Enter a one-line reason between 5 and 500 characters. Nothing was changed.',
+                AccountBindings::KEY_ENROLLED=>'This test key is already on another registrar account. Each key can be used once. Keep using that account, or use a different key on a new registrar account. '.self::NOT_SENT,
+                AccountBindings::ENROLLMENT_UNREADABLE=>'Another test account’s saved details can’t be read, so we can’t check this key. Restore those details, then try again. '.self::NOT_SENT,
+                SandboxEnrollment::UNAVAILABLE=>'NameSilo test accounts are off on this site, and live NameSilo accounts can’t be connected. '.self::NOT_SENT,
+                AccountBindings::ENROLLMENT_FIXED=>'This older test enrollment cannot rotate its key. Connect a new registrar account to use a different key. '.self::NOT_SENT,
                 \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::FRESH_SERVER=>'This registrar account already has saved settings, records or domains. Use a new registrar account. '.self::NO_KEY_CHECK,
-                'Invalid sandbox enrollment input.'=>'Check the label and key. The label must be one line of up to 128 bytes with no spaces at the start or end, and can’t contain the key. The key can be up to 256 characters, with no spaces or control characters. '.self::NOT_SENT,
-                'Sandbox key check failed.'=>'Nothing was saved. NameSilo did not confirm the key. It may be wrong, or the reply may be missing or unclear. Check the key and try again. Trying again may send another key check.',
-                'Sandbox enrollment could not be saved.'=>self::SAVED_OUTCOME_UNKNOWN,
-                'namesilo_identity_unavailable'=>'NameSilo did not confirm the key. Check the API key and account mode. Nothing was saved.',
-                'Review key used.'=>$name==='enroll_sandbox'?'This was already submitted, so no new key check was sent. An earlier try may still be running, and this page can’t show that. Wait for it to finish. '.self::OUTCOME_NEXT:'This was already submitted. Check this page, then try again if you need to.',
-                'This percentage cannot cover the card fee. Lower the markup or card fee.'=>'No price can cover the card fee with this markup. Lower the markup or the card fee. Nothing was changed.',
-                'Costs required before publication.'=>'Exact registrar costs are missing. See the last successful refresh and next due on the TLD page. Sync prices is an optional retry. Nothing was changed.',
-                'Explicit renewal billing confirmation required.'=>'Tick the box to continue. Nothing was saved.',
-                'Invalid renewal billing input.'=>'Check the fields and try again. Nothing was saved.',
-                'Invalid renewal timing.'=>'Enter whole numbers of days. Nothing was saved.',
-                'Valid billing calendar required.'=>'Issue days must be more than due days. Issue days can be at most 365 and due days at least 1. Nothing was saved.',
-                'Renewal billing unchanged.'=>'Renewal billing is unchanged. Nothing was saved.',
-                'Live Enom Purchase route acceptance is unavailable.'=>self::ADMIN_ORDERS,
-                'Live renewal deployment is unavailable.'=>'Live renewals are off for this account or site. Check the Renewals row on the account page. Nothing was saved.',
-                'Live management deployment is unavailable.'=>'Live changes are off for this account or site. Check the DNS, nameservers and contacts row on the account page. Nothing was saved.',
-                'TEST management deployment is unavailable.'=>'Test changes are off for this account or site. Check the DNS, nameservers and contacts row on the account page. Nothing was saved.',
-                'TEST renewal deployment is unavailable.'=>'Test renewals are off for this account or site. Check the Renewals row on the account page. Nothing was saved.',
-                'Enom TEST acquisition route acceptance is unavailable.'=>self::ADMIN_ORDERS,
-                'Enom TEST Purchase route acceptance is unavailable.'=>self::ADMIN_ORDERS,
+                SandboxEnrollment::INVALID_INPUT=>'Check the label and key. The label must be one line of up to 128 bytes with no spaces at the start or end, and can’t contain the key. The key can be up to 256 characters, with no spaces or control characters. '.self::NOT_SENT,
+                \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator::SANDBOX_CHECK_FAILED=>'Nothing was saved. NameSilo did not confirm the key. It may be wrong, or the reply may be missing or unclear. Check the key and try again. Trying again may send another key check.',
+                AccountBindings::ENROLLMENT_UNSAVED=>self::SAVED_OUTCOME_UNKNOWN,
+                IdentityRefused::NAMESILO_UNAVAILABLE=>'NameSilo did not confirm the key. Check the API key and account mode. Nothing was saved.',
+                Review::KEY_USED=>$name==='enroll_sandbox'?'This was already submitted, so no new key check was sent. An earlier try may still be running, and this page can’t show that. Wait for it to finish. '.self::OUTCOME_NEXT:'This was already submitted. Check this page, then try again if you need to.',
+                CardFee::UNCOVERABLE=>'No price can cover the card fee with this markup. Lower the markup or the card fee. Nothing was changed.',
+                RenewalBillingSettings::CONFIRM_REQUIRED=>'Tick the box to continue. Nothing was saved.',
+                RenewalBillingSettings::INVALID_INPUT=>'Check the fields and try again. Nothing was saved.',
+                BillingCalendar::INVALID_TIMING=>'Enter whole numbers of days. Nothing was saved.',
+                BillingCalendar::INVALID=>'Issue days must be more than due days. Issue days can be at most 365 and due days at least 1. Nothing was saved.',
+                RenewalBillingSettings::UNCHANGED=>'Renewal billing is unchanged. Nothing was saved.',
+                Accounts::RENEWAL_UNAVAILABLE['Live']=>'Live renewals are off for this account or site. Check the Renewals row on the account page. Nothing was saved.',
+                Accounts::MANAGEMENT_UNAVAILABLE['Live']=>'Live changes are off for this account or site. Check the DNS, nameservers and contacts row on the account page. Nothing was saved.',
+                Accounts::MANAGEMENT_UNAVAILABLE['TEST']=>'Test changes are off for this account or site. Check the DNS, nameservers and contacts row on the account page. Nothing was saved.',
+                Accounts::RENEWAL_UNAVAILABLE['TEST']=>'Test renewals are off for this account or site. Check the Renewals row on the account page. Nothing was saved.',
                 default=>match($name){'enroll_sandbox'=>self::GENERIC_OUTCOME_UNKNOWN,'seller'=>'The registrar change could not be saved. Reopen Change registrar and try again.',default=>'Check this page, then try again. If it fails again, open System checks on the registrar account.'}};
     }
 }

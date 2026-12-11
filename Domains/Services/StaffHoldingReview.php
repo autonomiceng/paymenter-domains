@@ -10,6 +10,11 @@ use Paymenter\Extensions\Servers\Domains\Models\Domain;
 final class StaffHoldingReview
 {
     public const ACTIONS=['stop'=>'Turn off renewal invoices','resume'=>'Turn on renewal invoices'];
+    public const STAFF_REQUIRED='Current staff permissions required. Reload this page.';
+    public const INVALID_KEY='Invalid review key. Reload this page.';
+    public const CHANGED='Holding changed. Reload this page and review it again.';
+    public const HISTORY_FULL='Holding audit full or unavailable.';
+    public const RESUME_UNPROVEN='Review confirmed domain ownership and billing status before resuming this holding.';
     public function __construct(private readonly Clock $clock){}
     public static function permission(string $action): string
     {if(!isset(self::ACTIONS[$action])){throw new \DomainException('Unknown holding action.');}return 'admin.domains.holdings.'.$action;}
@@ -39,7 +44,7 @@ final class StaffHoldingReview
         FreshTransaction::run(function()use($actor,$seed,$action,$ticket,$reason):void {
             $l=HoldingLocks::take($seed,(int)$actor->id);$d=$l['domain'];$s=$l['service'];$staff=$l['staff'];
             if(!$staff||!$staff->hasPermission('admin.domains.view')||!$staff->hasPermission('admin.domains.manage')
-                ||!$staff->hasPermission(self::permission($action))){throw new \DomainException('Current staff permissions required. Reload this page.');}
+                ||!$staff->hasPermission(self::permission($action))){throw new \DomainException(self::STAFF_REQUIRED);}
             StaffReason::require($reason);
             [$t,$history]=self::verify($l,(int)$actor->id,$action,$ticket,$this->clock);
             $before=self::state($l);
@@ -48,7 +53,7 @@ final class StaffHoldingReview
                 $anchor=$l['operations']->firstWhere('operation_key',$d->renewal_policy['billing_anchor']['operation_key']??null);
                 if($s->status!=='active'||!$anchor||!RenewalAuthority::completed($anchor,$d,$binding)||$acquisitions->contains(fn($op)=>$op->state!=='succeeded'||!RenewalAuthority::resolved($op,$d,$binding))
                     ||$l['cancel']->where('service_id',$s->id)->contains(fn($r)=>!($r instanceof \App\Models\ServiceCancellation)||$r->type!=='end_of_period')){
-                    throw new \DomainException('Review confirmed domain ownership and billing status before resuming this holding.');}
+                    throw new \DomainException(self::RESUME_UNPROVEN);}
             }
             if($action==='resume'){foreach($l['cancel']->where('service_id',$s->id)as$row){$row->delete();}}
             $d->update(['renewal_policy'=>[...($d->renewal_policy??[]),'renewals_stopped'=>$action==='stop']]);
@@ -62,13 +67,13 @@ final class StaffHoldingReview
     public static function verify(array $l,int $actorId,string $action,string $ticket,Clock $clock): array
     {
         $d=$l['domain'];
-        try{$t=json_decode(Crypt::decryptString($ticket),true,8,JSON_THROW_ON_ERROR);}catch(\Throwable){throw new \DomainException('Invalid review key. Reload this page.');}
+        try{$t=json_decode(Crypt::decryptString($ticket),true,8,JSON_THROW_ON_ERROR);}catch(\Throwable){throw new \DomainException(self::INVALID_KEY);}
         if(($t['actor']??null)!==$actorId||($t['domain']??null)!==(int)$d->id||($t['action']??null)!==$action
             ||!is_int($t['until']??null)||$t['until']<=$clock->now()->getTimestamp()||!is_string($t['stamp']??null)
-            ||!is_string($t['key']??null)||!hash_equals($t['stamp'],self::stamp($l))){throw new \DomainException('Holding changed. Reload this page and review it again.');}
+            ||!is_string($t['key']??null)||!hash_equals($t['stamp'],self::stamp($l))){throw new \DomainException(self::CHANGED);}
         $history=$d->renewal_policy['staff_holdings']??[];
-        if(!is_array($history)||!array_is_list($history)||count($history)>=100){throw new \DomainException('Holding audit full or unavailable.');}
-        if(array_filter($history,fn($r)=>($r['key']??null)===$t['key'])){throw new \DomainException('Review key used.');}
+        if(!is_array($history)||!array_is_list($history)||count($history)>=100){throw new \DomainException(self::HISTORY_FULL);}
+        if(array_filter($history,fn($r)=>($r['key']??null)===$t['key'])){throw new \DomainException(StaffSettingsReview::KEY_USED);}
         return [$t,$history];
     }
     private static function state(array $l): array

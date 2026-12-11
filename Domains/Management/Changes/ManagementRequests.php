@@ -63,7 +63,7 @@ trait ManagementRequests
                 throw new OwnerFormStale;
             }
             if ($sequenceStamp!==null && $sequenceStamp!==$l['stamp']) { throw new \DomainException('Management changed while reading inventory.'); }
-            if ($recordIdentity!==null && (ObservationRecords::identity($d)!==$recordIdentity || !isset(OwnerRecords::forDomain($d)[$action]))) { throw new \DomainException('Current records required.'); }
+            if ($recordIdentity!==null && (ObservationRecords::identity($d)!==$recordIdentity || !isset(OwnerRecords::forDomain($d)[$action]))) { throw new \DomainException(ManagementForms::RECORDS_REQUIRED); }
             $clean = $terms ?? $driver->validate($action, $payload, $d->domain); $key = 'manage:'.$seed->id.':'.$nonce;
             $clean = $driver->freeze($key, $d->domain, $action, $clean, (int) $d->id);
             if ($correction !== null) { ManagementCorrections::require($l, $action, $clean, $correction); }
@@ -142,7 +142,7 @@ trait ManagementRequests
         OperationClaims::outside();$seed=Operation::findOrFail($id)->domain()->firstOrFail();
         return FreshTransaction::run(function()use($actor,$id,$seed):Operation{
             $l=HoldingLocks::take($seed,(int)$actor->id);$op=$l['operations']->firstWhere('id',$id);
-            if((int)$actor->id!==(int)$l['service']->user_id&&(!$l['staff']||!$l['staff']->hasPermission('admin.domains.manage'))){throw new \DomainException('Management permission required.');}
+            if((int)$actor->id!==(int)$l['service']->user_id&&(!$l['staff']||!$l['staff']->hasPermission('admin.domains.manage'))){throw new \DomainException(DomainManagement::PERMISSION_REQUIRED);}
             if(!$op||ManagementSequence::started($op,$l['operations'])||!ManagementEvidence::resolved($op,$l['domain'])||!ManagementEvidence::idle($op)){throw new \DomainException('Management retirement unavailable.');}
             if($op->managementAttempt()?->terminal!==null){return $op;}
             if($op->invoice_id){$invoice=$l['invoices']->firstWhere('id',$op->invoice_id);$item=$l['items']->firstWhere('id',$op->invoice_item_id);

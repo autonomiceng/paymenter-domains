@@ -228,7 +228,7 @@ class Management extends ManagementProtocol
         if (self::dsAction($r->action)) { return $this->planDs($r, $c); }
         if ($r->action !== 'dns') { return parent::plan($r, $c); }
         $this->owned($r, $c); $inventory = $this->dnsInventory($r, $c); $seen = $r->payload()['preimage'] ?? null;
-        if ($seen !== null && DnsSequence::records(['state'=>'complete','records'=>$seen]) !== DnsSequence::records($inventory)) { throw new \DomainException('DNS records changed.'); }
+        if ($seen !== null && DnsSequence::records(['state'=>'complete','records'=>$seen]) !== DnsSequence::records($inventory)) { throw new \DomainException(self::DNS_CHANGED); }
         [$desired, $kept] = $seen === null ? DnsSequence::reuse($r->name, $inventory, $r->payload()['records'], $r->sequence()['confirmed'] ?? []) : [$r->payload()['records'], []];
         return ['preimage'=>$inventory, 'steps'=>array_map(fn($delta) => ['action'=>'dns', 'input'=>['delta'=>$delta]], DnsSequence::plan($r->name, $inventory, $desired)),
             ...($kept ? ['confirmed'=>$kept] : [])];
@@ -246,7 +246,7 @@ class Management extends ManagementProtocol
     private function prepareDns(ManagementRequest $r, RequestContext $c): array
     {
         $this->owned($r, $c);
-        if (DnsSequence::records($r->sequence()['preimage']) !== DnsSequence::records($this->dnsInventory($r, $c))) { throw new \DomainException('DNS records changed.'); }
+        if (DnsSequence::records($r->sequence()['preimage']) !== DnsSequence::records($this->dnsInventory($r, $c))) { throw new \DomainException(self::DNS_CHANGED); }
         DnsSequence::mapping($r->name, $r->payload()['delta']); return $r->payload();
     }
     private function applyDns(ManagementRequest $r, RequestContext $c): ManagementResult

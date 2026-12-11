@@ -15,6 +15,10 @@ final class StaffCommands
     public const NO_SELLER='No registrar chosen for new orders.';
     public const OTHER_SELLER='Another registrar account takes new orders.';
     public const ACTIONS=['acceptance','override','remove_override','default_pricing','tld_settings','seller','publish','import'];
+    public const OFFER_MISSING='Seller offer missing.';
+    public const PRICE_MISSING='Seller price missing.';
+    public const PRICE_UNREADABLE='Seller price unreadable.';
+    public const ACCOUNT_MISSING='Seller account missing.';
     public function __construct(private readonly Writer $writer,private readonly ?\Closure $sync=null) {}
 
     /** Columns only background price and terms reads and publication write. A staff save never depends on them being
@@ -127,7 +131,7 @@ final class StaffCommands
                     'tld_settings'=>isset($data['retained_annual_retail'])?Edit::retainRenewal($binding,$t->tld,$data['retained_annual_retail']):$this->settings($binding,$t,$raw,$data,$rule),
                     default=>throw new \DomainException('Unsupported catalogue action.')};
                 $target=$command->binding()->serverId===$t->server_id?$t:Tld::where('server_id',$command->binding()->serverId)->where('tld',$t->tld)->first();
-                if(!$target){throw new \DomainException('Seller offer missing.');}
+                if(!$target){throw new \DomainException(self::OFFER_MISSING);}
                 $targetDefaults=OfferState::decode(Account::where('server_id',$target->server_id)->sole()->catalogue_defaults);
                 $entries[]=[$command,$this->revision($target,$targetDefaults)];
             }catch(\DomainException|\InvalidArgumentException $e){$failed[$t->tld]=$e->getMessage();}
@@ -208,11 +212,11 @@ final class StaffCommands
     private function seller(Tld $t,array $data): Edit
     {
         $id=($data['seller']??'')===''?(int)$t->server_id:(int)$data['seller'];
-        $account=Account::where('server_id',$id)->first()??throw new \DomainException('Seller account missing.');
+        $account=Account::where('server_id',$id)->first()??throw new \DomainException(self::ACCOUNT_MISSING);
         $b=AccountBindings::binding($account);
         $actions=($data['seller']??'')===''?[]:array_keys(array_filter(['register'=>(bool)($data['register']??false),'transfer'=>(bool)($data['transfer']??false)]));
-        $target=Tld::where('server_id',$id)->where('tld',$t->tld)->first()??throw new \DomainException('Seller offer missing.');
-        if($actions!==[]&&($prices=SellerAvailability::state($account,$target))!==SellerAvailability::READY){throw new \DomainException($prices===SellerAvailability::UNREADABLE?'Seller price unreadable.':'Seller price missing.');}
+        $target=Tld::where('server_id',$id)->where('tld',$t->tld)->first()??throw new \DomainException(self::OFFER_MISSING);
+        if($actions!==[]&&($prices=SellerAvailability::state($account,$target))!==SellerAvailability::READY){throw new \DomainException($prices===SellerAvailability::UNREADABLE?self::PRICE_UNREADABLE:self::PRICE_MISSING);}
         $intent=null;
         if($actions!==[]){
             $raw=OfferState::decode($target->catalogue_intent);$intent=$this->intent($raw);

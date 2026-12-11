@@ -19,6 +19,7 @@ final class Installer
     public const CONTRACT = 'b26d0544921d372ee9ed0041440ef72ee6dbfa7dc98983684b7feb219d605675';
     public const MESSAGE = 'Domains catalogue activation is missing or incompatible. Verify the installation before processing.';
     public const STAFF = 'Ask your site admin to verify the Domains installation, then try again.';
+    public const LEGACY_ACTIVE='Pause processing on every legacy Enom server before installing or enabling Domains.';
 
     private static ?self $owner = null;
     private static bool $upgrading = false;
@@ -29,7 +30,7 @@ final class Installer
         foreach (Server::where('extension','Enom')->get() as $server) {
             // Server extensions boot even when their native enabled switch is off.
             $value = $server->settings()->where('key','operations_enabled')->first()?->value;
-            if (filter_var($value, FILTER_VALIDATE_BOOLEAN)) { throw new \DomainException('Pause processing on every legacy Enom server before installing or enabling Domains.'); }
+            if (filter_var($value, FILTER_VALIDATE_BOOLEAN)) { throw new \DomainException(self::LEGACY_ACTIVE); }
         }
     }
 

@@ -7,10 +7,16 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Tld};
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,RequestBudget,RequestContext,RequestOrigin,SystemClock};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\SandboxEnrollment;
 use Paymenter\Extensions\Servers\Domains\Installation\{Installer,Verification};
 /** Local reviews and deliberately composed account reads; connection access defaults off. */
 class StaffSettingsWrites
 {
+    public const PROCESSING_UNCHANGED='Processing state unchanged.';
+    public const WORKERS_REQUIRED='Runtime acceptance and shared workers are required.';
+    public const CHECKS_OFF='Connection checks are unavailable.';
+    public const NOT_VERIFIED='Connection not verified.';
+    public const SANDBOX_CONFIRM='Sandbox contract confirmation required.';
     public function __construct(private readonly NativeCatalogue $native,private readonly AccountBindings $bindings,private readonly bool $allowInjectedProbes=false) {}
     protected function catalogue(): ?\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands
     {return \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::resolve(\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::class);}
@@ -60,9 +66,9 @@ class StaffSettingsWrites
         if($r->action==='call_limits'){ApiCallLimits::save($r,$data);return null;}
         if($r->action==='unpaid_hold'){UnpaidHoldSetting::save($r,$data);return null;}
         if($r->action==='enroll_sandbox'){
-            if(($data['confirmed']??false)!==true){throw new \DomainException('Sandbox contract confirmation required.');}
-            if(!is_string($data['label']??null)||array_diff(array_keys($data),['environment','label','api_key','confirmed','reason','review_key'])){throw new \DomainException('Invalid sandbox enrollment input.');}
-            if(($data['environment']??null)!=='test'){throw new \DomainException('Sandbox enrollment unavailable.');}
+            if(($data['confirmed']??false)!==true){throw new \DomainException(self::SANDBOX_CONFIRM);}
+            if(!is_string($data['label']??null)||array_diff(array_keys($data),['environment','label','api_key','confirmed','reason','review_key'])){throw new \DomainException(SandboxEnrollment::INVALID_INPUT);}
+            if(($data['environment']??null)!=='test'){throw new \DomainException(SandboxEnrollment::UNAVAILABLE);}
             $this->bindings->enrollSandbox($r->serverId,Environment::Test,
                 $data['label'],['api_key'=>$data['api_key']??''],$r);return null;
         }
@@ -77,11 +83,11 @@ class StaffSettingsWrites
                     if(!EnomLiveActivation::current($b)){throw new \DomainException('Activate live sales first. Open the registrar account to see what is missing.');}
                     EnomLiveActivation::requireReady($live,['registration'=>EnomLiveActivation::registrationAccepted($b),'renewal'=>EnomTestRenewal::accepted($b),'management'=>RegistrarRegistry::settings($b)->managementAccepted(),'transfer'=>EnomTestTransfer::accepted($b)]);
                 }
-                if((bool)$live->processing_enabled===$enabled){throw new \DomainException('Processing state unchanged.');}
+                if((bool)$live->processing_enabled===$enabled){throw new \DomainException(self::PROCESSING_UNCHANGED);}
                 $this->bindings->setProcessing($r->serverId,$enabled,function($server,$account):void {
                     Installer::legacy();
                     if(self::processingBlocker($account)!==null){
-                        throw new \DomainException('Runtime acceptance and shared workers are required.');
+                        throw new \DomainException(self::WORKERS_REQUIRED);
                     }
                     $this->bindings->requireReadableLocked($server,$account);
                 });
@@ -101,7 +107,7 @@ class StaffSettingsWrites
         if(in_array($r->action,['configure','probe'],true)){
             // Production boot explicitly opts into connection reads; processing remains independent.
             $registrar=$r->action==='configure'?(string)($data['registrar']??''):(string)Account::where('server_id',$r->serverId)->value('registrar_key');
-            if(!$this->connectionAvailable($registrar)){throw new \DomainException('Connection checks are unavailable.');}
+            if(!$this->connectionAvailable($registrar)){throw new \DomainException(self::CHECKS_OFF);}
             if($r->action==='configure'){
                 $credentials=$data['credentials']??$this->bindings->credentialInput($registrar,$data);
                 $this->bindings->configure($r->serverId,$registrar,Environment::from((string)($data['environment']??'')),$credentials,$r);return null;
@@ -113,7 +119,7 @@ class StaffSettingsWrites
                 $result=BalanceReads::read($driver,new RequestContext($binding,RequestOrigin::Interactive,$now->modify('+10 seconds'),new RequestBudget(1),$clock,Runtime::limiter()),'manual');
                 \Illuminate\Support\Facades\DB::transaction(function()use($r,$result){$r->lockActor();$r->lockAccounts();$r->check(true);
                     $r->record($result->disposition===\Paymenter\Extensions\Servers\Domains\Data\Disposition::Accepted?'connection_verified':'connection_unverified');});
-                if($result->disposition!==\Paymenter\Extensions\Servers\Domains\Data\Disposition::Accepted){throw new \DomainException('Connection not verified.');}$phase='connection_finished';
+                if($result->disposition!==\Paymenter\Extensions\Servers\Domains\Data\Disposition::Accepted){throw new \DomainException(self::NOT_VERIFIED);}$phase='connection_finished';
             }finally{$r->finish($phase);}return null;
         }
         $r->local(function()use($r,$data,$now):void{

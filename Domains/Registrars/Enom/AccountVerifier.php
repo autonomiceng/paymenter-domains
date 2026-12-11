@@ -17,7 +17,7 @@ final class AccountVerifier implements Verifier
     { $this->transport = $transport ?? ReadAdapter::transport(); }
     public function verify(Environment $environment, #[\SensitiveParameter] array $credentials): string
     {
-        if ($environment !== $this->boundEnvironment) { throw new IdentityRefused('identity_environment_refused'); }
+        if ($environment !== $this->boundEnvironment) { throw new IdentityRefused(IdentityRefused::ENVIRONMENT_REFUSED); }
         try {
             if (array_diff(array_keys($credentials), ['uid', 'token']) || count($credentials) !== 2
                 || !is_string($credentials['uid'] ?? null) || !is_string($credentials['token'] ?? null)) { throw new \InvalidArgumentException; }
@@ -27,10 +27,10 @@ final class AccountVerifier implements Verifier
             // Exactly one named account-only read, ten seconds total, no fallback/retry.
             $client = new Client(WireEnvironment::from($environment->value), $credentials['uid'], $token, $this->transport);
             $reply = $client->read(ReadCommand::Balance, [], 10000);
-        } catch (\Throwable) { throw new IdentityRefused('identity_unavailable'); }
-        if ($reply->status === 'rejected' && $reply->code === 'identity_credentials_refused') { throw new IdentityRefused('identity_credentials_refused'); }
+        } catch (\Throwable) { throw new IdentityRefused(IdentityRefused::UNAVAILABLE); }
+        if ($reply->status === 'rejected' && $reply->code === IdentityRefused::CREDENTIALS_REFUSED) { throw new IdentityRefused(IdentityRefused::CREDENTIALS_REFUSED); }
         if ($reply->status !== 'success' || $reply->value('errcount') !== '0'
-            || strtolower((string)$reply->value('done')) !== 'true' || Balance::read($reply) === null) { throw new IdentityRefused('identity_unavailable'); }
+            || strtolower((string)$reply->value('done')) !== 'true' || Balance::read($reply) === null) { throw new IdentityRefused(IdentityRefused::UNAVAILABLE); }
         return $uid;
     }
     public function __debugInfo(): array { return ['environment' => $this->boundEnvironment->value]; }

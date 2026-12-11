@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Catalogue\Publication;
 
 use App\Models\Server;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Command, Edit, FeedObserved, Intent, OfferState, Pricing, Projection, Revision};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Command, Edit, FeedObserved, Intent, OfferState, Pricing, Projection, Revision, StaffCommands};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceWriter;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CatalogueFreshness};
@@ -15,6 +15,9 @@ use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, StaffSetting
 /** One offer group's write inside the caller's transaction: locks, revision check, mutation, native publication and audit. */
 final class OfferPublication
 {
+    public const ACCOUNT_OFF='Seller account off.';
+    public const GROUP_CHANGED='Seller offer group changed; retry.';
+    public const OFFER_GONE='Offer disappeared.';
     private readonly PriceWriter $prices;
 
     public function __construct(private readonly Projection $projection, private readonly Clock $clock,
@@ -31,7 +34,7 @@ final class OfferPublication
         $created = $this->create($seeds, $binding, $name);
         $offers = Tld::where('tld', $name)->whereIn('server_id', $ids)->select('*')->selectRaw('CAST(catalogue_retained_annual_retail AS CHAR) AS catalogue_retained_annual_retail')->orderBy('id')->lockForUpdate()->get();
         $rows = OfferState::query('domains_prices')->whereIn('server_id', $ids)->where('tld', $name)->orderBy('id')->lockForUpdate()->get();
-        $target = $offers->firstWhere('server_id', $binding->serverId) ?? throw new \DomainException('Offer disappeared.');
+        $target = $offers->firstWhere('server_id', $binding->serverId) ?? throw new \DomainException(self::OFFER_GONE);
         $account = $accounts[$binding->serverId];
         $defaultsEdit = $command instanceof Edit && $command->kind === 'defaults';
         $defaults = $defaultsEdit ? OfferState::replaceableDefaults($account->catalogue_defaults, $binding->serverId) : OfferState::decode($account->catalogue_defaults);
@@ -70,15 +73,15 @@ final class OfferPublication
     {
         $binding = $command->binding();
         if ($seller && Tld::where('tld', $command->tld())->orderBy('id')->pluck('id')->all() !== array_map(static fn ($s) => $s->id, $seeds)) {
-            throw new \DomainException('Seller offer group changed; retry.');
+            throw new \DomainException(self::GROUP_CHANGED);
         }
         $ids = array_values(array_unique(array_map(static fn ($s) => (int) $s->server_id, $seeds))); sort($ids, SORT_NUMERIC);
         $servers = $accounts = [];
         foreach ($ids as $id) { $servers[$id] = Server::whereKey($id)->lockForUpdate()->firstOrFail(); }
         foreach ($ids as $id) { $accounts[$id] = Account::where('server_id', $id)->lockForUpdate()->sole(Account::AUTHORITY_COLUMNS); }
-        if (!isset($accounts[$binding->serverId])) { throw new \DomainException('Seller offer missing.'); }
+        if (!isset($accounts[$binding->serverId])) { throw new \DomainException(StaffCommands::OFFER_MISSING); }
         if ($seller && $command->actions !== [] && !$servers[$binding->serverId]->enabled) {
-            throw new \DomainException('Seller account off.');
+            throw new \DomainException(self::ACCOUNT_OFF);
         }
         $binding->requireMatch(AccountBindings::binding($accounts[$binding->serverId]));
         if ($this->current) { ($this->current)(); }

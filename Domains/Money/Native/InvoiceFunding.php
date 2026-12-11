@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Native;
 
-use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryInvoices, HookRegistration, InvoiceMoney, OperationFailure, OperationRefused, InvoiceBinding, NativeDomainGuard, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryInvoices, HookRegistration, InvoiceMoney, OperationFailure, OperationRefused, InvoiceBinding, NativeDomainGuard, PricingRule, HoldingNativeIdentity};
 
 use App\Enums\InvoiceTransactionStatus;
 use App\Models\{Invoice, InvoiceItem, Product, Service};
@@ -16,6 +16,8 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionAttempt
 /** Funding evidence only, never a spending grant. Engine19 must hold native prefix BEFORE domain/operation locks. */
 final class InvoiceFunding
 {
+    public const NOT_FUNDED='Domain invoice binding is not funded.';
+    public const LIFECYCLE_CHANGED='Acquisition lifecycle changed.';
     private static ?\WeakMap $contexts = null;
     private bool $active = true;
     private ?Collection $transactions = null, $peers = null;
@@ -139,7 +141,7 @@ final class InvoiceFunding
     {
         $this->requireSent($op, $domain);
         $service = $this->receipt->checkout->services->firstWhere('id', $op->service_id);
-        if ($service->isDirty()) { throw new \DomainException('Acquisition lifecycle changed.'); }
+        if ($service->isDirty()) { throw new \DomainException(self::LIFECYCLE_CHANGED); }
         return $service;
     }
 
@@ -187,11 +189,11 @@ final class InvoiceFunding
         $service = $l['service'];
         if (!$service) { throw new \DomainException('Missing native service.'); }
         $order = $l['orders']->firstWhere('id',$service->order_id);
-        if (!$order || (int) $order->user_id !== (int) $service->user_id) { throw new \DomainException('Holding native authority changed.'); }
+        if (!$order || (int) $order->user_id !== (int) $service->user_id) { throw new \DomainException(HoldingNativeIdentity::AUTHORITY_CHANGED); }
         $item = $items->firstWhere('id', $op->invoice_item_id);
         if (!$item instanceof InvoiceItem || $op->funding_basis !== 'paid_invoice'
             || $service->status === Service::STATUS_CANCELLED || PricingRule::minor($op->amount) <= 0) {
-            throw new \DomainException('Domain invoice binding is not funded.');
+            throw new \DomainException(self::NOT_FUNDED);
         }
         $product = $l['product'];
         if (!$product) { throw new \DomainException('Missing locked native product.'); }

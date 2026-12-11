@@ -32,6 +32,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EndingChoices
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Services\Storefront;
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 /** Both catalogue views use the same account price table and saved settings. */
 class WhatYouSell extends Page implements HasTable
 {
@@ -203,7 +204,7 @@ class WhatYouSell extends Page implements HasTable
         $ending=strtolower(ltrim(trim($this->newEnding),'.'));
         try{CanonicalName::parse('example.'.$ending,[$ending]);}
         catch(\Throwable){Notification::make()->danger()->title("That isn't a TLD")->body('Type it like .com or com.')->send();return;}
-        if(EndingChoices::hidden($ending)){Notification::make()->danger()->title("Couldn't add it")->body(SettingsActions::refusal(new \DomainException('This TLD is hidden.'),'acceptance'))->send();return;}
+        if(EndingChoices::hidden($ending)){Notification::make()->danger()->title("Couldn't add it")->body(SettingsActions::refusal(new \DomainException(OfferTerms::HIDDEN),'acceptance'))->send();return;}
         $this->newEnding='';$this->write(['choices'=>[$ending=>'sell']]);
     }
     /** One save for the selection. Fields left as they are stay out of it, so each row keeps what it had. */
