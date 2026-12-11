@@ -58,7 +58,7 @@ class DnsResolver extends SettingsPage
             // General on purpose (Ilya, Nov 14, 2026): today only a contact step feeds it (ContactStepRetries::candidate).
             SettingsRow::make('Held by our checks',Value::fact(Fact::waits(ContactStepRetries::WAITS),'Orders our own checks stopped before they reached the registrar, such as when the contact details couldn\'t be set up. We try '.$tries.' more times, then the order waits for staff to release it, or cancel and refund it.')),
             SettingsRow::make('Orders turned on',Value::plain(Plain::On,'Held orders go back to the queue when Orders turn on.')),
-        ],'What happens to a paid order without a staff step.','automatic-actions');
+        ],null,'automatic-actions');
     }
     protected function head(): Head { return Head::make('Domains', Reader::Staff); }
     protected function actions(): array { return $this->getHeaderActionsList(); }
