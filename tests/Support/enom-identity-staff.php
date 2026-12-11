@@ -81,9 +81,10 @@ same($calls,count($GLOBALS['identityCalls']),'Daily balance stays off wire even 
 // Keep unrelated public data updating socket-free while exercising the actual scheduler turn.
 app(Paymenter\Extensions\Servers\Domains\Services\RuntimeWork::class)->tick();
 same($calls,count($GLOBALS['identityCalls']),'Runtime turn cannot promote staff factory to background reads');
-try{app(AccountBindings::class)->adoptionReader($binding,app(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class));expect(false,'Identity bootstrap cannot construct an adoption domain reader');}
-catch(DomainException $e){same('Domain reads require separate deployment composition.',$e->getMessage(),'Adoption has a separate deployment gate');}
-same($calls,count($GLOBALS['identityCalls']),'Adoption factory refuses before any domain read');
+// The deployed Enom account offers Import domain through its own import reader; building it sends nothing.
+expect(array_key_exists($binding->serverId,Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\AdoptDomain::accountOptions()),'Import domain lists the deployed Enom account');
+expect(app(AccountBindings::class)->adoptionReader($binding,app(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)) instanceof Paymenter\Extensions\Servers\Domains\Registrars\Enom\EnomAdoptionReader,'Deployed Enom builds its import reader');
+same($calls,count($GLOBALS['identityCalls']),'Building the import reader sends nothing');
 // Retained live account plus TEST deployment must refuse staff reads before transport construction.
 config(['app.url'=>'https://identity.example.invalid']);
 $liveRegistry=new RegistrarRegistry;

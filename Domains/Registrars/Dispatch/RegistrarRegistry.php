@@ -165,12 +165,10 @@ final class RegistrarRegistry
         $binding->requireMatch($driver->binding());return $driver;
     }
 
-    /** Local composition check only: never construct a reader or invoke a provider. */
+    /** Local composition check only: never construct a reader or invoke a provider. The import reader is its own
+     * composition, so a deployment whose general reader is account-only can still import. */
     public function requireAdoptionSource(string $key): void
-    {
-        $this->requireDomainReads($key);
-        if ($this->entry($key)[6] === null) { throw new \DomainException('Import reader is unavailable.'); }
-    }
+    { if ($this->entry($key)[6] === null) { throw new \DomainException('Import reader is unavailable.'); } }
 
     /** Named import handle, independent of the general domain reader and spending ports. */
     public function adoptionReader(AccountBinding $binding, #[\SensitiveParameter] array $credentials, Clock $clock): AdoptionSource

@@ -421,7 +421,6 @@ final class AccountBindings
         \Paymenter\Extensions\Servers\Domains\Contracts\Clock $clock): \Paymenter\Extensions\Servers\Domains\Contracts\AdoptionSource
     {
         if (DB::transactionLevel() !== 0) { throw new \DomainException('Adoption read unavailable.'); }
-        $this->registry->requireDomainReads($expected->registrarKey);
         $this->server($expected->serverId);
         $account = Account::where('server_id', $expected->serverId)->sole();
         $expected->requireMatch($this->binding($account));

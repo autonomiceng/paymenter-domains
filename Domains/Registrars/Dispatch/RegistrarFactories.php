@@ -79,8 +79,16 @@ final class RegistrarFactories
                 }
                 $endings=self::endings($binding);
                 return new Enom\Driver(new Enom\ReadAdapter($binding,$credentials['uid'],$credentials['token']),$endings);
-            }, readerEnvironment: $environment);
+            }, adoptionReaderFactory: self::enomAdoption($environment), readerEnvironment: $environment);
         return true;
+    }
+    /** Enom import reads through its own read transport, with the shared clock and read limiter. */
+    private static function enomAdoption(?Environment $environment = null): \Closure
+    {
+        return static function(AccountBinding $binding, #[\SensitiveParameter] array $credentials, Clock $clock) use ($environment): Enom\EnomAdoptionReader {
+            if ($environment !== null && $binding->environment !== $environment) { throw new IdentityRefused('identity_environment_refused'); }
+            return new Enom\EnomAdoptionReader($binding, $credentials['uid'], $credentials['token'], Enom\ReadAdapter::transport(), $clock, Runtime::limiter());
+        };
     }
     /** NameSilo import reads through the deployment's admitted read runtime, with the same clock and read limiter as Enom's.
      * @param \Closure(AccountBinding, Clock): \Closure $runtime */
@@ -100,8 +108,7 @@ final class RegistrarFactories
                 return new Enom\Driver(new Enom\ReadAdapter($binding, $credentials['uid'], $credentials['token']), $endings);
             }, static fn(AccountBinding $binding, #[\SensitiveParameter] array $credentials): Enom\Driver =>
                 new Enom\Driver(new Enom\ReadAdapter($binding, $credentials['uid'], $credentials['token']), []),
-                adoptionReaderFactory: static fn(AccountBinding $binding, #[\SensitiveParameter] array $credentials, \Paymenter\Extensions\Servers\Domains\Contracts\Clock $clock): Enom\EnomAdoptionReader =>
-                    new Enom\EnomAdoptionReader($binding, $credentials['uid'], $credentials['token'], Enom\ReadAdapter::transport(), $clock, Runtime::limiter()));
+                adoptionReaderFactory: self::enomAdoption());
         }
         if ($namesilo) {
             $registry->register('namesilo', RegistrarRegistry::CREDENTIAL_KEYS['namesilo'], $namesilo, static function (AccountBinding $binding, #[\SensitiveParameter] array $credentials): NameSilo\Driver {
