@@ -98,20 +98,20 @@ $rows = $search($names);
 same([...array_fill(0, 7, 'available'), 'error', ...array_fill(0, 4, 'available')], array_column($rows, 'status'), 'Only the failed eighth Check is unchecked');
 same([12, 6, 12], [$wire['sent'], $wire['most'], $used()], 'Twelve wires, at most 6 at once, each counted');
 // Two available suggestions keep every registration term and an Add button whose key the session accepts.
-$rows = $search([['domain' => 'terms-placeholder.com'], ['domain' => 'terms-placeholder.net', 'tile' => 1], ['domain' => 'terms-placeholder.org', 'tile' => 1]]);
+$rows = $search([['domain' => 'example.com'], ['domain' => 'example.net', 'tile' => 1], ['domain' => 'example.org', 'tile' => 1]]);
 same(['available', 'available', 'available'], array_column($rows, 'status'), 'The typed name and both suggestions are available');
-same([[1, 3], [1, 3]], array_map(static fn ($result) => array_keys($result['terms']), $store->checkAll([['terms-placeholder.net', true], ['terms-placeholder.org', true]])), 'Both suggestions keep 1 and 3 years');
+same([[1, 3], [1, 3]], array_map(static fn ($result) => array_keys($result['terms']), $store->checkAll([['example.net', true], ['example.org', true]])), 'Both suggestions keep 1 and 3 years');
 foreach (['net' => 1, 'org' => 2] as $ending => $index) {
     $key = storefrontDom($rows[$index]['html'])->evaluate('string(//input[@name="_request_key"]/@value)');
-    $order = Request::create('/domains/order', 'POST', ['domain' => 'terms-placeholder.'.$ending, '_request_key' => $key]); $order->setLaravelSession(app('request')->session());
-    same($key, FormKeys::verify($order, 'order:terms-placeholder.'.$ending), 'The Add button of .'.$ending.' carries a key the session accepts');
+    $order = Request::create('/domains/order', 'POST', ['domain' => 'example.'.$ending, '_request_key' => $key]); $order->setLaravelSession(app('request')->session());
+    same($key, FormKeys::verify($order, 'order:example.'.$ending), 'The Add button of .'.$ending.' carries a key the session accepts');
 }
 // Another search group holding the account makes this search busy with today's words. A request that died with its
 // lease held frees the account when its short lease ends.
 $held = $budget->reserve($b, Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Interactive, 0, $clock->now()->modify('+25 seconds'));
-$wire['sent'] = 0; $rows = $search([['domain' => 'held-placeholder.com'], ['domain' => 'held-placeholder.net', 'tile' => 1]]);
+Illuminate\Support\Facades\Cache::flush(); $wire['sent'] = 0; $rows = $search([['domain' => 'example.com'], ['domain' => 'example.net', 'tile' => 1]]);
 same(['busy', 'busy'], array_column($rows, 'status'), 'A second search group on the account waits, then reads busy');
 expect(str_contains($rows[0]['html'], 'Try again in a moment'), 'The busy row gives the next step'); same(0, $wire['sent'], 'No wire while the account is held');
 $clock->instant = $clock->instant->modify('+26 seconds');
-same(['available', 'available'], array_column($search([['domain' => 'held-placeholder.com'], ['domain' => 'held-placeholder.net', 'tile' => 1]]), 'status'), 'The lapsed lease frees the account');
+same(['available', 'available'], array_column($search([['domain' => 'example.com'], ['domain' => 'example.net', 'tile' => 1]]), 'status'), 'The lapsed lease frees the account');
 $nativeSuccessful = true; echo "Storefront slow registrar Check passed.\n";

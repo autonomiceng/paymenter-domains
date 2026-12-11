@@ -39,21 +39,21 @@ $search = static function (array $names) use ($controller, $session): array {
     $request->setLaravelSession($session); $request->request->set('_request_key', FormKeys::issue($request, 'search'));
     return $controller->check($request)->getData(true)['rows'];
 };
-$names = [['domain' => 'list-placeholder.com'], ...array_map(static fn ($ending) => ['domain' => 'list-placeholder.'.$ending, 'tile' => 1], ['net', 'org', 'io'])];
+$names = [['domain' => 'example.com'], ...array_map(static fn ($ending) => ['domain' => 'example.'.$ending, 'tile' => 1], ['net', 'org', 'io'])];
 // The reply leaves out .io: only that name is unchecked.
-$wire->reply = ['available' => [['domain' => 'list-placeholder.net', 'price' => '9.99', 'premium' => 0, 'duration' => 1],
-    ['domain' => 'list-placeholder.org', 'price' => '9.99', 'premium' => 0, 'duration' => 1]]];
+$wire->reply = ['available' => [['domain' => 'example.net', 'price' => '9.99', 'premium' => 0, 'duration' => 1],
+    ['domain' => 'example.org', 'price' => '9.99', 'premium' => 0, 'duration' => 1]]];
 $rows = $search($names);
-same([['checkRegisterAvailability', ['domains' => 'list-placeholder.net,list-placeholder.org,list-placeholder.io']]], $wire->calls,
+same([['checkRegisterAvailability', ['domains' => 'example.net,example.org,example.io']]], $wire->calls,
     'The NameSilo seller answers its three names in one call');
 same(['available', 'available', 'available', 'error'], array_column($rows, 'status'), 'Each name keeps its own answer; a missing row is unchecked');
 foreach (['net' => 1, 'org' => 2] as $ending => $index) {
     $key = storefrontDom($rows[$index]['html'])->evaluate('string(//input[@name="_request_key"]/@value)');
-    $order = Request::create('/domains/order', 'POST', ['domain' => 'list-placeholder.'.$ending, '_request_key' => $key]); $order->setLaravelSession($session);
-    same($key, FormKeys::verify($order, 'order:list-placeholder.'.$ending), 'The Add button of .'.$ending.' carries a key the session accepts');
+    $order = Request::create('/domains/order', 'POST', ['domain' => 'example.'.$ending, '_request_key' => $key]); $order->setLaravelSession($session);
+    same($key, FormKeys::verify($order, 'order:example.'.$ending), 'The Add button of .'.$ending.' carries a key the session accepts');
 }
 // A row naming a domain that was not asked for makes the whole reply untrustworthy: every name stays unchecked, never taken.
-$wire->calls = []; $wire->reply['unavailable'] = [['domain' => 'other-placeholder.net']];
+$wire->calls = []; $wire->reply['unavailable'] = [['domain' => 'unasked.test']];
 same(['available', 'error', 'error', 'error'], array_column($search($names), 'status'), 'An unattributable row leaves the group unchecked');
 same(1, count($wire->calls), 'Still one call');
 // The per-minute search limit has room for 5 of 12 names: the first 5 in page order are checked, the rest refused.
