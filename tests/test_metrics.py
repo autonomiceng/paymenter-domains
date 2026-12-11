@@ -226,6 +226,8 @@ FROZEN_WAIT_SITES = {
 # Each owning fixture phase checks the wait it leaves; dropping a checkpoint is refused.
 FROZEN_WAIT_CHECKPOINTS = {
     'Support/operation-fixture.php': 6, 'Support/transfer-fixture.php': 5, 'Support/transfer-input-fixture.php': 2,
+    # The staff editor test has its own fixture. Both unpaid checks stay with checkout.
+    'runtime-presenter-test.php': 2,
 }
 # 'waiting' is the stored wait wherever it appears, except as another vocabulary's ordinary word. Each such use is
 # listed here by file and count, with its meaning, and is added to that file's allowed wait literals.

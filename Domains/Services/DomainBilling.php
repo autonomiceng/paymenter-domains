@@ -17,6 +17,9 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 /** Native renewal debts and collection. Late debt requires fresh reads; only execution can dispatch. */
 final class DomainBilling
 {
+    public const RENEWAL_OFF='Renewal is off for this adopted registration.';
+    public const HORIZON_EXCEEDED='Renewal term exceeds the registry horizon.';
+    public const OBLIGATION_REVIEW='Existing renewal obligation requires review.';
     public function __construct(private readonly AccountBindings $bindings, private readonly NativeDomainGuard $native, private readonly Clock $clock, private readonly ?\Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities $catalogue = null) {}
 
     /** A null actor selects scheduled billing, skipped on native cancellation; manual billing requires the current owner. */
@@ -31,7 +34,7 @@ final class DomainBilling
             if ($l['identity_source']['kind'] === 'adoption') { HoldingAnchor::resolve($l); }
             if ($actor && (int) $actor->id !== (int) $l['user']->id) { throw new \DomainException('Domain renewal is unavailable.'); }
             if (RenewalStop::adopted($l)) {
-                if ($actor) { throw new \DomainException('Renewal is off for this adopted registration.'); }
+                if ($actor) { throw new \DomainException(self::RENEWAL_OFF); }
                 return null;
             }
             // A native cancellation disables scheduled billing without touching retained debts.
@@ -184,7 +187,7 @@ final class DomainBilling
             || (string) $item->quantity !== '1' || !self::issuedLine($op, $item)
             || $op->base_expires_at?->format('Y-m-d') !== ($op->policy['calendar']['expiry'] ?? null)
             || $op->expected_expires_at?->format('Y-m-d') !== TermSupport::extend($op->base_expires_at, (int) $op->term)?->format('Y-m-d')
-            || $invoice->due_at?->format('Y-m-d') !== ($op->policy['calendar']['due'] ?? null)) { throw new \DomainException('Existing renewal obligation requires review.'); }
+            || $invoice->due_at?->format('Y-m-d') !== ($op->policy['calendar']['due'] ?? null)) { throw new \DomainException(self::OBLIGATION_REVIEW); }
         return $invoice;
     }
 
@@ -249,7 +252,7 @@ final class DomainBilling
         if (!$late && ($manual ? $today >= $calendar['expiry'] : ($today < $calendar['issue'] || $today >= $calendar['due']))) { throw new RuntimeIneligible(RuntimeReason::OutsideCalendar); }
         $term = $years ?? 1;
         if (!TermSupport::valid($term) || TermSupport::beyondHorizon(TermSupport::extend($expiry, $term), $now)) {
-            throw new \DomainException('Renewal term exceeds the registry horizon.');
+            throw new \DomainException(self::HORIZON_EXCEEDED);
         }
         if ($late && $l['operations']->contains(fn ($op) => $op->action === 'renew' && $op->base_expires_at == $l['domain']->provider_expires_at && isset($op->policy['renewal']['late']))) { throw new RuntimeIneligible(RuntimeReason::OutsideCalendar); }
         if ($late) { $calendar['issue'] = $calendar['due'] = $today; }

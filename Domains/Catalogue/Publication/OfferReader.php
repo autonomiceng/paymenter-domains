@@ -14,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
  * Locked batches join checkout AFTER all native item/product/plan/price locks. */
 final class OfferReader
 {
+    public const PRICE_BINDING_CHANGED='Offer or price binding changed.';
     public const BINDING_CHANGED='Offer binding changed.';
     public function __construct(private readonly Clock $clock, private readonly \Closure $authorize,
         private readonly \Closure $ready, private readonly ?\Closure $current = null) {}
@@ -89,7 +90,7 @@ final class OfferReader
                 $rows = $prices[$key] ?? collect();
                 foreach ([$tld, ...$rows] as $row) {
                     if ($row !== null && ($row->account_fingerprint !== $binding->fingerprint || $row->registrar_key !== $binding->registrarKey)) {
-                        throw new \DomainException('Offer or price binding changed.');
+                        throw new \DomainException(self::PRICE_BINDING_CHANGED);
                     }
                 }
                 if ($tld === null) {

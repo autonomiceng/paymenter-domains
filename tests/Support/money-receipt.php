@@ -131,7 +131,7 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway implements \Pay
         });}catch(\Throwable $e){if(!$committed){[self::$returns,self::$claimed,self::$sends,self::$lost]=$before;}throw $e;}
     }
     /** Mirrors AE Stripe: cancelling may call Stripe, so it runs outside transactions, and only a cleared invoice returns true. */
-    public function cancelInvoicePayments($invoice,bool $forCredit=false,?string $expectedAttemptKey=null,?array $scan=null,bool $automated=false):bool {
+    public function cancelInvoicePayments($invoice):bool {
         same(0,DB::transactionLevel(),'Payment cancellation runs outside every transaction');
         $id=(int)$invoice->id;self::$cancelledInvoices[]=$id;
         if((self::$openPayments[$id]??null)==='cancellable'){unset(self::$openPayments[$id]);}
@@ -144,8 +144,6 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway implements \Pay
         self::$openChecks[]=[(int)$invoice->id,DB::transactionLevel(),self::$scope];
         return isset(self::$openPayments[(int)$invoice->id]);
     }
-    /** Still in the pinned contract; Domains no longer calls it. */
-    public function prepareReceiptReturn(\App\Models\Invoice $invoice,string $receipt):?array {throw new LogicException('Domains must not prepare receipt returns');}
     public function invoiceReversalSummary(\App\Models\Invoice $invoice):array {throw new LogicException('Domains does not read the reversal summary');}
     /** Reserves under the caller's scope and sends after commit, as AE Stripe does. The native receipt stands in for AE's record. */
     public function allocateReceiptReturn(\App\Models\Invoice $invoice,string $receipt,string $key,int $minor):array {

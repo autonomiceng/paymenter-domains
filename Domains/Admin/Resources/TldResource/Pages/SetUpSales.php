@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\{Admin\Resources\TldResource, Catalogue
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{SettingsActions, Staff};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Partial};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailPage, Section};
-use Paymenter\Extensions\Servers\Domains\Catalogue\SalesSetup;
+use Paymenter\Extensions\Servers\Domains\Catalogue\{SalesSetup, SalesSetupDraft};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, SalesPolicy};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Reader};
 use Paymenter\Extensions\Servers\Domains\Services\{EndingChoices, StaffReason, StaffSettingsReview as Review};
@@ -26,6 +26,7 @@ class SetUpSales extends RecordDetailPage
 {
 
     public const MAX_TLDS = 25;
+    public const SETUP_UNAVAILABLE = 'Sales setup is unavailable.';
     public const RETURN_SELECTION = 'domains.sales-setup.return';
     private const SELECTION_CHANGED = 'The selection changed. Nothing was saved. Select the TLDs again.';
     protected static string $resource = TldResource::class;
@@ -277,13 +278,13 @@ class SetUpSales extends RecordDetailPage
             $state = $this->form->getState();
             $server = filter_var($state['server'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
             if ($server === false) {
-                throw new \InvalidArgumentException('Invalid sales setup options.');
+                throw new \InvalidArgumentException(SalesSetupDraft::OPTIONS_INVALID);
             }
             $options = self::setupOptions($state);
             if (!$options['register'] && !$options['transfer']) {
                 throw ValidationException::withMessages(['draft.register' => 'Choose registrations, transfers or both.']);
             }
-            $writer = SalesSetup::routed() ?? throw new \DomainException('Sales setup is unavailable.');
+            $writer = SalesSetup::routed() ?? throw new \DomainException(self::SETUP_UNAVAILABLE);
             if (!$confirming) {
                 $this->review = [...$writer->preview($server, $this->selected, $options), 'server' => $server, 'options' => $options];
                 return;
@@ -344,7 +345,7 @@ class SetUpSales extends RecordDetailPage
         $term = $state['longest'] ?? 'keep';
         $longest = $term === 'keep' ? null : filter_var($term, FILTER_VALIDATE_INT, ['options' => ['min_range' => TermSupport::MIN_YEARS, 'max_range' => TermSupport::MAX_YEARS]]);
         if ($longest === false) {
-            throw new \InvalidArgumentException('Invalid sales setup options.');
+            throw new \InvalidArgumentException(SalesSetupDraft::OPTIONS_INVALID);
         }
         $options = [
             'register' => ($state['register'] ?? false) === true,
@@ -362,17 +363,17 @@ class SetUpSales extends RecordDetailPage
     private static function salesSetupRefusal(\Throwable $error, bool $confirming, int $server): string
     {
         $message = $error->getMessage();
-        if ($message === 'Current staff permissions required.') {
+        if ($message === Review::STAFF_REQUIRED) {
             return 'Your permissions changed. Nothing was saved.';
         }
-        if ($message === 'Review key used.') {
+        if ($message === Review::KEY_USED) {
             return 'This review was already submitted. Check the TLDs before trying again.';
         }
         if ($error instanceof \DomainException || $error instanceof \InvalidArgumentException) {
-            if (!$confirming && in_array($message, ['Invalid sales setup options.', 'Invalid pricing fields.'], true)) {
+            if (!$confirming && in_array($message, [SalesSetupDraft::OPTIONS_INVALID, SalesSetupDraft::PRICING_INVALID], true)) {
                 return 'Check the sales and pricing settings and review again.';
             }
-            if (!$confirming && $message === 'Sales setup is unavailable.') {
+            if (!$confirming && $message === self::SETUP_UNAVAILABLE) {
                 return 'Sales setup is unavailable. Check System checks before trying again.';
             }
             return SettingsActions::refusal($error, 'set_up_sales', server: $server);

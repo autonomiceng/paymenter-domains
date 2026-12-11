@@ -13,6 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{FreshTransaction, PricingRule
 /** One reviewed batch, with the complete shared prefix locked before any row mutation. */
 final class ReviewedPublication
 {
+    public const HOLDERS_NEED_RENEWAL = 'Retained holders require annual renewal support.';
     private const ALLOWED = ['acceptance' => ['defaults', 'override'], 'override' => ['override'], 'remove_override' => ['override'],
         'tld_settings' => ['override', 'retail'], 'seller' => ['seller'], 'publish' => ['republish'], 'import' => ['sync']];
 
@@ -94,7 +95,7 @@ final class ReviewedPublication
             if ($command->kind === 'override' && in_array('renew', $command->intent->stops, true)
                 && Domain::where('server_id', $t->server_id)->where('tld', $t->tld)
                     ->where('account_fingerprint', $t->account_fingerprint)->whereNotNull('reservation_name')->lockForUpdate()->exists()) {
-                $reason = 'Retained holders require annual renewal support.';
+                $reason = self::HOLDERS_NEED_RENEWAL;
             }
             if ($reason !== null) { $refused[$command->tld()] = $reason; } else { $accepted[$i] = true; }
         }

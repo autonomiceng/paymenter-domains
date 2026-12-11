@@ -6,7 +6,7 @@ use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState,Pricing,SalesSetup,TermSupport};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\SettingsCatalogue;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferTerms, ReviewedPublication};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness;
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\Fact, Presentation\Reader, Presentation\State, Renewal\BillingCalendar};
@@ -663,11 +663,7 @@ final class SettingsActions
                 $a!==null&&$a['register']===[]=>'This account is not set up to sell new '.$ending.' registrations. Change this under What you sell.',
                 $a!==null&&(!in_array($min,$a['register'],true)||!in_array($max,$a['register'],true))=>'This account is set up to sell '.$ending.' for '.self::years($a['register']).'. '.(count($a['register'])===max($a['register'])-min($a['register'])+1?'Pick from '.min($a['register']).' to '.max($a['register']).', or change What you sell.':'Pick only those, or change What you sell.'),
                 default=>'To add years, tick the box to confirm they match this account’s setup. Check What you sell.'},
-            'Explicit restoration required.'=>fn()=>'To turn sales back on, tick the box to confirm this account is set up for them. Check What you sell.',
-            'Acquisition acceptance unavailable.'=>fn(?array $a,string $ending)=>($data['transfer']??false)&&$a!==null&&!$a['transfer_allowed']?'Transfers are not set up for '.$ending.' on this account. Change sales under What you sell. Turn off Transfers.'
-                :'These '.$ending.' sales are not set up on this account. Check What you sell.',
-            'Catalogue publication evidence missing.','Catalogue publication evidence changed.'=>fn(?array $a,string $ending)=>'Prices for '.$ending.' are missing or out of date. See the last successful refresh and next due on the TLD page. Sync prices is an optional retry.',
-            'Retained holders require annual renewal support.'=>fn(?array $a,string $ending)=>'Customers still own '.$ending.' domains here, so renewals must stay on.',
+            ReviewedPublication::HOLDERS_NEED_RENEWAL=>fn(?array $a,string $ending)=>'Customers still own '.$ending.' domains here, so renewals must stay on.',
             default=>null};
         if($text===null){return null;}
         $a=self::allowedTerms($server,$tld);
@@ -738,6 +734,8 @@ final class SettingsActions
                 Accounts::MANAGEMENT_UNAVAILABLE['Live']=>'Live changes are off for this account or site. Check the DNS, nameservers and contacts row on the account page. Nothing was saved.',
                 Accounts::MANAGEMENT_UNAVAILABLE['TEST']=>'Test changes are off for this account or site. Check the DNS, nameservers and contacts row on the account page. Nothing was saved.',
                 Accounts::RENEWAL_UNAVAILABLE['TEST']=>'Test renewals are off for this account or site. Check the Renewals row on the account page. Nothing was saved.',
+                Accounts::TRANSFER_UNAVAILABLE['Live']=>'Live transfers are off for this account or site. Check the Transfers (Experimental) row on the account page. Nothing was saved.',
+                Accounts::TRANSFER_UNAVAILABLE['TEST']=>'Test transfers are off for this account or site. Check the Transfers (Experimental) row on the account page. Nothing was saved.',
                 default=>match($name){'enroll_sandbox'=>self::GENERIC_OUTCOME_UNKNOWN,'seller'=>'The registrar change could not be saved. Reopen Change registrar and try again.',default=>'Check this page, then try again. If it fails again, open System checks on the registrar account.'}};
     }
 }

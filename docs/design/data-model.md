@@ -7,12 +7,14 @@ named below; read them for exact types. History of how the model got here lives 
 
 - `Installation/Registry.php` lists the 13 schema classes in install order; together they define the 21 tables
   below. One baseline migration (`database/migrations/2026_11_23_000001_create_domains_schema.php`) creates them.
-- Activation and orders run `Installation/Verification`: it refuses any Domains migration history other than the
-  baseline, and `SchemaVerifier` refuses any difference between the live tables and the declarations. One
-  exception: inside the install run that owns an interrupted fresh install (`Installer::recovering`), a table whose
-  columns match may get its missing indexes and foreign keys added before the comparison (`resumeIndexes`); a
-  missing primary key is still refused. There is no conversion path for a later schema yet; a schema change today
-  edits the declaration in place.
+- Later schema changes ship as ordered `Installation\SchemaChange` steps after the baseline. Once the launch release
+  freezes the baseline, neither it nor a released step is edited; the installer requires the recorded history to be
+  a prefix of the package's steps and the tables to match the shape that prefix leaves before it runs pending steps.
+  The process is in the [release runbook](../release-runbook.md#schema-steps-after-launch).
+- Activation and orders run `Installation/Verification`, which checks the live tables against the current shape with
+  `SchemaVerifier`; while a step is pending, orders are refused. One exception: inside the install run that owns an
+  interrupted fresh install (`Installer::recovering`), a table whose columns match may get its missing indexes and
+  foreign keys added before the comparison (`resumeIndexes`); a missing primary key is still refused.
 - Uninstall keeps every table. Models for retained ledgers (`Domain`, `Account`, `Price`, `SalesPolicy`) refuse
   deletes. Model guards cover Eloquent saves only: raw SQL, query-builder and bulk writes and quiet saves bypass them.
 

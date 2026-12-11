@@ -15,6 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferReader;
  * Native checkout owns ALL native locks before admit(); the reader takes the whole catalogue prefix. */
 final class AcquisitionOffers
 {
+    public const OFFER_UNAVAILABLE = 'Offer unavailable.';
     /** Endings per catalogue read: memory grows with it, and each batch costs one fixed set of queries. */
     private const BATCH = 250;
 
@@ -182,7 +183,7 @@ final class AcquisitionOffers
         foreach ($batch as $i => $row) {
             $s = $row['selection']; $tld = Tld::where(['server_id' => $s->serverId, 'tld' => $s->tld])->sole();
             $product = $this->native->product($tld, $s->action);
-            if (!$product || $product->stock !== null) { throw new \DomainException('Offer unavailable.'); }
+            if (!$product || $product->stock !== null) { throw new \DomainException(self::OFFER_UNAVAILABLE); }
             $plan = $product->plans()->where('billing_period', $s->term)->sole(); $this->native->mapping($product, $plan);
             $native = $plan->prices()->where('currency_code', 'USD')->sole();
             if (RetailLine::decimal($native->setup_fee) !== '0.00') { throw new \DomainException('Native offer changed.'); }

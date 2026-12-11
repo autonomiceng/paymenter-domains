@@ -13,6 +13,10 @@ use Paymenter\Extensions\Servers\Domains\Models\Account;
 // Binding policy adapted from Enom d2c55e2 Services/RuntimeGuard.php.
 final class AccountBindings
 {
+    public const BINDING_MISMATCH = 'Registrar binding mismatch.';
+    public const CONFIGURATION_UNVERIFIED = 'Registrar configuration could not be verified.';
+    public const ENCRYPTION_REQUIRED = 'Encrypted registrar settings are required.';
+    public const CATALOGUE_ACCOUNT_OFF = 'Unavailable catalogue account.';
     /** Refusal when the server already holds Domains state; staff text keys on this constant. */
     public const FRESH_SERVER = 'Account enrollment requires a fresh server.';
     private const CREDENTIALS = 'domains_credentials';
@@ -478,7 +482,7 @@ final class AccountBindings
     public function requireReadableLocked(Server $server, Account $account): void
     {
         if (DB::transactionLevel() === 0 || !$server->enabled || $server->extension !== 'Domains'
-            || (int) $account->server_id !== (int) $server->id) { throw new \DomainException('Unavailable catalogue account.'); }
+            || (int) $account->server_id !== (int) $server->id) { throw new \DomainException(self::CATALOGUE_ACCOUNT_OFF); }
         $this->binding($account); $this->configuration($account, true, $server);
     }
 
@@ -496,7 +500,7 @@ final class AccountBindings
         $binding = new AccountBinding($account->registrar_key, (int) $account->server_id,
             Environment::from($account->environment), $account->stable_identity);
         // An account without a stored fingerprint is a mismatch, not a type error.
-        if (!hash_equals($binding->fingerprint, (string) $account->account_fingerprint)) { throw new \DomainException('Registrar binding mismatch.'); }
+        if (!hash_equals($binding->fingerprint, (string) $account->account_fingerprint)) { throw new \DomainException(self::BINDING_MISMATCH); }
         return $binding;
     }
 
@@ -531,7 +535,7 @@ final class AccountBindings
         } catch (\PDOException $e) {
             throw $e; // Database errors reach the caller so its transaction rolls back; only business failures are refusals.
         } catch (\Throwable) {
-            throw new \DomainException('Registrar configuration could not be verified.');
+            throw new \DomainException(self::CONFIGURATION_UNVERIFIED);
         }
     }
 
@@ -563,7 +567,7 @@ final class AccountBindings
         if ($lockedServer && !$advisory && DB::transactionLevel() > 0) { $query->lockForUpdate(); }
         $setting = $query->first();
         if (!$setting || !$setting->encrypted || !is_string($setting->value) || $setting->value === '') {
-            throw new \DomainException('Encrypted registrar settings are required.');
+            throw new \DomainException(self::ENCRYPTION_REQUIRED);
         }
         return $setting->value;
     }

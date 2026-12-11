@@ -3,8 +3,10 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Projection, SalesSetupDraft, StaffCommands};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferPublication, OfferReader, OfferTerms};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, State};
-use Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview as Review;
+use Paymenter\Extensions\Servers\Domains\Services\{NativeCatalogue, StaffSettingsReview as Review};
 
 final class SalesSetupReview
 {
@@ -17,18 +19,18 @@ final class SalesSetupReview
             return $cause.'.'.(TldFacts::needsNameservers($cause) ? ' '.TldFacts::fixText($cause) : '');
         }
         return match ($reason) {
-            'Seller account off.' => 'This registrar account is off. Turn it on in Servers or choose another account.',
-            'Registrar price freshness unreadable.' => 'Check the price freshness setting on '.$account.'.',
-            'Registrar account identity unreadable.' => 'Ask a site admin to check the registrar identity on '.$account.'.',
-            'Registrar sales settings unreadable.' => 'Check the saved sales settings for this TLD on '.$account.'.',
-            'Invalid domain product mapping.', 'Invalid or duplicate domain plan.', 'Duplicate domain price.', 'Invalid checkout price.' =>
+            OfferPublication::ACCOUNT_OFF => 'This registrar account is off. Turn it on in Servers or choose another account.',
+            SalesSetupDraft::FRESHNESS_UNREADABLE => 'Check the price freshness setting on '.$account.'.',
+            SalesSetupDraft::IDENTITY_UNREADABLE => 'Ask a site admin to check the registrar identity on '.$account.'.',
+            SalesSetupDraft::SETTINGS_UNREADABLE => 'Check the saved sales settings for this TLD on '.$account.'.',
+            NativeCatalogue::PRODUCT_MAPPING_INVALID, Projection::PLAN_INVALID, Projection::DUPLICATE_PRICE, Projection::PRICE_INVALID =>
                 'Ask a site admin to check the checkout product, its plans and their USD prices.',
-            'Seller price missing.' => 'No eligible prices are saved on this account.',
-            'Seller price unreadable.' => 'The saved prices on this account cannot be read.',
-            'Requested registrar terms are unsupported.', 'Explicit verified widening required.' =>
+            StaffCommands::PRICE_MISSING => 'No eligible prices are saved on this account.',
+            StaffCommands::PRICE_UNREADABLE => 'The saved prices on this account cannot be read.',
+            SalesSetupDraft::TERMS_UNSUPPORTED, OfferTerms::WIDENING_REQUIRED =>
                 'This registrar does not offer the requested terms. Check what to sell and the longest term.',
-            'This TLD is hidden.' => 'This TLD is hidden.',
-            'Offer or price binding changed.' => 'The saved prices belong to a different registrar account.',
+            OfferTerms::HIDDEN => 'This TLD is hidden.',
+            OfferReader::PRICE_BINDING_CHANGED => 'The saved prices belong to a different registrar account.',
             default => 'The saved TLD settings or prices could not be used. Check the TLD’s settings.',
         };
     }
@@ -127,8 +129,8 @@ final class SalesSetupReview
     public static function missingDraft(array $row, array $price): string
     {
         return match (true) {
-            $row['reason'] === 'Seller price missing.' => 'No price saved',
-            $row['reason'] === 'Seller price unreadable.' => 'Saved price unreadable',
+            $row['reason'] === StaffCommands::PRICE_MISSING => 'No price saved',
+            $row['reason'] === StaffCommands::PRICE_UNREADABLE => 'Saved price unreadable',
             ($price['reason'] ?? null) === 'unknown_price' => 'No cost read',
             ($price['reason'] ?? null) === 'provider_disabled' => 'Registrar does not offer this term',
             default => 'Not set',

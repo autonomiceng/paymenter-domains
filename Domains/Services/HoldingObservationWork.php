@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationRecords
 /** Shared bounded holding portion. Only its owner selects and advances account turns. */
 final class HoldingObservationWork
 {
+    public const QUEUE_BINDING_CHANGED='Observation queue binding changed.';
     /** Holding statuses the scheduler reads. */
     public const READ_STATUSES=['active','grace','expired','registration_pending','transfer_pending'];
     /** Called under the holding locks when registration or transfer becomes active. Never replaces existing work. */
@@ -158,7 +159,7 @@ final class HoldingObservationWork
     {
         $guard((int)$queue->server_id);
         $account=Account::where('server_id',$queue->server_id)->firstOrFail();
-        if($account->account_fingerprint!==$queue->account_fingerprint){throw new \DomainException('Observation queue binding changed.');}
+        if($account->account_fingerprint!==$queue->account_fingerprint){throw new \DomainException(self::QUEUE_BINDING_CHANGED);}
         $b=AccountBindings::binding($account);
         if(!EnomTestManagement::accepted($b)&&(EnomTestRegistration::enabled($b)||EnomTestRenewal::enabled($b)||EnomTestTransfer::enabled($b))){return 'read_deferred';}
         $this->discover($queue,$guard); if($catalogue){$catalogue();}
@@ -191,7 +192,7 @@ final class HoldingObservationWork
             DB::transaction(function()use($queue,$guard,$d):void {
                 $guard((int)$queue->server_id);
                 $a=Account::where('server_id',$queue->server_id)->lockForUpdate()->firstOrFail();
-                if($a->account_fingerprint!==$queue->account_fingerprint){throw new \DomainException('Observation queue binding changed.');}
+                if($a->account_fingerprint!==$queue->account_fingerprint){throw new \DomainException(self::QUEUE_BINDING_CHANGED);}
                 $d=Domain::find($d->id);
                 if (!$d || $d->adoptionPending() || !in_array($d->status,self::READ_STATUSES,true)||$d->account_fingerprint!==$a->account_fingerprint) { return; }
                 // Financial transfer reconciliation already reads status, history and ownership. Avoid a second automatic poller.

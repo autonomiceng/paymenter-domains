@@ -8,6 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Allocations\{AccountCredit, Posti
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, ComplimentaryInvoices, ContactRecovery,
     FreshTransaction, FundsWaits, HoldingLocks, InvoiceMoney, MoneyDecisions, MoneyOutcome, NativeDomainGuard,
     OperationClaims, OperationFailure, OperationRefused, PayCheck, PricingRule, PrivacyRetirement, RefundProof, RegistrarAnswers,
@@ -34,9 +35,9 @@ trait CreditsRejectedRequests
                 try{app(AcquisitionRetirement::class)->closeLocked($l,$op,$staffId,$reason,PayCheck::notice('cancelled'));}
                 catch(OperationRefused $e){
                     $next=match($e->getMessage()){
-                        'Only an unpaid order with no other requests or registrar evidence can be retired.','Unpaid terminal proof is unavailable.'=>' Review the order and registrar request before retrying.',
-                        'This order has a payment or payment attempt, so it cannot be retired. The name stays reserved.'=>' Check the invoice and pending payments before retrying.',
-                        'The registrar may have received this request.'=>' Review its outcome before retrying.',
+                        UnpaidAcquisitionProof::NOT_RETIRABLE,UnpaidAcquisitionProof::UNPROVEN=>' Review the order and registrar request before retrying.',
+                        UnpaidAcquisitionProof::PAYMENT_SEEN=>' Check the invoice and pending payments before retrying.',
+                        OperationFailure::PROVIDER_EVIDENCE=>' Review its outcome before retrying.',
                         default=>null,
                     };
                     if($next!==null){throw new OperationRefused($e->reason,$e->getMessage().$next,$e);}

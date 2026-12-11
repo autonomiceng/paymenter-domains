@@ -8,6 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\PurchaseReadFact;
 
 final class RequestContext
 {
+    public const DEADLINE_REACHED = 'Registrar request deadline reached.';
     public const READ_FAILED = 'Registrar read failed.';
     public function __construct(public readonly AccountBinding $binding, public readonly RequestOrigin $origin,
         public readonly \DateTimeImmutable $deadline, public readonly RequestBudget $budget, private readonly Clock $clock = new SystemClock, private readonly ?\Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter $limiter = null, private readonly bool $stopOnReadFailure = false, public readonly bool $readNameservers = false, private readonly ?\Closure $current = null,
@@ -33,7 +34,7 @@ final class RequestContext
         $now = $this->clock->now();
         $remaining = intdiv(((int) $this->deadline->format('U') - (int) $now->format('U')) * 1000000
             + (int) $this->deadline->format('u') - (int) $now->format('u'), 1000);
-        if ($remaining < 1) { throw new RequestDeadlineReached('Registrar request deadline reached.'); }
+        if ($remaining < 1) { throw new RequestDeadlineReached(self::DEADLINE_REACHED); }
         $this->budget->consume();
         return $remaining;
     }
@@ -113,7 +114,7 @@ final class RequestContext
         try {
             $this->wireUntil=$reserved?min($this->deadline,$this->leaseUntil):$this->deadline;
             $remaining = $this->wireRemaining();
-            if ($remaining < 1) { throw new RequestDeadlineReached('Registrar request deadline reached.'); }
+            if ($remaining < 1) { throw new RequestDeadlineReached(self::DEADLINE_REACHED); }
             if($this->current){($this->current)();}
             // A refusal raised inside the wire before sending is not an exchange; any other failure may have reached the registrar.
             $this->exchanges++;

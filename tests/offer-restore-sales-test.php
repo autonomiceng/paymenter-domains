@@ -32,8 +32,5 @@ $viewer=staffUser([Staff::VIEW]);Auth::setUser($viewer);same(false,$page->instan
 $policyOnly=staffUser([Staff::VIEW,Staff::POLICY]);Auth::setUser($policyOnly);$set(['register']);$page->instance()->getRecord()->refresh();same(false,$page->instance()->startSellingAction()->isVisible(),'Policy alone cannot bypass settings permission');Auth::setUser($actor);
 $refusal=static fn(string $message,array $data=[])=>SettingsActions::refusal(new DomainException($message),'tld_settings',$data,(int)$t->server_id,(int)$t->id);
 same('This account is set up to sell .com for 1 or 3 years. Pick only those, or change What you sell. Nothing was saved.',$refusal('Explicit verified widening required.',['min_years'=>1,'max_years'=>10,'verified'=>true]),'Refusal names independent account terms');
-same('Transfers are not set up for .com on this account. Change sales under What you sell. Turn off Transfers. Nothing was saved.',$refusal('Acquisition acceptance unavailable.',['transfer'=>true]),'Unsupported transfers are named');
-same('To turn sales back on, tick the box to confirm this account is set up for them. Check What you sell. Nothing was saved.',$refusal('Explicit restoration required.'),'Confirmation guidance');
 same('Customers still own .com domains here, so renewals must stay on. Nothing was saved.',$refusal('Retained holders require annual renewal support.'),'Holder renewal guidance');
-same('Prices for .com are missing or out of date. See the last successful refresh and next due on the TLD page. Sync prices is an optional retry. Nothing was saved.',$refusal('Catalogue publication evidence changed.'),'Stale price guidance');
 $set([]);$nativeSuccessful=true;

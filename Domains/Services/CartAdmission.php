@@ -14,6 +14,10 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 /** One batch in native Order Creating, after all native user/coupon/product locks. */
 class CartAdmission
 {
+    public const LINE_INVALID = 'Domain line requires one name, no options and USD.';
+    public const NAME_MISSING = 'Enter a domain name.';
+    public const ALREADY_IN_CART = 'Domain already in cart.';
+    public const REGISTRAR_CHANGED = 'Registrar changed. Search again.';
     protected function catalogue(): AcquisitionOffers
     { return CallerRouting::resolve(AcquisitionOffers::class) ?? throw new \DomainException(FreshInstallation::MESSAGE); }
 
@@ -70,11 +74,11 @@ class CartAdmission
         $mapping = $this->validate($item, $product);
         $name = $this->name($item, $mapping);
         foreach ($item->cart->items()->where('id', '!=', $item->id ?? 0)->get() as $other) {
-            if (($other->checkout_config['domain'] ?? null) === $name && $this->native->mapping($other->product)) { throw new \DomainException('Domain already in cart.'); }
+            if (($other->checkout_config['domain'] ?? null) === $name && $this->native->mapping($other->product)) { throw new \DomainException(self::ALREADY_IN_CART); }
         }
         $selected = $this->catalogue()->selection($mapping['tld']->tld, $mapping['action'], $mapping['term']);
         if ($selected->serverId !== (int) $product->server_id || $selected->fingerprint !== $mapping['tld']->account_fingerprint) {
-            throw new \DomainException('Registrar changed. Search again.');
+            throw new \DomainException(self::REGISTRAR_CHANGED);
         }
         $retail = $selected->catalogue['retail'];
         $config = $item->checkout_config ?? [];
@@ -359,13 +363,13 @@ class CartAdmission
     {
         $plan = $item->plan()->firstOrFail(); $mapping = $this->native->mapping($product, $plan);
         if (!$mapping || (string) $item->quantity !== '1' || !empty($item->config_options) || $product->configOptions()->exists()
-            || $item->cart?->currency_code !== 'USD' || $product->stock !== null) { throw new \DomainException('Domain line requires one name, no options and USD.'); }
+            || $item->cart?->currency_code !== 'USD' || $product->stock !== null) { throw new \DomainException(self::LINE_INVALID); }
         return $mapping;
     }
     private function name(CartItem $item, array $mapping): string
     {
         $input = $item->checkout_config['domain'] ?? null;
-        if (!is_string($input)) { throw new \DomainException('Enter a domain name.'); }
+        if (!is_string($input)) { throw new \DomainException(self::NAME_MISSING); }
         return CanonicalName::parse($input, [$mapping['tld']->tld])['domain'];
     }
     private function identity(CartItem $item): array

@@ -11,6 +11,11 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
 /** Permanent account/TLD/action products. Publication never changes an existing dispatch route. */
 class NativeCatalogue
 {
+    public const SLUG_COLLISION = 'Reserved domain slug collision.';
+    public const DUPLICATE_PRODUCT = 'Duplicate domain product.';
+    public const IDENTITY_CHANGED = 'Domain product identity changed.';
+    public const PRODUCT_MAPPING_INVALID = 'Invalid domain product mapping.';
+    public const PLAN_MAPPING_INVALID = 'Invalid domain plan mapping.';
     private const KEYS = ['domains_catalogue', 'domains_tld_id', 'domains_action', 'domains_registrar'];
     protected function catalogue(): ?\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands
     {return \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::resolve(\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::class);}
@@ -23,13 +28,13 @@ class NativeCatalogue
     public function product(Tld $tld, string $action): ?Product
     {
         $rows = $this->products($tld)->get()->filter(function (Product $p) use ($action): bool {
-            return ($this->mapping($p) ?? throw new \DomainException('Reserved domain slug collision.'))['action'] === $action;
+            return ($this->mapping($p) ?? throw new \DomainException(self::SLUG_COLLISION))['action'] === $action;
         });
-        if ($rows->count() > 1) { throw new \DomainException('Duplicate domain product.'); }
+        if ($rows->count() > 1) { throw new \DomainException(self::DUPLICATE_PRODUCT); }
         $product = $rows->first();
         if ($product) {
             $mapping = $this->mapping($product);
-            if (!$mapping || $mapping['tld']->id !== $tld->id || $mapping['action'] !== $action) { throw new \DomainException('Domain product identity changed.'); }
+            if (!$mapping || $mapping['tld']->id !== $tld->id || $mapping['action'] !== $action) { throw new \DomainException(self::IDENTITY_CHANGED); }
         }
         return $product;
     }
@@ -63,7 +68,7 @@ class NativeCatalogue
             || $account->registrar_key !== $tld->registrar_key || $value('domains_registrar') !== $tld->registrar_key
             || !in_array($action, ['register', 'transfer'], true) || $product->slug !== self::slug($tld, $action)
             || !$product->hidden || $product->allow_quantity !== 'separated'
-            || ($display === null ? $this->unsafeLinks($product) : isset($display['unsafe'][$product->id]))) { throw new \DomainException('Invalid domain product mapping.'); }
+            || ($display === null ? $this->unsafeLinks($product) : isset($display['unsafe'][$product->id]))) { throw new \DomainException(self::PRODUCT_MAPPING_INVALID); }
         if ($plan) { $this->requirePlan($product, $plan, $action); }
         return ['tld' => $tld, 'action' => $action, 'term' => $plan?->billing_period];
     }
@@ -72,13 +77,13 @@ class NativeCatalogue
     {
         if ($plan->priceable_type !== $product->getMorphClass() || (int) $plan->priceable_id !== (int) $product->id
             || $plan->type !== 'recurring' || $plan->billing_unit !== 'year' || !TermSupport::valid($plan->billing_period ?? 0)
-            || ($action === 'transfer' && $plan->billing_period !== 1)) { throw new \DomainException('Invalid domain plan mapping.'); }
+            || ($action === 'transfer' && $plan->billing_period !== 1)) { throw new \DomainException(self::PLAN_MAPPING_INVALID); }
     }
 
     /** Display snapshot only: strict mapping() above never trusts preloaded model relations. */
     public function display(Tld $tld): array
     {
-        return $this->displayBatch([$tld])[$tld->id] ?? throw new \DomainException('Invalid domain product mapping.');
+        return $this->displayBatch([$tld])[$tld->id] ?? throw new \DomainException(self::PRODUCT_MAPPING_INVALID);
     }
 
     /** Batch only the selected public catalogue, including collisions by slug OR marker. Null isolates a corrupt ending. */
@@ -116,8 +121,8 @@ class NativeCatalogue
             try {
                 $actions = [];
                 foreach ($groups[$tld->id] ?? [] as $product) {
-                    $mapping = $this->mappingSettings($product, $product->settings, display: $display) ?? throw new \DomainException('Reserved domain slug collision.');
-                    if ($mapping['tld']->id !== $tld->id) { throw new \DomainException('Domain product identity changed.'); }
+                    $mapping = $this->mappingSettings($product, $product->settings, display: $display) ?? throw new \DomainException(self::SLUG_COLLISION);
+                    if ($mapping['tld']->id !== $tld->id) { throw new \DomainException(self::IDENTITY_CHANGED); }
                     $actions[$mapping['action']][] = $product;
                 }
                 $read = [];

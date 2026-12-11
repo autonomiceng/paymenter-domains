@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\SellerAvailability;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{ReviewedPublication, SellerAvailability};
 
 use App\Models\Server;
 use Illuminate\Support\Facades\DB;
@@ -187,7 +187,7 @@ final class StaffCommands
         $raw['longest']=(int)($data['max_years']??1);$raw['transfers']=(bool)($data['transfer']??false);$raw['stops']=[];
         foreach(['register','renew','transfer'] as $action){if(!($data['enabled']??false)||!($data[$action]??false)){$raw['stops'][]=$action;}}
         if(in_array('renew',$raw['stops'],true)&&Domain::where(['server_id'=>$binding->serverId,'tld'=>$t->tld,'account_fingerprint'=>$binding->fingerprint])->whereNotNull('reservation_name')->exists()){
-            throw new \DomainException('Retained holders require annual renewal support.');}
+            throw new \DomainException(ReviewedPublication::HOLDERS_NEED_RENEWAL);}
         // A verified checkbox is administrative intent only; this command never creates or ages Facts.
         return Edit::override($binding,$t->tld,$this->intent($raw),$rule,array_key_exists('transfer',$data)?$raw['transfers']&&!in_array('transfer',$raw['stops'],true):null);
     }

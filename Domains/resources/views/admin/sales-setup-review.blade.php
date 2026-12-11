@@ -3,6 +3,8 @@
     use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource;
     use Paymenter\Extensions\Servers\Domains\Admin\Support\{RegistrarFacts, SalesSetupReview, Staff, TldFacts};
     use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value;
+    use Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands;
+    use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferPublication;
     use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Reader, State};
     [$review, $result, $problem, $previous] = [$page->review, $page->outcome, $page->problem, $page->previousReview];
     $rows = $result['outcomes'] ?? $review['rows'] ?? [];
@@ -106,7 +108,7 @@
                     @elseif ($row['orders_paused'])
                         Orders are paused on {{ $account }}.
                     @endif
-                    @if ($row['orders_paused'] || in_array($row['reason'], ['Seller price missing.', 'Seller price unreadable.', 'Seller account off.'], true))
+                    @if ($row['orders_paused'] || in_array($row['reason'], [StaffCommands::PRICE_MISSING, StaffCommands::PRICE_UNREADABLE, OfferPublication::ACCOUNT_OFF], true))
                         {{ $accountLink }}
                     @endif
                 </p>

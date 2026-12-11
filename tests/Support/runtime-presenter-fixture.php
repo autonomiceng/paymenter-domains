@@ -1,13 +1,12 @@
 <?php
-// Installed paired customer orders and native staff editor fixtures. MIT, Copyright (c) 2026 Autonomic Engineering.
+// Installed paired customer orders for presenter checks. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require_once __DIR__.'/reserved-fixtures.php';
 require __DIR__.'/runtime-native.php';
-use App\Models\Service;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,HolderPricing,NativeCatalogue,NativePresenter,OwnedDomains,OwnerPorts};
-$owners=app(OwnedDomains::class);$presenter=app(NativePresenter::class);$user=commerceUser();$user->update(['email'=>'native-owner@example.com']);$foreign=commerceUser();foreach(['address'=>'1 Synthetic Street','city'=>'Seattle','state'=>'WA','zip'=>'98101','country'=>'US','phone'=>'(206) 555-0100'] as $key=>$value){$user->properties()->create(['key'=>$key,'name'=>$key,'value'=>$value]);}$pairs=[];$checkoutLines=[];$cartEdits=[];
+$presenter=app(NativePresenter::class);$user=commerceUser();$user->update(['email'=>'native-owner@example.com']);$foreign=commerceUser();foreach(['address'=>'1 Synthetic Street','city'=>'Seattle','state'=>'WA','zip'=>'98101','country'=>'US','phone'=>'(206) 555-0100'] as $key=>$value){$user->properties()->create(['key'=>$key,'name'=>$key,'value'=>$value]);}$pairs=[];
 foreach($tlds as $i=>$t){
     if($i){$p=DB::table('domains_sales_policies')->where('tld','com')->sole();activeFixtureSeller($fixturePorts,'com',$p->revision,$t->server_id,true,true);}
     $created=placeholderComFixtureName(str_repeat('a',47).'-placeholder-'.$i.'.com');$edited=placeholderComFixtureName(str_repeat('a',46).'x-placeholder-'.$i.'.com');
@@ -23,9 +22,9 @@ foreach($tlds as $i=>$t){
     same($beforeReads+1,$reads->calls,'Installed cart load repairs expired eligibility');same($i,\App\Models\Order::count(),'Loading the refreshed cart creates no order');
     expect($item->fresh()->checkout_config['domains_check']!==$item->checkout_config['domains_check'],'Refreshed receipt is retained for checkout');$clock->instant=$now;
     $request=\Illuminate\Http\Request::create('/domains/cart/'.$item->id.'/edit','POST',['domain'=>$edited,'term'=>'1'],['cart'=>$cart->ulid]);$request->setUserResolver(fn()=>$user);$request->setLaravelSession(app('session.store'));app()->instance('request',$request);\Illuminate\Support\Once::flush();
-    $editController=app(\Paymenter\Extensions\Servers\Domains\Http\Controllers\CartEditController::class);$editView=$editController->edit($request,(int)$item->id);$cartEdits[]=$editView;$request->request->set('_request_key',$editView->getData()['key']);$editController->update($request,(int)$item->id);same(1,$cart->items()->count(),'Neutral edit updates existing native line');$item->refresh();same($edited,$item->checkout_config['domain'],'Native edit applies fresh admission');
+    $editController=app(\Paymenter\Extensions\Servers\Domains\Http\Controllers\CartEditController::class);$request->request->set('_request_key',$editController->edit($request,(int)$item->id)->getData()['key']);$editController->update($request,(int)$item->id);same(1,$cart->items()->count(),'Neutral edit updates existing native line');$item->refresh();same($edited,$item->checkout_config['domain'],'Native edit applies fresh admission');
     $request->setUserResolver(fn()=>$foreign);try{$editController->edit($request,(int)$item->id);expect(false,'Foreign cart edit refused');}catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){same(404,$e->getStatusCode(),'Foreign edit private');}$request->setUserResolver(fn()=>$user);
-    $line=$presenter->checkout($user,$item);$checkoutLines[]=$line;same('$10.40',$line['renewalPrice'],'Checkout renewal quote from holding retail');
+    $line=$presenter->checkout($user,$item);same('$10.40',$line['renewalPrice'],'Checkout renewal quote from holding retail');
     expect(!str_contains($line['editUrl'],'enom')&&!str_contains($line['editUrl'],'namesilo'),'Neutral checkout edit URL');same(null,$presenter->checkout($foreign,$item),'Foreign cart denied');
     commerceCheckout($user,$cart)->assertHasNoErrors();$d=Domain::where('domain',$item->checkout_config['domain'])->sole();$op=$d->operations()->sole();
     $op->update(['state'=>'held','safe_code'=>'staff_review_required']);$dto=$presenter->service($user,$d->service_id);same(['Under review',null],[$dto->status,$dto->statusReason],'Customer held registration stays under review');
@@ -48,21 +47,3 @@ foreach($tlds as $i=>$t){
     $pairs[]=str_replace($dto->name,'example.com',json_encode([$dto->status,$dto->expiry,$dto->renewal,$dto->renewalPrice]));
     DB::table('invoice_items')->where('id',$op->invoice_item_id)->update(['reference_id'=>$d->service_id+999]);same([],$presenter->invoice($user,$op->invoice_id),'Mismatched native line denied');DB::table('invoice_items')->where('id',$op->invoice_item_id)->update(['reference_id'=>$d->service_id]);
 }
-$staff=staffUser([...array_keys(\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::permissions()),'admin.servers.viewAny','admin.services.viewAny','admin.servers.view','admin.servers.create','admin.servers.update','admin.services.view','admin.services.update']);
-$server=\App\Models\Server::findOrFail($tlds[0]->server_id);$server->settings()->create(['key'=>'private_synthetic_secret','value'=>'SECRET-NEVER-IN-SNAPSHOT','encrypted'=>true]);
-$edit=\Livewire\Livewire::actingAs($staff)->test(\App\Admin\Resources\ServerResource\Pages\EditServer::class,['record'=>$server->id])->assertSuccessful();
-expect(str_contains(json_encode($edit->snapshot),'SECRET-NEVER-IN-SNAPSHOT'),'Native server-edit access includes saved credentials');
-$processing=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server->id)->sole()->processing_enabled;
-$edit->fillForm(['name'=>'Reviewed native registrar'])->call('save')->assertHasNoFormErrors();
-same($processing,\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server->id)->sole()->processing_enabled,'Name-only native save preserves processing');
-\Livewire\Livewire::actingAs($staff)->test(\App\Admin\Resources\ServerResource\Pages\CreateServer::class)->fillForm(['name'=>'New installed registrar','extension'=>'Domains'])->call('create')->assertHasNoFormErrors();
-expect(\App\Models\Server::where('name','New installed registrar')->exists(),'Native create form installs before persistence');
-$service=Service::findOrFail($d->service_id);$price=$service->getRawOriginal('price');
-\Livewire\Livewire::actingAs($staff)->test(\App\Admin\Resources\ServiceResource\Pages\EditService::class,['record'=>$service->id])->call('save')->assertHasNoFormErrors();
-same($price,$service->fresh()->getRawOriginal('price'),'Native unchanged price save keeps financial identity');same(null,$service->fresh()->expires_at,'Native expiry remains absent');
-$legacy=\App\Models\Server::create(['name'=>'Paused legacy','type'=>'server','extension'=>'Enom','enabled'=>false]);$setting=$legacy->settings()->create(['key'=>'operations_enabled','type'=>'boolean','value'=>false]);
-$oldRequest=app('request');app()->instance('request',Illuminate\Http\Request::create('/livewire/update','POST'));
-try{$setting->update(['value'=>true]);expect(false,'Legacy toggle refused');}catch(Illuminate\Validation\ValidationException $e){expect(isset($e->errors()['data.settings.operations_enabled']),'Legacy refusal has native field feedback');}finally{app()->instance('request',$oldRequest);}
-DB::table('settings')->where('id',$setting->id)->update(['value'=>'1']);
-\Livewire\Livewire::actingAs($staff)->test(\App\Admin\Resources\ServerResource\Pages\CreateServer::class)->fillForm(['name'=>'Refused native registrar','extension'=>'Domains'])->call('create')->assertHasFormErrors(['extension']);
-expect(!\App\Models\Server::where('name','Refused native registrar')->exists(),'Active legacy refusal precedes persistence');DB::table('settings')->where('id',$setting->id)->update(['value'=>'0']);

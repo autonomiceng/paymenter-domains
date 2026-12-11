@@ -10,6 +10,8 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
 
 final class PricingRules
 {
+    public const ACCOUNT_REQUIRED = 'Bound Domains account required.';
+    public const DEFAULT_INVALID = 'Invalid default pricing rule.';
     public const KEY = 'pricing_rule';
     /** Until staff save Default pricing: count card fees, add 8%, then round up to .99. */
     private const NEW_ACCOUNT_DEFAULT = [...PricingRule::DEFAULT, 'mode' => 'markup_fee_percent', 'markup' => '8.00', 'round_up' => 'ending_99'];
@@ -27,7 +29,7 @@ final class PricingRules
         if ($lock && DB::transactionLevel() === 0) { throw new \LogicException('Rule locks require an outer transaction.'); }
         $setting = BusinessSetting::row(self::KEY, $lock);
         $rule = $setting ? $setting->value : self::NEW_ACCOUNT_DEFAULT;
-        if (!is_array($rule)) { throw new \DomainException('Invalid default pricing rule.'); }
+        if (!is_array($rule)) { throw new \DomainException(self::DEFAULT_INVALID); }
         if (($rule['mode'] ?? null) === 'markup_fee_percent') { $rule['card_fee'] = $fee ?? CardFee::read($lock); }
         return PricingRule::validate($rule);
     }
@@ -47,7 +49,7 @@ final class PricingRules
         $server = $query->firstOrFail();
         $account = Account::where('server_id', $id); if ($lock) { $account->lockForUpdate(); }
         if ($server->extension !== 'Domains' || !$account->first()) {
-            throw new \DomainException('Bound Domains account required.');
+            throw new \DomainException(self::ACCOUNT_REQUIRED);
         }
     }
 }

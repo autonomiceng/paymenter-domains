@@ -21,6 +21,8 @@ final readonly class Accounts
     public const RENEWAL_UNAVAILABLE = ['Live' => 'Live renewal deployment is unavailable.', 'TEST' => 'TEST renewal deployment is unavailable.'];
     /** The same for a management switch, raised by EnomTestManagement::review. */
     public const MANAGEMENT_UNAVAILABLE = ['Live' => 'Live management deployment is unavailable.', 'TEST' => 'TEST management deployment is unavailable.'];
+    /** The same for a transfer switch. */
+    public const TRANSFER_UNAVAILABLE = ['Live' => 'Live transfer deployment is unavailable.', 'TEST' => 'TEST transfer deployment is unavailable.'];
 
     public function __construct(private AccountBinding $binding) {}
 
@@ -97,7 +99,7 @@ final readonly class Accounts
             $on = ($data['accept'] ?? false) === true;
             $live = $b->environment === Environment::Live;
             $label = $live ? 'Live' : 'TEST';
-            $unavailable = $feature === 'renewal' ? self::RENEWAL_UNAVAILABLE[$label] : $label.' '.$feature.' deployment is unavailable.';
+            $unavailable = ($feature === 'renewal' ? self::RENEWAL_UNAVAILABLE : self::TRANSFER_UNAVAILABLE)[$label];
             if ((str_starts_with($review->action, 'live_') || $review->action === 'activate') !== $live
                 || ($on && !$this->purchaseEnabled($feature))) { throw new \DomainException($unavailable); }
             $value = null;
