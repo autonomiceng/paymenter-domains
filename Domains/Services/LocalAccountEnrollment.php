@@ -2,9 +2,10 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{RegistrarFactories, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 /** Stable local lineage independent of credentials and provider contacts. */
 final class LocalAccountEnrollment
@@ -18,12 +19,13 @@ final class LocalAccountEnrollment
         $environment = Environment::tryFrom((string) config('domains.namesilo_account.environment', ''));
         if (!$environment) { return false; }
         if (NameSiloSandbox::enabled()) { throw new \DomainException('Choose one NameSilo enrollment composition.'); }
+        // The admitted read runtime for this deployment: the domain reader and the adoption reader share it.
+        $runtime = static function(AccountBinding $binding, Clock $clock) use ($environment): \Closure {
+            if($binding->environment!==$environment){throw new \DomainException('Credential environment changed.');}
+            return $environment===Environment::Test?NameSilo\TestRuntime::reader($binding,$clock):NameSilo\LiveRuntime::reader($binding,$clock);
+        };
         $registry->register('namesilo', RegistrarRegistry::CREDENTIAL_KEYS['namesilo'], new NameSilo\AccountVerifier,
-            static function(AccountBinding $binding) use ($environment): NameSilo\Driver {
-                if($binding->environment!==$environment){throw new \DomainException('Credential environment changed.');}
-                $clock=app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class);
-                return ($environment===Environment::Test?NameSilo\TestRuntime::reader($binding,$clock):NameSilo\LiveRuntime::reader($binding,$clock))($binding);
-            },
+            static fn(AccountBinding $binding): NameSilo\Driver => $runtime($binding, app(Clock::class))($binding),
             static function (AccountBinding $binding, #[\SensitiveParameter] array $credentials) use ($environment): NameSilo\Driver {
                 if ($binding->environment !== $environment) { throw new \DomainException('Credential environment changed.'); }
                 if($environment===Environment::Live){
@@ -31,6 +33,7 @@ final class LocalAccountEnrollment
                 }
                 return new NameSilo\Driver(new NameSilo\Client($binding, $credentials['api_key']), []);
             }, false,
+            adoptionReaderFactory: RegistrarFactories::nameSiloAdoption($runtime),
             authenticator: new NameSilo\CredentialAuthenticator($environment, $transport), readerEnvironment: $environment);
         return true;
     }

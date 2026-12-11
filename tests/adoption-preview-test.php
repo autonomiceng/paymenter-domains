@@ -131,6 +131,7 @@ DB::table('roles')->where('id',$staff->role_id)->update(['permissions'=>json_enc
 config(['domains.adoption.enabled'=>true]); staffPanel();
 app()->instance(\Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionReader::class,$reader);
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class,$bindings);
 $page=\Livewire\Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\AdoptDomain::class)
     ->callAction('choose',data:['customer'=>$owner->id,'service'=>$service->id,'account'=>$binding->serverId])
     ->callAction('readback',data:['reason'=>'Synthetic TEST rehearsal'])->assertHasNoActionErrors()->assertActionDisabled('confirm');

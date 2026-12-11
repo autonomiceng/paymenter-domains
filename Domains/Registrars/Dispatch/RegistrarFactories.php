@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
-use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
+use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, Query, RenewalStatus};
 use Paymenter\Extensions\Servers\Domains\Registrars\{Enom, NameSilo};
 use Paymenter\Extensions\Servers\Domains\Services\{EnomTestRegistration, EnomTestTransfer,
@@ -81,6 +81,13 @@ final class RegistrarFactories
                 return new Enom\Driver(new Enom\ReadAdapter($binding,$credentials['uid'],$credentials['token']),$endings);
             }, readerEnvironment: $environment);
         return true;
+    }
+    /** NameSilo import reads through the deployment's admitted read runtime, with the same clock and read limiter as Enom's.
+     * @param \Closure(AccountBinding, Clock): \Closure $runtime */
+    public static function nameSiloAdoption(\Closure $runtime): \Closure
+    {
+        return static fn(AccountBinding $binding, #[\SensitiveParameter] array $credentials, Clock $clock): NameSilo\NameSiloAdoptionReader =>
+            NameSilo\NameSiloAdoptionReader::factory($runtime($binding, $clock), Runtime::limiter())($binding, $credentials, $clock);
     }
     /** Enom uses these suffixes for read/reconciliation parsing. Sending has separate fresh-fact gates. */
     private static function endings(AccountBinding $b): array
