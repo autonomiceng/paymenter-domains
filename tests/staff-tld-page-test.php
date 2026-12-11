@@ -140,9 +140,9 @@ foreach([1,2] as $i){
     foreach(Price::where('server_id',$enom->server_id)->get() as $price){$saved=$price->getRawOriginal();unset($saved['id']);$detailPrices[]=DB::table('domains_prices')->insertGetId([...$saved,...$binding]);}
 }
 [$detail,$fourAccounts]=$detailRead($grants);
-// Five account materializations, only one with the full checkpoint; no query growth.
+// Three account materializations (one credential-fence read per ending), only one with the full checkpoint; no query growth.
 same($twoAccounts,$fourAccounts,'All detail query counts stay fixed as accounts grow');
-same(['domains_prices'=>1,'domains_domains'=>1,'domains_sales_policies'=>2,'domains_accounts'=>5,'full_accounts'=>1],$fourAccounts,'Only the active batch and credential-fence reads remain');
+same(['domains_prices'=>1,'domains_domains'=>1,'domains_sales_policies'=>2,'domains_accounts'=>3,'full_accounts'=>1],$fourAccounts,'Only the active batch and credential-fence reads remain');
 expect(in_array('<Extra & 1>',array_column($detail,'name'),true),'Account names are kept as they are');
 $all=Paymenter\Extensions\Servers\Domains\Models\Tld::where('tld','com')->orderBy('server_id')->get();same($all->count(),count($detail),'One entry per bound account');
 foreach($all as $i=>$row){
