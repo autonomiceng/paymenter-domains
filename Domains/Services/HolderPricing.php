@@ -6,11 +6,10 @@ use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 
 use App\Models\Service;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, Capabilities};
-use Paymenter\Extensions\Servers\Domains\Contracts\NativeRepriceGuard;
 use Paymenter\Extensions\Servers\Domains\Data\RenewalPrice;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 
-final class HolderPricing implements NativeRepriceGuard
+final class HolderPricing
 {
     public function __construct(private readonly PriceCatalogue $catalogue, private readonly ?Capabilities $offers = null) {}
 
@@ -49,11 +48,5 @@ final class HolderPricing implements NativeRepriceGuard
             if ($memo[$key] !== null) { return $memo[$key]; }
         }
         return RetailLine::decimal($service->price);
-    }
-
-    /** Compatibility contract delegates to the sole locked native save authority. */
-    public function assertSave(Service $service, Domain $domain, \DateTimeImmutable $now): void
-    {
-        NativeDomainGuard::assertSave($service, $domain, $now, $this);
     }
 }

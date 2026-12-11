@@ -145,8 +145,6 @@ pre-send expiry. Optional status `expiration` must be a valid date agreeing with
 conflicting evidence stays unresolved with an alert. absent original sealed ordinary proof retains Cost, with
 no backfill.
 
-none is implemented here.
-
 
 Late contact correction preserves the code-entry cutoff. A paid, definitely-unsent contact hold
 may use audited owner/staff readmission after that cutoff only with a valid code and an
