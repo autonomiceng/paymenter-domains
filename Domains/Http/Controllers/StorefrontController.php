@@ -98,7 +98,7 @@ final class StorefrontController extends Controller
             return response()->json(['status' => 'in_cart', 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'replace' => $replace,
                 'tile' => $request->boolean('tile')])->render()]);
         }
-        try { $result = $this->storefront->check($input, $transfer); }
+        try { $result = $this->storefront->check($input, $transfer, $request->boolean('tile')); }
         catch (\InvalidArgumentException) { return response()->json(['status' => 'invalid', 'message' => 'Enter a valid domain name.'], 422); }
         catch (\Throwable $e) { \Illuminate\Support\Facades\Log::warning('Domains search failed.',CartHandoffFailure::context($e,'search')); return response()->json(['status' => 'error', 'message' => 'Couldn’t check this name.'], 503); }
         if (in_array($result['status'], ['available', 'transferable'], true)) {

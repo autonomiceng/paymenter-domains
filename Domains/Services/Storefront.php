@@ -129,9 +129,13 @@ class Storefront
         return $ids->filter(static fn ($id) => ($environments[$id] ?? null) === 'test')->keys()->all();
     }
 
-    /** Safe public result only. Any reservation has the SAME response regardless of owner or lifecycle. */
-    public function check(string $input, bool $transferOnly = false): array
+    /**
+     * Safe public result only. Any reservation has the SAME response regardless of owner or lifecycle.
+     * $suggestion: a suggested name on Register shows only when available, so a taken one needs no transfer read.
+     */
+    public function check(string $input, bool $transferOnly = false, bool $suggestion = false): array
     {
+        $suggestion = $suggestion && !$transferOnly;
         $name = CanonicalName::normalize($input);
         $ending = PolicyEndings::parse($name)['tld'];
         $base = ['domain' => $name, 'sld' => substr($name, 0, -strlen($ending)-1), 'tld' => $ending, 'status' => 'taken',
@@ -150,7 +154,7 @@ class Storefront
         }
         $offers = $this->registerOffers($display);
         if (!$offers && !$transfer) { return [...$base, 'status' => 'held']; }
-        if (!$offers) { return $this->transferResult($name, $transfer, $base, $transferOnly); }
+        if (!$offers) { return $suggestion ? [...$base, 'status' => 'held'] : $this->transferResult($name, $transfer, $base, $transferOnly); }
         $selection = reset($offers)['selection'];
         $driver = $this->bindings->reader($selection->serverId);
         if ($driver->binding()->fingerprint !== $selection->fingerprint) { throw new \DomainException('Search account changed.'); }
@@ -188,7 +192,7 @@ class Storefront
             return [...$base, 'status' => 'available', 'price' => $offers[$term]['price'], 'renew' => $offers[$term]['renew'],
                 'term' => $term, 'terms' => array_map(static fn ($offer) => $offer['price'], $offers), 'facts' => $facts];
         }
-        return $transfer ? $this->transferResult($name, $transfer, $base, $transferOnly, registrationTaken: !$transferOnly) : $base;
+        return $transfer && !$suggestion ? $this->transferResult($name, $transfer, $base, $transferOnly, registrationTaken: !$transferOnly) : $base;
     }
 
     /** Transfer eligibility has its own registrar/RDAP checks; registration term gates grant no authority here. */
