@@ -17,5 +17,4 @@ final class Installation
     public static function expectedTables(): array { return Registry::expectedTables(); }
     public function install(): void { Installer::install(); }
     public function verify(): void { Verification::run(); }
-    public function verifyForOrders(): void { Verification::forOrders(); }
 }

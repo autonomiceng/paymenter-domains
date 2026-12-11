@@ -123,7 +123,8 @@
       "tests/test_installed_package_enom_test.py",
       "tests/test_installed_package_enom_transfer.py",
       "tests/test_installed_package_fresh.py",
-      "tests/test_installed_package_namesilo.py"
+      "tests/test_installed_package_namesilo.py",
+      "tests/test_installed_package_upgrade.py"
     ],
     "tests/test_installed_package.py": [
       "tests/test_installed_namesilo_enrollment.py",
@@ -135,7 +136,8 @@
       "tests/test_installed_package_enom_test.py",
       "tests/test_installed_package_enom_transfer.py",
       "tests/test_installed_package_fresh.py",
-      "tests/test_installed_package_namesilo.py"
+      "tests/test_installed_package_namesilo.py",
+      "tests/test_installed_package_upgrade.py"
     ],
     "tests/Support/enom-renewal-*-cases.php": ["tests/test_installed_package_enom_renewal.py"],
     "tests/Support/enom-renewal-race.php": ["tests/test_installed_package_enom_renewal.py"],
@@ -169,6 +171,9 @@
     "tests/Support/runtime-enom-*.php": ["tests/test_installed_package_enom_exchange.py"],
     "Domains/Operations/Authority/*.php": ["tests/operation-writer-test.php", "tests/schema-test.php", "tests/test_operation_schema_mariadb.py"],
     "Domains/Installation/SchemaVerifier.php": ["tests/test_schema_foreign_keys_mariadb.py", "tests/test_operation_schema_mariadb.py"],
+    "Domains/Installation/Installer.php": ["tests/test_installed_package_upgrade.py", "tests/test_schema_step_mariadb.py"],
+    "Domains/Installation/SchemaChange.php": ["tests/test_installed_package_upgrade.py", "tests/test_schema_step_mariadb.py"],
+    "tests/Support/schema-step/*": ["tests/test_installed_package_upgrade.py", "tests/test_schema_step_mariadb.py"],
     "tests/Support/mariadb-operation-schema.php": ["tests/test_operation_schema_mariadb.py"],
     "tests/Support/mariadb-schema-foreign-keys.php": ["tests/test_schema_foreign_keys_mariadb.py"],
     "Domains/database/migrations/*": [

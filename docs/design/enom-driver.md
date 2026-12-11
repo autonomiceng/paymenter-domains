@@ -81,7 +81,7 @@ are zero (the neutral pricing lane owns that mapping). No floats or rounding are
 `Cost::advisory` validates account, query, units, precision and observation dates before using the exact total.
 Persisted PriceSnapshot contracts remain unchanged. Quotes use a local age
 (default 300 seconds, maximum one day), not a provider charge guarantee. Catalogue reads
-require a separate caller-selected age (1 second to 31 days), set from the account's price freshness. The source daily sync did not expire prices;
+require a separate age, set from the account's price freshness (24 to 168 hours, default 48; `Data/CatalogueFreshness`). The source daily sync did not expire prices;
 this explicit policy is required by the neutral catalogue contract.
 RequestContext's additive `now()` accessor uses its accepted deadline clock for these checks.
 

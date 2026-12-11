@@ -55,7 +55,8 @@ and provenance, validating zone against offset; unknown timezone is never invent
 
 Result casts/debug/JSON carry summaries only; the explicit `evidence()` accessor is server-only.
 Serialization and cloning are refused so evidence cannot silently disappear or enter logs/jobs.
-The request writer persists the facts it needs as encrypted evidence rows.
+The request writer persists the facts it needs as encrypted evidence rows, and purchase evidence in the attempt's
+encrypted `purchase_evidence` column (`domains_operation_attempts`).
 Individual fact DTOs contain private financial/domain information and must not enter customer views.
 
 ## Evidence limits

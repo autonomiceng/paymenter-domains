@@ -6,12 +6,17 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
 
 import build
 import native
+
+ROOT = Path(__file__).resolve().parents[1]
+SCHEMA_STEP = ROOT / "tests/Support/schema-step"
+SCHEMA_STEP_NAME = "2026_12_31_000001_add_domains_probe_note"
 
 # Marks an app the runner copied for one command and removes with that command.
 DISPOSABLE = ".domains-disposable-app"
@@ -111,3 +116,22 @@ def upload(root, package, receipt):
     shutil.copyfile(root / package / receipt['archive'], upload)
     build.verify(upload, receipt)
     return upload
+
+
+def schema_step_source(parent):
+    """The runtime as a release after launch would ship it: the baseline frozen at today's shape and one test-only
+    step after it that adds a column to operations. Returns the new Domains directory inside PARENT."""
+    source = parent / "Domains"
+    shutil.copytree(ROOT / "Domains", source)
+    shutil.copyfile(SCHEMA_STEP / (SCHEMA_STEP_NAME + ".php"), source / "database/migrations" / (SCHEMA_STEP_NAME + ".php"))
+    shutil.copyfile(SCHEMA_STEP / "ProbeOperationSchema.php", source / "Installation/ProbeOperationSchema.php")
+    registry = source / "Installation/Registry.php"
+    text = registry.read_text()
+    listed = re.search(r"public const SCHEMAS = \[(.*?)\];", text, re.S)
+    baseline = "public const BASELINE_SCHEMAS = self::SCHEMAS;"
+    if not listed or baseline not in text or not re.search(r"\bOperationSchema::class,", listed[1]):
+        raise ValueError("Registry layout changed; update the schema step fixture.")
+    current = re.sub(r"\bOperationSchema::class,", "ProbeOperationSchema::class,", listed[1])
+    text = text.replace(baseline, "public const BASELINE_SCHEMAS = [" + listed[1] + "];")
+    registry.write_text(text.replace(listed[0], "public const SCHEMAS = [" + current + "];"))
+    return source

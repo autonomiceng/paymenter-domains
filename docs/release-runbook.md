@@ -25,6 +25,8 @@ Keep credentials, contact data, transfer codes and raw provider replies out of t
    `tests/test_installed_package.py` and `tests/test_installed_package_fresh.py` exercise
    the native uploader, default-held registration and preservation of records across reinstalls.
    `tests/runtime-install-test.php` covers refusal of damaged retained storage.
+   `tests/test_installed_package_upgrade.py` upgrades a retained install across one
+   test-only schema step and installs the same package fresh.
    Also run `python3 scripts/test.py --only tests/test_schema_mariadb.py` with the prerequisites in
    [coverage notes](testing-coverage/native-lifecycle.md#mysqlmariadb-schema-identifiers-and-native-lifecycle).
    This opt-in rehearsal proves fresh install and retained reinstall/upgrade on real
@@ -170,7 +172,7 @@ workers and back up the database. Remove the two retired tables,
 No production installation exists yet. Before the first production install, every
 stored-schema change reaches the demo by a fresh install; releases ship no
 conversion of retained schema. After the first production install, a retained
-database changes only by a release that ships its own conversion.
+database changes only by a release that ships its own schema step (below).
 
 The release that moves renewal attempts to the operation step, attempt and evidence
 tables registers a baseline without the four retired renewal columns. A retained
@@ -192,6 +194,56 @@ with its history intact. Use this fresh-install procedure for the demo:
    package must keep every attempt and evidence row.
 
 Never point the new package at the old database.
+
+### Schema steps after launch
+
+Freeze the baseline in the launch release. `Registry::BASELINE_SCHEMAS` then stops
+being `self::SCHEMAS`: copy the definitions and seeds of each class it lists into
+classes only the baseline uses, list those, and never edit them or the baseline
+migration again. The feature classes in `Registry::SCHEMAS` keep describing the
+current shape. Every later change to them ships, in the same release, as a new
+migration after the baseline:
+
+- Its name has a later date and contains `domains`. It extends `Installation\SchemaChange`.
+- `apply()` makes the change. `schemas()` lists classes defining each table the step
+  creates or changes, as the step leaves them; like the baseline, they never change.
+  A step that also converts rows extends `verify()` with a check of those rows.
+- A released step never changes; a later change is a new step. No step drops a table yet.
+
+The installer runs pending steps from the native install, upload and upgrade, and when
+a Domains server is created, under its lock. It requires the recorded Domains migrations
+to be an exact prefix of the package's list and the tables to match the shape that
+prefix leaves. It runs each pending step in order and records it only after the step's
+check, then checks the full current shape before it records verification. While a step is
+pending, every new order is refused with a maintenance message before its invoice, the log
+names the staff fix, and processing refuses. Deleting the verification record is not a pause.
+
+For a release that carries a schema step:
+
+1. Pause: turn processing and **Renewals** off on every Domains account and withdraw
+   intended sales.
+2. Drain workers until no claim, send, registrar read or queued Domains job is running.
+   Sealed and uncertain attempts stay as they are; the step must keep them.
+3. Back up the database with the matching package archive and encryption keys, and
+   confirm the backup restores.
+4. Rehearse on a private clone restored from that backup: upload the package and confirm
+   the step is recorded after the baseline, the full check records verification, and
+   every invoice, payment, credit, operation and evidence row is unchanged. On MariaDB
+   also run `tests/test_schema_step_mariadb.py`.
+5. Upload the package. Confirm the same three results.
+6. Reopen: turn processing and **Renewals** back on per account once the feature checks
+   above pass, and confirm one checkout.
+
+If the upgrade stops, it has recorded nothing:
+
+- "Domains migration history does not match this package": the database belongs to
+  another package. Keep processing paused; upload the package that recorded it, or
+  restore the backup taken with that package.
+- "Domains tables differ from the shape their recorded migrations leave": schema changes
+  commit as they run, so a step that stopped part way can leave its change unrecorded.
+  Restore the backup from step 3 and upload again. Never repair tables or migration rows by hand.
+- Any other step error: the step is not recorded, but its changes may remain. Restore the
+  backup from step 3, fix the cause and upload again.
 
 ## Support decisions
 

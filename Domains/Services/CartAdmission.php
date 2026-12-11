@@ -5,9 +5,10 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 
 use App\Classes\Cart as NativeCart;
 use App\Models\{CartItem, Order, Product, Service};
-use Illuminate\Support\Facades\{Auth, DB, Event};
+use Illuminate\Support\Facades\{Auth, DB, Event, Log};
 use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
 use Paymenter\Extensions\Servers\Domains\Data\SaleSelection;
+use Paymenter\Extensions\Servers\Domains\Installation\Verification;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 
 /** One batch in native Order Creating, after all native user/coupon/product locks. */
@@ -253,6 +254,11 @@ class CartAdmission
 
     private function admit(Order $order): void
     {
+        // Every order reads Domains tables below; none is admitted while an upgrade has an unrecorded step.
+        if (!Verification::recorded()) {
+            Log::warning(Verification::PAUSED_STAFF);
+            throw new \App\Exceptions\DisplayException(Verification::PAUSED);
+        }
         try { $holds=AccountMoneyHolds::open(\App\Models\User::findOrFail($order->user_id)); }
         catch (\DomainException) { throw new \App\Exceptions\DisplayException(AccountMoneyHolds::CUSTOMER_UNAVAILABLE); }
         if($holds){

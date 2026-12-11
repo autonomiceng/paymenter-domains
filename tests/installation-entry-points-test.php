@@ -14,7 +14,7 @@ $members = [
     ],
     Installation::class => [
         'static' => ['legacy' => 'void', 'tables' => 'array', 'expectedTables' => 'array'],
-        'instance' => ['install' => 'void', 'verify' => 'void', 'verifyForOrders' => 'void'],
+        'instance' => ['install' => 'void', 'verify' => 'void'],
         'constants' => ['BASELINE', 'SCHEMAS', 'VERIFIED_KEY'],
     ],
 ];
