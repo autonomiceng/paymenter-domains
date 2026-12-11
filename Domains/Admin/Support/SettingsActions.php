@@ -734,6 +734,8 @@ final class SettingsActions
                 Accounts::MANAGEMENT_UNAVAILABLE['Live']=>'Live changes are off for this account or site. Check the DNS, nameservers and contacts row on the account page. Nothing was saved.',
                 Accounts::MANAGEMENT_UNAVAILABLE['TEST']=>'Test changes are off for this account or site. Check the DNS, nameservers and contacts row on the account page. Nothing was saved.',
                 Accounts::RENEWAL_UNAVAILABLE['TEST']=>'Test renewals are off for this account or site. Check the Renewals row on the account page. Nothing was saved.',
+                Accounts::TRANSFER_UNAVAILABLE['Live']=>'Live transfers are off for this account or site. Check the Transfers (Experimental) row on the account page. Nothing was saved.',
+                Accounts::TRANSFER_UNAVAILABLE['TEST']=>'Test transfers are off for this account or site. Check the Transfers (Experimental) row on the account page. Nothing was saved.',
                 default=>match($name){'enroll_sandbox'=>self::GENERIC_OUTCOME_UNKNOWN,'seller'=>'The registrar change could not be saved. Reopen Change registrar and try again.',default=>'Check this page, then try again. If it fails again, open System checks on the registrar account.'}};
     }
 }

@@ -3,8 +3,9 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementForms};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
+use Paymenter\Extensions\Servers\Domains\Services\RuntimeIneligible;
 /** The client domain page: its one notice and the Renewal card rows, from the page DTOs alone. */
 final class DomainPage
 {
@@ -44,10 +45,10 @@ final class DomainPage
         $nameservers = self::nameserverNotice($d, $contact);
         $notice = match (true) {
             // A nameserver step restores service, so it stays with its action and the renewal check is said beside it.
-            $renewalCheck!==null && $nameservers!==null => [...$nameservers, 'text' => $nameservers['text'].' '.($renewalCheck['brief'] ?? $renewalCheck['body']).($d->changesUnavailable && $d->changesRefused===self::PROCESSING_OFF ? ' '.self::PAUSED : '')],
+            $renewalCheck!==null && $nameservers!==null => [...$nameservers, 'text' => $nameservers['text'].' '.($renewalCheck['brief'] ?? $renewalCheck['body']).($d->changesUnavailable && $d->changesRefused===RuntimeIneligible::PROCESSING_DISABLED ? ' '.self::PAUSED : '')],
             // The rows lose their Edit while changes wait, so the one notice says why (DESIGN.md P-ACT-8).
             // Confirming the renewal does not reopen changes the account switched Off, an earlier request holds or Orders off pauses, so those cases say what does.
-            $renewalCheck!==null => ['tone'=>'info','text'=>$renewalCheck['body'].(!$d->changesUnavailable ? '' : ($d->changesRefused === DomainManagement::SWITCH_OFF ? ' '.self::SWITCH_OFF_AFTER : (is_int($d->changesRefused) ? ' '.self::EARLIER_AFTER : (($d->changesRefused === self::PROCESSING_OFF) ? ' '.self::PAUSED : ' '.self::CHANGES_AFTER)))),'action'=>$contact,'asks'=>$renewalCheck['asks']??false],
+            $renewalCheck!==null => ['tone'=>'info','text'=>$renewalCheck['body'].(!$d->changesUnavailable ? '' : ($d->changesRefused === DomainManagement::SWITCH_OFF ? ' '.self::SWITCH_OFF_AFTER : (is_int($d->changesRefused) ? ' '.self::EARLIER_AFTER : (($d->changesRefused === RuntimeIneligible::PROCESSING_DISABLED) ? ' '.self::PAUSED : ' '.self::CHANGES_AFTER)))),'action'=>$contact,'asks'=>$renewalCheck['asks']??false],
             $d->syncPaused => self::ours('Sync paused: the demo registrar is off. Nameservers show when it resumes.', $contact),
             $d->setupPending => self::ours('We’re confirming this domain. Changes and renewals start after that. If it expires soon, let us know.', $contact),
             $order === 'unpaid' => ['tone' => 'warn', 'text' => 'This order isn’t paid yet. Pay the invoice to start the '.$word.'.', 'action' => ['label' => 'Pay invoice', 'url' => $d->order['invoice'], 'button' => true]],
@@ -94,13 +95,11 @@ final class DomainPage
     }
     /** Why changes wait, in the customer's words, by the refusal reason DomainManagement gives. */
     private const HELD = [
-        'Prior operation unresolved.' => 'Changes open once an earlier change finishes.',
-        'Current records required.' => 'Changes open once we’ve read this domain’s records from the registrar.',
-        'Management lifecycle held.' => 'Changes are on hold for this domain right now.',
-        self::PROCESSING_OFF => self::PAUSED,
+        DomainManagement::PRIOR_UNRESOLVED => 'Changes open once an earlier change finishes.',
+        ManagementForms::RECORDS_REQUIRED => 'Changes open once we’ve read this domain’s records from the registrar.',
+        DomainManagement::LIFECYCLE_HELD => 'Changes are on hold for this domain right now.',
+        RuntimeIneligible::PROCESSING_DISABLED => self::PAUSED,
     ];
-    /** DomainManagement's refusal while registrar orders are off. */
-    private const PROCESSING_OFF = 'Registrar processing is disabled.';
     /** A notice for work that is ours: blue, with the way to reach us. */
     private static function ours(string $text, ?array $contact): array
     { return ['tone' => 'info', 'text' => $text, 'action' => $contact]; }

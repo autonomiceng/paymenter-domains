@@ -347,7 +347,7 @@ class Storefront
             'transfer_previous_lock' => 'This domain was transferred less than '.$days[1].' days ago.'.$until,
             'transfer_not_registered' => 'This domain isn’t registered. Check the spelling, or register it here.',
             'local_unavailable' => 'This domain cannot be transferred here. Contact support for help.',
-            'ending', 'Transfer ending is not accepted.' => TransferWay::refusal($base['tld']),
+            'ending', TransferPrecheck::ENDING_REFUSED => TransferWay::refusal($base['tld']),
             'transfer_pending' => 'A transfer is already in progress. Wait for it to finish, then try again.',
             'transfer_redemption' => 'This domain is in redemption. Restore it at your current registrar before transferring it.',
             'transfer_pending_delete' => 'This domain is pending deletion. Contact your current registrar about recovery before transferring it.',
@@ -357,13 +357,13 @@ class Storefront
         };
         if ($registrarLocked && in_array($reason, ['transfer_creation_lock', 'transfer_previous_lock'], true)) { $message .= ' Unlock this domain at your current registrar before transferring it.'; }
         $known = in_array($reason, ['transfer_locked', 'transfer_creation_lock', 'transfer_previous_lock', 'transfer_not_registered',
-            'local_unavailable', 'ending', 'Transfer ending is not accepted.', 'transfer_pending', 'transfer_redemption', 'transfer_pending_delete',
+            'local_unavailable', 'ending', TransferPrecheck::ENDING_REFUSED, 'transfer_pending', 'transfer_redemption', 'transfer_pending_delete',
             'transfer_maximum_term', 'premium', 'premium_name'], true);
         $wait = in_array($reason, ['transfer_creation_lock', 'transfer_previous_lock', 'transfer_pending'], true);
         $action = in_array($reason, ['transfer_locked', 'transfer_redemption', 'transfer_pending_delete'], true);
         return [...$base, 'status' => !$known ? 'transfer_unconfirmed' : ($wait ? 'transfer_wait' : 'transfer_refused'),
             'refusalTone' => $reason === 'transfer_pending' ? 'info' : (($action || $wait) ? 'warn' : 'muted'), 'message' => $message, 'register' => $reason === 'transfer_not_registered',
-            'support' => !$known || in_array($reason, ['local_unavailable', 'ending', 'Transfer ending is not accepted.', 'transfer_maximum_term', 'premium', 'premium_name'], true)];
+            'support' => !$known || in_array($reason, ['local_unavailable', 'ending', TransferPrecheck::ENDING_REFUSED, 'transfer_maximum_term', 'premium', 'premium_name'], true)];
     }
 
     /** A failed registrar check always says why and what to do next. */
