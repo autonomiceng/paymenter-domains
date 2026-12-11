@@ -173,6 +173,8 @@
     "Domains/Installation/SchemaVerifier.php": ["tests/test_schema_foreign_keys_mariadb.py", "tests/test_operation_schema_mariadb.py"],
     "Domains/Installation/Installer.php": ["tests/test_installed_package_upgrade.py", "tests/test_schema_step_mariadb.py"],
     "Domains/Installation/SchemaChange.php": ["tests/test_installed_package_upgrade.py", "tests/test_schema_step_mariadb.py"],
+    "Domains/Installation/Verification.php": ["tests/test_installed_package_upgrade.py", "tests/test_schema_step_mariadb.py"],
+    "scripts/installed_fixture.py": ["tests/test_installed_package_upgrade.py"],
     "tests/Support/schema-step/*": ["tests/test_installed_package_upgrade.py", "tests/test_schema_step_mariadb.py"],
     "tests/Support/mariadb-operation-schema.php": ["tests/test_operation_schema_mariadb.py"],
     "tests/Support/mariadb-schema-foreign-keys.php": ["tests/test_schema_foreign_keys_mariadb.py"],
