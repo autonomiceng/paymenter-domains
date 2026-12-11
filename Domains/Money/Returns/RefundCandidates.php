@@ -5,7 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 use Illuminate\Database\Eloquent\Builder;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\PurchaseFinalAnswer;
-use Paymenter\Extensions\Servers\Domains\Services\{RefundProof, RegistrationRefusals, TransferRejections};
+use Paymenter\Extensions\Servers\Domains\Services\{RefundProof, RegistrationRefusals};
+use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 /** Shared queue selection only. Returns and refusal proof are checked under holding locks.
  * A candidate is never proof of credit eligibility; SQL intentionally includes credited rows.

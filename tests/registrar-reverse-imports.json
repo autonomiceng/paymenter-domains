@@ -257,16 +257,6 @@
   "Services\\EnomTestRenewal",
   "Services\\EnomTestTransfer"
  ],
- "Services/TransferReadBudget.php": [
-  "Services\\EnomLive",
-  "Services\\EnomLiveCallSchema",
-  "Services\\EnomLiveCalls",
-  "Services\\EnomTestCalls",
-  "Services\\EnomTestSendLimit"
- ],
- "Services/TransferRejections.php": [
-  "Registrars\\NameSilo\\TransferState"
- ],
  "Staff/Holdings/DomainDecisions.php": [
   "Services\\EnomTestRenewal"
  ],
@@ -274,6 +264,16 @@
   "Services\\EnomTestRegistration",
   "Services\\EnomTestRenewal",
   "Services\\EnomTestTransfer"
+ ],
+ "Transfer/Execution/TransferReadBudget.php": [
+  "Services\\EnomLive",
+  "Services\\EnomLiveCallSchema",
+  "Services\\EnomLiveCalls",
+  "Services\\EnomTestCalls",
+  "Services\\EnomTestSendLimit"
+ ],
+ "Transfer/Execution/TransferRejections.php": [
+  "Registrars\\NameSilo\\TransferState"
  ],
  "resources/views/partials/owner-renew.blade.php": [
   "Services\\EnomLateRenewal"

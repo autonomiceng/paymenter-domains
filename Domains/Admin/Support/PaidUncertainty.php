@@ -105,7 +105,7 @@ final class PaidUncertainty
         $start = StaffReviewHistory::startedAt($op, $renewal)?->getTimestamp();
         $worker = Operations::worker($op, $renewal?->attempt());
         $deadline = $op->action === 'transfer'
-            ? \Paymenter\Extensions\Servers\Domains\Services\TransferPolling::deadline($op)
+            ? \Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling::deadline($op)
             : (($worker ? Operations::workerUntil($worker)->getTimestamp() : null) ?? ($start === null ? null : $start + \Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::LEASE_SECONDS));
         return $deadline !== null && $now >= $deadline ? State::Delayed : State::Checking;
     }

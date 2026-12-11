@@ -18,7 +18,7 @@ same('Ready to send. Orders are off for this account.',RequestFacts::readyMessag
 $payload=$ready->getRawOriginal('payload');
 \Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$ready->id)->update(['payload'=>'unreadable']);
 \Illuminate\Support\Facades\Auth::setUser($staff);
-$notice=\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::notice($ready->domain->fresh());
+$notice=\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainNotices::notice($ready->domain->fresh());
 expect(str_contains($notice['title'],'not sent'),'Unreadable ready payload falls back to the held domain notice');
 same('Check request #'.$ready->id,$notice['action']['label'],'Unreadable ready payload retains the request recovery link');
 \Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$ready->id)->update(['payload'=>$payload]);

@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AttemptFacts, OperationAttempts, OperationWriter, PurchaseFinalAnswer, Transition, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalCompletion, RenewalDecision, RenewalProof};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundPayment, ReturnOutcome};
+use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections;
 /** An account-specific support answer is evidence, never permission to resend a purchase. */
 final class RegistrarAnswers
 {

@@ -18,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarAccount, Registra
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Services\TransferFollowup;
+use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferFollowup;
 
 tldPanel();
 $panel=Filament\Facades\Filament::getCurrentPanel();

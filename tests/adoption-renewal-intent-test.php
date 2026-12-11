@@ -14,7 +14,7 @@ $c = ServiceCancellation::create(['service_id' => $service->id, 'type' => 'end_o
 same('end_of_period', $c->fresh()->type, 'Adopted customer can stop renewal before first renewal');
 staffPanel(); \Illuminate\Support\Facades\Auth::login($staff);
 $d->update(['observation' => ['adoption_review' => ['inside_issue_window' => true]]]);
-$facts = \Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::for($d->fresh());
+$facts = \Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($d->fresh());
 same(['Off', 'Cancels at period end'], [$facts['Renewal']['value'], $facts['Renewal']['sub']], 'Later stop is the customer cancellation, not the import intent');
 expect(!isset($facts['Next invoice']), 'Later stop reads as one state');
 $l = DB::transaction(fn () => HoldingLocks::take($d));

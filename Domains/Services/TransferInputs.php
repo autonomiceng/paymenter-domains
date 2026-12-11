@@ -9,6 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition, OperationEvent, Operations};
+use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPayments;
 /** Dormant owner POST boundary. Installed CSRF/form keys/rate limits and trim exclusion belong to33/39. */
 final class TransferInputs
 {

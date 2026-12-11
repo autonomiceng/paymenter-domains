@@ -6,7 +6,6 @@ namespace Paymenter\Extensions\Servers\Domains\Transfer\Execution;
 use Paymenter\Extensions\Servers\Domains\Data\TransferStatus;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\AcquisitionObservation;
-use Paymenter\Extensions\Servers\Domains\Services\{TransferFollowup, TransferPolling};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 

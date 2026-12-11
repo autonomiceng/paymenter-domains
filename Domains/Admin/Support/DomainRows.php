@@ -6,7 +6,7 @@ use Filament\Actions\Action;
 use Illuminate\Contracts\Support\Htmlable;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row, Value};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Plain, Reader, StaffTime, State};
-/** A domain's facts (DomainFacts) as panel rows, for the domain's Detail page. A value the registrar did not return
+/** A domain's facts (DomainDecisions) as panel rows, for the domain's Detail page. A value the registrar did not return
  * reads Couldn't read, one not read yet Not read yet; On, Off and the other plain words stay plain. An open alert keeps
  * the value and says the alert under it; a change on its way takes the action's place until it finishes. */
 final class DomainRows

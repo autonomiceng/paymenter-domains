@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\{DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Data\{HistoryAcceptance, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, HistoryAcceptances, RuntimeDispatch, RuntimeSchema, TransferPolling};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, HistoryAcceptances, RuntimeDispatch, RuntimeSchema};
+use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 

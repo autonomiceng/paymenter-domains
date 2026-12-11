@@ -1,11 +1,12 @@
 <?php
 // Adapted from Enom 444f31c TransferOrders::recoverPaidAt; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Services;
+namespace Paymenter\Extensions\Servers\Domains\Transfer\Execution;
 use App\Enums\InvoiceTransactionStatus;
 use App\Models\Invoice;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
 final class TransferPayments
 {
     /** Current full funding is checked separately; never recover an edited transaction's first-success time. */
