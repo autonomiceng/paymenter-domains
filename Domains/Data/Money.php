@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Data;
 
-/** Exact decimal evidence only; arithmetic and pricing rules belong to the pricing slice. */
+/** Exact decimal evidence only; arithmetic and pricing rules belong to Catalogue/Pricing. */
 final readonly class Money
 {
     public function __construct(public string $amount, public string $currency)

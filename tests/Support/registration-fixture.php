@@ -47,7 +47,7 @@ $runRegistration = static function (Operation $op) use (&$engine, $registration)
 $assertRetained = static function ($result, array $corrections): void {
     same('pending', $result->state, 'Accepted purchase awaits unique charge');
     same(true, ($result->acquisitionAttempt()?->attempt() ?? [])['registration']['accepted'], 'Durable acceptance');
-    same('awaiting_unique_charge', ($result->acquisitionAttempt()?->attempt() ?? [])['registration']['financial_completion'], 'Slice22 correlation outstanding');
+    same('awaiting_unique_charge', ($result->acquisitionAttempt()?->attempt() ?? [])['registration']['financial_completion'], 'Charge correlation outstanding');
     same($corrections, array_keys(($result->acquisitionAttempt()?->attempt() ?? [])['corrections']), 'Durable separately authorized correction work');
     foreach (($result->acquisitionAttempt()?->attempt() ?? [])['corrections'] as $work) { same(['state' => 'authorization_required', 'readback_required' => true], $work, 'No implicit correction send'); }
     same($result->domain->domain, $result->domain->reservation_name, 'Reservation retained');

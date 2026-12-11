@@ -1,7 +1,6 @@
 # Testing coverage: staff review
 
-Area coverage notes were split from the [testing coverage index](testing-coverage.md).
-Setup and suites stay in [testing.md](testing.md).
+Index: [testing coverage](../testing-coverage.md). Setup and suites: [testing.md](../testing.md).
 
 ## Staff request history
 

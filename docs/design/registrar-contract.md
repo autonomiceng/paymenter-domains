@@ -1,31 +1,28 @@
-# Internal registrar foundation
+# Internal registrar contract
 
-PR03 defines immutable typed values and a synthetic seam, not a working financial engine.
+Immutable typed values and the driver seam between Domains and the registrar adapters.
 `RegistrarDriver` exposes named read/reconcile methods with an explicit bound context.
 `AdmittedRegistrarDriver` is the writer interface for registration and transfer. Both methods use `AdmittedOperation`;
-no generic execute/command/parameter map exists. No real driver implements either interface yet.
-The existing NameSilo API client retains its own read-only types and has no neutral write bridge.
+no generic execute/command/parameter map exists. `Services/RegistrationBridge` implements the writer
+interface over each registrar's named registration protocol.
 
 ## Identity, requests and capabilities
 
 `AccountBinding` fingerprints registrar/server/environment/stable account identity. It stores no
-credential or raw account identity. Construction validates shape, not provider ownership; registry
-binding/positive account acceptance arrives in PR06. Credential rotation must retain stable identity.
+credential or raw account identity. Construction validates shape, not provider ownership; positive
+account acceptance is `AccountBindings`. Credential rotation must retain stable identity.
 A native server cannot be repurposed once referenced. `RequestContext` fixes binding, origin and
 deadline, with a shared mutable `RequestBudget` token counter and an engine-selected clock. Drivers must claim a token before
 **each** wire request; binding/deadline refusals consume none. No endpoint/credential lives here.
 
 Query terms are explicit and do not establish eligibility. Input must already be canonical ASCII;
-storefront normalization/reservation policy follows in PR05. Supported action terms are explicit;
+the storefront normalizes it and `DomainReservations` owns reservation. Supported action terms are explicit;
 missing capabilities stay unknown. Privacy mode distinguishes paid, free, unavailable and unknown.
-Management, registry schemas, catalogue rows and desired-state types expand in their scoped slices;
-this foundation does not advertise a production-complete driver interface.
 
 `AdmittedOperation` records frozen claim/generation/funding references, exact query, desired-state
 digest, known authorized cost and required renewal pre-expiry. Its public constructor **does not grant spending
-authority**. PR19/20 must verify durable engine admission/seal/funding/ownership and resolve validated
-state before exposing any real write bridge; descriptor possession alone is insufficient. No
-transport consumes it today. Separate fake writers only simulate call logs and check binding/action/term.
+authority**: the request writer verifies admission, seal, funding and ownership before any write, and
+descriptor possession alone is insufficient. Separate fake writers only simulate call logs and check binding/action/term.
 Read handles cannot be upgraded to writer handles. A known spending cap is not a retail cost floor.
 
 ## Outcomes and evidence
@@ -58,7 +55,7 @@ and provenance, validating zone against offset; unknown timezone is never invent
 
 Result casts/debug/JSON carry summaries only; the explicit `evidence()` accessor is server-only.
 Serialization and cloning are refused so evidence cannot silently disappear or enter logs/jobs.
-An encrypted storage adapter must explicitly persist the needed facts in later engine slices.
+The request writer persists the facts it needs as encrypted evidence rows.
 Individual fact DTOs contain private financial/domain information and must not enter customer views.
 
 ## Evidence limits

@@ -83,7 +83,7 @@ $refunds->refundHeld($staff,$op->id,'unsuitable_term');
 same($before+PricingRule::minor($op->amount),$credit(),'Unsuitable fixed obligation full credit');
 same('active',$d->service->fresh()->status,'Renewal refund retains active holding'); same($expiry,$d->fresh()->provider_expires_at->format('Y-m-d'),'Refund never changes expiry');
 commerceReject(fn()=>DB::transaction(fn()=>RenewalCycles::next(HoldingLocks::take($d)))); // Safe replacement of a refunded unsuitable cycle remains35/36.
-// Slice25 sealed typed definitely-unsent prewire evidence is independently interpreted.
+// Sealed typed definitely-unsent prewire evidence is independently interpreted.
 [$op,$d,$b,$bill]=$makeRenewal(placeholderComFixtureName('refund-typed-prewire-placeholder.com')); [$engine,$writer]=$compose($b); $beforeWrites=$state->writes;
 // The service is cancelled once this attempt's seal commits, before its wire.
 $cancel=AttemptPhase::arm($op->id,\Paymenter\Extensions\Servers\Domains\Operations\Authority\StepKey::renew(),'seal',static function()use($d):void{

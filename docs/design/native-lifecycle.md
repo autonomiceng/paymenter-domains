@@ -75,7 +75,7 @@ updating event, so changing model attributes cannot clear those SQL values. No n
 numeric caller exists in the qualified upstream; numeric updates without expiry extras continue.
 Do not replace this narrow refusal with post-SQL compensation or global interception.
 
-Unsupported privileged installed-PHP limits: slice 2 does not authorize instance numeric price
+Unsupported privileged installed-PHP limits: the guard does not authorize instance numeric price
 extras, and numeric ServiceCancellation identity reassignment is outside the guarded contract.
 Eloquent passes the extras to SQL after the model events fire, so those events cannot reliably
 identify an arithmetic reassignment destination. Native Paymenter has no numeric Service or
@@ -95,8 +95,7 @@ Use the native Edit Service page without Filament header-action blocking or butt
 Scoped model guards refuse only unsafe deletion, identity/parent/config change, unsafe paid
 in-flight cancellation, or a non-engine price change; log the refusal and tell staff. Other
 native saves and the ordinary paid loop continue. Provide one scoped public render-hook notice
-on managed Edit Service: “This is a domain; manage it on the Domains page.” Final UI wording and
-screenshots belong to its implementation slice. No global Livewire interception or route remap
+on managed Edit Service: “This is a domain; manage it on the Domains page.” No global Livewire interception or route remap
 is an acceptable replacement.
 
 The native form still requires expiry for Active recurring services
@@ -108,7 +107,7 @@ so use owned audited **stop/resume renewal** and **retire unpaid acquisition** a
 implemented. Renewal prices follow TLD prices: each renewal invoice uses the price on its issue date.
 See [acquisition retirement](acquisition-retirement.md) for its separate proof and audit.
 There is no owner-change action.
-Since slice 2, every ordinary native price change requires an owned audited transition, even
+Every ordinary native price change requires an owned audited transition, even
 when its amount equals current retail (`D/Domains/Services/NativeDomainGuard.php:130–131`).
 Private exact-object projection authority selects the locked Service and planned values.
 Native editor subclasses and route interception have been removed. Scoped model guards
@@ -185,44 +184,13 @@ with owned renewal invoices. Native billing-method writers remain exposed
 qualification must close those paths without header-action blocking. Catalogue mapping already
 refuses upgrade/config links; keep forged-item/import admission checks and immutable ownership.
 
-## Ordered replacement slices and deletion gates
+## Upgrade rules
 
-These Option E slice numbers are separate from the original implementation-plan numbering.
-Slice 0 records decisions only. The original/proposed identity classifier and ordered locks
-in slice 1 remain a prerequisite; no completed slice-1 qualification is claimed at this base.
 Keep the existing upgrade rules in [extension conventions](../paymenter-extension-conventions.md#keeping-paymenter-upgradable):
 public surfaces, guards at the write, required-capability checks and test-only sha256 tripwires;
-no core edits, global interception or runtime version gate.
-
-- **2:** replace broad projection bypasses with exact-object field/value/expected-state authority
-  for initial, pricing and refund writers; preserve funding/terminal checks and native status writes.
-- **3a:** qualify scoped updating expiry, reduced-editor notice, unsafe mutation/cancellation
-  refusals and owned audited stop/resume controls. No removal-only cleanup here.
-- **3b:** migrate all stock to null; qualify publication/admission, unpaid/shared-invoice cron,
-  bounded unpaid retirement/release, late-money discrepancy and durable sweep. Preserve uncertainty.
-- **4:** qualify the untouched native paid path and wake-only hooks together with both 3 parts:
-  mixed hosting/domain/Credit, early/sync/duplicate jobs, setup holds, long transfers, failed
-  registration, refund and re-paid/late-job terminal behavior. Retain the owned renewal engine.
-- **5, removal only:** delete the ProcessPaidInvoiceService binding
-  (`D/Domains/Services/NativeDomainGuard.php:21`) and `D/Domains/Services/ManagedPaidInvoice.php`.
-  Gate: slices 1–4 qualified together on baseline/candidate, including safe paid cancellation
-  and nonthrowing ordinary paid/cron writes. Preserve completion's funding validation if its
-  redundant native activation (`D/Domains/Money/Native/InvoiceFunding.php:75–78`) is later removed;
-  do not bundle that behavior change into this removal.
-- **8:** qualify native Registrars page/server-create installation, permissions, native encrypted
-  settings/payload exposure and health under pure E, after 3a. No owned-storage dependency.
-- **9, removal only:** after 5 and 8, delete native route remaps and registration
-  (`D/Domains/Services/Runtime.php:42–48,54`), Livewire EventBus mount/hydration guards
-  (`D/Domains/Services/NativeServerGuard.php:22–29`) and all three `D/Domains/Admin/Secure*`
-  classes. Qualify native route caches/stale pages and health without those dependencies.
-  Retain scoped lifecycle/account guards and legacy Enom writer exclusion
-  (`D/Domains/Services/NativeServerGuard.php:30–49`).
-
-The sequence above records the original qualification and removal gates; implemented
-retirement and cutover results are described here and below. Owned credential-storage/migration
-slices 6–7 are dropped. Global TrimStrings exceptions have already been replaced by owned raw
-POST decoding (`D/Domains/routes/owned.php:7–12`); do not reintroduce them. Passing current
-offline suites is not Option E cutover, provider, installed UI or database-concurrency acceptance.
+no core edits, global interception or runtime version gate. Owned raw POST decoding
+(`D/Domains/routes/owned.php:7–12`) replaces global TrimStrings exceptions; do not reintroduce them. Passing
+offline suites is not provider, installed UI or database-concurrency acceptance.
 
 ## Lifecycle guard qualification and cutover
 
@@ -275,22 +243,19 @@ month-out notices promise no new invoice while future renewals are stopped.
 
 ## Paid-invoice override removed
 
-Slices 1–4 passed together with the retained adapter and the unbound native processor before
-slice 5 removed the binding and adapter. Native Active means paid; owned request state and
+Domains binds no paid-invoice processor; the native one runs. Native Active means paid; owned request state and
 registrar expiry remain authoritative. Ordinary native paid/cron writes continue and unsafe
 paid in-flight cancellation remains guarded. Completion's fresh funding checks and native
-activation projection are retained. This supersedes the historical paid-adapter description
-in storage; remaining native paid internals stay pinned by test-only upgrade tripwires.
+activation projection are retained. Remaining native paid internals stay pinned by test-only upgrade tripwires.
 
 ## Native editors restored
 
-Slice 9 removes all Secure editor classes, native route remaps and global Livewire
-mount/hydrate interception, including the temporary qualification switch. Scoped
+Domains has no Secure editor classes, native route remaps or global Livewire mount/hydrate
+interception. Scoped
 installation, lifecycle, identity and legacy Enom observers remain. Native cached routes
 and open native pages retain their ordinary editor classes. Prior Secure-class route
 caches must be rebuilt and old editor pages reloaded during the drained deployment;
-see [native server settings](native-server-settings.md). Historical removal gates above
-are superseded by this qualification; native Active still means paid, and owned registrar
+see [native server settings](native-server-settings.md). Native Active still means paid, and owned registrar
 state and confirmed expiry remain authoritative.
 
 Native Edit Service handles refused identity, price and delete writes with a danger

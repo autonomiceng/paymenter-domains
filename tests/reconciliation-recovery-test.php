@@ -1,5 +1,5 @@
 <?php
-// Slice21 double-persistence residual; MIT, Copyright (c) 2026 Autonomic Engineering.
+// Registration double-persistence residual; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require_once __DIR__.'/Support/reserved-fixtures.php';
 $fixtureReadyRegistration = true;

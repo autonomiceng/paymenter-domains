@@ -322,10 +322,10 @@ same('transfer_rejection_unreconciled',$r->policy['reconciliation']['reason'],'S
 $clock->instant=$now; $op=$newTransfer(placeholderComFixtureName('missing-transfer-baseline-placeholder.com')); $makeTransfer(); $state->rdapUnknown=true; $r=$engine->execute($op->id);
 $observe->name=$op->domain->domain; $observe->fault=''; $clock->instant=$now->modify('+6 minutes');
 same('uncertain',$reconcile->run($op->id)->state,'Missing original expiry cannot establish added year');
-// Slice25 renewal authority accepts the exact completed transfer anchor.
+// Renewal authority accepts the exact completed transfer anchor.
 $renewalFacts=(new RenewalAuthority($bindings,$clock,offers: $GLOBALS['caps']??null))->capture(new Paymenter\Extensions\Servers\Domains\Data\RenewalRequest($completed->domain_id,$completed->authority_generation,$completed->domain->confirmed_revision,'2028-01-01','456'));
 same($completed->domain->domain,$renewalFacts[1],'Transfer anchor admitted by execution consumer');
-// The actual slice-24 consumer creates one native annual renewal debt from the transfer anchor.
+// The renewal billing consumer creates one native annual renewal debt from the transfer anchor.
 App\Models\Server::find($completed->server_id)->settings()->updateOrCreate(['key'=>'domains_manual_renewals_enabled'],['value'=>true,'type'=>'boolean']);
 $billing=new Paymenter\Extensions\Servers\Domains\Services\DomainBilling($bindings,$guard,$clock,catalogue: $GLOBALS['caps']??null);
 $invoice=$billing->invoice($completed->domain_id,$user); $renew=Paymenter\Extensions\Servers\Domains\Models\Operation::where('invoice_id',$invoice->id)->sole();

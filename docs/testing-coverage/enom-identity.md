@@ -14,7 +14,7 @@ application configuration **before extension boot**. Absence or another value le
 reads off. This selects exactly one fixed HTTPS host, never a fallback. Rebuild application config
 and restart workers after deliberate deployment configuration changes. No credentials belong in
 this configuration. Live account reads still need the existing explicit current-site binding;
-this slice adds no staff live-site binding action.
+there is no staff live-site binding action.
 
 On **Domains → Registrars**, create a native Domains server, open **Verify identity**, choose
 Enom and the configured environment, enter UID/token and a reason, and confirm. This makes at most
@@ -25,7 +25,7 @@ Open **Registrar balances** to see its cached amount and read time; rendering ma
 NameSilo retains an explicit unavailable identity reason.
 
 With only the identity opt-in, the bootstrap provides identity and staff balance access.
-The separate [TEST catalogue opt-in](testing-coverage-enom-catalogue.md) permits accepted
+The separate [TEST catalogue opt-in](enom-catalogue.md) permits accepted
 catalogue/search/cart reads; background imports and adoption readers remain closed.
 Prices and seller publication require the documented staff steps. Neither opt-in installs
 write ports or enables billing, processing or action features. Same-account verified

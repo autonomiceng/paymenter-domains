@@ -19,7 +19,7 @@ final class PriceCatalogue
         private readonly ?\Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts $reads = null) {}
 
     /** Published annual retail survives unknown/stale costs and rule republication failures.
-     * Slice 24 projects this into native service.price under locks; issued invoices remain frozen.
+     * Renewal billing projects this into native service.price under locks; issued invoices remain frozen.
      */
     public function renewal(int $serverId, string $fingerprint, string $tld, string $currency, \DateTimeImmutable $now, bool $lock = false, ?Tld $locked = null): RenewalPrice
     {

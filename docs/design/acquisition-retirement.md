@@ -47,7 +47,7 @@ sweep. A cancelled service with an open invoice retains its name and alerts staf
 review age follows the native configured cancellation delay. Completed holdings keep
 their existing end-of-period behavior. Raw maintenance remains privileged. Native cancellation,
 cron and Eloquent stock internals are pinned by the test-only upgrade tripwire, without a runtime
-version gate. The native paid activation/removal work remains in later Option E slices.
+version gate.
 
 `write_acceptance_required` and `WriteHeld::UNSENT_REFUSALS` join the existing pre-seal interruption recovery allowlist. Recovery
 still requires the unchanged absent-seal/definitely-unsent claim proof; present-null execution

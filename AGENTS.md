@@ -18,6 +18,26 @@ One MIT Paymenter server extension that sells and manages domains through Enom a
 - Tables, their owners, time encodings, encrypted fields, settings stores and lock order:
   [data model](docs/design/data-model.md).
 
+## Code words and UI words
+
+Code keeps its own names; pages use the words in [wording](docs/wording.md). When a change reaches a page,
+translate:
+
+| Code says | Pages say |
+| --- | --- |
+| ending, `tld` (`EndingChoices`, `SuggestedEndings`) | TLD |
+| seller, sales policy (`SalesPolicy`, `domains_sales_policies`) | Registrar for new orders |
+| server, account (`Server`, `domains_accounts`) | Registrar account |
+| operation, attempt, intent (`Operation`, `domains_operations`) | Request |
+| adoption (`Holding/Adoption`, `domains.adoption.enabled`) | Import |
+| processing (`processing_enabled`) | Orders (on, paused) |
+| catalogue, offer (`Catalogue/`, `domains_tlds`) | What you sell, For sale |
+| holding (`Domain`, `domains_domains`) | domain |
+| reconcile, readback | Check at the registrar |
+| `provider_expires_at`, billing anchor | Expires |
+| `account_fingerprint` | Live account ID |
+| TEST, OTE, sandbox environment | Test |
+
 ## Tests
 
 - Setup and limits: [verification](docs/testing.md). Build the suite image once with

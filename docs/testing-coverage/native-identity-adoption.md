@@ -98,9 +98,9 @@ cleared to null by ordinary saves. Event-enabled instance increment/decrement ex
 also checked through updating. A non-null route expiry in those unsupported numeric writes is refused
 with the logged safe message because Eloquent retains the original SQL extras. The installed app,
 extensions and vendor audit found no Service/Order numeric caller with extra attributes; native stock,
-credit and affiliate counters remain allowed. Full expiry handling belongs to the later lifecycle slice.
+credit and affiliate counters remain allowed. Expiry handling is in the [native lifecycle](../design/native-lifecycle.md).
 Initial invoice items retain their native Service morphs. Unsafe paid-cancellation
-enforcement remains an open prerequisite for the separately planned cancellation slice.
+enforcement is described in the [native lifecycle](../design/native-lifecycle.md).
 
 The controlled adoption-first competitor pauses before the guard, commits a synthetic lock-and-insert,
 then resumes and is refused. A post-guard/pre-SQL sentinel is unreachable for protected edits and is

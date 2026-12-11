@@ -1,5 +1,5 @@
 <?php
-// Synthetic slice18/19 integration; MIT, Copyright (c) 2026 Autonomic Engineering.
+// Synthetic contact setup and operation claim integration; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require_once __DIR__.'/Support/operation-row.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';

@@ -90,7 +90,7 @@ final readonly class RenewalAdmission
             || ($binding->registrarKey === 'namesilo'
                 ? $snapshot->providerReference !== null || $request->providerId !== null
                 : $snapshot->providerReference !== $request->providerId)) { throw new RenewalRefused(RenewalCode::Owner); }
-        // Slice22 stores the normalized evidence calendar date without inventing a new timezone.
+        // Store the normalized evidence calendar date without inventing a new timezone.
         $day = $snapshot->expiry ? substr($snapshot->expiry->value, 0, 10) : null;
         if ($day !== $request->expiry) { throw new RenewalRefused(RenewalCode::Anchor); }
     }
