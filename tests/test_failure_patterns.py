@@ -50,6 +50,7 @@ ARRAY = re.compile(r'\bconst\s+(\w+)\s*=\s*\[')
 TOKEN = re.compile(rf'{STRING}|[{{}}\[\](),]')  # quoted brackets do not end an expression
 KEY = re.compile(rf'{STRING}(?:\s*=>)?')
 CATCH = re.compile(r'catch\s*\(\s*\\?Throwable(?:\s+\$\w+)?\s*\)\s*\{', re.S)
+COMMENT = re.compile(rf'{STRING}|/\*.*?\*/|//[^\n]*', re.S)
 EMPTY = re.compile(r"""^\s*(?:/\*.*?\*/\s*|//[^\n]*\n\s*)*return\s+(false|null|\[\]|0|''|""|0\.0)\s*;\s*(?:/\*.*?\*/\s*|//[^\n]*\n\s*)*\}""", re.S)
 
 
@@ -70,12 +71,25 @@ def items(source, start):
             start = token.end()
 
 
+def code(source):
+    """Blank PHP comments so a commented item still counts; quoted text stays as is."""
+    return COMMENT.sub(lambda m: m[0] if m[0][0] in '\'"' else ' ', source)
+
+
+def sentences(source, stem, refs):
+    found = len(COMPARE.findall(source))
+    found += sum(bool(re.fullmatch(STRING, part)) for m in LIST.finditer(source) for part in items(source, m.end()))
+    found += sum(bool(re.match(rf'{STRING}\s*(?:=>|$)', part))
+                 for m in MATCH.finditer(source) for part in items(source, m.end()))
+    return found + sum(literal_keys(items(source, m.end())) for m in ARRAY.finditer(source) if (stem, m[1]) in refs)
+
+
 def literal_keys(parts):
     return sum(key[0].endswith('=>') for part in parts for key in KEY.finditer(part))
 
 
 def counts():
-    sources = {str(p.relative_to(ROOT/'Domains')): p.read_text() for p in (ROOT/'Domains').rglob('*.php')}
+    sources = {str(p.relative_to(ROOT/'Domains')): code(p.read_text()) for p in (ROOT/'Domains').rglob('*.php')}
     refs = {('CartHandoffFailure', 'MESSAGES')}
     for path, source in sources.items():
         for owner, name, other, other_name in LOOKUP.findall(source):
@@ -83,19 +97,21 @@ def counts():
             refs.add((Path(path).stem if owner in ('self', 'static') else owner, name))
     found = {}
     for path, source in sources.items():
-        sentences = len(COMPARE.findall(source))
-        sentences += sum(bool(re.fullmatch(STRING, part)) for m in LIST.finditer(source) for part in items(source, m.end()))
-        sentences += sum(bool(re.match(rf'{STRING}\s*(?:=>|$)', part))
-                         for m in MATCH.finditer(source) for part in items(source, m.end()))
-        sentences += sum(literal_keys(items(source, m.end())) for m in ARRAY.finditer(source)
-                         if (Path(path).stem, m[1]) in refs)
+        matches = sentences(source, Path(path).stem, refs)
         silent = sum(bool(EMPTY.match(source[m.end():m.end()+400])) for m in CATCH.finditer(source))
-        if sentences or silent:
-            found[path] = (sentences, silent)
+        if matches or silent:
+            found[path] = (matches, silent)
     return found
 
 
 class FailurePatterns(unittest.TestCase):
+    def test_commented_match_arm_counts(self):
+        arm = "match ($error->getMessage()) { %s'New refusal.' => null, default => null };"
+        for comment in ('', '/* refusal */ ', '// refusal\n'):
+            with self.subTest(comment=comment):
+                self.assertEqual(1, sentences(code(arm % comment), 'X', set()))
+        self.assertEqual(1, sentences(code("match ($e->getMessage()) { 'See // and /* here.' => 1, default => 0 };"), 'X', set()))
+
     def test_failure_patterns_only_go_down(self):
         found = counts()
         for index, fix in enumerate((
