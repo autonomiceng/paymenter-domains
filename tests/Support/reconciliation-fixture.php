@@ -8,6 +8,8 @@ $reuseOperationCatalogue = true;
 $paidRegistration = null;
 require_once __DIR__.'/operation-fixture.php';
 $paidRegistration ??= $new;
+// Batch and multi-year orders here exceed the new account limit; they test reconciliation, not that hold.
+commerceEstablishedOwner($user, $clock->now());
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, DateEvidence, Disposition, DriverResult, Environment, Evidence, ExpiryPrecision, HistoryAcceptance, RegistrationEvidence, RequestBudget, RequestContext, RequestOrigin, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter;

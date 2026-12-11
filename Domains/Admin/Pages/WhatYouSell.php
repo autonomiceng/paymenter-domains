@@ -300,6 +300,7 @@ class WhatYouSell extends Page implements HasTable
         return [
             ...$sync,
             SettingsActions::defaultPricing(),
+            SettingsActions::newAccountLimits(),
             Action::make('rule')->label('Default for new TLDs')->color('gray')->visible(fn()=>$this->mayEdit()&&($all()||$this->binding()!==null))->disabled($all)->extraAttributes($blocked)->modalSubmitActionLabel('Save terms')->modalFooterActions(self::cancelFirst())
                 // A saved default that can't be read opens empty, and the readable ones stay; saving replaces them whole.
                 ->fillForm(function():array {try{$rule=$this->catalogue()->ruleFields((int)$this->account);}catch(\DomainException){return [];}return [...$rule,...(isset($rule['mode'])?['sell_new'=>$rule['mode']==='only'?'no':'yes']:[])];})->schema(fn()=>[

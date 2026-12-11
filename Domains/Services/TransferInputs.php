@@ -36,7 +36,7 @@ final class TransferInputs
     /** A staff hold freezes a saved code, but a missing one can still come in: release needs it. */
     public static function holdTakesCode(Operation $op): bool
     {
-        return in_array($op->safe_code, ['contact_details_required', 'transfer_setup_review_required'], true)
+        return in_array($op->safe_code, ['contact_details_required', 'transfer_setup_review_required', 'new_account_review_required'], true)
             || $op->safe_code === 'staff_review_required' && !self::validCode($op->payload['epp'] ?? null);
     }
     public static function requireEditable(Operation $op, \DateTimeImmutable $now): void

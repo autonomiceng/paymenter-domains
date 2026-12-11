@@ -24,8 +24,7 @@ final class ObligationAlerts
         'unknown_expiry'=>'Expiry missing. Check it before you contact the customer.',
         'unknown_price'=>'Renewal price missing. Check pricing before you contact the customer.',
         'unknown_cost'=>"Cost missing. Check the registrar account's price.",
-        'account_money_hold'=>'Account on hold: a payment was lost to a bank dispute. Release it once the customer has paid it back or you accept the loss.',
-        'dispute_recovery'=>'Bank dispute recovery needs a check. Automatic checks continue.',
+        'dispute_recovery'=>'Bank dispute credit could not be applied. Check the dispute invoice and credit history.',
         'refund_repair'=>'Money return needs a check. Review the request, invoice and gateway outcome. Do not return it again. Automatic checks continue.',
         'funds_wait_review'=>'Registrar funds wait ended. Check the request outcome before returning money.',
         'renewal_funds'=>'Renewal needs registrar funds now. Fund the account before the safe expiry deadline; the system retries.',
@@ -61,7 +60,8 @@ final class ObligationAlerts
      * One candidate query, then one caller query; no domain projection or per-request database reads. */
     public static function open(?array $domains=null): \Illuminate\Database\Query\Builder
     {
-        $open=DB::table('domains_obligation_alerts')->whereNull('domains_obligation_alerts.resolved_at');
+        // Historical account hold alerts are retained, but only the live dispute read decides the hold.
+        $open=DB::table('domains_obligation_alerts')->whereNull('domains_obligation_alerts.resolved_at')->where('domains_obligation_alerts.code','!=','account_money_hold');
         if ($domains!==null) { $open->whereIn('domains_obligation_alerts.domain_id',$domains); }
         $candidates=(clone $open)->join('domains_operations as review_operation','review_operation.id','=','domains_obligation_alerts.operation_id')
             ->whereColumn('review_operation.domain_id','domains_obligation_alerts.domain_id')

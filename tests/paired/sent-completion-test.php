@@ -23,8 +23,9 @@ $deliver = static function (string $type, array $object) use ($gateway): void {
     $request = Illuminate\Http\Request::create('/extensions/ae-stripe/webhook','POST',[],[],[],['HTTP_STRIPE_SIGNATURE'=>'t='.$time.',v1='.$signature],$body);
     same(200, $gateway->webhook($request)->getStatusCode(), 'Real AE accepts provider event');
 };
-foreach (['sent','unsent'] as $mode) {
-    $op = $new('loss-'.$mode.'.example.com', false);
+// Both orders exist before either loss: a lost dispute holds the account against new orders.
+$orders = ['sent'=>$new('loss-sent.example.com', false), 'unsent'=>$new('loss-unsent.example.com', false)];
+foreach ($orders as $mode => $op) {
     $bill = App\Models\Invoice::findOrFail($op->invoice_id);
     $id = 'pi_fixture'.$bill->id; $total = (int) round($bill->total*100);
     $intents[$id] = ['id'=>$id,'status'=>'succeeded','customer'=>'cus_fixture','currency'=>'usd','amount'=>$total,'amount_received'=>$total,

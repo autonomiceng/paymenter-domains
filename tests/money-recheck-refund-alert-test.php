@@ -61,8 +61,7 @@ $retirement->inspect($domain->id);same(0,$alerts()->count(),'A settled prefilter
 $pending=InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>'0.01','fee'=>'0.00','status'=>'processing']);
 $retirement->inspect($domain->id);$active=$alerts()->sole();
 $identity=InvoiceMoney::project((int)$op->invoice_id)['attentionFingerprint'];
-$hold=DB::table('domains_obligation_alerts')->insertGetId(['alert_key'=>hash('sha256','synthetic_attention_owner_hold'),'domain_id'=>$domain->id,'generation'=>1,
-    'code'=>'account_money_hold','first_seen'=>1,'last_seen'=>1]);
+MoneyReceiptGateway::disputeObservation(['invoice_id'=>$op->invoice_id,'allocation_key'=>'stripe:dispute:synthetic_attention_owner_hold','state'=>'open','amount_minor'=>100]);
 same($identity,InvoiceMoney::project((int)$op->invoice_id)['attentionFingerprint'],'An unrelated owner hold never changes attention identity');
 DB::table('invoice_transactions')->where('id',$pending->id)->update(['status'=>'failed']);$retirement->inspect($domain->id);
 same(0,$alerts()->count(),'Automatic settlement resolves pending-payment attention');
@@ -73,7 +72,7 @@ $reviews=new \Paymenter\Extensions\Servers\Domains\Services\AcquisitionPaymentRe
 $reviews->review($staff,(int)$domain->id,$reviews->ticket($staff,(int)$domain->id),'Reviewed the same pending payment',true);
 $retirement->inspect($domain->id);same(0,$alerts()->count(),'Only an audited staff acknowledgement suppresses the same evidence');
 // G3: on a fully retired order, a receipt that grows after its credit is still uncovered money.
-DB::table('domains_obligation_alerts')->where('id',$hold)->update(['resolved_at'=>$clock->now()->getTimestamp()]); // The owner hold above refuses new domain carts.
+MoneyReceiptGateway::$disputes=[]; // The owner hold above refuses new domain carts.
 $retired=$new('recheck-retired-placeholder.com');$retiredPayment=InvoiceTransaction::where('invoice_id',$retired->invoice_id)->where('amount','>','0')->sole();
 DB::table('invoice_transactions')->where('id',$retiredPayment->id)->update(['amount'=>'1.00']);
 DB::table('domains_operations')->where('id',$retired->id)->update(['state'=>'rejected','safe_code'=>\Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof::CODE]);

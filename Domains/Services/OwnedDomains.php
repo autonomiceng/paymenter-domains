@@ -83,11 +83,11 @@ final readonly class OwnedDomains
             $d->registrar_key!=='enom'&&!isset($op->policy['owner_setup'])&&in_array($op->state,['waiting','queued'],true)&&AcquisitionRetryProof::virgin($op) => self::defaultNameservers($op) ? 'setup_optional' : 'setup_required',
             default => null,
         };
-        return $invoice?->status==='paid'&&in_array($op->state,['waiting','queued','pending','held','uncertain'],true)?['state'=>'paid','kind'=>$kind,'next'=>$next,'progress'=>$op->state,'retrying'=>$retrying,...($op->funding_basis==='complimentary'?['complimentary'=>true]:[]),...(isset($op->policy['status_check'])&&!$retrying?['check'=>RegistrarCheck::forCustomer($op)]:[])]:[];
+        return $invoice?->status==='paid'&&in_array($op->state,['waiting','queued','pending','held','uncertain'],true)?['state'=>'paid','kind'=>$kind,'next'=>$next,'progress'=>$op->state,'retrying'=>$retrying,...($op->safe_code==='new_account_review_required'?['confirmation'=>true]:[]),...($op->funding_basis==='complimentary'?['complimentary'=>true]:[]),...(isset($op->policy['status_check'])&&!$retrying?['check'=>RegistrarCheck::forCustomer($op)]:[])]:[];
     }
     /** Credit a lost dispute removed from this order's receipt cannot be spent, even when another order recorded the removal. */
     private static function creditUnsafe(Operation $op, array $money): bool
-    { return DisputeRecoveries::creditRemoved($op,$money)||$money['N']<0; }
+    { return DisputeRecoveries::creditRemoved($op,$money)||$money['N']+$money['recoveredElsewhere']<0; }
     private static function defaultNameservers(Operation $op): bool
     { try { return NewDomainDns::forOperation($op) !== []; } catch (\Throwable) { return false; } }
     /** A cancelled order nobody paid or is paying: a normal cancel with nothing to review.
@@ -306,8 +306,9 @@ final readonly class OwnedDomains
         $progressBySetting=$forms?ManagementProgress::for($d):[];
         $unavailable=$forms && $d->status==='active' && $service?->status==='active'; $refused=null;
         if ($management && $forms) {
+            $transferHeld=[];
             $all=array_merge(...array_values(array_map(fn($section)=>array_keys($section['actions']),$management)));
-            try { $allowed=Runtime::management($d,$this->engine)?->available($d->service->user,$d,$this->ports->forDomain($d),$all,$refused)??[]; } catch (\Throwable) { $allowed=[]; }
+            try { $allowed=Runtime::management($d,$this->engine)?->available($d->service->user,$d,$this->ports->forDomain($d),$all,$refused,$transferHeld)??[]; } catch (\Throwable) { $allowed=[]; }
             // While one change runs the registrar takes no other (DomainManagement::available refuses with its id), so the rows
             // the registrar supports keep their values and say when they open.
             $busy=is_int($refused)?array_key_first(array_filter($progressBySetting,fn($row)=>$row['pending'])):null;
@@ -316,6 +317,7 @@ final readonly class OwnedDomains
                 $wanted=array_keys($section['actions']);
                 $section['actions']=array_intersect_key($section['actions'],array_flip($allowed));
                 if (DepartureChecks::suspected($d)&&($key==='ds'||in_array($key,DepartureChecks::REGISTRAR,true))) { $section['departurePaused']=true;continue; }
+                if (isset($transferHeld[$key])) { $section['transferHeld']=$transferHeld[$key]; continue; }
                 if ($section['actions'] || isset($progressBySetting[ManagementProgress::setting($key)])) { continue; }
                 $supported=$caps!==null&&collect($wanted)->contains(fn($action)=>$caps->get(DomainManagement::capability($action))->support===Support::Supported);
                 if ($busyLabel!==null && $supported) { $section['waiting']='Opens when the '.$busyLabel.' change finishes.'; } else { unset($management[$key]); }

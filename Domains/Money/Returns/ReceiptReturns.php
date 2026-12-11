@@ -210,7 +210,7 @@ final class ReceiptReturns
         try{$money??=InvoiceMoney::project((int)$op->invoice_id);}
         catch(\Throwable){return $review;}
         if(!self::plans($op,$money)){return null;}
-        if($money['N']<0){return $review;}
+        if($money['N']+$money['recoveredElsewhere']<0){return $review;}
         $outcome=ReturnOutcome::of($op,$money);if($outcome->problem){return $review;}
         $states=$outcome->states();$card=$outcome->refunded();$credit=$outcome->credited();
         return [match(true){

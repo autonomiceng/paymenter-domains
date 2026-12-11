@@ -93,6 +93,7 @@ same('Refunded',$facts['refund']??null,'The refunded share settled to the origin
 $want('Paid'===$facts['invoice_state'],'A request with only part of its line returned stays Paid');
 $want($limit!==null&&str_contains($limit,\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge(Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal($gross-500)))
     &&str_contains((string)($facts['refund_sub']??''),$limit),'Staff see the smaller amount actually returned');
+MoneyReceiptGateway::$disputes=[]; // Independent invoice case, after the previous dispute is closed.
 // A late payment on this request already has a gateway return in progress, so nothing is held yet nothing is lost:
 // staff see no reason until the return finishes.
 $op=$held('request-invoice-late-return-placeholder.com');$op->update(['state'=>'rejected']);$invoice=App\Models\Invoice::findOrFail($op->invoice_id);
@@ -108,6 +109,7 @@ $observeLoss($op,'synthetic-provider-rejected',Paymenter\Extensions\Servers\Doma
 same(0,Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project((int)$op->invoice_id)['held'],'The lost payment leaves nothing held');
 $facts=$staffFacts($op);
 $want(['No credit added',null]===[$facts['refund']??null,$facts['refund_sub']??null],'A request no refund runs for gives staff no refund wait reason');
+MoneyReceiptGateway::$disputes=[];
 // A refund capped by a lost dispute, then the dispute was won and the rest went back as account credit: nothing is short.
 [$op,$a,$b,$gross]=$returnSetup('request-invoice-late-credit-placeholder.com',static function($op,$a,$b,$gross){
     $credit=App\Models\Credit::firstOrCreate(['user_id'=>App\Models\Invoice::findOrFail($op->invoice_id)->user_id,'currency_code'=>'USD'],['amount'=>'0.00']);
@@ -118,6 +120,7 @@ $observeLoss($op,$b->transaction_id,$gross-500);
 $capped=RequestFacts::refundLimit($op->fresh(),false);
 expect($capped!==null&&str_contains((string)($staffFacts($op)['refund_sub']??''),$capped),'A capped refund tells staff why it is smaller');
 // The won dispute reverses the chargeback.
+MoneyReceiptGateway::$disputes=[];
 Illuminate\Support\Facades\DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->where('is_credit_transaction',false)->where('amount','<',0)->delete();StaffInvoiceReversalGateway::$ledger=array_values(array_filter(StaffInvoiceReversalGateway::$ledger,fn($e)=>$e['invoice_id']!==$op->invoice_id));$owner=MoneyFacts::returnOf($op->fresh())['credit'];
 MoneyFacts::retainLate($op,MoneyFacts::credit($owner,[(int)$b->id=>$gross-500],'2026-11-02T00:00:00+00:00'));
 same(0,Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project((int)$op->invoice_id)['held'],'The later credit returned the rest');

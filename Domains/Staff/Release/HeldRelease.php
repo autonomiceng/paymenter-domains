@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Release;
 use Illuminate\Support\Facades\Auth;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
@@ -21,6 +22,7 @@ final class HeldRelease
         self::require($op,$l,$now);
         $policy=$op->policy??[];
         $reason = $op->safe_code;
+        if ($reason===NewAccountLimits::CODE) { $policy['new_account_review']['confirmed']=true; }
         $queue = static fn (): array => ['safe_code'=>null,'policy'=>$policy];
         if (AcquisitionAttempt::key($op->action)) {
             $admission = match (true) {
@@ -61,6 +63,9 @@ final class HeldRelease
     /** Refuses unless the decision allows release and its unsent proof, the service, the money and the saved inputs still hold. */
     public static function require(Operation $op,array $l,\DateTimeImmutable $now): void
     {
+        if ($op->safe_code===NewAccountLimits::CODE && NewAccountLimits::read()===null) {
+            throw new \Paymenter\Extensions\Servers\Domains\Services\StaffReviewRefused(NewAccountLimits::UNREADABLE);
+        }
         $facts=self::facts($op,$l,$now);$proof=ReleaseDecision::decide($facts);
         if($proof instanceof ReleaseRefusal){throw new \DomainException($proof->message($facts));}
         if ($proof === ReleaseProof::Unsent) {
@@ -81,7 +86,7 @@ final class HeldRelease
             RenewalFunding::requireCurrent($op,$l);
         }
         else { if($l['cancel']->contains('service_id',$op->service_id)||!in_array($l['service']->status,['pending','active'],true)) { throw new \DomainException('Service lifecycle changed.'); }
-            if($op->funding_basis==='complimentary'){ComplimentaryInvoices::require($op,$l);}else{RefundPayment::requireCurrent($op,$l,spending:true);}ContactSetup::validate($op);
+            if($op->funding_basis==='complimentary'){ComplimentaryInvoices::require($op,$l);}else{RefundPayment::requireCurrent($op,$l,spending:true);}if($op->safe_code!==NewAccountLimits::CODE){ContactSetup::validate($op);}
             if($op->action==='transfer'&&(!TransferInputs::validCode($op->payload['epp']??null)||!($deadline=TransferInputs::deadline($op,$now))||$now>=$deadline)) {
                 throw new \DomainException('Verified transfer payment and saved code required.'); } }
     }

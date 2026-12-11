@@ -3,66 +3,80 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use App\Models\{Audit,Invoice,User};
-use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Money\Returns\DisputeRecoveries;
-/** Staff release is required because spent credit cannot distinguish fraud from a bank error. */
+use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
+
+/** Account-wide dispute holds are read live; staff release only the named dispute. */
 final class AccountMoneyHolds
 {
-    /** What recovery has settled for this hold, read before staff release it: lost, owed (returned money now owed back),
-     * removed (taken from unused credit) and remainder (still to repay), with pending while recovery runs and its amounts
-     * are not known yet. Null when the evidence can't be read. The dispute id stays internal.
-     * @return ?array{lost_minor:int,owed_minor:?int,removed_minor:?int,remainder_minor:?int,pending:bool} */
-    public static function recovery(Operation $op,string $key): ?array
+    private const PREFIX='domains_dispute_release:';
+    public const CUSTOMER_UNAVAILABLE="We couldn't check your account. Try again later or open a ticket.";
+    public const UNAVAILABLE='Card dispute checks are unavailable. Update the paired payment and domain extensions.';
+    public static function key(string $dispute): string { return hash('sha256',$dispute); }
+
+    /** No remote reads or recovery scan. An older gateway pair cannot provide account disputes. */
+    public static function disputes(User $owner): array
     {
-        try{$e=self::evidence($op,$key);}catch(\Throwable){return null;}
-        if(!$e){return null;}unset($e['dispute_id']);
-        return $e;
-    }
-    /** The amount the dispute behind this hold took, or null when its evidence can't be read. */
-    public static function lost(Operation $op,string $key): ?int
-    { try{return isset(($a=self::amounts($op,$key))['lost_minor'])?(int)$a['lost_minor']:null;}catch(\Throwable){return null;} }
-    /** Amounts are final only once recovery has finished; an open retry record leaves them unknown. */
-    private static function evidence(Operation $op,string $key,bool $locked=false): ?array
-    {
-        $result=self::amounts($op,$key,$locked);if(!$result){return null;}
-        $pending=DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('dispute_recovery',$result['dispute_id']))->whereNull('resolved_at')->exists();
-        return $pending?[...$result,'owed_minor'=>null,'removed_minor'=>null,'remainder_minor'=>null,'pending'=>true]:[...$result,'pending'=>false];
-    }
-    private static function amounts(Operation $op,string $key,bool $locked=false): ?array
-    {
-        $result=null;$money=InvoiceMoney::project((int)$op->invoice_id,locked:$locked);
-        foreach($money['assessments'] as $x){
-            if(!hash_equals($key,DisputeRecoveries::key('account_money_hold',$x['dispute']))){continue;}
-            $result??=['dispute_id'=>$x['dispute'],'lost_minor'=>$x['lost'],'owed_minor'=>0,'removed_minor'=>0,'remainder_minor'=>0];
-            $result['owed_minor']+=$x['owed'];$result['removed_minor']+=$x['removed'];$result['remainder_minor']+=$x['owed']-$x['removed'];
+        try { $rows=StripeGateway::disputes($owner); }
+        catch (\Throwable) {
+            HookDiagnostics::unavailable('Account dispute holds',self::UNAVAILABLE,['Account dispute read']);
+            throw new \DomainException(self::UNAVAILABLE);
         }
-        if($result){return $result;}
-        foreach($money['ledger'] as $entry){
-            $id=DisputeRecoveries::dispute($entry);
-            if($id!==null&&hash_equals($key,DisputeRecoveries::key('account_money_hold',$id))){
-                return ['dispute_id'=>$id,'lost_minor'=>(int)$entry['amount_minor'],'owed_minor'=>0,'removed_minor'=>0,'remainder_minor'=>0];
-            }
+        if($rows===null){
+            HookDiagnostics::unavailable('Account dispute holds',self::UNAVAILABLE,['Account dispute read']);
+            return [];
         }
-        return null;
+        return $rows;
     }
-    public static function release(User $actor,int $alertId): void
+
+    public static function open(User $owner): array
     {
-        OperationClaims::outside();$alert=DB::table('domains_obligation_alerts')->find($alertId);
-        $seed=Domain::findOrFail($alert?->domain_id);
-        FreshTransaction::run(function()use($actor,$alertId,$seed):void {
-            $l=HoldingLocks::take($seed,(int)$actor->id,released:$seed->reservation_name===null);
-            StaffOperationReview::requirePermission($l['staff'],'release',null);
-            $alert=DB::table('domains_obligation_alerts')->where('id',$alertId)->where('domain_id',$seed->id)->where('code','account_money_hold')->lockForUpdate()->first();
-            if(!$alert||$alert->resolved_at!==null){throw new \DomainException('Hold already released.');}
-            $op=Operation::findOrFail($alert->operation_id);
-            try{$evidence=self::evidence($op,$alert->alert_key,locked:true);}catch(\Throwable){$evidence=null;}
-            $detail=['alert_id'=>(int)$alert->id,'dispute_id'=>$evidence['dispute_id']??null];
-            if($evidence===null){$detail['evidence_unreadable']=true;}
-            DB::table('domains_obligation_alerts')->where('id',$alertId)->update(['resolved_at'=>now()->timestamp]);
+        $rows=array_filter(self::disputes($owner),fn($row)=>in_array($row['state'],['open','lost'],true));
+        if(!$rows){return [];}
+        $keys=$owner->properties()->whereIn('key',array_map(fn($row)=>self::PREFIX.self::key($row['dispute']),$rows))->pluck('key')->all();
+        return array_values(array_filter($rows,fn($row)=>!in_array(self::PREFIX.self::key($row['dispute']),$keys,true)));
+    }
+
+    public static function invoiceName(int $id): string
+    { return (string)(Invoice::whereKey($id)->value('number')?:'Proforma #'.$id); }
+
+    public static function cause(array $hold): string
+    {
+        $invoice=self::invoiceName($hold['invoice_id']);
+        $text='Payment on '.$invoice.($hold['state']==='lost'?' was lost to':' is under').' a bank dispute.';
+        return $hold['bill_invoice_id']!==null?$text.' '.self::invoiceName($hold['bill_invoice_id']).' is unpaid.':$text;
+    }
+
+    public static function refusal(array $hold): string
+    {
+        $invoice=self::invoiceName($hold['invoice_id']);
+        if($hold['state']==='open'){return 'Your account is on hold. Your bank is disputing the payment on '.$invoice.'. Open a ticket.';}
+        return 'Your account is on hold. The payment on '.$invoice.' was reversed due to a dispute by your bank.'
+            .($hold['bill_invoice_id']!==null?' Pay '.self::invoiceName($hold['bill_invoice_id']).' or open a ticket.':' Open a ticket.');
+    }
+
+    public static function released(User $owner,string $dispute): ?array
+    {
+        $key=self::key($dispute);
+        $property=$owner->properties()->where('key',self::PREFIX.$key)->first();
+        if(!$property){return null;}
+        $by=User::find((int)$property->value)?->name;
+        return ['state'=>'released','at'=>$property->created_at->timestamp,'by'=>$by];
+    }
+
+    public static function release(User $actor,int $customer,string $key): void
+    {
+        OperationClaims::outside();
+        FreshTransaction::run(function()use($actor,$customer,$key):void {
+            $users=User::whereIn('id',[$customer,$actor->id])->orderBy('id')->lockForUpdate()->get();
+            $staff=$users->firstWhere('id',$actor->id);$staff?->setRelation('role',$staff->role()->lockForUpdate()->first());
+            StaffOperationReview::requirePermission($staff,'release',null);
+            $owner=$users->firstWhere('id',$customer);
+            $hold=$owner?collect(self::open($owner))->first(fn($row)=>hash_equals(self::key($row['dispute']),$key)):null;
+            if(!$hold){throw new \DomainException('Hold is no longer active. Reload the page.');}
+            $owner->properties()->create(['key'=>self::PREFIX.$key,'name'=>'Dispute hold release','value'=>(string)$actor->id]);
             Audit::create(['user_type'=>$actor->getMorphClass(),'user_id'=>$actor->id,'event'=>'account_money_hold_released',
-                'auditable_type'=>(new Invoice)->getMorphClass(),'auditable_id'=>$op->invoice_id,'old_values'=>[],
-                'new_values'=>$detail,'url'=>url('/admin/invoices/'.$op->invoice_id)]);
+                'auditable_type'=>(new Invoice)->getMorphClass(),'auditable_id'=>$hold['invoice_id'],'old_values'=>[],
+                'new_values'=>['account_id'=>$customer,'dispute_key'=>$key],'url'=>url('/admin/invoices/'.$hold['invoice_id'])]);
         });
     }
 }

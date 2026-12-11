@@ -4,6 +4,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits;
 
 use App\Models\Server;
 use Illuminate\Database\Eloquent\Collection;
@@ -94,6 +95,20 @@ final class OperationClaims
         });
     }
 
+    /** Paid wakes also reach this check while Orders are off or a transfer still needs its code. */
+    public function reviewPaid(int $id): bool
+    {
+        return $this->locked($id,fn($op,$domain,$all,$funding)=>$this->reviewPaidLocked($op,$domain,$funding));
+    }
+
+    private function reviewPaidLocked(Operation $op, Domain $domain, InvoiceFunding $funding): bool
+    {
+        if (!NewAccountLimits::candidate($op)) { return false; }
+        try { $funding->requireInitial($op,$domain,true); }
+        catch (\DomainException) { return false; }
+        return NewAccountLimits::hold($op,$funding->initialFacts($domain),$this->clock->now());
+    }
+
     public function claim(int $id, ?\DateTimeImmutable $startedAt = null): ?array
     {
         self::outside();
@@ -122,6 +137,7 @@ final class OperationClaims
             $continuation = AcquisitionResult::continuation($op, true);
             if (in_array($continuation->lane, [AcquisitionLane::BalanceWait, AcquisitionLane::FundsWait,
                 AcquisitionLane::PriceWait, AcquisitionLane::ContactWait], true)) { return null; }
+            if ($this->reviewPaidLocked($op,$domain,$funding)) { return null; }
             if ($op->action === 'transfer' && !TransferInputs::validCode($op->payload['epp'] ?? null)) { return null; }
             $window = $continuation->window;
             $prior = AcquisitionAttempt::of((int) $op->id, $op->action, true);
@@ -133,6 +149,7 @@ final class OperationClaims
                 try { [$binding, $paid] = $this->authority->validate($op, $domain, $all, $funding, $server, $account); }
                 catch (\Throwable $failure) {}
                 if ($failure === null) {
+                    if (NewAccountLimits::candidate($op) && NewAccountLimits::hold($op,$funding->initialFacts($domain),$this->clock->now())) { return null; }
                     try { ContactSetup::requireReady($op); }
                     catch (\DomainException) { $contactReady = false; }
                 }

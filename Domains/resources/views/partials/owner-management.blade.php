@@ -112,7 +112,9 @@
 @endif
 @elseif ($cap === 'lock')
 <span class="domains-row__v">@if ($state === null)@if ($initial){{ $value::state($st::Checking, $customer) }}@else <x-domains::customer.unread :cause="$waits" :calm="$waits === null" />@endif@else{{ $value::plain($state ? $plain::On : $plain::Off) }}@endif@if (isset($section['transferFrom'])) <span class="domains-sub">{{ $section['transferFrom'] }}</span>@endif</span>
-@if ($checking && $section['actions'])
+@if (isset($section['transferHeld']))
+<span class="domains-row__a"><button class="domains-a domains-linkbtn" type="button" aria-describedby="transfer-hold" aria-disabled="true" disabled>{{ $state === null ? 'Change' : 'Turn off' }}</button></span>
+@elseif ($checking && $section['actions'])
 <span class="domains-row__a"><button class="domains-a domains-linkbtn" type="button" aria-disabled="true" disabled>Change</button></span>
 @elseif ($section['actions'])
 @php($lockRisk = \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms::lockRisk($domain->name, $section['transferOutDate'] ?? null))
@@ -166,7 +168,9 @@
 @endif
 @elseif ($cap === 'auth_code_email')
 <span class="domains-row__v"><span class="domains-card__v">Goes to your {{ $section['recipient'] }}</span> <span class="domains-sub">Never shown here.</span>@if (isset($section['transferFrom'])) <span class="domains-sub">{{ $section['transferFrom'] }}</span>@endif</span>
-@if ($section['actions'])
+@if (isset($section['transferHeld']))
+<span class="domains-row__a"><button class="domains-a domains-linkbtn" type="button" aria-describedby="transfer-hold" aria-disabled="true" disabled>Email code</button></span>
+@elseif ($section['actions'])
 <span class="domains-row__a"><button type="submit" form="form-auth_code_email" class="domains-a domains-linkbtn">Email code</button></span>
 <form id="form-auth_code_email" method="POST" action="{{ $section['url'] }}" class="domains-owner-form" data-confirm>
 @include('domains::partials.form-key', ['action' => 'auth_code_email'])

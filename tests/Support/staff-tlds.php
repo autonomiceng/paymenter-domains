@@ -45,10 +45,10 @@ function staffActionPlaces(): array
     return ['tld'=>['override','tld_settings','seller'],'account'=>array_values(array_diff(staffSetupActions(),$hidden)),'row'=>['price_freshness'],'hidden'=>$hidden];
 }
 
-/** No TLD/settings button: request answers belong to requests; price publication/defaults are choices in Edit prices; Default pricing lives on What you sell. */
+/** No TLD/settings button: request answers belong to requests; price publication/defaults are choices in Edit prices; Default pricing and New account limits live on What you sell. */
 function staffNoButtonActions(): array
 {
-    return ['sales_setup','call_limits','activate','enom_answer','publish','remove_override','acceptance','history','delivery_review','alert_review','default_pricing','default_rule','card_fee'];
+    return ['sales_setup','call_limits','activate','enom_answer','publish','remove_override','acceptance','history','delivery_review','alert_review','default_pricing','default_rule','card_fee','new_account_limits'];
 }
 
 /** The Default pricing dialog sends rule and fee together; a test names only what it changes. */

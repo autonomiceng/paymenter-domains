@@ -20,6 +20,7 @@ $gateway=Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic Stripe','ty
 DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->update(['gateway_id'=>$gateway->id,'transaction_id'=>'synthetic_loss']);
 ReadDisputeGateway::$loss=['invoice_id'=>(int)$op->invoice_id,'user_id'=>(int)$user->id,'currency'=>'USD','payment_intent_id'=>'synthetic_loss',
     'allocation_key'=>'stripe:dispute:synthetic_loss','state'=>'lost','amount_minor'=>100,'updated_at'=>1];
+MoneyReceiptGateway::disputeObservation(ReadDisputeGateway::$loss);
 $before=$nativeMoney();
 commerceReject(fn()=>InvoiceMoney::project((int)$op->invoice_id));
 commerceReject(fn()=>DB::transaction(fn()=>InvoiceMoney::load(HoldingLocks::take($op->domain),(int)$op->invoice_id)));

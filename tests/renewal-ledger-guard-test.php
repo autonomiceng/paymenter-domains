@@ -57,6 +57,13 @@ try {
 }
 
 $gateway=Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic loss','type'=>'gateway','enabled'=>true]);
+// An unrelated live account hold stops new orders, not a fully funded existing renewal.
+[$renewal, , $binding] = $makeRenewal('renewal-account-hold-placeholder.com');
+MoneyReceiptGateway::disputeObservation(['invoice_id'=>$paidInvoice->id,'allocation_key'=>'stripe:dispute:synthetic_unrelated','state'=>'open','amount_minor'=>100]);
+$before=$state->writes;
+$runRenewal($renewal,$binding);
+same(1,$state->writes-$before,'An unrelated dispute does not block a funded renewal');
+MoneyReceiptGateway::$disputes=[];
 // Refunds can arrive before the worker starts or after its native funding reservation commits.
 $results = [];
 foreach (['admission', 'reserved'] as $when) {

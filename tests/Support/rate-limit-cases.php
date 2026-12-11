@@ -16,10 +16,12 @@ try {
         else { StoredWait::paidUnclaimed($op)->check('Paid checkout waits for its worker'); }
         $entry = $clock->now(); $writer->blockedUntil = $entry->modify('+60 seconds');
         $before = $writer->calls; $reads = $preflight->calls; $money = $nativeMoney();
-        $original = $op->getRawOriginal(); $evidence = MoneyFacts::stored($op);
         $runtime = new Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch($clock);
         $runtime->enqueue($op->id);
         same(1, Illuminate\Support\Facades\Queue::pushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class)->count(), 'Initial work is queued');
+        // The first paid wake records the new account decision; the rate refusals below change nothing.
+        $op = $op->fresh(); expect(isset($op->policy['new_account_review']), 'First wake records the order decision');
+        $original = $op->getRawOriginal(); $evidence = MoneyFacts::stored($op);
         if ($case === 'queued') { $engine->execute($op->id); same('queued', $op->fresh()->state, 'Preclaim rate refusal keeps released work queued'); }
         else { checkedWait(StoredWait::paidUnclaimed($op), fn () => $engine->execute($op->id), fn () => $writer->calls, 'Preclaim rate refusal retains the unclaimed wait'); }
         $result = $op->fresh();

@@ -39,13 +39,19 @@ final class AccountCredit
         $op = $p->op; $split = $p->split;
         InvoiceScope::cover($l,(int)$op->invoice_id);
         $invoice=$l['invoices']->firstWhere('id',$op->invoice_id);
+        $target=$p->invoiceId??(int)$op->invoice_id;
+        InvoiceScope::cover($l,$target);
+        $bill=$l['invoices']->firstWhere('id',$target);
+        if(!$bill||(int)$bill->user_id!==(int)$invoice->user_id||$bill->currency_code!==$invoice->currency_code){
+            throw new OperationRefused(OperationFailure::PaymentReview,'Dispute invoice changed. Review the bill before applying account credit.');
+        }
         if(!$credit->exists||(int)$credit->user_id!==(int)$invoice->user_id||$credit->currency_code!==$invoice->currency_code
             ||array_sum($split)!==abs($p->minor)||array_diff_key($split,$l['transactions']->keyBy('id')->all())){
             throw new OperationRefused(OperationFailure::PaymentReview,'Credit account or payment shares changed. Review the invoice and credit history before retrying.');
         }
         $key=InvoiceMoney::creditKey($op->id,$p->increment,$credit->id,$split);
-        if ($l['transactions']->where('invoice_id',$op->invoice_id)->contains('transaction_id',$key)) { throw new OperationRefused(OperationFailure::PaymentReview,'This credit transfer already exists. Review the retained return before retrying.'); }
-        $row = new InvoiceTransaction(['invoice_id'=>$op->invoice_id,'transaction_id'=>$key,'amount'=>PricingRule::decimal($p->minor),
+        if ($l['transactions']->where('invoice_id',$target)->contains('transaction_id',$key)) { throw new OperationRefused(OperationFailure::PaymentReview,'This credit transfer already exists. Review the retained return before retrying.'); }
+        $row = new InvoiceTransaction(['invoice_id'=>$target,'transaction_id'=>$key,'amount'=>PricingRule::decimal($p->minor),
             'status'=>InvoiceTransactionStatus::Succeeded,'is_credit_transaction'=>true,'fee'=>'0.00']);
         self::$transfer=[$row,[$row->invoice_id,$key,$row->amount,$row->status,true,null]];
         try {

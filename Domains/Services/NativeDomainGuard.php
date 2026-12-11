@@ -60,7 +60,7 @@ final class NativeDomainGuard
         });
         foreach (['updating', 'deleting'] as $event) {
             InvoiceTransaction::$event(static function (InvoiceTransaction $payment) use ($event): void {
-                if (Operation::whereIn('invoice_id', [$payment->invoice_id, $payment->getRawOriginal('invoice_id')])->exists()) {
+                if (str_starts_with($payment->getRawOriginal('transaction_id')??'','domains-credit:') || Operation::whereIn('invoice_id', [$payment->invoice_id, $payment->getRawOriginal('invoice_id')])->exists()) {
                     // Native gateways settle an existing processing row; signed financial fields stay fixed.
                     $dirty = array_diff(array_keys($payment->getDirty()), ['status', 'fee', 'updated_at', 'is_credit_transaction']);
                     // The staff form saves the gateway in a second write on the row it just created.

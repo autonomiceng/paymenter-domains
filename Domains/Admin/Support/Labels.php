@@ -119,7 +119,7 @@ final class Labels
      * Unknown codes read Missing (see unknownReason). */
     public static function reason(?string $value, bool $complimentary=false): ?string
     {
-        $map=['staff_review_required'=>'Put on hold by staff','contact_details_required'=>'Contact details needed','transfer_code_required'=>'Auth code needed',
+        $map=['new_account_review_required'=>'Awaiting domain confirmation','staff_review_required'=>'Put on hold by staff','contact_details_required'=>'Contact details needed','transfer_code_required'=>'Auth code needed',
             'transfer_code_timeout'=>'Auth code deadline passed','transfer_not_registered'=>'Domain not found at registry',
             'transfer_authority_changed'=>TransferNotice::title($value),
             'transfer_charge_unexpected'=>TransferNotice::title($value),

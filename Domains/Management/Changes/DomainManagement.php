@@ -10,8 +10,8 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptToken, OperationAttempts, ReadToken, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountSpendingHolds, DepartureChecks, EntryDeadline, FreshTransaction, HoldingLocks, InvoiceMoney,
-    ManagementEvidence, OperationClaims, ReadDeferred, RenewalAuthority, RenewalStop, Runtime, WriteFeatures, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountMoneyHolds, AccountSpendingHolds, DepartureChecks, EntryDeadline, FreshTransaction, HoldingLocks, InvoiceMoney,
+    ManagementEvidence, OperationClaims, OwnedDomains, ReadDeferred, RenewalAuthority, RenewalStop, Runtime, WriteFeatures, WriteHeld};
 /** Dormant engine boundary. All reads/writes outside locks; every request owns one durable attempt. */
 final class DomainManagement
 {
@@ -188,11 +188,11 @@ final class DomainManagement
             if (!$op || !isset($op->policy['management']) || $op->authority_generation !== $l['domain']->authority_generation
                 || $op->account_fingerprint !== $l['domain']->account_fingerprint || $op->service_id !== $l['domain']->service_id
                 || $op->registrar_key !== $l['domain']->registrar_key || $op->server_id !== $l['domain']->server_id) { throw new \DomainException('Management binding changed.'); }
-            if ($authorize) { ManagementSequence::requireCurrent($l, $op); $this->authority($l, (int)$op->authorized_by, $op->action, $driver, $op->policy['management']['correction'] ?? null);
+            if ($authorize) { ManagementSequence::requireCurrent($l, $op); $this->authority($l, (int)$op->authorized_by, $op->action, $driver, $op->policy['management']['correction'] ?? null, input:$op->policy['management']['input']);
                 if (isset($op->policy['management']['correction'])) { ManagementCorrections::require($l, $op->action, $op->policy['management']['input'], $op->policy['management']['correction']); } } return $use($l, $op);
         });
     }
-    private function authority(array $l, int $actor, string $action, ManagementProtocol $driver, ?string $correction = null, bool $advisory = false): void
+    private function authority(array $l, int $actor, string $action, ManagementProtocol $driver, ?string $correction = null, bool $advisory = false, array $input = []): void
     {
         $d = $l['domain']; $b = AccountBindings::binding($l['account']);
         if(DepartureChecks::suspected($d)&&in_array($action,DepartureChecks::REGISTRAR,true)){throw new \DomainException(DepartureChecks::PAUSED);}
@@ -211,6 +211,16 @@ final class DomainManagement
             || ($d->renewal_policy['automatic_spend_paused'] ?? false)) { throw new \DomainException('Management lifecycle held.'); }
         if (in_array($action, ['dns', 'srv', 'ds_add', 'ds_delete'], true)
             && !filter_var($l['settings']->firstWhere('key', 'domains_dns_tools')?->value ?? false, FILTER_VALIDATE_BOOLEAN)) { throw new \DomainException('DNS tools disabled.'); }
+        $owner=$actor===(int)$l['service']->user_id;
+        // Only transfer-out intents are held. In advisory mode the lock control reflects its saved state.
+        if ($action==='auth_code_email' || $action==='lock' && ($advisory?OwnedDomains::storedFlag($d,'lock','locked')!==false:($input['locked']??null)!==true)) {
+            try { $holds=AccountMoneyHolds::open($l['user']); }
+            catch (\DomainException) { throw new TransferOutHeld(AccountMoneyHolds::CUSTOMER_UNAVAILABLE,AccountMoneyHolds::UNAVAILABLE,$owner); }
+            if ($holds) {
+                $hold=collect($holds)->first(fn($row)=>$row['bill_invoice_id']!==null)??$holds[0];
+                throw new TransferOutHeld(AccountMoneyHolds::refusal($hold),'The account is on hold. Use Release hold in Billing.',$owner);
+            }
+        }
     }
     private function noInflight(Operation $op): void
     {

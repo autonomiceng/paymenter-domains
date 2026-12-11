@@ -48,7 +48,7 @@ function releaseFixtureFacts(string $kind,bool $enabled,?string $code): ReleaseF
 /** Codes staff may release on that request, by kind and by whether this site has Enom TEST purchases on. */
 function releaseOffered(string $kind,bool $enabled): array
 {
-    $any=['staff_review_required','funding','renewal_invoice_unpaid','renewal_spend_paused','processing','renewal_authority_invalid','namesilo_account_guard',
+    $any=['staff_review_required','new_account_review_required','funding','renewal_invoice_unpaid','renewal_spend_paused','processing','renewal_authority_invalid','namesilo_account_guard',
         'transfer_setup_review_required','write_disabled','configuration_unavailable','write_acceptance_required','renewal_funding_or_authority','balance','registrar_price_increased'];
     if($kind==='renew'){
         return [...$any,'provider_membership_unconfirmed','provider_auto_renew_unconfirmed','renewal_state_unconfirmed','renewal_term_refused','renewal_cost_unconfirmed',

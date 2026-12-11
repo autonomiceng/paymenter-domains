@@ -204,6 +204,32 @@ final class SettingsActions
     /** One account setup action, keyed by its name (e.g. "processing"). */
     public static function setup(int $server,string $stamp,string $name): Action
     { return self::make($server,null,$stamp,true,[$name])[0]; }
+    /** Business-wide limits for paid domain orders from new accounts; What you sell shows it beside Default pricing. */
+    public static function newAccountLimits(): Action
+    {
+        return Action::make('new_account_limits')->label('New account limits')->color('gray')
+            ->visible(fn()=>Staff::can(Staff::POLICY)&&Staff::can(Review::permission('new_account_limits')))
+            ->modalHeading('New account limits')->modalSubmitActionLabel('Save')->schema([
+                Hidden::make('review_key')->default(fn()=>Review::ticket((int)Auth::id(),Review::ALL_ACCOUNTS,null,'new_account_limits',
+                    \Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::stamp())),
+                TextInput::make('age_days')->label('Established account payment age (days)')->integer()->minValue(1)->maxValue(36500)->required()
+                    ->default(fn()=>\Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::read()['age_days']??null),
+                TextInput::make('limit')->label('New account order limit (USD)')->numeric()->minValue(0.01)->required()
+                    ->default(fn()=>($v=\Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::read())===null?null:PricingRule::decimal($v['limit_minor'])),
+                Textarea::make('reason')->label('Reason')->required()->minLength(5)->maxLength(500),
+            ])->action(function(array $data):void {
+                try {
+                    $minor=PricingRule::minor((string)$data['limit']);$days=(int)$data['age_days'];
+                    $review=new Review((int)Auth::id(),Review::ALL_ACCOUNTS,null,'new_account_limits',(string)$data['review_key'],(string)$data['reason']);
+                    $review->input(['age_days'=>$days,'limit_minor'=>$minor]);
+                    $review->local(fn()=>\Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::saveLocked($days,$minor));
+                    Notification::make()->success()->title('New account limits saved')->send();
+                }catch(\Throwable){
+                    Notification::make()->danger()->persistent()->title("Couldn't save new account limits")
+                        ->body('Reload the page and enter a positive USD amount and a whole number of days. Ask an administrator if saving still fails.')->send();
+                }
+            });
+    }
     /** Default pricing and the card fee, shared by every account. Its stamp reads every account, so it is taken when the dialog opens. */
     public static function defaultPricing(): Action
     { return self::make(Review::ALL_ACCOUNTS,null,fn()=>Review::stamp(Review::ALL_ACCOUNTS,null),true,['default_pricing'])[0]; }

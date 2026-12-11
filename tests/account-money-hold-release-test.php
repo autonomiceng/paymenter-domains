@@ -4,121 +4,168 @@ declare(strict_types=1);
 require __DIR__.'/Support/operation-fixture.php';
 require __DIR__.'/Support/staff-panel.php';
 require __DIR__.'/Support/money-receipt.php';
-use App\Models\{Audit,Gateway,Invoice};
+use App\Models\{Audit,Gateway,Invoice,InvoiceTransaction,Setting,User};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountMoneyHolds,InvoiceMoney,ReminderSchema,StaffOperationReview};
-use Paymenter\Extensions\Servers\Domains\Money\Returns\DisputeRecoveries;
+use Paymenter\Extensions\Servers\Domains\Admin\CustomerPage\CustomerAccountHold;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\AccountMoneyHoldActions;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountMoneyHolds,HoldingDeparture,InvoiceMoney,PricingRule,StaffOperationReview,StaffOperations,StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits;
 class LostHoldGateway extends MoneyReceiptGateway {
-    public static array $ledger=[]; public static int $locks=0;public static ?int $unreadable=null;
-    public function receiptLedger(Invoice $invoice):array { self::$locks++; return $this->receiptLedgerProjection($invoice); }
-    public function receiptLedgerProjection(Invoice $invoice):array { if(self::$unreadable===$invoice->id){throw new RuntimeException('Synthetic unreadable evidence');}return array_values(array_filter(self::$ledger,fn($e)=>$e['invoice_id']===(int)$invoice->id)); }
-    /** The same lost dispute as the request page's Payment row reads it. */
-    public function receiptReversalProjection(Invoice $invoice,string $receipt):array {return $this->receiptReversals($invoice,$receipt);}
-    public function receiptReversals(Invoice $invoice,string $receipt):array {
-        return array_map(fn($r)=>['kind'=>'dispute','id'=>substr($r['allocation_key'],15),'status'=>$r['state'],'invoice_id'=>$r['invoice_id'],'user_id'=>$r['user_id'],
-            'payment_intent_id'=>$r['payment_intent_id'],'currency'=>$r['currency'],'amount_minor'=>$r['amount_minor'],'needs_review'=>true],
-            array_filter(self::$ledger,fn($r)=>$r['invoice_id']===(int)$invoice->id&&$r['payment_intent_id']===$receipt));
-    }
+    public static array $accountRows=[];
+    public function accountDisputes(User $user):array {return self::$accountRows[(int)$user->id]??[];}
 }
-class_alias(LostHoldGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
-ReminderSchema::install();
-$op=$new('unreadable-hold-placeholder.com');
-$gateway=Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic unreadable receipt','type'=>'gateway','enabled'=>true]);
-DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->update(['gateway_id'=>$gateway->id,'transaction_id'=>'synthetic_unreadable_hold']);
-LostHoldGateway::$unreadable=(int)$op->invoice_id;
-$alert=DB::table('domains_obligation_alerts')->insertGetId(['alert_key'=>DisputeRecoveries::key('account_money_hold','synthetic_unreadable'),
-    'domain_id'=>$op->domain_id,'operation_id'=>$op->id,'generation'=>$op->authority_generation,'code'=>'account_money_hold','first_seen'=>1,'last_seen'=>1]);
+class_alias(LostHoldGateway::class,'Paymenter\Extensions\Gateways\AeStripe\AeStripe');
+$op=$new('dispute-hold-placeholder.com');
+Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic Stripe','type'=>'gateway','enabled'=>true]);
+$invoice=Invoice::findOrFail($op->invoice_id);
+$bill=Invoice::create(['user_id'=>$user->id,'currency_code'=>'USD','status'=>'pending','due_at'=>now()]);
+$row=['invoice_id'=>(int)$invoice->id,'dispute'=>'stripe:dispute:synthetic_hold','amount_minor'=>100,'state'=>'lost','bill_invoice_id'=>(int)$bill->id];
+LostHoldGateway::$accountRows[$user->id]=[$row];
+expect(InvoiceMoney::ownerHeld((int)$user->id),'Live loss holds the account before a recovery scan');
+same(HoldingDeparture::OWNER_HOLD,HoldingDeparture::preview($op->domain,$clock->now()->getTimestamp())['block']['line'],'Transfer out is blocked by the account hold');
 $staff=staffUser(['admin.domains.view']);
-commerceReject(fn()=>AccountMoneyHolds::release($staff,(int)$alert));
+$key=hash('sha256',$row['dispute']);
+commerceReject(fn()=>AccountMoneyHolds::release($staff,(int)$user->id,$key));
 expect(InvoiceMoney::ownerHeld((int)$user->id),'Unauthorized release retains the account hold');
-same(0,Audit::where('event','account_money_hold_released')->count(),'Unauthorized release writes no invoice Audit');
-$staff->role->update(['permissions'=>['admin.domains.view','admin.domains.manage',StaffOperationReview::permission('release'),'admin.invoices.update']]);
+same(0,Audit::where('event','account_money_hold_released')->count(),'Unauthorized release leaves no Audit');
+$staff->role->update(['permissions'=>['admin.domains.view','admin.domains.manage',StaffOperationReview::permission('release'),'admin.invoices.update','admin.users.viewAny','admin.users.view','admin.users.update']]);
+$second=[...$row,'dispute'=>'stripe:dispute:synthetic_second','state'=>'open','bill_invoice_id'=>null];
+LostHoldGateway::$accountRows[$user->id]=[[...$row,'state'=>'open','bill_invoice_id'=>null],$second];
 $before=$nativeMoney();
-AccountMoneyHolds::release($staff,(int)$alert);
-expect(!InvoiceMoney::ownerHeld((int)$user->id),'Staff release succeeds even while receipt evidence is unreadable');
+AccountMoneyHolds::release($staff,(int)$user->id,$key);
+same([$second],AccountMoneyHolds::open($user),'Release affects only one dispute');
 $audit=Audit::where('event','account_money_hold_released')->sole();
-same([(new Invoice)->getMorphClass(),(int)$op->invoice_id,(int)$staff->id],[$audit->auditable_type,(int)$audit->auditable_id,(int)$audit->user_id],'Native Audit identifies the invoice and releasing actor');
-same(true,$audit->new_values['evidence_unreadable']??false,'Audit records that dispute evidence was unreadable');
-same((int)$alert,$audit->new_values['alert_id']??null,'Audit retains the released hold identity without dispute evidence');
-same($before,$nativeMoney(),'Staff release changes no native financial rows');
-commerceReject(fn()=>AccountMoneyHolds::release($staff,(int)$alert));
-same(1,Audit::where('event','account_money_hold_released')->count(),'Repeated release retains one Audit');
-// G2: while recovery is still open, a readable ledger does not make the hold amounts final.
-$pendingOp=$new('pending-hold-placeholder.com');$partOp=$new('partial-hold-placeholder.com');
-LostHoldGateway::$unreadable=null;$lostGateway=$gateway;
-DB::table('invoice_transactions')->where('invoice_id',$pendingOp->invoice_id)->update(['gateway_id'=>$lostGateway->id,'transaction_id'=>'synthetic_pending_hold']);
-$pendingInvoice=Invoice::findOrFail($pendingOp->invoice_id);
-LostHoldGateway::$ledger=[['invoice_id'=>(int)$pendingInvoice->id,'user_id'=>(int)$pendingInvoice->user_id,'currency'=>$pendingInvoice->currency_code,
-    'payment_intent_id'=>'synthetic_pending_hold','allocation_key'=>'stripe:dispute:synthetic_pending','state'=>'lost','amount_minor'=>100]];
-MoneyReceiptGateway::observe(LostHoldGateway::$ledger[0]);
-foreach(['account_money_hold','dispute_recovery'] as $code){DB::table('domains_obligation_alerts')->insert(['alert_key'=>DisputeRecoveries::key($code,'synthetic_pending'),
-    'domain_id'=>$pendingOp->domain_id,'operation_id'=>$pendingOp->id,'generation'=>$pendingOp->authority_generation,'code'=>$code,'first_seen'=>1,'last_seen'=>1]);}
-$holdKey=DisputeRecoveries::key('account_money_hold','synthetic_pending');$holdEvidence=new ReflectionMethod(AccountMoneyHolds::class,'evidence');
-$evidence=$holdEvidence->invoke(null,$pendingOp,$holdKey);
-same([true,100,null,null,null],[$evidence['pending']??false,$evidence['lost_minor'],$evidence['owed_minor'],$evidence['removed_minor'],$evidence['remainder_minor']],'Open recovery leaves owed, removed and remainder unknown');
-DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('dispute_recovery','synthetic_pending'))->update(['resolved_at'=>2]);
-$evidence=$holdEvidence->invoke(null,$pendingOp,$holdKey);
-same([false,0,0,0],[$evidence['pending']??false,$evidence['owed_minor'],$evidence['removed_minor'],$evidence['remainder_minor']],'Finished owed-zero recovery shows final amounts');
-// One open account hold is one entry in the domain's Billing: its notice with Release hold. No row repeats it, and staff see no dispute id.
-staffPanel();
-$holdPage=Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$pendingOp->domain_id])->assertSuccessful();
-$holdFacts=Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::for(Paymenter\Extensions\Servers\Domains\Models\Domain::findOrFail($pendingOp->domain_id));
-$holdRows=array_keys(array_filter($holdFacts,fn(array $f)=>($f['alert']??false)||$f===($holdFacts['Open alerts']??null)));
-same([],$holdRows,'No Billing row repeats the account hold');
-$holdDom=new DOMDocument;@$holdDom->loadHTML('<?xml encoding="utf-8"?>'.$holdPage->html());
-same(1,(new DOMXPath($holdDom))->query('//*[@id="'.Paymenter\Extensions\Servers\Domains\Admin\Support\AccountMoneyHoldActions::ANCHOR.'"]')->length,'The domain page has one account hold entry');
-expect(!str_contains($holdPage->html(),'synthetic_pending'),'Staff page text carries no dispute id');
-// A lost dispute whose returned credit was partly spent: the hold says what is still to repay before Release hold.
-$partPayment=(int)\App\Models\InvoiceTransaction::where('invoice_id',$partOp->invoice_id)->where('amount','>',0)->value('id');
-MoneyFacts::hold($partOp,MoneyFacts::loss('synthetic_partial',$partPayment,1000,600,200,null,gmdate(DATE_ATOM,1)));
-DB::table('domains_obligation_alerts')->insert(['alert_key'=>DisputeRecoveries::key('account_money_hold','synthetic_partial'),
-    'domain_id'=>$partOp->domain_id,'operation_id'=>$partOp->id,'generation'=>$partOp->authority_generation,'code'=>'account_money_hold','first_seen'=>1,'last_seen'=>1]);
-$partDom=new DOMDocument;@$partDom->loadHTML('<?xml encoding="utf-8"?>'.Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$partOp->domain_id])->assertSuccessful()->html());
-$partHold=(new DOMXPath($partDom))->query('//*[@id="'.Paymenter\Extensions\Servers\Domains\Admin\Support\AccountMoneyHoldActions::ANCHOR.'"]');
-expect($partHold->length===1&&str_contains($partHold->item(0)->textContent,'$4.00'),'The one account hold shows the amount still to repay');
-expect(!str_contains($partDom->saveHTML(),'synthetic_partial'),'The recovery amounts carry no dispute id');
-// A second open hold on the same domain: each hold shows what is still to repay beside its own Release hold, and staff release each one.
-MoneyFacts::hold($partOp,MoneyFacts::loss('synthetic_second',$partPayment,500,300,50,null,gmdate(DATE_ATOM,2)));
-$firstHold=(int)DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('account_money_hold','synthetic_partial'))->value('id');
-$secondHold=DB::table('domains_obligation_alerts')->insertGetId(['alert_key'=>DisputeRecoveries::key('account_money_hold','synthetic_second'),'domain_id'=>$partOp->domain_id,
-    'operation_id'=>$partOp->id,'generation'=>$partOp->authority_generation,'code'=>'account_money_hold','first_seen'=>2,'last_seen'=>2]);
-$twoPage=Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$partOp->domain_id])->assertSuccessful();
-$twoDom=new DOMDocument;@$twoDom->loadHTML('<?xml encoding="utf-8"?>'.$twoPage->html());$release=fn(int $id)=>"mountAction('release_money_hold_".$id."'";
-foreach([[$firstHold,$secondHold,'$4.00'],[$secondHold,$firstHold,'$2.50']] as [$id,$other,$owed]){
-    // The hold's own entry: the outermost element around its Release hold that draws no other hold's.
-    $entry=current(array_filter(iterator_to_array((new DOMXPath($twoDom))->query('//*[@id]')),fn($e)=>str_contains($html=$twoDom->saveHTML($e),$release($id))&&!str_contains($html,$release($other))));
-    expect($entry!==false&&str_contains($entry->textContent,$owed),'Each open hold shows what is still to repay beside its own Release hold');
-    $twoPage->callAction('release_money_hold_'.$id)->assertHasNoActionErrors();
-}
-same([],DB::table('domains_obligation_alerts')->whereIn('id',[$firstHold,$secondHold])->whereNull('resolved_at')->pluck('id')->all(),'Staff release each open hold from the domain page');
-// The request's Payment row asks staff to look while the dispute's account hold is open, and settles once staff release it.
-$lostAct=static function()use($pendingOp,$staff):bool {
-    Illuminate\Support\Facades\Auth::setUser($staff);
-    $row=Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::for($pendingOp->fresh())['payment_reversed']??null;
-    expect(is_array($row)&&array_key_exists('act',$row),'The request keeps its Payment row with an act field');
-    return (bool)$row['act'];
-};
-same(true,$lostAct(),'A lost dispute needs review while its account hold is open');
-LostHoldGateway::$locks=0; AccountMoneyHolds::release($staff,(int)DB::table('domains_obligation_alerts')->where('alert_key',$holdKey)->value('id'));
-same([false,2],[$lostAct(),LostHoldGateway::$locks],'Release reads the locked posting facts and ledger once each and the subsequent request needs no dispute review');
-// The customer's admin page shows each open hold on their domains, with what is still owed and Release hold, until staff release it there.
-$customerHold=DB::table('domains_obligation_alerts')->insertGetId(['alert_key'=>DisputeRecoveries::key('account_money_hold','synthetic_partial_customer'),'domain_id'=>$partOp->domain_id,
-    'operation_id'=>$partOp->id,'generation'=>$partOp->authority_generation,'code'=>'account_money_hold','first_seen'=>3,'last_seen'=>3]);
-MoneyFacts::hold($partOp,MoneyFacts::loss('synthetic_partial_customer',$partPayment,900,700,100,null,gmdate(DATE_ATOM,3)));
-$staff->role->update(['permissions'=>[...$staff->role->permissions,'admin.users.viewAny','admin.users.view','admin.users.update']]);
-Paymenter\Extensions\Servers\Domains\Admin\CustomerPage\CustomerAccountHold::boot();
+same([(new Invoice)->getMorphClass(),(int)$invoice->id,(int)$staff->id],[$audit->auditable_type,(int)$audit->auditable_id,(int)$audit->user_id],'Native Audit identifies original invoice and actor');
+same($before,$nativeMoney(),'Release changes no financial rows');
+commerceReject(fn()=>AccountMoneyHolds::release($staff,(int)$user->id,$key));
+same(1,Audit::where('event','account_money_hold_released')->count(),'Repeated release writes no second Audit');
+LostHoldGateway::$accountRows[$user->id]=[$row];
+expect(!InvoiceMoney::ownerHeld((int)$user->id),'Later lost observation does not reinstate a released hold');
+DB::table('domains_obligation_alerts')->insert(['alert_key'=>hash('sha256','legacy_hold'),'domain_id'=>$op->domain_id,'generation'=>1,
+    'operation_id'=>$op->id,'code'=>'account_money_hold','first_seen'=>1,'last_seen'=>1]);
+expect(!InvoiceMoney::ownerHeld((int)$user->id),'Legacy alert does not reinstate a live account hold');
+// A hosting-only account can have its own hold released, and the staff page names its bill.
+$other=commerceUser();$original=Invoice::create(['user_id'=>$other->id,'currency_code'=>'USD','status'=>'paid','due_at'=>now()]);
+$otherBill=Invoice::create(['user_id'=>$other->id,'currency_code'=>'USD','status'=>'pending','due_at'=>now()]);
+LostHoldGateway::$accountRows[$other->id]=[[...$row,'invoice_id'=>(int)$original->id,'bill_invoice_id'=>(int)$otherBill->id]];
+same(true,InvoiceMoney::ownerHeld((int)$other->id),'Release is per account even for the same synthetic dispute key');
+staffPanel();CustomerAccountHold::boot();
 $customerPage=fn($actor,int $customer)=>Livewire\Livewire::actingAs($actor)->test(App\Admin\Resources\UserResource\Pages\EditUser::class,['record'=>$customer])->assertSuccessful()->html();
 $holdEntry=function(string $html):?DOMElement {$dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="utf-8"?>'.$html);
-    return (new DOMXPath($dom))->query('//*[@id="'.Paymenter\Extensions\Servers\Domains\Admin\Support\AccountMoneyHoldActions::ANCHOR.'"]')->item(0);};
-$ownerId=(int)Paymenter\Extensions\Servers\Domains\Models\Domain::findOrFail($partOp->domain_id)->user_id;
-$shown=$holdEntry($customerPage($staff,$ownerId));
-expect($shown!==null&&str_contains($shown->textContent,'$6.00'),'The owner\'s admin page shows the open hold with the amount still to repay');
-$otherCustomer=App\Models\User::create(['first_name'=>'Other','last_name'=>'Customer','email'=>'other-hold@example.test','password'=>'synthetic-password']);
-same(null,$holdEntry($customerPage($staff,$otherCustomer->id)),'Another customer\'s admin page shows no hold');
+    return (new DOMXPath($dom))->query('//*[@id="'.AccountMoneyHoldActions::ANCHOR.'"]')->item(0);};
+$shown=$holdEntry($customerPage($staff,$other->id));
+expect($shown!==null&&str_contains($shown->textContent,(string)($otherBill->number?:$otherBill->id)),'Staff see the unpaid bill on the owner page');
+same(null,$holdEntry($customerPage($staff,$user->id)),'The released account shows no hold');
 $usersOnly=staffUser(['admin.users.viewAny','admin.users.view','admin.users.update']);
-same(null,$holdEntry($customerPage($usersOnly,$ownerId)),'Staff who can\'t view domains see no hold on the customer page');
-$holdLine=Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\CustomerPage\CustomerAccountHold::class,['customer'=>$ownerId]);
-$holdLine->callAction('release_money_hold_'.$customerHold)->assertHasNoActionErrors();
-expect(DB::table('domains_obligation_alerts')->where('id',$customerHold)->value('resolved_at')!==null,'Release hold on the customer page releases that hold');
-same([null,null],[$holdEntry($holdLine->html()),$holdEntry($customerPage($staff,$ownerId))],'Once released, the customer page shows no hold');
+same(null,$holdEntry($customerPage($usersOnly,$other->id)),'Staff without domain access see no hold');
+$line=Livewire\Livewire::actingAs($staff)->test(CustomerAccountHold::class,['customer'=>$other->id]);
+$line->callAction('release_money_hold_'.$key)->assertHasNoActionErrors();
+expect(!InvoiceMoney::ownerHeld((int)$other->id),'Release on the owner page works without a domain');
+same(null,$holdEntry($customerPage($staff,$other->id)),'Released hold no longer appears on the owner page');
+// A released dispute does not establish payment history or approve a new paid order.
+$newOrder=$new('new-account-review-placeholder.com');
+$limit=Setting::create(['key'=>'domains_new_account_limits','type'=>'string','value'=>json_encode(['age_days'=>60,'limit_minor'=>100])]);
+$preflight->cost='1.00';
+$before=$writer->calls;
+$engine->execute($newOrder->id);
+same(['held','new_account_review_required',$before],[$newOrder->fresh()->state,$newOrder->fresh()->safe_code,$writer->calls],
+    'A new account cannot send an over-limit order before a staff confirmation');
+$held=$newOrder->fresh();
+$ticket=fn()=>StaffOperationReview::ticket($staff->id,$held->domain_id,$held->id,'release',StaffOperationReview::stamp($held->fresh(),$held->domain->fresh()),$clock);
+$confirm=fn()=> (new StaffOperations($clock))->run($staff,$held->domain_id,$held->id,'release',$ticket(),'Confirm order');
+LostHoldGateway::$accountRows[$user->id]=[$second];
+commerceReject($confirm);
+same('held',$held->fresh()->state,'Dispute hold blocks order confirmation');
+LostHoldGateway::$accountRows[$user->id]=[$row];
+$confirm();
+$engine->execute($held->id);
+same($before+1,$writer->calls,'Staff confirmation allows the original funded order to send');
+
+// Native mixed orders share the original invoice, not the native recurring service price.
+$hosting=commerceHosting();
+$cart=commerceCart($user);
+commerceAdd($cart,$product,'limit-hosting-placeholder.com');commerceAdd($cart,$hosting,'hosting');
+commerceCheckout($user,$cart)->assertHasNoErrors();
+$one=Operation::latest('id')->firstOrFail();
+$minor=PricingRule::minor($one->amount);
+$settingsTicket=fn()=>StaffSettingsReview::ticket($staff->id,StaffSettingsReview::ALL_ACCOUNTS,null,'new_account_limits',NewAccountLimits::stamp());
+$saveLimits=fn(string $key,int $amount)=>(new StaffSettingsReview($staff->id,StaffSettingsReview::ALL_ACCOUNTS,null,'new_account_limits',$key,'Review order limits'))
+    ->local(fn()=>NewAccountLimits::saveLocked(60,$amount));
+commerceReject(fn()=>$saveLimits($settingsTicket(),$minor));
+$staff->role->update(['permissions'=>[...$staff->role->permissions,'admin.domains.manage-policy',StaffSettingsReview::permission('new_account_limits'),StaffOperationReview::permission('refund')]]);
+$key=$settingsTicket();$saveLimits($key,$minor);
+same(['age_days'=>60,'limit_minor'=>$minor],NewAccountLimits::read(),'Authorized reviewed settings save both values');
+commerceReject(fn()=>$saveLimits($key,1));
+$pay=static function(Operation $op):void {
+    $bill=Invoice::findOrFail($op->invoice_id);
+    DB::table('invoices')->where('id',$bill->id)->update(['status'=>'paid']);
+    InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>$bill->fresh()->total,'fee'=>'0.00','status'=>'succeeded']);
+};
+expect(PricingRule::minor(Invoice::find($one->invoice_id)->total)>$minor,'Hosting makes the invoice exceed the domain limit');
+$pay($one);$engine->execute($one->id);
+same($before+2,$writer->calls,'At-limit domain sends even when hosting makes the invoice larger');
+
+$cart=commerceCart($user);
+commerceAdd($cart,$product,'batch-register-placeholder.com');
+commerceAdd($cart,$native->product($tlds[0],'transfer'),'batch-transfer-placeholder.com');
+commerceCheckout($user,$cart)->assertHasNoErrors();
+$batch=Operation::where('invoice_id',Invoice::latest('id')->value('id'))->get();
+$register=$batch->firstWhere('action','register');$transfer=$batch->firstWhere('action','transfer');
+$total=PricingRule::minor($register->amount)+PricingRule::minor($transfer->amount);
+$saveLimits($settingsTicket(),$total-1);
+$pay($register);$transfers->paymentAccepted($transfer->id);
+$engine->execute($register->id);
+same('held',$register->fresh()->state,'Combined domain total holds the registration');
+$saveLimits($settingsTicket(),$total);
+$claims->reviewPaid($transfer->id);
+$heldTransfer=$transfer->fresh();
+same(['held',NewAccountLimits::CODE,$total,$total-1],[$heldTransfer->state,$heldTransfer->safe_code,$heldTransfer->policy['new_account_review']['total_minor'],$heldTransfer->policy['new_account_review']['limit_minor']],
+    'The transfer without a code shares the original review and changing the setting does not clear it');
+$request=Illuminate\Http\Request::create('/internal-transfer-input','POST',['transfer_code'=>'SyntheticOnly']);
+$request->setUserResolver(static fn()=>$user);
+$transfers->submitCode($request,$transfer->id);
+same('held',$transfer->fresh()->state,'Saving the auth code does not confirm a held paid order');
+same($before+2,$writer->calls,'Neither domain in the over-limit order was sent');
+$refundKey=StaffOperationReview::ticket($staff->id,$register->domain_id,$register->id,'refund',StaffOperationReview::stamp($register->fresh(),$register->domain->fresh()),$clock);
+(new StaffOperations($clock))->run($staff,$register->domain_id,$register->id,'refund',$refundKey,'Cancel reviewed order line');
+same(['rejected','held',$before+2],[$register->fresh()->state,$transfer->fresh()->state,$writer->calls],'Cancelling one held line leaves its peer held and sends nothing');
+
+$saveLimits($settingsTicket(),1);
+$old=$clock->now()->modify('-61 days');
+$payment=InvoiceTransaction::where('invoice_id',$invoice->id)->sole();
+$age=fn()=>NewAccountLimits::established($user,60,$clock->now());
+DB::table('invoice_transactions')->where('id',$payment->id)->update(['created_at'=>$old,'updated_at'=>$old]);
+expect(!$age(),'Released disputed invoice does not establish account');
+
+same('account_credit',$register->fresh()->return_to,'Cancelling the held registration returned its share as account credit');
+$returnedPayment=InvoiceTransaction::where('invoice_id',$register->invoice_id)->where('amount','>',0)->sole();
+DB::table('invoice_transactions')->where('id',$returnedPayment->id)->update(['created_at'=>$old,'updated_at'=>$old]);
+expect(!$age(),'Old payment partially returned as account credit does not establish account');
+
+$ordinary=$new('established-account-placeholder.com');
+$payment=InvoiceTransaction::where('invoice_id',$ordinary->invoice_id)->sole();
+DB::table('invoice_transactions')->where('id',$payment->id)->update(['created_at'=>$old,'updated_at'=>$old,'is_credit_transaction'=>true]);
+expect(!$age(),'Old credit-funded payment does not establish account');
+DB::table('invoice_transactions')->where('id',$payment->id)->update(['is_credit_transaction'=>false,'refunded_amount'=>'0.01']);
+expect(!$age(),'Old partly refunded payment does not establish account');
+DB::table('invoice_transactions')->where('id',$payment->id)->update(['refunded_amount'=>0,'updated_at'=>$clock->now()]);
+expect(!$age(),'Recently updated payment does not establish account');
+DB::table('invoice_transactions')->where('id',$payment->id)->update(['updated_at'=>$clock->now()->modify('-60 days')]);
+expect(!$age(),'A payment exactly at the cutoff does not establish account');
+DB::table('invoice_transactions')->where('id',$payment->id)->update(['updated_at'=>$old]);
+expect($age(),'Old successful non-credit unrefunded payment establishes account');
+$engine->execute($ordinary->id);
+same($before+3,$writer->calls,'Established account sends above the limit');
+$limit->refresh()->update(['value'=>'unreadable']);
+$unknown=$new('unreadable-limit-placeholder.com');
+$engine->execute($unknown->id);
+same(['held',NewAccountLimits::CODE,null,$before+3],[$unknown->fresh()->state,$unknown->fresh()->safe_code,$unknown->fresh()->policy['new_account_review']['limit_minor'],$writer->calls],
+    'Unreadable settings hold rather than silently allowing even an old account to send');
+$unknownKey=fn()=>StaffOperationReview::ticket($staff->id,$unknown->domain_id,$unknown->id,'release',StaffOperationReview::stamp($unknown->fresh(),$unknown->domain->fresh()),$clock);
+$confirmUnknown=fn()=>(new StaffOperations($clock))->run($staff,$unknown->domain_id,$unknown->id,'release',$unknownKey(),'Confirm order');
+commerceReject($confirmUnknown);
+$saveLimits($settingsTicket(),2000);
+$confirmUnknown();
+same('queued',$unknown->fresh()->state,'Repairing settings lets staff confirm the held order');
 $nativeSuccessful=true;

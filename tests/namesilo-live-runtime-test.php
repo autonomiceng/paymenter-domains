@@ -314,7 +314,7 @@ $toggleFeature('transfer')(true);
 // Use the engine's real request authority with a synthetic holding snapshot.
 $guarded=$composition();
 $owner=77;$domain=new \Paymenter\Extensions\Servers\Domains\Models\Domain(['user_id'=>$owner,'status'=>'active']);
-$holding=['domain'=>$domain,'account'=>$account->fresh(),'server'=>$server,'staff'=>null,'service'=>new \App\Models\Service(['user_id'=>$owner,'status'=>'active']),'cancel'=>collect()];
+$holding=['domain'=>$domain,'account'=>$account->fresh(),'server'=>$server,'staff'=>null,'service'=>new \App\Models\Service(['user_id'=>$owner,'status'=>'active']),'user'=>(new \App\Models\User)->forceFill(['id'=>$owner]),'cancel'=>collect()];
 $authority=new \ReflectionMethod($guarded['management'],'authority');
 foreach(['lock','privacy_enable','glue_add'] as $action){
     $authority->invoke($guarded['management'],$holding,$owner,$action,$guarded['management_protocol'],null,true);

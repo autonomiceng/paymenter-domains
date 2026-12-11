@@ -11,7 +11,7 @@ use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, ContactValidation, OwnedDomains, OwnerFormValidation};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementForms, ManagementProgress};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementForms, ManagementProgress, TransferOutHeld};
 /** Staff edits on the domain page: the owner's form path and every check it runs, credited to the staff member. */
 final class DomainEditActions
 {
@@ -46,11 +46,15 @@ final class DomainEditActions
             if (isset($m[$kind]['records'],$m[$kind]['actions'][$kind])) { $rows['DNS records'][]=self::records($d,$kind,$label,$m[$kind]); }
         }
         if (isset($m['auth_code_email']) && $m['auth_code_email']['actions']) { $rows['Email auth code']=[self::edit($d,'auth_code_email','Email code','Email the auth code?',[],fn(array $data)=>[],"We'll email it to the ".$m['auth_code_email']['recipient'].'.',submit:'Email auth code')]; }
+        $transferHeld=[];
+        foreach (['Transfer lock'=>'lock','Email auth code'=>'auth_code_email'] as $label=>$setting) {
+            if (isset($m[$setting]['transferHeld'])) { $transferHeld[$label]=$m[$setting]['transferHeld']['staff']; }
+        }
         $progress=ManagementProgress::for($d);
         foreach (['Contacts'=>'contacts','Nameservers'=>'nameservers','Transfer lock'=>'lock','DNS records'=>'dns','Email auth code'=>'auth_code_email'] as $label=>$setting) {
             if (($progress[$setting]['pending']??false)) { unset($rows[$label]); }
         }
-        return ['rows'=>$rows,'authCode'=>app(OwnedDomains::class)->offersAuthCode($d),...($page->changesUnavailable?self::held($d,$page->changesRefused):['held'=>null,'note'=>null,'request'=>null])];
+        return ['rows'=>$rows,'transferHeld'=>$transferHeld,'authCode'=>app(OwnedDomains::class)->offersAuthCode($d),...($page->changesUnavailable?self::held($d,$page->changesRefused):['held'=>null,'note'=>null,'request'=>null])];
     }
     /** @return array{held:string,note:string|HtmlString,request:?int,first:?string} what is really in the way, from the engine's own refusal; a request is named only when one is.
      * first: the step that comes before any edit, for rows whose own words point at a blocked button. */
@@ -147,6 +151,7 @@ final class DomainEditActions
     }
     private static function failure(Domain $d, string $name, #[\SensitiveParameter] array $p, \Throwable $error): string
     {
+        if ($error instanceof TransferOutHeld) { return $error->staff; }
         if ($error instanceof ContactValidation) { $error=OwnerFormValidation::contact($error); }
         if ($error instanceof OwnerFormValidation) { return implode(' ',array_unique($error->messages($d->domain,$p,$d->registrar_key))); }
         if ($error instanceof \DomainException&&isset(self::FAILURES[$error->getMessage()])) { return self::FAILURES[$error->getMessage()]; }
