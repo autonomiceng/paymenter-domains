@@ -4,7 +4,8 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Contracts;
 use Paymenter\Extensions\Servers\Domains\Data\{Action, AdmittedOperation, DriverResult, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainOperations, EnomTestCallLimit, OperationClaims, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainOperations, OperationClaims, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
 /** Final admitted entry. Every real sender MUST extend RegistrationProtocol with its bound bridge/preflight.
  * Direct subclasses are synthetic seams only. Descriptors/payloads/receipts alone cannot reach real senders.
  */

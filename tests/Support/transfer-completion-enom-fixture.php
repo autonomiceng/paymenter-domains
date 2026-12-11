@@ -27,7 +27,7 @@ $wire=new class($observe) implements Transport {
         $s->calls[]=$command->value;
         if ($s->fault === 'down') { throw new RuntimeException('Synthetic outage'); }
         if ($s->during) { $hook=$s->during; $s->during=null; $hook(); }
-        if ($command === ReadCommand::Nameservers && $s->fault === 'dns-cap') { throw new \Paymenter\Extensions\Servers\Domains\Services\EnomTestCallLimit; }
+        if ($command === ReadCommand::Nameservers && $s->fault === 'dns-cap') { throw new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit; }
         if ($command === ReadCommand::Nameservers && $s->fault === 'dns-transport') { throw new RuntimeException('Synthetic transport failure'); }
         if ($command === ReadCommand::Nameservers && in_array($s->fault, ['dns-refused', 'dns-refused-strict'], true)) {
             return '<interface-response><Command>GetDNS</Command><ErrCount>1</ErrCount><Done>true</Done><errors><Err1>DNS read refused</Err1></errors></interface-response>';

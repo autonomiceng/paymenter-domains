@@ -96,7 +96,7 @@ $context=new RequestContext($binding,RequestOrigin::Interactive,$clock->now()->m
 expect(BalanceReads::read($failedReader,$context,'preflight')===$failed,'Recording preserves the exact failed driver result for existing guards');
 same(['balance'],$failedReader->calls,'Failed balance result is read exactly once');same('7.99',$row($a)->amount,'Failed provider result retains the last balance');
 foreach ([new \Paymenter\Extensions\Servers\Domains\Services\ReadDeferred('Synthetic deferred'),
-    new \Paymenter\Extensions\Servers\Domains\Services\EnomTestCallLimit, new RuntimeException('Synthetic failure')] as $failure) {
+    new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit, new RuntimeException('Synthetic failure')] as $failure) {
     BalanceReads::record($binding,new Money('7.99','USD'),$clock->now(),'manual'); $before=(array)$row($a);
     $throwing=new class($binding,$failure) implements \Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver {
         public int $calls=0;
@@ -164,7 +164,7 @@ $managementCalls=[];$managementFailure='';
 $management=new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management($binding,static function($origin,$command)use(&$managementCalls,&$managementFailure):string{
     $managementCalls[]=$command;
     if($command==='GetBalance'&&$managementFailure==='throw'){throw new RuntimeException('Synthetic balance transport failure');}
-    if($command==='GetBalance'&&$managementFailure==='cap'){throw new Paymenter\Extensions\Servers\Domains\Services\EnomTestCallLimit;}
+    if($command==='GetBalance'&&$managementFailure==='cap'){throw new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;}
     $body=match($command){
         'GetDomainInfo'=>'<GetDomainInfo><DomainName DomainNameID="456">privacy.example</DomainName><Status><Belongs-To>account-enom</Belongs-To></Status></GetDomainInfo>',
         'GetWPPSInfo'=>'<GetWPPSInfo><WPPSAllowed>1</WPPSAllowed><WPPSExists>0</WPPSExists><WPPSPrice>1.00</WPPSPrice></GetWPPSInfo>',

@@ -39,7 +39,7 @@ $reader=static function(AccountBinding $b,array $c)use($clock,$state):FakeRegist
         $quote=new QuoteEvidence($state->query,new Money($state->price,'USD'),CostUnit::TermTotal,'synthetic',$clock->now(),$clock->now()->modify('+120 seconds'));
         $reader=new FakeRegistrar($b,new Capabilities($b,[]),new DriverResult($b,Disposition::Accepted,SendState::Sent,ResultReason::Acknowledged,
             new Evidence(quote:$state->priced?$quote:null,balance:$state->funds===null?null:new Money($state->funds,'USD'),available:$state->available,premium:false)));
-        $reader->beforeRead=static function($method)use($state):void {if($method==='balance'&&$state->cap){Paymenter\Extensions\Servers\Domains\Services\EnomTestCalls::refuse();}};
+        $reader->beforeRead=static function($method)use($state):void {if($method==='balance'&&$state->cap){Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::refuse();}};
         $state->readers[]=$reader;return $reader;
     };
 $registry->register('enom',['token'],new class implements AccountVerifier {public function verify(Environment $e,#[SensitiveParameter] array $c):string{return $c['token'];}},$reader,registrationPreflightFactory:$reader);
@@ -55,13 +55,13 @@ $rdap=new Rdap(static function($url)use($state):array {
 });$precheck=new TransferPrecheck($rdap);
 $registration=new Registration($binding,static function($origin,$command,$p,$timeout)use($state,$binding):string {
     same(0,DB::transactionLevel(),'Send outside locks');
-    if($state->prewireCap){Paymenter\Extensions\Servers\Domains\Services\EnomTestCalls::refuse();}
-    if(Paymenter\Extensions\Servers\Domains\Services\EnomTestCalls::purchaseUnconsumed($binding->fingerprint)){
-        $day=Paymenter\Extensions\Servers\Domains\Services\EnomTestCalls::prepareSend($binding,true);
-        Paymenter\Extensions\Servers\Domains\Services\EnomTestCalls::authorizeSend($binding,true,$day);
+    if($state->prewireCap){Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::refuse();}
+    if(Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::purchaseUnconsumed($binding->fingerprint)){
+        $day=Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::prepareSend($binding,true);
+        Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::authorizeSend($binding,true,$day);
     }
     $state->sends++;
-    if($state->afterwireCap){Paymenter\Extensions\Servers\Domains\Services\EnomTestCalls::refuse();}
+    if($state->afterwireCap){Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::refuse();}
     return '<interface-response><Command>Purchase</Command><ErrCount>0</ErrCount><Done>true</Done><RRPCode>200</RRPCode><OrderID>1234</OrderID><ExpirationDate>2027-10-18</ExpirationDate></interface-response>';
 });
 $transfer=new Transfer($binding,static function($origin,$command,$p,$timeout)use($state):string {

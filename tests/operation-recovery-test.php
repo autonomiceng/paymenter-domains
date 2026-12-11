@@ -13,7 +13,8 @@ use Paymenter\Extensions\Servers\Domains\Data\{AdmittedOperation, Capabilities, 
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AttemptToken, OperationAttempts, OperationWriter, Transition, WireOutcome};
-use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CheckoutEligibility, DomainOperations, EnomTestCallLimit, InvoiceBinding, OperationClaims, Runtime};
+use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CheckoutEligibility, DomainOperations, InvoiceBinding, OperationClaims, Runtime};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 
 // Recovery needs the real claim/seal/financial wiring, but checkout is identical in every row.

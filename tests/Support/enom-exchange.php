@@ -4,7 +4,8 @@ declare(strict_types=1);
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomTestCallLimit, EnomTestSendLimit, Installation, Rdap, Runtime, AccountReadBudget, RuntimePorts, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomTestSendLimit, Installation, Rdap, Runtime, AccountReadBudget, RuntimePorts, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
@@ -35,8 +36,8 @@ $exchange=static function($w,$role):Closure {
     $binding=(new ReflectionProperty($w,'binding'))->getValue($w);
     return static function($url,$command,#[SensitiveParameter] array $parameters,$timeoutMs)use($binding,$inner):string {
         if($command!=='Purchase'||$binding->environment!==Environment::Test||\Illuminate\Support\Facades\DB::transactionLevel()!==0){return $inner($url,$command,$parameters,$timeoutMs);}
-        try{return \Paymenter\Extensions\Servers\Domains\Services\EnomTestCalls::withPurchase($binding,function()use($binding,$inner,$url,$command,$parameters,$timeoutMs):string {
-                \Paymenter\Extensions\Servers\Domains\Services\EnomTestCalls::reservePurchase($binding);
+        try{return \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::withPurchase($binding,function()use($binding,$inner,$url,$command,$parameters,$timeoutMs):string {
+                \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::reservePurchase($binding);
                 return $inner($url,$command,$parameters,$timeoutMs);
             });}catch(\Throwable){throw new RuntimeException('Registrar exchange failed.');}
     };

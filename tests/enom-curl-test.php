@@ -54,11 +54,11 @@ resetCurl();$before=$sends();$transport->send(Environment::Live,ReadCommand::Bal
 same($before,$sends(),'LIVE transport sends are not counted by the TEST limit');
 config(['domains.enom_test_sends_per_day'=>$before]);resetCurl();
 try{$transport->send(Environment::Test,ReadCommand::Balance,[],'uid','token',25000);throw new \LogicException('Expected send limit refusal');}
-catch(\Paymenter\Extensions\Servers\Domains\Services\EnomTestCallLimit){}
+catch(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit){}
 same([0,$before],[$GLOBALS['enomCurl']['calls'],$sends()],'A limit refusal never reaches curl_exec and records nothing');
 config(['domains.enom_test_sends_per_day'=>1000,'domains.provider_send_guard'=>static function():void{throw new \RuntimeException('deployment refusal');}]);resetCurl();
 try{$transport->send(Environment::Test,ReadCommand::Balance,[],'uid','token',25000);throw new \LogicException('Expected send guard refusal');}
-catch(\Paymenter\Extensions\Servers\Domains\Services\EnomTestCallLimit){}
+catch(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit){}
 same([0,$before],[$GLOBALS['enomCurl']['calls'],$sends()],'A send guard refusal records no attempt');
 config(['domains.provider_send_guard'=>null,'domains.enom_test_sends_per_day'=>$before+1]);
 resetCurl(['timeout' => true]);
@@ -67,7 +67,7 @@ catch (\RuntimeException) {}
 same([$before+1,1],[$sends(),$GLOBALS['enomCurl']['calls']],'A failed exchange occupies the last TEST cap slot');
 resetCurl();
 try { $transport->send(Environment::Test, ReadCommand::Balance, [], 'uid', 'token', 25000); throw new \LogicException('Expected cap refusal'); }
-catch (\Paymenter\Extensions\Servers\Domains\Services\EnomTestCallLimit) {}
+catch (\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit) {}
 same([$before+1,0],[$sends(),$GLOBALS['enomCurl']['calls']],'The next read cannot reuse the occupied cap slot');
 $before=$sends();
 config(['domains.enom_test_sends_per_day'=>1000]);

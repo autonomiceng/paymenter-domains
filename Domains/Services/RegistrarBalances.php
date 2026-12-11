@@ -9,6 +9,7 @@ use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Contracts\ReadLimiter
 use Paymenter\Extensions\Servers\Domains\Data\{Disposition,RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
 final readonly class RegistrarBalances
 {
     public function __construct(private AccountBindings $bindings,private Clock $clock,private ReadLimiter $limiter) {}

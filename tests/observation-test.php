@@ -40,7 +40,7 @@ expect(isset($d->fresh()->observation['resumptions'][0]),'Resume audit retained'
 // Enom TEST cap denial is also local: no failure try or stopped state, then automatic recovery.
 DB::table('domains_observation_work')->where('id',$job->id)->update(['due_at'=>$clock->now()->getTimestamp()]);
 $priorJob=DB::table('domains_observation_work')->where('id',$job->id)->sole();
-$observation->during=static fn()=>throw new \Paymenter\Extensions\Servers\Domains\Services\EnomTestCallLimit;
+$observation->during=static fn()=>throw new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
 same('read_deferred',$work->tick(2)[$d->server_id]['holding'],'TEST call cap defers scheduled primary read');
 $capped=DB::table('domains_observation_work')->where('id',$job->id)->sole();
 same([$priorJob->tries,$priorJob->safe_code,null,$clock->now()->getTimestamp()+60,(int)$priorJob->due_at],[$capped->tries,$capped->safe_code,$capped->claim,(int)$capped->lease_until,(int)$capped->due_at],'Cap retries in a minute, keeps the due time and restores tries and prior safe code');
