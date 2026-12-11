@@ -4,13 +4,13 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, RequestContext};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\DomainNotInAccount;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Client, CurlTransport, Environment as WireEnvironment, ProtocolResult, ReadCommand, Transport};
 use Paymenter\Extensions\Servers\Domains\Services\{EnomLiveCalls, EnomTestCallLimit, EnomTestCalls, EnomTestSendLimit, ProviderSendGuard};
 
 /** AccountBindings and RegistrarRegistry remain the credential authority. */
 final class ReadAdapter
 {
-    public const NOT_IN_ACCOUNT = 'Domain is not in registrar account.';
     private readonly Client $client;
 
     public function __construct(#[\SensitiveParameter] public readonly AccountBinding $binding, #[\SensitiveParameter] string $uid,
@@ -37,7 +37,7 @@ final class ReadAdapter
             }
         });
         $context->requireReadSuccess($result->status === 'success',
-            $result->code === 'domain_not_in_account' ? new \RuntimeException(self::NOT_IN_ACCOUNT) : null);
+            $result->code === 'domain_not_in_account' ? new DomainNotInAccount() : null);
         return $result;
     }
 

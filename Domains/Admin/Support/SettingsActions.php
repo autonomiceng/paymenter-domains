@@ -654,20 +654,22 @@ final class SettingsActions
     /** The real reason a change to a TLD's terms was refused, in plain words; null leaves the shared guidance. */
     private static function termsRefusal(string $message,array $data,int $server,?int $tld): ?string
     {
-        $a=self::allowedTerms($server,$tld);$ending=isset($a['ending'])?'.'.$a['ending']:'this TLD';
         $min=filter_var($data['min_years']??null,FILTER_VALIDATE_INT);$max=filter_var($data['max_years']??null,FILTER_VALIDATE_INT);
+        // Pick the words first, so a refusal that is not about terms never reads the catalogue.
         $text=match($message){
-            'Explicit verified widening required.'=>match(true){
+            'Explicit verified widening required.'=>fn(?array $a,string $ending)=>match(true){
                 $a!==null&&$a['register']===[]=>'This account is not set up to sell new '.$ending.' registrations. Change this under What you sell.',
                 $a!==null&&(!in_array($min,$a['register'],true)||!in_array($max,$a['register'],true))=>'This account is set up to sell '.$ending.' for '.self::years($a['register']).'. '.(count($a['register'])===max($a['register'])-min($a['register'])+1?'Pick from '.min($a['register']).' to '.max($a['register']).', or change What you sell.':'Pick only those, or change What you sell.'),
                 default=>'To add years, tick the box to confirm they match this account’s setup. Check What you sell.'},
-            'Explicit restoration required.'=>'To turn sales back on, tick the box to confirm this account is set up for them. Check What you sell.',
-            'Acquisition acceptance unavailable.'=>($data['transfer']??false)&&$a!==null&&!$a['transfer_allowed']?'Transfers are not set up for '.$ending.' on this account. Change sales under What you sell. Turn off Transfers.'
+            'Explicit restoration required.'=>fn()=>'To turn sales back on, tick the box to confirm this account is set up for them. Check What you sell.',
+            'Acquisition acceptance unavailable.'=>fn(?array $a,string $ending)=>($data['transfer']??false)&&$a!==null&&!$a['transfer_allowed']?'Transfers are not set up for '.$ending.' on this account. Change sales under What you sell. Turn off Transfers.'
                 :'These '.$ending.' sales are not set up on this account. Check What you sell.',
-            'Catalogue publication evidence missing.','Catalogue publication evidence changed.'=>'Prices for '.$ending.' are missing or out of date. See the last successful refresh and next due on the TLD page. Sync prices is an optional retry.',
-            'Retained holders require annual renewal support.'=>'Customers still own '.$ending.' domains here, so renewals must stay on.',
+            'Catalogue publication evidence missing.','Catalogue publication evidence changed.'=>fn(?array $a,string $ending)=>'Prices for '.$ending.' are missing or out of date. See the last successful refresh and next due on the TLD page. Sync prices is an optional retry.',
+            'Retained holders require annual renewal support.'=>fn(?array $a,string $ending)=>'Customers still own '.$ending.' domains here, so renewals must stay on.',
             default=>null};
-        return $text===null?null:$text.' Nothing was saved.';
+        if($text===null){return null;}
+        $a=self::allowedTerms($server,$tld);
+        return $text($a,isset($a['ending'])?'.'.$a['ending']:'this TLD').' Nothing was saved.';
     }
     /** Says what stopped the send. Only over_limit, or no finer reason, is about the count. */
     private static function testRefusal(EnomTestCallLimit $error,string $name,int $server,array $data): string
