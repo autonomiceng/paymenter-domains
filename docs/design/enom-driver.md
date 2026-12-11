@@ -23,9 +23,9 @@ Raw replies/credentials are excluded from generic diagnostics and serialization.
 | `Api/RegistrarClient.php::send`: TLS, POST, fixed origins, response streaming, redirect/timeout refusal | `enom-curl-test.php`: namespaced cURL functions, no sockets |
 | Neutral/account-binding additions | `enom-protocol-test.php`: wrong account, expired deadline, budget, summary/cast/serialize/clone |
 
-Only synthetic fixtures were ported. Source captured account fixtures are excluded. Purchase/charge
-commands, order/transfer reconciliation and write-specific refusal/status handling remain for
-later admitted engine slices. No provider acceptance or installation is established offline.
+Only synthetic fixtures were ported. Source captured account fixtures are excluded. Purchase commands
+live in `Api/RegistrationCommand.php` and management writes in `Api/ManagementCommand.php`; offline tests
+use synthetic replies, so no provider acceptance is established offline.
 
 Slice 10 returns protocol envelopes only; it exposes no neutral acknowledgement conversion.
 Slice 11 must validate each named payload before building account-bound read evidence:

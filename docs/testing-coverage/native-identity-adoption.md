@@ -110,8 +110,7 @@ SQLite checks requested lock order and scheduling; it does not prove concurrent 
 Before activation, drain in-flight native identity edits and restart web/queue workers; an observer
 cannot retroactively guard a write already running in an older worker.
 
-The privileged-maintenance boundary in `docs/design/storage.md` (Reservation authority / Account binding authority)
-still excludes raw SQL, direct PDO, query-builder/bulk writes and quiet/event-suppressed saves. Tests
+The model guards listed in the [data model](../design/data-model.md#install-and-verification) still exclude raw SQL, direct PDO, query-builder/bulk writes and quiet/event-suppressed saves. Tests
 explicitly demonstrate those bypasses. This guard makes no activation-safety claim beyond that boundary.
 Existing routed children are guarded at their event-enabled parent; core configuration
 builder deletes and form pivot syncs listed in the inventory remain outside model-event interception.
@@ -162,8 +161,8 @@ Owned completion/terminal proof checks gate the owned decision; native billing s
 independently writable. Price protection checks model dirtiness so a clean native instance loaded
 before owned repricing can still activate without overwriting retail. A same-second checkout
 clock rollover cannot change the preplanned timestamp. Caught refusals restore the locked preimage.
-For Option E these rules supersede the legacy fresh-retail native-price acceptance described in
-`docs/design/storage.md`: every dirty native price edit requires an owned projection.
+For Option E these rules replace the earlier fresh-retail native-price acceptance: every dirty native price edit
+requires an owned projection.
 
 ## Closed adoption readback
 

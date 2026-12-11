@@ -33,7 +33,7 @@ final class PriceCatalogue
     }
 
     /** Fresh cost evidence only; does not check seller, ownership, funding or driver eligibility.
-     * lock=true requires caller-held server, account, policy and TLD locks in storage.md order.
+     * lock=true requires caller-held server, account, policy and TLD locks in the docs/design/data-model.md lock order.
      */
     public function current(int $serverId, string $fingerprint, string $tld, string $action, int $term,
         string $currency, \DateTimeImmutable $now, bool $lock = false, ?Tld $locked = null): PriceSnapshot

@@ -1,0 +1,170 @@
+# Data model
+
+What Domains stores today, who writes it and how its times are encoded. The column lists are the schema classes
+named below; read them for exact types. History of how the model got here lives in git.
+
+## Install and verification
+
+- `Installation/Registry.php` lists the 13 schema classes in install order; together they define the 21 tables
+  below. One baseline migration (`database/migrations/2026_11_23_000001_create_domains_schema.php`) creates them.
+- Activation and orders run `Installation/Verification`: it refuses any Domains migration history other than the
+  baseline, and `SchemaVerifier` refuses any difference between the live tables and the declarations. One
+  exception: inside the install run that owns an interrupted fresh install (`Installer::recovering`), a table whose
+  columns match may get its missing indexes and foreign keys added before the comparison (`resumeIndexes`); a
+  missing primary key is still refused. There is no conversion path for a later schema yet; a schema change today
+  edits the declaration in place.
+- Uninstall keeps every table. Models for retained ledgers (`Domain`, `Account`, `Price`, `SalesPolicy`) refuse
+  deletes. Model guards cover Eloquent saves only: raw SQL, query-builder and bulk writes and quiet saves bypass them.
+
+## Time encodings
+
+| Table | Unix seconds, UTC (unsigned integer) | `dateTime` | `timestamp` | Other |
+| --- | --- | --- | --- | --- |
+| `domains_domains` | | | `last_synced_at`, `created_at`, `updated_at` | `provider_expires_at`: `date` |
+| `domains_accounts` | `offer_feed_tried_at`, `offer_feed_succeeded_at`, `offer_feed_failed_at`, `offer_lease` | | `created_at`, `updated_at` | |
+| `domains_complimentary_accounts` | `changed_at` | | | |
+| `domains_operations` | `due_at`, `deadline_at` | | `completed_at`, `created_at`, `updated_at` | `base_expires_at`, `expected_expires_at`, `confirmed_expires_at`: `date` |
+| `domains_operation_attempts` | | `claimed_at`, `claim_until`, `released_at`, `sealed_at`, `dispatch_until`, `grant_consumed_at`, `read_until` (UTC) | | |
+| `domains_operation_evidence` | | `observed_at`, `recorded_at` (UTC) | | |
+| `domains_tlds`, `domains_sales_policies`, `domains_dns_templates` | | | `created_at`, `updated_at` | |
+| `domains_prices` | | `observed_at` (UTC) | `fresh_until` (UTC), `created_at`, `updated_at` | |
+| `domains_read_budgets` | `window_at`, `next_api_at`, `daily_due_at`, `manual_due_at` | | | |
+| `domains_observation_work` | `due_at`, `lease_until` | | | |
+| `domains_runtime_turns` | `due_at`, `finished_at` | | | |
+| `domains_obligation_alerts` | `first_seen`, `last_seen`, `resolved_at` | | | |
+| `domains_public_read_pool` | `window_at`, `lease_until`, `backoff_until` | | | |
+| `domains_events` | | `occurred_at` (UTC) | | |
+| `domains_native_intents`, `domains_user_deletions` | | `created_at` (app time zone) | | |
+| `domains_enom_live_calls` | | | | `day`: `string(10)` UTC `Y-m-d` (`LiveReservations::day`) |
+
+- UTC `dateTime`: attempt and evidence times are written by `OperationAttempts::at`, event times by `Audit`. They
+  hold UTC wall time, so no session time zone converts them.
+- App time zone `dateTime`: `NativeCancellation` and `NativeUserDeletion` insert `now()`.
+- `domains_prices`: `CurrentCost::values` writes both `observed_at` and `fresh_until` as UTC `Y-m-d H:i:s`, and
+  `CurrentCost::read` reads both as UTC, although `fresh_until` is a `timestamp` column.
+- Every other `timestamp` is an Eloquent model time in the app time zone (`RenewalRepeatWait` compares
+  `completed_at` in that zone).
+- `date` columns hold a registry calendar date with no time.
+
+New time columns use Unix seconds for schedules and leases and a UTC `dateTime` for recorded instants.
+
+## Tables
+
+Owner is the class that defines the write rules for the table. "Also written by" names other direct writers today.
+
+### Holdings and accounts (`Services/FoundationSchema.php`)
+
+| Table | Holds | Owner and writers |
+| --- | --- | --- |
+| `domains_domains` | One row per native domain service: canonical name, account binding, status, provenance, provider expiry, billing mode and price mode | `Models/Domain` refuses deletes, identity edits and adoption changes outside their writers. Identity and reservation: `DomainReservations` and `Holding/Adoption/AdoptionCommit`. Confirmed status, expiry and billing anchor: `Holding/HoldingWriter`. `price_mode`: `ComplimentaryAccounts`. Other `status` changes and each key of `snapshot`, `renewal_policy` and `observation` are written by the feature that owns that key (see Encrypted fields) |
+| `domains_accounts` | One row per Domains native server: registrar, environment, encrypted stable identity, live site, processing switch; catalogue defaults, offer feed state, balance, call limits and reminder schedule | Binding identity, `live_site` and `processing_enabled`: `AccountBindings` (`NativeServerGuard` turns processing off). `catalogue_defaults`: `Catalogue/Publication/OfferPublication`. `offer_*`: `Catalogue/Feed` (`FeedTurn`, `FeedQueue`). `balance_observation`: `BalanceReads`. `call_limits`: `ApiCallLimits`. `reminder_*`: `ReminderSchedules` |
+| `domains_complimentary_accounts` | One row per customer granted free domains, with actor, reason and time | `ComplimentaryAccounts` |
+| `domains_business_choices` | One row (`id` 1) of site-wide choices: pricing rule, card fee, site DNS template and its revision, each stored as JSON | `BusinessSetting` (the row is also their lock) |
+
+### Requests (`Operations/Authority/OperationSchema.php`)
+
+| Table | Holds | Owner and writers |
+| --- | --- | --- |
+| `domains_operations` | One row per request on a holding: register, transfer, renew and each management kind (`action`). State, reason (`safe_code`), revision, funding basis, invoice line, expected and confirmed expiry, schedule, return decision | `Operations/Authority/Operations` writes state, reason and revision and checks `OperationInvariants`; `Operations::issue` creates rows. What the customer owes is not stored: `Operation::amount` is zero for `complimentary`, `non_billable_management` and `offline_demo` funding, the price of the request's own invoice line for `paid_invoice`, and a refusal when that line is missing. Registrar cost is separate (encrypted `cost`). Unique keys: `operation_key`; (`invoice_item_id`, `action`); (`server_id`, `profile_fingerprint`) |
+| `domains_operation_steps` | Steps of a request, with the current attempt | `Operations/Authority/OperationWriter` |
+| `domains_operation_attempts` | Each claimed attempt of a step: claim, seal, send state, read token, encrypted purchase evidence. `authorized_amount` and `authorized_currency` are the amount the sealed send is authorized for (`OperationWriter::seal`), not the invoice line. A retry is a new attempt with the next `ordinal` | `OperationWriter`; read through `OperationAttempts` |
+| `domains_operation_evidence` | Append-only provider and local evidence per request or attempt | `OperationWriter` (`WritesOperationEvidence`) |
+
+Steps, attempts and evidence reference their parent with restricting foreign keys.
+
+### Catalogue and prices
+
+| Table | Holds | Owner and writers |
+| --- | --- | --- |
+| `domains_tlds` (`Catalogue/Publication/OfferSchema.php`) | One offer row per account and ending: staff intent, provider facts, catalogue revision, published revision, retained annual renewal retail | `Catalogue/Publication/OfferPublication` with `OfferMutation`; offer feed results are written through them |
+| `domains_sales_policies` (same file) | One row per ending: the selected seller account and whether registration and transfer are on | `OfferPublication` (`Models/SalesPolicy` refuses deletes) |
+| `domains_prices` (`Catalogue/Pricing/PriceSchema.php`) | Registrar cost per account, ending, action, term and currency, with source, unit and freshness. No retail: retail goes to native plan prices and `catalogue_retained_annual_retail` | `Catalogue/Pricing/PriceWriter` |
+
+### Scheduling and limits
+
+| Table | Holds | Owner and writers |
+| --- | --- | --- |
+| `domains_read_budgets` (`Services/ObservationSchema.php`) | Per-account read window, leases and next daily and manual read times | `AccountReadBudget` |
+| `domains_observation_work` (same file) | Due holding reads per domain, generation and phase, with claim and lease | `HoldingObservationWork` |
+| `domains_runtime_turns` (`Services/RuntimeSchema.php`) | Resumable scan position per producer and server | `Operations/FairDueScan` |
+| `domains_enom_live_calls` (`Services/EnomLiveCallSchema.php`) | Enom live calls and spend per account (hashed identity) and UTC day | `LiveReservations` |
+| `domains_public_read_pool` (`Storefront/Search/PublicQuotaSchema.php`) | Public RDAP and DNS lookup quota per scope | `Storefront/Search/RdapQuota`, `PublicDnsQuota` |
+
+### Alerts, audit and other records
+
+| Table | Holds | Owner and writers |
+| --- | --- | --- |
+| `domains_obligation_alerts` (`Services/ReminderSchema.php`) | Staff alerts keyed by `alert_key`: code, domain, generation, request, first and last seen, resolved | `ObligationAlerts`. Also written by `Money/Returns/DisputeRecoveries`, `Money/Returns/RefundRepairs`, `Renewal/Reminders/NoticeReviews`, `FundsWaits`, `AcquisitionRetirement`, `AcquisitionPaymentReviews`, `HoldingDeparture` and `Reminders` |
+| `domains_events` (`Audit/EventSchema.php`) | Encrypted audit events per subject, and keyed customer notices | `Audit/Audit`. `Holding/Retention/EventRetention` marks ordinary events older than 13 months `cold:`; after 3 years it deletes an event without a `notice_key` and replaces a keyed one with an `expired` remnant (`Audit::remnant`) that keeps the key |
+| `domains_dns_templates` (`Management/Records/DnsTemplatesSchema.php`) | Staff DNS templates: name, nameservers, revision, enabled, editor and encrypted reason | `Management/Records/DnsTemplateWrites` |
+| `domains_native_intents` (`Services/NativeIntentSchema.php`) | One row per native service Domains is cancelling or retiring, so the native lifecycle guard allows it | `NativeCancellation` |
+| `domains_user_deletions` (`Services/UserDeletionSchema.php`) | One row per customer whose deletion Domains accepted | `NativeUserDeletion` |
+
+## Encrypted fields
+
+Encrypted with the app key. Losing the key makes them unreadable; keep old keys in `APP_PREVIOUS_KEYS` until every
+encrypted column is re-encrypted.
+
+| Field | Holds | Written by | Read by |
+| --- | --- | --- | --- |
+| `domains_domains.snapshot` | Frozen checkout evidence (`checkout`) and adopted holding identity (`holding`) | `InvoiceBinding`, `AdoptionCommit`; `Models/Domain` freezes both keys | `HoldingIdentitySource`, checkout evidence checks |
+| `domains_domains.renewal_policy` | Billing anchor, owner auto renew, complimentary authorization, staff stop and history, departure record, spend pause | `HoldingWriter`, `OwnerAutoRenew`, `RenewalCycles`, `StaffHoldingReview`, `HoldingDeparture`, `Renewal/Execution` | Renewal billing and execution, owner and staff domain pages |
+| `domains_domains.observation` | Last registrar readback, drift, departure checks, renewal ownership, DNS and glue records | `ObservationProjection`, `HoldingObservationWork`, `Holding/Observation/ObservationRecords`, `DepartureChecks`, `Jobs/SyncDomainRecords` | Owner and staff domain pages, renewal decisions |
+| `domains_operations.payload` | Request input: contacts, management changes | Request issuers | Drivers and management readback |
+| `domains_operations.policy` | Per-action facts, about 50 top-level keys (management input and sequence, renewal replacement, unpaid retirement, new account review, reconciliation, calendar) | Request issuers and `Operations::apply` | Request writers, staff request pages; several readers pick rows by a key after decrypting each request of a domain |
+| `domains_operations.cost` | Estimated and actual registrar cost | `InvoiceBinding`, `AcquisitionSettlement`, `RenewalCompletion` | Staff request pages, money checks |
+| `domains_operation_attempts.purchase_evidence` | Provider order and charge facts of a purchase | `PurchaseEvidence` through `OperationWriter` | `PurchaseEvidence`, reconciliation |
+| `domains_operation_evidence.evidence` | Evidence body | `OperationWriter` | `OperationAttempts::evidence` |
+| `domains_events.details` | Audit entry | `Audit` | `Audit`, staff activity |
+| `domains_accounts.stable_identity` | Provider account identity | `AccountBindings` | `AccountBindings`, `AcquisitionAuthority`, Enom live call limits (`ApiCallLimits`, `LiveReservations`) |
+| `domains_accounts.profile_index_key` | Random 32-byte key, hex, set once; the `updating` hook refuses any change | `Models/Account` `creating` hook | `ProfileContactOperations::fingerprint`, which hashes a provider contact profile ID with it into `domains_operations.profile_fingerprint`. Losing it breaks contact profile proof for the account |
+| `domains_dns_templates.reason` | Staff reason (`LegacyEncryptedString` also reads older plain rows) | `DnsTemplateWrites` | Staff DNS template pages |
+
+Plain JSON columns: `domains_accounts.catalogue_defaults`, `balance_observation`, `offer_work`, `call_limits`;
+`domains_tlds.registry_fields`, `catalogue_intent`, `catalogue_facts`, `catalogue_published_revision`;
+`domains_read_budgets.leases`; `domains_runtime_turns.pending`; `domains_public_read_pool.active`;
+`domains_dns_templates.nameservers`; every column of `domains_business_choices`. `Catalogue/StaffCatalogue` filters
+on `catalogue_intent` keys in SQL.
+
+## Settings
+
+Settings live in five stores. The class named owns the key and its default.
+
+| Store | Keys and owner |
+| --- | --- |
+| `domains_business_choices` row | Default pricing rule (`PricingRules`), card fee (`CardFee`), site DNS template (`SiteDnsDefault`) |
+| Paymenter site settings (no `settingable`) | `domains_schema_verified` (`Installation/Verification`), `domains_catalogue_activation` (`Catalogue/CatalogueActivation`), `domains_new_account_limits` (`Registration/Checkout/NewAccountLimits`), `domains_suggested_endings` (`Storefront/Search/SuggestedEndings`), `domains_dns_resolver` (`DnsResolverSettings`) |
+| Paymenter server settings, per Domains server | Credentials: `domains_credentials` (encrypted), `domains_verified_credentials`, `domains_setup_note` (`AccountBindings`). Enrolment: `domains_local_account_enrollment` (`LocalAccountEnrollment`), `domains_namesilo_sandbox_enrollment` (`NameSiloSandbox`). Write acceptance: `domains_live_activation` (`LiveActivation`), `domains_history_acceptance*` (`HistoryAcceptances`), `domains_enom_test_{transfer,renewal,management,late_renewal}` (`EnomTest*`), `domains_enom_bill_zone` (`EnomBillZones`), `domains_namesilo_{renewal,management,transfer}` (`NameSiloFeatureSettings`). Renewal billing: `domains_billing_enabled`, `domains_manual_renewals_enabled`, `domains_issue_days`, `domains_due_days` (`RenewalBillingSettings`). Others: `domains_unpaid_hold_minutes` (`UnpaidHoldSetting`), `domains_privacy_price` (`Management/Changes/ManagementPrivacy`), `domains_dns_tools` (`Registrars/Dispatch/Accounts`), `domains_price_freshness_hours` (`Data/CatalogueFreshness`), `domains_transfer_endings`, `domains_transfer_creation_lock_days`, `domains_transfer_previous_lock_days` (`TransferPrecheck`), `domains_staff_settings_audit*` (`StaffSettingsReview`) |
+| Native product, service and user rows | Product settings `domains_catalogue`, `domains_tld_id`, `domains_action`, `domains_registrar` mark a Domains product (`Catalogue/Projection` writes them; `NativeCatalogue` reads them). Invoice property `domains_pre_cancel_note_id`: the highest adjustment note ID when the invoice was cancelled, written by `NativeDomainGuard` (staff cancel) and `AcquisitionRetirement::reissue` (if not yet set) and read by `AcquisitionRetirement` and `UnpaidAcquisitionProof`. User property `domains_dispute_release:<key>` (`AccountMoneyHolds`) |
+| Laravel config `domains.*` | Deployment choices, not staff settings: adoption, provider environments and write switches, send limits, support URL, time zone, hidden endings. Listed with defaults in the [release runbook](../release-runbook.md) |
+
+`AccountBindings` treats a server as fresh only if it has no `domains_*` server setting outside a short list, so a
+new server key changes that check.
+
+## Lock order
+
+Two lock sequences exist today.
+
+Holding writers (`HoldingLocks::take`):
+
+1. Native rows (`Money/Native/HoldingNativeLocks::take`): owner and staff users, staff role, owner properties and
+   credit, invoices, invoice items and adjustment notes, orders, services, products, plans and cancellations,
+   service configs and properties, product settings, product upgrades and config links, tax rate.
+2. An optional caller step (`beforeCatalogue`), used by the pay check for its offer batch.
+3. Server, account, that server's settings, the offer (`domains_tlds`), its renew prices, the holding, its
+   requests.
+4. Native payment rows of the locked invoices (`HoldingNativeLocks::transactions`; a plain read inside a
+   `FreshTransaction`).
+5. Steps, attempts and evidence of the locked requests.
+
+This sequence takes no sales policy row.
+
+Reviewed catalogue publication (`Catalogue/Publication/ReviewedPublication::locks`):
+
+1. Staff user and role (`StaffSettingsReview::lockActor`).
+2. When the edit has product seeds, the native Domains category, products, plans and plan prices (`Projection::lock`).
+3. Every Domains server, then their accounts (`StaffSettingsReview::lockAccounts`).
+4. Sales policies by ending, offers (`domains_tlds`), Domains prices, then the settings of every Domains server.
+
+Server settings come before offers and prices in the first sequence and after them in the second. SQLite tests
+check the order; MariaDB interleavings are covered by the `mariadb` suite.

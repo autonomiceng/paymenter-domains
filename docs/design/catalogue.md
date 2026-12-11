@@ -1,27 +1,20 @@
 # Catalogue quarantine
 
-NameSilo may return a successful catalogue with an ending missing registration pricing. Accept
-well-formed rows independently; retain an explicit malformed row as typed `CatalogueUnavailable`
-evidence. Require all three positive exact decimal prices for a usable row. A missing ending or
-failed read remains a read failure and retains prior evidence; it is not an explicit quarantine.
-An entirely malformed catalogue remains unknown, and one invalid ending key makes the whole reply unknown.
+NameSilo may return a successful price list in which one ending's row is unusable. `Registrars/NameSilo/Api/ResponseParser`
+reads each row on its own and turns an unusable row into an explicit null; it never becomes a zero or a confirmed
+no-price quote. `Registrars/NameSilo/OfferFeed` needs all three prices (registration, renewal, transfer): one unusable
+field quarantines the whole ending, and the feed records every annual cost of that ending as unknown. Other endings
+keep refreshing.
 
-For accepted endings, `CatalogueSync` imports valid rows and records quarantined endings separately
-from read/persistence failures. A persisted quarantine advances the scheduler cursor so other
-endings keep refreshing; actual failures still hold the account. Under the existing server/account/TLD/price lock order and acceptance revision
-recheck, quarantine sets wholesale to null, clears acquisition retail and freshness, advances price
-revisions, and disables registration/transfer. It also creates nullable rows for accepted terms
-that have never been priced. Existing annual holder renewal retail and renewal configuration
-remain intact. New purchases and current quote admission fail; retained holder billing alerts
-staff that cost is unknown. Older observations cannot invalidate newer price observations.
+The feed's result goes through the offer writer (`Catalogue/Publication/OfferMutation` and `Catalogue/Pricing/PriceWriter`)
+under the usual lock order and revision check ([data model](data-model.md#lock-order)). An unknown cost is stored as
+unknown, never as zero, and only a newer observation replaces a saved cost. The facts check for an ending also
+refuses a quarantined row, so a quarantined ending is not offered for new orders.
 
-Staff price evidence carries `price_unavailable=true`, `staff_alert=unknown_price`, and the label
-**Price unavailable** in eligibility metadata. This records the status for the later catalogue
-staff interface; it does not add that interface. Rule republication preserves quarantine until a
-fresh valid catalogue row restores proof. No unknown amount becomes zero or a confirmed provider
-withdrawal. Existing invoices and frozen obligations are unchanged.
+Staff see a quarantined ending on **What you sell** as **Cost missing** (`Catalogue/Staff/Snapshots`). A holding
+whose renewal cost is unknown raises the `unknown_cost` alert (`RenewalReminders`), shown on the staff domain page
+under **Renewal price**; its renewal retail is kept. Existing invoices and frozen obligations are unchanged. A fresh
+valid price row restores the ending.
 
-This row-specific handling replaces whole-batch failure for malformed NameSilo price rows. It
-does not relax money syntax, account binding, term acceptance, seller selection, margin policy,
-renewal safety, or purchase evidence. A malformed sold ending still refuses quotation and sale;
-the OTE write gate requires valid com/net prices even when other rows succeed.
+This row handling does not relax money syntax, account binding, term acceptance, seller selection, margin policy,
+renewal safety or purchase evidence. A malformed sold ending still refuses quotation and sale.

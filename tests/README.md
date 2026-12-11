@@ -7,10 +7,11 @@ entry points; Python checks use the standard library. Receipts identify omitted/
 
 Synthetic fixtures use example domains, documentation IPs and placeholder credentials. The provider
 and cURL suites preserve read-only dispatch, fallback/unknown classification, exact lexical money,
-bounds and redaction. Purchase mappings cannot be dispatched. No real provider call is made.
+bounds and redaction. No real provider call is made.
 
 Native checks require an explicitly selected pristine Paymenter dependency. `native-app.php` boots
 only the disposable copy; `native-fixture-test.php` proves the harness's migration/model/rollback and
-HTTP guards. The failure-exit regression is skipped explicitly when native is omitted. No Domains
-extension, billing or ownership workflow is installed or tested yet. Package tests use synthetic
-entry points and assert the real foundation is not releasable. UI coverage remains unimplemented.
+HTTP guards. The failure-exit regression is skipped explicitly when native is omitted. Native tests
+install the Domains extension in that copy and exercise checkout, billing, renewal, management, ownership
+and staff pages; `test_installed_*` files run against the installed package. The `package` suite builds
+and verifies the runtime ZIP, and the `ui` suite drives registration and staff refund pages in a browser.

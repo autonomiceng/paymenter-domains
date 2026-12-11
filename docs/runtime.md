@@ -104,9 +104,9 @@ corrections remain on the sealed predecessor when an unsent renewal retries the 
 paid debt (at most three retries, 15 minutes apart, before ordinary expiry).
 An exactly refunded ordinary renewal can authorize replacement automatically; grace
 renewals retain the existing reviewed exceptions.
-The additive retry migration retains old attempts at retry zero and enforces one
-operation per invoice item, action and retry number. The system alone allocates
-nonzero retries from retained no-send proof; retry identity is immutable.
+A retry is a new attempt row on the same request step, numbered by its `ordinal`; the request
+keeps one row per invoice item and action (`domains_operations` unique key). `OperationWriter`
+alone adds attempts, and an attempt's identity and frozen terms never change.
 
 For an Enom registration or renewal with a lost reply older than 24 hours, the registrar
 account's **More > Record what Enom said** action requires its own permission and a
