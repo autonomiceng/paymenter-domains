@@ -71,7 +71,7 @@ final class EnomTestRegistration
         if (BalanceRetries::candidate($op) || !$account?->processing_enabled) { return false; }
         $queued=clone $op; $queued->state='queued';
         try { return self::applies($queued) && self::localHoldReason(AccountBindings::binding($account), $op) === null; }
-        catch (\Throwable) { return false; }
+        catch (\Exception) { return false; }
     }
     /** Build account-bound ports without decrypting credentials or sending provider requests. */
     public static function factory(AccountBinding $binding): \Closure
@@ -93,6 +93,6 @@ final class EnomTestRegistration
         try {
             return \Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::routed() !== null
                 && \Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory::acceptsRegistrationProtocol($binding, $protocol);
-        } catch(\Throwable){return false;}
+        } catch(\Exception){return false;}
     }
 }

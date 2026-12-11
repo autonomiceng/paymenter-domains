@@ -16,7 +16,7 @@ final readonly class NoticeReviews
     public function offer(?User $actor,Domain $d): ?string
     {
         try{return $actor?StaffHoldingReview::ticket((int)$actor->id,(int)$d->id,'notice_review',self::stamp($this->facts($d,(int)$actor->id,false)),$this->clock):null;}
-        catch(\Throwable){return null;}
+        catch(\Exception){return null;}
     }
     private function facts(Domain $seed,int $actor,bool $lock): array
     {

@@ -86,7 +86,7 @@ final class LiveActivation
             if(!is_array($receipt)){return null;}
             foreach($expected as $key=>$value){if(($receipt[$key]??null)!==$value){return null;}}
             return $receipt;
-        }catch(\Throwable){return null;}
+        }catch(\Exception){return null;}
     }
     /** Saved choices survive missing evidence, but never grant current sending authority. */
     public function receipt(Account $a): array
@@ -95,7 +95,7 @@ final class LiveActivation
             $s=Server::findOrFail($a->server_id)->settings()->where('key',self::KEY)->first();
             $v=$s?->encrypted?json_decode($s->value,true,8,JSON_THROW_ON_ERROR):null;
             return is_array($v)&&($v['fingerprint']??null)===$a->account_fingerprint&&($v['site']??null)===$a->live_site?$v:[];
-        }catch(\Throwable){return [];}
+        }catch(\Exception){return [];}
     }
     /** Stale receipts re-review selected On features, except when only withdrawing. */
     public function enabling(Account $a,array $features,array $before): array

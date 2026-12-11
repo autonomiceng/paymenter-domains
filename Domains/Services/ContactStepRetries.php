@@ -55,7 +55,7 @@ final class ContactStepRetries
             $retry = AcquisitionResult::continuation($op, true);
             $policy=self::released($op,(string)$op->safe_code,$now);
             if ($policy === null || $retry?->lane !== AcquisitionLane::ContactWait || !$retry->due($now)) { return false; }
-            try{$op->setRelation('domain',$l['domain']);HeldRelease::require($op,$l,$now);}catch(\Throwable){return false;}
+            try{$op->setRelation('domain',$l['domain']);HeldRelease::require($op,$l,$now);}catch(\Exception){return false;}
             return AcquisitionResult::admit($op, AcquisitionAdmission::ContactRetry, $op->acquisitionAttemptFacts()?->token, $clock,
                 static fn (): array => ['safe_code'=>null,'policy'=>$policy])
                 === AcquisitionAdmissionOutcome::Applied;

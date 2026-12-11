@@ -21,7 +21,7 @@ final class ApiCallLimits
             $usage = EnomTestSendLimit::usage($uid);
             if ($usage['day'] === null || $usage['day_limit'] === null || $usage['minute_limit'] === null) { return null; }
             return ['used' => $usage['day'], 'limit' => $usage['minute_limit'] === 0 ? 0 : $usage['day_limit']];
-        } catch (\Throwable) { return null; }
+        } catch (\Exception) { return null; }
     }
 
     // Matches the existing TEST physical guard's upper bound. Staff cannot turn either guard off or remove its ceiling.

@@ -41,7 +41,7 @@ final class EnomLive
     {
         if(!in_array($action,['catalogue','registration','transfer','renewal','management'],true)||config('domains.enom_live.'.$action)!==true
             ||config('domains.enom_live.catalogue')!==true){return false;}
-        try{self::account($b);return true;}catch(\Throwable){return false;}
+        try{self::account($b);return true;}catch(\Exception){return false;}
     }
     public static function key(AccountBinding $b,string $testKey): string
     {return $b->environment===Environment::Live?str_replace('_test_','_live_',$testKey):$testKey;}

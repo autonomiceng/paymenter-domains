@@ -26,7 +26,7 @@ final class RuntimePorts
     {
         if(isset($this->factories[$account->account_fingerprint])){return true;}
         try { return RegistrarFactories::runtimeAvailable(AccountBindings::binding($account)); }
-        catch (\Throwable) { return false; }
+        catch (\Exception) { return false; }
     }
     private function composition(Account|AccountBinding $subject): array
     {
@@ -40,7 +40,7 @@ final class RuntimePorts
         if(!$ports['management_protocol']->bindsTo($binding)){throw new \DomainException('Runtime management binding changed.');}
         return $ports;
     }
-    public function accepted(Account $account): bool {try{$this->composition($account);return true;}catch(\Throwable){return false;}}
+    public function accepted(Account $account): bool {try{$this->composition($account);return true;}catch(\Exception){return false;}}
     public function recordDiscoveryAccepted(Account $account): bool
     { return $this->accepted($account)&&(isset($this->factories[$account->account_fingerprint])||(!TestCatalogue::testDeployment(AccountBindings::binding($account))&&!EnomLive::deployment(AccountBindings::binding($account)))||EnomTestManagement::accepted(AccountBindings::binding($account))); }
     /** Local composition and feature facts only; these never confer processing or provider acceptance. */

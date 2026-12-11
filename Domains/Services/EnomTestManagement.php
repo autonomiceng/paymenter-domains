@@ -31,7 +31,7 @@ final class EnomTestManagement
             if($value===$legacy){return true;}
             $legacy['commands'][]='SetRenew';
             return $value===$legacy;
-        }catch(\Throwable){return false;}
+        }catch(\Exception){return false;}
     }
     /** Consent binds the account, server and environment; releases own protocol details and action guards. */
     private static function consent(AccountBinding $b): array

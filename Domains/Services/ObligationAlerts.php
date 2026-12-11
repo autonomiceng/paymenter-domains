@@ -172,7 +172,7 @@ final class ObligationAlerts
      * Anything we can't read stays live. */
     public static function outdated(object $alert,?Operation $op,Collection $operations,Domain $d):bool
     {
-        if($alert->code===RenewalOwnership::REVIEW){try{return !HoldingReadRetry::absent($d);}catch(\Throwable){return false;}}
+        if($alert->code===RenewalOwnership::REVIEW){try{return !HoldingReadRetry::absent($d);}catch(\Exception){return false;}}
         if($alert->code==='observation_review'){return self::observation($d)===self::CLEAR;}
         if(!$op){return false;}
         if(in_array($alert->code,self::PRICE,true)){return self::price($op,$d,$alert->code)===self::CLEAR;}
@@ -189,7 +189,7 @@ final class ObligationAlerts
             try{if(($op->returnMarked()||$op->funding_basis!=='paid_invoice')&&OperationTerminalProof::safe($op,$d)){return true;}}catch(\Throwable){}
         }
         try{return in_array($alert->code,self::REVIEW,true)&&($op->state==='succeeded'&&!self::flagged($op,$operations,$d)||ManagementEvidence::recoverable($op));}
-        catch(\Throwable){return false;}
+        catch(\Exception){return false;}
     }
     /** A request that succeeds, or that staff mark as failed, closes its own alert now: a paused sync runs no inspection, and the Open alerts filter reads the row.
      * Runs inside the writer's save, so it reads its own Domain and leaves the writer's loaded relation alone. */
@@ -233,7 +233,7 @@ final class ObligationAlerts
     {
         try{return $op->action==='renew'&&OperationTerminalProof::safe($op,$d)&&$op->invoice_id!==null
             &&InvoiceMoney::settled(InvoiceMoney::project((int)$op->invoice_id));}
-        catch(\Throwable){return false;}
+        catch(\Exception){return false;}
     }
     /** Every section the registration flagged was fixed by a successful, confirmed request. The saved flag itself never changes. */
     private static function corrected(Operation $op,Collection $operations,Domain $d):bool

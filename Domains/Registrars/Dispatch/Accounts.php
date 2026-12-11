@@ -66,7 +66,7 @@ final readonly class Accounts
         try {
             $s = Server::findOrFail($b->serverId)->settings()->where('key', self::purchaseKey($b, $feature))->first();
             return $s?->encrypted === true && json_decode($s->value, true, 8, JSON_THROW_ON_ERROR) === self::purchaseEvidence($b, $feature);
-        } catch (\Throwable) { return false; }
+        } catch (\Exception) { return false; }
     }
 
     private static function purchaseKey(AccountBinding $b, string $feature): string

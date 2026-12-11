@@ -38,7 +38,7 @@ final readonly class RuntimeWork
     public static function paidRegistrationEnabled(Account $account): bool
     {
         try { return EnomTestRegistration::enabled(AccountBindings::binding($account)); }
-        catch (\Throwable) { return false; }
+        catch (\Exception) { return false; }
     }
     private function notice(int $id): void {$this->attempt('notices',fn()=>app(Reminders::class)->remind($id),$id);}
     private function attempt(string $producer,\Closure $run,?int $row=null): void

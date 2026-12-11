@@ -16,7 +16,7 @@ final class CapturedChargeReview
     private static ?int $writing=null;
     private const KEYS=['captured_charge_reads','captured_charge_observations','captured_charge_approval'];
     public static function hasProof(Operation $op):bool
-    {try{return $op->action==='renew'&&$op->registrar_key==='enom'&&$op->term>1&&in_array($op->safe_code,['actual_charge_changed','actual_cost_overrun'],true)&&RenewalAttempt::of($op)->readProof()!==null;}catch(\PDOException $e){throw $e;}catch(\Throwable){return false;}}
+    {try{return $op->action==='renew'&&$op->registrar_key==='enom'&&$op->term>1&&in_array($op->safe_code,['actual_charge_changed','actual_cost_overrun'],true)&&RenewalAttempt::of($op)->readProof()!==null;}catch(\PDOException $e){throw $e;}catch(\Exception){return false;}}
     public static function guard(Operation $op):void
     {
         $old=$op->getOriginal('policy')??[];$new=$op->policy??[];
@@ -68,7 +68,7 @@ final class CapturedChargeReview
         return $read['resume']===count($p['renewal_resumptions']??[])&&$seen['key']===$read['key']&&$seen['attempt_hash']===self::identity($op)
             &&self::sameProof($seen['proof'],RenewalAttempt::of($op)->readProof())&&self::supported($op,$attempt,app(Clock::class)->now())&&!isset($p['captured_charge_approval']);}
         catch(\PDOException $e){throw $e;} // A database error is an error for staff, never "read again".
-        catch(\Throwable){return false;}
+        catch(\Exception){return false;}
     }
     /** The same complete proof, or the same order read again after the registrar confirmed auto-renew Off. The frozen proof keeps its correction. */
     private static function sameProof(mixed $seen,mixed $frozen):bool

@@ -15,7 +15,7 @@ final class TestRuntime
             return config('domains.namesilo_test.catalogue',true)===true
                 &&($feature===null||in_array($feature,['registration','transfer','renewal','management'],true)
                     &&config('domains.namesilo_test.'.$feature,true)===true);
-        }catch(\Throwable){return false;}
+        }catch(\Exception){return false;}
     }
     public static function factory(AccountBinding $binding): \Closure
     {
@@ -40,7 +40,7 @@ final class TestRuntime
                 renewal:NameSiloFeatureSettings::accepted($binding,'renewal'),management:NameSiloFeatureSettings::accepted($binding,'management'));
             $check=static function(AccountBinding $current)use($binding,$bindings,$revision,$settings):bool {
                 try {$binding->requireMatch($current);$bindings->requireCredentialRevision($binding,$revision);return self::enabled($current)&&$settings===NameSiloFeatureSettings::stamp($current);}
-                catch(\Throwable){return false;}
+                catch(\Exception){return false;}
             };
             $accepted=new WriteAcceptance($binding,true,true,25,$profiles,$check);
             $renewal=new RenewalAcceptance($binding,true,true,25,localCheck:static fn($b)=>$check($b)&&NameSiloFeatureSettings::accepted($b,'renewal'));
@@ -58,7 +58,7 @@ final class TestRuntime
     {
         $bindings=app(AccountBindings::class);
         return $bindings->nameSiloRuntimeReaderFactory($binding,$clock,static function(AccountBinding $b,string $revision)use($bindings):bool {
-            try{$bindings->requireCredentialRevision($b,$revision);return self::enabled($b);}catch(\Throwable){return false;}
+            try{$bindings->requireCredentialRevision($b,$revision);return self::enabled($b);}catch(\Exception){return false;}
         });
     }
 }

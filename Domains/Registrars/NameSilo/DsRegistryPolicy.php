@@ -23,7 +23,7 @@ final class DsRegistryPolicy
             $name = CanonicalName::parse($domain, array_keys($entries));
             $fact = DsFacts::read($this->map, $this->now)[$name['tld']] ?? null;
             return $fact && $fact['input'] === 'ds' ? ['format'=>1, ...$fact] : null;
-        } catch (\Throwable) { return null; }
+        } catch (\Exception) { return null; }
     }
 
     public function allows(string $domain, #[\SensitiveParameter] array $record): bool

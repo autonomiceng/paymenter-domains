@@ -28,7 +28,7 @@ final class ManagementCorrections
                 return false;
             }
         }
-        try { RefundPayment::requireCurrent($op, $l); return true; } catch (\Throwable) { return false; }
+        try { RefundPayment::requireCurrent($op, $l); return true; } catch (\Exception) { return false; }
     }
     public static function require(array $l, string $action, #[\SensitiveParameter] array $input, string $key): void
     {

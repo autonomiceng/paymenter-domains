@@ -61,6 +61,6 @@ final class EnomBillZones
             foreach ($data['counts'] as $zone=>$count) { if (!in_array($zone, self::ZONES, true) || !is_int($count) || $count < 0) { return null; } }
             foreach ($data['orders'] as $order) { if (!is_string($order) || !preg_match('/^[a-f0-9]{64}$/D', $order)) { return null; } }
             return ['counts'=>$data['counts'], 'orders'=>array_values($data['orders'])];
-        } catch (\Throwable) { return null; }
+        } catch (\Exception) { return null; }
     }
 }

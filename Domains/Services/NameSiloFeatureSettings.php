@@ -23,7 +23,7 @@ final class NameSiloFeatureSettings
             }
             $v=$s->encrypted?json_decode($s->value,true,8,JSON_THROW_ON_ERROR):null;
             return ($v['fingerprint']??null)===$b->fingerprint&&($v['enabled']??null)===true;
-        }catch(\Throwable){return false;}
+        }catch(\Exception){return false;}
     }
     public static function accepted(AccountBinding $b,string $feature): bool
     {return self::enabled($b,$feature)&&self::stored($b,$feature)&&($b->environment===Environment::Test||EnomLiveActivation::current($b));}

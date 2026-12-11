@@ -49,7 +49,7 @@ final class PrivacyRetirement
             $last=$issued;
             foreach($a->deferrals as $value){$date=self::instant($value);if(!$date||$date<$last||$date>$at){return false;}$last=$date;}
             return true;
-        }catch(\PDOException $e){throw $e;}catch(\Throwable){return false;}
+        }catch(\PDOException $e){throw $e;}catch(\Exception){return false;}
     }
     private static function instant(mixed $value): ?\DateTimeImmutable
     {

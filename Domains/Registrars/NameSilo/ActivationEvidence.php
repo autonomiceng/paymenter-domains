@@ -55,7 +55,7 @@ final class ActivationEvidence implements LiveActivationEvidence
         if(!in_array($feature,['catalogue','registration','transfer','renewal','management'],true)
             ||config('domains.namesilo_live.catalogue')!==true||config('domains.namesilo_live.'.$feature)!==true){return false;}
         if(self::contactCreationDisabled($feature)){return false;}
-        try{$this->account($binding);return true;}catch(\Throwable){return false;}
+        try{$this->account($binding);return true;}catch(\Exception){return false;}
     }
     public static function contactCreationDisabled(string $feature): bool
     {return in_array($feature,['registration','transfer'],true)&&config('domains.namesilo_live.management')!==true;}

@@ -132,7 +132,7 @@ final class ReceiptReturns
             $money=InvoiceMoney::project((int)$op->invoice_id);
             if(!$op->returnDecided()){return !self::plans($op,$money);}
             return self::remainingLine($op,$money)>0&&$money['returnable']>0;
-        }catch(\Throwable){return false;}
+        }catch(\Exception){return false;}
     }
 
     /** Returns to the original payment, refund first. An operation with no recorded return reads none without a money read. */

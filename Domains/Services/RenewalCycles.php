@@ -179,14 +179,14 @@ final readonly class RenewalCycles
     public static function early(Operation $op, ?\DateTimeImmutable $now = null): ?string
     {
         if ($op->action !== 'renew' || $op->state !== 'waiting') { return null; }
-        try { $calendar = $op->policy['calendar'] ?? null; } catch (\Throwable) { return null; }
+        try { $calendar = $op->policy['calendar'] ?? null; } catch (\Exception) { return null; }
         $issue = $calendar['issue'] ?? null; $due = $calendar['due'] ?? null;
         return is_string($issue) && is_string($due) && !BillingCalendar::reached($issue, $now ?? app(Clock::class)->now()) ? $due : null;
     }
     public static function closedEarly(Operation $op): bool
     {
         if ($op->safe_code !== 'renewal_cancelled_unpaid') { return false; }
-        try { return ($op->policy['unpaid_retirement']['reason'] ?? null) === self::EARLY_REASON; } catch (\Throwable) { return false; }
+        try { return ($op->policy['unpaid_retirement']['reason'] ?? null) === self::EARLY_REASON; } catch (\Exception) { return false; }
     }
     /** Where money that reached a closed early renewal went, once it is credited. */
     public static function lateNote(Operation $op): ?string

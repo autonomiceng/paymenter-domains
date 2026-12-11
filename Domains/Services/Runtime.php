@@ -39,7 +39,7 @@ final class Runtime
                 try {
                     $a->make(AccountBindings::class)->requireProcessingLocked($l['server'],$l['account']);
                     return $a->make(RuntimePorts::class)->recordDiscoveryAccepted($l['account']);
-                } catch (\Throwable) { return false; }
+                } catch (\Exception) { return false; }
             },static fn($binding)=>$a->make(RuntimePorts::class)->dedicatedObservationReader($binding)));
         $app->make(RuntimePorts::class)->registerInitialManagedRecordObservations(self::initialManagedRecordObservations(...));
         if (RegistrarFactories::bootstrap($app->make(RegistrarRegistry::class))) {

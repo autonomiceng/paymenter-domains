@@ -60,6 +60,6 @@ final class AcquisitionSetup
                     && $error->fields === ['nameservers'] && TermSupport::valid((int) $op->term)
                     && NewDomainDns::compatibleProfile($op) !== null;
             }
-        } catch (\Throwable) { return false; }
+        } catch (\Exception) { return false; }
     }
 }

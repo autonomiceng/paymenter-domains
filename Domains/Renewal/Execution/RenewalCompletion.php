@@ -50,7 +50,7 @@ final readonly class RenewalCompletion
                 // Checks stop at the read limit.
                 if (($op->policy['renewal_polls'] ?? 0) >= OperationReconciliation::POLL_LIMIT) { return null; }
                 $read=$financial?CapturedChargeReview::reserve($op,$this->clock):null;
-            } catch (\PDOException|RenewalBusy $e) { throw $e; } catch (\Throwable) { return null; }
+            } catch (\PDOException|RenewalBusy $e) { throw $e; } catch (\Exception) { return null; }
             $readProof = RenewalProof::open($op, $attempt, $deadline, $this->clock);
             $check->book($op); $op->refresh();
             return [$attempt, $l['stampForHeldRows'](), $read, $readProof];

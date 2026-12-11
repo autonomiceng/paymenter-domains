@@ -45,7 +45,7 @@ final class PriceHoldRetries
             try{
                 app(AccountBindings::class)->requireProcessingLocked($l['server'],$l['account']);
                 HeldRelease::require($op,$l,$now);
-            }catch(\Throwable){return false;}
+            }catch(\Exception){return false;}
             if (HeldRelease::release($op, $l, $clock) !== AcquisitionAdmissionOutcome::Applied) { return false; }
             Operations::apply($op, OperationEvent::Note, ['policy'=>$policy]);
             return true;
