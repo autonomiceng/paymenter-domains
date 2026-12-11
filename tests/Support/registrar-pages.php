@@ -117,7 +117,7 @@ expect(str_contains((string)$cell('checked',$enom->server_id)->formatState($cell
 // Each read-only filter case hydrates its own copy of the same initial native page.
 // This keeps filters independent and tests every real request without remounting an unchanged list.
 // A search that hides every account says so.
-(clone $list)->searchTable('no-such-account')->assertSee('No accounts match')->assertSee('Clear the search or filters to see all rows.');
+(clone $list)->searchTable('no-such-account')->assertSee('No accounts match')->assertSee('Clear filters');
 foreach(['Account','Registrar','Mode','Status','Note','Balance','Due in 30 days','Enom test account','Test','Not for sale','$7.99','$8.00',
     'Not read yet','Add funds','Not connected','Connect','Off in Paymenter','Demo NameSilo','Demo'] as $needle){$list->assertSee($needle);}
 $html=$list->html();
@@ -193,7 +193,7 @@ $history=Livewire::actingAs($admin)->test(RegistrarHistory::class,['account'=>$e
 foreach(['Time','Change','Detail','By','Sales settings changed','Reviewed &lt;strong&gt;catalogue&lt;/strong&gt;'] as $needle){
     expect(str_contains($history->html(),$needle),'History tab renders readable escaped rows: '.$needle);
 }
-$history->searchTable('no such change')->assertDontSee('Sales settings changed')->assertSee('No changes match')->assertSee('Clear the search or filters to see all rows.');
+$history->searchTable('no such change')->assertDontSee('Sales settings changed')->assertSee('No changes match');
 // The setup actions are the same on both tabs, so a change can start from History.
 $headerNames=static fn(string $page)=>array_keys(Livewire::actingAs($admin)->test($page,['account'=>$enom->server_id])->instance()->getCachedHeaderActions());
 expect($headerNames(RegistrarAccount::class)!==[],'The account has setup actions');

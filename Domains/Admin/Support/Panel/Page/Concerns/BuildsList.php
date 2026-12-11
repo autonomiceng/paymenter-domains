@@ -79,14 +79,13 @@ trait BuildsList
             foreach ($columns as $i => $c) { if (!$c->fills()) { $built[$i]->width('1%')->extraAttributes(['class' => 'domains-nowrap'], merge: true); } }
         }
         $hidden = array_values(array_map(static fn (Column $c): string => $c->name, array_filter($columns, static fn (Column $c): bool => $c->isOptional())));
-        $table = TableColumns::choose(EmptyTable::apply($table, $empty, $noMatch), $built, $hidden)
+        $table = TableColumns::choose(EmptyTable::apply($table, $empty, $noMatch, next: $this->emptyAction()), $built, $hidden)
             ->filters(array_map(static fn (Filter $f) => $f->toFilter(), $filters))
             ->paginated([25, 50, 100])->defaultPaginationPageOption(25);
         $row = array_values($this->recordActions());
         foreach ($row as $action) { if (!$action instanceof Action && !$action instanceof ActionGroup) { throw new \InvalidArgumentException('A row action is a native Filament action.'); } }
         if (count($row) > 2) { throw new \InvalidArgumentException('A row has at most two actions; the rest go in an ActionGroup.'); }
         if ($row !== []) { $table->recordActions($row); }
-        if (($next = $this->emptyAction()) !== null) { $table->emptyStateActions([$next]); }
         if ($bulk !== []) { $table->toolbarActions([BulkActionGroup::make($bulk)->label('Selected')]); }
         $label = $this->searchLabel();
         return $label === null ? $table : $table->searchPlaceholder($label);
