@@ -196,9 +196,6 @@ final class TldFacts
         if(self::unsupported($reason)){return ($changeSeller??self::canChangeSeller())?self::SELL_ELSEWHERE:self::ASK_SELLER;}
         return $reason===self::NO_SELLER&&!($changeSeller??self::canChangeSeller())?self::ASK_SELLER:(self::FIXES[$reason]??'');
     }
-    /** For sale or Not for sale, with the reason it is not for sale. */
-    public static function salesState(Tld $t, ?StaffGrants $grants = null): array
-    {return self::snapshot($t,$grants)['sales'];}
 
     /** Stored history labels, which are the action names staff saw, mapped to what changed. */
     private const CHANGES=['Edit card fee'=>'Card fee changed','Edit default rule'=>'Default pricing changed','Edit default pricing'=>'Default pricing changed','Save TLD override'=>'Prices changed','Use default rule'=>'Switched to Default pricing',

@@ -30,16 +30,16 @@ $facts=$t->catalogue_facts;$queue=DB::table('domains_accounts')->where('server_i
 $state=['failed_at'=>$now->getTimestamp()-120,'failure'=>'read_failed','due_at'=>$now->getTimestamp()+120];
 $save=static function(array $state)use($queue):void{$queue->update(['offer_work'=>OfferState::json(['facts'=>['com'=>$state]])]);};
 DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>null]);$save($state);
-same(TldFacts::TERMS_FAILED,TldFacts::salesState($t->fresh())['reason'],'A current failed terms read is named: '.json_encode(TldFacts::salesState($t->fresh())));
+same(TldFacts::TERMS_FAILED,TldFacts::snapshot($t->fresh())['sales']['reason'],'A current failed terms read is named: '.json_encode(TldFacts::snapshot($t->fresh())['sales']));
 Livewire::actingAs($actor)->test(ListTlds::class)->assertSee(TldFacts::TERMS_FAILED);
 Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id])->assertSee(TldFacts::TERMS_FAILED);
 // A successful read clears failure but deliberately retains the historical failed_at.
 $state['failure']=null;$state['succeeded_at']=$now->getTimestamp();$save($state);
 DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>$facts]);
-same(['For sale',null],[TldFacts::salesState($t->fresh())['label'],TldFacts::salesState($t->fresh())['reason']],'Recovered fresh terms restore sale availability without a reason');
+same(['For sale',null],[TldFacts::snapshot($t->fresh())['sales']['label'],TldFacts::snapshot($t->fresh())['sales']['reason']],'Recovered fresh terms restore sale availability without a reason');
 $stale=OfferState::decode($facts);$stale['observedAt']=$now->modify('-2 days')->format(DATE_ATOM);$stale['freshUntil']=$now->modify('-1 day')->format(DATE_ATOM);
 DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>OfferState::json($stale)]);
-same('Set to sell; checking registrar terms',TldFacts::salesState($t->fresh())['reason'],'Later stale terms do not revive a resolved failure');
+same('Set to sell; checking registrar terms',TldFacts::snapshot($t->fresh())['sales']['reason'],'Later stale terms do not revive a resolved failure');
 Livewire::actingAs($actor)->test(ListTlds::class)->assertSee('Set to sell; checking registrar terms')->assertDontSee(TldFacts::TERMS_FAILED);
 // Expired terms are out of date, not unreadable: beside another sale reason the notice names a different cause than missing terms.
 $termsNote=static function()use($actor,$t):string{$page=Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id])->instance();

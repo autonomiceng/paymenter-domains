@@ -22,12 +22,12 @@ $ports->apply(new FactsObserved($binding,'com',new Facts(['register'=>[1,3],'ren
 // The account sells only TLDs set to Sell, and .com has no choice of its own.
 DB::table('domains_accounts')->where('id',$account->id)->update(['catalogue_defaults'=>OfferState::json([...OfferState::decode($account->catalogue_defaults),'defaultSell'=>false])]);
 $ports->apply(Edit::override($binding,'com',new Intent(stops:[])),$offer('register')->revision);
-same('Not sold by default',TldFacts::salesState($t->fresh())['reason'],'The TLD list says Not sold by default');
+same('Not sold by default',TldFacts::snapshot($t->fresh())['sales']['reason'],'The TLD list says Not sold by default');
 same('Not for sale',$head(),'The head says the state');
 expect(str_contains($said(),'Not sold by default'),'The page says why: Not sold by default');
 // Staff stopped .com: both say Stopped by staff.
 $ports->apply(Edit::override($binding,'com',new Intent(sell:true,stops:['register','transfer'])),$offer('register')->revision);
-same('Stopped by staff',TldFacts::salesState($t->fresh())['reason'],'The TLD list says Stopped by staff');
+same('Stopped by staff',TldFacts::snapshot($t->fresh())['sales']['reason'],'The TLD list says Stopped by staff');
 same('Not for sale',$head(),'The head says the state');
 expect(str_contains($said(),'Stopped by staff'),'The page says why: Stopped by staff');
 echo "TLD sales one state passed.\n";$nativeSuccessful=true;

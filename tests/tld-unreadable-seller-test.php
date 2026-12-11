@@ -39,15 +39,15 @@ $b=Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($accou
 $ports->apply(new Paymenter\Extensions\Servers\Domains\Catalogue\FeedObserved($b,'com',[new Paymenter\Extensions\Servers\Domains\Catalogue\Cost('renew',1,true,'8.0000',Paymenter\Extensions\Servers\Domains\Data\CostUnit::TermTotal,'synthetic',$fresh,$fresh->modify('+1 day'))]),
     Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::revision($bad->fresh(),Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($account->catalogue_defaults),DB::table('domains_sales_policies')->where('tld','com')->first()));
 same('8.0000',Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode(costEvidence($query()->first()))['total'],'Price sync replaces the damaged cost');
-expect(SellerAvailability::hasPrices($account,$bad->fresh()),'Repaired evidence is usable');
+expect(SellerAvailability::state($account,$bad->fresh())===SellerAvailability::READY,'Repaired evidence is usable');
 $query()->update([...costColumns($saved)]);
-expect(SellerAvailability::hasPrices(Account::where('server_id',$bad->server_id)->sole(),$bad),'Valid evidence remains usable');
+expect(SellerAvailability::state(Account::where('server_id',$bad->server_id)->sole(),$bad)===SellerAvailability::READY,'Valid evidence remains usable');
 // A damaged annual cost beside readable registration and renewal costs still gets its sync step before selection.
 $row=fn(object $t,string $action,int $term)=>DB::table('domains_prices')->where('server_id',$t->server_id)->where('action',$action)->where('term',$term);
 $transfer=costEvidence($row($bad,'transfer',1)->first());$row($bad,'transfer',1)->update([...costColumns('{')]);
 same(SellerAvailability::UNREADABLE,SellerAvailability::state(Account::where('server_id',$bad->server_id)->sole(),$bad->fresh()),'A damaged annual transfer is named even beside healthy registration and renewal');
 same(['reason'=>$unreadable[1],'disabled'=>true],array_intersect_key(Paymenter\Extensions\Servers\Domains\Admin\Support\TldRegistrar::choices($good->id)[$bad->server_id],['reason'=>1,'disabled'=>1]),'Registrar choice distinguishes the damaged transfer from an absent price');
-expect(SellerAvailability::hasPrices(Account::where('server_id',$good->server_id)->sole(),$good->fresh()),'The healthy sibling account stays selectable');
+expect(SellerAvailability::state(Account::where('server_id',$good->server_id)->sole(),$good->fresh())===SellerAvailability::READY,'The healthy sibling account stays selectable');
 $row($bad,'transfer',1)->update([...costColumns($transfer)]);
 // A feed that repairs the renewal persists although a different saved cost it leaves out is damaged. That one stays closed.
 $codec=Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::class;
