@@ -53,7 +53,7 @@ class CartAdmission
         }
     }
 
-    /** Native checkout schema only; contacts/registry inputs are supplied by slice 18. No network on rendering. */
+    /** Native checkout schema only; contacts/registry inputs are supplied by contact setup. No network on rendering. */
     public function fields(Product $product): array
     {
         $mapping = $this->native->mapping($product);

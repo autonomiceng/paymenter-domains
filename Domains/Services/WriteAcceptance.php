@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 /** Trusted provider acceptance, separate from catalogue, identity and live spending authority.
  * Default refuses. The local profileProofCheck must inspect durable fresh proof bound to the
  * exact frozen owner/account/payload digest, with NO provider I/O (it runs under financial locks).
- * Slices21/30 perform contactAdd + non-default readback outside locks and persist that proof.
+ * Contact profile setup performs contactAdd + non-default readback outside locks and persists that proof.
  * Account inventory alone is never sufficient.
  */
 final readonly class WriteAcceptance

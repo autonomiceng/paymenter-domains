@@ -59,7 +59,7 @@ foreach (range(0,15) as $mask) {
 echo "Permission matrix passed.\n";
 $wild=staffUser(['*']); Auth::setUser($wild);
 expect(Staff::can(Staff::COSTS)&&Staff::can(Staff::METADATA)&&$policy->managePolicy($wild,$held),'Native wildcard includes all read permissions');
-expect(!$policy->update($wild,$held),'Wildcard cannot add staff writes in this slice');
+expect(!$policy->update($wild,$held),'Wildcard cannot add staff writes');
 $viewer=staffUser([Staff::VIEW]); Auth::setUser($viewer);
 
 DB::beginTransaction();

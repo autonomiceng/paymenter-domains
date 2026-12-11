@@ -9,8 +9,9 @@ own move-only PR; a behaviour PR leaves existing files where they are. New code 
 - A directory holds at most 40 PHP files of its own. `Services/`, `Admin/Support/`, `Data/` and
   `resources/views/partials/` are above that today and may only shrink; `tests/test_directory_sizes.py` holds
   their counts.
-- `Registrars/<Provider>/Api/` is wire protocol code and names only its own namespace and the shared contract
-  types listed in `tests/test_registrar_api_imports.py`; its list of other references is empty.
+- `Registrars/<Provider>/Api/` is wire protocol code and names only its own namespace, global PHP names such as
+  `\InvalidArgumentException`, and the shared contract types listed in `tests/test_registrar_api_imports.py`;
+  its list of other references is empty.
 - Other code reaches a provider through `Registrars/Dispatch/`. Today's direct references to provider classes,
   including the `Enom*` and `NameSilo*` classes in `Services/`, are listed in `tests/registrar-reverse-imports.json`
   and may only shrink.

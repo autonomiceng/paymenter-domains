@@ -4,8 +4,8 @@ MIT adaptation from [autonomiceng/paymenter-enom](https://github.com/autonomicen
 frozen commit `444f31ce0bfd07216e5200544bffe863119d0e7d`. Original copyright:
 2026 Autonomic Engineering; license retained in `Domains/LICENSE`.
 
-Slice 10 extracts `Enom/Api/RegistrarClient.php` and `RegistrarResult.php` into bounded,
-read-only protocol files. A closed `ReadCommand` enum excludes every mutation. `Client` checks
+`Enom/Api/` holds the bounded protocol files adapted from the source `RegistrarClient.php` and
+`RegistrarResult.php`. A closed `ReadCommand` enum excludes every mutation. `Client` checks
 its Enom UID against the supplied account binding and claims the neutral context before each
 request. Acceptance and live-site guards belong to `AccountBindings::reader`; the internal constructor
 does not verify ownership. Production verifier/registration remains gated.
@@ -27,22 +27,10 @@ Only synthetic fixtures were ported. Source captured account fixtures are exclud
 live in `Api/RegistrationCommand.php` and management writes in `Api/ManagementCommand.php`; offline tests
 use synthetic replies, so no provider acceptance is established offline.
 
-Slice 10 returns protocol envelopes only; it exposes no neutral acknowledgement conversion.
-Slice 11 must validate each named payload before building account-bound read evidence:
+The test DOM module links the host libxml2; fixture pinning covers the PHP module archive, not a separately
+pinned libxml2 build.
 
-| Frozen source scenario deferred to slice 11 | Required target check |
-| --- | --- |
-| `RegistrarClient::validPayload` / provider-contracts Check cardinality + 210/211 | Exact queried domain, one row, recognized RRP |
-| Same: GetDomainInfo/GetDomainExp expiry and ownership | Matching identity, owner UID + domain ID, strict expiry precision/aliases |
-| Same: GetRegLock/GetRenew/GetWPPSInfo flags | Unknown absent/contradictory flags, no fabricated false |
-| Same: GetContacts shape / contacts-regressions | Four roles, missing vs empty, no account-billing copy |
-
-Order/transfer/expired-domain reconciliation reads (GetOrderList/GetOrderDetail, TP_GetOrder,
-GetExpiredDomains) and DNS/host reads (GetDNS/GetHosts family, CheckNSStatus) are deferred to
-their later engine slices, alongside their named validators. The test DOM module links the host
-libxml2; fixture pinning covers the PHP module archive, not a separately pinned libxml2 build.
-
-## Slice 11 named read normalization
+## Named read normalization
 
 `Driver` implements the neutral read interface. Its private conversion accepts only replies read
 inside named paths; no caller can supply a raw reply or financial evidence. `Client` remains an
@@ -66,9 +54,7 @@ before parsing. `ReadResult` holds server-only catalogue/schema/contact facts ou
 serialization. It is not a customer DTO. Missing facts stay unknown independently.
 
 Product prices deliberately remain lexical values with no invented currency or unit basis.
-Quote/charge arithmetic and renewal assessment await pricing slice 07 and Enom slice 12.
-Provider reconciliation remains unknown until the later order-evidence slice; acknowledgement
-never establishes completion, no-charge proof, ordinary renewal grace or write admission.
+An acknowledgement never establishes completion, no-charge proof, ordinary renewal grace or write admission.
 
 Private contacts/expiry/renewal-info reads first obtain fresh GetDomainInfo ownership proof with
 that same context budget; unknown or another owner blocks the follow-up request. Returned facts
@@ -77,10 +63,10 @@ no-Attributes/ResponseCount=0 envelope is a supported empty schema; the count al
 prove emptiness when Attributes are present. Unsupported/malformed catalogue endings currently
 fail the whole catalogue closed. Registry flag requirements are stricter than the source fallback.
 Typed consumer DTOs must precede catalogue/contact consumers; this server-only intermediate bag
-cannot authorize writes. Registration/purchase status and restorable facts remain for operation
-and reconciliation slices; owned=true by itself never establishes registration completion.
+cannot authorize writes. Registration status comes from the request ledger and reconciliation; owned=true by itself never
+establishes registration completion.
 
-## Slice 12 price and order evidence
+## Price and order evidence
 
 Adapted from the same frozen revision's `Services/Catalogue.php::productCost`,
 `RegistrarMoney.php`, `RenewalAdmission.php` and `Api/EnomApi.php` price/order reads.
@@ -95,8 +81,7 @@ are zero (the neutral pricing lane owns that mapping). No floats or rounding are
 `Cost::advisory` validates account, query, units, precision and observation dates before using the exact total.
 Persisted PriceSnapshot contracts remain unchanged. Quotes use a local age
 (default 300 seconds, maximum one day), not a provider charge guarantee. Catalogue reads
-require a separate caller-selected age (1 second to 31 days); slice 14 must choose it from
-the accepted sync interval and failure margin. The source daily sync did not expire prices;
+require a separate caller-selected age (1 second to 31 days), set from the account's price freshness. The source daily sync did not expire prices;
 this explicit policy is required by the neutral catalogue contract.
 RequestContext's additive `now()` accessor uses its accepted deadline clock for these checks.
 
@@ -118,8 +103,9 @@ unconfirmed. Captured-ID BillDate retains local wall-clock seconds with unknown 
 a matching retained execution permits the original window widened by -12h/+14h. History
 candidates keep Pacific provenance and the strict window; expiry parsing is unchanged. This is read evidence,
 not completion, no-charge proof, unique attempt correlation, replay/refund or spending authority.
-The internal execution input is only a consistency check; slice 22 must replace it with a
-neutral persisted execution record and decide unique original-attempt charge acceptance.
+The execution input is the request's persisted execution record (`PersistedExecution`) and attempt
+evidence; reconciliation decides unique original-attempt charge
+acceptance.
 
 | Frozen source scenario | Target test |
 | --- | --- |
@@ -127,15 +113,7 @@ neutral persisted execution record and decide unique original-attempt charge acc
 | RegistrarMoney renewal currency, matching Check, max term/hold, precise local-date reconciliation; RenewalAdmission expired one-year rule | `enom-money-test.php`: ordinary/grace/unknown, foreign owner, budget, conflicting dates/prices/currency, scalar-only authenticated expiry, UTC/local midnight, hold/term/cap and restorable/redemption refusal |
 | RegistrarMoney actualCost single item, execution/ID/domain/action/term/status/currency/total binding | `enom-money-test.php`: register/renew charge, malformed/split/unknown/null execution, expired-command refusal, exact discrepancy and date/redaction |
 
-14 owns catalogue freshness/sync margin and a neutral catalogue interface; it must precheck
-disabled servers, publish accepted capabilities and validate annual renewal;
-20 owns admitted writes; 22 owns attempt/time-window correlation and transfer/expired-order
-contracts; 23 owns saved expected-ID/expiry, auto-renew-off, balance, funding, grace enablement
-and complimentary caps. Neither billing nor dispatch gains a cost floor. Provider acceptance,
-installed hooks and production account identity remain open.
-
-Slice 25 supersedes the earlier expired-command charge exclusion: explicitly admitted one-year
-UpdateExpiredDomains accepts its nested ReactivateDomainName acknowledgement/order ID, then
+An explicitly admitted one-year UpdateExpiredDomains accepts its nested ReactivateDomainName acknowledgement/order ID, then
 requires the same exact singleton successful closed Renew item, original order/time binding and
 owned full-term expiry as ordinary renewal. An acknowledgement never supplies actual cost or
 expiry. Unknown mode/product/charge remains unresolved; real grace/order-vocabulary acceptance

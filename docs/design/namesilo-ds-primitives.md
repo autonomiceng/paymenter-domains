@@ -50,25 +50,6 @@ preserved. Final deletion needs explicit complete `[]`. It returns `confirmed` a
 `facts.sequence_preimage`; malformed or partial reads remain unconfirmed. Already sent requests may reconcile
 from their frozen rule after expiry/revocation; a changed/expired current rule cannot grant another send.
 
-## C1 delivery
-
-Apply [the bounded patch](demo-c-ds-c1.patch) serially after reviewing shared owners' changes. It only proposes
-physical command classification, exact camel-case DS parameter exceptions and TestRuntime composition.
-No shared source, factories, manifest, schema, migration, install or verifier file is changed by D.
-For externally supplied Live factories, construct the same account-bound port with the deployment constant and
-accepted clock, then retain the existing `useReservation(transport.reservation)` and composition checks.
-Keep deployment map empty. DS read discovery belongs to O's separately proved ObservationReader;
-mutation Off must not make O's read expectations fail. This adapter does not widen read expectations.
-
-C1 must test the real admitted transport with synthetic cURL: classify list as catalogue and mutations as management;
-reject extra/case-alias/credential keys and malformed tuples, and retain per-account budgets/no-replay grants.
-The saved mapping's `keyTag`/`digestType` need the patch: the current transport's lowercase-only guard rejects them.
-Parent owns MariaDB/fresh/upgrade/reinstall/prefix acceptance and resolution of inherited fixture failures.
-
-DS fragments execute through existing registered `enom-protocol-test.php` and `management-namesilo-test.php`.
-There is no manifest edit. C1 may give them dedicated entries later; preserve the paired Enom protocol, empty/unknown
-DS parser and payload checks. Native sequences require real encrypted operation casts and engine grants.
-
 ## UI lane contract
 
 - Current customer: DS Off, plain support wording. Staff: missing reviewed registry facts and evidence next step.

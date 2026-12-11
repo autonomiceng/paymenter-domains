@@ -104,7 +104,7 @@ final class RefundProof
         return $op->safe_code !== 'transfer_not_registered' || ExecutionWindow::pastTransferCutoff($op, $at ?? app(Clock::class)->now());
     }
 
-    /** Slice25 commits possibly_sent at seal; ONLY its exact typed local prewire result can override it. */
+    /** A renewal seal commits possibly_sent; ONLY its exact typed local prewire result can override it. */
     private const REFUSAL = ['disposition' => 'rejected', 'send_state' => 'definitely_unsent', 'reason' => 'unsent', 'discrepancies' => []];
     /** Identity and money shape every payment return needs: the request still belongs to this holding and its funding is known. */
     private static function requireOwned(Operation $op, Domain $d, bool $purchase = false): void

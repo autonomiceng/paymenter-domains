@@ -1,4 +1,4 @@
-# Dormant account observation (slice 31)
+# Account observation
 
 Read-only Enom source provenance: `444f31ce0bfd07216e5200544bffe863119d0e7d`,
 DomainObservation/details refresh semantics. Provider vocabulary remains in each adapter.
@@ -17,21 +17,17 @@ claim exists; background projection saves cannot invalidate in-flight management
 It never invokes financial reconciliation/completion, changes operations, confirms expiry,
 activates services, advances billing anchors, refunds, releases reservations or sends writes.
 Unknown facts remain null. Transfer terminal status is diagnostic only, even with charge facts.
-Missing Enom TransferOrderID has no guessed domain-only recovery; staff recovery stays 36/39.
+Missing Enom TransferOrderID has no guessed domain-only recovery.
 
-Completion of register/transfer atomically records pending follow-up. An acquisition-key work phase preserves exhausted pending history. Three owned, consistent
-snapshot observations mark it observed, with five-minute follow-up spacing; ordinary
-active refresh is daily. This is observation progress, never fulfillment acceptance.
-Healthy exact transfer Pending has a distinct seven-day/28-read window with six-hour
-cadence, conditional on every required pending-domain/history read succeeding. Pending
-ownership/history responses are not established vendor facts: 39 must validate them and
-avoid known failing reads (including registration-pending refresh) before installation.
-Original operation poll/resume evidence remains untouched. Other unresolved
-facts stop after five reads. Observation contexts stop at the first failed wire result, including partial logical reads.
-Read failures hold immediately. Local admission refusals or discarded stale results defer
-for 60seconds without spending failure tries or resume budget. Internal explicit resumes
-append a safe reason and allow at most 20 per job, preserving the original pending window.
-Staff authorization/diagnosis/alert policy and delivery remain 35/36/38 before installation.
+Completion of register/transfer atomically records pending follow-up. An acquisition-key work phase preserves
+exhausted pending history. Three owned, consistent snapshot observations mark it observed, with five-minute
+follow-up spacing; ordinary active refresh is daily. This is observation progress, never fulfillment
+acceptance. Healthy exact transfer Pending has a distinct seven-day/28-read window with six-hour cadence,
+conditional on every required pending-domain/history read succeeding. Original operation poll/resume evidence
+remains untouched. Other unresolved facts stop after five reads. Observation contexts stop at the first failed
+wire result, including partial logical reads. Read failures hold immediately. Local admission refusals or
+discarded stale results defer for 60seconds without spending failure tries or resume budget. Internal explicit
+resumes append a safe reason and allow at most 20 per job, preserving the original pending window.
 
 Independent durable positions scan actual accounts and due rows for holding,
 paid returns, complimentary closures and transfer timeouts. Each row's position
@@ -59,40 +55,27 @@ Catalogue refresh optionally rotates one accepted suffix per account turn within
 shared 1800-second cadence. Atomic claims prevent duplicate suffix admission. Failed imports
 retain prior prices/freshness and hold until a bounded safe-reason resume (20/account);
 crashed claims also hold. Local quota refusals defer without holding or advancing the cursor.
-Publication on refresh/expiry and delivered outage alerts remain 37/38/39.
 
-Gate 39 must verify ObservationSchema after Migrator even when migration up is skipped;
-down retains all three tables. Partial/mismatched schema refuses. Storage.md is already
-at its 800-line cap; integration must consolidate this declaration into its versioned schema.
-Installed composition must inject the same limiter into every read context, coordinate
-reads and writes under accepted vendor caps (writes take the same lease, refusal definitely
-unsent), decide interactive headroom before 32 injects the port, and prove shared-cache/transport/timeout,
-clock-skew/process-pause/lease semantics and paired MariaDB current-lock races. These
-sequential synthetic SQLite checks do not establish distributed/provider acceptance.
+These sequential synthetic SQLite checks do not establish distributed/provider acceptance.
 
-Earlier correction operations without a frozen link remain unresolved; Enom uses the same
-existing separately authorized correction checks. Original attempts are never retrofitted.
-Legacy readbacks without a sequence retain timestamp/ID ordering; 39 must classify ambiguous
-legacy section/glue history Unknown before any installed presentation relies on it.
+Earlier correction operations without a frozen link remain unresolved; Enom uses the same existing separately
+authorized correction checks. Original attempts are never retrofitted. Legacy readbacks without a sequence
+retain timestamp/ID ordering.
 
-## Initial record inventory (31R)
+## Initial record inventory
 
-The optional `OwnerPorts` on `DomainObservation` injects the accepted named discovery
-port; absent composition does not produce a record inventory. Existing account-fair work
-and 25-wire/250-second contexts budget all domain and record reads together. No GET
-transport, scheduler, listener, sender or processing activation is registered. 39 owns that
-composition and the existing publication/headroom/installed database acceptance gates.
-Enom uses existing GetDomainInfo identity, GetHosts, GetDomainSRVHosts, GetDnsSec and
-CheckNSStatus parsers from frozen 444f31c. NameSilo advanced discovery remains unknown:
-its documented commands do not supply accepted completeness/identity/shape contracts.
-Glue cannot be enumerated by the Enom source; at most 13 known hosts are refreshed in rotating order, with
-confirmed local history retained as partial across unrelated or child-host read failures.
-A failed record/child read sets an identity-bound encrypted `observation.record_hold`
-with reason/time. Later daily ownership/expiry/drift reads continue but skip record discovery.
-The existing bounded audited work resume clears the record hold for one new attempt;
-only exact absence removes a child host. Neither driver claims complete glue discovery.
-Before 39 registers this producer, a current-identity `record_hold` must surface as a
-staff review/alert with its reason. Registration is held until that operational signal exists.
+The optional `OwnerPorts` on `DomainObservation` injects the accepted named discovery port; absent composition
+does not produce a record inventory. Existing account-fair work and 25-wire/250-second contexts budget all
+domain and record reads together; the runtime schedule (`Services/Runtime`) runs that work. Enom uses existing GetDomainInfo identity, GetHosts, GetDomainSRVHosts, GetDnsSec and
+CheckNSStatus parsers from frozen 444f31c. NameSilo (`Registrars/NameSilo/ObservationReader::discover`) reads
+nameservers, flags, contacts and its complete registered nameserver list (`listRegisteredNameServers`); it reads
+DNS records (`dnsListRecords`) and DS records (`dnsSecListRecords`) only for a domain on NameSilo's nameservers
+and marks them not applicable otherwise. Glue cannot be enumerated by the Enom
+source; at most 13 known hosts are refreshed in rotating order, with confirmed local history retained as
+partial across unrelated or child-host read failures. A failed record/child read sets an identity-bound
+encrypted `observation.record_hold` with reason/time. Later daily ownership/expiry/drift reads continue but
+skip record discovery. The existing bounded audited work resume clears the record hold for one new attempt;
+only exact absence removes a child host. Enom never claims complete glue discovery.
 
 Encrypted `observation.records` contains domain/name/provider/account/server/generation,
 provider domain ID, observation time, readback sequence watermark and per-family state.
@@ -106,7 +89,7 @@ Owner presentation scans at most 100 current-generation operations per projectio
 100 progress entries; correction projection also caps 100. Advisory native validation reads
 at most 101 operations and holds forms when the bound is exceeded. Those GET checks use
 no row locks, including credential settings; POST/consume retain the ordered locking
-protocol. Large histories need 39 retention-preserving compaction rather than unbounded
+protocol. Large histories need retention-preserving compaction rather than unbounded
 GET decryption. Above 100 operations or 50 known child hosts, refresh skips record
 discovery/publication and holds only the record stage for explicit resume. Healthy domain
 observations keep their schedule even after the existing 20-resume budget is exhausted. It never

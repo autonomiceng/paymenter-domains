@@ -124,73 +124,68 @@ Passing offline tests never establish real writes, sandbox acceptance, transfer 
 SMTP delivery, browser accessibility, installed ZIP compatibility or production pricing.
 See [API gates](design/parity.md). Provider/environment acceptance requires separate authority.
 
-Enom protocol tests (slice 10) require DOM in standalone/provider and native runs. The image includes
+Enom protocol tests require DOM in standalone/provider and native runs. The image includes
 `php8.4-xml`. The standalone `php-test` wrapper enables DOM without the native test modules.
 
 Enom named read normalization is exercised by `tests/enom-read-test.php` with synthetic XML and
 a synthetic accepted-binding factory. Price absence differs from failed reads; ownership, expiry
 precision, unknown flags, registry requirements and contact redaction have no provider dependency.
 
-NameSilo slice 13 uses `namesilo-read-test.php` for bound deadline reads, explicit annual account
+`namesilo-read-test.php` covers NameSilo for bound deadline reads, explicit annual account
 price acceptance, null premium, date-only expiry and bounded unresolved history candidates.
 `namesilo-pricing-test.php` exercises the real accepted-binding and quote→rate→snapshot path in
 native SQLite; failed quotes retain price revisions/freshness. Fixtures are synthetic only.
 
-Enom slice 12 adds `enom-money-test.php` for exact source quote/renewal/order-charge evidence
+`enom-money-test.php` covers Enom for exact source quote/renewal/order-charge evidence
 and `enom-pricing-test.php` for its real CatalogueRate → PriceSnapshot persistence, failed-read
 retention and below-cost renewal behavior. All transport is synthetic; no provider calls occur.
 
-Slice 14 `catalogue-sync-test.php` exercises both real read adapters through shared acceptance,
-import and seller eligibility: encrypted revisions/revocation, one NameSilo batch, compound suffixes,
-live term narrowing, positive no-price, omission/failure retention and non-selling holder renewals.
-All wire transports are synthetic; native SQLite does not establish provider or MariaDB acceptance.
+`offer-feed-test.php` exercises both registrars' offer feeds through the shared feed run with synthetic
+transports; native SQLite does not establish provider or MariaDB acceptance.
 
-Slice 15 `native-catalogue-test.php` covers permanent native identities, account-specific products,
+`native-catalogue-test.php` covers permanent native identities, account-specific products,
 exact-term projections, annual holding plans, withdrawals and malformed mapping refusals.
 Synthetic SQLite publication is not MariaDB concurrency or installed hook acceptance.
 
-Slice 15 also refuses incoming/outgoing native upgrade and config-option links, tests withdrawn-plan
+It also refuses incoming/outgoing native upgrade and config-option links, tests withdrawn-plan
 sort order, and discovers product IDs before primary-key locking to avoid a broad native products scan.
-The exact staged slice is tested separately before its signed commit; subsequent slice work is excluded.
 
-Slice 16's `cart-admission-test.php` invokes vanilla Livewire Cart checkout in the disposable fixture:
+`cart-admission-test.php` invokes vanilla Livewire Cart checkout in the disposable fixture:
 shared hosting/domain invoices, distinct names on one separated product, positive below-cost coupons,
 zero net, stale/seller-switched/direct-link checks, receipt tampering, malformed input and explicit
 premium=false. Native tokenizer is enabled from the image’s `php8.4-common` package for Blade/Livewire.
 Source map: Enom `444f31c` CartOrdering fields/admit → CartAdmission + CheckoutEligibility;
-native mixed-cart/coupon/quantity/source scenarios → cart-admission-test. Transfer eligibility/RDAP,
-contacts/registry and installed extension entry remain 27/18/39; these tests register internal hooks only.
+native mixed-cart/coupon/quantity/source scenarios → cart-admission-test.
 
-Slice17 native invoice-binding-test exercises real mixed/multi-year checkout, synchronous immutable
+Native `invoice-binding-test.php` exercises real mixed/multi-year checkout, synchronous immutable
 ledger creation, encrypted checkout/estimated-cost facts, same-product annual holder retail, retained
 coupon usage accounting and null expiry. Repeated item events are read-only; a second-line exception or global cross-account
 name conflict rolls back all invoice/service/ledger/stock writes. Full-invoice funding excludes
 pending/failed payments, nets succeeded reversals, refuses paid-status-only/partial funds, changed
 native routes/owners/references and expired transaction contexts. Synthetic SQLite evidence does
-not establish MariaDB paired races or provider/installed-engine acceptance (19/20+/39 gates remain).
+not establish MariaDB paired races or provider/installed-engine acceptance.
 
-Slice 18 `contact-setup-test.php` adapts Enom `444f31c` registration-setup and contact recovery
+`contact-setup-test.php` adapts Enom `444f31c` registration-setup and contact recovery
 scenarios: native four-role collection, Enom/NameSilo field and phone differences, frozen encrypted
 invoice snapshots, paid-only audited correction, owner/account profile isolation and retained schema.
 Recorded-null execution, seals, sends, ambiguous evidence and NameSilo 301/302 purchased discrepancies
 cannot become unsent recovery/refund. Contacts close without credit; `.us/.ca/.eu`, unknown/nonempty
-registry schemas and arbitrary attributes remain disabled. Fixtures make no provider calls. Profile
-creation/association/readback (20/30), transfer admission (27), routes (33) and installation (39) remain open.
+registry schemas and arbitrary attributes remain disabled. Fixtures make no provider calls.
 
-Slice19 `operation-claims-test.php` and `operation-recovery-test.php` exercise the real native checkout/funding/claim/seal path with
+`operation-claims-test.php` and `operation-recovery-test.php` exercise the real native checkout/funding/claim/seal path with
 synthetic preflight and writer objects: before/after-seal failures, stale workers, one-use dispatch,
 reversals and changed owner/generation/reservation/processing/payload/cancellation, deadline/capability
 refusals and old-seller dispatch. Cost above retail remains allowed; unknown outcomes retain names.
 No provider bridge or network is installed. SQLite establishes sequential behavior only; MariaDB
 races, installed queues and action-specific completion/reconciliation remain later acceptance gates.
 
-Slice18/19 integration adds operation-contacts-test.php: actual frozen contact validation before
+`operation-contacts-test.php` adds actual frozen contact validation before
 claim and seal, postcommit paid holds without attempts/grants, audited release, finance evidence
 refusing recollection/nonbillable closure, both model guards and immutable contact policy audit.
 Finance fixtures now collect real native owner contacts at checkout. All provider work is synthetic;
 SQLite does not establish MariaDB interleavings or installed queue/provider acceptance.
 
-Slice20 write-bridge/boundary/preflight tests use the real checkout/financial seal plus synthetic
+The write-bridge, boundary and preflight tests use the real checkout/financial seal plus synthetic
 named registration ports. Enom `444f31c` request gates, frozen-holder dispatch, unknown-send and
 post-read financial scenarios map to disabled gates, one-use grants, exact costs, three-read budgets,
 pre/post-seal evidence and owner/funding/reservation/generation/account/acceptance changes and recorded-null uncertainty.
@@ -199,7 +194,7 @@ sufficient funds (including 18-digit amounts). No current-seller or retail floor
 No production registration transport exists; provider contactAdd/readback, identity/currency/batch
 acceptance, MariaDB races and installed queues remain blocked pending later acceptance.
 
-Slice21 registration-enom/namesilo tests compose actual RegistrationPreflight, account gates,
+The registration-enom and registration-namesilo tests compose actual RegistrationPreflight, account gates,
 financial seal/consume and bounded injected protocol ports. Enom 444f31c default-DNS purchase,
 NS follow-up/readback, lost ancillary responses and incomplete/pending purchases map to retained acceptance
 or uncertainty. NameSilo covers fresh owner/account/payload profile creation/non-default readback,
@@ -209,73 +204,72 @@ are required for protocol composition. All exchanges are synthetic; no network s
 Authority changes and a transient completion failure retain original acceptance/correction evidence;
 missing/different/closure-only NameSilo profile composition refuses before claim with zero requests.
 
-Slice22 tests use real provider read adapters with injected offline transports and native funding locks.
+Reconciliation tests use real provider read adapters with injected offline transports and native funding locks.
 Enom frozen `444f31c` reconciliation-registration maps to exact captured order/domain/term/status/charge,
 dedicated expiry, purchase-expiry discrepancies, unique completion and idempotent repeated reconciliation.
 Provider-disposition maps to cancelled services, reversed payments, changed generation/evidence,
 expired/late/missing/null executions, unresolved alerts and definitely-unsent-only terminal encoding.
-Automatic-refresh maps to five-poll bounds and observation without billing-anchor changes until proof;
-shared observation jobs/rate limits remain31/39. NameSilo covers no-ID native completion, exact vocabulary,
+Automatic-refresh maps to five-poll bounds and observation without billing-anchor changes until proof.
+NameSilo covers no-ID native completion, exact vocabulary,
 completeness/pagination, zero/multiple/credited/unknown-status rows, lag, retention, timezone/DST and budget
 exhaustion. All provider facts are synthetic; these suites establish no live history/identity acceptance,
 MariaDB interleavings, installed UI/queue, renewal/refund/transfer execution or notification delivery.
 
 Registration reconciliation cases run in four native suites sharing `Support/reconciliation-fixture.php`: `reconciliation-test`, `reconciliation-dns-test`, `reconciliation-clock-test` and `reconciliation-history-test`. Separate databases bound the growing checkout fixture state and keep each process below its unchanged 120-second deadline.
 
-`reconciliation-recovery-test` exercises the slice21 residual with both same-result persistence attempts failing: provider-only unique recovery, zero/multiple candidates unresolved, and exactly one original send.
+`reconciliation-recovery-test` exercises the registration double-persistence residual with both same-result persistence attempts failing: provider-only unique recovery, zero/multiple candidates unresolved, and exactly one original send.
 
-Slice23 `renewal-admission-test` composes native checkout, slice22 completion and real Enom reads over
+`renewal-admission-test` composes native checkout, registration completion and real Enom reads over
 an injected transport. Frozen Enom `444f31c` renewal-admission scenarios cover ordinary/exact expiry
 boundary/grace/restore, exact multi-year costs, below-cost alerts without a floor, premium/unknown
 cost, exact/unknown balance, current owner/ID, auto-renew off, disabled seller flags, account rotation,
 paused spending, stale generation/revision/expiry and changed authority during reads. Tests assert
 bounded reads outside locks and no invoice/operation/native-expiry mutation. NameSilo's no-ID completed
 holder still refuses its unknown restoration-safe path; no synthetic Active/date inference enables it.
-Paid/unpaid/complimentary funding and caps remain25, invoice/calendar24 and reminders38; SQLite
-fixtures do not establish MariaDB races, installed runtime composition or live account acceptance39.
+SQLite fixtures do not establish MariaDB races, installed runtime composition or live account acceptance.
 
-Slice23b `renewal-namesilo-test` extends native no-ID reconciliation with ordinary admission,
-superseding slice23's blanket NameSilo refusal described above. It covers matching actual charges,
+`renewal-namesilo-test` extends native no-ID reconciliation with ordinary admission,
+replacing the blanket NameSilo refusal described above. It covers matching actual charges,
 changed-charge refusal and prevention of admission-proof backfill, as well as
 two-day UTC margin/offset/midnight boundaries, exact Active vocabulary, missing quotes, budget,
 nonpremium local proof/immutability, auto-renew/balance and post-read authority checks. Reads are
 synthetic, bounded and outside transactions; admission changes no invoice, operation or native expiry.
 Enom ordinary/grace/restore regressions remain in `renewal-admission-test`.
 
-Slice24 renewal-billing/native-renewal-guard tests adapt Enom444f31c (DomainBilling revision b561b9f):
-confirmed21/7 calendar, native null-reference invoices, fixed multi-year obligations, repeated billing,
+The renewal-billing and native-renewal-guard tests adapt Enom444f31c (DomainBilling revision b561b9f):
+confirmed 21/7 calendar, native null-reference invoices, fixed multi-year obligations, repeated billing,
 manual/scheduled gates, old-seller retail, below-cost/unknown-margin alerts, native paid/cron expiry,
 immutable issued debt and actual Filament recalc/persistence methods under an explicit transaction. Tax, plan-null/coupon, configs,
 annual mapping, zero-price and stale-price/lifecycle scenarios run offline against Paymenter1.5.9.
-Provider renewal25, refunds26, reminders38 and installed39/MariaDB races remain unproved.
+These suites do not prove provider renewal, refunds, reminders or installed MariaDB races.
 
-Slice25 adds split offline renewal execution, safety, cycles, completion and NameSilo execution suites.
+Renewal tests cover split offline execution, safety, cycles, completion and NameSilo execution suites.
 They cover real native payment/credit routing, late/preference/stale obligations, retained unpaid
 replacement keys, audited complimentary fixed terms/caps, final provider rechecks, one-attempt
 writes and unique charge/expiry completion across repeated anchors. Provider ports are injected
 synthetic exchanges; no registrar network or installed scheduler acceptance is claimed.
 
-Slice26 adds refunds, refund-evidence and refund-renewals native suites: fresh staff rights,
+The refunds, refund-evidence and refund-renewals native suites cover fresh staff rights,
 account-credit once/retry, atomic credit/marker rollback, reentrant refusal, exact/full signed
-funding, mixed invoices, contact holds, null/presence refusals, real typed25 prewire outcomes,
+funding, mixed invoices, contact holds, null/presence refusals, real typed prewire outcomes,
 unsuitable fixed renewal terms and late retired payments. Source: Enom444f31c/d1392a8 Refunds.
-These are offline SQLite checks; paired MariaDB concurrency and installed native hooks remain39.
+These are offline SQLite checks; paired MariaDB concurrency and installed native hooks are not covered.
 
-Slice27 transfer-inputs-test covers native transfer checkout, owner POST-only encrypted code,
-fixed payment cutoff/recovery, contact isolation and transfer-specific26 timeout credit/retry.
+`transfer-inputs-test.php` covers native transfer checkout, owner POST-only encrypted code,
+fixed payment cutoff/recovery, contact isolation and transfer-specific timeout credit/retry.
 transfer-rdap-test ports frozen444f31c/d2c55e2 bootstrap/domain404, narrow TLS-close,
 lock-day/calendar/status/unsafe-endpoint scenarios. All exchanges are synthetic; no transfer
 write, HTTP route/UI, scheduler, provider/MariaDB or installed-runtime acceptance is claimed.
 
-Slice28 adds transfer-status, transfer-dispatch and transfer-completion suites: both
+The transfer-status, transfer-dispatch and transfer-completion suites cover both
 bounded one-use transfer protocols, repeated provider/RDAP admission, explicit premium
 proof, fixed input/funding gates, status contradictions, unique original charge plus
 full added-year/ownership proof, native funding races, transfer renewal anchors and
 unsent-only credit. NameSilo terminal vocabulary stays unresolved under the current
 public contract. Exchanges are injected; no provider or installed acceptance is claimed.
 
-Slice29 adds synthetic `management-test.php`, `management-records-test.php` and
-`management-privacy-test.php`: engine authorization/one-use dispatch/readback, Enom DNS/SRV/DS/glue,
+Synthetic `management-test.php`, `management-records-test.php` and
+`management-privacy-test.php` cover engine authorization/one-use dispatch/readback, Enom DNS/SRV/DS/glue,
 and native paid privacy plus definitely-unsent refunds. Frozen Enom444f31c is provenance.
 All exchanges are injected; no provider or installed-extension acceptance is claimed.
 
@@ -294,7 +288,7 @@ correction authority. All inputs and transport responses are synthetic; installe
 `management-preparation-test` preserves next-day Enom paid privacy dispatch targets and refuses
 wrong-action enrichment or changes to frozen renewal obligations.
 
-Slice31 observation-budget/observation/observation-namesilo/observation-catalogue suites use real read adapters
+The observation-budget, observation, observation-namesilo and observation-catalogue suites use real read adapters
 with synthetic transports to cover durable wire quotas/route caps, old holders, stale-read
 rejection, pending windows, restart/lease/resume, correction links and unchanged authority.
 Regressions cover local quota deferral/reset, exhausted-pending acquisition phases, reversed
@@ -328,8 +322,7 @@ No provider requests, staff writes, installed registration or production accepta
 The staff fixture also records Paymenter's native `*` role semantics (all read permissions,
 no mutation actions) and paid-rejection credit-review selection; that SQL queue includes already
 credited rows. Each row distinguishes credit markers from candidates.
-Adding the extension entry and a server row in slice 39 activates native admin discovery, even for a disabled
-row: permission registration and policy binding must ship with that installed activation.
+The extension entry and a server row activate native admin discovery, even for a disabled row.
 
 ### Owner record controls
 
@@ -351,7 +344,7 @@ confirmations and reason refusal with synthetic data; capture at 1440/1024 in li
 when not sent, pending, under review, unconfirmed after payment, completed, and cancelled and refunded.
 No resource or permission registration is installed by these fixtures.
 
-### Staff TLD pricing and setup (slice37)
+### Staff TLD pricing and setup
 
 Native Filament list, term-price detail and two-registrar setup use saved facts only.
 Independent view/cost permissions, unknown/below-cost labels, stale refresh, foreign binding
@@ -384,7 +377,7 @@ surfaces with the pinned mail shell and compiled Filament CSS. Output is externa
 `observation-records-test.php` composes the real Enom read seam with injected transport,
 account-fair work, encrypted complete/unknown inventories, sequence ordering, stale identity
 refusal and owner Blade/POST gates. GET advice uses bounded history without row locks.
-NameSilo advanced families remain unknown; glue is partial confirmed local history.
+Enom glue is partial confirmed local history. `observation-namesilo-records-test.php` covers NameSilo DNS and DS record reads.
 No provider calls, installed schedule or production database acceptance is established.
 
 Render complete, unknown, partial, stale-generation and many-record owner pages offline with
@@ -443,7 +436,7 @@ This proves only the observed OTE contract. It does not enable production proces
 account identity, full history coverage/timezone/lag/retention, exact-term/premium guarantees,
 restore safety, MariaDB races, installed integration or causal renewal-flag support. The real
 reconciliation adapter is exercised without inventing history acceptance; incomplete evidence stays
-unresolved. Production behavior changes belong in separate reviewed slices.
+unresolved.
 
 Contact-profile diagnostics: `--profile-read --max-requests 7` repeats the six read probes,
 then reads contact inventory without creating a profile or attempting a purchase. It needs the

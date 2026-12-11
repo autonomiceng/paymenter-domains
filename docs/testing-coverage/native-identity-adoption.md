@@ -79,9 +79,9 @@ of Order ownership or Service owner/order/product/plan was found. Product settin
 config and User-property bulk writes, pivot writes, FK cascades and destructive import
 are recorded separately. FK effects bypass child events; ordinary parent deletion events
 need an explicit refusal policy before activation. Raw SQL,
-query-builder bulk writes, direct PDO and deliberate event suppression retain the
-privileged-maintenance exclusion in storage's Reservation authority and Account binding
-authority sections. No activation safety is claimed beyond that boundary. Adoption stays off.
+query-builder bulk writes, direct PDO and deliberate event suppression remain
+privileged maintenance outside reservation and account binding authority. No
+activation safety is claimed beyond that boundary. Adoption stays off.
 
 ### A0 route identity refusals (adoption remains off)
 
@@ -98,9 +98,9 @@ cleared to null by ordinary saves. Event-enabled instance increment/decrement ex
 also checked through updating. A non-null route expiry in those unsupported numeric writes is refused
 with the logged safe message because Eloquent retains the original SQL extras. The installed app,
 extensions and vendor audit found no Service/Order numeric caller with extra attributes; native stock,
-credit and affiliate counters remain allowed. Full expiry handling belongs to the later lifecycle slice.
+credit and affiliate counters remain allowed. Expiry handling is in the [native lifecycle](../design/native-lifecycle.md).
 Initial invoice items retain their native Service morphs. Unsafe paid-cancellation
-enforcement remains an open prerequisite for the separately planned cancellation slice.
+enforcement is described in the [native lifecycle](../design/native-lifecycle.md).
 
 The controlled adoption-first competitor pauses before the guard, commits a synthetic lock-and-insert,
 then resumes and is refused. A post-guard/pre-SQL sentinel is unreachable for protected edits and is
