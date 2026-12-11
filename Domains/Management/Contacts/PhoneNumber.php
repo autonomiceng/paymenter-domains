@@ -14,7 +14,7 @@ use libphonenumber\{CountryCodeToRegionCodeMap, NumberParseException, PhoneNumbe
  */
 final class PhoneNumber
 {
-    /** Every +1 refusal: these numbers have ten digits. */
+    /** Every +1 length refusal: these numbers have ten digits. */
     public const TEN_DIGITS = 'Enter a full phone number, such as 206 555 0100.';
     public const DIGITS_ONLY = 'Enter one phone number using digits only, without letters or an extension.';
     /** The unmodified upstream archive beside this class, and its source folder. */
@@ -28,9 +28,9 @@ final class PhoneNumber
         $typed = trim($typed); $region = strtoupper(trim($country)); $util = self::util();
         // Digits in any script, separated by spaces, dashes, dots, slashes and brackets; anything else could change the number.
         if ($typed !== '' && !preg_match('/^\+?[\p{Nd}\h().\/\p{Pd}]+$/uD', $typed)) { return new self(null, self::DIGITS_ONLY); }
-        // The country's own international prefix (0011 in Australia) is read first; 00 also works from any country.
+        // 00 is read with the country's own international prefix (001 in Singapore) and as + (any country).
         $attempts = str_starts_with($typed, '00') ? [$typed, '+'.substr($typed, 2)] : [$typed];
-        $refusal = 'Enter the number with + and its country code.';
+        $refusal = 'Enter the number with + and its country code.'; $valid = [];
         foreach ($attempts as $text) {
             $international = str_starts_with($text, '+');
             $code = $international ? 0 : $util->getCountryCodeForRegion($region);
@@ -45,16 +45,16 @@ final class PhoneNumber
                 $refusal = self::length($code, $error->getErrorType() === NumberParseException::TOO_LONG);
                 continue;
             }
-            if ($util->isValidNumber($number)) {
-                return new self('+'.$number->getCountryCode().'.'.$util->getNationalSignificantNumber($number), null);
-            }
+            if ($util->isValidNumber($number)) { $valid['+'.$number->getCountryCode().'.'.$util->getNationalSignificantNumber($number)] = true; continue; }
             $reason = $util->isPossibleNumberWithReason($number); $code = (int) $number->getCountryCode();
             // A possible length with an unknown area code or prefix is a mistyped digit, not a short number.
-            $refusal = $reason === ValidationResult::IS_POSSIBLE && $code !== 1
+            $refusal = $reason === ValidationResult::IS_POSSIBLE
                 ? 'Check the area code and number: this is not a valid +'.$code.' number.'
                 : self::length($code, $reason === ValidationResult::TOO_LONG);
         }
-        return new self(null, $refusal);
+        // Two readings that name different numbers are never guessed between.
+        return count($valid) === 1 ? new self(array_key_first($valid), null)
+            : new self(null, $valid ? 'Enter the number with + and its country code.' : $refusal);
     }
 
     /** Calling codes by country, for the label beside the phone field. */
