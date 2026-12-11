@@ -62,7 +62,7 @@ if($transferGroup){
         [$clock,,$rdap]=enomTransferReaders();
         $app->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
         $app->instance(Paymenter\Extensions\Servers\Domains\Services\Rdap::class,$rdap);
-        $app->instance(Paymenter\Extensions\Servers\Domains\Services\TransferPrecheck::class,new Paymenter\Extensions\Servers\Domains\Services\TransferPrecheck($rdap));
+        $app->instance(Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck::class,new Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck($rdap));
     });
 }
 if(in_array($packagePhase,['catalogue','catalogue-retained'],true)){

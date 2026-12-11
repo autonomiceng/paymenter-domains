@@ -5,7 +5,8 @@ use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Data\SaleSelection;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionOffers, EnomLive,EnomTestTransfer as Policy,TransferPrecheck};
+use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionOffers, EnomLive, EnomTestTransfer as Policy};
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 
 $transferEnvironment='live';
 require __DIR__.'/Support/enom-transfer-setup.php';

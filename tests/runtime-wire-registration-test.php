@@ -55,7 +55,7 @@ $ports->register($binding->fingerprint,function($requested)use($binding,$freshBi
     $builds++;
     if($acceptedBuilds!==null&&$builds>$acceptedBuilds){throw new DomainException('Synthetic runtime withdrawal');}
     $composition=\Paymenter\Extensions\Servers\Domains\Services\RuntimeComposition::make($binding,$freshBindings,$clock,$features,$acceptance,$renewAccept,
-        new \Paymenter\Extensions\Servers\Domains\Services\TransferPrecheck(new \Paymenter\Extensions\Servers\Domains\Services\Rdap(static fn()=>throw new LogicException('Unused transfer lookup'))),
+        new \Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck(new \Paymenter\Extensions\Servers\Domains\Services\Rdap(static fn()=>throw new LogicException('Unused transfer lookup'))),
         $protocol,new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Transfer($binding,static fn()=>throw new LogicException('Unused transfer exchange')),
         static fn()=>throw new LogicException('Unused renewal exchange'),new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management($binding,static fn()=>throw new LogicException('Unused management exchange')),true,$profiles);
     $composition['reconciliation']=$reconcile;return $composition;

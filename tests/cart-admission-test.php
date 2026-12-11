@@ -14,7 +14,8 @@ class CartDisputeGateway extends MoneyReceiptGateway {
 class_alias(CartDisputeGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 use App\Models\{CartItem, Coupon, Invoice, Order, Service};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CheckoutEligibility, Rdap, RetailLine, TransferPrecheck};
+use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CheckoutEligibility, Rdap, RetailLine};
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 extract(commerceFixture(true)); $clock ??= new FakeClock($now);
 // Native carts, invoices and timestamps read Carbon and random ULIDs: pin both, so case effects compare across runs.

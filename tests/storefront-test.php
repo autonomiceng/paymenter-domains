@@ -14,7 +14,8 @@ use Illuminate\Support\Facades\{RateLimiter, Route};
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\StorefrontController;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Price};
-use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CheckoutEligibility, Rdap, Storefront, TransferPrecheck};
+use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CheckoutEligibility, Rdap, Storefront};
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 
 same('-$1,234.56',\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge('-1234.56'),'Negative money retains grouping and exact cents');

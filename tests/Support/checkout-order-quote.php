@@ -60,7 +60,7 @@ foreach ([\Paymenter\Extensions\Servers\Domains\Services\EnomTestRenewal::class,
 $ports = CallerPorts::routed();
 expect($ports instanceof CallerPorts, 'Real installed customer catalogue composition');
 $offers = new AcquisitionOffers($ports, $bindings, $native);
-$transfer = new \Paymenter\Extensions\Servers\Domains\Services\TransferPrecheck(new \Paymenter\Extensions\Servers\Domains\Services\Rdap(static fn() => throw new RuntimeException('Synthetic offline lookup')));
+$transfer = new \Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck(new \Paymenter\Extensions\Servers\Domains\Services\Rdap(static fn() => throw new RuntimeException('Synthetic offline lookup')));
 $eligibility = new class($bindings, $clock, $transfer) extends CheckoutEligibility { use OfferCommerceRoute; }; $eligibility->fixtureOffers = $offers;
 $admission = new class($native, $eligibility) extends CartAdmission { use OfferCommerceRoute; }; $admission->fixtureOffers = $offers; $admission->boot();
 $invoiceBinding = new InvoiceBinding($admission, $native, $clock); app()->instance(InvoiceBinding::class, $invoiceBinding); $invoiceBinding->boot();

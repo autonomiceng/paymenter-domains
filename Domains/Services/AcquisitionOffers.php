@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{AcquisitionPriceReader, Cloc
 use Paymenter\Extensions\Servers\Domains\Data\{Action, Query as OrderQuery, RequestBudget, RequestContext, RequestOrigin, SaleSelection};
 use Paymenter\Extensions\Servers\Domains\{Models\Account, Models\SalesPolicy, Models\Tld, Money\MoneyDisplay};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferReader;
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 
 /** Shared commerce authority. Public prices come only from the daily table; checkout can re-quote.
  * Native checkout owns ALL native locks before admit(); the reader takes the whole catalogue prefix. */

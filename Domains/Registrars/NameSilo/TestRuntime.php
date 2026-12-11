@@ -4,7 +4,8 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,OperationClaims,ProfileContactOperations,RegistrationProfiles,RenewalAcceptance,RuntimeComposition,TransferPrecheck,WriteAcceptance,WriteFeatures,NameSiloFeatureSettings};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,OperationClaims,ProfileContactOperations,RegistrationProfiles,RenewalAcceptance,RuntimeComposition,WriteAcceptance,WriteFeatures,NameSiloFeatureSettings};
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 /** Built-in OTE composition. Construction is local; every physical send rechecks the saved revision. */
 final class TestRuntime
 {

@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{Action, Capabilities, DispatchRea
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionAuthority;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionSetup, BalanceReads, BalanceRetries, ContactSetup, OperationClaims, RegistrationProfiles, TransferInputs, TransferPrecheck, WriteAcceptance, WriteFeatures, WriteHeld, WriteMoney};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionSetup, BalanceReads, BalanceRetries, ContactSetup, OperationClaims, RegistrationProfiles, TransferInputs, WriteAcceptance, WriteFeatures, WriteHeld, WriteMoney};
 /** Both observations are unlocked. The second immediately precedes the seal and local consumption. */
 final readonly class TransferPreflight implements SealPreflight
 {

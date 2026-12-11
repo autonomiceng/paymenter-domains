@@ -1,7 +1,8 @@
 <?php
 // Real action ports with explicitly supplied offline exchanges. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,AcquisitionPort,AcquisitionPorts,OperationClaims,ProfileContactOperations,Rdap,RegistrationProfiles,TransferPrecheck,WriteAcceptance,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,AcquisitionPort,AcquisitionPorts,OperationClaims,ProfileContactOperations,Rdap,RegistrationProfiles,WriteAcceptance,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,WriteReservation};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Money};
 final class OfflineProfileReservation implements WriteReservation

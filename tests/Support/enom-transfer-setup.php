@@ -35,7 +35,7 @@ if ($withTransfer) {
 }
 app()->instance(Clock::class,$clock);\Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::reset();Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
 app()->instance(\Paymenter\Extensions\Servers\Domains\Services\Rdap::class,$rdap);
-app()->instance(\Paymenter\Extensions\Servers\Domains\Services\TransferPrecheck::class,new \Paymenter\Extensions\Servers\Domains\Services\TransferPrecheck($rdap));
+app()->instance(\Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck::class,new \Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck($rdap));
 $session=app('session')->driver();$session->start();app('request')->setLaravelSession($session);app('view')->share('errors',new Illuminate\Support\ViewErrorBag);
 $hot=storage_path('framework/domains-assets-hot');file_put_contents($hot,'http://assets.example.test');app(Illuminate\Foundation\Vite::class)->useHotFile($hot);require_once app_path('Classes/helpers.php');tldPanel();
 // Fresh install's contract inspected these adapters before this fixture supplied its offline RDAP.

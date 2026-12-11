@@ -1,13 +1,14 @@
 <?php
 // Adapted from Enom 444f31c TransferOrders/CartOrdering; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Services;
+namespace Paymenter\Extensions\Servers\Domains\Transfer\Input;
 use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Data\{Action, Query, RequestContext, SaleSelection};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver;
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
+use Paymenter\Extensions\Servers\Domains\Services\{Rdap, RegistryInputs, WriteHeld, WriteMoney};
 /** External one-year code transfers only. No dispatch or new registry-schema acceptance. */
 final readonly class TransferPrecheck
 {
