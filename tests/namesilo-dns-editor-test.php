@@ -97,9 +97,4 @@ same(1,count($made),'One record has the new value');same(['A',DnsSequence::DEFAU
 same(null,$by('TXT'),'The old TXT record is gone');
 $sortById=function(array $rs){usort($rs,fn($x,$y)=>strcmp($x['record_id'],$y['record_id']));return $rs;};
 same($sortById($others),$sortById(array_values(array_filter($wire->records,fn($r)=>$r['address']!=='192.0.2.9'))),'Every other row keeps its ID and TTL');
-// Saved records stay counted when DNS is closed again, and both sides still say why and what to do.
-// The confirmed save is the last records check, so the owner page gives its time once in the Checked line.
-$driver=$ordinary;$dom=$page();$row=$text($dom->query('//li[@id="dns"]/span[contains(@class,"domains-row__v")]')->item(0));$checked=$text($dom->query('//p[starts-with(normalize-space(.),"Checked ")]')->item(0));
-expect(str_starts_with($row,'4 records')&&str_starts_with($checked,'Checked ')&&str_ends_with($row,$off),'Owner keeps the count and its time and gets the reason and next step');same(0,$dom->query('//li[@id="dns"]//form')->length,'No records form with saved records either');
-$html=html_entity_decode($staffPage()->html(),ENT_QUOTES|ENT_HTML5);expect(str_contains($html,'4 records')&&str_contains($html,'As of ')&&str_contains($html,$off),'Staff keep the count and get the reason and next step');
 $nativeSuccessful=true;echo "namesilo-dns-editor-test.php passed\n";

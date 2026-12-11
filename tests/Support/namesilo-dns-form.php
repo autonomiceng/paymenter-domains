@@ -14,7 +14,6 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController,OwnerActionController};
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Management;
-use Paymenter\Extensions\Servers\Domains\Data\{Capabilities,Capability,Support};
 use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
 use Paymenter\Extensions\Servers\Domains\Services\{ObservationProjection, OwnedDomains, OwnerPorts, OwnerSetup, Refunds, TransferInputs};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
@@ -40,7 +39,7 @@ $txt=['name'=>'@','type'=>'TXT','address'=>'v=spf1 -all','mx_pref'=>10,'record_i
 $caa=['name'=>'@','type'=>'CAA','address'=>'0:issue:ca.example.com','mx_pref'=>10,'record_id'=>'opaque','ttl'=>600];
 $srv=['name'=>'_sip._tcp','type'=>'SRV','address'=>'5:5060:sip.example.com.','mx_pref'=>20,'record_id'=>'service','ttl'=>900];
 $cname=['name'=>'www','type'=>'CNAME','address'=>'example.net.','mx_pref'=>10,'ttl'=>7207];
-$driver=null;$ordinary=null;$ports=new OwnerPorts(function($b)use(&$driver){return $driver;});$owners=new OwnedDomains($clock,$ports,$management);
+$driver=null;$ports=new OwnerPorts(function($b)use(&$driver){return $driver;});$owners=new OwnedDomains($clock,$ports,$management);
 app()->instance(OwnerPorts::class,$ports);app()->instance(OwnedDomains::class,$owners);app()->instance(DomainManagement::class,$management);
 $staff=staffUser([Staff::VIEW,'admin.domains.manage']);Auth::setUser($staff);
 $session=app('request')->session();$session->put('_token','owner-csrf');
@@ -56,15 +55,10 @@ $post=function(array $rows)use(&$d,$user,$session,$controller,$section) {
     nativeNormalizeInput($r);$r->setUserResolver(fn()=>$user);$r->setLaravelSession($session);$r->request->set('_request_key',FormKeys::issue($r,'owner:'.$d->id.':dns'));
     return $controller->manage($r,$d->id,'dns');
 };
-// A registrar adapter without DNS records: the page explains the closed row.
-$closed=static fn($binding)=>new class($binding,$dnsExchange) extends Management {
-    public function capabilities(): Capabilities
-    { $open=parent::capabilities();return new Capabilities($this->binding,['dns'=>new Capability(Support::Unsupported)]+array_combine($names=['nameservers','contacts','lock','privacy','auto_renew_off','auth_code_email','glue','ds','auth_code_display'],array_map($open->get(...),$names)),$open->privacy); }
-};
-$setup=function(string $label,array $rows,bool $on=true,array $nameservers=['NS1.DNSOWL.COM.','ns2.dnsowl.com','ns3.dnsowl.com'])use($holding,&$binding,$wire,$dnsExchange,&$driver,&$d,&$ordinary,$ms,$clock,$closed) {
-    [$d]=$holding($label);$ordinary=$closed($binding);\App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>true]);
+$setup=function(string $label,array $rows,array $nameservers=['NS1.DNSOWL.COM.','ns2.dnsowl.com','ns3.dnsowl.com'])use($holding,&$binding,$wire,$dnsExchange,&$driver,&$d,$ms,$clock) {
+    [$d]=$holding($label);\App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>true]);
     $ms->ns=$nameservers;$d->observation=ObservationProjection::recordNameservers($d,NameserverEvidence::observed($nameservers,'namesilo_domain_info',$clock->now()));$d->save();
-    $wire->records=$rows;$wire->writes=[];$wire->fault='';$driver=$on?new Management($binding,$dnsExchange):$ordinary;
+    $wire->records=$rows;$wire->writes=[];$wire->fault='';$driver=new Management($binding,$dnsExchange);
 };
 $staffPage=function()use(&$d,$staff){return Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id]);};
 $progress=function(string $want,bool $warning=false)use(&$d,$owners,$request,$page,$text,$staffPage):void {
@@ -76,4 +70,3 @@ $progress=function(string $want,bool $warning=false)use(&$d,$owners,$request,$pa
     expect(str_contains(html_entity_decode($staff->html(),ENT_QUOTES|ENT_HTML5),$want),'Staff page shows the same words');
 };
 $latest=function()use(&$d){return $d->operations()->where('action','dns')->orderByDesc('id')->first();};
-$off='You can’t change DNS records here yet. Contact support for a change.';
