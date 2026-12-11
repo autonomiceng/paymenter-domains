@@ -4,6 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/commerce.php';
 require __DIR__.'/Support/storefront.php';
+require __DIR__.'/Support/storefront-catalogue.php';
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\StorefrontController;
@@ -19,13 +20,14 @@ $store = new class($native, $bindings, $eligibility, $clock) extends Storefront 
 };
 $store->fixtureOffers = $offers;
 app()->instance(Runtime::class, new Runtime);
-app()->instance(ReadLimiter::class, new AccountReadBudget($clock));
+app()->instance(ReadLimiter::class, $budget = new AccountReadBudget($clock));
 $b = AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $tlds[0]->server_id)->sole());
-// Each synthetic Check takes $seconds on the shared clock, as a slow registrar answer does.
-$seconds = 0;
+// Each synthetic Check takes $seconds on the shared clock, as a slow registrar answer does. Inside a search group a
+// Check stays in flight until the group has started the others it may run beside ($wire counts and can fail one).
+$seconds = 0; $wire = ['sent' => 0, 'flying' => 0, 'most' => 0, 'fail' => 0];
 $registry = (new ReflectionProperty($bindings, 'registry'))->getValue($bindings);
 $disposition = Paymenter\Extensions\Servers\Domains\Data\Disposition::Accepted;
-$registry->registerBoundReader($b, static function ($binding, $credentials) use (&$seconds, &$disposition, $clock) {
+$registry->registerBoundReader($b, static function ($binding, $credentials) use (&$seconds, &$disposition, &$wire, $clock) {
     $driver = new Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar($binding,
         new Paymenter\Extensions\Servers\Domains\Data\Capabilities($binding, []),
         new Paymenter\Extensions\Servers\Domains\Data\DriverResult($binding,
@@ -34,8 +36,12 @@ $registry->registerBoundReader($b, static function ($binding, $credentials) use 
             $disposition === Paymenter\Extensions\Servers\Domains\Data\Disposition::Accepted
                 ? Paymenter\Extensions\Servers\Domains\Data\ResultReason::Acknowledged : Paymenter\Extensions\Servers\Domains\Data\ResultReason::Unresolved,
             new Paymenter\Extensions\Servers\Domains\Data\Evidence(premium: false, available: true)));
-    $driver->beforeRead = static function ($method, $ctx) use (&$seconds, $clock) {
-        $ctx->withinClaimedWire($ctx->binding, static function () use (&$seconds, $clock) { $clock->instant = $clock->instant->modify('+'.(is_array($seconds) ? array_shift($seconds) : $seconds).' seconds'); });
+    $driver->beforeRead = static function ($method, $ctx) use (&$seconds, &$wire, $clock) {
+        $ctx->withinClaimedWire($ctx->binding, static function () use (&$seconds, &$wire, $clock) {
+            if (++$wire['sent'] === $wire['fail']) { throw new RuntimeException('Synthetic transport failure.'); }
+            if (Fiber::getCurrent()) { $wire['most'] = max($wire['most'], ++$wire['flying']); Fiber::suspend(); $wire['flying']--; }
+            $clock->instant = $clock->instant->modify('+'.(is_array($seconds) ? array_shift($seconds) : $seconds).' seconds');
+        });
     };
     return $driver;
 });
@@ -77,4 +83,35 @@ $dom = storefrontDom($rows[0]['html']);
 same(1, $dom->query('//button[@data-register-order]')->length, 'The early row keeps its Add button');
 $order = Request::create('/domains/order', 'POST', ['domain' => 'early-placeholder.com', '_request_key' => $dom->evaluate('string(//input[@name="_request_key"]/@value)')]);
 $order->setLaravelSession(app('request')->session()); FormKeys::verify($order, 'order:early-placeholder.com');
+// A 12-name search on one Enom account: at most 6 Checks in flight, every wire counted in the account's minute, the
+// failed one too, and that failure leaves only its own row unchecked.
+storefrontCatalogueFixture(compact('bindings', 'prices', 'native', 'now', 'fixturePorts', 'fixtureClock'), ['net', 'org'], [1, 3], $b);
+Illuminate\Support\Facades\Cache::flush();
+$search = static function (array $names) use ($controller): array {
+    $r = Request::create('/domains/check', 'POST', ['names' => $names]); $r->setLaravelSession(app('request')->session());
+    $r->request->set('_request_key', FormKeys::issue($r, 'search')); return $controller->check($r)->getData(true)['rows'];
+};
+$used = static fn (): int => (int) Illuminate\Support\Facades\DB::table('domains_read_budgets')->where('server_id', $b->serverId)->value('used');
+$names = array_map(static fn ($i) => ['domain' => 'group-'.$i.'-placeholder.'.['com', 'net', 'org'][$i % 3]] + ($i ? ['tile' => 1] : []), range(0, 11));
+$clock->instant = $clock->instant->modify('+61 seconds'); $seconds = 0; $wire = ['sent' => 0, 'flying' => 0, 'most' => 0, 'fail' => 8];
+$rows = $search($names);
+same([...array_fill(0, 7, 'available'), 'error', ...array_fill(0, 4, 'available')], array_column($rows, 'status'), 'Only the failed eighth Check is unchecked');
+same([12, 6, 12], [$wire['sent'], $wire['most'], $used()], 'Twelve wires, at most 6 at once, each counted');
+// Two available suggestions keep every registration term and an Add button whose key the session accepts.
+$rows = $search([['domain' => 'terms-placeholder.com'], ['domain' => 'terms-placeholder.net', 'tile' => 1], ['domain' => 'terms-placeholder.org', 'tile' => 1]]);
+same(['available', 'available', 'available'], array_column($rows, 'status'), 'The typed name and both suggestions are available');
+same([[1, 3], [1, 3]], array_map(static fn ($result) => array_keys($result['terms']), $store->checkAll([['terms-placeholder.net', true], ['terms-placeholder.org', true]])), 'Both suggestions keep 1 and 3 years');
+foreach (['net' => 1, 'org' => 2] as $ending => $index) {
+    $key = storefrontDom($rows[$index]['html'])->evaluate('string(//input[@name="_request_key"]/@value)');
+    $order = Request::create('/domains/order', 'POST', ['domain' => 'terms-placeholder.'.$ending, '_request_key' => $key]); $order->setLaravelSession(app('request')->session());
+    same($key, FormKeys::verify($order, 'order:terms-placeholder.'.$ending), 'The Add button of .'.$ending.' carries a key the session accepts');
+}
+// Another search group holding the account makes this search busy with today's words. A request that died with its
+// lease held frees the account when its short lease ends.
+$held = $budget->reserve($b, Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Interactive, 0, $clock->now()->modify('+25 seconds'));
+$wire['sent'] = 0; $rows = $search([['domain' => 'held-placeholder.com'], ['domain' => 'held-placeholder.net', 'tile' => 1]]);
+same(['busy', 'busy'], array_column($rows, 'status'), 'A second search group on the account waits, then reads busy');
+expect(str_contains($rows[0]['html'], 'Try again in a moment'), 'The busy row gives the next step'); same(0, $wire['sent'], 'No wire while the account is held');
+$clock->instant = $clock->instant->modify('+26 seconds');
+same(['available', 'available'], array_column($search([['domain' => 'held-placeholder.com'], ['domain' => 'held-placeholder.net', 'tile' => 1]]), 'status'), 'The lapsed lease frees the account');
 $nativeSuccessful = true; echo "Storefront slow registrar Check passed.\n";
