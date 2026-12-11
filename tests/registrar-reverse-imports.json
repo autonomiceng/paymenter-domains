@@ -193,9 +193,6 @@
   "Registrars\\NameSilo\\TestRuntime",
   "Services\\NameSiloSandbox"
  ],
- "Services/NameSiloAccountReset.php": [
-  "Registrars\\NameSilo\\Driver"
- ],
  "Services/NameSiloFeatureSettings.php": [
   "Registrars\\NameSilo\\ActivationEvidence",
   "Registrars\\NameSilo\\TestRuntime",

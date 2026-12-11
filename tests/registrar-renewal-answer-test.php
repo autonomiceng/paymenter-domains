@@ -2,7 +2,6 @@
 // Synthetic sent renewal support recovery; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/namesilo-no-id-registered.php';
-require_once __DIR__.'/Support/namesilo-account-guard.php';
 require_once __DIR__.'/Support/renewal-attempts.php';
 use Illuminate\Support\Facades\{Cache,Queue};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Cost,FeedObserved,Query};
@@ -12,15 +11,13 @@ use Paymenter\Extensions\Servers\Domains\Models\{Operation,Price};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,DomainBilling,RegistrarAnswers,HolderPricing,NativeDomainGuard,RenewalAcceptance,RenewalAuthority,StaffSettingsReview as Review,StaffSettingsWrites,WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RenewalWriter;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAdmission, RenewalCompletion, RenewalExecution};
-nameSiloGuardExpected($binding,'expected@example.com');
 $renewBindings=new AccountBindings($registry);$authority=new RenewalAuthority($renewBindings,$clock,offers: $GLOBALS['caps']??null);
 $guard=new NativeDomainGuard(new HolderPricing($prices),$clock);$guard->boot();Queue::fake();
 $billing=new DomainBilling($bindings,$guard,$clock,catalogue: $GLOBALS['caps']??null);$holding=$result->domain->fresh();
 $accepted=new RenewalAcceptance($binding,true,true,25);$features=new WriteFeatures(renewal:true);
 $engine=new RenewalExecution($renewBindings,$authority,new RenewalAdmission($authority,$renewBindings,$accepted,$clock),$accepted,$features,$clock);
-$accountGuard=(object)['email'=>'expected@example.com','id'=>'900','default'=>'1','mode'=>'singleton','reads'=>0];$writes=0;
-$writer=new RenewalWriter($binding,$features,$accepted,fn()=>$engine,static function($origin,$command,$params,$ms)use(&$writes,$accountGuard){
-    if($command==='contactList'&&$params===[]){return nameSiloGuardWire($accountGuard);}
+$writes=0;
+$writer=new RenewalWriter($binding,$features,$accepted,fn()=>$engine,static function($origin,$command,$params,$ms)use(&$writes){
     same('renewDomain',$command,'Only the original renewal dispatch');$writes++;
     return json_encode(['request'=>['operation'=>'renewDomain'],'reply'=>['code'=>300,'detail'=>'synthetic','domain'=>'native-history-placeholder.com','order_amount'=>'8.95']]);
 });

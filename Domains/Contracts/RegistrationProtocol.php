@@ -31,8 +31,7 @@ abstract class RegistrationProtocol extends RegistrationTransport
     final public function guardAccount(AccountBinding $binding, Clock $clock, \DateTimeImmutable $deadline): void
     {
         \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry::settings($this->binding)->guardPurchase(
-            static fn () => new RequestContext($binding, RequestOrigin::Background, $deadline, new RequestBudget(1), $clock, Runtime::limiter()),
-            $this->exchange->getValue());
+            static fn () => new RequestContext($binding, RequestOrigin::Background, $deadline, new RequestBudget(1), $clock, Runtime::limiter()));
     }
     final public function bindsTo(AccountBinding $binding): bool { return $this->binding->matches($binding); }
     final protected function request(AdmittedOperation $op, RequestContext $ctx, string $origin, string $command,

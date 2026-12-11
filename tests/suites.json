@@ -19,8 +19,7 @@
     "tests/adoption-namesilo-test.php",
     "tests/dns-reader-test.php",
     "tests/public-registry-test.php",
-    "tests/rdap-transport-test.php",
-    "tests/namesilo-default-contact-test.php"
+    "tests/rdap-transport-test.php"
   ],
   "contracts": [
     "tests/renewal-dispatch-test.php",

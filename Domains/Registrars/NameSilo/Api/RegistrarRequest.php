@@ -46,7 +46,6 @@ final class RegistrarRequest implements \JsonSerializable
     public static function transferStatus(string $domain): self
     { return new self('checkTransferStatus', ['domain' => CanonicalName::normalize($domain)]); }
 
-    public static function defaultContact(): self { return new self('contactList', []); }
 
     public static function balance(): self { return new self('getAccountBalance', []); }
 

@@ -61,11 +61,9 @@ for ($cycle=0;$cycle<2;$cycle++) {
         same(0,$writes,'NameSilo release grants no dispatch');$wire->auto='No';$wire->commands=[];Cache::flush();Illuminate\Support\Facades\Auth::login($user);
     }
     if($cycle===0){require __DIR__.'/Support/namesilo-account-guard-renewal.php';}
-    $sentRenewal=$cycle===0?withNameSiloGuardLimiter(4,static function($limiter)use($binding,$engine,$writer,$renewal,$accountGuard,&$writes,$clock,$wire) {
+    $sentRenewal=$cycle===0?withNameSiloGuardLimiter(4,static function($limiter)use($binding,$engine,$writer,$renewal,&$writes,$clock,$wire) {
         Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
-        $reads=$accountGuard->reads;$paid=$writes;
-        $settings=App\Models\Server::findOrFail($binding->serverId)->settings();
-        $pin=$settings->where('key','domains_namesilo_default_contact_fingerprint')->first()?->getRawOriginal();
+        $paid=$writes;
         $deferred=$engine->run($renewal->id,$writer);
         same(5,$limiter->calls,'Four admission reads precede the limited first refresh read');
         same('queued',$deferred->state,'Renewal refresh limiter refusal remains retryable');
@@ -73,8 +71,7 @@ for ($cycle=0;$cycle<2;$cycle++) {
         same(4,count($wire->commands),'Limited fifth read makes no provider exchange after the four admission reads');
         expect(Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts::current((int)$deferred->id,Paymenter\Extensions\Servers\Domains\Operations\Authority\StepKey::renew())===null,'Renewal limiter refusal removes admission');
         same(null,renewalAttempt($deferred),'Renewal limiter refusal creates no dispatch seal');
-        same($reads,$accountGuard->reads,'Local enrollment limiter refusal sends no default-contact exchange');same($paid,$writes,'Renewal limiter refusal sends no paid request');
-        same($pin,$settings->where('key','domains_namesilo_default_contact_fingerprint')->first()?->getRawOriginal(),'Local enrollment never creates or changes a default-contact fingerprint');
+        same($paid,$writes,'Renewal limiter refusal sends no paid request');
         $limiter->remaining=100;$clock->instant=$clock->now()->modify('+26 seconds');$wire->commands=[];
         Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
         return $engine->run($renewal->id,$writer);

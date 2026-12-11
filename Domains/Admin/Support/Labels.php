@@ -157,7 +157,7 @@ final class Labels
             'balance_retry_authority_changed'=>'Not sent: order or registrar account changed. Check the order',
             'balance_retry_setup_changed'=>'Not sent: saved domain details need review. Check the order',
             'reconciliation_required'=>RequestStatus::UNCONFIRMED,'prior_attempt'=>RequestStatus::UNCONFIRMED,
-            'namesilo_account_guard'=>"Paused: couldn't confirm the NameSilo default contact. Check the API key. If the contact changed on purpose, open the account and use More, then ".\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::NAMESILO_ACCOUNT_RESET.'.',
+            'namesilo_account_guard'=>"Paused: couldn't confirm the NameSilo account. Open the account and check its API connection.",
             'pre_send_interrupted'=>RequestStatus::UNCONFIRMED,'claim_authority_invalid'=>'Not sent: registrar account changed',
             'seal_authority_invalid'=>'Not sent: registrar account changed','registration_authority_changed'=>'Sent. Registrar account changed before it finished',
             'registration_correction_required'=>'Not sent: contact details need fixing','registration_evidence_required'=>'Not sent: contact details need fixing',

@@ -46,17 +46,8 @@ sealed/funded/owned writes, identity/routing acceptance and safe renewal control
 actual-charge correlation, historical date zones/statuses/completeness and lag acceptance. No
 provider calls or production usability are established by offline tests.
 
-Accounts saved by local enrollment skip the default contact check below. For an account with a saved default
-contact, paid registration, transfer and renewal compare each dispatch's read of the account's default contact with the
-saved **Expected default contact email (NameSilo)**; the email must match after trimming and ignoring case. The first
-accepted contact ID and email are retained encrypted in that server's settings and must continue to match. This is a
-contact continuity check, not provider account identity proof. A missing setting, unreadable inventory, missing or
-ambiguous default, or changed fingerprint holds the funded request before any paid call. No staff page edits the
-expected email. After a deliberate profile change, staff with domain management access use **Accept current NameSilo
-account** (account page, More menu; shown only for an account with a saved default contact). It needs a reason and
-reads the default contact again on submit. That email must match the expected email. Only then does it replace the
-retained contact ID and email and add a staff settings audit entry. Held requests stay held: review and release each
-one separately. Availability and pricing reads remain independent of this guard.
+Before a paid registration, transfer or renewal, the account must still be enabled, bound as the request expects and
+configured; otherwise the funded request is held before any paid call. Availability and pricing reads do not use this check.
 
 Import domain lists NameSilo accounts. Their import reader reads through the deployment's admitted read runtime with
 the shared clock and read limiter, so the shared preview and commit rechecks apply.

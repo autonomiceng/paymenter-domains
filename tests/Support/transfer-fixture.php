@@ -115,7 +115,6 @@ foreach (['enom','namesilo'] as $key) {
 }
 $freshBindings = new AccountBindings($registry); $claims = new OperationClaims($bindings,$clock,$caps??null);
 $exchange = static function ($origin,$command,$p,$timeout) use ($state): string {
-    if($command==='contactList'&&$p===[]){return nameSiloDefaultContactReply();}
     same(0,DB::transactionLevel(),'Wire outside locks'); expect($timeout > 0 && $timeout <= 25000,'Bounded wire'); $state->calls[] = $command;
     $reply = ['code'=>300,'detail'=>'synthetic'];
     if ($command === 'contactAdd') { $state->profile=$p; $reply['contact_id']=(string)++$state->id; }
@@ -142,7 +141,6 @@ $exchange = static function ($origin,$command,$p,$timeout) use ($state): string 
 $caps??=null;
 $makeTransfer = static function (int $i=0, ?WriteFeatures $features=null) use ($tlds,$claims,$clock,$freshBindings,$rdap,$caps,&$exchange,&$engine,&$bridge,&$protocol,&$fresh,&$accepted,&$profiles,&$binding): void {
     $binding = \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id',$tlds[$i]->server_id)->sole()); $features ??= new WriteFeatures(transfer:true);
-    if($binding->registrarKey==='namesilo'&&!\App\Models\Server::findOrFail($binding->serverId)->settings()->where('key','domains_namesilo_expected_default_contact_email')->exists()){\App\Models\Server::findOrFail($binding->serverId)->settings()->updateOrCreate(['key'=>'domains_namesilo_expected_default_contact_email'],['value'=>'expected@example.com','type'=>'string','encrypted'=>true]);}
     $profiles = $i === 0 ? null : offlineRegistrationProfiles($binding,$claims,$clock,$exchange); $accepted = new WriteAcceptance($binding,true,true,25,$profiles,catalogue:$caps??null);
     $fresh = new TransferPreflight($freshBindings,$features,$accepted,new TransferPrecheck($rdap),$profiles);
     $class='Paymenter\\Extensions\\Servers\\Domains\\Registrars\\'.($i===0?'Enom':'NameSilo').'\\';

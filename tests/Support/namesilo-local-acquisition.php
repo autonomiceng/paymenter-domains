@@ -22,14 +22,14 @@ function assertLocalNameSiloAcquisition(Closure $make, $binding, $clock, object 
     foreach([false,true] as $deferred){
         [$op,$engine]=$make($deferred?'deferred':'virgin');
         if($deferred){$claim=$claims->claim($op->id);expect($claim!==null,'Funded acquisition obtains an unsealed claim');same('queued',$claims->defer($claim[0])->state,'Capacity deferral retains an unsent claim');}
-        $evidence=$op->fresh()->acquisitionAttempt()?->attempt();$start=$op->fresh()->acquisitionAttempt()?->originClaimKey();$finance=nativeFinancialSnapshot($op);$paid=$paidCalls();$reads=$guard->reads;
+        $evidence=$op->fresh()->acquisitionAttempt()?->attempt();$start=$op->fresh()->acquisitionAttempt()?->originClaimKey();$finance=nativeFinancialSnapshot($op);$paid=$paidCalls();
         $enrollment->value='{}';$enrollment->save();
         try{
             $held=$engine->execute($op->id);
             same(['held','namesilo_account_guard'],[$held->state,$held->safe_code],'Invalid local enrollment holds funded acquisition');
             same($evidence,$held->acquisitionAttempt()?->attempt(),'Account refusal preserves all prior unsent evidence');
             same($finance,nativeFinancialSnapshot($held),'Account refusal preserves native finance and holding state');
-            same([$reads,$paid],[$guard->reads,$paidCalls()],'Local account refusal sends neither a default-contact read nor a paid request');
+            same($paid,$paidCalls(),'Local account refusal sends no paid request');
         }finally{$enrollment->value=$saved;$enrollment->save();}
         same('held',$engine->execute($op->id)->state,'Restoring configuration still requires staff release');
         same($paid,$paidCalls(),'A restored account never retries a held paid request automatically');
@@ -45,22 +45,20 @@ function assertLocalNameSiloAcquisition(Closure $make, $binding, $clock, object 
         expect(in_array($engine->execute($op->id)->state,['pending','uncertain'],true),'Released acquisition checks current profile proof and sends');
         same($paid+1,$paidCalls(),'Only ticketed release permits one paid request');
         if($deferred){same($start,$op->fresh()->acquisitionAttempt()?->originClaimKey(),'Delayed release preserves original claim identity');}
-        same($reads,$guard->reads,'Local enrollment never establishes identity from a default contact');
     }
-    [$op,$engine]=$make('limited');$finance=nativeFinancialSnapshot($op);$paid=$paidCalls();$reads=$guard->reads;
+    [$op,$engine]=$make('limited');$finance=nativeFinancialSnapshot($op);$paid=$paidCalls();
     Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
-    withNameSiloGuardLimiter(0,static function($limiter)use($op,$engine,$clock,$guard,$paidCalls,$finance,$paid,$reads):void {
+    withNameSiloGuardLimiter(0,static function($limiter)use($op,$engine,$clock,$paidCalls,$finance,$paid):void {
         $held=$engine->execute($op->id);same(1,$limiter->calls,'Contact creation checks capacity first');
         same(['held','write_rate_limited'],[$held->state,$held->safe_code],'Contact capacity refusal waits for a bounded retry');
         same('ready',ProfileAttempt::load($op->id)->state(),'Contact capacity refusal leaves the contact grant unsealed');
         expect(!isset(($held->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']),'Capacity refusal creates no possible-send seal');
         same($finance,nativeFinancialSnapshot($held),'Capacity refusal preserves native finance and holding state');
-        same([$reads,$paid],[$guard->reads,$paidCalls()],'Capacity refusal sends no default-contact or paid request');
+        same($paid,$paidCalls(),'Capacity refusal sends no paid request');
         $limiter->remaining=100;$clock->instant=$clock->now()->modify('+'.ContactStepRetries::WAITS[0].' seconds');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
         expect(ContactStepRetries::readmit($op->id,$clock),'Available capacity readmits the due contact step');
         Cache::forget('domains-write-slot:'.$op->account_fingerprint);
         expect(in_array($engine->execute($op->id)->state,['pending','uncertain'],true),'Capacity recovery retries without staff release');
-        same($paid+1,$paidCalls(),'Recovered capacity sends once');same($reads,$guard->reads,'Recovery still makes no default-contact identity claim');
+        same($paid+1,$paidCalls(),'Recovered capacity sends once');
     });
-    expect(!$settings->where('key','domains_namesilo_default_contact_fingerprint')->exists(),'Local enrollment never writes a default-contact identity pin');
 }
