@@ -6,6 +6,7 @@ use Paymenter\Extensions\Servers\Domains\{Catalogue\OfferState, Presentation\Sta
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 /** Produces only scalar customer data from current locked holding/obligation evidence. */
 final class RenewalReminders
 {

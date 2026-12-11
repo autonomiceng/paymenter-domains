@@ -10,6 +10,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Renewal\{RenewalEligibility, RenewalPhase};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 /** Owns the renewal-specific ordered prefix. No general callback or write-authority scope is exposed. */
 final readonly class RenewalAuthority
 {

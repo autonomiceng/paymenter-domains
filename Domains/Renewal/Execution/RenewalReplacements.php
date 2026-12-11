@@ -1,12 +1,13 @@
 <?php
 // Enom444f31c renewed-cycle review, stricter retained credit; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Services;
+namespace Paymenter\Extensions\Servers\Domains\Renewal\Execution;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundPayment, ReturnOutcome};
+use Paymenter\Extensions\Servers\Domains\Services\{FreshTransaction, HoldingLocks, InvoiceMoney, OperationClaims, PricingRule, RefundProof, StaffOperationReview};
 /** Explicit replacement authority for an exactly refunded unsent renewal. No new invoice or send here. */
 final class RenewalReplacements
 {

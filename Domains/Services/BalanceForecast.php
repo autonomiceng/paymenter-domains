@@ -6,6 +6,7 @@ use Paymenter\Extensions\Servers\Domains\{Catalogue\TermSupport, Renewal\Billing
 use App\Models\{Invoice,Server,ServiceCancellation};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Price};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 final class BalanceForecast
 {
     public static function for(Account $account, \DateTimeImmutable $now, ?\Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities $catalogue=null): array

@@ -108,11 +108,11 @@ expect($refusedBy(fn () => Paymenter\Extensions\Servers\Domains\Services\RefundP
 // The return was fully settled as account credit, so the audited answer allows a replacement of this cycle. Automatic
 // recovery runs only before the cycle's expiry, so the check runs at a time inside it.
 $answeredAt = $clock->instant; $clock->instant = new DateTimeImmutable('2027-10-17T00:00:00Z');
-Paymenter\Extensions\Servers\Domains\Services\RenewalReplacements::recoverDomain($answered->domain, $clock); $clock->instant = $answeredAt;
-expect(Paymenter\Extensions\Servers\Domains\Services\RenewalReplacements::reviewed($answered->fresh(), $answered->domain), 'A fully credited audited return allows a replacement');
+Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements::recoverDomain($answered->domain, $clock); $clock->instant = $answeredAt;
+expect(Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements::reviewed($answered->fresh(), $answered->domain), 'A fully credited audited return allows a replacement');
 Illuminate\Support\Facades\DB::transaction(fn () => Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationWriter::at($clock->now())->recordObservation(renewalAttempt($answered)->attempt()->token, ['identity' => 'late'], $clock->now()));
 expect($refusedBy(fn () => Paymenter\Extensions\Servers\Domains\Services\RefundProof::requireReturnable($answered->fresh(), $answered->domain)), 'Positive proof on the sealed attempt voids the answer');
-expect(!Paymenter\Extensions\Servers\Domains\Services\RenewalReplacements::reviewed($answered->fresh(), $answered->domain), 'Positive proof on the sealed attempt voids the replacement');
+expect(!Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements::reviewed($answered->fresh(), $answered->domain), 'Positive proof on the sealed attempt voids the replacement');
 
 // 3. Not processed is refused once a check saw a matching charge or an advanced expiry.
 // Every case is checked before one assert, so a failure names each case that was not refused.

@@ -32,7 +32,7 @@ $review = static function ($d) use ($ports, $clock): void {
 same('16.0000', $op->policy['renewal']['cost_cap']['amount'], 'Saved two-year ceiling is twice annual cost');
 same($op->amount, $invoice->items()->sole()->price, 'Native invoice matches frozen customer total');
 config(['domains.enom_identity.environment' => 'test', 'domains.enom_catalogue.enabled' => true, 'domains.enom_writes.renewal' => true]);
-$accepted = new \Paymenter\Extensions\Servers\Domains\Services\RenewalAcceptance($b, true, true, 25);
+$accepted = new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance($b, true, true, 25);
 $admission = new \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission($authority, $renewBindings, $accepted, $clock);
 $request = new \Paymenter\Extensions\Servers\Domains\Data\RenewalRequest($d->id, $d->authority_generation,
     $d->confirmed_revision, '2027-10-18', '456', 2, $op->operation_key);

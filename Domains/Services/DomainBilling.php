@@ -13,6 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission;
 use Paymenter\Extensions\Servers\Domains\Renewal\{RenewalEligibility, RenewalPhase};
 use Paymenter\Extensions\Servers\Domains\Data\RenewalCode;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 
 /** Native renewal debts and collection. Late debt requires fresh reads; only execution can dispatch. */
 final class DomainBilling

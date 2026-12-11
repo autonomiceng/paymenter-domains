@@ -15,6 +15,7 @@ use Paymenter\Extensions\Servers\Domains\{Models\Domain, Models\Operation, Money
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundPayment, ReturnOutcome};
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 /** Explicit internal financial transitions. Native UI/scheduling are separate consumers. */
 final readonly class RenewalCycles
 {

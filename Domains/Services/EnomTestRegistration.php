@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt,OperationAttempts,StepKey};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 /** Built-in deployment policy. Staff owns catalogue acceptance and processing. */
 final class EnomTestRegistration
 {

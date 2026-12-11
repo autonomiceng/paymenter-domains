@@ -14,7 +14,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\Vi
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,AccountReadBudget,HistoryAcceptances,DomainObservation,ObligationAlerts,ObservationSchema,ObservationWork,Refunds,RenewalReplacements,StaffOperationReview,StaffOperations};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,AccountReadBudget,HistoryAcceptances,DomainObservation,ObligationAlerts,ObservationSchema,ObservationWork,Refunds,StaffOperationReview,StaffOperations};
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 $all[]=Staff::COSTS;$staff->role->update(['permissions'=>$all]);
 \Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install();
 $alertFailure=$held('staff-alert-failure-placeholder.com');$creditBefore=$credit();$recipientFailed=false;
