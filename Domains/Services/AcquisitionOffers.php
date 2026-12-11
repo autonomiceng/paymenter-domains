@@ -14,6 +14,9 @@ use Paymenter\Extensions\Servers\Domains\{Models\Account, Models\SalesPolicy, Mo
  * Native checkout owns ALL native locks before admit(); the reader takes the whole catalogue prefix. */
 final class AcquisitionOffers
 {
+    /** Endings per catalogue read: memory grows with it, and each batch costs one fixed set of queries. */
+    private const BATCH = 250;
+
     public function __construct(private readonly CallerPorts $ports, private readonly AccountBindings $bindings,
         private readonly NativeCatalogue $native) {}
 
@@ -206,9 +209,22 @@ final class AcquisitionOffers
     /** Per-invocation display only. Shared evaluator and batched native mapping, never cart authority. */
     public function display(array $endings, ?array &$transferOpen = null): array
     {
-        $generation = CatalogueActivation::generation(); $result = [];
+        $result = [];
+        foreach ($this->displayEach($endings, $transferOpen) as $name => $offers) { $result[$name] = $offers; }
+        return $result;
+    }
+
+    /** display(), one ending at a time: a whole-catalogue reader keeps only what it needs from each ending, never
+     * every ending's native models at once. An ending's transferOpen entry is set before it is yielded. */
+    public function displayEach(array $endings, ?array &$transferOpen = null): \Generator
+    {
+        $generation = CatalogueActivation::generation(); $current = null; $offers = [];
         foreach ($this->eligibleRows($endings, transferOpen: $transferOpen) as $offer) {
             extract($offer);
+            if ($name !== $current) {
+                if ($offers) { yield $current => $offers; }
+                $current = $name; $offers = [];
+            }
             if (($mismatch = self::nativePriceMismatch($product, $plan)) !== null) {
                 try {
                     $day = app(Clock::class)->now()->format('Y-m-d');
@@ -225,10 +241,10 @@ final class AcquisitionOffers
                 $revision->selection, $price->action, $price->term, 'USD', $price->id, $price->revision,
                 ['generation' => $generation, 'credential' => $credential, 'revision' => get_object_vars($revision),
                     'retail' => $price->retail, 'renewal' => $annual->retail]);
-            $result[$name][$key] = ['selection' => $s, 'product' => $product, 'plan' => $plan,
+            $offers[$key] = ['selection' => $s, 'product' => $product, 'plan' => $plan,
                 'price' => MoneyDisplay::charge($price->retail), 'renew' => MoneyDisplay::charge($annual->retail)];
         }
-        return $result;
+        if ($offers) { yield $current => $offers; }
     }
 
     /** Catalogue eligibility BEFORE native filtering. Local reads only; no warning/cache writes. */
@@ -265,15 +281,14 @@ final class AcquisitionOffers
         } catch (\DomainException) { return 'Invalid native USD amount or setup fee.'; }
     }
 
-    /** Evaluate every catalogue-supported acquisition term under the current public gates. */
+    /** Evaluate every catalogue-supported acquisition term under the current public gates. Endings are read in
+     * batches that are released before the next one, so a whole-catalogue read stays within a fixed memory size. */
     private function eligibleRows(array $endings, ?int $serverId = null, ?array &$transferOpen = null): \Generator
     {
         if (DB::transactionLevel() !== 0) { throw new \LogicException('Display requires unlocked reads.'); }
         $policies = SalesPolicy::whereIn('tld', $endings)->when($serverId !== null, static fn ($q) => $q->where('server_id', $serverId))->get();
         $ids = $policies->pluck('server_id')->filter()->unique();
         $accounts = Account::whereIn('server_id', $ids)->get()->keyBy('server_id');
-        $tlds = Tld::whereIn('server_id', $ids)->whereIn('tld', $endings)->get()->keyBy(static fn ($t) => $t->server_id.':'.$t->tld);
-        $native = $this->native->displayBatch($tlds->all());
         $settings = $transferOpen === null ? null : Setting::where('settingable_type', (new Server)->getMorphClass())
             ->whereIn('settingable_id', $ids)->where('key', TransferPrecheck::ENDINGS_KEY)->get()->keyBy('settingable_id');
         $now = app(Clock::class)->now();
@@ -281,11 +296,15 @@ final class AcquisitionOffers
             try {
                 $b = AccountBindings::binding($accounts[$id]);
                 $credential = $this->bindings->offerCredentialRevision($b);
-                try { $savedEndings = $settings?->get($id)?->value; }
-                catch (\Throwable) { $savedEndings = ''; }
-                foreach (array_chunk($group->pluck('tld')->all(), 500) as $names) {
+            } catch (\Throwable) { continue; /* Missing/disabled/invalid account withdraws only its own endings. */ }
+            try { $savedEndings = $settings?->get($id)?->value; }
+            catch (\Throwable) { $savedEndings = ''; }
+            foreach (array_chunk($group->pluck('tld')->all(), self::BATCH) as $names) {
+                $tlds = Tld::where('server_id', $id)->whereIn('tld', $names)->get()->keyBy('tld');
+                $native = $this->native->displayBatch($tlds->all());
+                try {
                     foreach ($this->ports->displayBatch([new Query($b, $names, 'register')])[0] as $name => $rows) {
-                        $tld = $tlds[$id.':'.$name] ?? null;
+                        $tld = $tlds[$name] ?? null;
                         if ($settings !== null && ($rows['transfer:1'] ?? null)?->transferOpen($savedEndings, $now)) {
                             $transferOpen[$name] = true;
                         }
@@ -300,8 +319,8 @@ final class AcquisitionOffers
                             } catch (\Throwable) { /* This ending/term is unavailable; keep healthy siblings. */ }
                         }
                     }
-                }
-            } catch (\Throwable) { /* Missing/disabled/invalid account withdraws only its own endings. */ }
+                } catch (\Throwable) { continue 2; /* An unreadable account withdraws only its own remaining endings. */ }
+            }
         }
     }
 

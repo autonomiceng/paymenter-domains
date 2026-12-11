@@ -52,10 +52,19 @@ class Storefront
         }
         $endings = SalesPolicy::where('transfer_enabled', true)->orderBy('tld')->pluck('tld')->all();
         $transferOpen = [];
-        foreach ($this->display($endings, $transferOpen) as $ending => $offers) {
-            if (isset($transferOpen[$ending], $offers['transfer:1'])) { return true; }
-        }
+        try {
+            foreach ($this->displayEach($endings, $transferOpen) as $ending => $offers) {
+                if (isset($transferOpen[$ending], $offers['transfer:1'])) { return true; }
+            }
+        } catch (\Throwable) { /* An unreadable catalogue offers nothing. */ }
         return false;
+    }
+
+    /** One ending's display offers at a time, for reads that walk the whole catalogue. */
+    private function displayEach(array $endings, array &$transferOpen): \Generator
+    {
+        $catalogue = $this->catalogue();
+        if ($catalogue !== null && $endings !== []) { yield from $catalogue->displayEach($endings, $transferOpen); }
     }
 
     /** The native plans of termFacts(), shortest first, for host themes that read plans. */
@@ -101,16 +110,24 @@ class Storefront
     private function catalogueRows(): array
     {
         $endings = SalesPolicy::orderBy('tld')->pluck('tld')->all();
-        $rows = []; $transferOpen = [];
-        $display = $this->display($endings, $transferOpen);
+        $read = []; $transferOpen = [];
+        try {
+            // Keep each ending's shown amounts only; its native models are released with its read batch.
+            foreach ($this->displayEach($endings, $transferOpen) as $ending => $display) {
+                $offers = $this->registerOffers($display); $transfer = $display['transfer:1'] ?? null;
+                $read[$ending] = ['terms' => TermFacts::of($offers)?->years() ?? [], 'register' => $offers[1]['price'] ?? null,
+                    'renew' => $offers ? reset($offers)['renew'] : null,
+                    'transfer' => $transfer === null ? null : ['price' => $transfer['price'], 'renew' => $transfer['renew']]];
+            }
+        } catch (\Throwable) { return []; }
+        $rows = [];
         foreach ($endings as $ending) {
-            $offers = $this->registerOffers($display[$ending] ?? []); $terms = TermFacts::of($offers)?->years() ?? [];
-            $open = isset($transferOpen[$ending]);
-            $offer = $open ? ($display[$ending]['transfer:1'] ?? null) : null;
+            $terms = $read[$ending]['terms'] ?? []; $open = isset($transferOpen[$ending]);
+            $offer = $open ? ($read[$ending]['transfer'] ?? null) : null;
             if (!$terms && !$open) { continue; }
-            $register = $offers[1]['price'] ?? null; $chosen = reset($offers) ?: $offer;
+            $register = $read[$ending]['register'] ?? null;
             $rows[] = ['tld' => $ending, 'price' => $register, 'register' => $register, 'transfer' => $offer['price'] ?? null,
-                'transfersOn' => $open, 'renew' => $chosen['renew'] ?? null, 'terms' => $terms];
+                'transfersOn' => $open, 'renew' => $terms ? $read[$ending]['renew'] : ($offer['renew'] ?? null), 'terms' => $terms];
         }
         return $rows;
     }

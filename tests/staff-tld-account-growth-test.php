@@ -25,8 +25,8 @@ foreach([1,2] as $i){
 }
 [$detail,$fourAccounts]=$detailRead($grants);
 echo 'Native TLD account query counts: '.json_encode(['two'=>$twoAccounts,'four'=>$fourAccounts]).".\n";
-same([5,1],[$twoAccounts['domains_accounts'],$twoAccounts['full_accounts']],'Two accounts use five materializations, one full checkpoint');
-same([5,1],[$fourAccounts['domains_accounts'],$fourAccounts['full_accounts']],'Four accounts retain the same bounded reads');
+same([3,1],[$twoAccounts['domains_accounts'],$twoAccounts['full_accounts']],'Two accounts use three materializations, one full checkpoint');
+same([3,1],[$fourAccounts['domains_accounts'],$fourAccounts['full_accounts']],'Four accounts retain the same bounded reads');
 unset($twoAccounts['domains_accounts'],$fourAccounts['domains_accounts'],$twoAccounts['full_accounts'],$fourAccounts['full_accounts']);
 same($twoAccounts,$fourAccounts,'Price, holder and seller reads stay fixed across detail accounts');
 same(['domains_prices'=>1,'domains_domains'=>1,'domains_sales_policies'=>2],$fourAccounts,'Current snapshot policy batches remain bounded');
