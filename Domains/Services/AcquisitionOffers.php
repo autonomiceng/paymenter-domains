@@ -17,8 +17,10 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 final class AcquisitionOffers
 {
     public const OFFER_UNAVAILABLE = 'Offer unavailable.';
-    /** Endings per catalogue read: memory grows with it, and each batch costs one fixed set of queries. */
+    /** Endings per catalogue read: memory grows with it, and each batch costs one fixed set of queries. Pages keep
+     * their query budget at 250; the price check reads 50, as 250 took domains:price-match to 125 of 128 MiB at 507 endings. */
     private const BATCH = 250;
+    private const CHECK_BATCH = 50;
 
     public function __construct(private readonly CallerPorts $ports, private readonly AccountBindings $bindings,
         private readonly NativeCatalogue $native) {}
@@ -254,7 +256,7 @@ final class AcquisitionOffers
     public function priceMatches(?array $endings = null, ?int $serverId = null): array
     {
         $result = [];
-        foreach ($this->eligibleRows($endings ?? SalesPolicy::orderBy('tld')->pluck('tld')->all(), $serverId) as $offer) {
+        foreach ($this->eligibleRows($endings ?? SalesPolicy::orderBy('tld')->pluck('tld')->all(), $serverId, batch: self::CHECK_BATCH) as $offer) {
             $price = $offer['price'];
             $result[] = ['tld' => $offer['name'], 'action' => $price->action, 'term' => $price->term,
                 'catalogue' => $price->retail, 'plan' => $offer['plan']?->id,
@@ -286,7 +288,7 @@ final class AcquisitionOffers
 
     /** Evaluate every catalogue-supported acquisition term under the current public gates. Endings are read in
      * batches that are released before the next one, so a whole-catalogue read stays within a fixed memory size. */
-    private function eligibleRows(array $endings, ?int $serverId = null, ?array &$transferOpen = null): \Generator
+    private function eligibleRows(array $endings, ?int $serverId = null, ?array &$transferOpen = null, int $batch = self::BATCH): \Generator
     {
         if (DB::transactionLevel() !== 0) { throw new \LogicException('Display requires unlocked reads.'); }
         $policies = SalesPolicy::whereIn('tld', $endings)->when($serverId !== null, static fn ($q) => $q->where('server_id', $serverId))->get();
@@ -302,7 +304,7 @@ final class AcquisitionOffers
             } catch (\Throwable) { continue; /* Missing/disabled/invalid account withdraws only its own endings. */ }
             try { $savedEndings = $settings?->get($id)?->value; }
             catch (\Throwable) { $savedEndings = ''; }
-            foreach (array_chunk($group->pluck('tld')->all(), self::BATCH) as $names) {
+            foreach (array_chunk($group->pluck('tld')->all(), $batch) as $names) {
                 $tlds = Tld::where('server_id', $id)->whereIn('tld', $names)->get()->keyBy('tld');
                 $native = $this->native->displayBatch($tlds->all());
                 try {
