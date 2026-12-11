@@ -37,10 +37,11 @@ registry, nameservers and deadline. Registry edits remain unsupported. Other hel
 404, cannot accept a new code.
 
 Explicit expireMissingCode(id) retains a transfer-specific definitely-unsent timeout proof and closes the
-local domain/service atomically before invoking `Refunds`. No claim/start/seal/provider/charge/fallback/unknown fact qualifies, including null-valued evidence; a code ever
-retained prevents automatic timeout credit. Current signed full-invoice funding and the exact native own line
-are rechecked for each credit/retry. Credit and its return record are atomic/once; a failed credit retains
-rejection for the bounded credit retry. Reservations/invoices/payments remain; paid transfer reservations cannot
+local domain/service atomically before invoking `Refunds::creditRejected`. No claim/start/seal/provider/charge/fallback/unknown fact qualifies, including null-valued evidence; a code ever
+retained prevents the automatic timeout return. Current signed full-invoice funding and the exact native own line
+are rechecked for each return or retry. A card share goes back to its original card payment and any other share
+becomes account credit (`ReceiptReturns::reserve`). The return and its record commit together, once; a failed
+return keeps the rejection for the bounded retry. Reservations/invoices/payments remain; paid transfer reservations cannot
 release before the account-credit marker commits, so competing checkout cannot remove the identity required by
 a later credit retry. Only that transfer service cancels; unrelated cancellations never block it. No
 reservation release is a refund signal. Contact/audit payload is retained under the contact and refund retention rules instead
@@ -94,9 +95,14 @@ acknowledgements remain unresolved and never trigger replay.
 
 A fresh domain-endpoint 404 retains transfer_not_registered before sealing; generic terminal encoding and code
 replacement stay closed for this staff disposition. Only exact definitely-unsent pre-seal terminal proof
-encoded through OperationTerminalProof qualifies for account credit. Sent terminal rejection is retained with its
-reservation and an unresolved financial alert, never credited or released. This deliberately tightens source
-sent-rejection credit behavior. Five covered observations and audited bounded resume remain the reconciliation policy.
+encoded through OperationTerminalProof, or the missing-code timeout, qualifies for a return without staff review.
+A sent transfer that finally failed keeps its reservation and an unresolved financial alert; a registrar status
+alone never starts a return. Its exit is a reviewed staff answer (`TransferRejections`): staff with
+`admin.domains.manage` and `admin.invoices.update` record the registrar's confirmation that this exact transfer
+is finally rejected (Enom order reference, or NameSilo rejected status) with the final USD charge and registrar
+refund. The request closes as `transfer_fee_absorbed` with the absorbed fee as its actual cost.
+`RefundProof::purchaseReturn` accepts only that matching answer, and a staff-reviewed `creditRejected` then
+returns the payment as above. Five covered observations and audited bounded resume remain the reconciliation policy.
 
 
 ### Operational gates
@@ -107,8 +113,8 @@ alert; twenty audited resumes bound lifetime observation. A lost Enom TransferOr
 Twelve 25-second requests exhaust the 300-second execution budget without the older
 ten-request margin; seal/send still require 25seconds of remaining execution time.
 
-Sent rejections retain reservations indefinitely. Rejected status combined with owned readback or any charge
-candidate remains uncertain with a contradiction alert, never terminal.
+Sent rejections keep their reservation; the payment exit is the reviewed staff answer above. Rejected status
+combined with owned readback or any charge candidate remains uncertain with a contradiction alert, never terminal.
 
 
 ## NameSilo terminal vocabulary

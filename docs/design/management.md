@@ -42,9 +42,11 @@ requires the originally observed privacy base plus exactly one year. A captured 
 full-year readback are both required. Fresh GetOrderDetail must match that captured ID, one domain/item,
 successful/closed status and exactly one year before confirmation. Acknowledgements are retained before
 readback; missing original acknowledgement cannot be invented by observation. Read-only resolution requires
-current readable binding, independently of write gates, staff rights or lifecycle pauses. A paid, held,
-definitely-unsent request can use the audited refund-once account credit; a sealed or unknown request cannot.
-Refund retains the acquired domain and native financial history.
+current readable binding, independently of write gates, staff rights or lifecycle pauses. Staff can return the
+payment of a paid, held, definitely-unsent request once (`Refunds::refundHeld`, then `creditRejected`): a card
+share goes back to its original card payment and any other share becomes account credit (`ReceiptReturns::reserve`).
+A sealed or unknown request cannot be returned this way. The return keeps the acquired domain and native
+financial history.
 
 ## Source scenario inventory
 
@@ -70,13 +72,15 @@ Refund retains the acquired domain and native financial history.
 Each adapter extends `Contracts/ManagementProtocol`: account-bound capabilities, local action validation,
 bounded named `prepare` and read-only `observe`, and one `apply` write through the protected single-use
 `write` method. There is no public arbitrary command sender or default network transport. Preserve the context's
-interactive/background origin, deadline and per-wire budget. Declare `PrivacyMode::Free` and refuse paid
-privacy purchase/renew; free toggles must not create invoices. The shared
+interactive/background origin, deadline and per-wire budget. Each adapter declares its privacy mode: Enom
+declares `PrivacyMode::Paid` and maps `privacy_purchase` and `privacy_renew` to provider commands; NameSilo
+declares `PrivacyMode::Free` and refuses paid privacy purchase and renewal. Free toggles create no invoice. The shared
 `ManagementPayload::normalize(action,payload,name,registrar)` defines canonical shapes; adapters narrow
 supported types and limits. Whole-list DNS and provider-specific absence proofs remain adapter-specific.
 NameSilo contacts require copy-on-write customer profiles, non-default readback and asynchronous association
-confirmation under the contact profile authority. Unsupported advanced DNS/DS/glue stay explicitly
-unsupported. Auth-code email must not claim delivery or display a code.
+confirmation under the contact profile authority. Capabilities an adapter does not support stay explicitly
+unsupported (NameSilo: auth-code display). NameSilo DS writes stay off until reviewed registry facts allow them.
+Auth-code email must not claim delivery or display a code.
 
 No scheduler may replay sealed management operations. Provider identity, origins/rates, Enom management
 payload/readback vocabulary and price units still need controlled provider acceptance.
@@ -97,8 +101,10 @@ Result facts: nameservers, locked, contacts/collected, auto_renew, privacy allow
 auto_renew/expiry/cost, records (DNS/SRV/DS), or glue host/IP. Facts stay encrypted and are not DTOs.
 Acknowledgement IDs are retained only through the live sent grant, never from observation facts.
 
-Late full native payments on proven unsent privacy retirements receive account credit once; staff can retry
-account credit. Older or unresolved evidence stays in review, with no new purchase or history deletion.
+Late native payments on proven unsent privacy retirements are returned once (`Refunds::creditLate`): a card
+receipt goes back to its original card payment, or a return the gateway already made is adopted
+(`ReceiptReturns::adoptClosed`); other receipts become account credit. Staff can retry a failed return. Older or
+unresolved evidence stays in review, with no new purchase or history deletion.
 
 Documented Enom validation/policy/glue refusals are normalized separately from unknown errors. A documented
 nonfinancial refusal is terminal rejected when readback does not confirm or is unavailable; it retains sealed
@@ -121,9 +127,11 @@ financial settlement; paid financial uncertainty remains separate.
 
 ## NameSilo management
 
-The account-bound NameSilo port declares free privacy and supports nameservers, contacts,
-lock/unlock, privacy toggles, auto-renewal off and auth-code email. Paid privacy, advanced
-DNS/DS/glue and auth-code display refuse before I/O or billing. Interactive calls use `/api`,
+The account-bound NameSilo port (`Registrars/NameSilo/Management`) declares free privacy and supports nameservers,
+contacts, lock/unlock, privacy toggles, auto-renewal off, auth-code email, registered-nameserver glue and DNS records.
+DNS records change as a sequence of one-record writes, each confirmed against a fresh complete list. DS writes stay
+off until reviewed registry facts allow them (`DsRegistryPolicy::DEPLOYMENT_FACTS` is empty today). Paid privacy,
+auth-code display and DS without those facts refuse before I/O or billing. Interactive calls use `/api`,
 background/reconciliation `/apibatch`; the injected sender inherits deadlines, budgets and the
 1 MiB response bound. Preparation preserves every frozen desired key; the engine permits only
 Enom's existing `old_ip` and paid `privacy_terms` enrichment (base remains frozen; renewal expected date follows that base, purchase target follows dispatch day).
@@ -153,8 +161,10 @@ continue to block until staff disposition. Unrelated management does not gain th
 reuse the originally frozen stage even when a newer matching stage has since been created.
 Contact staging/association recheck an explicitly empty supported ordinary registry schema.
 
-NameSilo support reply 2026-10-18: registered-nameserver glue is IPv4 only for now; any IPv6 glue input must
-refuse before a write. This adapter leaves all glue unsupported, including IPv4. There is no provider
+NameSilo support reply 2026-10-18: registered-nameserver glue is IPv4 only for now. The adapter supports glue
+add, update and delete (`addRegisteredNameServer`, `modifyRegisteredNameServer`, `deleteRegisteredNameServer`)
+with 1 to 13 public IPv4 addresses per host and refuses IPv6 input before a write (`Registrars/NameSilo/Glue`;
+`management-glue-namesilo-test`). There is no provider
 idempotency key: unknown-after-send stays read-only reconciliation and never replays. NameSilo's stated limits are per-account `/api` concurrency 1 with at least
 1-second spacing and `/apibatch` concurrency 2 to 4.
 
