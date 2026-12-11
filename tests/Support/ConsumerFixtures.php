@@ -3,20 +3,21 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Tests;
 
-use App\Models\{Server, Service};
+use App\Models\{Category, InvoiceItem, Product, Server, Service, User};
 use Carbon\Carbon;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB, Schema};
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Cost, Edit, FeedObserved, Pricing, Query};
-use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock};
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CostUnit, Environment, Money};
 use Paymenter\Extensions\Servers\Domains\Installation\Registry;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations, OperationSchema};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Cost, Edit, Facts, FactsObserved, FeedObserved, Intent, Pricing, Query, OfferState, TermSupport};
+use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CostUnit, Environment, Money, NameserverEvidence};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\LifecycleProof;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionRetirement, BalanceReads, DomainReservations, EnomTestCallLimit, EnomTestSendLimit, HoldingLocks, NativeCatalogue, PayCheck, RenewalBillingSettings, Runtime};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEvidence, UnpaidAcquisitionProof};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionRetirement, BalanceReads, ComplimentaryAccounts, ContactDetails, ContactRecovery, ContactValidation, DomainReservations, EnomTestCallLimit, EnomTestSendLimit, HoldingLocks, HolderPricing, LocalAccountEnrollment, NativeActivationInformation, NativeCatalogue, PricingRule, NativeDomainGuard, ObservationProjection, PayCheck, PriceCatalogue, RenewalBillingSettings, Runtime, StaffOperationReview, StaffOperations, StaffSettingsReview, StaffSettingsWrites, TransferInputs};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 
 require_once __DIR__.'/operation-row.php';
@@ -35,9 +36,15 @@ final class ConsumerFixtures
     /** Demo account scenario => synthetic opening balance in USD. */
     private const ACCOUNTS = ['enom' => '42.17', 'namesilo' => '7.25'];
     /** Holding scenario => [status, days until registrar expiry]. */
-    private const HOLDINGS = ['expiring' => ['active', 10], 'active' => ['active', 90], 'review' => ['needs_review', null]];
-    /** Request scenario => [state, safe code]. These states have no real transition from a fixture. */
-    private const REQUESTS = ['held' => ['held', 'configuration_unavailable'], 'uncertain' => ['uncertain', 'unverified']];
+    private const HOLDINGS = [
+        'expiring' => ['active', 10], 'active' => ['active', 90], 'review' => ['needs_review', null],
+        'expired' => ['active', -10], 'no_expiry' => ['active', null], 'reader_unmarked' => ['active', 10],
+        'owner_on' => ['active', 90], 'owner_off' => ['active', 90], 'registration_pending' => ['registration_pending', 90],
+        'transfer_pending' => ['transfer_pending', 90], 'review_expiry' => ['needs_review', 90],
+        'expired_status' => ['expired', 90], 'cancelled' => ['cancelled', 90],
+    ];
+    /** Request scenario => [state, safe code]. These states have no real transition from a fixture; a wait enters through the operation writer. */
+    private const REQUESTS = ['held' => ['held', 'configuration_unavailable'], 'uncertain' => ['uncertain', 'unverified'], 'transfer_awaiting_code' => [OperationEvent::Wait, Operations::CODE_WAIT]];
     private const TERMINAL = ['succeeded', 'rejected'];
 
     /**
@@ -93,6 +100,36 @@ final class ConsumerFixtures
     /** Demo registrar account on a native Domains server. Credentials are the consumer's demo verifier input. */
     public static function seedAccount(int $serverId, string $scenario, #[\SensitiveParameter] array $credentials): array
     {
+        // Non-demo account scenarios belong only to disposable console tests. They carry no provider authority.
+        if (in_array($scenario, ['test_enom', 'test_namesilo', 'live_enom', 'local_enrollment', 'verified_test_enom'], true)) {
+            self::requireSyntheticRun();
+            $registrar = in_array($scenario, ['test_namesilo', 'local_enrollment'], true) ? 'namesilo' : 'enom';
+            $environment = $scenario === 'live_enom' ? 'live' : 'test';
+            if ($scenario === 'verified_test_enom') {
+                app(AccountBindings::class)->configure($serverId, 'enom', Environment::Test, $credentials);
+                return ['server_id' => $serverId, 'registrar' => 'enom', 'environment' => 'test'];
+            }
+            $identity = $credentials['identity'] ?? throw new \DomainException('A synthetic identity is required.');
+            if ($scenario === 'local_enrollment' && (!str_starts_with($identity, LocalAccountEnrollment::PREFIX) || !is_string($credentials['api_key'] ?? null))) {
+                throw new \DomainException('Local enrollment fixture identity and key required.');
+            }
+            $account = Account::withVerifiedBindingWrite(static fn () => Account::create(['server_id' => $serverId,
+                'registrar_key' => $registrar, 'environment' => $environment, 'stable_identity' => $identity]));
+            $result = ['server_id' => $serverId, 'registrar' => $registrar, 'environment' => $environment];
+            if ($scenario === 'local_enrollment') {
+                $key = ['api_key' => $credentials['api_key']];
+                $binding = AccountBindings::binding($account);
+                $facts = LocalAccountEnrollment::facts($binding, $identity, $key);
+                $server = Server::findOrFail($serverId);
+                foreach (['domains_credentials' => json_encode($key, JSON_THROW_ON_ERROR),
+                    'domains_verified_credentials' => hash_hmac('sha256', $binding->fingerprint.json_encode($key, JSON_THROW_ON_ERROR), config('app.key')),
+                    LocalAccountEnrollment::KEY => json_encode($facts, JSON_THROW_ON_ERROR)] as $name => $value) {
+                    $server->settings()->create(['key' => $name, 'type' => 'string', 'encrypted' => true, 'value' => $value]);
+                }
+                $result['credential_revision'] = $facts['credential_revision'];
+            }
+            return $result;
+        }
         $balance = self::ACCOUNTS[$scenario] ?? throw new \DomainException('Unknown account scenario: '.$scenario.'.');
         $account = Account::where('server_id', $serverId)->first();
         if ($account === null) {
@@ -118,16 +155,83 @@ final class ConsumerFixtures
         return ['server_id' => $serverId, 'registrar' => $scenario, 'environment' => 'test'];
     }
 
-    /** Synthetic offer for one ending through the catalogue writer. Terms: retail (required), cost, days. */
+    /** Equality proof for the account and all its native settings; never returns any saved credential. */
+    public static function accountStateDigest(int $serverId): string
+    {
+        self::requireSyntheticRun();
+        $account = Account::where('server_id', $serverId)->sole();
+        $settings = Server::findOrFail($serverId)->settings()->orderBy('id')->get()->map(static fn ($s) => $s->getRawOriginal())->all();
+        return hash('sha256', json_encode([$account->getRawOriginal(), $settings], JSON_THROW_ON_ERROR));
+    }
+
+    /** Collect the same contact fields as checkout, on a synthetic native customer. */
+    public static function contactFields(int $userId): array
+    {
+        self::requireSyntheticRun();
+        return ContactDetails::collect(User::findOrFail($userId));
+    }
+
+    public static function registrarContactAccepts(string $registrar, #[\SensitiveParameter] array $contacts): bool
+    {
+        self::requireSyntheticRun();
+        try { ContactDetails::validate($registrar, $contacts); return true; }
+        catch (ContactValidation) { return false; }
+    }
+
+    /** Use the real contact hold transition after a fixture's native payment. */
+    public static function holdContact(string $requestRef): array
+    {
+        self::requireSyntheticRun();
+        $op = ContactRecovery::hold(self::id($requestRef, 'request'));
+        return ['request' => $requestRef, 'state' => $op->state, 'safe_code' => $op->safe_code];
+    }
+
+    /** Feed the fixture's observed nameservers, not the customer's requested nameservers. */
+    public static function observeNameservers(string $holdingRef, NameserverEvidence $nameservers): void
+    {
+        self::requireSyntheticRun();
+        $domain = Domain::findOrFail(self::id($holdingRef, 'holding'));
+        $domain->update(['observation' => ObservationProjection::recordNameservers($domain, $nameservers)]);
+    }
+
+    /** Staff action on a fixture through the same one-use review and locks as the native staff page. */
+    public static function runStaffAction(int $staffId, string $requestRef, string $action, string $reason): void
+    {
+        self::requireSyntheticRun();
+        $staff = User::findOrFail($staffId);
+        $op = Operation::findOrFail(self::id($requestRef, 'request'));
+        $clock = app(Clock::class);
+        $ticket = StaffOperationReview::ticket($staffId, $op->domain_id, $op->id, $action, StaffOperationReview::stamp($op, $op->domain), $clock);
+        (new StaffOperations($clock))->run($staff, $op->domain_id, $op->id, $action, $ticket, $reason);
+    }
+
+    /** Saved account binding for synthetic adapters. No model or credentials cross the fixture boundary. */
+    public static function binding(int $serverId): AccountBinding
+    {
+        return AccountBindings::binding(Account::where('server_id', $serverId)->sole());
+    }
+
+    /** Parse the two synthetic Enom replies using the actual read protocol. */
+    public static function enomExpiry(string $info, string $extend): array
+    {
+        $parser = new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ResponseParser;
+        $info = $parser->parse(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand::Info, $info);
+        $extend = $parser->parse(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand::RenewalInfo, $extend);
+        $expiry = \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Expiry::read($info);
+        return ['expiry' => $expiry?->value, 'reconciled' => \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Expiry::reconcile($extend, $expiry, $info)?->value];
+    }
+
+    /** Synthetic offer for one ending through the catalogue writer. Terms: retail (required), cost, days; explicit sell, longest, transfers and fixed USD amounts edit the offer. */
     public static function seedOffer(int $serverId, string $ending, array $terms): array
     {
-        $retail = $terms['retail'] ?? throw new \DomainException('Offer retail is required.');
-        $binding = AccountBindings::binding(Account::where('server_id', $serverId)->sole());
+        $retail = $terms['retail'] ?? null;
+        $binding = self::binding($serverId);
         $tld = Tld::where('server_id', $serverId)->where('tld', $ending)->first();
+        $ports = CallerPorts::routed() ?? throw new \DomainException('Turn on the catalogue before seeding offers.');
+        $query = new Query($binding, [$ending], 'register');
+        $revision = static fn () => $ports->readOffers($query, Context::Staff)[0]->revision;
         if ($tld === null || $tld->catalogue_retained_annual_retail === null) {
-            $ports = CallerPorts::routed() ?? throw new \DomainException('Turn on the catalogue before seeding offers.');
-            $query = new Query($binding, [$ending], 'register');
-            $revision = static fn () => $ports->readOffers($query, Context::Staff)[0]->revision;
+            if ($retail === null) { throw new \DomainException('Offer retail is required.'); }
             $now = app(Clock::class)->now();
             $costs = array_map(static fn (string $action) => new Cost($action, 1, true, $terms['cost'] ?? '10.0000',
                 CostUnit::TermTotal, 'offline_demo', $now, $now->modify('+'.($terms['days'] ?? 30).' days')), ['register', 'renew', 'transfer']);
@@ -138,44 +242,98 @@ final class ConsumerFixtures
             }
             $tld = $tld->fresh();
         }
+        if (isset($terms['ready_staff'])) {
+            self::requireSyntheticRun();
+            $account = Account::where('server_id', $serverId)->sole();
+            if ($binding->registrarKey !== 'enom' || $binding->environment !== Environment::Test || DemoData::is($account)) {
+                throw new \DomainException('Independent TEST fixture account required.');
+            }
+            $actor = (int) $terms['ready_staff'];
+            $review = new StaffSettingsReview($actor, $serverId, null, 'test_renewal',
+                StaffSettingsReview::ticket($actor, $serverId, null, 'test_renewal', StaffSettingsReview::stamp($serverId, null)), 'Independent TEST fixture');
+            app(StaffSettingsWrites::class)->run($review, ['accept' => true, 'verified' => true]);
+            app(AccountBindings::class)->setProcessing($serverId, true, static fn () => null);
+            $at = app(Clock::class)->now();
+            $ports->apply(new FactsObserved($binding, $ending, new Facts(['register' => [1], 'renew' => [1], 'transfer' => []],
+                [], true, false, false, 'synthetic', $at, $at->modify('+1 day'), TermSupport::evidence($binding, $ending))), $revision());
+            $ports->apply(Edit::seller($binding, $ending, ['register']), $revision());
+            $tld = $tld->fresh();
+        }
+        if (array_intersect_key($terms, array_flip(['sell', 'longest', 'transfers', 'fixed'])) !== []) {
+            self::requireSyntheticRun();
+            $saved = array_intersect_key(OfferState::decode($tld->catalogue_intent), get_object_vars(new Intent));
+            foreach (['sell', 'longest', 'transfers'] as $key) {
+                if (array_key_exists($key, $terms)) { $saved[$key] = $terms[$key]; }
+            }
+            $rule = array_key_exists('fixed', $terms)
+                ? ($terms['fixed'] === null ? null : [...PricingRule::DEFAULT, 'mode' => 'fixed', 'fixed' => $terms['fixed']])
+                : Pricing::own($tld);
+            $ports->apply(Edit::override($binding, $ending, new Intent(...$saved), $rule, $terms['transfers'] ?? null), $revision());
+            $tld = $tld->fresh();
+        }
+        $native = app(NativeCatalogue::class);
+        $product = $native->product($tld, 'register');
+        if (!$product && ($terms['retained'] ?? false)) {
+            self::requireSyntheticRun();
+            $category = Category::firstOrCreate(['slug' => 'domains'], ['name' => 'Domains']);
+            $product = Product::create(['name' => 'Retained .'.$ending, 'slug' => NativeCatalogue::slug($tld, 'register'),
+                'category_id' => $category->id, 'server_id' => $serverId, 'hidden' => true, 'allow_quantity' => 'separated']);
+            foreach (['domains_catalogue' => '1', 'domains_tld_id' => (string) $tld->id, 'domains_action' => 'register',
+                'domains_registrar' => $binding->registrarKey] as $key => $value) {
+                $product->settings()->create(['key' => $key, 'value' => $value, 'type' => 'string', 'encrypted' => false]);
+            }
+            $product->plans()->create(['name' => '1 year', 'type' => 'recurring', 'billing_period' => 1, 'billing_unit' => 'year']);
+            NativeActivationInformation::initialize($product);
+            $product->save();
+        }
+        $transfer = $native->product($tld, 'transfer');
         return ['server_id' => $serverId, 'ending' => $ending, 'retail' => (string) $tld->catalogue_retained_annual_retail,
-            'product_id' => app(NativeCatalogue::class)->product($tld, 'register')?->id, 'revision' => (int) $tld->catalogue_revision];
+            'product_id' => $product?->id, 'plan_id' => $product ? $native->annualPlan($product)->id : null,
+            'transfer_product_id' => $transfer?->id, 'transfer_plan_id' => $transfer ? $native->annualPlan($transfer)->id : null,
+            'tld_id' => (int) $tld->id, 'revision' => (int) $tld->catalogue_revision,
+            'available' => $ports->readOffers($query, Context::Public)[0]->available];
     }
 
     /** Demo holding for a consumer-made native registration service (its "domain" property names it). Idempotent. */
     public static function seedHolding(int $serviceId, string $scenario): array
     {
         [$status, $days] = self::HOLDINGS[$scenario] ?? throw new \DomainException('Unknown holding scenario: '.$scenario.'.');
+        $marked = !in_array($scenario, ['reader_unmarked', 'owner_on', 'owner_off'], true);
+        if (!in_array($scenario, ['expiring', 'active', 'review'], true)) { self::requireSyntheticRun(); }
+        $autoRenew = $scenario === 'owner_on';
         $service = Service::with('product')->findOrFail($serviceId);
         $name = $service->properties()->where('key', 'domain')->value('value') ?? throw new \DomainException('Service has no domain property.');
         $account = Account::where('server_id', $service->product?->server_id)->sole();
         $binding = AccountBindings::binding($account);
         $ending = substr($name, strpos($name, '.') + 1);
         $native = app(NativeCatalogue::class);
-        $product = $native->product(Tld::where('server_id', $binding->serverId)->where('tld', $ending)->sole(), 'register');
+        $action = $scenario === 'transfer_pending' ? 'transfer' : 'register';
+        $product = $native->product(Tld::where('server_id', $binding->serverId)->where('tld', $ending)->sole(), $action);
         if ($product === null || $service->product_id !== $product->id || $service->plan_id !== $native->annualPlan($product)->id) {
-            throw new \DomainException('Service is not a native registration for this offer.');
+            throw new \DomainException('Service is not a native acquisition for this offer.');
         }
-        $id = DB::transaction(static function () use ($service, $name, $binding, $status, $days, $ending): int {
+        $id = DB::transaction(static function () use ($service, $name, $binding, $status, $days, $ending, $marked, $autoRenew, $action): int {
             $existing = Domain::where('domain', $name)->lockForUpdate()->first();
             if ($existing !== null) {
                 if ((int) $existing->service_id !== (int) $service->id || (int) $existing->user_id !== (int) $service->user_id
                     || !$binding->matches(AccountBindings::binding(Account::where('server_id', $existing->server_id)->sole()))
-                    || $existing->provenance !== null || $existing->adoptionPending() || !DemoData::is($existing) || $existing->status !== $status) {
+                    || $existing->provenance !== null || $existing->adoptionPending() || DemoData::is($existing) !== $marked || $existing->status !== $status
+                    || !$marked && ($existing->renewal_policy['owner_auto_renew'] ?? false) !== $autoRenew) {
                     throw new \DomainException('Existing holding is not this fixture.');
                 }
                 HoldingLocks::take($existing);
                 return (int) $existing->id;
             }
             // Structural native identity only: no invoice, payment, send seal or provider outcome is invented.
-            $checkout = ['name' => $name, 'action' => 'register', 'user_id' => (int) $service->user_id, 'order_id' => (int) $service->order_id,
+            $checkout = ['name' => $name, 'action' => $action, 'user_id' => (int) $service->user_id, 'order_id' => (int) $service->order_id,
                 'service_id' => (int) $service->id, 'product_id' => (int) $service->product_id, 'annual_plan_id' => (int) $service->plan_id];
             $domain = DomainReservations::reserve([
                 'domain' => $name, 'service_id' => $service->id, 'user_id' => $service->user_id, 'server_id' => $binding->serverId,
                 'registrar_key' => $binding->registrarKey, 'account_fingerprint' => $binding->fingerprint, 'status' => $status,
                 'billing_managed' => true, 'provenance' => null,
-                'provider_expires_at' => $days ? app(Clock::class)->now()->modify('+'.$days.' days')->format('Y-m-d') : null,
-                'snapshot' => ['offline_demo' => true, 'checkout' => $checkout],
+                'provider_expires_at' => $days ? app(Clock::class)->now()->modify(sprintf('%+d days', $days))->format('Y-m-d') : null,
+                'snapshot' => ['offline_demo' => $marked, 'checkout' => $checkout],
+                ...(!$marked ? ['renewal_policy' => ['owner_auto_renew' => $autoRenew]] : []),
             ], [$ending]);
             HoldingLocks::take($domain);
             return (int) $domain->id;
@@ -184,27 +342,59 @@ final class ConsumerFixtures
     }
 
     /** Synthetic held or unverified transfer request on a demo holding. Idempotent per holding. */
-    public static function seedRequest(string $holdingRef, string $scenario): array
+    public static function seedRequest(string $holdingRef, string $scenario, ?int $invoiceItemId = null): array
     {
-        [$state, $code] = self::REQUESTS[$scenario] ?? throw new \DomainException('Unknown request scenario: '.$scenario.'.');
-        [$id, $state, $code] = DB::transaction(static function () use ($holdingRef, $state, $code): array {
+        if ($scenario === 'transfer_with_code') { return self::saveTransferCode($holdingRef, $invoiceItemId); }
+        $states = self::REQUESTS;
+        $notice = match ($scenario) {
+            'renewed' => ['renew', 'succeeded', null], 'renewal_cancelled' => ['renew', 'rejected', 'renewal_cancelled_unpaid'],
+            'lock_off', 'lock_on' => ['lock', 'succeeded', null],
+            'nameservers_refused' => ['nameservers', 'rejected', 'management_provider_refused'],
+            'nameservers_retired' => ['nameservers', 'rejected', 'management_retired'],
+            'nameservers_failed' => ['nameservers', 'rejected', 'management_preparation_failed'],
+            'renewal_waiting' => ['renew', OperationEvent::Wait, null],
+            default => null,
+        };
+        if ($notice !== null || $scenario === 'transfer_awaiting_code') { self::requireSyntheticRun(); }
+        [$action, $state, $code] = $notice ?? ['transfer', ...($states[$scenario] ?? throw new \DomainException('Unknown request scenario: '.$scenario.'.'))];
+        [$id, $state, $code] = DB::transaction(static function () use ($holdingRef, $scenario, $action, $state, $code, $invoiceItemId): array {
             $domain = Domain::whereKey(self::id($holdingRef, 'holding'))->firstOrFail();
-            if (!DemoData::is($domain)) { throw new \DomainException('Requests are seeded only on demo holdings.'); }
-            HoldingLocks::take($domain);
-            $key = 'demo-fixture:'.$domain->domain;
+            if (in_array($scenario, ['held', 'uncertain'], true)) {
+                if (!DemoData::is($domain)) { throw new \DomainException('Requests are seeded only on demo holdings.'); }
+                HoldingLocks::take($domain);
+            }
+            $key = 'demo-fixture:'.$domain->domain.(in_array($scenario, ['held', 'uncertain'], true) ? '' : ':'.$scenario);
             if ($existing = Operation::where('operation_key', $key)->lockForUpdate()->first()) {
                 if ((int) $existing->domain_id !== (int) $domain->id || !DemoData::is($existing)) {
                     throw new \DomainException('Existing request is not this fixture.');
                 }
-                // A retry returns the request as it is now, which may have moved on since it was seeded.
                 return [(int) $existing->id, $existing->state, $existing->safe_code];
             }
-            return [(int) Operation::create(\operationRow([
+            $policy = ['offline_demo' => true];
+            if ($action === 'lock') { $policy['management'] = ['input' => ['locked' => $scenario === 'lock_on']]; }
+            $line = $invoiceItemId === null ? null : InvoiceItem::findOrFail($invoiceItemId);
+            if ($scenario === 'renewal_waiting') {
+                if (!$line || !$domain->provider_expires_at) { throw new \DomainException('A renewal needs its native invoice line and holding expiry.'); }
+                $policy['price'] = ['annual_gross' => (string) $line->price];
+                $policy['calendar'] = ['expiry' => $domain->provider_expires_at->format('Y-m-d'), 'due' => $line->invoice->due_at->format('Y-m-d')];
+            }
+            $queued = in_array($state, self::TERMINAL, true) || $state === OperationEvent::Wait;
+            $op = Operation::create(\operationRow([
                 'domain_id' => $domain->id, 'service_id' => $domain->service_id, 'server_id' => $domain->server_id,
                 'registrar_key' => $domain->registrar_key, 'account_fingerprint' => $domain->account_fingerprint,
-                'authority_generation' => $domain->authority_generation, 'operation_key' => $key, 'action' => 'transfer',
-                'state' => $state, 'safe_code' => $code, 'policy' => ['offline_demo' => true], 'funding_basis' => 'offline_demo',
-            ]))->id, $state, $code];
+                'authority_generation' => $domain->authority_generation, 'operation_key' => $key, 'action' => $action, 'term' => 1,
+                'state' => $queued ? 'queued' : $state, 'safe_code' => $queued ? null : $code, 'policy' => $policy,
+                'payload' => [],
+                'funding_basis' => $line ? 'paid_invoice' : 'offline_demo',
+                'base_expires_at' => $action === 'renew' ? $domain->provider_expires_at : null,
+                'expected_expires_at' => $action === 'renew' ? $domain->provider_expires_at?->addYear() : null,
+            ], $line));
+            if ($state === OperationEvent::Wait) { Operations::apply($op, OperationEvent::Wait, ['safe_code' => $code]); }
+            if (in_array($state, self::TERMINAL, true)) {
+                $op->update(['state' => $state, 'safe_code' => $code, 'completed_at' => app(Clock::class)->now(),
+                    'confirmed_expires_at' => $scenario === 'renewed' ? $domain->provider_expires_at?->addYear() : null]);
+            }
+            return [(int) $op->id, $op->state, $op->safe_code];
         });
         return ['request' => 'request:'.$id, 'state' => $state, 'safe_code' => $code];
     }
@@ -232,6 +422,7 @@ final class ConsumerFixtures
      */
     public static function cleanup(array $scope): array
     {
+        self::requireSyntheticRun();
         if (DB::transactionLevel() === 0) { throw new \LogicException('Fixture cleanup runs inside the consumer transaction.'); }
         $users = array_map('intval', $scope['users'] ?? []);
         $names = $scope['names'] ?? [];
@@ -282,6 +473,7 @@ final class ConsumerFixtures
             $requests = Operation::where('domain_id', $domain->id)->orderBy('id')->get()->map(static fn (Operation $op) => [
                 'request' => 'request:'.$op->id, 'action' => $op->action, 'state' => $op->state, 'safe_code' => $op->safe_code,
                 'invoice_id' => $op->invoice_id === null ? null : (int) $op->invoice_id,
+                'invoice_item_id' => $op->invoice_item_id === null ? null : (int) $op->invoice_item_id,
                 'staff_actions' => array_values((array) ($op->operationPolicy()['staff_actions'] ?? []))])->all();
             $out['holdings'][] = ['holding' => 'holding:'.$domain->id, 'service_id' => (int) $domain->service_id,
                 'user_id' => (int) $domain->user_id, 'domain' => $domain->domain, 'status' => $domain->status,
@@ -292,6 +484,61 @@ final class ConsumerFixtures
                 'register_fixed' => Pricing::rule($tld)['fixed']['register'] ?? null, 'revision' => (int) $tld->catalogue_revision];
         }
         return $out;
+    }
+
+    /** The native checkout's frozen invoice-line facts and subsequent cancellation outcome. */
+    public static function checkoutOutcome(int $invoiceItemId): array
+    {
+        self::requireSyntheticRun();
+        $op = Operation::where('invoice_item_id', $invoiceItemId)->sole();
+        $domain = $op->domain;
+        $checkout = CheckoutEvidence::require($op, $domain);
+        return ['request' => 'request:'.$op->id, 'holding' => 'holding:'.$domain->id,
+            'service_id' => (int) $op->service_id, 'invoice_id' => (int) $op->invoice_id, 'invoice_item_id' => $invoiceItemId,
+            'name' => $domain->domain, 'action' => $op->action, 'term' => (int) $op->term, 'state' => $op->state,
+            'funding' => $op->funding_basis, 'amount' => (string) $op->amount,
+            'total' => $checkout['total'], 'tax' => $checkout['tax'], 'discount' => $checkout['discount'],
+            'reserved' => $domain->reservation_name !== null, 'retired_unpaid' => $op->safe_code === UnpaidAcquisitionProof::CODE,
+            'reissued_invoice_id' => $op->policy['unpaid_retirement']['reissued_invoice'] ?? null];
+    }
+
+    /** Native cancellation also protects the holding and pending service intents, not just the invoice requests. */
+    public static function cancellationStateDigest(int $invoiceId): string
+    {
+        self::requireSyntheticRun();
+        $holdings = DB::table((new Domain)->getTable())->whereIn('id',
+            Operation::where('invoice_id', $invoiceId)->select('domain_id'))->orderBy('id')->get();
+        $intents = DB::table('domains_native_intents')->orderBy('service_id')->get();
+        return hash('sha256', json_encode([self::invoiceStateDigest($invoiceId), $holdings, $intents], JSON_THROW_ON_ERROR));
+    }
+
+    /** Boot only native invoice and service guards for tests that do not load the complete runtime. */
+    public static function bootMoneyGuard(Clock $clock): void
+    {
+        self::requireSyntheticRun();
+        (new NativeDomainGuard(new HolderPricing(app(PriceCatalogue::class)), $clock))->boot();
+        AcquisitionRetirement::boot();
+    }
+
+    /** Replay the normal acquisition retirement, preserving the actual native invoice replacement if any. */
+    public static function closeUnpaid(int $invoiceId, string $why): array
+    {
+        self::requireSyntheticRun();
+        return app(AcquisitionRetirement::class)->closeUnpaid($invoiceId, PayCheck::notice($why));
+    }
+
+    /** Use the actual audited funding grant, with the fixture's clock and native staff user. */
+    public static function grantComplimentary(int $userId, int $staffId, bool $enabled, string $reason, Clock $clock): void
+    {
+        self::requireSyntheticRun();
+        ComplimentaryAccounts::set($userId, User::findOrFail($staffId), $enabled, $reason, $clock);
+    }
+
+    /** Opaque equality proof for the requests of a native invoice, without exposing policy or storage. */
+    public static function invoiceStateDigest(int $invoiceId): string
+    {
+        self::requireSyntheticRun();
+        return hash('sha256', DB::table((new Operation)->getTable())->where('invoice_id', $invoiceId)->orderBy('id')->get()->toJson());
     }
 
     /** The Domains part of the paused-site check, as the installed domains:test-proof command reads it. */
@@ -355,6 +602,25 @@ final class ConsumerFixtures
         $state['holdings'] = array_values(array_filter($state['holdings'], static fn ($row) => !in_array((int) $row['id'], $holdings, true)));
         $state['requests'] = array_values(array_filter($state['requests'], static fn ($row) => !in_array((int) $row['domain_id'], $holdings, true)));
         return $state;
+    }
+
+    /** The consumer's paid transfer checkout, named by its invoice item, saves a code through the customer code writer. */
+    private static function saveTransferCode(string $holdingRef, ?int $invoiceItemId): array
+    {
+        self::requireSyntheticRun();
+        $line = $invoiceItemId === null ? null : InvoiceItem::with('invoice')->find($invoiceItemId);
+        if ($line?->invoice?->status !== 'paid') {
+            throw new \DomainException('A transfer with its code needs the invoice item of a paid transfer checkout. Pass that invoice item id.');
+        }
+        $domain = Domain::whereKey(self::id($holdingRef, 'holding'))->firstOrFail();
+        $op = Operation::where('domain_id', $domain->id)->where('action', 'transfer')->where('invoice_item_id', $line->id)->sole();
+        if (TransferInputs::neverEntered($op)) {
+            $request = Request::create('/consumer-transfer-code', 'POST', ['transfer_code' => 'synthetic-transfer-code']);
+            $request->setUserResolver(static fn () => User::findOrFail($domain->user_id));
+            app(TransferInputs::class)->submitCode($request, (int) $op->id);
+        }
+        $op->refresh();
+        return ['request' => 'request:'.$op->id, 'state' => $op->state, 'safe_code' => $op->safe_code];
     }
 
     private static function id(string $ref, string $kind): int

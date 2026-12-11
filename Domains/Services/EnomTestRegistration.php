@@ -60,9 +60,10 @@ final class EnomTestRegistration
         try {
             $caps=\Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::routed();
             $domain=\Paymenter\Extensions\Servers\Domains\Models\Domain::findOrFail($op->domain_id);
-            if ($caps) { $caps->requireOrder($binding,$domain->tld,$op->action,(int)$op->term); return null; }
+            if ($caps) { $caps->requireOrder($binding,$domain->tld,$op->action,(int)$op->term,nameservers:$op->payload['nameservers']??[]); return null; }
             return 'write_acceptance_required';
-        } catch(\Throwable){return 'write_acceptance_required';}
+        } catch(WriteHeld $held){return $held->reason;}
+        catch(\Throwable){return 'write_acceptance_required';}
     }
     /** The worker would buy this name once released. Local facts only. */
     public static function releaseSends(Operation $op,?\Paymenter\Extensions\Servers\Domains\Models\Account $account): bool

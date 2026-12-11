@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{Staff,TldRegistrar};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,Intent,OfferState,Projection,Query,StaffCommands,Writer};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,StaffSettingsReview as Review};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,SiteDnsDefault,StaffSettingsReview as Review};
 extract(commerceFixture());tldPanel();pinStaffClock($now);
 $t=$tlds[0];$binding=AccountBindings::binding(Account::where('server_id',$t->server_id)->sole());
 $actor=staffUser(array_keys(Staff::permissions()));Auth::setUser($actor);
@@ -41,7 +41,7 @@ $commands->run($r,['seller'=>$t->server_id,'register'=>true,'transfer'=>false]);
 $decision=$ports->readOffers(new Query($binding,['com'],'register'),Context::Staff)[0];
 same([false,'unknown_facts'],[$decision->available,$decision->reason],'Sales waits on real registrar terms, rather than staying stopped or inventing evidence');
 same(null,$t->fresh()->catalogue_facts,'Staff Allow cannot supply registrar facts');
-// Enom still inherits Sell when NameSilo takes registration. An expired known requirement still blocks a switch back.
+// Enom still inherits Sell when NameSilo takes registration. A known requirement still blocks a switch back.
 $other = $tlds[1];
 $reviewSeller = static fn () => new Review($actor->id, $t->server_id, $t->id, 'seller',
     Review::ticket($actor->id, $t->server_id, $t->id, 'seller', StaffCommands::stamp($t->server_id, $t->id)),
@@ -50,17 +50,22 @@ $commands->run($reviewSeller(), ['seller'=>$other->server_id, 'register'=>true, 
 $policy = DB::table('domains_sales_policies')->where('tld', 'com');
 $workingSeller = (array) $policy->sole();
 same($other->server_id, $workingSeller['server_id'], 'The other registrar takes new registrations');
-$enomFacts['observedAt'] = $now->modify('-2 days')->format(DATE_ATOM);
-$enomFacts['freshUntil'] = $now->modify('-1 day')->format(DATE_ATOM);
-$enomFacts['requiresNameservers'] = true;
+$enomFacts['requiresNameservers'] = true; // No site default nameservers can be sent.
 DB::table('domains_tlds')->where('id', $t->id)->update(['catalogue_facts'=>OfferState::json($enomFacts)]);
 $disabled = TldRegistrar::choices($t->id, true, false)[$t->server_id]['disabled'];
 commerceReject(fn () => $commands->run($reviewSeller(), ['seller'=>$t->server_id, 'register'=>true, 'transfer'=>false]));
 same($workingSeller, (array) $policy->sole(), 'Refused change preserves the working registrar and actions');
 same(true, $disabled, 'The restricted registrar cannot be selected for registration');
+$refusal = new DomainException('Explicit verified widening required.');
+$selection = ['seller'=>$t->server_id, 'register'=>true, 'transfer'=>false];
+foreach ([true, false] as $canEditDns) {
+    $actor->role->update(['permissions'=>array_values(array_diff(array_keys(Staff::permissions()), $canEditDns ? [] : [SiteDnsDefault::MANAGE]))]);
+    $fix = SiteDnsDefault::fix($canEditDns);
+    expect(str_contains(TldRegistrar::choices($t->id, true, false)[$t->server_id]['reason'], $fix), 'Registrar choice names the available DNS template fix');
+    expect(str_contains(TldRegistrar::refusal($refusal, $selection, $t->id), $fix), 'Refused seller change names the available DNS template fix');
+}
+$actor->role->update(['permissions'=>array_keys(Staff::permissions())]);
 // A newer observation lifts the nameserver hold and allows only transfers.
-$enomFacts['observedAt'] = $now->format(DATE_ATOM);
-$enomFacts['freshUntil'] = $now->modify('+1 day')->format(DATE_ATOM);
 $enomFacts['requiresNameservers'] = false;
 $enomFacts['terms']['register'] = [];
 unset($enomFacts['term_evidence'], $enomFacts['renewal_families']);

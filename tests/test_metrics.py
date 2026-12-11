@@ -119,7 +119,7 @@ FROZEN_WAIT_SITES = {
         'unchecked execute': 3, 'unchecked run': 1, 'unchecked submitCode': 2,
     },
     'complimentary-call-history-closure-test.php': {'ledger read': 1},
-    'contact-setup-test.php': {'unchecked commerceCheckout': 2, 'unchecked commerceLegacyCheckout': 1},
+    'contact-setup-test.php': {'unchecked commerceLegacyCheckout': 1},
     'customer-renewal-history-test.php': {'unchecked addPayment': 1},
     'departure-credit-actions-test.php': {'unchecked addPayment': 7, 'unchecked run': 1},
     'dns-summary-readback-test.php': {'ledger write': 1},
@@ -143,7 +143,6 @@ FROZEN_WAIT_SITES = {
     'offer-pay-check-test.php': {'unchecked commerceCheckout': 2, 'unchecked creditRetired': 2, 'unchecked stop': 9},
     'operation-writer-test.php': {'ledger read': 2, 'ledger write': 4},
     'order-payment-test.php': {'wait literal': 15},
-    'owner-registration-setup-test.php': {'unchecked commerceCheckout': 1},
     'owner-renewal-retained-test.php': {'wait literal': 3},
     'owner-renewal-test.php': {
         'unchecked addPayment': 1, 'unchecked invoice': 4, 'unchecked retireUnpaid': 1, 'unchecked run': 2,
@@ -237,6 +236,7 @@ ORDINARY_WAITING = {
     'paired/renewal-authority-test.php': (2, 'the AE renewal attempt state, not an operation'),
     'staff-domain-page-test.php': (6, 'the row progress flag'),
     'staff-domains-test.php': (1, 'a SellRule row decision word'),
+    'test-proof-sealed-renewal-test.php': (1, 'the TEST purchase receipt outcome word'),
     'tld-pricing-publish-test.php': (1, 'the pricing dialog list of accounts still to publish'),
 }
 WAIT_FIX = ('prove the action with checkedWait or refusedWait, or check the wait with a StoredWait checkpoint '

@@ -116,4 +116,25 @@ config([EnomTestSendLimit::PER_DAY=>0]);$before=count($GLOBALS['catalogueCalls']
 try{(new TestSetup(Account::where('server_id',$server->id)->sole(),$staff))->prepare(['com'=>1]);}catch(DomainException $e){$refused=$e->getMessage();}
 expect(str_starts_with($refused,'The facts read for .com did not complete')&&str_contains($refused,'check that TEST sends are on')&&str_contains($refused,'run again after the limit resets'),'A deferred facts read stops setup with its fix: '.$refused);
 same([$before,'queued'],[count($GLOBALS['catalogueCalls']),$scheduler->status($b,'com')['state']],'A deferred facts read sends nothing and stays queued');
+// Setup over many endings is bounded by our send budget, not an endings count: the first run stops when the budget is
+// spent and keeps what it read, so runs after the limit resets read only the rest.
+$many=['org','info','biz','us','co','io','me','tv','cc','ws','mobi','name','pro','xyz','club','online','site','store','tech','app','dev','blog','shop','live','space','world'];
+$GLOBALS['catalogueList']=['com',...$many];$GLOBALS['catalogueBulk']=static fn($years)=>array_fill_keys(['com',...$many],['10.00','8.95','10.00']);
+$uid=Account::where('server_id',$server->id)->sole()->stable_identity;$used=EnomTestSendLimit::usage($uid)['catalogue'];
+for($cap=1;\Paymenter\Extensions\Servers\Domains\Services\CatalogueShare::limit($cap)<$used+20;++$cap);
+config([EnomTestSendLimit::PER_DAY=>$cap,EnomTestSendLimit::PER_MINUTE=>100000]);$clock->at=$clock->at->modify('+2 minutes');$scheduler->sync($b);
+$endings=array_fill_keys($many,1);$setup=static fn()=>new TestSetup(Account::where('server_id',$server->id)->sole(),$staff);$refused='';
+try{$setup()->prepare($endings);}catch(DomainException $e){$refused=$e->getMessage();}
+$ready=static fn()=>count(array_filter($many,static fn($t)=>$scheduler->status($b,$t)['state']==='ready'));$spent=EnomTestSendLimit::usage($uid);
+expect(str_starts_with($refused,'The facts read for .')&&str_contains($refused,'run again after the limit resets'),'A run that spends the send budget stops with its fix: '.$refused);
+$first=$ready();expect($first>0&&$first<26&&$spent['catalogue']+2>$spent['catalogue_limit'],'The stopped run spent the budget and keeps the facts it read: '.$first);
+// Our catalogue reads also stop at 25 a minute, so later runs a minute apart finish the rest. The reviews after the
+// reads need TEST writes this fixture leaves off, so a run that gets past every facts read ends there.
+config([EnomTestSendLimit::PER_DAY=>1000]);$before=count($GLOBALS['catalogueCalls']);$runs=0;
+do{$clock->at=$clock->at->modify('+2 minutes');++$runs;$refused='';try{$setup()->prepare($endings);}catch(DomainException $e){$refused=$e->getMessage();}}
+while(str_starts_with($refused,'The facts read for .')&&$runs<5);
+$after=[str_starts_with($refused,'The facts read for .'),$ready(),count($GLOBALS['catalogueCalls'])-$before];
+same([false,26,2*(26-$first)],$after,'Later runs read only the remaining endings and finish every facts read: '.json_encode([$first,$runs,$refused]));
+foreach($many as $t){$ports->apply(Edit::seller($b,$t,['register']),$ports->readOffers(new Query($b,[$t],'register'),Context::Staff)[0]->revision);}
+same(27,count($setup()->selected()),'Readiness and refresh read every sold ending');
 echo "Retained Enom facts upgrade: ok\n";$nativeSuccessful=true;

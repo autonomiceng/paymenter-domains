@@ -61,5 +61,13 @@ $item('Item 7, margin checks',function()use($dialog,$saved,$writer,$u,$now):void
         ->callMountedAction()->assertHasNoActionErrors();
     same(['markup_amount','500.00'],[(new PricingRules)->defaultRule()['mode'],$saved()],'The largest margin saves');
 });
+require_once __DIR__.'/Support/ConsumerPricingFixture.php';
+$pricing=\Paymenter\Extensions\Servers\Domains\Tests\ConsumerPricingFixture::class;
+$before=$pricing::facts((int)$t->id,['use_default_rule'=>false,'pricing_mode'=>'fixed','markup'=>'0.00','round_up'=>'none',
+    'fixed_register'=>'22.83','fixed_renew'=>'23.97','fixed_transfer'=>'24.61']);
+same(['22.83','23.97','24.61'],[$before['rule']['fixed_register'],$before['rule']['fixed_renew'],$before['rule']['fixed_transfer']],'Browser fixture returns saved form values');
+same('22.83',$before['native'],'Native annual plan receives the fixed registration price');
+$default=$pricing::facts((int)$t->id,['use_default_rule'=>true]);
+expect($default['rule']['use_default_rule'] && $default['native']!==$before['native'],'Removing the own price restores the business default');
 if($failed){throw new RuntimeException(implode("\n",$failed));}
 $nativeSuccessful=true;echo "Default pricing dialog passed.\n";

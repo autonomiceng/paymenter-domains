@@ -62,7 +62,8 @@ same(0,$dom->query('//*[@data-domains-cart-notice]')->length,'Own quantity edit 
 same(0,$dom->query('//s')->length,'Own old quantity price is not struck');
 // A complimentary account keeps $0.00 when an unrelated update refreshes the mounted cart.
 $staff=commerceUser();$staff->update(['role_id'=>App\Models\Role::create(['name'=>'Fund domains','permissions'=>['admin.domains.fund']])->id]);
-$comp=commerceUser();Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::set($comp->id,$staff,true,'Approved gift',$clock);
+require_once __DIR__.'/Support/ConsumerFixtures.php';
+$comp=commerceUser();Paymenter\Extensions\Servers\Domains\Tests\ConsumerFixtures::grantComplimentary((int)$comp->id,(int)$staff->id,true,'Approved gift',$clock);
 $compCart=commerceCart($comp);commerceAdd($compCart,$com,'comp-refresh-placeholder.com',3);Illuminate\Support\Once::flush();
 $compPage=Livewire\Livewire::actingAs($comp)->withCookies(['cart'=>$compCart->ulid])->test(App\Livewire\Cart::class);
 same('0.00',number_format((float)$compPage->get('total')->total,2,'.',''),'Complimentary cart mounts at zero');

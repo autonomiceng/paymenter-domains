@@ -92,7 +92,8 @@ trait TldSalesPage
         // Edit prices can't repair the account's defaults or settings it can't read; the reason names where to.
         if($s['invalid']&&in_array($s['kind'],['account_defaults','unreadable'],true)){return null;}
         if($s['invalid']||in_array($s['reason'],['Below cost','Price missing','Prices not published'],true)){return 'override';}
-        return in_array($s['reason'],[TldFacts::NO_SELLER,'Not offered by this registrar'],true)||TldFacts::unsupported($s['reason'])?'seller':null;
+        return in_array($s['reason'],[TldFacts::NO_SELLER,'Not offered by this registrar'],true)
+            ||TldFacts::unsupported($s['reason'])&&!TldFacts::needsNameservers($s['reason'])?'seller':null;
     }
     /** Browser tabs keep the account, so two accounts' pages for one TLD never share a title. */
     protected function browserTitle(): ?string {$a=$this->account();return $a===null?null:'.'.$this->getRecord()->tld.' on '.$a;}
@@ -135,6 +136,7 @@ trait TldSalesPage
             return rtrim($reason,'.').'. '.TldFacts::ASK_SELLER;
         }
         if($reason===TldFacts::TERMS_EVIDENCE_MISSING){return $reason.'.';}
+        if(TldFacts::needsNameservers($reason)){return rtrim($reason,'.').'. '.TldFacts::fixText($reason);}
         if(($this->snap()['selected']??false)&&!\Paymenter\Extensions\Servers\Domains\Admin\Support\TldTerms::read($this->getRecord())&&!str_contains($reason,'registrar terms')){
             return ($reason===''?'':rtrim($reason,'.').'. ').(\Paymenter\Extensions\Servers\Domains\Admin\Support\TldTerms::stale($this->getRecord())
                 ?'Registrar terms are out of date.':"Registrar terms couldn't be read.");

@@ -2,8 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
-use Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport;
-use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState,TermSupport};
+use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation,Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Registration as EnomRegistration;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\PurchaseMapping;
 /** Local purchase grammar for owner input and frozen paid preflight. */
@@ -12,6 +12,16 @@ final class AcquisitionSetup
     public static function nameservers(string $registrar, array $servers, ?string $domain = null): array
     {
         return array_values($registrar === 'enom' ? EnomRegistration::nameservers($servers) : PurchaseMapping::nameservers($servers, $domain));
+    }
+    /** A blank owner form can retain real hosts, or use implicit Enom defaults unless the registry requires nameservers. */
+    public static function ownerDefaults(Domain $domain, Operation $op, array $servers, ?Tld $tld = null): bool
+    {
+        if ($servers !== []) { return true; }
+        if ($domain->registrar_key !== 'enom') { return false; }
+        if ($op->action !== 'register') { return true; }
+        $tld ??= Tld::where(['server_id'=>$domain->server_id, 'tld'=>$domain->tld,
+            'registrar_key'=>$domain->registrar_key, 'account_fingerprint'=>$domain->account_fingerprint])->first();
+        return OfferState::savedFacts($tld?->catalogue_facts)?->requiresNameservers !== true;
     }
     public static function validate(Domain $domain, Operation $op, mixed $servers, bool $privacy, ?string $registrar = null): array
     {

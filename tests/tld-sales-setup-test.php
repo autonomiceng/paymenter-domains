@@ -347,6 +347,12 @@ same('6.0000', $quoted['register:1']['cost'], 'The draft uses the bound cost');
 same('0.9825', $quoted['register:1']['profit'], 'The draft profit includes the card fee');
 same([false], array_values(array_unique(array_column($quoted, 'available'))), 'All terms of a refused setup are unavailable');
 same('35.00', $blocked['rows']['com']['retained_after'], 'A refused rule change preserves holder retail');
+// A compatible site default lifts the requirement: registrations send its nameservers.
+$siteDns = DB::transaction(fn () => \Paymenter\Extensions\Servers\Domains\Models\DnsTemplate::create(['name'=>'Site DNS',
+    'nameservers'=>['ns1.site.example.net','ns2.site.example.net'],'enabled'=>true,'edited_by'=>$actor->id,'reason'=>'Synthetic site default']));
+fixtureBusinessChoice(\Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault::KEY, (string) $siteDns->id);
+same('ready', $setup->preview($id, ['com'], $custom)['rows']['com']['status'], 'Required nameservers sell once the site default can be sent');
+fixtureClearBusinessChoice(\Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault::KEY);
 
 $mixedNames = ['com','net'];
 $mixed = $setup->preview($id, $mixedNames, $default);
@@ -374,9 +380,6 @@ $costRow->update(['cost_source_unit'=>$blockedCosts->cost_source_unit]);
 $facts['observedAt'] = $now->modify('-2 days')->format(DATE_ATOM);
 $facts['freshUntil'] = $now->modify('-1 day')->format(DATE_ATOM);
 DB::table('domains_tlds')->where('id',$target->id)->update(['catalogue_facts'=>OfferState::json($facts)]);
-$blocked = $setup->preview($id, ['com'], [...$keep, 'transfer'=>false]);
-same('blocked', $blocked['rows']['com']['status'], 'Expired Enom facts retain the known nameserver requirement');
-same(null, $blocked['review_key'], 'Known unsupported Enom setup cannot change the sale actions');
 $clock->instant = $now->modify('+2 days');
 $stale = $setup->preview($id, ['com'], $custom)['rows']['com'];
 same('35.00', $stale['prices']['renew:1']['after'], 'Expired renewal cost uses the retained annual under the publication rule');

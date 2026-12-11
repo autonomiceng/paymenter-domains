@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionOffers, CardFee, NativeCatalogue, PricingRules, StaffSettingsReview as Review};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionOffers, CardFee, NativeCatalogue, PricingRules, SiteDnsDefault, StaffSettingsReview as Review};
 
 /** A normalized selection. Both the preview and the locked writer rebuild its local evidence. */
 final readonly class SalesSetupDraft
@@ -118,6 +118,8 @@ final readonly class SalesSetupDraft
             $evidence[] = [$id, $b->fingerprint, $credential, $readiness[$id], $freshness[$id]->hours];
         }
         $binding = $bindings[$this->serverId] ?? null;
+        $dns = [];
+        foreach ($bindings as $b) { $dns[$b->registrarKey] ??= SiteDnsDefault::serves($b->registrarKey); }
         $groups = $groups->groupBy('tld');
         $prices = $prices->groupBy(fn ($p) => $p->server_id.':'.$p->tld);
         foreach ($this->suffixes as $name) {
@@ -135,7 +137,7 @@ final readonly class SalesSetupDraft
             if ($old && isset($readiness[$oldId])) {
                 try {
                     $oldSnapshot = $this->snapshot($bindings[$oldId], $old, $accounts[$oldId], $policy,
-                        $prices[$oldId.':'.$name] ?? collect(), $retail[$old->id], $freshness[$oldId]);
+                        $prices[$oldId.':'.$name] ?? collect(), $retail[$old->id], $freshness[$oldId], $dns[$bindings[$oldId]->registrarKey]);
                     foreach ($this->terms($oldSnapshot, $readiness[$oldId], $now, $native[$old->id] ?? []) as $key => $term) {
                         if ($key !== 'renew:1' && $term['available']) { $row['previous_sales'][$key] = $term['retail']; }
                     }
@@ -154,14 +156,14 @@ final readonly class SalesSetupDraft
                     throw new \DomainException($availability === SellerAvailability::UNREADABLE ? 'Seller price unreadable.' : 'Seller price missing.');
                 }
                 $source = $prices[$this->serverId.':'.$name] ?? collect();
-                $before = $this->snapshot($binding, $t, $account, $policy, $source, $retail[$t->id], $freshness[$this->serverId]);
+                $before = $this->snapshot($binding, $t, $account, $policy, $source, $retail[$t->id], $freshness[$this->serverId], $dns[$binding->registrarKey]);
                 $evidence[] = [$name, $before->facts?->fresh($now), array_map(static fn ($c) => $c->fresh($now), $before->costs)];
                 if ($before->hidden) { throw new \DomainException('This TLD is hidden.'); }
                 $intent = $before->intent->forSeller($this->actions, get_object_vars($before->intent));
                 if ($this->longest !== null) { $intent = new Intent(...[...get_object_vars($intent), 'longest' => $this->longest]); }
                 $facts = $before->facts;
                 $block = OfferTerms::termsBlock($facts, $binding->registrarKey, $name, in_array('register', $this->actions, true),
-                    $intent->longest ?? $intent->defaultLongest, in_array('transfer', $this->actions, true), $now);
+                    $intent->longest ?? $intent->defaultLongest, in_array('transfer', $this->actions, true), $now, $before->siteNameservers);
                 $row['reason'] = match ($block) {
                     null => null,
                     'unsupported_facts' => OfferTerms::unsupportedCause($facts, $binding->registrarKey, $name),
@@ -211,14 +213,14 @@ final readonly class SalesSetupDraft
             'entries' => $entries, 'binding' => $binding];
     }
 
-    private function snapshot(AccountBinding $binding, Tld $t, Account $account, ?object $policy, Collection $prices, array $retail, CatalogueFreshness $freshness): Snapshot
+    private function snapshot(AccountBinding $binding, Tld $t, Account $account, ?object $policy, Collection $prices, array $retail, CatalogueFreshness $freshness, bool $nameservers): Snapshot
     {
         foreach ([$t, ...$prices] as $p) {
             if ($p->account_fingerprint !== $binding->fingerprint || $p->registrar_key !== $binding->registrarKey) {
                 throw new \DomainException('Offer or price binding changed.');
             }
         }
-        return OfferState::snapshot($binding, $t, self::defaults($account, $t, $policy), $policy, $prices, $retail, true, freshness: $freshness);
+        return OfferState::snapshot($binding, $t, self::defaults($account, $t, $policy), $policy, $prices, $retail, true, freshness: $freshness, nameservers: $nameservers);
     }
 
     private static function defaults(Account $account, Tld $offer, ?object $policy): array
@@ -297,7 +299,7 @@ final readonly class SalesSetupDraft
         }
         $projected = $needsWrite || $block !== null;
         $after = $projected ? new Snapshot($before->feed, $before->facts, $intent, $before->revision, $before->revision,
-            $quotes, $binding, $this->actions, true, $before->hidden, $row['retained_after']) : $before;
+            $quotes, $binding, $this->actions, true, $before->hidden, $row['retained_after'], siteNameservers: $before->siteNameservers) : $before;
         $terms = !$projected && isset($existing) ? $existing : $this->terms($after, $ready, $now, $projected ? null : $native, $block);
         foreach ($terms as $key => $term) {
             $row['prices'][$key] = ['before' => $before->retail[$key] ?? null, 'after' => $term['retail'],

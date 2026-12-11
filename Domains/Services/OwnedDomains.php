@@ -175,7 +175,7 @@ final readonly class OwnedDomains
             && in_array($service?->status,['pending','active'],true) && !$service->cancellation
             && in_array($d->status,['registration_pending','transfer_pending'],true)) {
             try { $defaults=NewDomainDns::forOperation($op); } catch (\Throwable) { $defaults=[]; }
-            $setup['defaults']=$setup['defaults']||$defaults!==[];$setup['defaultNameservers']=$defaults;
+            $setup['defaults']=AcquisitionSetup::ownerDefaults($d,$op,$defaults);$setup['defaultNameservers']=$defaults;
             $setup['nameservers']=$op->action==='register'||Offers::transferCustomNameservers($d->registrar_key);
             $setup['privacy']=$caps?->privacy===PrivacyMode::Free;
             $setup['required']=!isset($op->policy['owner_setup']) && ($setup['nameservers'] || $setup['privacy']);

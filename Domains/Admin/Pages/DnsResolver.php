@@ -77,7 +77,7 @@ class DnsResolver extends SettingsPage
         if(!$endpoint&&!$forced&&$fix!==null){$resolver->actions($fix);}
         return [
             Section::make('Registrar settings',[
-                ...($missingDefault?[Row::notice('default-nameservers',Value::state(State::NotSet,$staff,$refusal??($canEdit?SiteDnsDefault::NONE:'New domains have no nameservers to use. '.SiteDnsDefault::ASK)))]:[]),
+                ...($missingDefault?[Row::notice('default-nameservers',Value::state(State::NotSet,$staff,$refusal??SiteDnsDefault::fix($canEdit)))]:[]),
                 $nameservers,
                 SettingsRow::setting('Registrar refresh',Value::plain(Plain::Daily,'Reads domain facts daily. Sync now reads DNS, SRV, DS and glue.'),$system)
                     ->help('Registrar changes come from the registrar only.'),

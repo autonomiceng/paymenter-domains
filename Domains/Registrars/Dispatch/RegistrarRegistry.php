@@ -54,7 +54,7 @@ final class RegistrarRegistry
     private array $boundReaders = [];
 
     public function register(string $key, array $credentialKeys, AccountVerifier $verifier, \Closure $readerFactory, ?\Closure $balanceFactory = null, bool $accountReadsOnly = false,
-        ?\Closure $registrationPreflightFactory = null, ?\Closure $adoptionReaderFactory = null, ?CredentialAuthenticator $authenticator = null): void
+        ?\Closure $registrationPreflightFactory = null, ?\Closure $adoptionReaderFactory = null, ?CredentialAuthenticator $authenticator = null, ?Environment $readerEnvironment = null): void
     {
         if (!isset(self::CREDENTIAL_KEYS[$key]) || isset($this->entries[$key]) || $credentialKeys === []) {
             throw new \InvalidArgumentException('Unsupported or duplicate registrar.');
@@ -66,7 +66,7 @@ final class RegistrarRegistry
             }
             $keys[$name] = true;
         }
-        $this->entries[$key] = [array_keys($keys), $verifier, $readerFactory, $balanceFactory, $accountReadsOnly, $registrationPreflightFactory, $adoptionReaderFactory, $authenticator];
+        $this->entries[$key] = [array_keys($keys), $verifier, $readerFactory, $balanceFactory, $accountReadsOnly, $registrationPreflightFactory, $adoptionReaderFactory, $authenticator, $readerEnvironment];
     }
 
     /** Deployment-owned read override for one exact account; refusal never falls back to another transport. */
@@ -94,6 +94,17 @@ final class RegistrarRegistry
     /** Direct domain-reader factories must honor identity-only deployment composition too. */
     public function requireDomainReads(string $key): void
     { if ($this->entry($key)[4]) { throw new \DomainException('Domain reads require separate deployment composition.'); } }
+
+    /** A declared TEST reader composition, never a guess from the factory or a bound override. */
+    public function testReaderOrigin(AccountBinding $binding): ?string
+    {
+        if ($binding->environment !== Environment::Test || isset($this->boundReaders[$binding->fingerprint])
+            || ($this->entries[$binding->registrarKey][8] ?? null) !== Environment::Test) { return null; }
+        return match ($binding->registrarKey) {
+            'enom' => \Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory::originFor(Environment::Test),
+            'namesilo' => \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\Environment::Sandbox->origin(),
+        };
+    }
 
     public function credentialKeys(string $key): array { return $this->entry($key)[0]; }
 

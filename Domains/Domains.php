@@ -11,8 +11,17 @@ use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission,Runtime};
 #[ExtensionMeta(name: 'Domains', description: 'Sell and manage domains through supported registrars.', version: '0.1.0', author: 'Autonomic Engineering')]
 class Domains extends Server
 {
-    public function boot(): void { Runtime::register(); app(Runtime::class)->boot(); }
-    public function installed(): void { Installer::requireCompatible(); Runtime::register(); Installer::installFresh(); \Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault::ensure(); }
+    public function boot(bool $testConsoleOnly = false): void
+    {
+        if ($testConsoleOnly) { \Paymenter\Extensions\Servers\Domains\Console\TestConsole::register(); return; }
+        Runtime::register(); app(Runtime::class)->boot();
+    }
+    public function installed(bool $checkOnly = false): void
+    {
+        Installer::requireCompatible();
+        if ($checkOnly) { return; }
+        Runtime::register(); Installer::installFresh(); \Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault::ensure();
+    }
     public function upgraded($oldVersion = null): void { $this->installed(); }
     public function uninstalled(): void {} // Retain all ownership, billing and operation evidence.
     public function getConfig($values = []): array

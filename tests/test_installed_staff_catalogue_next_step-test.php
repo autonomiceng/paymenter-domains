@@ -191,11 +191,11 @@ $beforeQueue=$queue->value('offer_work');
 } catch (Throwable $error) {$failures[]='Case 15: '.$error->getMessage();}
 try {
 $reset();$clearPrice();
-$facts=OfferState::decode($original['catalogue_facts']);$facts['requiresNameservers']=true;DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>OfferState::json($facts)]);
+$facts=OfferState::decode($original['catalogue_facts']);$facts['requiresNameservers']=true;$facts['terms']['transfer']=[]; /* Transfers don't need nameservers; without them registration is the sale. */DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>OfferState::json($facts)]);
 [$table,$row]=nextTable();same('Checking',$table->cell($row,'register','price')['text'],'The system fills missing prices before asking about known registrar requirements');
 foreach($priceRows as $price){DB::table('domains_prices')->where('id',$price->id)->update((array)$price);}
 foreach($nativeRows as $price){DB::table('prices')->updateOrInsert(['id'=>$price->id],(array)$price);}
-[$table,$row]=nextTable();same('This registrar needs nameservers at registration for .com. Use Change registrar to sell it through another account.',$table->status($row)['next'],'The requirements step names exactly what to ask after prices are filled');
+[$table,$row]=nextTable();same('This registrar needs nameservers at registration for .com. New domains have no nameservers to use. Choose a template in Domains > DNS templates.',$table->status($row)['next'],'The requirements step names exactly what to ask after prices are filled');
 $public=$ports->readOffers(new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($binding,['com'],'register'),\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Public)[0];same('unavailable',$public->reason,'Customers keep the generic public decision without staff reasons');
 } catch (Throwable $error) {$failures[]='Requirements: '.$error->getMessage();}
 try {
@@ -306,9 +306,9 @@ case 'registrar terms':
     $queue->update(['offer_work'=>OfferState::json(['facts'=>['com'=>['unsupported'=>true,'authority'=>$factAuthority,'due_at'=>null]]])]);
     $next='Ask the registrar to confirm terms for .com.';break;
 case 'registrar requirements':
-    $facts=OfferState::decode($original['catalogue_facts']);$facts['requiresNameservers']=true;DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>OfferState::json($facts)]);
-    // Change registrar is on the TLD page, so the step links there.
-    $next='This registrar needs nameservers at registration for .com. Use Change registrar to sell it through another account.';$open='tld';
+    $facts=OfferState::decode($original['catalogue_facts']);$facts['requiresNameservers']=true;$facts['terms']['transfer']=[]; /* Transfers don't need nameservers; without them registration is the sale. */DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>OfferState::json($facts)]);
+    // Without site default nameservers the step names the DNS template fix; the TLD page repeats it.
+    $next='This registrar needs nameservers at registration for .com. New domains have no nameservers to use. Choose a template in Domains > DNS templates.';$open='tld';
     $url=$detailUrl;break;
 case 'price choice':
     $nativePrice('register','0.00');

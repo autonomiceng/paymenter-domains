@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, PriceCatalog
 /**
  * Saved TEST readiness, read without provider requests: the account identity and credential revision digest, the
  * catalogue generation, the feed and each sold ending's facts state, the earliest price expiry of each sold ending,
- * and one check per setup step with its fix. At most TestSetup::ENDINGS endings are read. Exits 1 on any problem.
+ * and one check per setup step with its fix. Exits 1 on any problem.
  */
 final class TestReadiness extends TestCommand
 {

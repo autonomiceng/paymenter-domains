@@ -19,14 +19,14 @@ extract(commerceFixture(ending:'abc'));staffSalesFixture();tldPanel();pinStaffCl
 $actor=staffUser(array_keys(Staff::permissions()));Auth::setUser($actor);
 DB::table('extensions')->where('id',$enom->server_id)->update(['name'=>'Demo Enom TEST']);
 DB::table('extensions')->where('id',$silo->server_id)->update(['name'=>'Demo NameSilo OTE']);
-// Replay the retained .abc picker. NameSilo has other TLDs on the account, but no .abc price or record.
+// Replay the retained .abc picker. Enom requires automatic renewal; NameSilo has no .abc price or record.
 $renameSilo=static function(string $from,string $to)use($silo):void {
     DB::table('domains_prices')->where('server_id',$silo->server_id)->where('tld',$from)->update(['tld'=>$to]);
     DB::table('domains_tlds')->where('id',$silo->id)->update(['tld'=>$to]);
 };
 $renameSilo('abc','net');
 DB::table('domains_tlds')->where('id',$enom->id)->update(['catalogue_facts'=>OfferState::encodeFacts(
-    new Facts(['register'=>[1],'renew'=>[1],'transfer'=>[1]],[],true,true,false,'synthetic',$now,$now->modify('+1 day')))]);
+    new Facts(['register'=>[1],'renew'=>[1],'transfer'=>[1]],[],true,false,true,'synthetic',$now,$now->modify('+1 day')))]);
 $feed=static function(array $work=[],array $result=[])use($silo,$now):void {
     DB::table('domains_accounts')->where(['server_id'=>$silo->server_id])->update(['offer_work'=>OfferState::json(['catalogue_generation'=>CatalogueActivation::generation(),'feed_due'=>$now->modify('+1 day')->getTimestamp(),...$work]),
         'offer_feed_succeeded_at'=>null,'offer_feed_failed_at'=>null,'offer_feed_failure'=>null,...$result]);
@@ -42,7 +42,7 @@ $rule=PricingRule::validate(['mode'=>'fixed','round_up'=>'none','fixed'=>['regis
 $held=collect(StaffCatalogue::routed()->preview($enom->fresh(),$rule))->firstWhere('action','register');
 same(['5.00','unsupported_facts'],[$held['new'],$held['hold']],'Enom terms keep a below-cost registration off sale');
 $preview=(new ReflectionMethod(SettingsActions::class,'preview'))->invoke(null,$enom->id,$rule)->toHtml();
-expect(str_contains($preview,'needs nameservers at registration'),'Edit prices discloses the requirement that blocks registration');
+expect(str_contains($preview,'renews only automatically'),'Edit prices discloses the requirement that blocks registration');
 expect(!str_contains($preview,'Change registrar'),'Edit prices does not recommend a removal-only registrar action');
 $page=$picker($blocked);
 $schema=$page->instance()->getSchema($page->instance()->getMountedActionSchemaName());
@@ -50,7 +50,7 @@ $select=$schema->getComponentByStatePath('seller');$options=$select->getOptions(
 foreach([$enom,$silo] as $t){
     expect($select->isOptionDisabled($t->server_id,$options[$t->server_id]),$t->registrar_key.' cannot be selected for .abc');
 }
-expect(str_contains($modal($page),'needs nameservers at registration'),'The dialog names the Enom terms refusal');
+expect(str_contains($modal($page),'renews only automatically'),'The dialog names the Enom terms refusal');
 expect(str_contains($modal($page),'prices for .abc'),'The dialog names the NameSilo price refusal');
 expect(str_contains($modal($page),$link),'The dialog links to the applicable account refresh');
 expect($page->instance()->getMountedAction()->getModalSubmitAction()->isDisabled(),'The blocked stored seller cannot be resubmitted');

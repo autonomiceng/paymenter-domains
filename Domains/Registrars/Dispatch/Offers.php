@@ -102,8 +102,17 @@ final class Offers
     /** Legacy OTE balance enrollment is distinct from both an off deployment and unreadable credentials. */
     public static function balanceOnly(int $server): bool
     {
-        return NameSiloSandbox::enrolled(Account::where('server_id', $server)->sole())
+        return self::balanceEnrolled(Account::where('server_id', $server)->sole())
             && Server::find($server)?->settings()->where('key', LocalAccountEnrollment::KEY)->exists() === false;
+    }
+
+    public static function balanceEnrolled(Account $account): bool { return NameSiloSandbox::enrolled($account); }
+
+    /** Saved Enom TEST send counts and limits for one account, without the catalogue share; null without a login. */
+    public static function enomTestUsage(Account $account): ?array
+    {
+        $login = EnomTestSendLimit::login($account);
+        return $login === null ? null : array_intersect_key(EnomTestSendLimit::usage($login), array_flip(['day', 'day_limit', 'minute', 'minute_limit']));
     }
 
     private static function reservations(AccountBinding $binding): Enom\EnomLiveReservationPolicy|NameSilo\TestReservationPolicy|NameSilo\NameSiloLiveReservationPolicy
@@ -149,9 +158,6 @@ final class Offers
 
     public static function canRestoreFacts(AccountBinding $binding, string $tld, Facts $facts, Clock $clock): bool
     { return self::testFacts($binding) && NameSilo\TestCatalogueFacts::current($binding, $tld, $facts, $clock); }
-
-    public static function knownNameserverVeto(string $registrar, ?Facts $facts): bool
-    { return $registrar === 'enom' && $facts?->requiresNameservers === true; }
 
     public static function transferKeepsNameservers(string $registrar): bool { return $registrar === 'enom'; }
     public static function transferCustomNameservers(string $registrar): bool { return $registrar === 'namesilo'; }

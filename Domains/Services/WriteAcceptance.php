@@ -32,8 +32,9 @@ final readonly class WriteAcceptance
                 $t = $lock ? ($op->catalogueTld ?? throw new \DomainException('Locked capability snapshot required.')) : null;
                 $name = $t?->tld ?? $op->domain->tld;
                 CanonicalName::parse($query->name, [$name]);
-                $terms = $caps->requireOrder($binding, $name, $query->action->value, $query->years, $t);
-            } catch (\Throwable) { throw new WriteHeld('order_not_supported'); }
+                $terms = $caps->requireOrder($binding, $name, $query->action->value, $query->years, $t, $op->payload['nameservers'] ?? []);
+            } catch (WriteHeld $held) { throw $held; }
+            catch (\Throwable) { throw new WriteHeld('order_not_supported'); }
         } else {
             throw new WriteHeld('order_not_supported');
         }

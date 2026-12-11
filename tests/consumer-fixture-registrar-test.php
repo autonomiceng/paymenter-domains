@@ -44,4 +44,45 @@ config([EnomTestSendLimit::PER_MINUTE=>2]);
 try{Fixtures::recordEnomTestSends('fixture-uid',1,new DateTimeImmutable);expect(false,'The real limit refuses a send over it');}
 catch(DomainException $e){expect(str_contains($e->getMessage(),EnomTestSendLimit::PER_MINUTE),'The over-limit refusal names the setting to raise');}
 same(['day'=>5,'minute'=>2],$usage(),'A refused send is not counted');
+$artisan=Illuminate\Support\Facades\Artisan::class;
+$artisan::registerCommand(new Paymenter\Extensions\Servers\Domains\Console\TestFacts);
+same(1,$artisan::call('domains:test-facts'),'Site facts refuse outside TEST');
+config(['domains.enom_identity.environment'=>'test']);
+same(0,$artisan::call('domains:test-facts'),'Site facts read before the first server exists');
+same(['account'=>null,'accounts'=>[],'configuration'=>null,'catalogue'=>'absent','local_enrollment'=>false,'enom_usage'=>null],
+    json_decode(trim($artisan::output()),true,16,JSON_THROW_ON_ERROR),'Empty site facts');
+same(1,$artisan::call('domains:test-facts',['server'=>999]),'Unknown named server refuses');
+$server=App\Models\Server::withoutEvents(fn()=>App\Models\Server::create(['name'=>'Synthetic','extension'=>'Domains','type'=>'server','enabled'=>true]));
+$account=Paymenter\Extensions\Servers\Domains\Models\Account::class;
+$account::withVerifiedBindingWrite(fn()=>$account::create(['server_id'=>$server->id,'registrar_key'=>'namesilo','environment'=>'test','stable_identity'=>'synthetic-account']));
+same(0,$artisan::call('domains:test-facts',['server'=>$server->id]),'Facts read without provider requests');
+$facts=json_decode(trim($artisan::output()),true,16,JSON_THROW_ON_ERROR);
+same([false,null,true,false],[$facts['account']['synthetic'],$facts['account']['endpoint'],$facts['account']['domain_reads'],$facts['account']['balance_only']],'Synthetic reader is not a certified TEST endpoint');
+expect($facts['account']['synthetic_hint'] && !str_contains(json_encode($facts),'synthetic-account'),'Operator hint does not disclose saved identity');
+$local=App\Models\Server::withoutEvents(fn()=>App\Models\Server::create(['name'=>'Local fixture','extension'=>'Domains','type'=>'server','enabled'=>true]));
+$enrollment=Fixtures::seedAccount($local->id,'local_enrollment',['identity'=>'local-account-enrollment:'.str_repeat('a',64),'api_key'=>'fixture-key']);
+expect(strlen($enrollment['credential_revision'])===32,'Local account scenario supplies the opaque facts revision');
+same(0,$artisan::call('domains:test-facts',['server'=>$server->id]),'Account inventory reads retained enrollment');
+$facts=json_decode(trim($artisan::output()),true,16,JSON_THROW_ON_ERROR);
+expect($facts['local_enrollment'] && count($facts['accounts'])===2,'Local enrollment is retained in site facts');
+// Register-only saved-work path reconstructs declared production reader composition, never its transports.
+app()->offsetUnset(RegistrarRegistry::class);
+app()->offsetUnset(Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class);
+config(['domains.namesilo_account.environment'=>'test']);
+same(0,$artisan::call('domains:test-facts',['server'=>$local->id]),'Saved-work reads the declared composition');
+$facts=json_decode(trim($artisan::output()),true,16,JSON_THROW_ON_ERROR);
+same(['https://ote.namesilo.com','matched','namesilo_test_facts_missing'],[$facts['account']['endpoint'],$facts['configuration'],$facts['account']['configuration']],'Missing facts refuse independently from matching local credentials');
+app(RegistrarRegistry::class)->registerBoundReader(Fixtures::binding($local->id),$driver);
+same(0,$artisan::call('domains:test-facts',['server'=>$local->id]),'Saved-work reads overridden composition');
+$facts=json_decode(trim($artisan::output()),true,16,JSON_THROW_ON_ERROR);
+same(null,$facts['account']['endpoint'],'Bound reader override cannot claim the declared endpoint');
+DB::table('extensions')->where('id',$server->id)->update(['enabled'=>false]);
+same(0,$artisan::call('domains:test-facts',['server'=>$local->id]),'Enabled anchor can observe a disabled retained account');
+$facts=json_decode(trim($artisan::output()),true,16,JSON_THROW_ON_ERROR);
+same('server_disabled',$facts['accounts'][0]['configuration'],'Disabled retained account is not lost from the inventory');
+DB::table('extensions')->where('id',$local->id)->update(['enabled'=>false]);
+same(0,$artisan::call('domains:test-facts'),'Site facts read without any enabled server');
+$facts=json_decode(trim($artisan::output()),true,16,JSON_THROW_ON_ERROR);
+same(['server_disabled','server_disabled'],array_column($facts['accounts'],'configuration'),'Disabled accounts remain in site facts');
+same(1,$artisan::call('domains:test-facts',['server'=>$local->id]),'Disabled named server refuses');
 echo "Consumer fixture registrar passed.\n";$nativeSuccessful=true;

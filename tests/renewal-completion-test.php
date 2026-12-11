@@ -37,6 +37,28 @@ $engine->run($op->id,$writer); $state->expiry='2028-10-18'; $state->charge='8.00
 $completed=$completion->run($op->id);
 same('succeeded',$completed->state,'Captured renewal uses the same provider-local window');
 expect(\Paymenter\Extensions\Servers\Domains\Services\RenewalAuthority::completed($completed,$d->fresh(),$b),'Renewal local proof remains usable for the next cycle');
+// Both historical acquisition and current renewal settlement must survive independently.
+$artisan=\Illuminate\Support\Facades\Artisan::class;
+$artisan::registerCommand(new \Paymenter\Extensions\Servers\Domains\Console\TestPurchase);
+$priorEnvironment=config('domains.enom_identity.environment');
+config(['domains.enom_identity.environment'=>'test']);
+$receipt=static function()use($artisan,$d):array{
+    same(0,$artisan::call('domains:test-purchase',['name'=>$d->domain,'user'=>(int)$d->user_id]),'Read retained purchase');
+    return json_decode(trim($artisan::output()),true,16,JSON_THROW_ON_ERROR);
+};
+$registration=$d->operations()->where('action','register')->sole();
+same((int)$registration->invoice_id,$receipt()['proof']['invoice_id'],'A later renewal does not replace historical purchase payment');
+$db=\Illuminate\Support\Facades\DB::class;
+$schema=\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema::class;
+foreach ([$registration->acquisitionAttempt()->facts->token->attemptId,
+    \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($completed)->attempt()->token->attemptId] as $attemptId) {
+    $db::beginTransaction();
+    try {
+        same(1,$db::table($schema::EVIDENCE)->where('attempt_id',$attemptId)->where('kind','settlement')->delete(),'Original settlement is retained');
+        same(null,$receipt()['proof'],'A purchase requires both the initial and current expiry settlement');
+    } finally { $db::rollBack(); }
+}
+config(['domains.enom_identity.environment'=>$priorEnvironment]);
 // Hiding a TLD stops new sales only. Names already held keep renewing.
 config(['domains.hidden_endings'=>['com']]);
 same('staff_stopped',$ports->readOffers(new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($b,['com'],'register'),\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->reason,'Hidden TLD takes no new registrations');

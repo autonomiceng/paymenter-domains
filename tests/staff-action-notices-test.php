@@ -5,6 +5,8 @@ require __DIR__.'/Support/staff-operation-fixture.php';
 use App\Models\Notification;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+require_once __DIR__.'/Support/ConsumerFixtures.php';
+use Paymenter\Extensions\Servers\Domains\Tests\ConsumerFixtures as Fixtures;
 \Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install();
 $viewer=staffUser([Staff::VIEW]);
 $other=staffUser(['admin.invoices.update']);
@@ -19,7 +21,7 @@ foreach([$staff,$viewer] as $recipient){
 }
 commerceReject(fn()=>$run($op->fresh(),'release',$key));
 same(1,$inbox()->where('user_id',$viewer->id)->count(),'A consumed review ticket cannot send another notice');
-$run($op->fresh(),'hold');
+Fixtures::runStaffAction((int)$staff->id,'request:'.$op->id,'hold','Reviewed current evidence');
 $run($op->fresh(),'release');
 $run($op->fresh(),'hold');
 $run($op->fresh(),'refund');

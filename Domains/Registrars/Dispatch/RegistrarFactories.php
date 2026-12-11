@@ -79,7 +79,7 @@ final class RegistrarFactories
                 }
                 $endings=self::endings($binding);
                 return new Enom\Driver(new Enom\ReadAdapter($binding,$credentials['uid'],$credentials['token']),$endings);
-            });
+            }, readerEnvironment: $environment);
         return true;
     }
     /** Enom uses these suffixes for read/reconciliation parsing. Sending has separate fresh-fact gates. */
