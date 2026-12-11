@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferReader;
 
 /** The account checkpoint: locked edits, the claimed turn's fence and its saves. */
 final class FeedQueue
@@ -76,7 +77,7 @@ final class FeedQueue
     public function offerBinding(AccountBinding $b, Tld $t): void
     {
         if ($t->account_fingerprint !== $b->fingerprint || $t->registrar_key !== $b->registrarKey) {
-            throw new \DomainException('Offer binding changed.');
+            throw new \DomainException(OfferReader::BINDING_CHANGED);
         }
     }
     public function fence(AccountBinding $b): void { if ($this->guard) { ($this->guard)($b->serverId); } }

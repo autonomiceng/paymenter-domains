@@ -17,6 +17,9 @@ final class StaffSettingsReview
     public const HISTORY_LIMIT=50;
     /** Stands in for a server id for business-wide pricing. */
     public const ALL_ACCOUNTS=0;
+    public const STAFF_REQUIRED='Current staff permissions required.';
+    public const REGISTRAR_OFF='Registrar unavailable.';
+    public const KEY_USED='Review key used.';
     public const ACTIONS=['new_account_limits'=>'Edit new account limits','price_freshness'=>'Edit price freshness','call_limits'=>'Edit call limits','late_renewal'=>'Change late renewal','activate'=>'Activate live sales','enom_answer'=>'Enter Enom’s answer','live_transfer'=>'Change live transfers','live_management'=>'Change live DNS, nameservers and contacts','live_renewal'=>'Change live renewals','test_management'=>'Change test DNS, nameservers and contacts','dns_tools'=>'Turn DNS tools on or off','test_renewal'=>'Change test renewals','test_transfer'=>'Change test transfers','renewal_billing'=>'Edit renewal schedule','unpaid_hold'=>'Edit unpaid hold','default_pricing'=>'Edit default pricing','card_fee'=>'Edit card fee','default_rule'=>'Edit default rule','override'=>'Save TLD override','remove_override'=>'Use default rule',
 
         'sales_setup'=>'Set up TLD sales','tld_settings'=>'Review TLD availability','seller'=>'Change registrar for new orders','publish'=>'Publish prices','import'=>'Sync TLD prices','acceptance'=>'Edit what you sell','history'=>'Check Enom order history','enroll_sandbox'=>'Connect NameSilo test account','configure'=>'Edit API credentials','probe'=>'Test connection','processing'=>'Pause or resume orders','delivery_review'=>'Review notification outcome','alert_review'=>'Review notification check'];
@@ -60,7 +63,7 @@ final class StaffSettingsReview
         $u=User::whereKey($this->actorId)->lockForUpdate()->firstOrFail();
         $role=$u->role_id?Role::whereKey($u->role_id)->lockForUpdate()->first():null;$u->setRelation('role',$role);
         foreach(['admin.domains.view','admin.domains.manage-policy',...self::rights($this->action),...($this->action==='activate'?['admin.domains.costs']:[]),...(in_array($this->action,self::PUBLISHES,true)?[self::permission('publish')]:[])] as $p){
-            if(!$u->hasPermission($p)){throw new \DomainException('Current staff permissions required.');}}
+            if(!$u->hasPermission($p)){throw new \DomainException(self::STAFF_REQUIRED);}}
         if(!in_array($this->action,self::NO_REASON,true)){StaffReason::require($this->reason);}
     }
     /** Canonical shared mutex: all servers, then accounts, policies, TLDs, prices, settings. */
@@ -77,9 +80,9 @@ final class StaffSettingsReview
             CatalogueActivation::active(CatalogueActivation::generation());
         }}
         $this->catalogueStamp=$catalogueStamp;
-        if($this->serverId===self::ALL_ACCOUNTS){if(self::domainServers()->isEmpty()){throw new \DomainException('Registrar unavailable.');}}
+        if($this->serverId===self::ALL_ACCOUNTS){if(self::domainServers()->isEmpty()){throw new \DomainException(self::REGISTRAR_OFF);}}
         elseif($catalogueStamp===null){$this->lockOne();}
-        else{$server=Server::whereKey($this->serverId)->lockForUpdate()->firstOrFail();if($server->extension!=='Domains'||!$server->enabled){throw new \DomainException('Registrar unavailable.');}}
+        else{$server=Server::whereKey($this->serverId)->lockForUpdate()->firstOrFail();if($server->extension!=='Domains'||!$server->enabled){throw new \DomainException(self::REGISTRAR_OFF);}}
         if($catalogueStamp===null){
         if($this->tldId&&!Tld::where(['id'=>$this->tldId,'server_id'=>$this->serverId])->lockForUpdate()->first()){throw new \DomainException('TLD account changed.');}
         }
@@ -90,7 +93,7 @@ final class StaffSettingsReview
             ||!hash_equals($this->synced??$t['stamp'],($this->action==='new_account_limits'?\Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::stamp(true):($catalogueStamp!==null?$catalogueStamp():self::stamp($this->serverId,$this->tldId,true))))){throw new \DomainException(self::CHANGED);}
         $used=self::used($t['key'],true);
         if($inFlight&&(!$used||$this->verified!==$t)){throw new \DomainException('Verified in-flight review required.');}
-        if($used&&!$inFlight){throw new \DomainException('Review key used.');}
+        if($used&&!$inFlight){throw new \DomainException(self::KEY_USED);}
         if(!$consume){return;}
         $this->recordKey=$used?null:hash('sha256',$t['key']);
         $this->verified=$t;$this->before=$catalogueStamp!==null&&$this->action!=='default_pricing'?['snapshot'=>$catalogueStamp()]:$this->state($this->serverId,$this->tldId);
@@ -100,7 +103,7 @@ final class StaffSettingsReview
     /** One account's rows, in mutex order. */
     private function lockOne(): void
     {
-        $server=Server::whereKey($this->serverId)->lockForUpdate()->firstOrFail();if($server->extension!=='Domains'||!$server->enabled){throw new \DomainException('Registrar unavailable.');}
+        $server=Server::whereKey($this->serverId)->lockForUpdate()->firstOrFail();if($server->extension!=='Domains'||!$server->enabled){throw new \DomainException(self::REGISTRAR_OFF);}
         $endings=Tld::where('server_id',$this->serverId)->when($this->tldId,fn($q)=>$q->whereKey($this->tldId))->orderBy('id')->lockForUpdate()->pluck('tld');
         SalesPolicy::whereIn('tld',$endings)->orderBy('id')->lockForUpdate()->get();
         Tld::where('server_id',$this->serverId)->when($this->tldId,fn($q)=>$q->whereKey($this->tldId))->orderBy('id')->lockForUpdate()->get();

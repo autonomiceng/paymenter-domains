@@ -13,6 +13,9 @@ use Paymenter\Extensions\Servers\Domains\Services\{EndingChoices, RegistryInputs
 /** Offer edits that widen a sale, and the registrar terms and account binding a publication requires. */
 final class OfferTerms
 {
+    public const WIDENING_REQUIRED='Explicit verified widening required.';
+    public const HIDDEN='This TLD is hidden.';
+    public const PRICE_CHANGED='Price binding changed.';
     /** Staff may record pending intent; the evaluator still requires independent evidence before selling. */
     public static function intentRefusal(Edit $edit, Tld $t, array $defaults, \DateTimeImmutable $now): ?string
     {
@@ -41,7 +44,7 @@ final class OfferTerms
             || $intentWidens || $transfer && !($intended($old) && $sellerBefore)
             || array_diff($old['stops'] ?? [], $new->stops) !== []
             || ($old['salesPaused'] ?? false) && !$new->salesPaused;
-        if ($sell && EndingChoices::hidden($t->tld)) { return 'This TLD is hidden.'; }
+        if ($sell && EndingChoices::hidden($t->tld)) { return self::HIDDEN; }
         if (!$widen) { return null; }
         // An override keeps the current seller's registration flag. Unbound edits retain their registration check.
         $register = $sellerEdit ? in_array('register', $edit->actions, true)
@@ -49,7 +52,7 @@ final class OfferTerms
         $facts = $sellerEdit ? OfferState::acquisitionFacts($edit->binding(), $t, app(Clock::class)) : OfferState::facts($t->catalogue_facts);
         $registrar = $edit->binding()->registrarKey;
         return self::termsBlock($facts, $registrar, $t->tld, $register, $longest, $transfer, $now, SiteDnsDefault::serves($registrar)) === null
-            ? null : 'Explicit verified widening required.';
+            ? null : self::WIDENING_REQUIRED;
     }
 
     /** The registrar requirement behind 'unsupported_facts', in plain words: the first one that blocks the sale.
@@ -92,13 +95,13 @@ final class OfferTerms
             $account = $accounts[$offer->server_id] ?? null;
             $server = $servers[$offer->server_id] ?? null;
             if (!$account || $server?->extension !== 'Domains' || $offer->account_fingerprint !== $account->account_fingerprint || $offer->registrar_key !== $account->registrar_key) {
-                throw new \DomainException('Offer binding changed.');
+                throw new \DomainException(OfferReader::BINDING_CHANGED);
             }
         }
         foreach ($prices as $price) {
             $account = $accounts[$price->server_id] ?? null;
             if (!$account || $price->account_fingerprint !== $account->account_fingerprint || $price->registrar_key !== $account->registrar_key) {
-                throw new \DomainException('Price binding changed.');
+                throw new \DomainException(self::PRICE_CHANGED);
             }
         }
     }

@@ -54,7 +54,7 @@ final class Retail
             if (!$first?->enabled || !$renew?->enabled) { return null; }
             $firstPrice = self::quote($first, $rule); $renewPrice = self::quote($renew, $rule);
             $total = PricingRule::units($firstPrice, 2) + PricingRule::units($renewPrice, 2) * ($term - 1);
-            if ($total > 999999999999) { throw new \InvalidArgumentException('The calculated price is too large.'); }
+            if ($total > 999999999999) { throw new \InvalidArgumentException(PricingRule::TOO_LARGE); }
             return PricingRule::decimal($total);
         }
         if ($rule['mode'] === 'fixed') { return PricingRule::total($rule['fixed'][$cost->action], $term); }
@@ -78,7 +78,7 @@ final class Retail
             'half' => bcmul(self::ceil($n, bcmul($d, '50', 0)), '50', 0),
             'ending_99' => self::ending99($n, $d),
         };
-        if (bccomp($minor, '999999999999', 0) > 0) { throw new \InvalidArgumentException('The calculated price is too large.'); }
+        if (bccomp($minor, '999999999999', 0) > 0) { throw new \InvalidArgumentException(PricingRule::TOO_LARGE); }
         return PricingRule::total(PricingRule::decimal((int) $minor), $term);
     }
     private static function ceil(string $n, string $d): string

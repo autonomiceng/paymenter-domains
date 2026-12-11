@@ -12,6 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{EnomTestRegistration, EnomTes
  */
 final class RegistrarFactories
 {
+    public const TEST_CATALOGUE_OFF='TEST catalogue reads are unavailable.';
     private static function runtimeProvider(AccountBinding $binding): ?string
     {
         return match ($binding->registrarKey) {
@@ -63,19 +64,19 @@ final class RegistrarFactories
         if (!$environment) { return $sandbox; }
         $registry->register('enom', RegistrarRegistry::CREDENTIAL_KEYS['enom'], new Enom\AccountVerifier($environment),
             static function(AccountBinding $binding, #[\SensitiveParameter] array $credentials) use ($environment): Enom\CataloguePreview {
-                if ($binding->environment !== $environment) { throw new IdentityRefused('identity_environment_refused'); }
-                if (!TestCatalogue::enabled($binding)) { throw new \DomainException('TEST catalogue reads are unavailable.'); }
+                if ($binding->environment !== $environment) { throw new IdentityRefused(IdentityRefused::ENVIRONMENT_REFUSED); }
+                if (!TestCatalogue::enabled($binding)) { throw new \DomainException(self::TEST_CATALOGUE_OFF); }
                 $endings = self::endings($binding);
                 $driver=new Enom\Driver(new Enom\ReadAdapter($binding, $credentials['uid'], $credentials['token']), $endings);
                 return new Enom\CataloguePreview($driver, EnomTestRegistration::runtimeEnabled($binding));
             },
             static function(AccountBinding $binding, #[\SensitiveParameter] array $credentials) use ($environment): Enom\Driver {
-                if ($binding->environment !== $environment) { throw new IdentityRefused('identity_environment_refused'); }
+                if ($binding->environment !== $environment) { throw new IdentityRefused(IdentityRefused::ENVIRONMENT_REFUSED); }
                 return new Enom\Driver(new Enom\ReadAdapter($binding, $credentials['uid'], $credentials['token']), []);
             }, true,
             static function(AccountBinding $binding, #[\SensitiveParameter] array $credentials) use ($environment): Enom\Driver {
                 if ($binding->environment !== $environment || !(EnomTestRegistration::enabled($binding)||EnomTestTransfer::enabled($binding))) {
-                    throw new IdentityRefused('identity_environment_refused');
+                    throw new IdentityRefused(IdentityRefused::ENVIRONMENT_REFUSED);
                 }
                 $endings=self::endings($binding);
                 return new Enom\Driver(new Enom\ReadAdapter($binding,$credentials['uid'],$credentials['token']),$endings);
@@ -86,7 +87,7 @@ final class RegistrarFactories
     private static function enomAdoption(?Environment $environment = null): \Closure
     {
         return static function(AccountBinding $binding, #[\SensitiveParameter] array $credentials, Clock $clock) use ($environment): Enom\EnomAdoptionReader {
-            if ($environment !== null && $binding->environment !== $environment) { throw new IdentityRefused('identity_environment_refused'); }
+            if ($environment !== null && $binding->environment !== $environment) { throw new IdentityRefused(IdentityRefused::ENVIRONMENT_REFUSED); }
             return new Enom\EnomAdoptionReader($binding, $credentials['uid'], $credentials['token'], Enom\ReadAdapter::transport(), $clock, Runtime::limiter());
         };
     }

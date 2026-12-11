@@ -14,7 +14,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionOffers, CardFee, NativeCatalogue, PricingRules, SiteDnsDefault, StaffSettingsReview as Review};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionOffers, CardFee, NativeCatalogue, PricingRules, SiteDnsDefault, StaffSettingsReview as Review, StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferPublication;
 
 /** A normalized selection. Both the preview and the locked writer rebuild its local evidence. */
 final readonly class SalesSetupDraft
@@ -65,7 +66,7 @@ final readonly class SalesSetupDraft
             $actions[] = 'publish';
         }
         foreach ([Staff::POLICY, ...array_map(Review::permission(...), $actions)] as $right) {
-            if (!Staff::can($right)) { throw new \DomainException('Current staff permissions required.'); }
+            if (!Staff::can($right)) { throw new \DomainException(Review::STAFF_REQUIRED); }
         }
     }
 
@@ -147,18 +148,18 @@ final readonly class SalesSetupDraft
                 }
             }
             try {
-                if (!$server->enabled || $server->extension !== 'Domains') { throw new \DomainException('Seller account off.'); }
+                if (!$server->enabled || $server->extension !== 'Domains') { throw new \DomainException(OfferPublication::ACCOUNT_OFF); }
                 if (isset($accountErrors[$this->serverId])) {
                     throw new \DomainException($accountErrors[$this->serverId]);
                 }
                 $availability = SellerAvailability::state($account, $t);
                 if ($availability !== SellerAvailability::READY) {
-                    throw new \DomainException($availability === SellerAvailability::UNREADABLE ? 'Seller price unreadable.' : 'Seller price missing.');
+                    throw new \DomainException($availability === SellerAvailability::UNREADABLE ? StaffCommands::PRICE_UNREADABLE : StaffCommands::PRICE_MISSING);
                 }
                 $source = $prices[$this->serverId.':'.$name] ?? collect();
                 $before = $this->snapshot($binding, $t, $account, $policy, $source, $retail[$t->id], $freshness[$this->serverId], $dns[$binding->registrarKey]);
                 $evidence[] = [$name, $before->facts?->fresh($now), array_map(static fn ($c) => $c->fresh($now), $before->costs)];
-                if ($before->hidden) { throw new \DomainException('This TLD is hidden.'); }
+                if ($before->hidden) { throw new \DomainException(OfferTerms::HIDDEN); }
                 $intent = $before->intent->forSeller($this->actions, get_object_vars($before->intent));
                 if ($this->longest !== null) { $intent = new Intent(...[...get_object_vars($intent), 'longest' => $this->longest]); }
                 $facts = $before->facts;

@@ -17,6 +17,8 @@ use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomLive, En
 final readonly class Accounts
 {
     private const SWITCHES = ['renewal' => EnomTestRenewal::class, 'management' => EnomTestManagement::class, 'transfer' => EnomTestTransfer::class];
+    /** A renewal switch that does not fit this account or site, by environment. */
+    public const RENEWAL_UNAVAILABLE = ['Live' => 'Live renewal deployment is unavailable.', 'TEST' => 'TEST renewal deployment is unavailable.'];
 
     public function __construct(private AccountBinding $binding) {}
 
@@ -93,7 +95,7 @@ final readonly class Accounts
             $on = ($data['accept'] ?? false) === true;
             $live = $b->environment === Environment::Live;
             $label = $live ? 'Live' : 'TEST';
-            $unavailable = $label.' '.$feature.' deployment is unavailable.';
+            $unavailable = $feature === 'renewal' ? self::RENEWAL_UNAVAILABLE[$label] : $label.' '.$feature.' deployment is unavailable.';
             if ((str_starts_with($review->action, 'live_') || $review->action === 'activate') !== $live
                 || ($on && !$this->purchaseEnabled($feature))) { throw new \DomainException($unavailable); }
             $value = null;

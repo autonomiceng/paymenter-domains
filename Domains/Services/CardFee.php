@@ -15,6 +15,7 @@ final class CardFee
     public const KEY='card_fee';
     /** Refusal for an entered fee out of range or malformed; staff text keys on this constant. */
     public const INVALID='Enter a card fee below 100% and a fixed amount from 0 to 100000.';
+    public const UNCOVERABLE='This percentage cannot cover the card fee. Lower the markup or card fee.';
     public static function validate(array $fee): array
     {
         foreach(['percent','fixed'] as $key){
@@ -50,15 +51,15 @@ final class CardFee
     {
         $fee=self::validate($fee);$factor=10000+PricingRule::units($markup,2);
         $denominator=100000000-PricingRule::units($fee['percent'],2)*$factor;
-        if($denominator<=0){throw new \InvalidArgumentException('This percentage cannot cover the card fee. Lower the markup or card fee.');}
+        if($denominator<=0){throw new \InvalidArgumentException(self::UNCOVERABLE);}
         // ceil(100 * (cost in 1/10000 + fixed fee in 1/10000) * factor / denominator).
         // Split before multiplying: even schema-limit costs and markups never become floats.
         $base=100*(PricingRule::units($cost)+PricingRule::units($fee['fixed'],2)*100);
         $whole=intdiv($base,$denominator);$fraction=($base%$denominator)*$factor;
         $limit=999999999999;
-        if($whole>intdiv($limit,$factor)){throw new \InvalidArgumentException('The calculated price is too large.');}
+        if($whole>intdiv($limit,$factor)){throw new \InvalidArgumentException(PricingRule::TOO_LARGE);}
         $minor=$whole*$factor+intdiv($fraction,$denominator)+($fraction%$denominator?1:0);
-        if($minor>$limit){throw new \InvalidArgumentException('The calculated price is too large.');}
+        if($minor>$limit){throw new \InvalidArgumentException(PricingRule::TOO_LARGE);}
         return $minor;
     }
     /** Profit at 4 decimal places; the estimate rounds the card fee up to 1/10000. */

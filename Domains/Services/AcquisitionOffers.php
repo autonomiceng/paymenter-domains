@@ -9,6 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Cost, 
 use Paymenter\Extensions\Servers\Domains\Contracts\{AcquisitionPriceReader, Clock};
 use Paymenter\Extensions\Servers\Domains\Data\{Action, Query as OrderQuery, RequestBudget, RequestContext, RequestOrigin, SaleSelection};
 use Paymenter\Extensions\Servers\Domains\{Models\Account, Models\SalesPolicy, Models\Tld, Money\MoneyDisplay};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferReader;
 
 /** Shared commerce authority. Public prices come only from the daily table; checkout can re-quote.
  * Native checkout owns ALL native locks before admit(); the reader takes the whole catalogue prefix. */
@@ -330,7 +331,7 @@ final class AcquisitionOffers
         $queries = []; $bindings = [];
         foreach ($selections as $s) {
             $a = Account::where('server_id', $s->serverId)->sole(); $b = AccountBindings::binding($a);
-            if ($b->fingerprint !== $s->fingerprint || $b->registrarKey !== $s->registrar) { throw new \DomainException('Offer binding changed.'); }
+            if ($b->fingerprint !== $s->fingerprint || $b->registrarKey !== $s->registrar) { throw new \DomainException(OfferReader::BINDING_CHANGED); }
             $bindings[] = $b;
             $revision = $expected ? new Revision(...($s->catalogue['revision'] ?? throw new \DomainException('Refresh the domain offer.'))) : null;
             foreach ([[$s->action, $s->term], ['renew', 1]] as [$action, $term]) {

@@ -87,7 +87,7 @@ final class EnomLiveActivation
             $settings=RegistrarRegistry::settings($b);
             foreach(['renewal','management','transfer'] as $feature){
                 if(!$features[$feature]&&!$settings->switch($feature)['on']){continue;}
-                if(!User::findOrFail($r->actorId)->hasPermission(StaffSettingsReview::permission('live_'.$feature))){throw new \DomainException('Current staff permissions required.');}
+                if(!User::findOrFail($r->actorId)->hasPermission(StaffSettingsReview::permission('live_'.$feature))){throw new \DomainException(StaffSettingsReview::STAFF_REQUIRED);}
                 if(!$features[$feature]||isset($enabling[$feature])){$settings->review($feature,$r,['accept'=>$features[$feature],'verified'=>true]);}
             }
             $s=Server::findOrFail($r->serverId)->settings()->firstOrNew(['key'=>self::KEY]);

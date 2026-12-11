@@ -7,6 +7,8 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementDeferred;
 /** Independent management opt-in. DNS tools retain their separate server gate. */
 final class EnomTestManagement
 {
+    /** A management switch that does not fit this account or site, by environment. */
+    public const UNAVAILABLE=['Live'=>'Live management deployment is unavailable.','TEST'=>'TEST management deployment is unavailable.'];
     public const KEY='domains_enom_test_management';
     public static function enabled(AccountBinding $b): bool
     { if($b->registrarKey==='namesilo'){return NameSiloFeatureSettings::enabled($b,'management');} return EnomLive::enabled($b,'management') || (config('domains.enom_writes.management')===true && TestCatalogue::testDeployment($b) && TestCatalogue::enabled($b)); }
@@ -42,12 +44,12 @@ final class EnomTestManagement
         $r->local(function()use($r,$data,$binding):void {
             $a=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$r->serverId)->sole();$b=AccountBindings::binding($a);$label=$b->environment===\Paymenter\Extensions\Servers\Domains\Data\Environment::Live?'Live':'TEST';
             $binding->requireMatch($b);
-            if((str_starts_with($r->action,'live_')||$r->action==='activate')!==($b->environment===\Paymenter\Extensions\Servers\Domains\Data\Environment::Live)||(($data['accept']??false)===true&&!self::enabled($b))){throw new \DomainException($label.' management deployment is unavailable.');}
+            if((str_starts_with($r->action,'live_')||$r->action==='activate')!==($b->environment===\Paymenter\Extensions\Servers\Domains\Data\Environment::Live)||(($data['accept']??false)===true&&!self::enabled($b))){throw new \DomainException(self::UNAVAILABLE[$label]);}
             $s=\App\Models\Server::findOrFail($b->serverId)->settings()->firstOrNew(['key'=>EnomLive::key($b,self::KEY)]);
             if(($data['accept']??false)===true){
                 EnomLiveActivation::requireFeature($r,$b,'management');
                 if($b->environment!==\Paymenter\Extensions\Servers\Domains\Data\Environment::Live&&($data['verified']??false)!==true){throw new \DomainException('Independent '.$label.' management review required.');}
-                $protocol=self::protocol($b);if($protocol['interval']<25){throw new \DomainException($label.' management deployment is unavailable.');}
+                $protocol=self::protocol($b);if($protocol['interval']<25){throw new \DomainException(self::UNAVAILABLE[$label]);}
             }
             $s->encrypted=true;$s->type='string';$s->value=json_encode(($data['accept']??false)===true?self::consent($b):null,JSON_THROW_ON_ERROR);$s->save();
         });

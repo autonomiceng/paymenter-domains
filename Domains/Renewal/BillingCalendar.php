@@ -10,6 +10,8 @@ final class BillingCalendar
     public const DEFAULT_DUE = 7;
     public const MIN_DUE = 1;
     public const MAX_ISSUE = 365;
+    public const INVALID_TIMING='Invalid renewal timing.';
+    public const INVALID='Valid billing calendar required.';
 
     public static function timing(\Illuminate\Support\Collection $settings): array
     {
@@ -24,7 +26,7 @@ final class BillingCalendar
             'due' => self::shift($expiry, -$due)];
     }
     public static function requireTiming(int $issue, int $due): void
-    { if ($issue <= $due || $due < self::MIN_DUE || $issue > self::MAX_ISSUE) { throw new \DomainException('Valid billing calendar required.'); } }
+    { if ($issue <= $due || $due < self::MIN_DUE || $issue > self::MAX_ISSUE) { throw new \DomainException(self::INVALID); } }
 
     public static function shift(\DateTimeImmutable $day, int $days): string
     { return $day->modify(sprintf('%+d days', $days))->format('Y-m-d'); }
@@ -47,5 +49,5 @@ final class BillingCalendar
     public static function expiryWarning(?int $days): bool { return $days !== null && $days >= 0 && $days <= 30; }
 
     private static function days(mixed $value): int
-    { if (filter_var($value, FILTER_VALIDATE_INT) === false) { throw new \DomainException('Invalid renewal timing.'); } return (int) $value; }
+    { if (filter_var($value, FILTER_VALIDATE_INT) === false) { throw new \DomainException(self::INVALID_TIMING); } return (int) $value; }
 }

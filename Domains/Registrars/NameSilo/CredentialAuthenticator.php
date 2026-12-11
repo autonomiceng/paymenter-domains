@@ -10,6 +10,7 @@ final readonly class CredentialAuthenticator implements \Paymenter\Extensions\Se
 {
     /** No key, wrong key, wrong user, sub-account, IP limit and wrong sandbox account. */
     private const KEY_REFUSALS = [109, 110, 111, 112, 113, 116];
+    public const SANDBOX_CHECK_FAILED='Sandbox key check failed.';
     public function __construct(private Environment $environment, private ?DeadlineTransport $transport = null) {}
     public function authenticate(Environment $environment, #[\SensitiveParameter] array $credentials): void
     {
@@ -27,7 +28,7 @@ final readonly class CredentialAuthenticator implements \Paymenter\Extensions\Se
     public static function checkSandboxKey(#[\SensitiveParameter] array $credentials): void
     {
         if (self::balance(Environment::Test, $credentials['api_key'])->outcome !== Outcome::Success) {
-            throw new \DomainException('Sandbox key check failed.');
+            throw new \DomainException(self::SANDBOX_CHECK_FAILED);
         }
     }
 
