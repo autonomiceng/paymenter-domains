@@ -26,6 +26,7 @@ if(getenv('PACKAGE_TIMINGS')==='1'){
 use Illuminate\Support\Facades\{Artisan,DB,Event,Schema};
 use Paymenter\Extensions\Servers\Domains\Services\{Installation,Runtime,AccountBindings,NativeCatalogue,PriceCatalogue};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\Installation\Verification;
 $phase=(string)getenv('PACKAGE_PHASE');$receipt=(string)getenv('PACKAGE_RETAINED');
 const TEMPLATE_UPGRADE_AT='2026-10-23 12:00:00';
 const TEMPLATE_BEFORE_AT='2026-10-22 12:00:00';
@@ -143,6 +144,20 @@ if($phase==='server-delete'){
         catch(DomainException $e){expect(str_contains($e->getMessage(),$recovery),'Stop names its recovery: '.$e->getMessage());}
         same($before,$history(),'A stopped upgrade records no step');
     };
+    // The seeded card gateway's class, for the checkout page.
+    require_once __DIR__.'/Support/native-commerce.php';require_once __DIR__.'/Support/installed-fresh.php';
+    // A hosting order through native checkout: the same admission every order takes, before its invoice.
+    $order=static function(){
+        $user=commerceUser();$cart=commerceCart($user);
+        commerceAdd($cart,App\Models\Product::firstWhere('slug','hosting')??commerceHosting(),'hosting');
+        return commerceCheckout($user,$cart);
+    };
+    $paused=static function(string $when)use($order):void {
+        $before=[App\Models\Order::count(),App\Models\Invoice::count()];
+        $page=$order();
+        same($before,[App\Models\Order::count(),App\Models\Invoice::count()],'Orders pause with no order or invoice '.$when);
+        $page->assertDispatched('notify',fn($event,$params)=>$params[0]===['message'=>Verification::PAUSED,'type'=>'error']);
+    };
     if($phase==='upgrade-stopped'){
         Illuminate\Support\Carbon::setTestNow(TEMPLATE_UPGRADE_AT);
         $before=$history();putenv('DOMAINS_PROBE_STOP=1');
@@ -152,7 +167,7 @@ if($phase==='server-delete'){
         same($before,$history(),'A step that stops is not recorded');
         // Laravel runs schema changes on SQLite and MariaDB outside a transaction, so the column stays.
         expect(Schema::hasColumn('domains_operations','probe_note'),'The stopped step leaves its DDL without a record');
-        try{(new Installation)->verifyForOrders();expect(false,'Checkout must stay closed while a step is pending');}catch(RuntimeException){}
+        $paused('while a step is pending');
         DB::table('migrations')->insert(['migration'=>'2026_12_30_000001_add_domains_unknown_step','batch'=>99]);
         $refused('does not match this package');
         DB::table('migrations')->where('migration','2026_12_30_000001_add_domains_unknown_step')->delete();
@@ -166,14 +181,17 @@ if($phase==='server-delete'){
         echo "Stopped step left unrecorded; unknown and out-of-order history refused.\n";
     }elseif($phase==='upgrade-restart'){
         $refused('restore the backup taken before it');
-        try{(new Installation)->verifyForOrders();expect(false,'Checkout must stay closed after the stop');}catch(RuntimeException){}
+        $paused('after the stop');
         echo "Restart after the stopped step refused with its recovery.\n";
     }else{
         same([Installation::BASELINE,$step],array_values(array_filter(array_column($history(),'migration'),static fn($n)=>str_contains($n,'domains'))),'The upgrade recorded its step after the baseline');
         expect(Operation::count()>0,'Retained operations exist');
         same(Operation::count(),DB::table('domains_operations')->whereNull('probe_note')->count(),'Retained operations gain the new column empty');
-        (new Installation)->verifyForOrders();
-        assertVerified('Checkout reopens on the verified upgraded schema');
+        assertVerified('The upgrade verified the upgraded schema');
+        $orders=App\Models\Order::count();$order()->assertHasNoErrors();
+        same($orders+1,App\Models\Order::count(),'Checkout reopens once the step is recorded');
+        // The cold boot that follows checks retention from after this deliberate order.
+        file_put_contents($receipt,json_encode(retained(),JSON_THROW_ON_ERROR));
         echo "Retained upgrade ran its step once and reopened checkout.\n";
     }
 }elseif($phase==='enom-live'){

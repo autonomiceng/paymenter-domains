@@ -11,6 +11,8 @@ use Illuminate\Database\Migrations\Migrator;
 final class Verification
 {
     public const KEY = 'domains_schema_verified';
+    public const PAUSED = 'Ordering is paused for maintenance. Please try again in a few minutes.';
+    public const PAUSED_STAFF = 'Orders are paused because a Domains database step is not recorded. Upload the Domains package again to finish the upgrade; if that refuses, restore the backup taken before it.';
 
     /** Package identity and repaired physical shape from the last complete check in this process, before its migration was recorded. */
     private static ?array $checked = null;
@@ -69,6 +71,14 @@ final class Verification
         if (!self::current()) { self::run(); }
     }
 
+    /** True once every migration of this package is recorded. One read and no schema work, so order admission can call it. */
+    public static function recorded(): bool
+    { return self::domains(app(Migrator::class)->getRepository()->getRan()) === array_keys(Registry::migrations()); }
+
+    /** @return list<string> */
+    private static function domains(array $ran): array
+    { sort($ran); return array_values(array_filter($ran, static fn ($name) => str_contains(strtolower($name), 'domains'))); }
+
     private static function record(): Builder
     { return Setting::whereNull('settingable_type')->whereNull('settingable_id')->where('key', self::KEY); }
 
@@ -80,8 +90,7 @@ final class Verification
     private static function state(array $checked): string
     {
         $ran = app(Migrator::class)->getRepository()->getRan(); sort($ran);
-        $domains = array_values(array_filter($ran, static fn ($name) => str_contains(strtolower($name), 'domains')));
-        if ($domains !== array_keys(Registry::migrations())) {
+        if (self::domains($ran) !== array_keys(Registry::migrations())) {
             throw new \RuntimeException('Retained Domains migration history is incomplete.');
         }
         return json_encode(['version'=>$checked['version'],'migrations'=>$ran,'schema'=>$checked['schema']], JSON_THROW_ON_ERROR);

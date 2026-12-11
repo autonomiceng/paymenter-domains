@@ -214,8 +214,9 @@ The installer runs pending steps from the native install, upload and upgrade, an
 a Domains server is created, under its lock. It requires the recorded Domains migrations
 to be an exact prefix of the package's list and the tables to match the shape that
 prefix leaves. It runs each pending step in order and records it only after the step's
-check, then checks the full current shape before it records verification. Checkout and
-processing refuse while a step is pending. Deleting the verification record is not a pause.
+check, then checks the full current shape before it records verification. While a step is
+pending, every new order is refused with a maintenance message before its invoice, the log
+names the staff fix, and processing refuses. Deleting the verification record is not a pause.
 
 For a release that carries a schema step:
 
