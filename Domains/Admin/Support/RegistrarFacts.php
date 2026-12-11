@@ -12,7 +12,8 @@ use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation,Price};
 use Paymenter\Extensions\Servers\Domains\Presentation\AccountStatus;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomLive,EnomTestSendLimit,NameSiloSandbox,RegistrarBalances};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomLive,NameSiloSandbox,RegistrarBalances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 /** Facts shared by the Registrars list and the registrar account page. Values are null when Missing; 'cause' says why. */

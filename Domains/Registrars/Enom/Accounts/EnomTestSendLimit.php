@@ -1,12 +1,12 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Services;
+namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts;
 use Illuminate\Cache\MemcachedStore;
 use Illuminate\Support\Facades\RateLimiter;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestCalls};
+use Paymenter\Extensions\Servers\Domains\Services\{ApiCallLimits, CatalogueShare, OperationClaims};
 /**
  * Our safety limit per Enom TEST login: a 24-hour ceiling and a per-minute rate.
  * Checked once right before each physical send. Every admitted attempt stays counted, sent or not.

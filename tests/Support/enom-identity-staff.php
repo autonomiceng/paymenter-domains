@@ -32,7 +32,7 @@ Log::spy();
 $identityStaffGroup ??= 'all';
 if (in_array($identityStaffGroup,['all','balance'],true)) {
 config(['domains.enom_test_sends_per_day'=>0]);$calls=count($GLOBALS['identityCalls']);
-$configure([],false,'Our test send check stopped this Enom request before sending. '.Paymenter\Extensions\Servers\Domains\Services\EnomTestSendLimit::facts(null));
+$configure([],false,'Our test send check stopped this Enom request before sending. '.Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit::facts(null));
 same($calls,count($GLOBALS['identityCalls']),'Staff sees identity cap refusal without a provider send');expect(Account::where('server_id',$server->id)->doesntExist(),'Cap refusal saves no unverified account for this server');
 }
 config(['domains.enom_test_sends_per_day'=>1000]);$calls=count($GLOBALS['identityCalls']);$configure([]);same($calls+1,count($GLOBALS['identityCalls']),'Staff verification exactly one read');

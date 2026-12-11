@@ -17,7 +17,8 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceReads, ContactDetails, EnomTestSendLimit, ObservationSchema, RegistrarBalances, StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceReads, ContactDetails, ObservationSchema, RegistrarBalances, StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderSchedules, ReminderSchema};
 // The feature-readiness matrix deliberately retains the pre-enrollment NameSilo account.

@@ -7,7 +7,8 @@ require __DIR__.'/Support/transfer-completion-enom-fixture.php';
 use Illuminate\Support\Facades\RateLimiter;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,EnomTestSendLimit as Limit,HistoryAcceptances,Runtime};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,HistoryAcceptances,Runtime};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit as Limit;
 app()->instance(Clock::class,$clock);$cohort=[];
 for($i=0;$i<5;$i++){
     $op=$prepare(placeholderComFixtureName('daily-watch-'.$i.'-placeholder.com'));$observe->fault='pending';$observe->unowned=true;$observe->orders=20;$observe->countSends=true;

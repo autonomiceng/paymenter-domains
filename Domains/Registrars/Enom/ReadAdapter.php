@@ -6,7 +6,8 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, RequestContext};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\DomainNotInAccount;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Client, CurlTransport, Environment as WireEnvironment, ProtocolResult, ReadCommand, Transport};
-use Paymenter\Extensions\Servers\Domains\Services\{EnomTestSendLimit, ProviderSendGuard};
+use Paymenter\Extensions\Servers\Domains\Services\ProviderSendGuard;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLiveCalls, EnomTestCallLimit, EnomTestCalls};
 
 /** AccountBindings and RegistrarRegistry remain the credential authority. */

@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Capabilities,Disposition,DriverResult,Environment,Evidence,ResultReason,SendState};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-use Paymenter\Extensions\Servers\Domains\Services\{EnomTestSendLimit,FoundationSchema};
+use Paymenter\Extensions\Servers\Domains\Services\FoundationSchema;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
 use Paymenter\Extensions\Servers\Domains\Tests\{ConsumerFixtures as Fixtures,FakeRegistrar};
 $verifier=new class implements AccountVerifier {
     public function verify(Environment $environment,#[SensitiveParameter] array $credentials): string

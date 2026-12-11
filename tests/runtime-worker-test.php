@@ -27,7 +27,7 @@ $preflight=new class($clock) implements OperationPreflight {
     public function inspect(Operation $op,Domain $d,RequestContext $c): DispatchReadiness {return new DispatchReadiness($c->binding,OperationClaims::query($op,$d),new Capabilities($c->binding,['register'=>new Capability(Support::Supported,[1])]),new Money('6.00','USD'),true,false,$this->clock->now(),$this->clock->now()->modify('+120 seconds'),OperationClaims::payloadDigest($op));}
 };
 $sent=[];$mailPairs=[];$expiryDebts=[];
-$limit=\Paymenter\Extensions\Servers\Domains\Services\EnomTestSendLimit::class;
+$limit=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit::class;
 $limit::admit(\Paymenter\Extensions\Servers\Domains\Data\Environment::Test,'fixture-flush-uid','Check');
 Illuminate\Support\Facades\Cache::flush();
 same(1,$limit::usage('fixture-flush-uid')['day'],'Ordinary cache flush keeps the TEST send allowance');
