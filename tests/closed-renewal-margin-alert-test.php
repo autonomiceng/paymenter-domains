@@ -6,7 +6,8 @@ require __DIR__.'/Support/reminder-mail.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,Query};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,ObligationAlerts,ReminderSchedules};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,ObligationAlerts};
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 
 $belowCost=static function($d)use($ports):void {

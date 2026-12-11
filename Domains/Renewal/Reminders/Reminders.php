@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\Returns\DisputeRecoveries, Money\Returns\ReceiptReturns};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferNotifications;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountMoneyHolds, FreshTransaction, HoldingLocks, InvoiceMoney, ObligationAlerts, OperationClaims, PricingRule, ReminderDelivery, ReminderSchedules, RenewalReminders};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountMoneyHolds, FreshTransaction, HoldingLocks, InvoiceMoney, ObligationAlerts, OperationClaims, PricingRule, ReminderDelivery, RenewalReminders};
 /** Dormant explicit worker. No provider calls, financial mutation, registration or default activation. */
 final readonly class Reminders
 {

@@ -6,7 +6,8 @@ require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Do
 use App\Models\NotificationTemplate;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnerActionController,OwnerHelpController,OwnerRenewalController};
 use Paymenter\Extensions\Servers\Domains\Presentation\{OwnedDomain,TransferNotice};
-use Paymenter\Extensions\Servers\Domains\Services\{InvoiceDescription,OwnerHelp,ReminderTemplates};
+use Paymenter\Extensions\Servers\Domains\Services\{InvoiceDescription,OwnerHelp};
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderTemplates;
 config(['settings.company_name'=>'Example Hosting']);
 storefrontViews();
 app('view')->share('keys',array_fill_keys(['setup','recovery','code','renew','auto-renew',...OwnerActionController::ACTIONS],str_repeat('a',64)));

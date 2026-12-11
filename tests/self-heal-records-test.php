@@ -94,7 +94,7 @@ for($try=2;$try<=5;$try++){
 }
 $check(($d->fresh()->observation['drift']??false)===true,'Drift facts remain visible');
 $check(HoldingObservationWork::stopped($d->fresh()),'Closed-gate absence stops after its one automatic recheck');
-\Paymenter\Extensions\Servers\Domains\Services\ReminderSchema::install();
+\Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema::install();
 // Definite account absence has a departure review instead of the generic stopped-sync review.
 $keys=ObligationAlerts::retained(['domain'=>$d->fresh(),'operations'=>$d->operations()->get()],$clock->now()->getTimestamp());
 ObligationAlerts::finish($d->fresh(),$keys,$clock->now()->getTimestamp());

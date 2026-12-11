@@ -162,7 +162,7 @@
         "consumers": [
           "Domains/Mail/DomainNotice.php",
           "Domains/Services/ReminderDelivery.php",
-          "Domains/Services/ReminderTemplates.php",
+          "Domains/Renewal/Reminders/ReminderTemplates.php",
           "Domains/Mail/WatchNotice.php",
           "Domains/Services/WatchNoticeDelivery.php",
           "Domains/Services/WatchNoticeTemplates.php",

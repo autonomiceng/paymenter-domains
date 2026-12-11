@@ -482,7 +482,8 @@ expect($unexpected === [] && $missing === [], 'Caller violation baseline changed
 expect($projectionFailures === [], 'Projection checks failed: '.count($projectionFailures));
 
 // Recovery oracle: native Credit deltas and immutable peer shares, independently of the recovery calculation.
-use Paymenter\Extensions\Servers\Domains\Services\{AccountMoneyHolds,ReminderSchema,ReminderSchedules,ReminderTemplates,StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountMoneyHolds,StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderSchema,ReminderSchedules,ReminderTemplates};
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\DisputeRecoveries;
 require __DIR__.'/Support/reminder-mail.php';

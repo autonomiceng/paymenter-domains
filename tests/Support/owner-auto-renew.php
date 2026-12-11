@@ -18,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{DomainSummaries,OwnerAutoRene
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 
 \Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();
-\Paymenter\Extensions\Servers\Domains\Services\ReminderSchema::install();
+\Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema::install();
 $preference=new OwnerAutoRenew($clock);$controller=new OwnerAutoRenewController($owners,$preference);
 $session=app('request')->session();$other=commerceUser();
 $holder=static function(string $name)use($prepare,$reconcile){[$op,$binding]=$prepare($name);same('succeeded',$reconcile->run($op->id)->state,'Confirmed registration');return [$op->domain()->firstOrFail(),$binding];};

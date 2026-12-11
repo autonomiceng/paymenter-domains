@@ -10,7 +10,7 @@ $open=fn($op)=>Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>
 $force=static fn(Operation $op,array $values)=>Operation::withoutEvents(static fn()=>$op->fresh()->update($values));
 
 // Unreadable sibling evidence cannot roll back a completion save or close its review alert.
-\Paymenter\Extensions\Servers\Domains\Services\ReminderSchema::install();
+\Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema::install();
 $completing=$new(placeholderComFixtureName('unreadable-sibling-placeholder.com'));
 $completing->update(['state'=>'pending','policy'=>[...$completing->policy,'reconciliation'=>['staff_alert'=>true,'reason'=>'correction_required']]]);
 fixturePurchaseAttempt($completing, $clock->now());

@@ -5,7 +5,8 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{Staff,TldFacts};
-use Paymenter\Extensions\Servers\Domains\Services\{ReminderSchedules,RenewalBillingSettings,StaffSettingsReview as Review,StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Services\{RenewalBillingSettings,StaffSettingsReview as Review,StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 extract(commerceFixture(true));tldPanel();Carbon\Carbon::setTestNow($now);$server=(int)$tlds[0]->server_id;
 $u=staffUser([Staff::VIEW,Staff::POLICY,Review::permission('renewal_billing'),'admin.users.view']);Auth::setUser($u);
 $writes=new StaffSettingsWrites($native,$bindings);
@@ -72,7 +73,7 @@ foreach(['broken ciphertext',Illuminate\Support\Facades\Crypt::encryptString('nu
         ->assertSee(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::UNREADABLE)->assertDontSee('No changes yet');
 }
 (clone $reminder)->where('id',$last->id)->update(['details'=>$last->details]);
-\Paymenter\Extensions\Servers\Domains\Services\ReminderSchedules::accounts()->where('server_id',$server)->update(['reminder_revision'=>null]);
+\Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules::accounts()->where('server_id',$server)->update(['reminder_revision'=>null]);
 $afterRemoval=TldFacts::accountHistory($server);
 same($reminderRows,array_values(array_filter($afterRemoval,fn($r)=>str_starts_with($r['change'],'Reminder '))),'Reminder events and their details survive schedule removal');
 same(['Synthetic newest','Reminder emails turned off','Synthetic oldest','Synthetic invalid'],array_column($selected,'change'),'Parsed event times sort newest first with invalid times last');

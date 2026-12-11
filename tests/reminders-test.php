@@ -6,7 +6,8 @@ use App\Models\{NotificationTemplate,ServiceCancellation};
 use Illuminate\Support\Facades\{DB,Mail};
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Models\Price;
-use Paymenter\Extensions\Servers\Domains\Services\{ObligationAlerts,ReminderSchedules,ReminderTemplates};
+use Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts;
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderSchedules,ReminderTemplates};
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 [$d,$invoice,$op]=$make(placeholderComFixtureName('neutral-reminder-placeholder.com'));
 // New longer-term billing remains closed on signed C2; reminders must still describe already-issued legacy debt.

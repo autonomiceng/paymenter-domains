@@ -1,13 +1,14 @@
 <?php
 // Offsets adapted from Enom 444f31c Services/Reminders.php; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Services;
+namespace Paymenter\Extensions\Servers\Domains\Renewal\Reminders;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use App\Models\{Server,User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Services\{OperationClaims, StaffReason};
 /** New connections enroll with reminder delivery enabled. The schedule lives on the account row. */
 final class ReminderSchedules
 {

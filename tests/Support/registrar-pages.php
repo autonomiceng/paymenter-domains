@@ -17,7 +17,8 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceReads, ContactDetails, EnomTestSendLimit, ObservationSchema, RegistrarBalances, ReminderSchedules, ReminderSchema, RenewalBillingSettings, StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceReads, ContactDetails, EnomTestSendLimit, ObservationSchema, RegistrarBalances, RenewalBillingSettings, StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderSchedules, ReminderSchema};
 // The feature-readiness matrix deliberately retains the pre-enrollment NameSilo account.
 extract(commerceFixture(true,nameSiloLocal:$registrarsPart!=='features'));$clock=new Paymenter\Extensions\Servers\Domains\Tests\FakeClock($now);
 app()->instance(AccountBindings::class,$bindings);app()->instance(Clock::class,$clock);app()->instance(RegistrarBalances::class,new RegistrarBalances($bindings,$clock,new Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($clock)));

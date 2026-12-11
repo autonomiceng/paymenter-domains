@@ -5,7 +5,8 @@ require __DIR__.'/native-app.php';require __DIR__.'/Support/storefront.php';
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{AccountChecklist, TldFacts};
 use Illuminate\Support\Facades\{Blade, Route};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow, DomainPage, DomainSummary, Missing, OwnedDomain};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainSummaryStrings, OwnerFormValidation, ReminderTemplates};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainSummaryStrings, OwnerFormValidation};
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderTemplates;
 
 storefrontViews();
 $root=dirname(__DIR__).'/Domains';

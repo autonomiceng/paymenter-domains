@@ -167,7 +167,7 @@ function fixtureReminderPolicy(int $server,?array $changes=null): ?object
     $columns=['enabled'=>'reminders_enabled','revision'=>'reminder_revision','before_days'=>'reminder_before_days','after_days'=>'reminder_after_days'];
     if($changes!==null){\Illuminate\Support\Facades\DB::table('domains_accounts')->where('server_id',$server)
         ->update(array_combine(array_map(static fn($key)=>$columns[$key],array_keys($changes)),$changes));}
-    return \Paymenter\Extensions\Servers\Domains\Services\ReminderSchedules::read($server);
+    return \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules::read($server);
 }
 function fixtureNoticeEvents(?int $domain=null,?string $template=null): \Illuminate\Support\Collection
 {

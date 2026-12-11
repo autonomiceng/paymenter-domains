@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarAccount,RegistrarSetup,WhatYouSell};
 function tldPanel(): void
 {
-    \Paymenter\Extensions\Servers\Domains\Services\ReminderSchema::install();
+    \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema::install();
     \Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplatesSchema::install();
     // The Registrars list reads balances; bind the clock as Services/Runtime.php does when nothing else did.
     if(!app()->bound(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)){app()->singleton(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,\Paymenter\Extensions\Servers\Domains\Data\SystemClock::class);}

@@ -6,7 +6,8 @@ require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/reminders.php';
 use App\Models\{NotificationTemplate,ServiceCancellation};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{ReminderSchedules,ReminderTemplates};
+
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderSchedules,ReminderTemplates};
 [$d]=$make(placeholderComFixtureName('disabled-alert-placeholder.com'),false);$d->update(['provider_expires_at'=>null]);
 same(false,$reminders->remind($d->id),'Disabled delivery still inspects');
 expect(DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','unknown_expiry')->exists(),'Disabled schedule gets expiry alert');
