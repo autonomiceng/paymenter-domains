@@ -32,12 +32,14 @@ same(['domain' => 'example.com', 'rrid' => 'oldA1'], $delete->parameters(), 'Del
 foreach ([['example.com.example.com', 'example.com'], ['www.example.com.example.com', 'www.example.com'],
     ['example.com.example.com.', 'example.com'], ['www.example.com.example.com.', 'www.example.com'],
     ['example.com', '@'], ['EXAMPLE.COM.', '@'], ['www.example.com', 'www'], ['www.example.com.', 'www'],
-    ['nested.www.example.com', 'nested.www']] as [$providerOwner, $relative]) {
+    ['nested.www.example.com', 'nested.www'],
+    // The OTE lists owners relative to the zone.
+    ['www', 'www'], ['nested.www', 'nested.www'], ['', '@']] as [$providerOwner, $relative]) {
     $body = json_encode(['request' => ['operation' => 'dnsListRecords'], 'reply' => ['code' => 300, 'detail' => 'synthetic',
         'resource_record' => [['record_id' => 'roundtrip', 'type' => 'A', 'host' => $providerOwner,
             'value' => '192.0.2.1', 'ttl' => 300, 'distance' => 0]]]], JSON_THROW_ON_ERROR);
     $inventory = Dns::inventory($body, 'example.com');
-    same('complete', $inventory['state'], 'Valid absolute provider owner is complete');
+    same('complete', $inventory['state'], 'Valid absolute or relative provider owner is complete');
     $observed = $inventory['records'][0];
     same($relative, $observed['name'], 'Provider owner becomes the intended shared relative name');
     $wireOwner = $relative === '@' ? '' : $relative;

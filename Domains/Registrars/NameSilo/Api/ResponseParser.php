@@ -262,6 +262,11 @@ final class ResponseParser
             'order' => ['order_number', 'order_date', 'method', 'total'],
             'order_details' => ['description', 'years_qty', 'price', 'subtotal', 'status', 'credited_date', 'credited_amount'],
         ];
+        // NameSilo wraps the domain's nameservers as {"nameserver": [...]}, bare names in list order on OTE.
+        if (is_array($result['nameservers'] ?? null) && array_keys($result['nameservers']) === ['nameserver']) {
+            $rows = $result['nameservers']['nameserver']; $rows = is_array($rows) && array_is_list($rows) ? $rows : [$rows];
+            $result['nameservers'] = array_map(static fn ($row, int $i) => is_string($row) ? ['nameserver' => $row, 'position' => $i + 1] : $row, $rows, array_keys($rows));
+        }
         foreach ($records as $field => $allowed) {
             if (!array_key_exists($field, $result)) { continue; }
             if (!is_array($result[$field])) { throw new \UnexpectedValueException('Invalid registrar collection shape.'); }
