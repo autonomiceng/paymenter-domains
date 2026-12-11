@@ -19,6 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisition
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 final class OperationActions
 {
     /** Toast titles, named for the action. */
@@ -113,7 +114,7 @@ final class OperationActions
         foreach(self::make($op,StaffOperationReview::stamp($op,$d)) as $action){
             if($action->getName()==='resume_observation'){
                 return [$action->disabled(fn()=>ObservationWork::resumeBlocked($d)!==null)->tooltip(fn()=>ObservationWork::resumeBlocked($d))->visible(fn()=>Staff::can(StaffOperationReview::permission('resume_observation'))
-                    &&StaffOperationReview::historyAvailable($op,'resume_observation')&&!StaffOperationReview::liveLease($op,app(Clock::class))&&!DomainFacts::ended($d)&&ObservationRecords::stopped($d)&&ObservationWork::currentId($d)!==null)];
+                    &&StaffOperationReview::historyAvailable($op,'resume_observation')&&!StaffOperationReview::liveLease($op,app(Clock::class))&&!DomainDecisions::ended($d)&&ObservationRecords::stopped($d)&&ObservationWork::currentId($d)!==null)];
             }
         }
         return [];
@@ -124,7 +125,7 @@ final class OperationActions
         $name='resume_observation';
         return Action::make($name)->label(StaffOperationReview::ACTIONS[$name])->color('gray')
             ->disabled(fn()=>ObservationWork::resumeBlocked($d)!==null)->tooltip(fn()=>ObservationWork::resumeBlocked($d))
-            ->visible(fn()=>Staff::can(StaffOperationReview::permission($name))&&StaffSyncReview::historyAvailable($d)&&!DomainFacts::ended($d)&&ObservationRecords::stopped($d)&&ObservationWork::currentId($d)!==null)
+            ->visible(fn()=>Staff::can(StaffOperationReview::permission($name))&&StaffSyncReview::historyAvailable($d)&&!DomainDecisions::ended($d)&&ObservationRecords::stopped($d)&&ObservationWork::currentId($d)!==null)
             ->action(function()use($d,$name):void {
                 try { $actor=Auth::user(); $id=ObservationWork::currentId($d); if(!$actor instanceof \App\Models\User||$id===null){throw new \DomainException('Staff required.');}
                     app(ObservationWork::class)->resume($id,'staff_review',new StaffSyncReview((int)$actor->id,(int)$d->id,StaffSyncReview::stamp($d->fresh()),StaffOperationReview::ACTIONS[$name],app(Clock::class)));
@@ -138,7 +139,7 @@ final class OperationActions
     {
         if(!StaffOperationReview::historyAvailable($op,$action)||StaffOperationReview::liveLease($op,app(Clock::class))){return false;}
         if($op->state==='succeeded'){return false;}
-        if($action==='resume_observation'){return !DomainFacts::ended($op->domain)&&ObservationRecords::stopped($op->domain);}
+        if($action==='resume_observation'){return !DomainDecisions::ended($op->domain)&&ObservationRecords::stopped($op->domain);}
         if(PaidUncertainty::summary($op)!==null&&!in_array($action,['recheck','resume_reads','resume_observation','approve_charge'],true)){return false;}
         if($action==='approve_charge'){try{StaffOperationReview::requirePermission(\App\Models\User::with('role')->find(Auth::id()),$action,$op);return \Paymenter\Extensions\Servers\Domains\Services\CapturedChargeReview::approvable($op);}catch(\Exception){return false;}}
         return match($action){

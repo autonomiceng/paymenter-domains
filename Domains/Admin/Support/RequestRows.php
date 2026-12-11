@@ -8,6 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row, Trace, Value}
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Reader, State};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 /** A registrar request's status, facts and history (RequestFacts, StaffReviewHistory) as panel rows and a trace, for
  * the Detail page type. A missing value takes Not read yet when its cause says nothing is needed, else Couldn't read. */
 final class RequestRows
@@ -25,7 +26,7 @@ final class RequestRows
     public static function notice(array $notice, State $state, ?Action $action): Row
     {
         $word = match ($notice['tone']) {
-            'danger' => $notice['title'] === DomainFacts::UNREADABLE ? State::CouldntRead : State::Failed,
+            'danger' => $notice['title'] === DomainDecisions::UNREADABLE ? State::CouldntRead : State::Failed,
             'warning' => $state->tone(Reader::Staff) === \Paymenter\Extensions\Servers\Domains\Presentation\Tone::Attention ? $state : State::NeedsReview,
             default => $state,
         };

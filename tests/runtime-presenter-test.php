@@ -40,8 +40,8 @@ $account=DB::table('domains_accounts')->where('server_id',$d->server_id)->first(
 DB::table('domains_accounts')->where('id',$account->id)->update(['environment'=>'live','processing_enabled'=>false]);same(true,Reads::hasLiveAccount(),'A disabled live account still counts');
 DB::table('domains_accounts')->where('id',$account->id)->update(['environment'=>$account->environment,'processing_enabled'=>$account->processing_enabled]);
 auth()->setUser($user);same(null,Reads::staffServiceStatus($service),'Customers get no staff status');
-auth()->setUser(staffUser(array_keys(Staff::permissions())));$status=\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::status($d->fresh());
-same(['label'=>$status['label'],'tone'=>$status['tone'],'tooltip'=>\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::statusLine($status)],Reads::staffServiceStatus($service),'Staff status matches the Domains page');
+auth()->setUser(staffUser(array_keys(Staff::permissions())));$status=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($d->fresh());
+same(['label'=>$status['label'],'tone'=>$status['tone'],'tooltip'=>\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::statusLine($status)],Reads::staffServiceStatus($service),'Staff status matches the Domains page');
 same(false,Reads::complimentary($user),'No complimentary grant');
 // Notice facts: after-commit change, then a locked read inside the sender's transaction.
 $seen=[];\Illuminate\Support\Facades\Event::listen(NoticeChanged::class,function(NoticeChanged $e)use(&$seen){$seen[]=[$e->serviceId,$e->kind,$e->ref];});

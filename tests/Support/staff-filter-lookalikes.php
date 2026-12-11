@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ListDomains;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ListOperations;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus;
@@ -89,7 +89,7 @@ function staffDomainFilterLookalikes($viewer, Domain $seed, array $real): void
             if ($status) { DB::table('domains_domains')->whereIn('id', $stored)->update(['status' => $status]); }
             $expected = array_fill_keys(array_keys(DomainStatus::SET), []);
             foreach ($rows as $key => $pair) {
-                $page = DomainFacts::status($pair['domain']->fresh())['key'];
+                $page = DomainDecisions::status($pair['domain']->fresh())['key'];
                 $fixed = STAFF_REAL_LOOKALIKE_GROUPS[$key] ?? null;
                 if ($fixed) { same($fixed, $page, 'A real order\'s domain page reads its own status: '.$key); }
                 $expected[$fixed ?? $page][] = $key;

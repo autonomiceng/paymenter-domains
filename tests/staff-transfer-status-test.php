@@ -8,7 +8,8 @@ require_once __DIR__.'/Support/transfer-reads.php';
 use Illuminate\Support\Facades\{Auth, DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{ListDomains, ViewDomain};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts, Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Data\{Disposition, DriverResult, Evidence, HistoryAcceptance, ResultReason, SendState, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
@@ -59,8 +60,8 @@ $check = static function (string $name, mixed $want, mixed $got) use (&$wrong): 
 // The domain list and page while a worker holds its sealed transfer with no reply: in progress, nothing to do.
 $sending = $transfer(); $inFlight = null;
 $writer->during = static function (Operation $saved) use ($listed, &$inFlight): DriverResult {
-    $facts = $saved->acquisitionAttemptFacts(); $status = DomainFacts::status(Domain::findOrFail($saved->domain_id));
-    $inFlight = [$facts?->sealed(), OperationAttempts::evidence((int) $saved->id, $facts?->token->attemptId, 'reply'), $status['key'], $status['label'], DomainFacts::statusLine($status), $listed($saved)];
+    $facts = $saved->acquisitionAttemptFacts(); $status = DomainDecisions::status(Domain::findOrFail($saved->domain_id));
+    $inFlight = [$facts?->sealed(), OperationAttempts::evidence((int) $saved->id, $facts?->token->attemptId, 'reply'), $status['key'], $status['label'], DomainDecisions::statusLine($status), $listed($saved)];
     throw new RuntimeException('Synthetic lost reply');
 };
 try { $engine->execute($sending->id); } finally { $writer->during = null; }
@@ -82,11 +83,11 @@ foreach ([
     $inspect($op);
     $check('Alert: '.$name, $want, $open($op));
     if ($status === TransferStatus::NeedsAction) {
-        $facts = DomainFacts::status($op->domain()->firstOrFail());
+        $facts = DomainDecisions::status($op->domain()->firstOrFail());
         // A sent transfer the old registrar must approve is a staff job, so staff read it in amber.
         $line = 'Old registrar needs approval. Check request #'.$op->id.'.';
         $check('Needs action: request, domain and list', ['pending', 'transfer_needs_action', 'under_review', 'Under review', $line, 'warning', ['Under review', $line, ['under_review']]],
-            [$op->state, $op->safe_code, $facts['key'], $facts['label'], DomainFacts::statusLine($facts), $facts['tone'], $listed($op)]);
+            [$op->state, $op->safe_code, $facts['key'], $facts['label'], DomainDecisions::statusLine($facts), $facts['tone'], $listed($op)]);
     }
 }
 
@@ -114,7 +115,7 @@ $check('Same alert returns when the wait runs out', [true, 1], [$open($quiet), D
 // stays open, the staff step names the request and the domain is in Open alerts.
 $stale = $readAs($send($transfer()), TransferStatus::Pending, 1);
 $clock->instant = $start->modify('+2 days +7 minutes'); $inspect($stale->fresh());
-$staleFacts = DomainFacts::status($stale->domain()->firstOrFail());
+$staleFacts = DomainDecisions::status($stale->domain()->firstOrFail());
 $check('Stale pending transfer stays a staff check', ['pending', true, true, $stale->id, true],
     [$stale->fresh()->state, $open($stale), $staleFacts['act'], $staleFacts['request'], DomainQueries::alerting(Domain::query()->whereKey($stale->domain_id))->exists()]);
 

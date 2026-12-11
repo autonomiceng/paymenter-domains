@@ -8,7 +8,8 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainEditActions,DomainFacts,Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainEditActions,Staff};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainObservation, ObservationSchema, OwnedDomains, OwnerPorts};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
@@ -25,7 +26,7 @@ $blockedRow=$view();
 $blockedRow->assertSee($off['held'])->assertSeeHtml('aria-disabled="true"');
 // Email auth code is a row like the others: under Registration, with its words, and blocked with the reason when changes are on hold.
 $blockedRow->assertSeeInOrder(['Registrar records','Registration','Transfer lock','Email auth code','Goes to the registrant email','Never shown here.','Email code','Registrar auto-renew'])->assertSee($off['held']);
-expect(in_array('Email auth code',DomainFacts::SECTIONS['Registration'],true)&&!in_array('Auth code',DomainFacts::SECTIONS['Contacts and DNS'],true),'The row sits under Registration');
+expect(in_array('Email auth code',DomainDecisions::SECTIONS['Registration'],true)&&!in_array('Auth code',DomainDecisions::SECTIONS['Contacts and DNS'],true),'The row sits under Registration');
 $processing(true);
 $view()->assertSeeInOrder(['Transfer lock','Email auth code','Never shown here.','Email code','Registrar auto-renew']);
 same('Email code',DomainEditActions::for($d->fresh())['rows']['Email auth code'][0]->getLabel(),'The live button says what the mock says');

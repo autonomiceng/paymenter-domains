@@ -14,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation,Price};
 use Paymenter\Extensions\Servers\Domains\Presentation\AccountStatus;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomLive,EnomTestSendLimit,NameSiloSandbox,RegistrarBalances};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 /** Facts shared by the Registrars list and the registrar account page. Values are null when Missing; 'cause' says why. */
 final class RegistrarFacts
 {
@@ -132,7 +133,7 @@ final class RegistrarFacts
     public static function dueGap(Account $account,array $b): ?array
     {
         $n=static fn(int $count)=>$count.' '.($count===1?'renewal':'renewals');
-        if ($b['unreadable']>0) { return ['text'=>DomainFacts::UNREADABLE_RENEWAL,'act'=>true,'at'=>null]; }
+        if ($b['unreadable']>0) { return ['text'=>DomainDecisions::UNREADABLE_RENEWAL,'act'=>true,'at'=>null]; }
         $undated=$b['without_cost']-$b['unpriced'];
         $gap=$undated>0?['text'=>$n($undated).' with no known date, so not counted. Check the invoice days and the domain expiry.','act'=>true,'at'=>null]:null;
         if ($b['unpriced']===0) { return $gap; }

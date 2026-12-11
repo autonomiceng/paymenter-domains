@@ -86,7 +86,7 @@ foreach ([1=>'active',0=>'expires_today',-1=>'expired'] as $offset=>$want) {
     DB::table('domains_domains')->where('id',$d->id)->update([...$base,'status'=>'active','provider_expires_at'=>$day($offset)]);
     DB::table('domains_operations')->where('id',$op->id)->update(['action'=>'transfer','safe_code'=>null,'state'=>'succeeded']);
     same(1,$controller->index($request(['status'=>$want]))->getData()['domains']->total(),'Customer list files the domain under '.$want.' at '.$offset.' days');
-    same($want,Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::status($d->fresh())['key'],'Staff read '.$want.' at '.$offset.' days');
+    same($want,Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($d->fresh())['key'],'Staff read '.$want.' at '.$offset.' days');
 }
 // A real expired domain gets its next step, and never a link to the ticket page that answers 404 when tickets are off.
 DB::table('domains_domains')->where('id',$d->id)->update([...$base,'status'=>'expired','provider_expires_at'=>$day(-5)]);

@@ -11,7 +11,8 @@ require_once __DIR__.'/Support/transfer-reads.php';
 require_once __DIR__.'/Support/stored-waits.php';
 require_once __DIR__.'/Support/attempt-phase.php';
 use Illuminate\Support\Facades\{Auth, DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts, OperationQueries, RequestFacts, Staff, StaffReviewHistory};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{OperationQueries, RequestFacts, Staff, StaffReviewHistory};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Data\{Disposition, DriverResult, Evidence, HistoryAcceptance, RegistrationEvidence, ResultReason, SendState, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, OperationAttempts, Operations};
@@ -75,7 +76,7 @@ $atClaim = AttemptPhase::arm((int) $preparing->id, AcquisitionAttempt::key('regi
         $requestGroups = array_values(array_filter(array_keys(RequestStatus::SET), static fn (string $key): bool => OperationQueries::status(Operation::query()->whereKey($op->id), [$key])->exists()));
         $domainGroups = array_values(array_filter(array_keys(DomainStatus::SET), static fn (string $key): bool => DomainQueries::status(Domain::query()->whereKey($d->id), [$key])->exists()));
         $prepared = [[$op->state, $op->acquisitionAttemptFacts()?->sealed(), $claimed],
-            [RequestFacts::status($op)['label'], $requestGroups, DomainFacts::status($d)['key'], $domainGroups],
+            [RequestFacts::status($op)['label'], $requestGroups, DomainDecisions::status($d)['key'], $domainGroups],
             [$claimed ? 'In progress' : 'Under review', [$claimed ? 'in_progress' : 'under_review'], $claimed ? 'pending_registration' : 'on_hold', [$claimed ? 'pending_registration' : 'under_review']]];
     } finally { $orders(true); }
 });
@@ -121,7 +122,7 @@ same(StaffReviewHistory::SENT, StaffReviewHistory::sendEvent($accepted->fresh())
 // The old registrar approves a transfer that waited on it: its next Pending read puts it back on its read schedule.
 $clearing = needsActionTransfer($engine, $writer, $claims, $clock, $binding, $new($name('cleared'), action: 'transfer'));
 $staffView = static function (Operation $op): array {
-    $op = $op->fresh(); $status = DomainFacts::status($op->domain()->firstOrFail());
+    $op = $op->fresh(); $status = DomainDecisions::status($op->domain()->firstOrFail());
     return [$op->state, $op->safe_code, $op->policy['reconciliation']['reason'] ?? null, RequestFacts::status($op)['label'], $status['label'], $status['step'], $status['act']];
 };
 $waitingOn = $staffView($clearing);
@@ -136,7 +137,7 @@ same(['pending', 'reconciliation_required', 'transfer_pending', 'In progress', '
 
 // One pending transfer's saved data can't be read: the staff Domains list still loads and names the check on that request.
 DB::table('domains_operations')->where('id', $replied->id)->update(['policy' => 'not-encrypted']);
-$unreadable = DomainFacts::status($replied->domain()->firstOrFail());
-same([DomainFacts::UNREADABLE.' Check request #'.$replied->id.'.', true], [$unreadable['step'] ?? null, $unreadable['act'] ?? null],
+$unreadable = DomainDecisions::status($replied->domain()->firstOrFail());
+same([DomainDecisions::UNREADABLE.' Check request #'.$replied->id.'.', true], [$unreadable['step'] ?? null, $unreadable['act'] ?? null],
     'A pending transfer whose saved data cannot be read names the check in the staff Domains list');
 $nativeSuccessful = true; echo "Staff lookalike filters over real orders passed.\n";

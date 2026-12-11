@@ -5,7 +5,8 @@ require __DIR__.'/management.php';
 require __DIR__.'/owner-pages.php';
 require __DIR__.'/staff-panel.php';
 use Illuminate\Support\Facades\{Auth, Cache, DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts, Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationWriter, Transition};
 staffPanel();
@@ -17,12 +18,12 @@ $pages=static function($d, ?array $expected, string $why, bool $formsExpected=tr
     $forms=$owners->present($d->fresh())->management;
     same($formsExpected,isset($forms['nameservers']['actions']['nameservers']),$why.' customer form availability');
     if (isset($forms['nameservers'])) { same($expected,$forms['nameservers']['current'],$why.' customer control'); }
-    same($expected,DomainFacts::for($d->fresh())['Nameservers']['value'],$why.' staff');
+    same($expected,DomainDecisions::for($d->fresh())['Nameservers']['value'],$why.' staff');
 };
 $overflowFlag=static function($holding,string $section,string $fact,?bool $expected,string $why)use($owners):void {
     same($expected,\Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::storedFlag($holding->fresh(),$section,$fact),$why.' shared customer flag');
     $label=$section==='lock'?'Transfer lock':'WHOIS privacy';
-    same($expected===null||($label==='WHOIS privacy'&&!$expected)?null:($expected?'On':'Off'),DomainFacts::for($holding->fresh())[$label]['value']??null,$why.' staff flag');
+    same($expected===null||($label==='WHOIS privacy'&&!$expected)?null:($expected?'On':'Off'),DomainDecisions::for($holding->fresh())[$label]['value']??null,$why.' staff flag');
     same([],array_filter($owners->present($holding->fresh())->management,fn($section)=>$section['actions']),$why.' keeps every action blocked');
 };
 \Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();

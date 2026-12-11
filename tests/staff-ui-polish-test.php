@@ -39,7 +39,7 @@ foreach([[$held,'Under review','Old registrar needs approval. Check request #'.$
     same($label,$column->getState(),'A held or unconfirmed transfer reads the customer word');
     expect(str_contains((string)$column->formatState($column->getState()),'data-domains-tone="'.\Paymenter\Extensions\Servers\Domains\Presentation\Tone::Attention->value.'"'),'Staff have a job here');
     same($reason,$columns['note']->record($record)->getState(),'The next step sits in the note');
-    same(\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::status($domain->fresh()),\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::status($record),'Batched list status matches the page');
+    same(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($domain->fresh()),\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($record),'Batched list status matches the page');
     same(null,$column->getTooltip(),'No tooltip: the reason is visible');
     same(OwnedDomains::acquisition($record->operations,$record)?->id,$record->latestAcquisition?->id,'Batch matches customer acquisition lookup');
     same($customer,$columns['customer']->record($record)->getState(),'Customer name has its own column');

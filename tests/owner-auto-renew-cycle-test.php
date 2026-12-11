@@ -6,7 +6,8 @@ use App\Helpers\ExtensionHelper;
 use App\Models\{Invoice,ServiceCancellation};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Auth,Cache,DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts,Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController,OwnerAutoRenewController};
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Models\{Operation};
@@ -30,13 +31,13 @@ $clock->instant=new DateTimeImmutable('2028-09-27T12:00:00Z');same(null,$billing
 $save($d,true);$next=$billing->invoice($d->id);expect($next->id!==$invoice->id,'On inside next billing window issues next debt');
 same($next->id,$billing->invoice($d->id)->id,'Scheduled retry reuses next debt');
 staffPanel();Auth::login(staffUser([Staff::VIEW]));$save($d,false);
-$facts=DomainFacts::for($d->fresh());same([['Off','Turned off by customer'],[\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceName((int)$next->id),'Awaiting payment']],[[$facts['Renewal']['value'],$facts['Renewal']['sub']],[$facts['Open invoice']['value'],$facts['Open invoice']['sub']]],'Staff distinguishes owner Off; issued invoices stay payable');
+$facts=DomainDecisions::for($d->fresh());same([['Off','Turned off by customer'],[\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceName((int)$next->id),'Awaiting payment']],[[$facts['Renewal']['value'],$facts['Renewal']['sub']],[$facts['Open invoice']['value'],$facts['Open invoice']['sub']]],'Staff distinguishes owner Off; issued invoices stay payable');
 Livewire\Livewire::test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager::class,['ownerRecord'=>$d->fresh(),'pageClass'=>Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class])
     ->assertSee('Auto-renew turned off')->assertSee(trim($user->first_name.' '.$user->last_name)?:'Customer');
 $staffActor=staffUser([Staff::VIEW]);
 DB::table('domains_events')->where('subject_type','domain')->where('subject_id',$d->id)->where('kind','owner_auto_renew')->update(['details'=>'invalid ciphertext']);
 Auth::login($staffActor);
-same(['Off','Turned off by customer'],[DomainFacts::for($d->fresh())['Renewal']['value'],DomainFacts::for($d->fresh())['Renewal']['sub']],'Unreadable audit does not break staff facts');
+same(['Off','Turned off by customer'],[DomainDecisions::for($d->fresh())['Renewal']['value'],DomainDecisions::for($d->fresh())['Renewal']['sub']],'Unreadable audit does not break staff facts');
 $native=\Livewire\Livewire::actingAs($staffActor)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id]);
 $native->assertSuccessful()->assertSee('Billing');
 \Livewire\Livewire::actingAs($staffActor)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager::class,['ownerRecord'=>$d->fresh(),'pageClass'=>Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class])

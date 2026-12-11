@@ -104,10 +104,10 @@ $cases = [
             $op = $claims->holdUnclaimed($op->id,$code);
             $open($op)->assertSee('Not sent. Orders are off for this account.')->assertDontSee('check the registrar balance first')
                 ->assertDontSee('Check balance')->assertDontSee('Open account')->assertActionHidden('release');
-            $summary=\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::status($op->domain->fresh());
+            $summary=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($op->domain->fresh());
             expect(str_contains($summary['step']??'','Not sent. Orders are off for this account.'),'Domain list shares the paused words for '.$code);
             same('Not sent. Orders are off for this account.',RequestFacts::for($op->fresh())['reason'],'Request facts share the paused words');
-            same('Not sent. Orders are off for this account.',\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::notice($op->domain->fresh())['title'],'Domain banner shares the paused words');
+            same('Not sent. Orders are off for this account.',\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainNotices::notice($op->domain->fresh())['title'],'Domain banner shares the paused words');
             Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ListOperations::class)->assertSee('Orders are off for this account')->assertDontSee('earlier balance check');
             commerceReject(fn()=>$run($op,'release'));
             app(RuntimeWork::class)->operation((int)$op->id);
@@ -132,7 +132,7 @@ $cases = [
         same(['held','registrar_balance_insufficient',false],[$result->state,$result->safe_code,$result->acquisitionAttempt()->sealed()],'Low funds holds before the seal');
         same($before,$writer->calls,'Low funds cannot send');
         $open($result)->assertSee('Not sent: registrar balance is too low. Add funds.')->assertSee('It will send automatically once funds are available.')->assertActionHidden('release')->assertDontSee('Check balance');
-        expect(str_contains(\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::status($result->domain->fresh())['step']??'','It will send automatically once funds are available.'),'Domain list shares automatic retry words');
+        expect(str_contains(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($result->domain->fresh())['step']??'','It will send automatically once funds are available.'),'Domain list shares automatic retry words');
         commerceReject(fn()=>$run($result,'release'));
         same('held',$result->fresh()->state,'A stale staff action cannot bypass automatic backoff');
         $originalClaim=$result->acquisitionAttempt()->claimKey();$registrar->funds='100.00';
@@ -169,7 +169,7 @@ $cases = [
         same($before,$writer->calls,'Paused recovery cannot send');
         config(['domains.enom_writes.registration'=>true]);
         $open($result)->assertActionHidden('release')->assertSee('Not sent. Orders are off for this account.');
-        expect(str_contains(\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::status($result->domain->fresh())['step']??'','Not sent. Orders are off for this account.'),'Domain list shares the paused retry words');
+        expect(str_contains(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($result->domain->fresh())['step']??'','Not sent. Orders are off for this account.'),'Domain list shares the paused retry words');
         $advance(600);
 
         $open($result)->assertActionHidden('release')->assertSee('Not sent. Orders are off for this account.');

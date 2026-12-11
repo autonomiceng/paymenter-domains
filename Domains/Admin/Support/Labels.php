@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Paymenter\Extensions\Servers\Domains\Presentation\{RequestStatus, TransferNotice};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence, RegistrationDns};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 final class Labels
 {
     /** The renewal check's catch-all: registrar facts moved during the check (a date boundary, a read, a rotation). It retries by itself, so it is not an account change. */
@@ -43,7 +44,7 @@ final class Labels
         }
         if($op->action==='renew'&&$op->state==='succeeded'){
             try{$approved=isset($op->policy['captured_charge_approval']);}
-            catch(\Illuminate\Contracts\Encryption\DecryptException){return DomainFacts::UNREADABLE;}
+            catch(\Illuminate\Contracts\Encryption\DecryptException){return DomainDecisions::UNREADABLE;}
             if($approved){return 'Captured registrar charge approved by staff';}
         }
         // These codes outlive the send, so "Not sent" would be false once the registrar has the order.
@@ -62,13 +63,13 @@ final class Labels
         if ($op->funding_basis==='complimentary'&&$op->safe_code==='registrar_price_increased') {
             $grants??=Staff::requireView();$costs=$grants->costs;
             try { $need=\Paymenter\Extensions\Servers\Domains\Services\ComplimentaryCosts::need($op,$grants->approveCosts); }
-            catch (\Throwable) { return DomainFacts::UNREADABLE; }
+            catch (\Throwable) { return DomainDecisions::UNREADABLE; }
             if ($need!==null) { return $costs?$need:'Needs approval: registrar price increased. Ask staff with access to domain costs to review it.'; }
         }
         // Older checks retained a cap code even when the sending switch refused the read.
         if(in_array($op->safe_code,['enom_test_reconciliation_call_cap','enom_test_transfer_reconciliation_call_cap'],true)){
             try{$guarded=($op->policy['status_check']['reason']??null)==='send_guard';}
-            catch(\Illuminate\Contracts\Encryption\DecryptException){return DomainFacts::UNREADABLE;}
+            catch(\Illuminate\Contracts\Encryption\DecryptException){return DomainDecisions::UNREADABLE;}
             if($guarded){return self::reason('enom_test_reconciliation_send_guard');}
         }
         if (($held=self::staffHold($op))!==null) { return $held; }
@@ -87,7 +88,7 @@ final class Labels
     private static function refundApproved(\Paymenter\Extensions\Servers\Domains\Models\Operation $op): string
     {
         try { $state=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::status($op)[0]??null; $to=$op->returnTo(); }
-        catch (\Illuminate\Contracts\Encryption\DecryptException) { return DomainFacts::UNREADABLE; }
+        catch (\Illuminate\Contracts\Encryption\DecryptException) { return DomainDecisions::UNREADABLE; }
         // A card return still processing or under review stays a refund; only a return that ended as credit reads as credit.
         $credit=$state!==null?$state==='credited':$to==='account_credit';
         return $credit?'Credit approved':self::reason('refund_approved');

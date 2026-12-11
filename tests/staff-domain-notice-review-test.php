@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\{DB,Route};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts,Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainNotices,Staff};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts;
@@ -42,7 +42,7 @@ foreach (['auto-renew','alerts','neither'] as $slot) {
         ObligationAlerts::record($checked->fresh(),'template_failed',$timestamp);
     }
     if ($slot==='neither') { DB::table('domains_obligation_alerts')->where('domain_id',$checked->id)->update(['resolved_at'=>$timestamp]); }
-    $facts=DomainFacts::for($checked->fresh());
+    $facts=DomainDecisions::for($checked->fresh());
     same($slot==='auto-renew',isset($facts['Renewal']),'Auto-renew slot: '.$slot);
     same($slot==='alerts',isset($facts['Open alerts']),'Open alerts slot: '.$slot);
     $page=Livewire::actingAs($review)->test(ViewDomain::class,['record'=>$checked->id])->assertActionVisible('notice_review');
@@ -75,11 +75,11 @@ $head('Payment received after credit. Check the invoice.','Replacement invoice')
 // A stopped record read names its request beside the invoice link: staff need both.
 $observed=$long->fresh()->observation;unset($observed['record_failure']);$long->update(['observation'=>$observed]);
 \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::hold($long->fresh(),'glue_unavailable',$instant);
-Illuminate\Support\Facades\Auth::setUser($money);$stopped=DomainFacts::notice($long->fresh());
+Illuminate\Support\Facades\Auth::setUser($money);$stopped=DomainNotices::notice($long->fresh());
 expect(($stopped['resume']??false)===true&&str_contains((string)$stopped['body'],'Payment received after credit.'),'The stopped read leads and the payment stays beside it');
 expect(!DomainDecisions::syncNow($long->fresh()),'This viewer cannot sync the held domain');
 expect(str_starts_with((string)$stopped['body'],DomainDecisions::restart($long->fresh())),'The glue hold supplies the recovery step available to this viewer');
-$step=(string)DomainFacts::head($long->fresh(),DomainFacts::status($long->fresh()),(int)$order->id)['step'];
+$step=(string)DomainNotices::head($long->fresh(),DomainDecisions::status($long->fresh()),(int)$order->id)['step'];
 expect(str_contains($step,'href="'.e($invoiceUrl).'"'),'The invoice link stays beside a stopped read that names a request');
 expect(str_contains($step,'>Check request #'.$order->id.'</a>'),'The stopped read still names its request');
 // One page render reads the payment notice once. The replacement history loads its invoice items per read.

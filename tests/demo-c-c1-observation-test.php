@@ -5,7 +5,8 @@ require __DIR__.'/Support/demo-c-c1-observation.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts,Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainNotices,Staff};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ObservationReader;
 use Paymenter\Extensions\Servers\Domains\Services\{DomainObservation, HoldingObservationWork, ObservationProjection};
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
@@ -27,8 +28,8 @@ nativeFixtureCases([
         same(['caa_unsupported','dns'],$hold(),'Legacy Enom CAA names its reason and family');
         expect(!isset(OwnerRecords::forDomain($d->fresh())['dns']),'CAA keeps the DNS editor off');
         Auth::login(staffUser([Staff::VIEW]));
-        same('DNS records held while the first registrar check runs.',DomainFacts::recordHold($d->fresh()),'A hold before the first scheduled read shows at once');
-        same(['DNS records held while the first registrar check runs.',null],[DomainFacts::notice($d->fresh())['title']??null,DomainFacts::notice($d->fresh())['body']??null],'The page notice shows the hold with no step while the read is queued');
+        same('DNS records held while the first registrar check runs.',DomainDecisions::recordHold($d->fresh()),'A hold before the first scheduled read shows at once');
+        same(['DNS records held while the first registrar check runs.',null],[DomainNotices::notice($d->fresh())['title']??null,DomainNotices::notice($d->fresh())['body']??null],'The page notice shows the hold with no step while the read is queued');
         // Current Processing gates suppress a promised retry before a worker records records_disabled.
         $account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$d->server_id)->sole();
         \Paymenter\Extensions\Servers\Domains\Models\Account::whereKey($account->id)->update(['processing_enabled'=>false]);
@@ -43,13 +44,13 @@ nativeFixtureCases([
             ['records_disabled',0,'2030-01-15T18:30:00Z',null]];
         foreach ($waits as [$code,$tries,$due,$text]) {
             HoldingObservationWork::current($d->fresh())->update(['tries'=>$tries,'safe_code'=>$code,'due_at'=>(new DateTimeImmutable($due))->getTimestamp()]);
-            same($text,DomainFacts::recordHold($d->fresh()),'A held family waiting on '.$code.' due '.$due.' shows its wait');
-            if ($text!==null) { same([$text,null],[DomainFacts::notice($d->fresh())['title']??null,DomainFacts::notice($d->fresh())['body']??null],'The page notice shows the '.$code.' wait with no step'); }
+            same($text,DomainDecisions::recordHold($d->fresh()),'A held family waiting on '.$code.' due '.$due.' shows its wait');
+            if ($text!==null) { same([$text,null],[DomainNotices::notice($d->fresh())['title']??null,DomainNotices::notice($d->fresh())['body']??null],'The page notice shows the '.$code.' wait with no step'); }
         }
         $clock->instant=$siteClock;config(['domains.time_zone'=>null]);
         // The first scheduled read stops on the held family, as its finish records it.
         same(1,HoldingObservationWork::current($d->fresh())->update(['tries'=>1,'safe_code'=>'records_incomplete']),'The queued first read is the current work');
-        same("Sync stopped: this domain has CAA records, which can't be read from Enom here. Other domain facts were saved. Manage this domain's DNS at Enom.",DomainFacts::recordHold($d->fresh()),'CAA hold names the read limitation and where staff can manage DNS');
+        same("Sync stopped: this domain has CAA records, which can't be read from Enom here. Other domain facts were saved. Manage this domain's DNS at Enom.",DomainDecisions::recordHold($d->fresh()),'CAA hold names the read limitation and where staff can manage DNS');
         array_pop($state->dns);$tick();$observer->run($d->id,readRecords:true);
         expect(!ObservationRecords::held($d->fresh()),'Removing CAA clears the legacy hold');
     },
@@ -88,11 +89,11 @@ nativeFixtureCases([
         same(array_fill_keys(['dns','srv','ds','glue'],'supported'),$r['records']['expected_families'],'Wired refresh writes all four expectations');
         same(['records_unavailable','srv'],$hold(),'Failed family is named on the hold');
         $status=ObservationProjection::recordStatus($d->fresh(),$clock->now());same([true,'srv'],[$status['resume'],$status['failed_family']],'Staff status offers resume for the failed family');
-        same("Sync stopped: couldn't read SRV records. Other domain facts were saved. Use Sync now to try again.",DomainFacts::recordHold($d->fresh()),'Staff copy names the failed record family');
+        same("Sync stopped: couldn't read SRV records. Other domain facts were saved. Use Sync now to try again.",DomainDecisions::recordHold($d->fresh()),'Staff copy names the failed record family');
         // A failed Enom contacts read names contacts, not DNS records.
         $state->fault='GetContacts';$tick();$wired->run($d->id,readRecords:true);
         same(['records_unavailable','contacts'],$hold(),'Failed contacts read is named on the hold');
-        same("Sync stopped: couldn't read contacts. Other domain facts were saved. Use Sync now to try again.",DomainFacts::recordHold($d->fresh()),'Staff copy names the failed contacts read');
+        same("Sync stopped: couldn't read contacts. Other domain facts were saved. Use Sync now to try again.",DomainDecisions::recordHold($d->fresh()),'Staff copy names the failed contacts read');
         $state->fault='';$tick();
         $observation->calls=[];$recordStart=count($state->calls);
         $wired->run($d->id,readRecords:true);

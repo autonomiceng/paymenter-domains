@@ -18,7 +18,7 @@ same($renewNow,$owners->present($d->fresh())->renewalPrice,'The domain page show
 same($renewNow,(new DomainSummaries)->one($user,(int)$d->id,$clock->now()->getTimestamp())->renewalPrice,'The domain summary shows the Renew now price');
 same($renewNow,(new DomainSummaries)->listed($user,$clock->now()->getTimestamp())['managed:'.$d->id]->renewalPrice,'The Domains list shows the Renew now price');
 staffPanel();Illuminate\Support\Facades\Auth::setUser($staff);
-$staffPrice=\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::for($d->fresh())['Renewal price'];
+$staffPrice=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($d->fresh())['Renewal price'];
 same($renewNow.' / year',$staffPrice['value'],'Staff quote the same next renewal price as the customer');
 same($saved,$d->service->fresh()->price,'Reading renewal prices leaves the purchase price unchanged');
 $holder=app(\Paymenter\Extensions\Servers\Domains\Services\HolderPricing::class);
@@ -26,7 +26,7 @@ app()->bind(\Paymenter\Extensions\Servers\Domains\Services\HolderPricing::class,
 try{
     same('$10.99',$owners->present($d->fresh())->renewalPrice,'Missing page quote keeps the saved price');
     same('$10.99',(new DomainSummaries)->one($user,(int)$d->id,$clock->now()->getTimestamp())->renewalPrice,'Missing summary quote keeps the saved price');
-    same('$10.99 / year',\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::for($d->fresh())['Renewal price']['value'],'Missing staff quote uses the same saved fallback');
+    same('$10.99 / year',\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($d->fresh())['Renewal price']['value'],'Missing staff quote uses the same saved fallback');
 }finally{app()->instance(\Paymenter\Extensions\Servers\Domains\Services\HolderPricing::class,$holder);}
 foreach(['custom','complimentary'] as $mode){
     DB::table('domains_domains')->where('id',$d->id)->update(['price_mode'=>$mode]);

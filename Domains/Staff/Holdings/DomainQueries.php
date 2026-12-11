@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts,OperationQueries,StaffDomainInputs};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{OperationQueries,StaffDomainInputs};
 use Illuminate\Database\Eloquent\Builder;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 /** Exact holding binding, independent of today's seller. No financial interpretation of state labels. */
@@ -14,7 +14,7 @@ final class DomainQueries
             ->where('registrar_key',$d->registrar_key)->where('account_fingerprint',$d->account_fingerprint)
             ->where('authority_generation',$d->authority_generation);
     }
-    /** Rows whose status (DomainFacts::status) falls in one of the DomainStatus::SET keys.
+    /** Rows whose status (DomainDecisions::status) falls in one of the DomainStatus::SET keys.
      * The rule reads encrypted request data and has one copy, so rows are sorted in PHP, 200 at a time.
      * $ordersOff: the OperationQueries::ordersOffAccounts() snapshot the list's rows read. */
     public static function status(Builder $q, array $keys, ?array $ordersOff=null): Builder
@@ -28,9 +28,9 @@ final class DomainQueries
      * It asks only whether staff must act, so it reads a fixed number of queries per 200 rows (StaffDomainInputs $release). */
     public static function alerting(Builder $q): Builder
     {
-        return self::rows($q,fn(array $status,array $inputs)=>DomainFacts::note($status,$inputs['sync'],$inputs['no_account'])['act'],release:true);
+        return self::rows($q,fn(array $status,array $inputs)=>DomainDecisions::note($status,$inputs['sync'],$inputs['no_account'])['act'],release:true);
     }
-    /** Rows whose staff status (DomainFacts::status) and its inputs pass $keep. */
+    /** Rows whose staff status (DomainDecisions::status) and its inputs pass $keep. */
     private static function rows(Builder $q, \Closure $keep, ?array $ordersOff=null, bool $release=false): Builder
     {
         $ids=[];
@@ -40,11 +40,11 @@ final class DomainQueries
             foreach ($page as $d) {
                 if($release){
                     $account=$inputs[$d->id]['release']['accounts'][OperationQueries::accountKey($d->server_id,$d->registrar_key,$d->account_fingerprint)]??null;
-                    try{$sync=DomainFacts::sync($d,$account,isset($stopped[$d->id]),accountLoaded:true);}
+                    try{$sync=DomainDecisions::sync($d,$account,isset($stopped[$d->id]),accountLoaded:true);}
                     catch(\Illuminate\Contracts\Encryption\DecryptException){$sync='failed';}
                     $inputs[$d->id]+=['sync'=>$sync,'no_account'=>$account===null];
                 }
-                if ($keep(DomainFacts::status($d,$inputs[$d->id]),$inputs[$d->id])) { $ids[]=$d->id; }
+                if ($keep(DomainDecisions::status($d,$inputs[$d->id]),$inputs[$d->id])) { $ids[]=$d->id; }
             }
         },'domains_domains.id','id');
         return $q->whereIntegerInRaw('domains_domains.id',$ids);

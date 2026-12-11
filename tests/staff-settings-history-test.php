@@ -4,7 +4,8 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';
 use App\Models\{Server,Setting};
 use Illuminate\Support\Facades\{Auth,Crypt,DB,Schema};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts,Staff,TldFacts};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{Staff,TldFacts};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Domains;
 use Paymenter\Extensions\Servers\Domains\Audit\{Audit,EventSchema}; use Paymenter\Extensions\Servers\Domains\Services\{Installation,StaffSettingsReview as Review};
 extract(commerceFixture());Carbon\Carbon::setTestNow($now);$t=$tlds[0];
@@ -73,7 +74,7 @@ try{
     $unreadable=TldFacts::history($server->id,$t->id);
     same(null,$unreadable,'Corrupt current history returns strict null');
     tldPanel();
-    Livewire\Livewire::actingAs($u)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewTld::class,['record'=>$t->id])->assertSee(DomainFacts::UNREADABLE);
+    Livewire\Livewire::actingAs($u)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewTld::class,['record'=>$t->id])->assertSee(DomainDecisions::UNREADABLE);
 }finally{$current->update(['details'=>$ciphertext]);}
 same($ciphertext,(clone $current)->value('details'),'Current history restores the exact raw ciphertext');
 validatedHistory($server->id,$t->id,$u->id);

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/Support/nameserver-pages.php';
 use Illuminate\Support\Facades\{Auth,Cache,DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
 [$d,$driver]=$holding('nameserver-page-placeholder.com', NameserverEvidence::observed(['ns1.example.net','ns2.example.net'], 'enom_getdns', $clock->now()));
 Auth::setUser($viewer);
@@ -17,7 +17,7 @@ $saved=$registered; unset($saved['nameservers']); $d->fresh()->update(['observat
 $pages($d,null,'Missing registration evidence stays Missing');
 $d->fresh()->update(['observation'=>$registered]);
 same(null,$owners->present($d->fresh())->management['lock']['state'],'Registration does not invent customer lock');
-same(null,DomainFacts::for($d->fresh())['Transfer lock']['value'],'Registration does not invent staff lock');
+same(null,DomainDecisions::for($d->fresh())['Transfer lock']['value'],'Registration does not invent staff lock');
 $op=$submit($d,$driver,'nameservers',['nameservers'=>['ns3.example.net','ns4.example.net']]);
 same('succeeded',$management->run($op->id,$driver)->state,'Nameserver change has confirmed readback');
 $pages($d,['ns3.example.net','ns4.example.net'],'Management readback before any observation');
@@ -34,7 +34,7 @@ Cache::flush();
 $lock=$submit($d,$driver,'lock',['locked'=>false]);
 same('succeeded',$management->run($lock->id,$driver)->state,'Lock has real registrar readback');
 same(false,$owners->present($d->fresh())->management['lock']['state'],'Customer uses confirmed lock readback');
-same('Off',DomainFacts::for($d->fresh())['Transfer lock']['value'],'Staff uses the same confirmed lock readback');
+same('Off',DomainDecisions::for($d->fresh())['Transfer lock']['value'],'Staff uses the same confirmed lock readback');
 Cache::flush();
 $next=$submit($d,$driver,'nameservers',['nameservers'=>['ns5.example.net','ns6.example.net']]);
 same('succeeded',$management->run($next->id,$driver)->state,'A later nameserver change completes');
@@ -49,12 +49,12 @@ $pages($d,['ns7.example.net','ns8.example.net'],'Reconciliation projects the con
 same('refreshed',$observer->run($d->id),'A later observation preserves the management projection');
 $pages($d,['ns7.example.net','ns8.example.net'],'Observation keeps identity-checked management nameservers');
 same(['ns7.example.net','ns8.example.net'],$owners->present($d->fresh())->management['nameservers']['current'],'Customer form retains registrar readback');
-same(['ns7.example.net','ns8.example.net'],DomainFacts::for($d->fresh())['Nameservers']['value'],'Staff retains registrar readback');
+same(['ns7.example.net','ns8.example.net'],DomainDecisions::for($d->fresh())['Nameservers']['value'],'Staff retains registrar readback');
 $observed=$d->fresh()->observation;
 $confirmedLock=$observed['sections']['lock'];
 $flags=static function(?bool $expected, string $why)use($d,$owners):void {
     same($expected,$owners->present($d->fresh())->management['lock']['state'],$why.' customer lock');
-    same($expected===null?null:($expected?'On':'Off'),DomainFacts::for($d->fresh())['Transfer lock']['value'],$why.' staff lock');
+    same($expected===null?null:($expected?'On':'Off'),DomainDecisions::for($d->fresh())['Transfer lock']['value'],$why.' staff lock');
     same($expected===null?null:false,$owners->present($d->fresh())->management['privacy']['state'],$why.' customer privacy');
 };
 $flags(false,'Matching lock section takes precedence over snapshot');

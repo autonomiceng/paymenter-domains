@@ -98,7 +98,7 @@ $page->assertActionHidden('release')->assertActionHidden('refund')->assertAction
 same(['recheck'],array_values(array_filter(['recheck','resume_reads'],fn($a)=>Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::relevant($a,$heldOp->fresh()))),'One Check status at a time');
 // Each account cause names its own fix; provider evidence keeps release hidden.
 $links=[];
-same(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::getUrl(['account'=>$active->server_id]),Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::for($active)['Registrar']['url'],'Registrar row opens that account');
+same(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::getUrl(['account'=>$active->server_id]),Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($active)['Registrar']['url'],'Registrar row opens that account');
 same(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarSetup::getUrl(),RegistrarFacts::accountUrl(0),'A missing account opens the list');
 same(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::getUrl(['account'=>$active->server_id,'switch'=>'orders']).'#switch-orders',RegistrarFacts::accountUrl($active->server_id,'orders'),'A switch link carries its anchor');
 same(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarSetup::getUrl(),RegistrarFacts::accountUrl(0,'orders'),'A missing account has no switch to land on');
@@ -398,7 +398,7 @@ same(['Check 2 requests Paid orders on '.$name($heldOp->server_id).' have no reg
 same($oneAccount,$twoAccounts,'Held accounts are read together, not one by one');
 // The Domains list shows both held accounts, each with the link to its requests.
 $domains=Livewire::actingAs(Auth::user())->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ListDomains::class)->assertSuccessful();
-foreach ([RegistrarFacts::requestsUrl((int)$heldOp->server_id,[],paidUncertainty:true),Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::requestUrl(['request'=>$doneOp->id])] as $url) {
+foreach ([RegistrarFacts::requestsUrl((int)$heldOp->server_id,[],paidUncertainty:true),Paymenter\Extensions\Servers\Domains\Admin\Support\DomainNotices::requestUrl(['request'=>$doneOp->id])] as $url) {
     expect(is_string($url)&&str_contains($domains->html(),'href="'.e($url).'"'),'Each held account links to its requests on the Domains list');
 }
 foreach ($saved as $row) { DB::table('domains_operations')->where('id',$row->id)->update(['state'=>$row->state,'safe_code'=>$row->safe_code]); }

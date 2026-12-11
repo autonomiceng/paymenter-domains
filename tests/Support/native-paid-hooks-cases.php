@@ -48,7 +48,7 @@ same($operation,$missing->fresh()->getRawOriginal(),'Deferred work preserves ope
 $notice='Required Service listeners are missing in this process: Service saving model event. New registrations and transfers that run here wait until a healthy process picks them up.';
 same($notice,NativePaidHooks::notices()['Paymenter payment events'],'Payment events notice describes current process');
 Illuminate\Support\Facades\Auth::login($staff);
-expect(!isset(Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::for($missing->domain)['Paymenter payment events']),'Process notice lives with registrar setup, not on each domain');
+expect(!isset(Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($missing->domain)['Paymenter payment events']),'Process notice lives with registrar setup, not on each domain');
 $paymentEvents=array_values(array_filter(Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::system()['failing'],fn(array $row)=>$row['label']==='Payment events'));
 expect(count($paymentEvents)===1&&$paymentEvents[0]['tone']==='danger'&&is_string($paymentEvents[0]['cause'])&&$paymentEvents[0]['cause']!=='','Missing service listeners fail the Payment events system check with a fix');
 $check=$paymentEvents[0]['cause'];
@@ -58,7 +58,7 @@ Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\A
 foreach($saving as$listener){Event::listen($savingEvent,$listener);}
 same([],NativePaidHooks::serviceMissing(),'Real saving guards restored');
 same('Available',NativePaidHooks::notices()['Paymenter payment events'],'Healthy payment events notice clears');
-expect(!isset(Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::for($missing->domain)['Paymenter payment events']),'Healthy domain fact clears');
+expect(!isset(Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($missing->domain)['Paymenter payment events']),'Healthy domain fact clears');
 Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$missing->server_id])->assertDontSee($check);
 Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$missing->domain_id])->assertDontSee($notice);
 $manual($missing);$work->operation($missing->id);

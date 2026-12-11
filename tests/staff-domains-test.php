@@ -12,7 +12,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{L
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts,Labels,OneLine,RequestFacts,Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainNotices,Labels,OneLine,RequestFacts,Staff};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries;
 use Paymenter\Extensions\Servers\Domains\Policies\DomainPolicy;
@@ -82,7 +83,7 @@ try {
         $expected=array_map(fn($d)=>$d->id,$included);sort($expected);
         same($expected,DomainQueries::status(Domain::query(),$groups)->orderBy('id')->pluck('id')->all(),'SQL status selection matches exact native filter membership');
     }
-    same(['Under review','Import not confirmed. Check open invoices.'],[DomainFacts::status($pending)['label'],DomainFacts::statusLine(DomainFacts::status($pending))],'Pending import needs staff action');
+    same(['Under review','Import not confirmed. Check open invoices.'],[DomainDecisions::status($pending)['label'],DomainDecisions::statusLine(DomainDecisions::status($pending))],'Pending import needs staff action');
 } finally {DB::rollBack();}
 DB::table('domains_domains')->where('id',$active->id)->update(['provenance'=>null]);
 $acquisition=$active->operations()->sole();$storedState=$acquisition->state;
@@ -91,11 +92,11 @@ foreach(['held'=>['Under review','Not sent. Check request #'.$acquisition->id.'.
     DB::table('domains_operations')->where('id',$acquisition->id)->update(['state'=>$shown]);
     staffFilter(Livewire::actingAs($viewer)->test(ListDomains::class),'status',['under_review'])->assertCanSeeTableRecords([$active]);
     staffFilter(Livewire::actingAs($viewer)->test(ListDomains::class),'status',['active','pending_transfer'])->assertCanNotSeeTableRecords([$active]);
-    same($read,[DomainFacts::status($active->fresh())['label'],DomainFacts::statusLine(DomainFacts::status($active->fresh()))],'Latest acquisition: the customer word, then its request');
+    same($read,[DomainDecisions::status($active->fresh())['label'],DomainDecisions::statusLine(DomainDecisions::status($active->fresh()))],'Latest acquisition: the customer word, then its request');
 }
 DB::table('domains_operations')->where('id',$acquisition->id)->update(['state'=>'succeeded']);
 staffFilter(Livewire::actingAs($viewer)->test(ListDomains::class),'status',['under_review'])->assertCanSeeTableRecords([$active]);
-same(['Under review','Check the domain and its requests.'],[DomainFacts::status($active->fresh())['label'],DomainFacts::statusLine(DomainFacts::status($active->fresh()))],'Stored review status without a held acquisition');
+same(['Under review','Check the domain and its requests.'],[DomainDecisions::status($active->fresh())['label'],DomainDecisions::statusLine(DomainDecisions::status($active->fresh()))],'Stored review status without a held acquisition');
 DB::table('domains_domains')->where('id',$active->id)->update(['status'=>'active']);
 DB::table('domains_operations')->where('id',$acquisition->id)->update(['state'=>$storedState]);
 
@@ -117,7 +118,7 @@ DB::table('domains_operations')->where('id',$op->id)->update(['authority_generat
 $copy=$active->fresh();$p=$copy->observation;$p['record_hold']['identity']['generation']=0;$copy->update(['observation'=>$p]);
 Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertDontSee('Sync stopped');
 $p=$copy->fresh()->observation;unset($p['record_hold']);$copy->update(['observation'=>$p]);
-same(null,DomainFacts::recordHold($copy->fresh()),'An ordinary domain has no record alert');
+same(null,DomainDecisions::recordHold($copy->fresh()),'An ordinary domain has no record alert');
 $work=DB::table('domains_observation_work')->insertGetId(['server_id'=>$held->server_id,'account_fingerprint'=>$held->account_fingerprint,
     'domain_id'=>$held->id,'generation'=>$held->authority_generation,'due_at'=>0]);
 foreach (['read_unavailable','budget_exhausted','superseded']as$code) {
@@ -129,7 +130,7 @@ foreach (['read_unavailable','budget_exhausted','superseded']as$code) {
         expect(!$recordService::stopped($held->fresh()),'Foreign scheduled work never stops this holding');DB::table('domains_observation_work')->where('id',$work)->update([$field=>$old]);
     }
 }
-$sync=static function()use($held): array { $f=DomainFacts::for($held->fresh()); return array_key_exists('Last sync',$f)?[$f['Last sync']['value'],$f['Last sync']['sub']]:['absent',null]; };
+$sync=static function()use($held): array { $f=DomainDecisions::for($held->fresh()); return array_key_exists('Last sync',$f)?[$f['Last sync']['value'],$f['Last sync']['sub']]:['absent',null]; };
 foreach ([['read_unavailable',1],['budget_exhausted',5]] as [$code,$tries]) {
     DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>$code,'tries'=>$tries]);
     same(['Read stopped',null],$sync(),'Stopped read row does not repeat the notice or cause');
@@ -142,7 +143,7 @@ foreach ([null,'healthy_pending','refreshed','unresolved'] as $code) {
 }
 DB::table('domains_domains')->where('id',$held->id)->update(['last_synced_at'=>'2026-10-20 15:05:00']);
 $readAt=$held->fresh()->last_synced_at->getTimestamp();
-$syncAt=static fn()=>DomainFacts::for($held->fresh())['Last sync']['at']??null;
+$syncAt=static fn()=>DomainDecisions::for($held->fresh())['Last sync']['at']??null;
 same($readAt,$syncAt(),'Last sync shows the saved read time');
 $previousClock=app(Clock::class);
 $expiry=new DateTimeImmutable('2026-10-20T16:00:00Z');
@@ -150,18 +151,18 @@ $leaseClock=new FakeClock($expiry->modify('-1 second'));
 app()->instance(Clock::class,$leaseClock);
 try {
     DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>null,'claim'=>str_repeat('a',32),'lease_until'=>$expiry->getTimestamp(),'tries'=>1]);
-    $row=DomainFacts::for($held->fresh())['Last sync'];
+    $row=DomainDecisions::for($held->fresh())['Last sync'];
     $hint=$row['sub'];
     same([$readAt,true],[$row['at'],is_string($hint)&&$hint!==''],'Last sync shows an in-progress hint and keeps the saved read time before lease expiry');
     Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$held->id])->assertSee($hint);
 
     $leaseClock->instant=$expiry;
-    $row=DomainFacts::for($held->fresh())['Last sync'];
+    $row=DomainDecisions::for($held->fresh())['Last sync'];
     same([$readAt,null],[$row['at'],$row['sub']],'Last sync drops the in-progress hint and keeps the saved read time at lease expiry');
     Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$held->id])->assertDontSee($hint);
 } finally {app()->instance(Clock::class,$previousClock);}
 DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'unmapped_reason_code']);
-expect(!str_contains(json_encode(DomainFacts::for($held->fresh())),'unmapped_reason_code'),'Unknown saved work code never echoes');
+expect(!str_contains(json_encode(DomainDecisions::for($held->fresh())),'unmapped_reason_code'),'Unknown saved work code never echoes');
 DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'read_unavailable','generation'=>$held->authority_generation+1]);
 same([$readAt,null],[$syncAt(),HoldingObservationWork::currentId($held->fresh())],'Foreign work cannot replace the last read time');
 DB::table('domains_domains')->where('id',$held->id)->update(['last_synced_at'=>null]);
@@ -174,7 +175,7 @@ foreach ([['status',['under_review'],[$held,$long],[$active]],['server_id','2',[
 DB::table('domains_operations')->where('domain_id',$long->id)->update(['state'=>'uncertain']);
 staffFilter(Livewire::actingAs($viewer)->test(ListDomains::class),'status',['under_review'])->assertCanSeeTableRecords([$held,$long])->assertCanNotSeeTableRecords([$active]);
 same([$long->id],\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries::attention(Domain::query(),['uncertain'])->pluck('id')->all(),'Unconfirmed transfer query');
-same(['Under review','Old registrar needs approval. Check request #'.$long->operations()->sole()->id.'.'],[DomainFacts::status($long->fresh())['label'],DomainFacts::statusLine(DomainFacts::status($long->fresh()))],'Unconfirmed transfer reads as its request, with its saved reason');
+same(['Under review','Old registrar needs approval. Check request #'.$long->operations()->sole()->id.'.'],[DomainDecisions::status($long->fresh())['label'],DomainDecisions::statusLine(DomainDecisions::status($long->fresh()))],'Unconfirmed transfer reads as its request, with its saved reason');
 // Rejected paid obligations remain visible even when a credit retry failed.
 $review=$long->operations()->sole();
 DB::table('domains_operations')->where('id',$review->id)->update(['state'=>'rejected','funding_basis'=>'paid_invoice','safe_code'=>'transfer_code_timeout']);
@@ -183,7 +184,7 @@ expect(RefundCandidates::matches($review),'Paid timeout is a review candidate, n
 same(['No credit added','credit'],[RequestFacts::for($review)['refund'],RequestFacts::for($review)['refund_fix']],'Failed credit retry candidate is visible with its fix');
 // A failed request reads Failed for customer and staff. The step points at the failed request.
 staffFilter(Livewire::actingAs($viewer)->test(ListDomains::class),'status',['failed'])->assertCanSeeTableRecords([$long]);
-same('Request failed. Check request #'.$review->id.'.',DomainFacts::status($long->fresh())['step'],'Failed request step on a pending transfer');
+same('Request failed. Check request #'.$review->id.'.',DomainDecisions::status($long->fresh())['step'],'Failed request step on a pending transfer');
 $review->safe_code='transfer_provider_rejected'; expect(!RefundCandidates::matches($review),'Sent rejection is not an unsent credit candidate');
 DB::table('domains_operations')->where('id',$review->id)->update(['safe_code'=>'transfer_provider_rejected']);
 same([$long->id],\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries::registrarRejected(Domain::query())->pluck('id')->all(),'Registrar rejected query');
@@ -211,7 +212,7 @@ $customer=staffUser([]); $customer->update(['role_id'=>null]);
 Livewire::actingAs($customer)->test(ViewDomain::class,['record'=>$held->id])->assertForbidden();
 // Direct support entry points require view too; cost-only/owner IDs grant nothing.
 Auth::setUser($customer);
-try { DomainFacts::for($held); expect(false,'Customer read denied'); } catch (Symfony\Component\HttpKernel\Exception\HttpException $e) { same(403,$e->getStatusCode(),'Support default deny'); }
+try { DomainDecisions::for($held); expect(false,'Customer read denied'); } catch (Symfony\Component\HttpKernel\Exception\HttpException $e) { same(403,$e->getStatusCode(),'Support default deny'); }
 Auth::setUser($viewer); $op=$held->operations()->first();
 $op->safe_code='PRIVATE-UNKNOWN'; same('Missing. Check the request history.',RequestFacts::for($op)['reason'],'Unknown private strings never echo');
 foreach(['provider exception: secret','<script>secret</script>',"read_failed\nsecret",str_repeat('a',65),'unsafe__code','_unsafe'] as $invalid){
@@ -381,7 +382,7 @@ $guarded=clone $ordinary; $guarded->state='held'; $guarded->safe_code='namesilo_
 expect(!str_ends_with(RequestFacts::notice($guarded)['title'],'..'),'Hold notice has one period');
 $guardedRow=$held->operations()->first(); $guardedSaved=$guardedRow->only(['state','safe_code']);
 DB::table('domains_operations')->where('id',$guardedRow->id)->update(['state'=>'held','safe_code'=>'namesilo_account_guard']);
-expect(!str_ends_with(DomainFacts::notice($held->fresh())['title'],'..'),'Domain notice has one period');
+expect(!str_ends_with(DomainNotices::notice($held->fresh())['title'],'..'),'Domain notice has one period');
 DB::table('domains_operations')->where('id',$guardedRow->id)->update($guardedSaved);
 expect(!array_key_exists('refund',$plain)&&$plain['outcome']===null&&!isset($plain['correction'])&&!isset($plain['audit']),'Ordinary rows omit refund, outcome, corrections and audit');
 same('$0.00',\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::exact('0'),'Known zero is distinct'); same(null,\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::exact(null),'Unknown cost is not zero');

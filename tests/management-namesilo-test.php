@@ -8,7 +8,8 @@ require __DIR__.'/Support/owner-pages.php';
 require __DIR__.'/Support/staff-panel.php';
 use App\Models\Invoice;
 use Illuminate\Support\Facades\{Auth,Cache};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts,Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Data\{ManagementRequest, RequestBudget, RequestContext, RequestOrigin, PrivacyMode, Support};
 [$d,$driver,$original]=$holding('baseline');
 staffPanel(); $viewer=staffUser([Staff::VIEW]); Auth::setUser($viewer);
@@ -27,7 +28,7 @@ foreach ([['nameservers',['nameservers'=>['NS3.EXAMPLE.NET.','ns4.example.net']]
     same(null,$op->invoice_id,'Free baseline has no invoice');
     if (in_array($action,['privacy_enable','privacy_disable'],true)) {
         same($action==='privacy_enable',$owners->present($d->fresh())->management['privacy']['state'],'Customer reads confirmed NameSilo privacy');
-        same($action==='privacy_enable'?'On':'Off',DomainFacts::for($d->fresh())['WHOIS privacy']['value'],'Staff reads confirmed NameSilo privacy');
+        same($action==='privacy_enable'?'On':'Off',DomainDecisions::for($d->fresh())['WHOIS privacy']['value'],'Staff reads confirmed NameSilo privacy');
     }
     $nativeBeforeReplay = nativeFinancialSnapshot($op);
     $before=$ms->calls; $management->run($op->id,$driver); same($before,$ms->calls,'Completed operation never replays');

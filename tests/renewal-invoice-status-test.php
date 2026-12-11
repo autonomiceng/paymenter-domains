@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Services\{ObligationAlerts,RenewalCycles};
 
 staffPanel();Auth::login($staff);
@@ -27,7 +27,7 @@ same('pending',$replacement->status,'A new renewal invoice is open for the same 
 $replacementOp=$d->operations()->where('invoice_id',$replacement->id)->sole();
 same($old->base_expires_at->format('Y-m-d'),$replacementOp->base_expires_at->format('Y-m-d'),'Replacement is for the cancelled renewal cycle');
 ObligationAlerts::record($d,'operation_review',$clock->now()->getTimestamp());
-$facts=DomainFacts::for($d->fresh());
+$facts=DomainDecisions::for($d->fresh());
 same([\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceName((int)$replacement->id),'Awaiting payment'],[$facts['Open invoice']['value'],$facts['Open invoice']['sub']],'Billing names the current invoice before another reminder check');
 Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id])->assertSuccessful()
     ->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceName((int)$replacement->id))->assertDontSee('Unpaid renewal invoice cancelled')

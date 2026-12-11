@@ -4,7 +4,8 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Contracts;
 use App\Models\{Service,User};
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts,Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts,OwnedDomains,ReminderTemplates,TransferInputs};
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -44,8 +45,8 @@ final class Reads
     {
         try{Staff::requireView();}catch(HttpException $error){if($error->getStatusCode()!==403){throw $error;}return null;}
         $d=Domain::where('service_id',$service->id)->first();if(!$d){return null;}
-        $status=DomainFacts::status($d);
-        return ['label'=>$status['label'],'tone'=>$status['tone'],'tooltip'=>DomainFacts::statusLine($status)];
+        $status=DomainDecisions::status($d);
+        return ['label'=>$status['label'],'tone'=>$status['tone'],'tooltip'=>DomainDecisions::statusLine($status)];
     }
     /** The user owns this holding by both the native service and order and the Domains record. */
     public static function ownsHolding(User $user, int $id): bool

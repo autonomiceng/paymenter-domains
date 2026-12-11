@@ -7,11 +7,12 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainStatus, RequestStatus};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 /** The staff view of a domain's status: the customer's status words, with the one staff step under them.
  * Status words come from DomainStatus, except held registrations and staff-held transfers: both read Under review, amber for staff and cyan for customers (P-STA-8). The step is staff-only.
  * Where the domain only says a request is in the way, the head word stays the customer's and the step names that request (RequestFacts::status reason).
  * Request history and every open alert stay on the domain and request pages.
- * This is the only copy of the rule: the list, the heading and the status filter all read it through DomainFacts::status(). */
+ * This is the only copy of the rule: the list, the heading and the status filter all read it through DomainDecisions::status(). */
 final class StaffDomainStatus
 {
     /** Domain statuses that wait on the latest acquisition request. */
@@ -35,7 +36,7 @@ final class StaffDomainStatus
     /** Departure ends registrar and renewal work. Retained money, loss and delivery alerts still name a staff step. */
     private const DEPARTED_STEPS = ['operation_review', 'held_obligation', 'departure_review', 'observation_review',
         'unknown_expiry', 'unknown_price', 'renewal_funds', 'renewal_unpaid', 'missing_execution', 'missing_obligation', 'imported_renewal_unproven'];
-    /** $shared is the status the customer sees and $state the state it came from (DomainFacts::status). $alerts, $renewal, $waiting and $ordersOff come from StaffDomainInputs.
+    /** $shared is the status the customer sees and $state the state it came from (DomainDecisions::status). $alerts, $renewal, $waiting and $ordersOff come from StaffDomainInputs.
      * An open alert names the step unless the row already has a specific one (a held request, an import) or has ended.
      * With no alert, an open renewal says what happens next on a domain that is otherwise Active.
      * @param array{key:string,label:string,tone:string,reason:?string} $shared
@@ -80,7 +81,7 @@ final class StaffDomainStatus
     }
     /** Late money is checked first by the caller, so it takes the step. */
     public static function late(array $shared): array
-    { return [...self::forStaff($shared), 'step' => DomainFacts::alertCause('acquisition_late_money'), 'request' => null, 'act' => true, 'alert' => 'acquisition_late_money']; }
+    { return [...self::forStaff($shared), 'step' => DomainDecisions::alertCause('acquisition_late_money'), 'request' => null, 'act' => true, 'alert' => 'acquisition_late_money']; }
     private static function forStaff(array $shared): array
     { return in_array($shared['reason'], self::CUSTOMER_ONLY, true) ? [...$shared, 'reason' => null] : $shared; }
     /** @return array{0:?string,1:bool,2:?int} step, whether the step is already specific, and the request it names */
@@ -93,7 +94,7 @@ final class StaffDomainStatus
             $pickup=$state==='transfer_pending'&&Operations::waitsForCode($op);
             $readyOp=$pickup?clone $op:$op;
             if($pickup){$readyOp->state='queued';}
-            try { $ready=RequestFacts::readyMessage($readyOp,$accounts,$release); } catch (\Throwable) { return [DomainFacts::UNREADABLE.self::check($op->id),true,$op->id]; }
+            try { $ready=RequestFacts::readyMessage($readyOp,$accounts,$release); } catch (\Throwable) { return [DomainDecisions::UNREADABLE.self::check($op->id),true,$op->id]; }
             if ($ready!==null) {
                 return [$ready.self::ordersOrCheck($readyOp,$ready,$accounts),true,$op->id];
             }
@@ -101,7 +102,7 @@ final class StaffDomainStatus
             // A sent transfer whose reads stopped is a staff check, by the rule its review alert uses. That rule reads saved
             // data, so a row that can't be read names the check instead of breaking the list.
             try { $review=ObligationAlerts::sentTransferReview($op, $d, app(Clock::class)->now()->getTimestamp()); }
-            catch (\Throwable) { return [DomainFacts::UNREADABLE.self::check($op->id),true,$op->id]; }
+            catch (\Throwable) { return [DomainDecisions::UNREADABLE.self::check($op->id),true,$op->id]; }
             if ($review) {
                 return [self::sentence(RequestFacts::delayedTransfer($op) ? 'Transfer is taking too long.' : RequestStatus::UNCONFIRMED).self::check($op->id), true, $op->id];
             }
@@ -130,7 +131,7 @@ final class StaffDomainStatus
     /** @return array{0:string,1:?int} */
     private static function alert(array $alert, Domain $d): array
     {
-        $step = self::sentence(DomainFacts::alertCause($alert['code'], $d));
+        $step = self::sentence(DomainDecisions::alertCause($alert['code'], $d));
         if (!$alert['request']) { return [$step, null]; }
         // Some causes already end by sending staff to the request. Name it there, once.
         $open = self::check($alert['request']);
@@ -167,7 +168,7 @@ final class StaffDomainStatus
         if ($departed) { $alerts = array_values(array_filter($alerts, fn(array $a) => !($a['money'] ?? false))) ?: $alerts; }
         $requests = array_values(array_filter($alerts, fn(array $a) => ($a['request'] ?? null) !== null && in_array($a['code'], ['operation_review', 'held_obligation'], true)));
         $pool = $requests !== [] ? $requests : array_values($alerts);
-        foreach ($pool as $alert) { if ((DomainFacts::ALERTS[$alert['code']][1] ?? null) === 'danger') { return $alert; } }
+        foreach ($pool as $alert) { if ((DomainDecisions::ALERTS[$alert['code']][1] ?? null) === 'danger') { return $alert; } }
         return $pool[0];
     }
     public static function sentence(string $text): string

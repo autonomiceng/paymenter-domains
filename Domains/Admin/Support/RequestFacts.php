@@ -18,6 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{ExecutionRecord, RegistrarReply, 
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalDecision;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 /** Request page facts and its one notice. A null fact value is Missing and its "_sub" key names the cause. A page that lists
  * several requests passes each renewal's facts from one RenewalAttempt::loaded() read. */
 final class RequestFacts
@@ -455,7 +456,7 @@ final class RequestFacts
     public static function notice(Operation $op, ?array $facts = null): ?array
     {
         $facts ??= self::for($op);
-        if ($facts['unreadable']??false) { return ['title'=>DomainFacts::UNREADABLE,'tone'=>'danger']; }
+        if ($facts['unreadable']??false) { return ['title'=>DomainDecisions::UNREADABLE,'tone'=>'danger']; }
         if ($op->state==='held' && $op->safe_code==='new_account_review_required') {
             $decision=$op->policy['new_account_review'];
             $usd=fn(int $minor)=>MoneyDisplay::exact(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal($minor),'USD');

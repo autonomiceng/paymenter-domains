@@ -6,7 +6,8 @@ require __DIR__.'/Support/staff-panel.php';
 use Illuminate\Support\Facades\{Auth, DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{ListDomains, ViewDomain};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts, Staff, StaffDomainInputs};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainNotices, Staff, StaffDomainInputs};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus;
 use Paymenter\Extensions\Servers\Domains\Services\{ObligationAlerts, RenewalOwnership};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
@@ -17,28 +18,28 @@ $viewer=staffUser([Staff::VIEW]); Auth::setUser($viewer);
 $domain->update(['observation'=>[...$domain->observation,'renewal_ownership'=>[
     'identity'=>ObservationRecords::identity($domain),'owned'=>false,'at'=>gmdate(DATE_ATOM)]]]);
 // Exercise the actual rendered page for every known state, including derived and unfamiliar states.
-foreach(array_keys(DomainFacts::ALERTS) as $code){ObligationAlerts::record($domain,$code,time());}
+foreach(array_keys(DomainDecisions::ALERTS) as $code){ObligationAlerts::record($domain,$code,time());}
 // A sync alert only counts while the sync is stopped, because Resume sync is its way out.
 DB::table('domains_observation_work')->insert(['server_id'=>$domain->server_id,'account_fingerprint'=>$domain->account_fingerprint,
     'domain_id'=>$domain->id,'generation'=>$domain->authority_generation,'due_at'=>0,'safe_code'=>'read_unavailable','tries'=>1]);
 // The stopped-sync row already names this alert; it does not repeat the generic cause.
 $pageCause=static function(string $code)use($domain):string {
-    $current=$domain->fresh();$notice=DomainFacts::notice($current);
+    $current=$domain->fresh();$notice=DomainNotices::notice($current);
     if($code==='observation_review'&&($notice['resume']??false)){
         expect(is_string($notice['title']??null)&&$notice['title']!=='','A stopped read has a real notice title');return $notice['title'];
     }
-    return DomainFacts::alertCause($code);
+    return DomainDecisions::alertCause($code);
 };
-same('Sync stopped. Ask staff who can resume sync.',DomainFacts::alertCause('observation_review'),'The list cause names staff with resume permission');
+same('Sync stopped. Ask staff who can resume sync.',DomainDecisions::alertCause('observation_review'),'The list cause names staff with resume permission');
 $hidden=[];
 foreach([...array_keys(DomainStatus::STATES),'unknown'] as $status){
     DB::table('domains_domains')->where('id',$domain->id)->update(['status'=>$status,'provider_expires_at'=>null,'last_synced_at'=>null]);
     $html=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$domain->id])->assertSuccessful()->html();
     $text=html_entity_decode(strip_tags($html),ENT_QUOTES);
-    foreach(DomainFacts::ALERTS as $code=>[$row]){
+    foreach(DomainDecisions::ALERTS as $code=>[$row]){
         $cause=$pageCause($code);
         // Nothing syncs on an ended or departed domain, so a stopped sync is no job there. Confirming a departure resolves it.
-        if($code==='observation_review'&&(DomainFacts::ended($domain->fresh())||$status==='departed')){
+        if($code==='observation_review'&&(DomainDecisions::ended($domain->fresh())||$status==='departed')){
             if($status==='departed'){ObservationRecords::hold($domain->fresh(),'read_unavailable',new DateTimeImmutable);}
             $alerts=StaffDomainInputs::for([$domain->fresh()])[$domain->id]['alerts'];
             same(false,in_array('observation_review',array_column($alerts,'code'),true),'Stopped-sync alerts are ineligible for '.$status);
@@ -46,7 +47,7 @@ foreach([...array_keys(DomainStatus::STATES),'unknown'] as $status){
         }
         // A departure review applies only while this current holding is fenced, never to a pending acquisition or ended domain.
         if($code===RenewalOwnership::REVIEW&&!RenewalOwnership::blocked($domain->fresh())){continue;}
-        if(!str_contains($text,$cause)||$code==='observation_review'&&DomainFacts::sync($domain->fresh())!=='failed'){$hidden[]=$code.'/'.$status;}
+        if(!str_contains($text,$cause)||$code==='observation_review'&&DomainDecisions::sync($domain->fresh())!=='failed'){$hidden[]=$code.'/'.$status;}
     }
 }
 same([],$hidden,'No open alert may be hidden on a domain page: '.implode(', ',$hidden));
@@ -72,18 +73,18 @@ DB::table('domains_obligation_alerts')->where('domain_id',$domain->id)->where('c
 Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable($domain->domain)->assertSee('Renewal invoice missing')->assertDontSee('Expiry missing');
 Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$domain->id])->assertDontSee('Expiry missing')->assertSee('Renewal invoice missing');
 // Every allowlisted kind, including late payments, has its cause, as the list's one clause, in the actual list cell.
-foreach([...array_keys(DomainFacts::ALERTS),'acquisition_late_money'] as $code){
+foreach([...array_keys(DomainDecisions::ALERTS),'acquisition_late_money'] as $code){
     DB::table('domains_obligation_alerts')->where('domain_id',$domain->id)->update(['resolved_at'=>time()]);
     $domain->update(['status'=>$code===RenewalOwnership::REVIEW?'active':'registration_pending']);
     ObligationAlerts::record($domain,$code,time());
-    Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable($domain->domain)->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Support\ListNote::clause(DomainFacts::alertCause($code)));
+    Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable($domain->domain)->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Support\ListNote::clause(DomainDecisions::alertCause($code)));
 }
 // Unreadable renewal settings hide billing rows, but never their alert causes.
 DB::table('domains_obligation_alerts')->where('domain_id',$domain->id)->update(['resolved_at'=>time()]);
-foreach(array_keys(DomainFacts::ALERTS) as $code){ObligationAlerts::record($domain,$code,time());}
+foreach(array_keys(DomainDecisions::ALERTS) as $code){ObligationAlerts::record($domain,$code,time());}
 DB::table('domains_domains')->where('id',$domain->id)->update(['renewal_policy'=>'unreadable']);
 $unreadable=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$domain->id])->assertSee('Open alerts');
-foreach(array_keys(DomainFacts::ALERTS) as $code){if($code!==RenewalOwnership::REVIEW||RenewalOwnership::blocked($domain->fresh())){$unreadable->assertSee($pageCause($code));}}
+foreach(array_keys(DomainDecisions::ALERTS) as $code){if($code!==RenewalOwnership::REVIEW||RenewalOwnership::blocked($domain->fresh())){$unreadable->assertSee($pageCause($code));}}
 $unreadable->assertSee('Read stopped');
 // Unknown kinds still surface safely, without printing stored codes.
 DB::table('domains_obligation_alerts')->where('domain_id',$domain->id)->update(['resolved_at'=>time()]);

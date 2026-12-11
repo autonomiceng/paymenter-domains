@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/departure-credit.php';
 use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Presentation\{State,StatusPill};
 use Paymenter\Extensions\Servers\Domains\Services\DomainSummaries;
 
@@ -28,7 +28,7 @@ $listed=static function(string $query)use($owner):array{
 same([[$d->domain],1,1],$listed(''),'All lists and counts the departed domain, and the Inactive tab counts it');
 same([[$d->domain],1,1],$listed('?status=inactive'),'The Inactive tab lists the departed domain');
 // Staff read the same word and reason, with no step, on the list and the domain page.
-$status=DomainFacts::status($d->fresh());
+$status=DomainDecisions::status($d->fresh());
 same(['transferred_away','Transferred away','Moved to another registrar',null,false],[$status['key'],$status['label'],$status['reason'],$status['step'],$status['act']],'Staff read the saved departure with nothing to do');
 same(State::TransferredAway,State::tryFrom($status['key']),'The staff head shows the transferred away status');
 // The staff page reads the saved departure: its staff note and who confirmed it, without the review's sections.
@@ -38,7 +38,7 @@ Livewire\Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id])-
     // Nothing on the page changes the departed domain: no registrar read, departure step or free renewal is offered.
     ->assertActionHidden('sync_now')->assertActionHidden('check_departure')->assertActionHidden('confirm_departure')
     ->assertActionHidden('resume_observation')->assertActionHidden('complimentary_renewal');
-same([false,[]],[DomainFacts::syncNow($d->fresh()),array_values(array_filter(Paymenter\Extensions\Servers\Domains\Admin\Support\HoldingActions::make($d->fresh()),fn($a)=>$a->isVisible()))],
+same([false,[]],[DomainDecisions::syncNow($d->fresh()),array_values(array_filter(Paymenter\Extensions\Servers\Domains\Admin\Support\HoldingActions::make($d->fresh()),fn($a)=>$a->isVisible()))],
     'A departed domain offers no sync and no renewal invoice action');
 // History keeps the departure's saved outcomes, with the exact saved credit, after the earlier registrar reads.
 $saved=$d->fresh()->renewal_policy['departure'];

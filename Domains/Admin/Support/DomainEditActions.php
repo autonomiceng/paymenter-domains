@@ -12,6 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, ContactValidation, OwnedDomains, OwnerFormValidation, OwnerFormStale};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementForms, ManagementProgress, TransferOutHeld};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 /** Staff edits on the domain page: the owner's form path and every check it runs, credited to the staff member. */
 final class DomainEditActions
 {
@@ -62,7 +63,7 @@ final class DomainEditActions
     {
         $plain=static fn(string $held,?int $request=null,?string $first=null)=>['held'=>$held,'note'=>$held,'request'=>$request,'first'=>$first];
         return match(true) {
-            \Paymenter\Extensions\Servers\Domains\Services\RenewalStop::policy($d)===null=>$plain(DomainFacts::UNREADABLE_RENEWAL),
+            \Paymenter\Extensions\Servers\Domains\Services\RenewalStop::policy($d)===null=>$plain(DomainDecisions::UNREADABLE_RENEWAL),
             !is_int($refused)&&!Account::where('server_id',$d->server_id)->value('processing_enabled')=>[...$plain('Orders are off for this registrar account. Turn Orders on in Registrars to make changes.',first:'Orders are off. Turn them on in Registrars'),'note'=>null],
             (bool)($d->renewal_policy['automatic_spend_paused']??false)=>$plain('Changes are on hold: orders are paused for this domain. Check the alerts on this page.'),
             $refused===DomainManagement::SWITCH_OFF=>self::switchOff($d),
@@ -76,7 +77,7 @@ final class DomainEditActions
         $url=RegistrarFacts::accountUrl((int)$d->server_id,'dns');
         $first='DNS, nameservers and contacts are Off. '.($url===null?'Ask staff who can change registrar accounts to turn them on':'Turn them on');
         if ($url===null) { $held=$off.' Ask staff who can change registrar accounts.'; return ['held'=>$held,'note'=>$held,'request'=>null,'first'=>$first]; }
-        return ['held'=>$off.' Turn them on, then reload this page.','note'=>new HtmlString(e($off).' '.DomainFacts::requestLink($url,'Turn them on').', then reload this page.'),'request'=>null,'first'=>$first];
+        return ['held'=>$off.' Turn them on, then reload this page.','note'=>new HtmlString(e($off).' '.DomainNotices::requestLink($url,'Turn them on').', then reload this page.'),'request'=>null,'first'=>$first];
     }
     private static function nameservers(Domain $d, array $m): Action
     {
