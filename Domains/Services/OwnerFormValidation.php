@@ -2,16 +2,18 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerNameservers;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\PhoneNumber;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 /** Safe field identifiers and reason codes only; never carry submitted values or provider errors. */
 final class OwnerFormValidation extends \DomainException
 {
-    /** Also shown by the contact form's own check when the phone field loses focus. */
-    public const PHONE='Enter a full phone number, such as 206 555 0100.';
-    public function __construct(public readonly array $fields, private readonly array $nameservers=[]) { parent::__construct('Invalid domain form.'); }
-    /** The owner form's field names for a contact refusal. */
+    public function __construct(public readonly array $fields, private readonly array $nameservers=[], private readonly array $refusals=[]) { parent::__construct('Invalid domain form.'); }
+    /** The owner form's field names for a contact refusal, with its phone refusal text. */
     public static function contact(ContactValidation $error): self
-    { return new self(array_values(array_unique(array_map(static fn($field)=>preg_replace('/^contacts\\.[^.]+\\./','contact.',$field),$error->fields)))); }
+    {
+        $field=static fn(string $path)=>preg_replace('/^contacts\\.[^.]+\\./','contact.',$path);
+        return new self(array_values(array_unique(array_map($field,$error->fields))),refusals:array_combine(array_map($field,array_keys($error->refusals)),$error->refusals));
+    }
     public function messages(string $domain, #[\SensitiveParameter] array $input=[], string $registrar='enom'): array
     {
         $out=[];
@@ -24,7 +26,7 @@ final class OwnerFormValidation extends \DomainException
                 'ds.digest'=>'Enter the digest your DNS provider gives you: 64 characters for SHA-256 or 40 for SHA-1.',
                 'glue.host'=>'Enter a hostname under '.$domain.', such as ns1.'.$domain.'.',
                 'glue.ip'=>RegistrarRegistry::ipv4Glue($registrar)?'Enter public IPv4 addresses, separated by commas. NameSilo does not support IPv6 glue.':'Enter a public IPv4 or IPv6 address.',
-                default=>self::recordAddressMessage($field,$input)??self::fieldMessage($field,$registrar)??(preg_match('/^(dns|srv)\.records\.count$/D',$field)?'Keep between 1 and 50 records.':
+                default=>$this->refusals[$field]??self::recordAddressMessage($field,$input)??self::fieldMessage($field,$registrar)??(preg_match('/^(dns|srv)\.records\.count$/D',$field)?'Keep between 1 and 50 records.':
                     (preg_match('/^(dns|srv)\.records(?:\.preimage)?$/D',$field)?'We couldn’t save this change. Reload the page and try again.':
                     (preg_match('/^(dns|srv)\.records\.(\d+)$/D',$field,$m)?'Check record '.((int)$m[2]+1).'. These values don’t work together.':'Check this field.'))),
             };
@@ -52,7 +54,7 @@ final class OwnerFormValidation extends \DomainException
             return match($key) {
                 'country'=>'Choose a country from the list.',
                 'email_address'=>'Enter a valid email address.',
-                'phone'=>self::PHONE,
+                'phone'=>PhoneNumber::TEN_DIGITS,
                 'state_province'=>$registrar==='namesilo'?'For the US or Canada, enter the 2-letter state or province code. For other countries, enter its name.':'Enter your state or province.',
                 default=>'Enter '.match($key) {'first_name'=>'your first name','last_name'=>'your last name','address1'=>'your street address','address2'=>'the second address line','city'=>'your city','postal_code'=>'your postal code','organization_name'=>'your organization',default=>'this contact detail'}.'. Use '.$limit.' or fewer characters. Accented and non-Latin letters count as 2 or more.',
             };

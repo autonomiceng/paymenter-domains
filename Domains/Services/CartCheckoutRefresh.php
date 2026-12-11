@@ -153,17 +153,21 @@ final class CartCheckoutRefresh
     }
 
     /**
-     * The checkout contact form's Apply: checkout's own contact check, nothing saved. Answers true, or the field refusals
-     * (field => message) for the form to show on the draft; the error bag keeps only checkout's refusals of the applied contact.
-     * @return true|array<string, string>
+     * The checkout contact form's Apply: checkout's own contact check, nothing saved. Answers the phone as it will be saved
+     * (+44 2079460958), for the summary, or the field refusals (field => message) for the form to show on the draft; the
+     * error bag keeps only checkout's refusals of the applied contact.
+     * @return true|string|array<string, string>
      */
-    private static function checkContact(Cart $component, CartAdmission $admission, #[\SensitiveParameter] mixed $input): bool|array
+    private static function checkContact(Cart $component, CartAdmission $admission, #[\SensitiveParameter] mixed $input): bool|string|array
     {
         if (!Auth::check()) { return []; }
         try {
-            OrderContact::begin(Auth::user(), $input);
-            foreach ($admission->contactTlds() as $tld) { OrderContact::capture(Auth::user(), $tld); }
-            return true;
+            OrderContact::begin(Auth::user(), $input); $phone = true;
+            foreach ($admission->contactTlds() as $tld) {
+                $saved = OrderContact::capture(Auth::user(), $tld)['contacts']['registrant'];
+                $phone = ContactDetails::readablePhone($saved['phone'], $saved['country']);
+            }
+            return $phone;
         } catch (ContactValidation $e) {
             return self::contactRefusals($e, $tld->registrar_key ?? 'enom');
         } catch (\Throwable $e) {

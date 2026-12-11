@@ -8,7 +8,6 @@ require dirname(__DIR__).'/Domains/routes/owned.php';
 
 use Illuminate\Pagination\LengthAwarePaginator;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainSummary, OwnedDomain};
-use Paymenter\Extensions\Servers\Domains\Services\ContactDetails;
 
 storefrontViews();
 $out = $argv[1];
@@ -100,20 +99,5 @@ foreach (['US', 'CA', 'GB', 'AU', ''] as $country) {
 }
 writeRenderArtifact($out.'/contact-suggestions.json', json_encode($contacts, JSON_THROW_ON_ERROR));
 
-// An unchanged Apply saves the number it was shown, including national forms that start with 0.
-$saves = [['+1.2065550100', 'US'], ['+44.2071234567', 'GB'], ['+44.01234', 'GB'], ['+229.0197000100', 'BJ'], ['+36.55123456', 'HU']];
-same(array_column($saves, 0), array_map(fn($s) => ContactDetails::phone(ContactDetails::phoneField(...$s), $s[1]), $saves), 'Saved phones survive an unchanged Apply');
-// Typed phones the server accepts or refuses; the contact form's own script must agree on each one.
-$phones = [['206 555 0100', 'US', '+1.2065550100'], ['(206) 555-0100', 'CA', '+1.2065550100'], ['1 206 555 0100', 'US', '+1.2065550100'],
-    ['+12065550100', 'US', '+1.2065550100'], ['787 555 0100', 'PR', '+1.7875550100'], ['+1 206 555 0100', 'GB', '+1.2065550100'],
-    ['020 7123 4567', 'GB', '+44.2071234567'], ['0412 345 678', 'AU', '+61.412345678'], ['06 1234 5678', 'IT', '+39.0612345678'],
-    ['+44 20 7123 4567', 'US', '+44.2071234567'], ['555 0100', 'US', null], ['+2065550100', 'US', null], ['+442071234567', 'GB', null],
-    ['20 7123 4567', '', null], ['call me', 'GB', null], ['012', 'GB', null],
-    ['06 55 123 456', 'HU', '+36.55123456'], ['55 123 456', 'HU', '+36.55123456'], ['01 97 00 01 00', 'BJ', '+229.0197000100']];
-foreach ($phones as [$typed, $country, $saved]) { same($saved, ContactDetails::phone($typed, $country), 'Server phone form: '.$typed.' in '.($country ?: 'no country')); }
-app('view')->flushState();
-writeRenderArtifact($out.'/contact-phone.json', json_encode(['html'=>view('domains::partials.contact', ['prefix'=>'contact', 'values'=>['country'=>'US']])->render(),
-    'cases'=>$phones], JSON_THROW_ON_ERROR));
-
 $nativeSuccessful = true;
-echo "Rendered shared client script, all seven including views, company-name cases, contact suggestions and phone forms.\n";
+echo "Rendered shared client script, all seven including views, company-name cases and contact suggestions.\n";

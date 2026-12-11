@@ -49,11 +49,13 @@
             this.checking = true;
             let answer = [];
             try { answer = await this.$wire.call({{ Js::from(CartCheckoutRefresh::CHECK_CONTACT) }}, checked); } finally { this.checking = false; }
-            if (answer !== true) {
+            if (answer !== true && typeof answer !== 'string') {
                 window.domainsPhone?.refuse(this.$root, answer || []);
                 await this.focusShown(() => this.$root.querySelector('[aria-invalid=true]') || this.$refs.apply);
                 return;
             }
+            // The summary shows the phone as checkout will save it.
+            if (typeof answer === 'string') checked.contact.phone = answer;
             this.applied = checked;
             this.ready = true;
         }
@@ -79,7 +81,7 @@
     <span x-show="applied.contact.organization_name && applied.contact.organization_name.toLowerCase() !== [applied.contact.first_name, applied.contact.last_name].join(' ').toLowerCase()" x-text="applied.contact.organization_name"></span>
     <span x-text="[applied.contact.address1, applied.contact.address2].filter(Boolean).join(', ')"></span>
     <span x-text="[applied.contact.city, applied.contact.state_province, applied.contact.postal_code, applied.contact.country].filter(Boolean).join(' ')"></span>
-    <span x-text="window.domainsPhone?.full(applied.contact.phone, applied.contact.country) ?? applied.contact.phone"></span>
+    <span x-text="applied.contact.phone"></span>
     <span x-text="applied.contact.email_address"></span>
 </address>
 <button type="button" class="domains-linkbtn domains-a" x-ref="change" x-on:click="edit()">Change<span class="domains-sr"> domain contact details</span></button>

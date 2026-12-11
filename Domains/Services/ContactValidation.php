@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 
-/** Field paths only; never include submitted contact values in errors. */
+/** Field paths, plus phone refusals that name only a calling code and digit counts; never include submitted contact values in errors. */
 final class ContactValidation extends \DomainException
 {
     public function missingMessage(): string
@@ -19,5 +19,6 @@ final class ContactValidation extends \DomainException
     /** Contact roles that have a missing field. */
     public function roles(): array
     { return array_values(array_unique(array_filter(array_map(static fn($field)=>preg_match('/^contacts\.([a-z]+)\./',$field,$m)?$m[1]:null,$this->fields)))); }
-    public function __construct(public readonly array $fields) { parent::__construct('Check the contact details.'); }
+    /** @param array<string, string> $refusals field path => refusal text, from PhoneNumber */
+    public function __construct(public readonly array $fields, public readonly array $refusals = []) { parent::__construct('Check the contact details.'); }
 }

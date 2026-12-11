@@ -191,7 +191,7 @@ $form=commerceOrderContact($incomplete);$form['phone']='bad';
 $apply='domainsCheckContact';
 $refused=array_keys($page->call($apply,['contact'=>[...$form,'state_province'=>''],'save_account'=>true])->assertHasNoErrors()->effects['returns'][0]??[]);sort($refused);
 same(['contact.phone','contact.state_province'],$refused,'Apply returns what checkout refuses, as the draft\'s field refusals');
-same(true,$page->call($apply,['contact'=>[...$form,'phone'=>'206 555 0100'],'save_account'=>true])->assertHasNoErrors()->effects['returns'][0]??null,'Apply accepts what checkout accepts');
+same('+1 206-555-0100',$page->call($apply,['contact'=>[...$form,'phone'=>'206 555 0100'],'save_account'=>true])->assertHasNoErrors()->effects['returns'][0]??null,'Apply accepts what checkout accepts and answers the phone as it will be saved');
 same($beforeCounts,[App\Models\Order::count(),Invoice::count(),App\Models\Service::count(),Domain::count()],'Apply creates no order');
 same(0,$incomplete->properties()->count(),'Apply saves no account details');
 $page->call('checkout',['contact'=>$form,'save_account'=>false])->assertHasErrors(['contact.phone']);

@@ -1,0 +1,4 @@
+This directory bundles libphonenumber-for-php-lite 9.0.45, unmodified:
+https://github.com/giggsey/libphonenumber-for-php-lite (commit 093bd3abc78366194eef57e89d493e43708ac76e)
+Copyright Joshua Gigg and contributors. A PHP port of Google's libphonenumber, Copyright The Libphonenumber Authors.
+Licensed under the Apache License, Version 2.0: see LICENSE.txt in this directory.
