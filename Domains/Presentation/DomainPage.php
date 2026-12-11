@@ -24,7 +24,7 @@ final class DomainPage
     public static function finishing(string $word): string
     { return 'We’re finishing the '.$word.'.'.($word === 'transfer' ? ' '.self::TRANSFER_TIME : ''); }
     /** The page notice while reads are stopped. When it shows, the rows need not repeat it. */
-    public const READ_HELD = 'We can’t read this domain’s details right now. '.DomainStatus::ON_IT.'.';
+    public const READ_HELD = 'We can’t read this domain’s details right now.';
     public static function readHeldSaid(?array $notice): bool
     { return ($notice['text'] ?? null) === self::READ_HELD; }
     public static function checkHeld(OwnedDomain $d): bool

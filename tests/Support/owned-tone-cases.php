@@ -15,7 +15,7 @@ require_once __DIR__.'/stored-waits.php';
         'registration_rejected' => ['Failed', 'bad', 'Registration did not finish'], 'transfer_rejected' => ['Failed', 'bad', 'Transfer did not finish'],
         'needs_review' => ['Under review', 'info', null], 'expired' => ['Expired', 'bad', $late], 'grace' => ['Expired', 'bad', $late],
         'redemption' => ['Redemption', 'bad', $late], 'cancelled' => ['Cancelled', 'muted', null],
-        'unknown_status' => ['Under review', 'info', 'We are on it, nothing for you to do'],
+        'unknown_status' => ['Under review', 'info', null],
     ];
     foreach ($cases as $state => $expected) {
         $d = $base->fresh(); $d->status = $state; $d->provider_expires_at = $clock->now()->modify('+200 days');
@@ -31,7 +31,7 @@ require_once __DIR__.'/stored-waits.php';
             \Illuminate\Support\Facades\DB::table('domains_operations')->where('id', $op->id)->update(['action' => $action, ...$row]); $state = $row['state'];
             $d = $base->fresh(); $d->status = 'needs_review';
             $expected = $row === StoredWait::seed('payment') ? ['Awaiting payment', 'info', 'Invoice not paid']
-                : ($action === 'register' ? [$state === 'held' ? 'Under review' : 'Pending registration', 'info', \Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::ON_IT]
+                : ($action === 'register' ? [$state === 'held' ? 'Under review' : 'Pending registration', 'info', null]
                 : ['Under review', 'info', $state === 'held' ? 'Transfer on hold' : 'Transfer not confirmed']);
             $dto = $quiet->present($d, false);
             same($expected, [$dto->status, $dto->tone, $dto->statusReason], 'D3 operation label/tone: '.$action.' '.$state);

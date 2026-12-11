@@ -31,7 +31,7 @@ final class StaffDomainStatus
     /** Customers read DomainStatus::LATE, which sends them to support. Staff are support, so they get this step instead. */
     private const LATE = 'Check renewal options and status at the registrar.';
     /** Reasons written for the customer. Staff read their step. */
-    private const CUSTOMER_ONLY = [DomainStatus::LATE, DomainStatus::ON_IT];
+    private const CUSTOMER_ONLY = [DomainStatus::LATE];
     /** Departure ends registrar and renewal work. Retained money, loss and delivery alerts still name a staff step. */
     private const DEPARTED_STEPS = ['operation_review', 'held_obligation', 'departure_review', 'observation_review',
         'unknown_expiry', 'unknown_price', 'renewal_funds', 'renewal_unpaid', 'missing_execution', 'missing_obligation', 'imported_renewal_unproven'];

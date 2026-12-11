@@ -138,7 +138,7 @@ same('$10.99/yr',DomainListRow::renewal($priced(['state'=>'active'],'$10.99'))['
 same(['label'=>'Contact support','url'=>'/tickets/create'],$notice['action'],'Paid notice says how to reach us');
 // Work that is ours reads blue; amber is for a step the customer owns. The Off switch is the reason we give first.
 $held=static fn(int|string|null $refused)=>new OwnedDomain('held.example','Active','good',null,'',null,['show'=>'/domains/1'],[],[],[],['contacts'=>['recordCheckHeld'=>true]],false,changesUnavailable:$refused!==null,changesRefused:$refused);
-same(['info','We can’t read this domain’s details right now. We are on it, nothing for you to do.'],array_values(array_intersect_key(DomainPage::notice($held(null),'/tickets/create'),['tone'=>1,'text'=>1])),'A held read is our job, so it is blue');
+same(['info',DomainPage::READ_HELD],array_values(array_intersect_key(DomainPage::notice($held(null),'/tickets/create'),['tone'=>1,'text'=>1])),'A held read is our job, so it is blue');
 same(['info','Changes are on hold: DNS, nameservers and contacts are Off. Contact us to turn them on.'],array_values(array_intersect_key(DomainPage::notice($held(DomainManagement::SWITCH_OFF),'/tickets/create'),['tone'=>1,'text'=>1])),'The Off switch is named before a held read');
 // Automatic retries keep paid customers reassured; only a stopped check needs the shared support notice.
 foreach(['register'=>'registration','transfer'=>'transfer'] as $action=>$kind){
