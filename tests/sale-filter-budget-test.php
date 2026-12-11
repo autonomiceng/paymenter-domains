@@ -18,7 +18,7 @@ for($i=1;$i<1500;$i++){
     DB::table('domains_sales_policies')->insert([...$policy,'tld'=>$name]);
 }
 $measure=static function()use($b,$source):array{
-    $table=new SellTable([$b->serverId=>$b],1,true,static fn()=>[],false,$source);
+    $table=new SellTable([$b->serverId=>$b],1,true,static fn()=>[],$source);
     DB::enableQueryLog();DB::flushQueryLog();$at=microtime(true);$ids=$table->forSale($table->rows(null))->pluck('id')->all();$elapsed=microtime(true)-$at;$q=DB::getQueryLog();DB::disableQueryLog();
     $batches=count(array_filter($q,static fn($v)=>str_contains($v['query'],'from "domains_sales_policies"')));
     echo json_encode(['rows'=>count($ids),'queries'=>count($q),'policy_reads'=>$batches,'seconds'=>$elapsed])."\n";
@@ -28,11 +28,11 @@ $measure=static function()use($b,$source):array{
 [$ids,$batches,$queries,$maxNames]=$measure();same(1500,count($ids),'Large fixture consists of sale-ready bound TLDs');
 [$again,$repeated,$againQueries]=$measure();same($ids,$again,'A new request keeps the same evaluator result');
 // A thousand-row candidate set uses two bounded loads; the whole catalogue uses three.
-$thousand=new SellTable([$b->serverId=>$b],1,true,static fn()=>[],false,$source);
+$thousand=new SellTable([$b->serverId=>$b],1,true,static fn()=>[],$source);
 DB::enableQueryLog();DB::flushQueryLog();$small=$thousand->forSale($thousand->rows(null)->where('id','<=',1000))->pluck('id');$smallQueries=count(DB::getQueryLog());DB::disableQueryLog();
 same(1000,$small->count(),'Candidate scope is applied before sale evaluation');
 same(1500,$thousand->forSale($thousand->rows(null))->count(),'Same request caches distinct candidate scopes separately');
-$focused=static function()use($b,$source):array{$table=new SellTable([$b->serverId=>$b],1,true,static fn()=>[],false,$source);return $table->forSale($table->rows('com'))->pluck('id')->all();};
+$focused=static function()use($b,$source):array{$table=new SellTable([$b->serverId=>$b],1,true,static fn()=>[],$source);return $table->forSale($table->rows('com'))->pluck('id')->all();};
 $original=$t->fresh()->getRawOriginal();$policyOriginal=(array)DB::table('domains_sales_policies')->where('tld','com')->sole();
 $price=DB::table('domains_prices')->where('server_id',$b->serverId)->where('tld','com')->where('action','renew')->where('term',1)->sole();
 foreach(['intent','facts','price','seller']as$change){
@@ -48,7 +48,7 @@ foreach(['intent','facts','price','seller']as$change){
 $intents=DB::table('domains_tlds')->where('server_id',$b->serverId)->pluck('catalogue_intent','id');
 DB::table('domains_tlds')->where('server_id',$b->serverId)->whereRaw('(id % 3 = 0 or id % 7 = 0)')->update(['catalogue_intent'=>'{"sell":false}']);
 $expected=DB::table('domains_tlds')->where('server_id',$b->serverId)->whereRaw('not (id % 3 = 0 or id % 7 = 0)')->orderBy('tld')->pluck('id')->map(static fn($id)=>(int)$id)->all();
-$table=new SellTable([$b->serverId=>$b],1,true,static fn()=>[],false,$source);$query=$table->forSale($table->rows(null));
+$table=new SellTable([$b->serverId=>$b],1,true,static fn()=>[],$source);$query=$table->forSale($table->rows(null));
 $size=static function($query):int{
     DB::enableQueryLog();DB::flushQueryLog();(clone $query)->orderBy('tld')->paginate(25,['*'],'page',3);$log=DB::getQueryLog();DB::disableQueryLog();
     return max(array_map(static fn(array $q):int=>strlen($q['query'])+array_sum(array_map(static fn($v):int=>strlen((string)$v),$q['bindings'])),$log));
@@ -66,12 +66,12 @@ foreach([1000,1001,1499] as $i=>$step){$id=(int)DB::table('domains_tlds')->where
 foreach($moved as $id=>$far){DB::table('domains_tlds')->where('id',$id)->update(['id'=>$far]);}
 DB::table('domains_tlds')->whereIn('id',array_values($moved))->limit(1)->update(['catalogue_intent'=>'{"sell":false}']);
 $expected=DB::table('domains_tlds')->where('server_id',$b->serverId)->where('catalogue_intent','not like','%"sell":false%')->orderBy('tld')->pluck('id')->map(static fn($id)=>(int)$id)->all();
-$memory=memory_get_usage();$table=new SellTable([$b->serverId=>$b],1,true,static fn()=>[],false,$source);$query=$table->forSale($table->rows(null));
+$memory=memory_get_usage();$table=new SellTable([$b->serverId=>$b],1,true,static fn()=>[],$source);$query=$table->forSale($table->rows(null));
 same($expected,(clone $query)->orderBy('tld')->pluck('id')->map(static fn($id)=>(int)$id)->all(),'Sparse membership is exact');
 $bytes=$size($query)-$size($table->rows(null));echo json_encode(['sparse_members'=>count($expected),'membership_bytes'=>$bytes,'memory'=>memory_get_usage()-$memory])."\n";
 expect(count($expected)===1499&&$bytes<2048,'Ids billions apart add under 2 KiB, got '.$bytes.' bytes');
 foreach($moved as $id=>$far){DB::table('domains_tlds')->where('id',$far)->update(['id'=>$id,'catalogue_intent'=>$intents[$id]]);}
-$fresh=new SellTable([$b->serverId=>$b],1,true,static fn()=>[],false,$source);
+$fresh=new SellTable([$b->serverId=>$b],1,true,static fn()=>[],$source);
 same(1500,$fresh->forSale($fresh->rows(null))->count(),'Restored intents restore membership');
 same(0,$fresh->forSale($fresh->rows(null)->where('id','<',0))->count(),'An empty candidate scope keeps no rows');
 $calls=$reads->calls;$clock->instant=$now->modify('+2 days');pinStaffClock($clock->now());same([],$focused(),'Elapsed freshness cannot reuse sale membership');same($calls,$reads->calls,'Filter never reads a provider');

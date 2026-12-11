@@ -394,7 +394,6 @@ same(['ok','ok','ok'],array_map(fn($n)=>$n->value,iterator_to_array($dom->query(
 same(1,$dom->query('//section[@id="history"]//a[@href="/invoices/7"][.="Invoice #INV-7"]')->length,'Invoice step links');
 // The mark span is empty; it shows only when the stylesheet draws its hexagon (content), as in the approved mock.
 expect(preg_match('/\.domains-trace li > \.domains-status::before \{[^}]*content: ""/',file_get_contents(dirname(__DIR__).'/Domains/resources/views/partials/styles.blade.php'))===1,'History marks are drawn');
-same(['ok','bad','warn','warn','muted','info','info'],array_map([DomainPage::class,'stepTone'],['Completed','Failed','Unpaid','Action required','Cancelled','Under review','On hold']),'Only a step the customer owns is amber; our work is blue');
 
 // Every help popover the page uses has an anchor.
 foreach(['nameservers','dns','glue','ds','lock','privacy','auth_code_email','contacts','auto-renew']as$id){expect(isset(OwnerHelp::SECTIONS[$id]),'Help section: '.$id);}

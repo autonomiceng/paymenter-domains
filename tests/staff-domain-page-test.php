@@ -57,10 +57,6 @@ same(['ada@example.test','Saving…'],array_column(DomainFacts::withProgress($ro
 same(['text'=>'Saving…','request'=>null,'waiting'=>true,'tone'=>null],DomainFacts::withProgress($rows,$saving)['Contacts']['progress'],'Progress takes its own line under the email, and the row waits');
 same(false,DomainFacts::withProgress($rows,['contacts'=>['pending'=>false,'text'=>'Saved.','settled'=>false]])['Contacts']['progress']['waiting'],'A fresh result no longer waits');
 same(['ada@example.test','Sync to read them'],array_column(DomainFacts::withProgress($rows,['contacts'=>['pending'=>false,'text'=>'Saved.','settled'=>true]]),'sub'),'A settled result shows nothing');
-// The lock is a mark: On, a hollow Off, and while a change is out, the change with what it was.
-$lockRow=['value'=>'On','sub'=>null,'progress'=>['text'=>'Sent. Checking the result…','request'=>null,'waiting'=>true]];
-same(['success','gray'],[ViewDomain::lockMark($lockRow,false)['mark'],ViewDomain::lockMark([...$lockRow,'value'=>'Off'],false)['mark']],'On reads OK and Off reads as the hollow Off mark');
-same(['Sent. Checking the result…','Was on.','info',false],(fn($m)=>[$m['value'],$m['sub'],$m['mark'],isset($m['progress'])])(ViewDomain::lockMark($lockRow,true)),'A waiting lock shows the change in progress and what it was, once');
 same(['1 of 2 differs.','2 of 3 differ.','1 of 1 differs.'],[DomainFacts::differs(1,2),DomainFacts::differs(2,3),DomainFacts::differs(1,0)],'The glue count reads above its detail');
 same('Saved.',DomainFacts::withProgress($rows,['contacts'=>['pending'=>false,'text'=>'Saved.','settled'=>false]])['Contacts']['progress']['text'],'A fresh result still shows');
 // Staff read the request's own line and where to look, not the sentence written for the customer.

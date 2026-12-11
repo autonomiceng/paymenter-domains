@@ -19,7 +19,7 @@ foreach([['sell'=>false],['sell'=>false,'stops'=>['renew']],['defaultSell'=>fals
     DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_intent'=>OfferState::json($intent)]);
     $holder=$ports->readOffers(new Query($binding,['com'],'renew'),Context::Holder)[0];
     same(true,$holder->available,'Retained holder renewal survives disabled sales and missing cost');
-    $page=[];$table=new SellTable([$binding->serverId=>$binding],1,true,static function()use(&$page){return $page;},false,$source);
+    $page=[];$table=new SellTable([$binding->serverId=>$binding],1,true,static function()use(&$page){return $page;},$source);
     $page=$table->rows('com')->get()->all();$cell=$table->cell($page[0],'renew','cost');
     same('Missing',$cell['text'],'Missing retained-holder renewal cost must stay visible');
     same(true,$cell['mark'],'Missing retained renewal cost is marked for repair');

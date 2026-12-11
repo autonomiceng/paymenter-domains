@@ -36,10 +36,6 @@ final class Value implements Htmlable
         if ($at !== null && $sub === null) { throw new \InvalidArgumentException('A time ends a sentence.'); }
         return new self('plain', $plain->label(), null, null, $sub, null, null, [], null, $at);
     }
-    /** A plain word over a short label and its time, read like a fact's: "None" over "Checked <time>", beside answer rows
-     * that read "Checked <time>". */
-    public static function plainAt(Plain $plain, string $label, Fact $at): self
-    { return new self('plain', $plain->label(), null, null, $label, null, null, [], null, $at, null, null, true); }
     /** $at follows a short label under the fact, with no punctuation, as the mock's schedule reads: "Weekly, Sunday 03:00"
      * over "Next <time>". */
     public static function fact(Fact $fact, ?string $sub = null, ?Fact $at = null): self

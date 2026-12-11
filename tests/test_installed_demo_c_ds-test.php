@@ -83,8 +83,8 @@ foreach($faults as $field=>[$save,$break,$put]){
             $same('Under review',$row['status']['label'],'Unreadable policy retains the staff DS review state');
             $check(str_contains($row['sub'],'DS evidence cannot be read'),'Unreadable policy has the staff DS explanation');
         }else{$same($readable,$row['status']['label'],'Unreadable funding leaves the DS row as it was');}
-        $steps=Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::steps($held,[$unreadable]);
-        $check(count($steps)===1,'Unreadable '.$field.' still produces an Activity step');
+        $activity=Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::trace($held,[$unreadable])->toEmbeddedHtml();
+        $check(substr_count(strip_tags($activity),'Request #'.$unreadable->id.' ')===1,'Unreadable '.$field.' still produces an Activity step');
     }catch(Illuminate\Contracts\Encryption\DecryptException){$check(false,'Unreadable '.$field.' broke staff History and Activity');}
     $put($raw);
 }

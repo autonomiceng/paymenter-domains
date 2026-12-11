@@ -2,7 +2,7 @@
 // Adapted from Enom 444f31c RequestsRelationManager; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DepartedHistory,Labels,RequestFacts,RequestRows,Sheet,Staff,StaffDomainStatus,StaffReviewHistory};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{DepartedHistory,Labels,RequestFacts,RequestRows,Staff,StaffDomainStatus,StaffReviewHistory};
 use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Illuminate\Support\HtmlString;
@@ -141,20 +141,9 @@ final class DomainHistory
             'sub'=>$reason,
             'status'=>$status,'by'=>self::requester($entry,$domain)];
     }
-    /** The newest entries as Sheet::trace steps: the reason, then when and who.
+    /** The newest entries as a panel trace, for the domain's Detail page rail: the reason, then when and who.
      * $said is the page's status line, which names request $request: that request's reason is not said again.
-     * $renewals are the renewals' attempt facts from entries(). */
-    public static function steps(Domain $domain, array $entries, ?int $request = null, ?string $said = null, array $renewals = []): array
-    {
-        $off=self::ordersOff($domain);
-        return array_map(function(Operation|array $entry) use($domain,$off,$request,$said,$renewals): array {
-            $row=self::row($entry,$domain,$off,self::renewal($entry,$renewals));
-            $sub=$row['sub']?StaffDomainStatus::sentence($row['sub']):null;
-            if (self::repeatsHead($entry,$sub,$request,$said)) { $sub=null; }
-            return Sheet::event($row['event'],$sub,$row['time']?->getTimestamp(),$row['by'],$row['status']['tone']??'gray',$row['status']['label']??null);
-        },$entries);
-    }
-    /** The same steps as a panel trace, for the domain's Detail page rail. A step's word comes from its request status; a
+     * $renewals are the renewals' attempt facts from entries(). A step's word comes from its request status; a
      * staff note or sync event has no state of its own. */
     public static function trace(Domain $domain, array $entries, ?int $request = null, ?string $said = null, array $renewals = []): \Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Trace
     {

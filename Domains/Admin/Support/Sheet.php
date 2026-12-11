@@ -4,13 +4,12 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
-use Filament\Infolists\Components\TextEntry;
-use Filament\Schemas\Components\{Actions,Component,Flex,Group,Html,Section};
+use Filament\Schemas\Components\{Component,Group,Section};
 use Filament\Support\Enums\Width;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\HtmlString;
-use Paymenter\Extensions\Servers\Domains\Presentation\{Missing, StaffTime};
-/** The one detail page layout: a sheet of sections with a rail beside it. A row is a label, a value and an action column.
+use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
+/** The one detail page layout: a sheet of sections with a rail beside it.
  * It emits plain Filament plus domains-* class names, and data-piece on each piece's root so a walk can crop it. A skin draws the sheet from those; without one it stays stacked Filament sections. */
 final class Sheet
 {
@@ -39,16 +38,6 @@ final class Sheet
         if($key!==null){$section->key($key);}
         return $after?$section->afterHeader($after):$section;
     }
-    /** A value row. $side is its action column: actions, or one component that shows the state. */
-    public static function row(TextEntry $entry,array|Component $side=[],bool $pending=false,?string $key=null): Flex
-    {
-        $side=is_array($side)?array_values(array_filter($side)):$side;
-        return Flex::make($side===[]?[$entry->inlineLabel()]:[$entry->inlineLabel(),$side instanceof Component?$side->grow(false):Actions::make($side)->key($key)->grow(false)])
-            ->from('md')->extraAttributes(['class'=>'domains-row'.($pending?' domains-row-pending':''),'data-piece'=>'sheet-row']);
-    }
-    /** A state word with its mark. Plain Filament shows the same word as a badge. */
-    public static function state(TextEntry $entry,?string $tone,?string $record=null): TextEntry
-    { return $entry->badge()->color($tone)->extraEntryWrapperAttributes(StatusMark::attributes($tone,$record)); }
     /** Quiet by default. Pass danger for a stop. */
     public static function button(Action $action,string $color='gray'): Action
     { return $action->button()->outlined()->color($color)->size('sm'); }
@@ -61,9 +50,6 @@ final class Sheet
         return self::button(Action::make($name)->label($label)->tooltip($reason)->livewireClickHandlerEnabled(false)
             ->extraAttributes(['aria-disabled'=>'true','aria-label'=>$label.' '.$row.'. '.$reason,'class'=>'domains-blocked']));
     }
-    /** Finished buttons drawn beside a row or under a notice. */
-    public static function buttons(array $html): HtmlString
-    { return new HtmlString('<div class="fi-ac domains-actions">'.implode('',$html).'</div>'); }
     public static function link(string $name,string $label,?string $url,bool $external=false): Action
     {
         $link=Action::make($name)->label($label)->link()->size('sm')->url($url)->visible($url!==null);
@@ -76,22 +62,5 @@ final class Sheet
         try { $utc=StaffTime::utc(CarbonImmutable::parse($iso)); } catch (\Throwable) { $utc=null; }
         $time=view('domains::partials.moment',['at'=>$iso,'fallback'=>$fallback])->render();
         return new HtmlString(($before===''?'':e($before).' ').($utc===null?$time:'<span title="'.e($utc).'">'.$time.'</span>'));
-    }
-    /** A trace step for something that happened: its reason, then when and who. A step with no time says Missing and why. */
-    public static function event(string $label,?string $sub,int|string|null $at,string $by,string $tone='gray',?string $value=null,?string $noTime=null): array
-    {
-        $when=$at===null?e(Missing::LABEL.($noTime===null?'':'. '.$noTime)):self::moment($at)->toHtml();
-        return ['label'=>$label,'value'=>$value,'tone'=>$tone,'detail'=>new HtmlString(($sub?'<div>'.e($sub).'</div>':'').'<div class="domains-trace-when">'.$when.', '.e($by).'</div>')];
-    }
-    /** Steps on a line, each with its mark: a list to screen readers, plain lines without a skin.
-     * A step is {label, value, tone, detail, help, buttons}. Unknown tones draw as OK.
-     * @param list<array> $steps */
-    public static function trace(array $steps): Group
-    {
-        return Group::make(array_map(static function(array $step): Group {
-            $body=[Html::make(new HtmlString(view('domains::admin.trace-step',$step)->render()))];
-            if(!empty($step['buttons'])){$body[]=Actions::make($step['buttons']);}
-            return Group::make($body)->extraAttributes(['class'=>'domains-trace-item','role'=>'listitem','data-domains-tone'=>StatusMark::tone($step['tone'])??'ok','data-domains-record'=>'trace-'.md5($step['label'])]);
-        },$steps))->extraAttributes(['class'=>'domains-trace','role'=>'list','data-piece'=>'sheet-trace']);
     }
 }

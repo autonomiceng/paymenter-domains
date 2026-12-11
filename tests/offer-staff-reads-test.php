@@ -35,7 +35,7 @@ $key=Review::ticket($actor->id,$binding->serverId,$t->id,'override',StaffCommand
 $policyRow=array_diff_key((array)DB::table('domains_sales_policies')->where('tld','com')->sole(),['id'=>true]);
 $sellerHint=static function(array $permissions,array $policy)use($binding,$source,$actor,$policyRow):array{
     Auth::setUser(staffUser($permissions));DB::table('domains_sales_policies')->where('tld','com')->update($policy);
-    $page=[];$table=new SellTable([$binding->serverId=>$binding],1,true,static function()use(&$page){return $page;},false,$source);
+    $page=[];$table=new SellTable([$binding->serverId=>$binding],1,true,static function()use(&$page){return $page;},$source);
     $page=$table->rows('com')->get()->all();$status=$table->status($page[0]);
     DB::table('domains_sales_policies')->where('tld','com')->update($policyRow);Auth::setUser($actor);
     return [$status['next']??null,$status['open']??null];
@@ -55,7 +55,7 @@ for($a=0;$a<5;$a++){
     $b=$bindings->configure($server->id,'enom',\Paymenter\Extensions\Servers\Domains\Data\Environment::Test,['token'=>'page-account-'.$a]);$multi[$server->id]=$b;
     for($i=0;$i<25;$i++){$name='page'.chr(97+$i);$pair=['server_id'=>$b->serverId,'registrar_key'=>$b->registrarKey,'account_fingerprint'=>$b->fingerprint,'tld'=>$name];DB::table('domains_tlds')->insert([...$identity,...$pair]);if($a>0){DB::table('domains_prices')->insert([...$rate,...$pair]);}}
 }
-$multiTable=new SellTable($multi,1,true,static function()use(&$multiPage){return $multiPage;},true,$source);
+$multiTable=new SellTable($multi,1,true,static function()use(&$multiPage){return $multiPage;},$source);
 $multiPager=$multiTable->rows(null)->whereNull('register_cost')->orderBy('tld')->paginate(25);$multiPage=$multiPager->items();same(25,$multiPager->total(),'No-cost filter displays only the one account without costs');
 foreach($multiPage as $row){$multiTable->status($row);expect($multiTable->tldId($row)!==null,'Each displayed pair retains its own converted identity');}
 same(25,count($multiTable->saved()['rows']),'Bounded saved-price snapshot contains only the displayed account/ending pairs');
@@ -63,7 +63,7 @@ $seed=$t->fresh()->getRawOriginal();unset($seed['id']);$batch=[];
 for($i=0;$i<598;$i++){$batch[]=[...$seed,'tld'=>'scale'.chr(97+intdiv($i,26)).chr(97+$i%26)];}
 foreach(array_chunk($batch,100) as $chunk){DB::table('domains_tlds')->insert($chunk);}
 $before=\Illuminate\Support\Facades\Schema::hasTable('domains_sell_rows');same(false,$before,'Retired sales store stays absent');$writes=0;DB::listen(static function($q)use(&$writes):void {if(preg_match('/^(insert|update|delete)/i',$q->sql)){$writes++;}});
-$page=[];$table=new SellTable([$binding->serverId=>$binding],1,true,static function()use(&$page){return $page;},false,$source);
+$page=[];$table=new SellTable([$binding->serverId=>$binding],1,true,static function()use(&$page){return $page;},$source);
 DB::enableQueryLog();DB::flushQueryLog();
 $pager=$table->rows(null)->orderBy('tld')->paginate(25);$page=$pager->items();
 foreach($page as $row){$table->status($row);$table->terms($row);$table->cell($row,'register','price');}
@@ -109,10 +109,10 @@ expect($notices->contains(fn($n)=>$n['title']==='Partly saved'&&$n['body']==='.c
 same(false,\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($t->fresh()->catalogue_intent)['sell'],'Valid sibling remains saved when reporting missing row');
 $actor->role()->first()->update(['permissions'=>[Staff::VIEW]]);$redacted=$source->page(collect([$t->fresh()]));
 foreach($redacted[$t->id]['prices'] as $price){expect(!array_key_exists('cost',$price),'Revoked cost permission redacts snapshot');}
-$plain=new SellTable([$binding->serverId=>$binding],1,false,static fn()=>[],false,$source);
+$plain=new SellTable([$binding->serverId=>$binding],1,false,static fn()=>[],$source);
 same(null,$plain->rows('com')->first()->register_cost,'SQL presentation rows omit costs without permission');
 // A table reads rights once per build: one built after the revoke shows no cost cell or saved price.
-$fresh=new SellTable([$binding->serverId=>$binding],1,true,static fn()=>$page,false,$source);
+$fresh=new SellTable([$binding->serverId=>$binding],1,true,static fn()=>$page,$source);
 same(null,$fresh->cell($page[0],'register','price')['text'],'A table built after revocation reads rights afresh');same([],$fresh->saved()['rows'],'Saved prices need the current costs permission');
 \Livewire\Livewire::actingAs($actor)->test(OfferStaffPage::class)->filterTable('for_sale',false)->assertDontSee('$6.00')->assertActionHidden('csv');
 try{$list->csv();expect(false,'CSV requires current costs permission');}catch(Symfony\Component\HttpKernel\Exception\HttpException $e){same(403,$e->getStatusCode(),'CSV permission is fresh');}

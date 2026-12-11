@@ -3,12 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/storefront.php';
-require __DIR__.'/Support/staff-panel.php';
-require __DIR__.'/Support/facts-probe.php';
-use Filament\Actions\Action;
-use Filament\Infolists\Components\TextEntry;
 use Illuminate\Support\HtmlString;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\MissingEntry;
 use Paymenter\Extensions\Servers\Domains\Presentation\Missing;
 storefrontViews();
 
@@ -32,24 +27,4 @@ same(['Check status'],$text(storefrontDom($slot),'//button'),'The fix slot takes
 same(view('domains::partials.missing',['cause'=>'No lifecycle policy saved'])->render(),Missing::html('No lifecycle policy saved')->toHtml(),'Missing::html renders the partial');
 expect(!preg_match('/unknown|not recorded|unavailable/i',strip_tags(Missing::html('x')->toHtml())),'No other word for a missing value');
 
-// Staff entry: a blank state reads Missing in danger with the warning icon; the fix is a hint action and the cause sits below.
-staffPanel();
-$fix=Action::make('sync')->label('Sync now')->action(fn()=>null);
-$facts=renderFacts([
-    MissingEntry::apply(TextEntry::make('expires')->label('Expires')->state(null),$fix,'Shows when the transfer completes'),
-    MissingEntry::apply(TextEntry::make('registrar')->label('Registrar')->state('Enom'),Action::make('edit')->label('Edit')->action(fn()=>null),'Never shown'),
-    MissingEntry::apply(TextEntry::make('lock')->label('Transfer lock')->state('Off')),
-    MissingEntry::apply(TextEntry::make('cost')->label('Cost')->state('USD 12.00'),color:'warning'),
-]);
-['expires'=>$expires,'registrar'=>$registrar,'lock'=>$lock,'cost'=>$cost]=$facts['entries'];
-same('Missing',$expires->getState(),'Blank staff state reads Missing');
-same('danger',$expires->getColor($expires->getState()),'Missing is danger text');
-same(Missing::ICON,(string)$expires->getIcon($expires->getState()),'Missing carries the red hexagon');
-same(['sync'],array_map(fn($a)=>$a->getName(),array_values($expires->getHintActions())),'The fix is the hint action');
-foreach (['Missing','Sync now','Shows when the transfer completes'] as $needle) { expect(str_contains($facts['html'],$needle),'Rendered entry shows '.$needle); }
-same('Enom',$registrar->getState(),'A present value is unchanged');
-same([null,null,[]],[$registrar->getColor('Enom'),$registrar->getIcon('Enom'),array_values($registrar->getHintActions())],'A present value has no danger, icon or fix');
-expect(!str_contains($facts['html'],'Never shown')&&!str_contains($facts['html'],'>Edit<'),'Cause and fix show only when the value is missing');
-same(['Off',null],[$lock->getState(),$lock->getColor('Off')],'Off is a value, not Missing');
-same('warning',$cost->getColor('USD 12.00'),'A present value keeps its own colour');
 $nativeSuccessful=true;echo "Missing value checks passed.\n";

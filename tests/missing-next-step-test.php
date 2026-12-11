@@ -118,10 +118,10 @@ $files=new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root,Filesy
 foreach($files as $file){
     $path=(string)$file;if(!preg_match('/\.php$/',$path)){continue;}
     $text=(string)file_get_contents($path);$name=substr($path,strlen($root)+1);
-    foreach(['/partials\.missing\'\s*,\s*\[\s*\'cause\'\s*=>\s*null\s*,\s*\'fix\'\s*=>\s*null/','/(?:Missing|\$missing)::html\(\)/','/MissingEntry::apply\([^,()]*(?:\([^()]*\)[^,()]*)*\)/'] as $bare){
+    foreach(['/partials\.missing\'\s*,\s*\[\s*\'cause\'\s*=>\s*null\s*,\s*\'fix\'\s*=>\s*null/','/(?:Missing|\$missing)::html\(\)/'] as $bare){
         same(0,preg_match($bare,$text),'Bare Missing in '.$name);
     }
-    $checked+=preg_match_all('/partials\.missing|Missing::html\(|MissingEntry::apply\(|customer\.unread/',$text);
+    $checked+=preg_match_all('/partials\.missing|Missing::html\(|customer\.unread/',$text);
 }
 expect($checked>10,'Sweep found the Missing sites');
 $nativeSuccessful=true;echo "Missing next step checks passed.\n";

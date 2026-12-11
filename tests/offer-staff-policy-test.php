@@ -39,7 +39,7 @@ $writes->run($review('tld_settings',$id),[...$restore,'register'=>false],$now);
 commerceReject(fn()=>$storefront->offer('com','register',1));expect($storefront->offer('com','transfer',1)!==null,'Public transfer remains available when registration is stopped');
 $transferSnapshot=\Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts::snapshot(Tld::find($id),null,$source);
 same('For sale',$transferSnapshot['sales']['label'],'TLD acquisition status includes available transfers');same(null,$transferSnapshot['sales']['reason'],'Transfer-only TLD has no stopped registration explanation');
-$transferPage=[];$transferTable=new \Paymenter\Extensions\Servers\Domains\Admin\Support\SellTable([$binding->serverId=>$binding],1,true,static function()use(&$transferPage){return $transferPage;},false,$source);$transferPage=$transferTable->rows('com')->get()->all();
+$transferPage=[];$transferTable=new \Paymenter\Extensions\Servers\Domains\Admin\Support\SellTable([$binding->serverId=>$binding],1,true,static function()use(&$transferPage){return $transferPage;},$source);$transferPage=$transferTable->rows('com')->get()->all();
 same('Renewals and transfers only',$transferTable->status($transferPage[0])['label'],'What you sell preserves its transfer-only wording');
 $writes->run($review('tld_settings',$id),$restore,$now);
 $nativeIds=Product::orderBy('id')->pluck('id')->all();$calls=$reads->calls;
