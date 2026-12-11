@@ -7,8 +7,7 @@ require_once __DIR__.'/fixture-origin.php';
 require_once __DIR__.'/default-rule.php';
 require_once __DIR__.'/accounts.php';
 require_once __DIR__.'/catalogue-columns.php';
-function expect(bool $ok,string $message): void {if(!$ok){throw new RuntimeException($message);}}
-function same(mixed $expected,mixed $actual,string $message): void {expect($expected===$actual,$message);}
+require_once __DIR__.'/assertions.php';
 $nativeSuccessful=false;
 register_shutdown_function(static function()use(&$nativeSuccessful):void {if(!$nativeSuccessful){exit(1);}});
 $fixture=(string)getenv('PAYMENTER_TEST_FIXTURE');

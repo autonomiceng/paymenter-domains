@@ -24,10 +24,10 @@ class InvariantReceiptGateway extends MoneyReceiptGateway
         same(0,DB::transactionLevel(),'Discovery runs outside money transactions');
         return array_slice(array_values(array_filter(self::$lostRows,fn($e)=>$e['updated_at']>$afterAt||$e['updated_at']===$afterAt&&strcmp($e['payment_intent_id'].':'.$e['allocation_key'],$afterKey)>0)),0,$limit);
     }
-    public function allocateReceiptReturn(Invoice $invoice, string $receipt, string $key, int $minor, ?array $prepared = null): array
+    public function allocateReceiptReturn(Invoice $invoice, string $receipt, string $key, int $minor): array
     {
         self::$requests[$key] = ['receipt'=>$receipt, 'amount'=>$minor];
-        return parent::allocateReceiptReturn($invoice, $receipt, $key, $minor, $prepared);
+        return parent::allocateReceiptReturn($invoice, $receipt, $key, $minor);
     }
     public function receiptLedger(Invoice $invoice): array
     { self::$ledgerLocks++;expect(DB::transactionLevel() > 0, 'Ledger reads require the caller transaction');return $this->receiptLedgerProjection($invoice); }

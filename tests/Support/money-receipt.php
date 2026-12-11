@@ -144,22 +144,14 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway implements \Pay
         self::$openChecks[]=[(int)$invoice->id,DB::transactionLevel(),self::$scope];
         return isset(self::$openPayments[(int)$invoice->id]);
     }
-    /** The native receipt stands in for the provider payment; a claimed receipt needs no preparation. */
-    public function prepareReceiptReturn(\App\Models\Invoice $invoice,string $receipt):?array {
-        abort_unless(DB::transactionLevel()===0,409);if(isset(self::$claimed[$receipt])){return null;}
-        $row=\App\Models\InvoiceTransaction::where('invoice_id',$invoice->id)->where('transaction_id',$receipt)->where('status','succeeded')->firstOrFail();
-        return ['invoice_id'=>(int)$invoice->id,'user_id'=>(int)$invoice->user_id,'payment_intent_id'=>$receipt,'charge_id'=>null,'customer'=>'synthetic',
-            'currency'=>strtolower($invoice->currency_code),'received_minor'=>\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($row->amount)];
-    }
-    /** Reserves under the caller's scope and sends after commit, as AE Stripe does. */
-    public function allocateReceiptReturn(\App\Models\Invoice $invoice,string $receipt,string $key,int $minor,?array $prepared=null):array {
+    /** Still in the pinned contract; Domains no longer calls it. */
+    public function prepareReceiptReturn(\App\Models\Invoice $invoice,string $receipt):?array {throw new LogicException('Domains must not prepare receipt returns');}
+    public function invoiceReversalSummary(\App\Models\Invoice $invoice):array {throw new LogicException('Domains does not read the reversal summary');}
+    /** Reserves under the caller's scope and sends after commit, as AE Stripe does. The native receipt stands in for AE's record. */
+    public function allocateReceiptReturn(\App\Models\Invoice $invoice,string $receipt,string $key,int $minor):array {
         expect($key!=='excess','Domains must never allocate the gateway-owned closed return');
         abort_unless(DB::transactionLevel()>0&&self::$scope===(int)$invoice->user_id,409);
-        if(!isset(self::$claimed[$receipt])){
-            abort_unless([$prepared['invoice_id']??null,$prepared['user_id']??null,$prepared['payment_intent_id']??null,$prepared['currency']??null]
-                ===[(int)$invoice->id,(int)$invoice->user_id,$receipt,strtolower($invoice->currency_code)],409);
-            self::$claimed[$receipt]=$prepared['received_minor'];
-        }
+        self::$claimed[$receipt]??=FixturePrice::minor(\App\Models\InvoiceTransaction::where('invoice_id',$invoice->id)->where('transaction_id',$receipt)->where('status','succeeded')->firstOrFail()->amount);
         if(!isset(self::$returns[$key])){
             $used=array_sum(array_map(fn($r)=>$r['amount_minor'],array_filter(self::$returns,fn($r,$k)=>$r['state']!=='void'&&(($r['receipt']??null)===$receipt||$k===$receipt.':excess'),ARRAY_FILTER_USE_BOTH)));
             abort_unless($minor<=self::$claimed[$receipt]-$used,409);
