@@ -1,5 +1,5 @@
 <?php
-// MIT, Copyright (c) 2026 Autonomic Engineering. Staff domain list: the customer's status words, and one next step under them.
+// MIT, Copyright (c) 2026 Autonomic Engineering. Staff domain list: the customer's status words, and a next step under them when staff must act.
 declare(strict_types=1);
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/staff-panel.php';
@@ -165,6 +165,7 @@ foreach ($cases as $name=>$case) {
     if ($list!==[$shown,$note]) { $wrong[]=$name.': list shows "'.implode(' / ',array_filter($list)).'", want "'.implode(' / ',array_filter([$shown,$note])).'"'; }
     $line=DomainFacts::statusLine($status);
     if ([$status['label'],$line]!==[$label,$step]) { $wrong[]=$name.': domain page shows "'.implode(' / ',array_filter([$status['label'],$line])).'", want the same as the list'; }
+    if ($status['act'] && blank($line)) { $wrong[]=$name.': staff must act but read no next step'; }
     $members[$key][]=$d->id;
 }
 // One head word: for every status, staff read the customer's word and add their detail in the step.
@@ -230,8 +231,8 @@ foreach ([
     $check('Alert: '.$name,$want,$open($d,$action==='renew'&&$state==='held'?'held_obligation':'operation_review',$op->id));
 }
 if ($wrong) { fwrite(STDERR,implode("\n",$wrong)."\n"); }
-same([],$wrong,'Every row has one status and one next step');
-expect(!isset($columns['alert']),'No separate alert column: the next step is under the status');
+same([],$wrong,'Every row has one status and the line staff read under it');
+expect(!isset($columns['alert']),'No separate alert column: a next step is under the status');
 // The filter offers the customer statuses: staff read the same words, and Under review includes held domains.
 same(array_keys(\Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::SET),array_keys(DomainResource::statusOptions()),'Status filter set');
 foreach (array_keys(DomainResource::statusOptions()) as $key) {
@@ -438,4 +439,4 @@ expect(DomainQueries::alerting(Domain::whereKey($d->id))->exists(),'A visible st
 $table=Livewire::actingAs($viewer)->test(ListDomains::class)->instance()->getTable();
 same(State::UnderReview->label(),$table->getColumn('status')->record($d)->getState(),'A held registration reads Under review');
 expect(str_contains((string)$table->getColumn('note')->record($d)->getState(),'Check request'),'Its note names the request to check');
-$nativeSuccessful=true; echo "Staff domain status: customer words and one next step per row.\n";
+$nativeSuccessful=true; echo "Staff domain status: customer words, and a next step where staff must act.\n";
