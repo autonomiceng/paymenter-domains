@@ -85,7 +85,7 @@ $role->update(['permissions'=>[...$role->permissions,\Paymenter\Extensions\Serve
 \Livewire\Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$op->id])->assertActionVisible('hold');
 Cache::flush();$state->during=static fn()=>Cache::put('domains-write-slot:'.$op->account_fingerprint,true,25);same('queued',$management->run($op->id,$driver)->state,'Consume slot race remains retryable unsent');same(false,$op->fresh()->managementAttempt()->sealed(),'Temporary consume rejection never seals');
 $op=$op->fresh();$attempt=managementEvidence($op);$calls=count($state->calls);
-commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Services\StaffOperationWrites::hold($op,[]));
+commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationWrites::hold($op,[]));
 \Livewire\Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$op->id])
     ->assertActionHidden('hold')->assertSee('This change has already started and cannot be put on hold. It will retry automatically.')->assertDontSee('Go to Orders switch');
 same($attempt,managementEvidence($op->fresh()),'Reading deferred privacy retains its attempt');same($calls,count($state->calls),'Reading deferred privacy makes no registrar calls');

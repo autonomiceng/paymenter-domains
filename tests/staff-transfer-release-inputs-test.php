@@ -8,7 +8,8 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{OperationActions,RequestFacts,Staff};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Services\{StaffOperationReview,StaffOperations,StaffOperationWrites,TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Services\{StaffOperationReview,TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperations,StaffOperationWrites};
 // A real paid request can be held while still awaiting its owner's code. The raw malformed code, paid-at and deadline rows
 // run through the same offer, page and writer checks in Support/staff-release-states.php (staff-transfer-release-parity-test.php).
 $row=$newTransfer(placeholderComFixtureName('staff-transfer-missing-code-placeholder.com'),0,true,false);

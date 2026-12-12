@@ -405,7 +405,7 @@ $role->update(['permissions'=>[...$role->permissions,'admin.domains.view','admin
 $review=static function($op,$domain)use($staff,$clock):void {
     $ticket=\Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::ticket($staff->id,$domain->id,$op->id,'replacement',
         \Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::stamp($op->fresh(),$domain->fresh()),$clock);
-    (new \Paymenter\Extensions\Servers\Domains\Services\StaffOperations($clock))->run($staff,$domain->id,$op->id,'replacement',$ticket,'Review full returned renewal');
+    (new \Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations($clock))->run($staff,$domain->id,$op->id,'replacement',$ticket,'Review full returned renewal');
 };
 commerceReject(fn()=>$review($returned,$returnedDomain));
 MoneyReceiptGateway::credit($returnedInvoice,$key);MoneyReceiptGateway::$outcome='refunded';

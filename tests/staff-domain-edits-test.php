@@ -12,7 +12,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainEditActions,Staff}
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainObservation, ObservationSchema, OwnedDomains, OwnerPorts};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
-use Paymenter\Extensions\Servers\Domains\Services\{StaffOperationReview,StaffOperations};
+use Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms;
 $view()->assertSee('Email auth code');
 require __DIR__.'/Support/staff-site-nameservers.php';
@@ -30,7 +31,7 @@ $permissions=$actor->role->permissions;
 $actor->role->update(['permissions'=>[...$permissions,'admin.invoices.update',...array_map(
     \Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::permission(...),
     array_keys(\Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::ACTIONS))]]);
-commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Services\StaffOperationWrites::hold($op,[]));
+commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationWrites::hold($op,[]));
 foreach(['queued','held','rejected'] as $stateName){
     $op->update(['state'=>$stateName]);
     $request=Livewire::actingAs($actor)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$op->id]);

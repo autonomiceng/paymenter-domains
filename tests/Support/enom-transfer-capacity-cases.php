@@ -30,7 +30,7 @@ $release = static function (Operation $op) use ($staff, $clock): void {
         (int) $staff->id, (int) $domain->id, (int) $op->id, 'release',
         \Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::stamp($op->fresh(), $domain), $clock,
     );
-    app(\Paymenter\Extensions\Servers\Domains\Services\StaffOperations::class)->run(
+    app(\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations::class)->run(
         $staff, $domain->id, $op->id, 'release', $review, 'Capacity restored for this definitely unsent transfer',
     );
 };

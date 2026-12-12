@@ -54,7 +54,7 @@ for ($cycle=0;$cycle<2;$cycle++) {
         $notice=Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($renewal->fresh());
         same(['Release hold queues the test renewal to send to NameSilo. Turn off auto-renew at NameSilo, then release the hold.','release'],[$notice['body']??null,$notice['action']??null],'Unsent notice names release rather than completion reads');
         $fresh=$renewal->fresh();$ticket=Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::ticket($staff->id,$holding->id,$fresh->id,'release',Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::stamp($fresh,$holding->fresh()),$clock);
-        (new Paymenter\Extensions\Servers\Domains\Services\StaffOperations($clock))->run($staff,$holding->id,$fresh->id,'release',$ticket,'Corrected provider auto-renew and reviewed unsent renewal');
+        (new Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations($clock))->run($staff,$holding->id,$fresh->id,'release',$ticket,'Corrected provider auto-renew and reviewed unsent renewal');
         same('queued',$renewal->fresh()->state,'NameSilo staff release queues original paid renewal');same(null,$renewal->fresh()->safe_code,'NameSilo refusal cleared');
         expect(!isset(Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::for($renewal->fresh())['auto_renew']),'Queued virgin renewal has no sent-attempt recovery instruction');
         expect(!isset($renewal->fresh()->policy['renewal_execution']),'Released renewal has no stale hold alert or credit-candidate flag');

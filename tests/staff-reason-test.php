@@ -5,7 +5,7 @@ require __DIR__.'/Support/staff-operation-fixture.php';
 use Livewire\Livewire;
 use Filament\Notifications\Notification;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions;
-use Paymenter\Extensions\Servers\Domains\Services\StaffOperations;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
