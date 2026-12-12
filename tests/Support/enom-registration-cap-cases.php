@@ -36,8 +36,8 @@ $capViewer=Auth::user();Auth::setUser($staff);
 expect(OperationActions::relevant('release',$capOp->fresh()),'Retained registration cap proof offers release');
 same('release',RequestFacts::notice($capOp->fresh())['action']??null,'Retained registration cap notice offers release');
 Auth::setUser($capViewer);
-$capDomain=$capOp->domain->fresh();$releaseTicket=Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::ticket((int)$staff->id,(int)$capDomain->id,(int)$capOp->id,'release',
-    Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::stamp($capOp->fresh(),$capDomain),$clock);
+$capDomain=$capOp->domain->fresh();$releaseTicket=Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::ticket((int)$staff->id,(int)$capDomain->id,(int)$capOp->id,'release',
+    Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::stamp($capOp->fresh(),$capDomain),$clock);
 app(Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations::class)->run($staff,(int)$capDomain->id,(int)$capOp->id,'release',$releaseTicket,'Capacity is available after review');
 same('queued',$capOp->fresh()->state,'Staff release preserves the proven-unsent TEST retry');$used=enomTestSendCount();
 config(['domains.enom_test_sends_per_day'=>$used+8]);$clock->at=$clock->at->modify('+61 seconds');Cache::flush();$GLOBALS['testNameUnavailable']=true;$before=count($GLOBALS['enomWire']['forms']);$worker->operation($capOp->id);unset($GLOBALS['testNameUnavailable']);
@@ -47,8 +47,8 @@ same(1,count(($capOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['test_cal
 expect(Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof::testCallRefusalRetryable($capOp->fresh()),'Prior cap refusal preserves narrow retry and refund proof');
 RefundProof::requireUnsent($capOp->fresh(),$capDomain);
 $clock->at=$clock->at->modify('+300 seconds');
-$releaseTicket=Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::ticket((int)$staff->id,(int)$capDomain->id,(int)$capOp->id,'release',
-    Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::stamp($capOp->fresh(),$capDomain),$clock);
+$releaseTicket=Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::ticket((int)$staff->id,(int)$capDomain->id,(int)$capOp->id,'release',
+    Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::stamp($capOp->fresh(),$capDomain),$clock);
 app(Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations::class)->run($staff,(int)$capDomain->id,(int)$capOp->id,'release',$releaseTicket,'Registry availability will be rechecked after a delayed safe readmission');
 $used=enomTestSendCount();config(['domains.enom_test_sends_per_day'=>$used+5]);
 fixtureScan('operation',(int)$server->id);

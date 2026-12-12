@@ -21,9 +21,9 @@ final class Staff
             'admin.domains.dns.manage' => 'Manage DNS templates and resolver settings',
             'admin.domains.manage' => 'Manage domain operations', 'admin.domains.fund' => 'Fund domain renewals',
             \Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture::PERMISSION => 'Confirm domains transferred away'];
-        foreach(\Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::ACTIONS as $action=>$label){
+        foreach(\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::ACTIONS as $action=>$label){
             // Check status has two permissions; the second restarts reads after the read limit.
-            $permissions[\Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::permission($action)]=$label.($action==='resume_reads'?' after read limit':'');
+            $permissions[\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::permission($action)]=$label.($action==='resume_reads'?' after read limit':'');
         }
         foreach(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::ACTIONS as $action=>$label){
             if(isset(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::NEEDS[$action])){continue;}

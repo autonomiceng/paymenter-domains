@@ -11,7 +11,8 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\ReadToken;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EntryDeadline, FreshTransaction,
-    ManagementEvidence, ObservationProjection, OperationClaims, ProfileContactOperations, ReadDeferred, RequestAlerts, Runtime, StaffOperationReview};
+    ManagementEvidence, ObservationProjection, OperationClaims, ProfileContactOperations, ReadDeferred, RequestAlerts, Runtime};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
 

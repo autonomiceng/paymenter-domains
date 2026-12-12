@@ -7,7 +7,8 @@ require __DIR__.'/Support/reconciliation-fixture.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{HistoryAcceptances, PricingRule, StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Services\{HistoryAcceptances, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 $acceptedWriter = new class($writer) implements \Paymenter\Extensions\Servers\Domains\Contracts\AdmittedRegistrarDriver {
     public function __construct(private $inner) {}

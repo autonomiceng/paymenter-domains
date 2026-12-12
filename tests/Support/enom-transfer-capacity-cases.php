@@ -27,9 +27,9 @@ Auth::setUser($capViewer);
 $job = static fn (Operation $op) => (new RunOperation((int) $op->id))->handle(new RuntimeWork($clock, new RuntimePorts));
 $release = static function (Operation $op) use ($staff, $clock): void {
     $domain = $op->domain->fresh();
-    $review = \Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::ticket(
+    $review = \Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::ticket(
         (int) $staff->id, (int) $domain->id, (int) $op->id, 'release',
-        \Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::stamp($op->fresh(), $domain), $clock,
+        \Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::stamp($op->fresh(), $domain), $clock,
     );
     app(\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations::class)->run(
         $staff, $domain->id, $op->id, 'release', $review, 'Capacity restored for this definitely unsent transfer',

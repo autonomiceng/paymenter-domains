@@ -404,8 +404,8 @@ $before=$credit();MoneyReceiptGateway::$outcome='pending';$refunds->refundHeld($
 $key=MoneyFacts::returnOf($returned->fresh())['allocations'][0]['key'];same($before+25,$credit(),'The bridge returned only its own share');
 $role->update(['permissions'=>[...$role->permissions,'admin.domains.view','admin.domains.operations.replacement']]);
 $review=static function($op,$domain)use($staff,$clock):void {
-    $ticket=\Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::ticket($staff->id,$domain->id,$op->id,'replacement',
-        \Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::stamp($op->fresh(),$domain->fresh()),$clock);
+    $ticket=\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::ticket($staff->id,$domain->id,$op->id,'replacement',
+        \Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::stamp($op->fresh(),$domain->fresh()),$clock);
     (new \Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations($clock))->run($staff,$domain->id,$op->id,'replacement',$ticket,'Review full returned renewal');
 };
 commerceReject(fn()=>$review($returned,$returnedDomain));

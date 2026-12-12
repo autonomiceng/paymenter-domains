@@ -7,7 +7,8 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{ OperationClaims, ReadFailure, RuntimeDiagnostics, StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Services\{ OperationClaims, ReadFailure, RuntimeDiagnostics};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
 
 /** Independent holding and offer rotations. No job or timer registration; composition owns its generation. */

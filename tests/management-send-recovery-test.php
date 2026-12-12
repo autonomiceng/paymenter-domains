@@ -11,14 +11,14 @@ require __DIR__.'/Support/staff-panel.php';
 $staff=staffUser(['admin.domains.view','admin.domains.operations.recheck']);
 app()->instance(DomainManagement::class,$management);
 $staffRun=static function($op,?string $key=null)use($staff,$clock):string{
-    $review=\Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::class;
+    $review=\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::class;
     $key??=$review::ticket($staff->id,$op->domain_id,$op->id,'recheck',$review::stamp($op->fresh(),$op->domain->fresh()),$clock);
     (new \Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations($clock))->run($staff,$op->domain_id,$op->id,'recheck',$key,'Review retained management result');
     return $key;
 };
 // Port resolution belongs to the same one-use audited read as provider observation.
 [$portDomain,$portDriver,$portOp]=$uncertain('bound-port-failure');
-$review=\Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::class;
+$review=\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::class;
 $portKey=$review::ticket($staff->id,$portOp->domain_id,$portOp->id,'recheck',$review::stamp($portOp->fresh(),$portOp->domain->fresh()),$clock);
 app()->instance(\Paymenter\Extensions\Servers\Domains\Services\OwnerPorts::class,new \Paymenter\Extensions\Servers\Domains\Services\OwnerPorts(static function(){throw new DomainException('Offline owner port unavailable');}));
 $beforePort=count($state->calls);

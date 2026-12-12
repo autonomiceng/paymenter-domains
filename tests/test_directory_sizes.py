@@ -14,7 +14,7 @@ LIMIT = 40
 OVERSIZED = {
     'Domains/Admin/Support': 67,
     'Domains/Data': 58,
-    'Domains/Services': 168,
+    'Domains/Services': 167,
     'Domains/resources/views/partials': 47,
 }
 

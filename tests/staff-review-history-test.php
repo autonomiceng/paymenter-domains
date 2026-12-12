@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Presentation\{RequestStatus,State};
-use Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
 $op=$new(placeholderComFixtureName('staff-history-placeholder.com'));$domain=$op->domain;
 // Staff actions show in the request page History table; the Registrar requests list and the domain Requests tab never show them.
