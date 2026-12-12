@@ -280,7 +280,7 @@
       },
       "native-cancellation-audit": {
         "consumers": [
-          "Domains/Services/StaffHoldingReview.php"
+          "Domains/Staff/Holdings/StaffHoldingReview.php"
         ],
         "review": "Native cancellation create/update/delete use upstream audit by default; disabling audit is privileged installation configuration. Owned holding history is independent.",
         "files": {

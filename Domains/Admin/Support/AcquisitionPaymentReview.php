@@ -2,14 +2,14 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
-use Paymenter\Extensions\Servers\Domains\Services\StaffReason;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 use Filament\Actions\Action;
 use Filament\Forms\Components\{Checkbox,Hidden,Textarea};
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\{Auth,Log};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Services\AcquisitionPaymentReviews;
-use Paymenter\Extensions\Servers\Domains\Services\StaffHoldingReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 /** Retained payment discrepancy and audited acknowledgement, with no financial disposition. */
 final class AcquisitionPaymentReview
 {

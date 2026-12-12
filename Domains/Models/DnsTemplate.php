@@ -6,7 +6,8 @@ use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Dns\RoutingProfile;
-use Paymenter\Extensions\Servers\Domains\Services\{SiteDnsDefault,StaffReason};
+use Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 /** Registration nameservers edited through revision-checked staff actions. */
 final class DnsTemplate extends Model
 {
