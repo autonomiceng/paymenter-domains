@@ -38,6 +38,8 @@ final class OfferReadiness
                 $display=$lock?null:$this->reader->displayBatch([new Query($b,$names,'register')],Context::Staff)[0];
                 if($lock){$tlds=Tld::whereKey($tlds->pluck('id'))->orderBy('id')->lockForUpdate()->get();}
                 foreach($tlds as $i=>$t){
+                    // A two-year minimum must not block activation for annual endings.
+                    if(!TermSupport::annualBilling($t->tld)){continue;}
                     try {
                         $local=$loaded;
                         if($lock&&$local===null){
@@ -71,9 +73,6 @@ final class OfferReadiness
                                 $observation=$row->observation();
                                 if(!$observation?->enabled||!$observation->fresh($this->clock->now())){throw new \DomainException('Current cost missing.');}
                                 if($action==='renew'){
-                                    // A listed two-year minimum must not block activation for annual endings.
-                                    $facts=OfferState::savedFacts($t->catalogue_facts);
-                                    if($facts?->source==='namesilo_get_prices'&&$facts->fresh($this->clock->now())&&!$facts->supports('renew',1)){continue;}
                                     $this->capabilities->requireRenewal($b,$t->tld,$lock?$t:null);
                                     $retail=OfferState::money($t->catalogue_retained_annual_retail,2);
                                     if($retail===null||PricingRule::minor($retail)<=0){throw new \DomainException('Annual retail missing.');}
