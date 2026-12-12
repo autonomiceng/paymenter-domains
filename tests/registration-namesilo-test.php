@@ -35,8 +35,8 @@ $cases['refused'] = static function () use ($pin, $registration, $makeEngine, $b
     $refunds = new Refunds($clock);
     $refunds->retryPending();
     $refunds->retryPending();
-    same($before, $credit(), 'A sent refusal returns no money without Staff Credit');
-    same(true, RefundCandidates::waitsForStaff($result->refresh()), 'The proven refusal waits for Staff Credit, as for Enom');
+    same($before + PricingRule::minor($result->amount), $credit(), 'Automatic recovery returns the paid line exactly once');
+    same(false, RefundCandidates::waitsForStaff($result->refresh()), 'A proven refusal never waits for Staff Credit');
     same(['contactAdd', 'contactList', 'registerDomain'], $registration->calls, 'No registration replay or follow-up after refusal');
 };
 foreach ($nameSiloModes as $mode) {
