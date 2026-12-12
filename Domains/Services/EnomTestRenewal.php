@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 /** Independent renewal opt-in. Catalogue renewal-safe acceptance remains mandatory. */
 final class EnomTestRenewal
 {

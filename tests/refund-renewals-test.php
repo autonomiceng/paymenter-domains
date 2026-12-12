@@ -288,7 +288,7 @@ $cancelAtSeal=static fn(Operation $op)=>AttemptPhase::arm($op->id,\Paymenter\Ext
 $refusedTokens=[];
 $writes=$state->writes;$root=$retry;
 $payments = $retryInvoice->transactions()->get()->mapWithKeys(fn ($row) => [(int) $row->id => PricingRule::minor($row->amount)])->all(); ksort($payments);
-$recover=static fn()=>\Paymenter\Extensions\Servers\Domains\Services\RenewalRetries::recover($retry->id,$clock);
+$recover=static fn()=>\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRetries::recover($retry->id,$clock);
 for($number=0;$number<=3;$number++){
     $cancel=$cancelAtSeal($retry);same('held',$engine->run($retry->id,$writer)->state,'Typed refusal held before send');$sealed=renewalSeals($retry);
     $refusedTokens[]=get_object_vars($cancel->fired('Retry '.$number.' seal'));

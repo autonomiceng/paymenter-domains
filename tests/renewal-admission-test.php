@@ -113,7 +113,7 @@ $busy = true; DB::listen(static function ($query) use (&$busy): void {
     throw new Illuminate\Database\QueryException('sqlite', $query->sql, [], $cause);
 });
 try { $authority->capture($request()); $thrown = null; } catch (Throwable $error) { $thrown = $error; }
-same('Paymenter\\Extensions\\Servers\\Domains\\Services\\RenewalBusy', $thrown === null ? null : $thrown::class, 'Contention in the authority read is retryable');
+same(\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalBusy::class, $thrown === null ? null : $thrown::class, 'Contention in the authority read is retryable');
 $state->auto = '1'; same(RenewalCode::AutoRenew, $check()->code, 'Enabled provider renewal gives staff-visible reason'); $state->auto = '0';
 $state->balance = '8.95'; same(RenewalCode::Admitted, $check()->code, 'Exact sufficient balance boundary');
 $state->balance = '999999999999999999.99'; same(RenewalCode::Admitted, $check()->code, 'Full precision balance comparison without floats'); $state->balance = '100.00';

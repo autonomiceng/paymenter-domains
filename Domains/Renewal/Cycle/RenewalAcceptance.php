@@ -3,7 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Cycle;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, RenewalCode};
-use Paymenter\Extensions\Servers\Domains\Services\{RenewalRefused, WriteAcceptance, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Services\{WriteAcceptance, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRefused;
 /** Internal account policy, default closed. No relation to seller/new-sale renew_enabled flags. */
 final readonly class RenewalAcceptance
 {

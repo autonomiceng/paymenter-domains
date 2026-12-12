@@ -6,7 +6,8 @@ require_once __DIR__.'/Support/attempt-phase.php';
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Data\{RenewalCode, RenewalRequest};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, EnomLateRenewal, EnomTestRenewal, RenewalRefused};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, EnomLateRenewal, EnomTestRenewal};
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRefused;
 // Native funding, claim ownership and original support answers require the shared financial fixture.
 [$op,$d,$b,$bill]=$makeRenewal(placeholderComFixtureName('renew-prewire-placeholder.com')); [$engine,$writer]=$compose($b); $writes=$state->writes;
 $cancel=AttemptPhase::arm($op->id,\Paymenter\Extensions\Servers\Domains\Operations\Authority\StepKey::renew(),'seal',static function()use($bill):void{

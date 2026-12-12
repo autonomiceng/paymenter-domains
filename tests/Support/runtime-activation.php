@@ -73,7 +73,7 @@ same('warning',$logs[5]['level'],'Unexpected failures remain warnings');expect(!
 $logs=[];
 foreach([
     [new Paymenter\Extensions\Servers\Domains\Services\WriteHeld('write_acceptance_required'),'write_acceptance_required'],
-    [new Paymenter\Extensions\Servers\Domains\Services\RenewalRefused(Paymenter\Extensions\Servers\Domains\Data\RenewalCode::Authority),'renewal_authority_invalid'],
+    [new Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRefused(Paymenter\Extensions\Servers\Domains\Data\RenewalCode::Authority),'renewal_authority_invalid'],
     [new PDOException('PRIVATE-SQL'),'database_failure'],[new InvalidArgumentException('PRIVATE-INPUT'),'invalid_input'],
     [new LogicException('PRIVATE-INVARIANT'),'invariant_failed'],[new DomainException('PRIVATE-GUARD'),'guard_refused'],
     [new Illuminate\Database\Eloquent\ModelNotFoundException,'native_record_missing'],

@@ -1,7 +1,7 @@
 <?php
 // Native notification integration adapted from Enom444f31c Reminders/TransferNotifications; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Services;
+namespace Paymenter\Extensions\Servers\Domains\Renewal\Reminders;
 use App\Enums\NotificationEnabledStatus;
 use App\Helpers\NotificationHelper;
 use App\Models\{EmailLog,NotificationTemplate,User};

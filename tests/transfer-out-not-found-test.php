@@ -3,7 +3,8 @@
 declare(strict_types=1);
 require __DIR__.'/Support/departure-fixture.php';
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainBilling, DomainObservation, HoldingLocks, ObligationAlerts, RenewalOwnership};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainBilling, DomainObservation, HoldingLocks, ObligationAlerts};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 
 require __DIR__.'/Support/money-receipt.php';

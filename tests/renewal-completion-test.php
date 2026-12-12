@@ -5,7 +5,8 @@ require __DIR__.'/Support/renewal-execution.php';
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Data\{RenewalCode, RenewalRequest};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, EnomLateRenewal, EnomTestRenewal, RenewalRefused};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, EnomLateRenewal, EnomTestRenewal};
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRefused;
 // Grace requires the current account opt-in and a paid native late quote, not the old constructor flag.
 [$old,$d,$b]=$makeRenewal(placeholderComFixtureName('renew-grace-placeholder.com'),false);
 $clock->instant=new DateTimeImmutable('2027-10-18T12:00:01Z');

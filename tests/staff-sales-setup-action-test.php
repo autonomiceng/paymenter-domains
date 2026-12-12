@@ -15,7 +15,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\{SalesSetupReview, Staff,
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Edit, OfferState, Query, StaffCatalogue};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, RenewalBillingSettings, SiteDnsDefault, StaffSettingsReview as Review};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, SiteDnsDefault, StaffSettingsReview as Review};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 
 extract(commerceFixture(true));
 staffSalesFixture();

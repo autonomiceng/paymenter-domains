@@ -77,7 +77,7 @@ function staffRowsStandard(mixed $page, array $hidden=[], array $money=[]): void
 function staffRenewalsOn(\Paymenter\Extensions\Servers\Domains\Models\Domain ...$domains): void
 {
     foreach (array_unique(array_map(fn($d) => (int) $d->server_id, $domains)) as $server) {
-        foreach ([\Paymenter\Extensions\Servers\Domains\Services\RenewalBillingSettings::SCHEDULED, \Paymenter\Extensions\Servers\Domains\Services\RenewalBillingSettings::MANUAL] as $key) {
+        foreach ([\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings::SCHEDULED, \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings::MANUAL] as $key) {
             \App\Models\Server::findOrFail($server)->settings()->updateOrCreate(['key' => $key], ['value' => '1', 'type' => 'boolean', 'encrypted' => false]);
         }
     }
