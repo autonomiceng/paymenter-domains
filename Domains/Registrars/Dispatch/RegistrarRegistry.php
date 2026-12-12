@@ -29,7 +29,7 @@ final class RegistrarRegistry
         return new Accounts($binding);
     }
 
-    public static function registrationRefused(int $code): bool
+    public static function nameSiloRegistrationRefused(int $code): bool
     { return ResponseParser::refusal('registerDomain', $code); }
 
     public static function callLimits(Account $account): ?array { return ApiCallLimits::forAccount($account); }

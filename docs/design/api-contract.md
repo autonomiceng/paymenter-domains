@@ -38,8 +38,10 @@ Only explicitly needed reply fields are accessible in memory; unknown results di
 Source: [API reference, Response Codes tab](https://www.namesilo.com/api-reference).
 This table records provider meanings; command pages generally show only 300. The per-operation
 policy below determines which refusals are authoritative for each mapped command.
-These are candidate local classifications, applied only to relevant operations; an inapplicable code is unknown, not a definitive refusal. They are not a provider guarantee of safe retry. A registerDomain refusal with only code and detail in a matching reply can return payment automatically
-through the original sealed attempt. An already active domain or in-flight request requires reconciliation.
+An inapplicable code leaves the outcome unknown. For `registerDomain`, only 101–114, 116–120,
+263 and 267 in a matching reply containing only `code` and `detail` prove rejection. The sealed
+attempt retains the code so the paid registration can be refunded automatically. Timeouts,
+unknown replies and contradictory purchase evidence stay with Check status.
 No reply authorizes an automatic retry.
 
 | Code | Documented meaning (paraphrased) | Local disposition |

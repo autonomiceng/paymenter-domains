@@ -18,9 +18,6 @@ enum PriceSource: string
 
     public function usesFeedAge(): bool { return $this !== self::EnomProductPrice; }
 
-    public function provesAnnualTerms(): bool
-    { return $this === self::EnomAnnual || $this === self::NameSiloAnnual; }
-
     public function acceptsAdvisory(AccountBinding $binding, CostUnit $unit): bool
     {
         return match ($this) {

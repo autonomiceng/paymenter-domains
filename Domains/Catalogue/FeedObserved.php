@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Catalogue;
 
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, PriceSource};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
 
 /** Partial observations: empty is a no-op; the writer retains omissions and rejects older observations.
@@ -26,18 +27,16 @@ final readonly class FeedObserved implements Command
     }
     public function priceFacts(): ?Facts
     {
-        return \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers::priceFacts(
-            $this->account, $this->ending, $this->costs['register:1'] ?? null);
+        return Offers::priceFacts($this->account, $this->ending, $this->costs['register:1'] ?? null);
     }
-    /** Annual support comes only from the registrar's normalized bulk row. Metadata keeps its own age.
+    /** Only Enom combines separate metadata and bulk prices. NameSilo terms already reflect registry minimums.
      * The cost observation retains the source/time proving each annual term; it is checked separately at sale. */
     public function facts(Facts $metadata): Facts
     {
-        if ($this->account->registrarKey === 'namesilo') { return $metadata; }
         $terms = $metadata->terms;
         foreach (['renew', 'transfer'] as $action) {
             $cost = $this->costs[$action.':1'] ?? null;
-            if ($cost === null || !PriceSource::tryFrom($cost->source)?->provesAnnualTerms()) { continue; }
+            if ($cost?->source !== PriceSource::EnomAnnual->value) { continue; }
             $terms[$action] = $cost->enabled && PricingRule::units($cost->total) > 0 ? [1] : [];
         }
         return new Facts($terms, $metadata->registryFields, $metadata->renewalSafe, $metadata->requiresNameservers,

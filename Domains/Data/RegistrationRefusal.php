@@ -12,7 +12,7 @@ final readonly class RegistrationRefusal
     {
         if ($registrar === 'namesilo') {
             return is_array($facts) && array_keys($facts) === ['code'] && is_int($facts['code'])
-                && RegistrarRegistry::registrationRefused($facts['code']) ? $facts : null;
+                && RegistrarRegistry::nameSiloRegistrationRefused($facts['code']) ? $facts : null;
         }
         if ($registrar !== 'enom') { return null; }
         return is_array($facts)&&array_keys($facts)===['err_count','rrp_code','text','order_id','done']
