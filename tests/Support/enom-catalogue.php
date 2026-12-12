@@ -13,7 +13,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewT
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts,Context,Facts,FactsObserved,OfferScheduler,OfferState,Query};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Price,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,NativeCatalogue,StaffSettingsReview as Review,StaffSettingsWrites,Storefront};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,StaffSettingsReview as Review,StaffSettingsWrites,Storefront};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 // Retired synchronous import/fill algorithm coverage lives in offer-feed-test.php and
 // offer-work-test.php. Active review/withdrawal/restore coverage: offer-staff-policy-test.php,
 // offer-restore-sales-test.php; physical cap/stale reviews: enom-test-send-limit-test.php.

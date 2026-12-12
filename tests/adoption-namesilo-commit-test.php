@@ -54,11 +54,11 @@ $registry->register('namesilo',['api_key'],new AccountVerifier,static fn()=>thro
     adoptionReaderFactory:$factory,authenticator:new CredentialAuthenticator(Environment::Live));
 // Normal active routing for the admitted read handle; pricing evidence is a separate module fixture.
 app()->instance(AccountBindings::class,$bindings);\Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::reset();app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Services\RuntimePorts::class);\Paymenter\Extensions\Servers\Domains\Services\Runtime::register();
-$baseNative=new \Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue();
+$baseNative=new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue();
 $offerPorts=new \Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts(new \Paymenter\Extensions\Servers\Domains\Catalogue\Projection($baseNative),$clock,$bindings,static fn()=>null,static fn()=>true);
 $offerCaps=new \Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities($offerPorts,$clock,static fn()=>null);
 $prices=new \Paymenter\Extensions\Servers\Domains\Services\PriceCatalogue($offerCaps,$offerPorts);
-$native=new \Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue();
+$native=new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue();
 $query=new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($binding,['com'],'register');$offerRevision=fn()=>$offerPorts->readOffers($query,\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision;
 $costs=[];foreach(['register','renew','transfer'] as $action){$costs[]=new \Paymenter\Extensions\Servers\Domains\Catalogue\Cost($action,1,true,'8.0000',\Paymenter\Extensions\Servers\Domains\Data\CostUnit::TermTotal,'synthetic',$clock->now(),$clock->now()->modify('+1 day'));}
 $offerPorts->apply(new \Paymenter\Extensions\Servers\Domains\Catalogue\FeedObserved($binding,'com',$costs),$offerRevision());

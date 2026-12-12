@@ -5,7 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Catalogue\Staff;
 
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, NativeCatalogue, PriceCatalogue};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, PriceCatalogue};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 
 /** Saved publication facts for one TEST seller. A price here does not imply a saleable offer. */
 final class TestOfferFacts

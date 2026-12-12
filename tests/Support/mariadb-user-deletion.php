@@ -9,7 +9,8 @@ PHPUnit\TextUI\Configuration\Registry::init((new PHPUnit\TextUI\CliArguments\Bui
 use App\Models\{User,Service};
 use Illuminate\Support\Facades\{Artisan,DB,Event,Queue,Schema};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CartAdmission, CheckoutEligibility, HolderPricing, InvoiceBinding, NativeCatalogue, NativeDomainGuard, PriceCatalogue, PricingRules, UserDeletionSchema};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CartAdmission, CheckoutEligibility, HolderPricing, InvoiceBinding, NativeDomainGuard, PriceCatalogue, PricingRules, UserDeletionSchema};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{NativeIdentity, NativeUserDeletion};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Tests\{FakeClock,FakeRegistrar};

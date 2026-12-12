@@ -10,7 +10,8 @@ use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\{Price, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-use Paymenter\Extensions\Servers\Domains\Services\{NativeCatalogue, PriceCatalogue};
+use Paymenter\Extensions\Servers\Domains\Services\PriceCatalogue;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 
 /** Browser pricing tests share an isolated SQLite file across requests and console processes. No provider driver. */
 final class ConsumerPricingFixture

@@ -11,13 +11,18 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionOffers, CartAdmission, CheckoutEligibility, NativeCatalogue, PayCheck,
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionOffers, CartAdmission, CheckoutEligibility, PayCheck,
     PriceCatalogue, Runtime, RuntimePorts, StaffSettingsWrites, Storefront};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
 
 /** One construction point. A private inspection never grants execution or caches future services. */
 final class CallerRouting
 {
+    // Keep the activation digest stable when an adapter changes namespace.
+    private const ROUTE_KEYS = [
+        NativeCatalogue::class => 'Paymenter\\Extensions\\Servers\\Domains\\Services\\NativeCatalogue',
+    ];
     private static ?array $probe = null;
     private static ?array $active = null;
     private static ?int $generation = null;
@@ -101,7 +106,7 @@ final class CallerRouting
                 $object = app($type);
                 $method = new \ReflectionMethod($object, 'catalogue');
                 if ($method->invoke($object) !== self::$probe[$adapter]) { throw new \DomainException('Incomplete installed catalogue adapter: '.$type); }
-                $routes[$type] = $adapter;
+                $routes[self::ROUTE_KEYS[$type] ?? $type] = $adapter;
             }
             if (Runtime::observations() !== self::$probe[OfferScheduler::class]
                 || app(RuntimePorts::class)->initialManagedRecordProducer() !== [Runtime::class, 'initialManagedRecordObservations']) {

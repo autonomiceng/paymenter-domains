@@ -14,7 +14,7 @@ $permissions=[Staff::VIEW,Staff::POLICY,Staff::COSTS,'admin.products.viewAny','a
 foreach(array_keys(Review::ACTIONS) as $key){$permissions[]=Review::permission($key);}
 $u=staffUser($permissions); Auth::setUser($u);
 app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($native,$bindings,true));
-app()->instance(Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue::class,$native);
+app()->instance(Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class,$native);
 // The page reads and saves through the installed composition: enable its synthetic Enom TEST sale gates
 // and the reviewed renewal and transfer protocols, then rebuild that composition with this fixture's account bindings.
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true,

@@ -91,7 +91,7 @@ expect(substr_count($text($page->html()),'Cost $')>=2,'Registration and renewal 
 // A choice with usable current terms describes the charge that is available when the change saves.
 $dialog=Livewire::actingAs($u)->test(ViewTld::class,['record'=>$enom->id])->mountAction('seller')->call('$refresh');
 $sellerModal=$text($dialog->effects['partials']['action-modals.0']??'');
-$registerPrice='$'.\Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue::retail([$enom])[$enom->id]['register:1'];
+$registerPrice='$'.\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::retail([$enom])[$enom->id]['register:1'];
 expect(str_contains($sellerModal,State::ForSale->label())&&str_contains($sellerModal,$registerPrice),'Change registrar previews the available one-year charge');
 foreach(['For sale','Change registrar','More','Sales','Registrar for new orders','Existing domains stay with their registrar','Terms','1 to 3 years',
     'Price sync','Last updated','Oct 18, 2026','No update scheduled. Check Site setup on the Registrar account page, and the background worker.',

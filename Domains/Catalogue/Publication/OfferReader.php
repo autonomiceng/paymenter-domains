@@ -3,7 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Publication;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Decision, Evaluator, OfferState, Query, Revision, TermSupport};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, NativeCatalogue, SiteDnsDefault};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, SiteDnsDefault};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 
 use App\Models\Server;
 use Illuminate\Support\Facades\DB;

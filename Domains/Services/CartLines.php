@@ -6,6 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use App\Classes\Cart as NativeCart;
 use App\Models\Product;
 use Illuminate\Support\Facades\Auth;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 
 /** Read-only view of this plugin's lines in the visitor's native cart. A line it cannot map is not its line. */
 final class CartLines

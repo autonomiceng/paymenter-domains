@@ -168,7 +168,7 @@ foreach(['register','renew','transfer'] as $action){
 $tld=Paymenter\Extensions\Servers\Domains\Models\Tld::where($key)->sole();
 $category=App\Models\Category::firstOrCreate(['slug'=>'domains'],['name'=>'Domains','description'=>'Domains']);
 foreach(['register','transfer'] as $action){
-    $product=App\Models\Product::create(['name'=>$action.' .com','slug'=>Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue::slug($tld,$action),
+    $product=App\Models\Product::create(['name'=>$action.' .com','slug'=>Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::slug($tld,$action),
         'category_id'=>$category->id,'server_id'=>$server->id,'hidden'=>true,'stock'=>null,'per_user_limit'=>0,'allow_quantity'=>'separated']);
     foreach(['domains_catalogue'=>'1','domains_tld_id'=>(string)$tld->id,'domains_action'=>$action,'domains_registrar'=>'namesilo'] as $setting=>$value){$product->settings()->create(['key'=>$setting,'value'=>$value,'type'=>'string','encrypted'=>false]);}
     $product->plans()->create(['name'=>'1 year','type'=>'recurring','billing_period'=>1,'billing_unit'=>'year'])->prices()->create(['currency_code'=>'USD','price'=>'13.00','setup_fee'=>'0.00']);

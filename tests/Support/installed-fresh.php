@@ -7,7 +7,8 @@ use Paymenter\Extensions\Servers\Domains\Data\{Environment,RequestBudget,Request
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\ProfileAttempt;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReturnOutcome;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,NativeCatalogue,OperationClaims,PricingRule,Refunds};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,OperationClaims,PricingRule,Refunds};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 
 function installedFreshCommerceFixture(): array
@@ -33,10 +34,10 @@ function installedFreshCommerceFixture(): array
     });
     $bindings=new Paymenter\Extensions\Servers\Domains\Services\AccountBindings($registry);
     $prices=new Paymenter\Extensions\Servers\Domains\Services\PriceCatalogue();
-    $native=new Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue();
+    $native=new Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue();
     $now=installedFreshTime();
     app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new Paymenter\Extensions\Servers\Domains\Tests\FakeClock($now));
-    foreach([Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class=>$bindings,Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue::class=>$native,
+    foreach([Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class=>$bindings,Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class=>$native,
         Paymenter\Extensions\Servers\Domains\Services\PriceCatalogue::class=>$prices]as$type=>$instance){app()->instance($type,$instance);}
     // Active routing composes the installed scheduler as well as checkout readers.
     Paymenter\Extensions\Servers\Domains\Services\Runtime::register();

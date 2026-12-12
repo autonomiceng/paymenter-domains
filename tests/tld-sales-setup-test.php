@@ -49,7 +49,7 @@ $offer = static function (string $name, ?array $registerTerms = null) use ($targ
     }
     return $offer;
 };
-$published = static fn ($offer, string $term) => \Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue::retail([$offer->fresh()])[$offer->id][$term] ?? null;
+$published = static fn ($offer, string $term) => \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::retail([$offer->fresh()])[$offer->id][$term] ?? null;
 foreach ([
     // A seller that sells registrations only keeps the price of the transfer it does not sell.
     'registrations only' => ['org', null, [...$keep, 'transfer'=>false], 'transfer:1', 'register:1'],

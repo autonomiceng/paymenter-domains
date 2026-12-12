@@ -36,7 +36,7 @@ $deny(fn()=>$write('test_transfer',['accept'=>true,'verified'=>true]));
 config(['domains.enom_live.accounts.live-uid.evidence.history.transfer'=>null]);
 $deny($activate);expect(!Policy::accepted($binding),'Missing transfer history still refuses activation without a pilot veto');
 config(['domains.enom_live.accounts.live-uid.evidence'=>$evidence]);
-$activate();expect(Policy::accepted($binding),'Independent Live acceptance');$write('publish',[],$tld->id);$transferProduct=app(\Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue::class)->product($tld,'transfer');expect($transferProduct!==null,'Reviewed active Live transfer has its published native product');$publicOffers(true,'After acceptance');config(['domains.enom_live.transfer'=>false]);$publicOffers(false,'Deployment off');config(['domains.enom_live.transfer'=>true]);$publicOffers(true,'Deployment restored');
+$activate();expect(Policy::accepted($binding),'Independent Live acceptance');$write('publish',[],$tld->id);$transferProduct=app(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class)->product($tld,'transfer');expect($transferProduct!==null,'Reviewed active Live transfer has its published native product');$publicOffers(true,'After acceptance');config(['domains.enom_live.transfer'=>false]);$publicOffers(false,'Deployment off');config(['domains.enom_live.transfer'=>true]);$publicOffers(true,'Deployment restored');
 $liveStore = app(\Paymenter\Extensions\Servers\Domains\Services\Storefront::class);
 $livePrice = $transferProduct->plans()->sole()->prices()->sole()->getRawOriginal();
 DB::table('prices')->where('id', $livePrice['id'])->delete();

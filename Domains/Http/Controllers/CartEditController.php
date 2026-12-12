@@ -6,7 +6,8 @@ use App\Classes\Cart as NativeCart;
 use App\Models\CartItem;
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\{Http\FormKeys, Catalogue\TermSupport};
-use Paymenter\Extensions\Servers\Domains\Services\{NativeCatalogue,NativePresenter};
+use Paymenter\Extensions\Servers\Domains\Services\NativePresenter;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 final readonly class CartEditController
 {
     public function __construct(private NativeCatalogue $catalogue,private NativePresenter $presenter) {}

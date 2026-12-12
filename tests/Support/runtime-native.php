@@ -6,7 +6,8 @@ require dirname(__DIR__).'/native-app.php';require __DIR__.'/commerce.php';requi
 use App\Models\{Invoice,Service};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Domains;
-use Paymenter\Extensions\Servers\Domains\Services\{Runtime,RuntimePorts,AccountBindings,CartAdmission,CheckoutEligibility,InvoiceBinding,NativeCatalogue,PriceCatalogue,OwnedDomains,NativePresenter,OwnerPorts,HolderPricing};
+use Paymenter\Extensions\Servers\Domains\Services\{Runtime,RuntimePorts,AccountBindings,CartAdmission,CheckoutEligibility,InvoiceBinding,PriceCatalogue,OwnedDomains,NativePresenter,OwnerPorts,HolderPricing};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 // Real fresh installed routing; synthetic registry evidence stays independent of native ownership/finances.

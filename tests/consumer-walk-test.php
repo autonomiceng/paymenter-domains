@@ -8,7 +8,7 @@ require_once __DIR__.'/Support/reserved-fixtures.php';
 use App\Models\Invoice;
 use Paymenter\Extensions\Servers\Domains\Domains;
 use Paymenter\Extensions\Servers\Domains\Models\{Price, Tld};
-use Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Tests\ConsumerFixtures as Fixtures;
 
 $name = placeholderComFixtureName('retained-placeholder.com');

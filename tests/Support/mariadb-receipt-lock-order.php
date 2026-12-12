@@ -72,8 +72,16 @@ require $runtime.'/tests/Support/mariadb-commerce.php';$freeze($clock,$raceAt);
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class,new Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($clock));
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 // Checkout subclasses arrange synthetic offers; locking reads verify the installed adapters instead.
-foreach(['CartAdmission','CheckoutEligibility','Storefront','PayCheck','NativeCatalogue','StaffSettingsWrites','PriceCatalogue']as$type){
-    app()->offsetUnset('Paymenter\\Extensions\\Servers\\Domains\\Services\\'.$type);
+foreach([
+    \Paymenter\Extensions\Servers\Domains\Services\CartAdmission::class,
+    \Paymenter\Extensions\Servers\Domains\Services\CheckoutEligibility::class,
+    \Paymenter\Extensions\Servers\Domains\Services\Storefront::class,
+    \Paymenter\Extensions\Servers\Domains\Services\PayCheck::class,
+    \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class,
+    \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsWrites::class,
+    \Paymenter\Extensions\Servers\Domains\Services\PriceCatalogue::class,
+]as$type){
+    app()->offsetUnset($type);
 }
 $runtimePorts=new Paymenter\Extensions\Servers\Domains\Services\RuntimePorts;
 app()->instance(Paymenter\Extensions\Servers\Domains\Services\RuntimePorts::class,$runtimePorts);

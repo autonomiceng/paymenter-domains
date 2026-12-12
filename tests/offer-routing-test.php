@@ -7,7 +7,8 @@ require __DIR__.'/Support/commerce.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, Capabilities, OfferScheduler, CatalogueActivation};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionOffers, CheckoutEligibility, Installation, NativeCatalogue, ObservationWork, Runtime, RuntimePorts, Storefront};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionOffers, CheckoutEligibility, Installation, ObservationWork, Runtime, RuntimePorts, Storefront};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 
 // Real installed container seams are necessary: a caller-supplied adapter matrix cannot prove cutover.

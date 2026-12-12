@@ -106,8 +106,16 @@ Operation::updating(static function(Operation $row)use(&$armed,$contend):void {
 });
 $orders=[];foreach($cases as $case=>$rounds){$orders[$case]=$order(placeholderComFixtureName('refund-'.$case.'-contention-placeholder.com'));}
 // Holding locks route through the installed catalogue contract, which names the real adapters, not the checkout fixture subclasses.
-$fixtures=[];foreach(['CartAdmission','CheckoutEligibility','Storefront','PayCheck','NativeCatalogue','StaffSettingsWrites','PriceCatalogue'] as $name){
-    $type='Paymenter\\Extensions\\Servers\\Domains\\Services\\'.$name;if(app()->bound($type)){$fixtures[$type]=app($type);app()->offsetUnset($type);}
+$fixtures=[];foreach([
+    \Paymenter\Extensions\Servers\Domains\Services\CartAdmission::class,
+    \Paymenter\Extensions\Servers\Domains\Services\CheckoutEligibility::class,
+    \Paymenter\Extensions\Servers\Domains\Services\Storefront::class,
+    \Paymenter\Extensions\Servers\Domains\Services\PayCheck::class,
+    \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class,
+    \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsWrites::class,
+    \Paymenter\Extensions\Servers\Domains\Services\PriceCatalogue::class,
+] as $type){
+    if(app()->bound($type)){$fixtures[$type]=app($type);app()->offsetUnset($type);}
 }
 $ports=new Paymenter\Extensions\Servers\Domains\Services\RuntimePorts;app()->instance(Paymenter\Extensions\Servers\Domains\Services\RuntimePorts::class,$ports);
 $ports->registerInitialManagedRecordObservations(Paymenter\Extensions\Servers\Domains\Services\Runtime::initialManagedRecordObservations(...));
