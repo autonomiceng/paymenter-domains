@@ -117,6 +117,8 @@
       "tests/observation-acquisition-work-test.php",
       "tests/staff-holding-test.php"
     ],
+    "tests/Support/hook-dispatcher.php": ["tests/test_hook_attribution.py"],
+    "tests/data/paymenter-upgrade-hashes.json": ["tests/paymenter-upgrade-tripwire-test.php"],
     "tests/package-lifecycle.php": [
       "tests/test_installed_namesilo_enrollment.py",
       "tests/test_installed_package_acquisition.py",

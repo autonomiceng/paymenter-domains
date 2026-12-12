@@ -4,7 +4,8 @@ declare(strict_types=1);
 require __DIR__.'/Support/operation-fixture.php';
 use App\Models\Product;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{NativeIdentity,NativeStock};
+use Paymenter\Extensions\Servers\Domains\Services\NativeIdentity;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\NativeStock;
 $hosting=commerceHosting();$registration=$product;$transfer=$native->product($tlds[0],'transfer');
 NativeStock::boot();
 foreach([0,1,9]as$finite){$refused=false;try{$registration->fresh()->update(['stock'=>$finite]);}catch(Illuminate\Validation\ValidationException $e){$refused=true;expect(str_contains($e->getMessage(),'unlimited stock'),'Staff finite stock message');}expect($refused,'Finite configuration refused');}
