@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, AdoptionSou
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ManagementRead;
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\ResponseParser;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Dns, DnsSequence, Glue};
 use Paymenter\Extensions\Servers\Domains\Services\{IdentityRefused, LocalAccountEnrollment, ManagementPayload};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits;
@@ -27,6 +28,9 @@ final class RegistrarRegistry
     {
         return new Accounts($binding);
     }
+
+    public static function registrationRefused(int $code): bool
+    { return ResponseParser::refusal('registerDomain', $code); }
 
     public static function callLimits(Account $account): ?array { return ApiCallLimits::forAccount($account); }
 

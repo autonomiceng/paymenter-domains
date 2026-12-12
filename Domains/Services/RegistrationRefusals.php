@@ -39,7 +39,7 @@ final class RegistrationRefusals
         $evidence = $reply['evidence']['evidence'] ?? [];
         $proof = $evidence['registrationRefusal']['record'] ?? null;
         $funding = $attempt->claimFunding();
-        if ($op->action !== 'register' || $op->registrar_key !== 'enom' || $d->registrar_key !== 'enom'
+        if ($op->action !== 'register' || $op->registrar_key !== $d->registrar_key
             || $op->domain_id !== $d->id || $op->service_id !== $d->service_id || $op->server_id !== $d->server_id
             || $op->account_fingerprint !== $d->account_fingerprint || $op->authority_generation !== $d->authority_generation
             || $op->authority_generation < 1 || $op->provider_order_id !== null || $op->confirmed_expires_at !== null
@@ -54,7 +54,7 @@ final class RegistrationRefusals
             || ($evidence['domain'] ?? null) !== null || ($evidence['charge'] ?? null) !== null
             || ($evidence['candidates'] ?? []) !== [] || ($evidence['registration'] ?? null) !== null
             || array_intersect_key($op->cost ?? [], ['actual' => true, 'execution' => true])
-            || !is_array($proof) || RegistrationRefusal::envelope($proof['envelope'] ?? null) === null) { return null; }
+            || !is_array($proof) || RegistrationRefusal::envelope($op->registrar_key, $proof['envelope'] ?? null) === null) { return null; }
         return $proof === [
             'operation_key' => $op->operation_key, 'claim_key' => $attempt->originClaimKey(), 'generation' => $op->authority_generation,
             'server_id' => $op->server_id, 'account_fingerprint' => $op->account_fingerprint, 'name' => $d->domain,

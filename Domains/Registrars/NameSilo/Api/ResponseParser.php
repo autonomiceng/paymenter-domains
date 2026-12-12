@@ -41,7 +41,11 @@ final class ResponseParser
             $financialRead = in_array($request->command, ['listOrders', 'orderDetails', 'getDomainInfo'], true);
             $evidence = array_intersect(['order_amount', 'order_number', 'order_details'], array_keys($reply))
                 || ($financialRead && array_key_exists('order', $reply));
-            $rejected = $this->refusal($request->command, $code) && !$evidence;
+            // Only the documented error envelope can authorize a registration return.
+            if ($request->command === 'registerDomain' && array_diff(array_keys($reply), ['code', 'detail'])) {
+                return new RegistrarResult(Outcome::Unknown, $code);
+            }
+            $rejected = self::refusal($request->command, $code) && !$evidence;
             // An unclassified list reply provides no usable history, even without order fields.
             $interrupted = ($financialRead && $evidence) || ($request->command === 'listOrders' && !$rejected);
             return new RegistrarResult($rejected ? Outcome::Rejected : Outcome::Unknown, $code, [],
@@ -90,7 +94,7 @@ final class ResponseParser
         return json_decode($output, true, 24, JSON_THROW_ON_ERROR);
     }
 
-    private function refusal(string $command, int $code): bool
+    public static function refusal(string $command, int $code): bool
     {
         $common = [101,102,103,104,105,106,107,108,109,110,111,112,113,114,116,117,118,119,120];
         $specific = match ($command) {

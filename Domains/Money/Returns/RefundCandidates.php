@@ -50,6 +50,7 @@ final class RefundCandidates
     public static function waitsForStaff(Operation $op): bool
     {
         if ($op->state !== 'rejected' || $op->funding_basis !== 'paid_invoice' || !in_array($op->action, self::PURCHASES, true)
+            || ($op->registrar_key === 'namesilo' && $op->action === 'register' && $op->safe_code === RegistrationRefusals::CODE)
             || !in_array($op->safe_code, self::STAFF_CREDIT_CODES, true)) { return false; }
         try {
             return !self::staffClosed($op) && !$op->returnMarked()

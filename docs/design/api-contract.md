@@ -38,8 +38,9 @@ Only explicitly needed reply fields are accessible in memory; unknown results di
 Source: [API reference, Response Codes tab](https://www.namesilo.com/api-reference).
 This table records provider meanings; command pages generally show only 300. The per-operation
 policy below determines which refusals are authoritative for each mapped command.
-These are candidate local classifications, applied only to relevant operations; an inapplicable code is unknown, not a definitive refusal. They are not a provider guarantee of safe retry. No outcome automatically
-retries/refunds. In particular, already-existing/in-flight requests require reconciliation.
+These are candidate local classifications, applied only to relevant operations; an inapplicable code is unknown, not a definitive refusal. They are not a provider guarantee of safe retry. A registerDomain refusal with only code and detail in a matching reply can return payment automatically
+through the original sealed attempt. An already active domain or in-flight request requires reconciliation.
+No reply authorizes an automatic retry.
 
 | Code | Documented meaning (paraphrased) | Local disposition |
 | --- | --- | --- |
