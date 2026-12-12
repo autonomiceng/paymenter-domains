@@ -2,6 +2,7 @@
 // Adapted from Enom 444f31c staff activity; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\{HeldRelease,ReleaseDecision};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -461,12 +462,12 @@ final class RequestFacts
         $facts ??= self::for($op);
         if ($facts['unreadable']??false) { return ['title'=>DomainDecisions::UNREADABLE,'tone'=>'danger']; }
         if ($op->state==='held' && $op->safe_code==='new_account_review_required') {
-            $decision=$op->policy['new_account_review'];
+            $decision=NewAccountLimits::decision($op->policy);
             $usd=fn(int $minor)=>MoneyDisplay::exact(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal($minor),'USD');
             $body='Paid domain total: '.$usd($decision['total_minor']).'. New account order limit: '
                 .($decision['limit_minor']===null?'Unavailable at payment':$usd($decision['limit_minor'])).'. ';
-            $body.=\Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::read()===null
-                ?\Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::UNREADABLE
+            $body.=NewAccountLimits::read()===null
+                ?NewAccountLimits::UNREADABLE
                 :'Review the customer’s payments, then confirm this domain or cancel and refund it.';
             return ['title'=>'Awaiting domain confirmation','body'=>$body,'tone'=>'warning',
                 'action'=>OperationActions::relevant('release',$op)?'release':null];

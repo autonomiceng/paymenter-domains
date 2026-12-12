@@ -2,13 +2,14 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use App\Models\Setting;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Dns\{DohDnsReader,DohEndpoint,DohTransport,DnsContext,DnsQuery,FallbackDnsReader,NativeDnsReader};
 /** Extension-wide resolver configuration stays in native encrypted settings (including the first save). */
 final class DnsResolverSettings
 {
-    public const KEY = 'domains_dns_resolver';
+    public const KEY = SettingsInventory::DNS_RESOLVER;
     public function __construct(private DohTransport $transport, private NativeDnsReader $native) {}
     /** [endpoint, reason, forced]: forced means the server cannot use a custom resolver; otherwise a null endpoint is a Missing saved resolver. */
     public function configuration(): array

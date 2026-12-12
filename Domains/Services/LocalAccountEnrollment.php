@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
@@ -10,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 /** Stable local lineage independent of credentials and provider contacts. */
 final class LocalAccountEnrollment
 {
-    public const KEY = 'domains_local_account_enrollment';
+    public const KEY = SettingsInventory::LOCAL_ENROLLMENT;
     public const PREFIX = 'local-account-enrollment:';
     public static function enrolled(Account $account): bool
     { return str_starts_with($account->stable_identity, self::PREFIX); }

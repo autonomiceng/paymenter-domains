@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation;
 use App\Models\{Role,Server,User};
@@ -12,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 /** Actor-bound, expiring, single-use review. Settings stay encrypted; audit contains safe state only. */
 final class StaffSettingsReview
 {
-    public const KEY='domains_staff_settings_audit';
+    public const KEY=SettingsInventory::STAFF_AUDIT;
     public const CHANGED='Settings changed. Reload this page.';
     public const INVALID_KEY='Invalid review key.';
     public const HISTORY_LIMIT=50;
@@ -110,7 +111,7 @@ final class StaffSettingsReview
         Tld::where('server_id',$this->serverId)->when($this->tldId,fn($q)=>$q->whereKey($this->tldId))->orderBy('id')->lockForUpdate()->get();
         Price::where('server_id',$this->serverId)->when($this->tldId,fn($q)=>$q->whereIn('tld',$endings))->orderBy('id')->lockForUpdate()->get();
         DB::table('settings')->where('settingable_type',$server->getMorphClass())->where('settingable_id',$this->serverId)
-            ->where('key','!=',self::KEY)->whereRaw("`key` NOT LIKE ? ESCAPE '!'",[str_replace('_','!_',self::KEY).'.%'])->whereRaw("`key` NOT LIKE ? ESCAPE '!'",['domains!_reminder!_audit.%'])->orderBy('id')->lockForUpdate()->get();
+            ->where('key','!=',self::KEY)->whereRaw("`key` NOT LIKE ? ESCAPE '!'",[str_replace('_','!_',self::KEY).'.%'])->whereRaw("`key` NOT LIKE ? ESCAPE '!'",[str_replace('_','!_',SettingsInventory::REMINDER_AUDIT).'.%'])->orderBy('id')->lockForUpdate()->get();
     }
     /** Independent recent windows: bulk syncs cannot evict staff saves. Never replay authority. */
     public static function historyRows(Server $s,bool $lock=false): array

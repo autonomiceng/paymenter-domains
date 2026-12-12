@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 
@@ -15,11 +16,11 @@ final class HoldingNativeIdentity
         $s = $n['service']; $p = $n['product']; $plan = $n['plan'];
         $order = $n['orders']->firstWhere('id', $s->order_id);
         $props = $n['properties']->where('key', 'domain'); $m = $n['markers'];
-        foreach (['domains_action', 'domains_tld_id', 'domains_catalogue', 'domains_registrar'] as $key) {
+        foreach (SettingsInventory::MARKERS as $key) {
             if ($m->where('key', $key)->count() !== 1) { throw new HoldingNativeMarkersUnavailable(self::MARKERS_CHANGED); }
         }
-        $action = $m->where('key', 'domains_action')->first()->value;
-        $tldId = $m->where('key', 'domains_tld_id')->first()->value;
+        $action = $m->where('key', SettingsInventory::ACTION)->first()->value;
+        $tldId = $m->where('key', SettingsInventory::TLD_ID)->first()->value;
         $name = CanonicalName::parse($d->domain, [$d->tld]);
         if (!$order || (int) $order->user_id !== (int) $d->user_id || (int) $s->user_id !== (int) $d->user_id
             || (int) $n['user']->id !== (int) $d->user_id || (int) $s->id !== (int) $d->service_id
@@ -33,7 +34,7 @@ final class HoldingNativeIdentity
             || $p->slug !== NativeCatalogue::slug($tld, $action)
             || $n['configs']->isNotEmpty() || $n['upgrades']->isNotEmpty() || $n['links']->isNotEmpty()
             || $props->count() !== 1 || $props->first()->value !== $d->domain) { throw new \DomainException(self::AUTHORITY_CHANGED); }
-        foreach (['domains_catalogue' => '1', 'domains_tld_id' => $tldId, 'domains_action' => $action, 'domains_registrar' => $d->registrar_key] as $key => $value) {
+        foreach ([SettingsInventory::CATALOGUE => '1', SettingsInventory::TLD_ID => $tldId, SettingsInventory::ACTION => $action, SettingsInventory::REGISTRAR => $d->registrar_key] as $key => $value) {
             $rows = $m->where('key', $key);
             if ($rows->count() !== 1 || $rows->first()->value !== $value || $rows->first()->encrypted || $rows->first()->type !== 'string') {
                 throw new \DomainException(self::MARKERS_CHANGED);

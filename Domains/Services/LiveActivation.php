@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
 use App\Models\{Currency,Server};
 use Illuminate\Support\Facades\{DB,Schema};
@@ -14,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 /** Local readiness and retained receipts only. No transport, feature writes or processing authority. */
 final class LiveActivation
 {
-    public const KEY='domains_live_activation';
+    public const KEY=SettingsInventory::LIVE_ACTIVATION;
     public const FEATURES=['registration','renewal','management','transfer'];
     public function __construct(private readonly LiveActivationEvidence $provider) {}
     /** Configuration outside server settings must also make a displayed review stale. No secrets enter the ticket or audit. */

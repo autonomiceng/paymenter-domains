@@ -69,18 +69,25 @@ trait ManagementRequests
             if ($correction !== null) { ManagementCorrections::require($l, $action, $clean, $correction); }
             $old = $l['operations']->firstWhere('operation_key', $key);
             if ($old) {
-                if (($old->policy['management']['correction'] ?? null) !== $correction || $old->action !== $action || (int)$old->authorized_by !== (int) $actor->id || ($terms===null && ($old->policy['management']['intent'] ?? $old->policy['management']['input'] ?? null) !== $clean)) { throw new \DomainException('Management key reused.'); }
+                if (($old->policy['management']['correction'] ?? null) !== $correction || $old->action !== $action || (int)$old->authorized_by !== (int) $actor->id || ($terms===null && ManagementSequence::replayInput($old->policy['management'] ?? null) !== $clean)) { throw new \DomainException('Management key reused.'); }
                 return $old;
             }
             // The domain lock serializes both actors and also cleans up legacy duplicate queued choices.
             $pending=$l['operations']->sortByDesc('id')->filter(fn($peer)=>in_array($action,['lock','nameservers','contacts','contact_profile','dns','srv','auth_code_email'],true)
-                && isset($peer->policy['management']) && !isset($peer->policy['management']['sequence_parent']) && ManagementProgress::setting($peer->action)===ManagementProgress::setting($action)
+                && isset($peer->policy['management']) && ManagementSequence::parentKey($peer->policy['management'] ?? null)===null && ManagementProgress::setting($peer->action)===ManagementProgress::setting($action)
                 && $peer->authority_generation===$d->authority_generation && $peer->account_fingerprint===$d->account_fingerprint
                 && (ManagementProgress::pending($peer,$d) || ManagementSequence::unsent($peer,$l['operations'])));
             // A claimed/sealed write owns the setting, even if an older release queued a newer unsent choice.
             $unsent=fn($peer)=>!ManagementSequence::started($peer,$l['operations']) && ManagementEvidence::idle($peer) && !$peer->invoice_id && (!$peer->managementAttempt()?->sealed() || $peer->safe_code==='management_definitely_unsent' && $peer->managementAttempt()?->unsent===true);
             $keep=$pending->first(fn($peer)=>!$unsent($peer))
-                ?? $pending->first(fn($peer)=>$peer->action===$action && (!isset($peer->policy['management']['sequence']) || $peer->policy['management']['sequence']['configuration']===ManagementSequence::configuration($l)) && !ManagementSequence::unsent($peer,$l['operations']) && ($peer->policy['management']['intent']??$peer->policy['management']['input']??null)===$clean);
+                ?? $pending->first(static function ($peer) use ($action, $l, $clean): bool {
+                    if ($peer->action !== $action) { return false; }
+                    $management = $peer->policy['management'];
+                    $plan = ManagementSequence::plan($management);
+                    return ($plan === null || $plan['configuration'] === ManagementSequence::configuration($l))
+                        && !ManagementSequence::unsent($peer, $l['operations'])
+                        && ManagementSequence::replayInput($management) === $clean;
+                });
             foreach ($pending as $peer) {
                 if ($peer->id===$keep?->id || !$unsent($peer)) { continue; }
                 ManagementSequence::retirePrerequisite($peer,$l['operations'],(int)$actor->id,$this->clock->now());
@@ -124,7 +131,7 @@ trait ManagementRequests
                 $input=$driver->freeze($key,$l['domain']->domain,$action,$input,(int)$seed->id);
                 $old=$l['operations']->firstWhere('operation_key',$key);
                 if ($old && ($old->action!==$action || (int)$old->authorized_by!==(int)$actor->id
-                    || ($old->policy['management']['intent']??null)!==$input)) { throw new \DomainException('Management key reused.'); }
+                    || ManagementSequence::intent($old->policy['management'] ?? null)!==$input)) { throw new \DomainException('Management key reused.'); }
                 return [$input,$l['stamp'],AccountBindings::binding($l['account']),ManagementSequence::configuration($l),$old,ManagementSequence::confirmed($l,$action,$input)];
             });
             if ($existing) { return [null, null, $existing]; }

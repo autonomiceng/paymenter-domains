@@ -40,11 +40,10 @@ final class RefundRepairs
         if(!$receipt&&$op->state!=='rejected'){return false;}
         if($release&&($l['domain']->status==='departed'||in_array($op->safe_code,[UnpaidAcquisitionProof::CODE,'renewal_cancelled_unpaid',FundsWaits::RENEWAL_CLOSED],true))){return false;}
         if(($overdrawn===null&&!Schema::hasTable('domains_obligation_alerts'))||(!$receipt&&RefundCandidates::waitsForStaff($op))){return false;}
-        $alerts=DB::table('domains_obligation_alerts')->where('operation_id',$op->id)
-            ->whereIn('code',$receipt?['refund_repair']:['refund_repair','funds_wait_review'])->whereNull('resolved_at');
+        $codes=$receipt?['refund_repair']:['refund_repair','funds_wait_review'];
         // Account-credit-only replays had no money read in this decision; check before resolving an existing repair.
-        if($release&&$overdrawn===null&&$alerts->exists()&&self::lockedMoney($op,$l)['overdrawn']){self::recordLocked($op,$l['domain'],$now,$receipt);return true;}
-        $alerts->update(['resolved_at'=>$now]);
+        if($release&&$overdrawn===null&&ObligationAlerts::hasOpen((int)$op->id,$codes)&&self::lockedMoney($op,$l)['overdrawn']){self::recordLocked($op,$l['domain'],$now,$receipt);return true;}
+        ObligationAlerts::resolveOperation((int)$op->id,$codes,$now);
         return false;
     }
     private static function lockedMoney(Operation $op,array $l): array

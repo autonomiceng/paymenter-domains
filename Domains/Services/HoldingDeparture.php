@@ -111,7 +111,7 @@ final class HoldingDeparture
             if($email!==null){$d->update(['renewal_policy'=>[...$d->renewal_policy,'staff_holdings'=>$history]]);}
             // Only this holding's departure review and its stopped-sync alert: a departed domain never syncs again, so Resume
             // sync has nothing to resume. Money, dispute, delivery and loss alerts stay open.
-            DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->whereIn('code',[RenewalOwnership::REVIEW,'observation_review'])->whereNull('resolved_at')->update(['resolved_at'=>$now->getTimestamp()]);
+            ObligationAlerts::resolveDomain((int)$d->id,[RenewalOwnership::REVIEW,'observation_review'],$now->getTimestamp());
             return $record;
         },PaymentClearance::transaction((int)$seed->user_id));
         if($result->error instanceof PaymentClearanceFailure){

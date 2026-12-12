@@ -2,6 +2,8 @@
 // Adapted from Enom 444f31c DomainOperations/DomainManager; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ManagementProtocol};
@@ -177,7 +179,7 @@ final class DomainManagement
             $valid=$op->action==='auth_code_email' ? $facts===['email_accepted'=>true] : in_array($op->action,['privacy_purchase','privacy_renew'],true)&&count($facts)===1&&is_string($facts['order_id']??null)&&preg_match('/^[1-9][0-9]{0,19}$/D',$facts['order_id']);
             // NameSilo is the only accepted durable profile creator; no generic inventory acknowledgement.
             if($op->action==='contact_profile'&&$op->registrar_key==='namesilo'){$valid=count($facts)===1&&is_string($facts['profile_id']??null)&&preg_match('/^[1-9][0-9]{0,19}$/D',$facts['profile_id']);}
-            if($op->action==='dns' && isset($op->policy['management']['sequence_index'])) { $valid=count($facts)===1 && is_string($facts['record_id']??null) && preg_match('/^[a-zA-Z0-9]{1,128}$/D',$facts['record_id']); }
+            if($op->action==='dns' && ManagementSequence::index($op->policy['management'] ?? null)!==null) { $valid=count($facts)===1 && is_string($facts['record_id']??null) && preg_match('/^[a-zA-Z0-9]{1,128}$/D',$facts['record_id']); }
             if(!$valid){throw new \DomainException('Invalid management acknowledgement.');}
             $this->attempts->acknowledge($op, $g->read, $facts);
         }, authorize: false);
@@ -217,7 +219,7 @@ final class DomainManagement
         if ((($d->status !== 'active' || $l['service']->status !== 'active') && !ManagementCorrections::pending($l, $action, $correction)) || RenewalStop::blocksExisting($l)
             || ($d->renewal_policy['automatic_spend_paused'] ?? false)) { throw new \DomainException(self::LIFECYCLE_HELD); }
         if (in_array($action, ['dns', 'srv', 'ds_add', 'ds_delete'], true)
-            && !filter_var($l['settings']->firstWhere('key', 'domains_dns_tools')?->value ?? false, FILTER_VALIDATE_BOOLEAN)) { throw new \DomainException(self::DNS_TOOLS_OFF); }
+            && !Accounts::dnsToolsEnabled($l['settings']->firstWhere('key', SettingsInventory::DNS_TOOLS)?->value)) { throw new \DomainException(self::DNS_TOOLS_OFF); }
         $owner=$actor===(int)$l['service']->user_id;
         // Only transfer-out intents are held. In advisory mode the lock control reflects its saved state.
         if ($action==='auth_code_email' || $action==='lock' && ($advisory?OwnedDomains::storedFlag($d,'lock','locked')!==false:($input['locked']??null)!==true)) {

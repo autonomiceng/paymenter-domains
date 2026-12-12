@@ -2,6 +2,7 @@
 // Adapted from Enom 444f31c Services/Reminders.php; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Reminders;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 use Paymenter\Extensions\Servers\Domains\{Catalogue\OfferState, Presentation\StaffTime, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
@@ -66,7 +67,7 @@ final class RenewalReminders
         }elseif(!$expired&&$renewOn&&!$complimentary){
             // Source's month-out invoice notice requires an enabled, saved billing calendar.
             if($offset!==30){return null;}
-            if(!filter_var($settings->get('domains_billing_enabled',false),FILTER_VALIDATE_BOOLEAN)
+            if(!RenewalBillingSettings::enabled($settings)
                 ||!$l['account']->processing_enabled||$d->price_mode!=='standard'||($d->renewal_policy['automatic_spend_paused']??false)
                 ||($d->renewal_policy['billing_anchor']['expiry']??null)!==$expiry){$alert($unproven?'imported_renewal_unproven':'missing_obligation');return null;}
             try{DomainBilling::requireAuthority($l,$bindings);}catch(\Throwable){$alert($unproven?'imported_renewal_unproven':'missing_obligation');return null;}

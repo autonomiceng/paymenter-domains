@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use App\Models\{Server, Setting};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
@@ -10,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Services\StorefrontCatalogueCache;
 
 final class CatalogueActivation
 {
-    public const KEY = 'domains_catalogue_activation';
+    public const KEY = SettingsInventory::CATALOGUE_ACTIVATION;
     public const INVALID_STATE = 'Catalogue activation state is invalid; keep maintenance active.';
     public const INVALID_CONTRACT = 'Invalid active catalogue contract.';
     public const INVALID_INTENT = 'Invalid Domains initialization intent.';
@@ -22,7 +23,7 @@ final class CatalogueActivation
     {
         // A transaction may already own an older consistent snapshot. Only a locking read is current.
         $rows ??= DB::transactionLevel() > 0 ? self::query()->lockForUpdate()->get() : self::query()->get();
-        if ($rows->isEmpty()) { return ['state' => 'absent', 'generation' => 0]; }
+        if ($rows->isEmpty()) { return SettingsInventory::SITE[self::KEY]['default']; }
         if ($rows->count() !== 1 || !$rows[0]->encrypted || $rows[0]->type !== 'string') {
             throw new \DomainException(self::INVALID_STATE);
         }

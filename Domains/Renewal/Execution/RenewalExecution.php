@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Execution;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalReservation;
 use Paymenter\Extensions\Servers\Domains\Money\Native\{MoneyDecisions, MoneyLockContext};
-use Illuminate\Support\Facades\{DB, Log};
+use Illuminate\Support\Facades\Log;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AdmittedOperation, DateEvidence, ExpiryPrecision, Money, Query, RenewalCode, RenewalDecision as AdmissionDecision, RenewalRequest, RenewalStatus, RequestBudget, RequestContext, RequestOrigin, SendFailure, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -109,8 +109,7 @@ final class RenewalExecution
         $funding = $this->standing->current($op, $l); $writer->requirePolicy($binding, $this->features, $this->accepted);
         // Both admissions proved sufficient registrar funds; a later hold has its own cause.
         if(\Illuminate\Support\Facades\Schema::hasTable('domains_obligation_alerts')){
-            DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','renewal_funds')->whereNull('resolved_at')
-                ->update(['resolved_at'=>$this->clock->now()->getTimestamp()]);
+            ObligationAlerts::resolveOperation((int)$op->id,['renewal_funds'],$this->clock->now()->getTimestamp());
         }
         $cap = $op->policy['renewal']['cost_cap'] ?? null;
         if(isset($op->policy['account_complimentary'])&&$cap){

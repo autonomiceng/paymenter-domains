@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementAuthority;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementAuthority, ManagementSequence};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionResult, AcquisitionRetryProof, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
@@ -48,7 +48,7 @@ final class StaffOperationWrites
     public static function failable(Operation $op): bool
     {
         try { $p=$op->policy['management']??null; $sealed=$op->managementAttempt()?->sealed()??false; } catch (\Exception) { return false; }
-        return is_array($p)&&!array_intersect_key($p,array_flip(['sequence','sequence_parent','prerequisite']))
+        return is_array($p)&&!ManagementSequence::linked($p)
             &&!($op->managementAttempt()?->facts?->reading(app(Clock::class)->now()) ?? false)
             &&$op->funding_basis==='non_billable_management'&&$op->invoice_id===null&&$op->state==='uncertain'&&$sealed;
     }

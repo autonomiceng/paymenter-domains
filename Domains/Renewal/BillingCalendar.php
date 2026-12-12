@@ -2,12 +2,13 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 
 /** Shared read-only calendar for native billing and adoption review. */
 final class BillingCalendar
 {
-    public const DEFAULT_ISSUE = 21;
-    public const DEFAULT_DUE = 7;
+    public const DEFAULT_ISSUE = SettingsInventory::SERVER[SettingsInventory::ISSUE_DAYS]['default'];
+    public const DEFAULT_DUE = SettingsInventory::SERVER[SettingsInventory::DUE_DAYS]['default'];
     public const MIN_DUE = 1;
     public const MAX_ISSUE = 365;
     public const INVALID_TIMING='Invalid renewal timing.';
@@ -16,7 +17,7 @@ final class BillingCalendar
     public static function timing(\Illuminate\Support\Collection $settings): array
     {
         $values = $settings->pluck('value', 'key');
-        $issue = self::days($values->get('domains_issue_days', self::DEFAULT_ISSUE)); $due = self::days($values->get('domains_due_days', self::DEFAULT_DUE));
+        $issue = self::days($values->get(SettingsInventory::ISSUE_DAYS, self::DEFAULT_ISSUE)); $due = self::days($values->get(SettingsInventory::DUE_DAYS, self::DEFAULT_DUE));
         self::requireTiming($issue, $due); return compact('issue', 'due');
     }
     public static function dates(\DateTimeImmutable $expiry, int $issue = self::DEFAULT_ISSUE, int $due = self::DEFAULT_DUE): array

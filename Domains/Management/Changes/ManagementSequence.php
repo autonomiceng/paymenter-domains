@@ -10,6 +10,26 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 /** Frozen management deltas in the existing ledger. The final delta carries the owner request. */
 final class ManagementSequence
 {
+    public static function plan(?array $management): ?array { return $management['sequence'] ?? null; }
+    public static function index(?array $management): ?int { return $management['sequence_index'] ?? null; }
+    public static function parentKey(?array $management): ?string { return $management['sequence_parent'] ?? null; }
+    public static function intent(?array $management): ?array { return $management['intent'] ?? null; }
+    public static function replayInput(?array $management): ?array
+    { return self::intent($management) ?? $management['input'] ?? null; }
+    public static function prerequisite(?array $management): ?array { return $management['prerequisite'] ?? null; }
+    public static function linked(array $management): bool
+    { return (bool) array_intersect_key($management, array_flip(['sequence','sequence_parent','prerequisite'])); }
+
+    public static function withPrerequisite(array $management, array $step): array
+    { $management['prerequisite'] = $step; return $management; }
+    private static function child(array $management, array $input, string $parent): array
+    { return [...$management, 'input'=>$input, 'sequence_parent'=>$parent]; }
+    public static function step(array $management, array $input, int $index, string $parent, ?array $plan): array
+    {
+        return [...$management, 'input'=>$input, 'sequence_index'=>$index,
+            ...($plan === null ? ['sequence_parent'=>$parent] : ['sequence'=>$plan, 'intent'=>$management['input']])];
+    }
+
     public static function key(string $parent): string { return $parent.':prerequisite'; }
     /** Called under the holding lock, in the same transaction as the owner's request. */
     public static function create(array $data, ?array $step, ?array $plan = null): Operation
@@ -21,37 +41,37 @@ final class ManagementSequence
             }
             $management=$data['policy']['management'];
             Operations::issue([...$data, 'operation_key'=>$step['key'], 'action'=>$step['action'], 'payload'=>$step['input'],
-                'policy'=>['management'=>[...$management, 'input'=>$step['input'], 'sequence_parent'=>$data['operation_key']]]]);
-            $data['policy']['management']['prerequisite']=$step;
+                'policy'=>['management'=>self::child($management, $step['input'], $data['operation_key'])]]);
+            $data['policy']['management']=self::withPrerequisite($management, $step);
         }
         return Operations::issue($data);
     }
     public static function started(Operation $op, $operations): bool
     {
-        if (isset($op->policy['management']['sequence'])) {
+        if (self::plan($op->policy['management'] ?? null)!==null) {
             foreach (self::members($op,$operations) as $child) {
                 if ($child->managementAttempt()?->recorded() && !ManagementEvidence::idle($child)
                     && !($child->state==='succeeded' && ManagementEvidence::resolved($child,$op->domain))) { return true; }
             } return false;
         }
-        $key=$op->policy['management']['prerequisite']['key']??null;
+        $key=self::prerequisite($op->policy['management'] ?? null)['key']??null;
         return is_string($key) && $operations->firstWhere('operation_key',$key)?->managementAttempt()?->recorded() && !self::unsent($op,$operations);
     }
     /** Only the retained unconsumed-grant proof permits replacement after sealing. An exhausted unsealed step was never sent. */
     public static function unsent(Operation $parent, $operations): bool
     {
-        if (isset($parent->policy['management']['sequence'])) {
+        if (self::plan($parent->policy['management'] ?? null)!==null) {
             return self::members($parent,$operations)->contains(fn($child)=>ManagementEvidence::idle($child)
                 && ($child->safe_code==='management_definitely_unsent' && $child->managementAttempt()?->unsent===true
                     || $child->state==='held' && !$child->managementAttempt()?->sealed() || ManagementEvidence::exhausted($child)));
         }
-        $step=$operations->firstWhere('operation_key',$parent->policy['management']['prerequisite']['key']??null);
+        $step=$operations->firstWhere('operation_key',self::prerequisite($parent->policy['management'] ?? null)['key']??null);
         return $step && ManagementEvidence::idle($step) && ($step->safe_code==='management_definitely_unsent' && $step->managementAttempt()?->unsent===true || ManagementEvidence::exhausted($step));
     }
     /** Close an untouched or proven-unsent prerequisite under the holding lock, retaining its seal. */
     public static function retirePrerequisite(Operation $parent, $operations, int $actor, \DateTimeImmutable $at): void
     {
-        if (isset($parent->policy['management']['sequence'])) {
+        if (self::plan($parent->policy['management'] ?? null)!==null) {
             if (self::started($parent,$operations)) { throw new \DomainException('Management sequence already started.'); }
             foreach (self::members($parent,$operations) as $child) {
                 self::pairPlan($parent,$child);
@@ -59,7 +79,7 @@ final class ManagementSequence
                 ManagementAuthority::retire($child, ['actor_id'=>$actor, 'at'=>$at->format(DATE_ATOM)], $at);
             } return;
         }
-        $key=$parent->policy['management']['prerequisite']['key']??null;
+        $key=self::prerequisite($parent->policy['management'] ?? null)['key']??null;
         if (!is_string($key)) { return; }
         $step=$operations->firstWhere('operation_key',$key);
         if (!$step || self::started($parent,$operations)) { throw new \DomainException('Management sequence already started.'); }
@@ -70,7 +90,7 @@ final class ManagementSequence
     public static function prepare(int $id, DomainManagement $engine, ManagementProtocol $driver, RequestOrigin $origin, \DateTimeImmutable $now, int $interactiveSeconds): bool
     {
         $parent=Operation::findOrFail($id);
-        if (isset($parent->policy['management']['sequence']) && !isset($parent->policy['management']['sequence_parent'])) {
+        if (self::plan($parent->policy['management'] ?? null)!==null && self::parentKey($parent->policy['management'] ?? null)===null) {
             if (!in_array($parent->state,['queued','held'],true) || $parent->managementAttempt()?->terminal!==null) { return true; }
             try {
                 foreach (self::members($parent,self::retained($parent,$parent->domain)) as $child) {
@@ -83,7 +103,7 @@ final class ManagementSequence
                 }
             } catch (\Throwable) {} return false;
         }
-        $key=$parent->policy['management']['prerequisite']['key']??null;
+        $key=self::prerequisite($parent->policy['management'] ?? null)['key']??null;
         if (!is_string($key) || !in_array($parent->state,['queued','held'],true)) { return true; }
         try {
             $step=Operation::where('operation_key',$key)->sole();self::pair($parent,$step);
@@ -99,11 +119,11 @@ final class ManagementSequence
     /** Every claim and consume rechecks the frozen link; retired/replaced parents cannot create contacts. */
     public static function requireCurrent(array $locked, Operation $op): void
     {
-        if (isset($op->policy['management']['sequence_index'])) {
+        if (self::index($op->policy['management'] ?? null)!==null) {
             self::currentPlan($locked,$op); return;
         }
-        $parentKey=$op->policy['management']['sequence_parent']??null;
-        $stepKey=$op->policy['management']['prerequisite']['key']??null;
+        $parentKey=self::parentKey($op->policy['management'] ?? null);
+        $stepKey=self::prerequisite($op->policy['management'] ?? null)['key']??null;
         if (!is_string($parentKey) && !is_string($stepKey)) { return; }
         $parent=$parentKey ? $locked['operations']->firstWhere('operation_key',$parentKey) : $op;
         $step=$parentKey ? $op : $locked['operations']->firstWhere('operation_key',$stepKey);
@@ -147,19 +167,18 @@ final class ManagementSequence
         $sequence=['preimage'=>$plan['preimage'],'configuration'=>$plan['configuration'],'steps'=>$steps,...($kept?['confirmed'=>$kept]:[])];$root=null;
         foreach ($steps as $i=>$step) {
             $root=Operations::issue([...$data,'operation_key'=>$step['key'],'action'=>$step['action'],'payload'=>$step['input'],
-                'policy'=>['management'=>[...$management,'input'=>$step['input'],'sequence_index'=>$i,
-                    ...($i===$last ? ['sequence'=>$sequence, 'intent'=>$management['input']] : ['sequence_parent'=>$key])]]]);
+                'policy'=>['management'=>self::step($management, $step['input'], $i, $key, $i===$last ? $sequence : null)]]);
         } return $root;
     }
     public static function retained(Operation $parent,\Paymenter\Extensions\Servers\Domains\Models\Domain $d)
     {
-        $rows = $d->operations()->whereIn('operation_key',array_column($parent->policy['management']['sequence']['steps'],'key'))->limit(50)->get();
+        $rows = $d->operations()->whereIn('operation_key',array_column(self::plan($parent->policy['management'] ?? null)['steps'],'key'))->limit(50)->get();
         Operation::loadManagementAttempts($rows);
         return $rows;
     }
     public static function members(Operation $parent,$operations)
     {
-        $steps=$parent->policy['management']['sequence']['steps'];$rows=collect();
+        $steps=self::plan($parent->policy['management'] ?? null)['steps'];$rows=collect();
         foreach ($steps as $step) {
             $child=$operations->firstWhere('operation_key',$step['key']);
             if (!$child) { throw new \DomainException('Management sequence missing.'); }
@@ -168,28 +187,28 @@ final class ManagementSequence
     }
     private static function pairPlan(Operation $parent,Operation $child): void
     {
-        $p=$parent->policy['management'];$s=$child->policy['management'];$i=$s['sequence_index']??null;
+        $p=$parent->policy['management'];$s=$child->policy['management'];$i=self::index($s);$plan=self::plan($p);
         foreach (['domain_id','service_id','server_id','registrar_key','account_fingerprint','authority_generation','authorized_by','funding_basis'] as $field) {
             if ($parent->$field!==$child->$field) { throw new \DomainException('Management sequence authority changed.'); }
         }
-        $step=$p['sequence']['steps'][$i]??null;$last=count($p['sequence']['steps'])-1;
-        if (!is_int($i) || !$step || $parent->operation_key!==$p['sequence']['steps'][$last]['key']
+        $step=$plan['steps'][$i]??null;$last=count($plan['steps'])-1;
+        if (!is_int($i) || !$step || $parent->operation_key!==$plan['steps'][$last]['key']
             || $parent->funding_basis!=='non_billable_management' || $parent->invoice_id!==null || $child->invoice_id!==null
-            || (isset($s['sequence']) && $s['sequence']!==$p['sequence']) || (isset($s['intent']) && $s['intent']!==$p['intent'])
+            || (self::plan($s)!==null && self::plan($s)!==$plan) || (self::intent($s)!==null && self::intent($s)!==self::intent($p))
             || ($s['correction']??null)!==($p['correction']??null)
             || $step!==['key'=>$child->operation_key,'action'=>$child->action,'input'=>$s['input']??null]
-            || ($i===$last ? $child->id!==$parent->id : ($s['sequence_parent']??null)!==$parent->operation_key)) {
+            || ($i===$last ? $child->id!==$parent->id : self::parentKey($s)!==$parent->operation_key)) {
             throw new \DomainException('Management sequence input changed.');
         }
     }
     private static function currentPlan(array $l,Operation $op): void
     {
-        $parentKey=$op->policy['management']['sequence_parent']??$op->operation_key;
+        $parentKey=self::parentKey($op->policy['management'] ?? null)??$op->operation_key;
         $parent=$l['operations']->firstWhere('operation_key',$parentKey);
         if (!$parent) { throw new \DomainException('Management sequence missing.'); }
         self::pairPlan($parent,$op);
         if ($parent->managementAttempt()?->terminal!==null || ($parent->state!=='queued'&&Operations::worker($parent)===null)
-            || $parent->policy['management']['sequence']['configuration']!==self::configuration($l)) { throw new \DomainException('Management sequence configuration changed.'); }
+            || self::plan($parent->policy['management'] ?? null)['configuration']!==self::configuration($l)) { throw new \DomainException('Management sequence configuration changed.'); }
         foreach (self::members($parent,$l['operations']) as $child) {
             self::pairPlan($parent,$child);
             if ($child->id===$op->id) { return; }
@@ -204,15 +223,16 @@ final class ManagementSequence
      */
     public static function confirmed(array $l,string $action,array $intent): array
     {
-        $parents=$l['operations']->filter(fn($peer)=>$peer->action===$action && isset($peer->policy['management']['sequence'])
-            && !isset($peer->policy['management']['sequence_parent']) && ($peer->policy['management']['intent']??null)===$intent
+        $parents=$l['operations']->filter(fn($peer)=>$peer->action===$action && self::plan($peer->policy['management'] ?? null)!==null
+            && self::parentKey($peer->policy['management'] ?? null)===null && self::intent($peer->policy['management'] ?? null)===$intent
             && $peer->authority_generation===$l['domain']->authority_generation && $peer->account_fingerprint===$l['domain']->account_fingerprint
             && ($peer->state==='rejected' && $peer->safe_code==='management_retired'
                 || in_array($peer->state,['queued','held'],true) && $peer->managementAttempt()?->terminal===null
                     && self::unsent($peer,$l['operations']) && !self::started($peer,$l['operations'])))->sortByDesc('id')->take(5);
         $steps=[];
         foreach ($parents as $parent) {
-            $before=$parent->policy['management']['sequence']['preimage'];$found=$parent->policy['management']['sequence']['confirmed']??[];
+            $plan = self::plan($parent->policy['management'] ?? null);
+            $before=$plan['preimage'];$found=$plan['confirmed']??[];
             try {
                 foreach (self::members($parent,$l['operations']) as $child) {
                     self::pairPlan($parent,$child);$after=ManagementReadRecovery::latest($child)['facts']['sequence_preimage']??null;
@@ -226,10 +246,10 @@ final class ManagementSequence
     /** Context reconstructed solely from frozen policy and verified predecessor evidence. */
     public static function context(Operation $op,array $l): ?array
     {
-        $p=$op->policy['management'];$i=$p['sequence_index']??null;
+        $p=$op->policy['management'];$i=self::index($p);
         if (!is_int($i)) { return null; }
-        $parent = isset($p['sequence_parent']) ? $l['operations']->firstWhere('operation_key', $p['sequence_parent']) : $op;
-        $sequence = $parent?->policy['management']['sequence'] ?? null;
+        $parent = ($key = self::parentKey($p)) !== null ? $l['operations']->firstWhere('operation_key', $key) : $op;
+        $sequence = self::plan($parent?->policy['management'] ?? null);
         if (!$sequence) { throw new \DomainException('Management sequence missing.'); }
         self::pairPlan($parent, $op);
         $preimage=$sequence['preimage'];
@@ -247,11 +267,12 @@ final class ManagementSequence
         foreach (['domain_id','service_id','server_id','registrar_key','account_fingerprint','authority_generation','authorized_by'] as $field) {
             if ($parent->$field!==$step->$field) { throw new \DomainException('Management sequence authority changed.'); }
         }
-        if (($p['prerequisite']['key']??null)!==$step->operation_key || ($p['prerequisite']['action']??null)!==$step->action || ($s['sequence_parent']??null)!==$parent->operation_key
+        $prerequisite = self::prerequisite($p);
+        if (($prerequisite['key']??null)!==$step->operation_key || ($prerequisite['action']??null)!==$step->action || self::parentKey($s)!==$parent->operation_key
             || $step->operation_key!==self::key($parent->operation_key) || $parent->funding_basis!=='non_billable_management'
             || $step->funding_basis!==$parent->funding_basis || $parent->invoice_id!==null || $step->invoice_id!==null
             || ($p['correction']??null)!==($s['correction']??null)
-            || ($p['prerequisite']['input']??null)!==($s['input']??null)) {
+            || ($prerequisite['input']??null)!==($s['input']??null)) {
             throw new \DomainException('Management sequence input changed.');
         }
     }

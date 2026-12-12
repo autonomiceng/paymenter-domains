@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceTotals;
@@ -208,7 +209,7 @@ final class NativeDomainGuard
         return DB::table('plans')->whereIn('plans.id', array_filter([$price->plan_id, $price->getRawOriginal('plan_id')]))
             ->where('plans.priceable_type', $product)
             ->join('settings', static fn ($j) => $j->on('settings.settingable_id', '=', 'plans.priceable_id')
-                ->where('settings.settingable_type', $product)->where('settings.key', 'domains_catalogue'))->exists();
+                ->where('settings.settingable_type', $product)->where('settings.key', SettingsInventory::CATALOGUE))->exists();
     }
 
     /** Eloquent deletion targets the original primary key even if the in-memory key was changed. */

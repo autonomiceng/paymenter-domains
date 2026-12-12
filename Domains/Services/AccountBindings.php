@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 
 use App\Models\Server;
@@ -22,8 +23,8 @@ final class AccountBindings
     public const CATALOGUE_ACCOUNT_OFF = 'Unavailable catalogue account.';
     /** Refusal when the server already holds Domains state; staff text keys on this constant. */
     public const FRESH_SERVER = 'Account enrollment requires a fresh server.';
-    private const CREDENTIALS = 'domains_credentials';
-    private const VERIFIED = 'domains_verified_credentials';
+    private const CREDENTIALS = SettingsInventory::CREDENTIALS;
+    private const VERIFIED = SettingsInventory::VERIFIED_CREDENTIALS;
     public const SANDBOX_MISMATCH='Sandbox review mismatch.';
     public const SERVER_OFF='Domains server is unavailable.';
     public const KEY_ENROLLED='Sandbox key already enrolled.';
@@ -230,7 +231,7 @@ final class AccountBindings
             $q=DB::table($table)->where('server_id',$serverId);if($lock){$q->lockForUpdate();}
             if($q->exists()){throw new \DomainException(self::FRESH_SERVER);}
         }
-        $q=$server->settings()->whereRaw("`key` LIKE ? ESCAPE '!'",['domains!_%'])->whereNotIn('key',[StaffSettingsReview::KEY,'domains_setup_note']);
+        $q=$server->settings()->whereRaw("`key` LIKE ? ESCAPE '!'",['domains!_%'])->whereNotIn('key',SettingsInventory::freshServerKeys());
         if($lock){$q->lockForUpdate();}if($q->exists()){throw new \DomainException(self::FRESH_SERVER);}
     }
 

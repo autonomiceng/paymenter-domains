@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
@@ -11,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\SandboxEnrollment;
 /** Explicit local OTE enrollment, never a provider-confirmed identity verifier. */
 final class NameSiloSandbox
 {
-    public const KEY='domains_namesilo_sandbox_enrollment';
+    public const KEY=SettingsInventory::SANDBOX_ENROLLMENT;
     public const PREFIX='namesilo-ote-enrollment:';
     public static function enabled(): bool {return config('domains.namesilo_sandbox_enrollment.enabled',false)===true;}
     public static function enrolled(Account $a): bool

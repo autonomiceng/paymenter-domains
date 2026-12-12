@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 
 use App\Models\{InvoiceTransaction, Setting, User};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -13,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{BusinessSetting, InvoiceMoney
 final class NewAccountLimits
 {
     public const CODE = 'new_account_review_required';
-    public const KEY = 'domains_new_account_limits';
+    public const KEY = SettingsInventory::NEW_ACCOUNT_LIMITS;
     public const UNREADABLE = "Couldn't read the new account order limit or age. Edit the settings before confirming domains.";
 
     private static function settings()
@@ -23,7 +24,7 @@ final class NewAccountLimits
     {
         try {
             $rows = self::settings()->get();
-            if ($rows->isEmpty()) { return ['age_days'=>60, 'limit_minor'=>2000]; }
+            if ($rows->isEmpty()) { return SettingsInventory::SITE[self::KEY]['default']; }
             $value = json_decode($rows->sole()->value, true, 8, JSON_THROW_ON_ERROR);
             return is_int($value['age_days']??null) && $value['age_days']>0 && $value['age_days']<=36500
                 && is_int($value['limit_minor']??null) && $value['limit_minor']>0 ? $value : null;
@@ -73,6 +74,11 @@ final class NewAccountLimits
         } catch (\Exception) { return false; }
     }
 
+    public static function decision(?array $policy): ?array
+    { return $policy['new_account_review'] ?? null; }
+    public static function withDecision(array $policy, array $decision): array
+    { return [...$policy, 'new_account_review'=>$decision]; }
+
     public static function candidate(Operation $op): bool
     {
         return $op->funding_basis==='paid_invoice' && in_array($op->action,['register','transfer'],true)
@@ -85,16 +91,16 @@ final class NewAccountLimits
     public static function hold(Operation $op, array $facts, \DateTimeImmutable $now): bool
     {
         if (!self::candidate($op)) { return false; }
-        $decision = $op->policy['new_account_review']??null;
+        $decision = self::decision($op->policy);
         if ($decision!==null && (!$decision['required'] || ($decision['confirmed']??false))) { return false; }
         if ($decision===null) {
             $order = $facts['service']->order_id;
             $peers = Operation::where('invoice_id',$op->invoice_id)->whereIn('action',['register','transfer'])
                 ->whereIn('service_id',\App\Models\Service::where('order_id',$order)->select('id'))
                 ->orderBy('id')->get();
-            $prior = $peers->first(fn($peer)=>isset($peer->policy['new_account_review']));
+            $prior = $peers->first(fn($peer)=>self::decision($peer->policy)!==null);
             if ($prior) {
-                $decision = $prior->policy['new_account_review'];
+                $decision = self::decision($prior->policy);
                 unset($decision['confirmed']);
             } else {
                 $total = 0;
@@ -111,7 +117,7 @@ final class NewAccountLimits
             }
         }
         $required = $decision['required'] && !($decision['confirmed']??false);
-        $policy = [...$op->policy,'new_account_review'=>$decision];
+        $policy = self::withDecision($op->policy, $decision);
         // Contact recovery owns its existing hold; even after recovery the stored review still stops the first claim.
         if ($required && $op->safe_code!=='contact_details_required') {
             if ($op->safe_code!==self::CODE || $op->policy!==$policy) {

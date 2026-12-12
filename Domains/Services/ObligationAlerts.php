@@ -95,6 +95,41 @@ final class ObligationAlerts
             'operation_id'=>$operationId,'first_seen'=>$now,'last_seen'=>$now]);}
         return $key;
     }
+    /** A dispute has one stable anchor. Only a retry reopens it or refreshes last_seen. */
+    public static function recordDispute(Operation $op, string $key, int $now, bool $retry): void
+    {
+        DB::table('domains_obligation_alerts')->insertOrIgnore(['alert_key'=>$key,'domain_id'=>$op->domain_id,'generation'=>$op->authority_generation,
+            'operation_id'=>$op->id,'code'=>'dispute_recovery','first_seen'=>$now,'last_seen'=>$now]);
+        if ($retry) { DB::table('domains_obligation_alerts')->where('alert_key',$key)->update(['resolved_at'=>null,'last_seen'=>$now]); }
+    }
+    public static function resolveKey(string $key, int $now): void
+    { DB::table('domains_obligation_alerts')->where('alert_key',$key)->whereNull('resolved_at')->update(['resolved_at'=>$now]); }
+
+    public static function resolveDomain(int $domain, array $codes, int $now): void
+    { DB::table('domains_obligation_alerts')->where('domain_id',$domain)->whereIn('code',$codes)->whereNull('resolved_at')->update(['resolved_at'=>$now]); }
+
+    private static function forOperation(int $operation, array $codes): \Illuminate\Database\Query\Builder
+    { return DB::table('domains_obligation_alerts')->where('operation_id',$operation)->whereIn('code',$codes)->whereNull('resolved_at'); }
+
+    public static function hasOpen(int $operation, array $codes): bool
+    { return self::forOperation($operation,$codes)->exists(); }
+
+    public static function resolveOperation(int $operation, array $codes, int $now): void
+    { self::forOperation($operation,$codes)->update(['resolved_at'=>$now]); }
+
+    public static function resolveRenewalFunds(int $server, int $now): void
+    {
+        DB::table('domains_obligation_alerts')->where('code','renewal_funds')->whereNull('resolved_at')
+            ->whereIn('operation_id',Operation::select('id')->where('server_id',$server)->where('action','renew')->whereIn('state',['pending','uncertain','succeeded','rejected']))
+            ->update(['resolved_at'=>$now]);
+    }
+    public static function resolveOpenIds(array $ids, int $now): int
+    { return DB::table('domains_obligation_alerts')->whereIn('id',$ids)->whereNull('resolved_at')->update(['resolved_at'=>$now]); }
+
+    /** NoticeReviews has already locked the specific open row and checked its review ticket. */
+    public static function resolveReviewed(int $id, int $now): void
+    { DB::table('domains_obligation_alerts')->where('id',$id)->update(['resolved_at'=>$now]); }
+
     public static function retained(array $l,int $now):array
     {
         $d=$l['domain'];$keys=[];

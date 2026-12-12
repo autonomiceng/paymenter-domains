@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation;
 use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
@@ -9,10 +10,10 @@ use Illuminate\Support\Facades\DB;
 /** One estimated card fee per payment; all arithmetic uses integers. */
 final class CardFee
 {
-    public const DEFAULT=['percent'=>'2.90','fixed'=>'0.30'];
+    public const DEFAULT=SettingsInventory::BUSINESS[self::KEY]['default'];
     /** Reads a saved rule's own fields: no valid markup is refused with this fee. */
     public const NONE=['percent'=>'0.00','fixed'=>'0.00'];
-    public const KEY='card_fee';
+    public const KEY=SettingsInventory::CARD_FEE;
     /** Refusal for an entered fee out of range or malformed; staff text keys on this constant. */
     public const INVALID='Enter a card fee below 100% and a fixed amount from 0 to 100000.';
     public const UNCOVERABLE='This percentage cannot cover the card fee. Lower the markup or card fee.';

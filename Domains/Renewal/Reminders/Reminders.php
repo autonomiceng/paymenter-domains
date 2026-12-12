@@ -48,7 +48,7 @@ final readonly class Reminders
             catch(\Throwable){ObligationAlerts::record($d,'template_failed',$now->getTimestamp(),null,$notice['identity']);return null;}
         });
         $sent=ReminderDelivery::handoff($claim,$this->clock->now()->getTimestamp());
-        if($sent){DB::table('domains_obligation_alerts')->where('alert_key',$claim['failure_key'])->whereNull('resolved_at')->update(['resolved_at'=>$now->getTimestamp()]);}
+        if($sent){ObligationAlerts::resolveKey($claim['failure_key'],$now->getTimestamp());}
         if($claim&&!$sent){$this->failure($id,'delivery_uncertain');}return $sent;
     }
     private function failure(int $id,string $code):void

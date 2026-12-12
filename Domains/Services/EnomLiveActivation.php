@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use App\Models\{Server,User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\OfferReadiness;
@@ -22,7 +23,7 @@ final class EnomLiveActivation
         foreach(self::FEATURES as $feature){$out[$feature]=self::featureEnabled($b,$feature);}
         // Suggest transfers only for an unreviewed account. A saved Off (including an old
         // activation that left transfer unsaved) must never become On merely by reopening Activate.
-        $key=$b->registrarKey==='namesilo'?'domains_namesilo_transfer':EnomLive::key($b,EnomTestTransfer::KEY);
+        $key=$b->registrarKey==='namesilo'?SettingsInventory::namesilo('transfer'):EnomLive::key($b,EnomTestTransfer::KEY);
         if(self::engine($a)->receipt($a)!==[]||Server::findOrFail($b->serverId)->settings()->where('key',$key)->exists()){
             $out['transfer']=$out['transfer']&&EnomTestTransfer::stored($b);
         }

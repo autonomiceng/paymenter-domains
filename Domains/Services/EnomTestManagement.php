@@ -2,13 +2,14 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementDeferred;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 /** Independent management opt-in. DNS tools retain their separate server gate. */
 final class EnomTestManagement
 {
-    public const KEY='domains_enom_test_management';
+    public const KEY=SettingsInventory::ENOM_MANAGEMENT;
     public static function enabled(AccountBinding $b): bool
     { if($b->registrarKey==='namesilo'){return NameSiloFeatureSettings::enabled($b,'management');} return EnomLive::enabled($b,'management') || (config('domains.enom_writes.management')===true && TestCatalogue::testDeployment($b) && TestCatalogue::enabled($b)); }
     public static function protocol(?AccountBinding $b=null): array

@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 
 use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver;
@@ -124,7 +125,12 @@ final readonly class Accounts
     /** Local choice, independent of the management acceptance and deployment. */
     public static function dnsToolsOn(int $serverId): bool
     {
-        return filter_var(Server::findOrFail($serverId)->settings()->where('key', 'domains_dns_tools')->value('value'), FILTER_VALIDATE_BOOLEAN);
+        return self::dnsToolsEnabled(Server::findOrFail($serverId)->settings()->where('key', SettingsInventory::DNS_TOOLS)->value('value'));
+    }
+
+    public static function dnsToolsEnabled(mixed $value): bool
+    {
+        return filter_var($value ?? SettingsInventory::SERVER[SettingsInventory::DNS_TOOLS]['default'], FILTER_VALIDATE_BOOLEAN);
     }
 
     /** The per-server DNS tools setting DNS, SRV and DS changes need, saved under its own staff review. */
@@ -133,7 +139,7 @@ final readonly class Accounts
         if (!is_bool($data['enabled'] ?? null)) { throw new \DomainException('Choose whether DNS tools are on.'); }
         $review->local(function () use ($review, $data): void {
             $this->binding->requireMatch(AccountBindings::binding(Account::where('server_id', $review->serverId)->sole()));
-            Server::findOrFail($review->serverId)->settings()->updateOrCreate(['key' => 'domains_dns_tools'],
+            Server::findOrFail($review->serverId)->settings()->updateOrCreate(['key' => SettingsInventory::DNS_TOOLS],
                 ['value' => $data['enabled'], 'type' => 'boolean', 'encrypted' => false]);
         });
     }

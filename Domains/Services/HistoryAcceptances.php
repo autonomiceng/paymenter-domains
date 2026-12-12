@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use App\Models\Server;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, HistoryAcceptance};
@@ -11,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\TestOrderHistory as Eno
 /** Explicit, revocable account contract; future install/staff workflows supply validated acceptance. */
 final class HistoryAcceptances
 {
-    public const KEY = 'domains_history_acceptance';
+    public const KEY = SettingsInventory::HISTORY;
     /** $loaded: this server with its settings already read, used only outside transactions (a writer reads it under lock). */
     public static function load(AccountBinding $binding, Action $action = Action::Register, ?Server $loaded = null): ?HistoryAcceptance
     {
@@ -30,7 +31,7 @@ final class HistoryAcceptances
     { return self::setting($binding, $action, null) === null && (TestOrderHistory::acceptance($binding, $action) ?? EnomTestOrderHistory::acceptance($binding, $action)) !== null; }
     private static function setting(AccountBinding $binding, Action $action, ?Server $loaded): mixed
     {
-        $key = self::KEY.match ($action) { Action::Renew => '_renewal', Action::Transfer => '_transfer', default => '' };
+        $key = match ($action) { Action::Renew => SettingsInventory::HISTORY_RENEWAL, Action::Transfer => SettingsInventory::HISTORY_TRANSFER, default => self::KEY };
         if ($loaded !== null && (int) $loaded->id === $binding->serverId && $loaded->relationLoaded('settings') && DB::transactionLevel() === 0) {
             return $loaded->settings->firstWhere('key', $key);
         }
@@ -58,7 +59,11 @@ final class HistoryAcceptances
         $binding=$acceptance->binding;EnomLiveActivation::requireHistory($acceptance);
         $server=Server::whereKey($binding->serverId)->lockForUpdate()->firstOrFail();
         $binding->requireMatch(AccountBindings::binding(Account::where('server_id',$binding->serverId)->lockForUpdate()->sole()));
-        $key = self::KEY.(str_ends_with($acceptance->vocabulary, '_renewal_v1') ? '_renewal' : (str_ends_with($acceptance->vocabulary, '_transfer_v1') ? '_transfer' : ''));
+        $key = match (true) {
+            str_ends_with($acceptance->vocabulary, '_renewal_v1') => SettingsInventory::HISTORY_RENEWAL,
+            str_ends_with($acceptance->vocabulary, '_transfer_v1') => SettingsInventory::HISTORY_TRANSFER,
+            default => self::KEY,
+        };
         $setting = $server->settings()->where('key', $key)->lockForUpdate()->first()
             ?? $server->settings()->make(['key' => $key]);
         $setting->encrypted = true; $setting->type = 'string';
@@ -72,7 +77,12 @@ final class HistoryAcceptances
         if (DB::transactionLevel() !== 1) { throw new \LogicException('Outer history transaction required.'); }
         $server = Server::whereKey($binding->serverId)->lockForUpdate()->firstOrFail();
         $binding->requireMatch(AccountBindings::binding(Account::where('server_id', $binding->serverId)->lockForUpdate()->firstOrFail()));
-        $suffix = match ($action) { Action::Register => '', Action::Renew => '_renewal', Action::Transfer => '_transfer', default => throw new \DomainException('History action required.') };
-        $server->settings()->where('key', self::KEY.$suffix)->delete();
+        $key = match ($action) {
+            Action::Register => self::KEY,
+            Action::Renew => SettingsInventory::HISTORY_RENEWAL,
+            Action::Transfer => SettingsInventory::HISTORY_TRANSFER,
+            default => throw new \DomainException('History action required.'),
+        };
+        $server->settings()->where('key', $key)->delete();
     }
 }

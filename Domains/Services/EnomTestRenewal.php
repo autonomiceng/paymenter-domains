@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
@@ -9,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 /** Independent renewal opt-in. Catalogue renewal-safe acceptance remains mandatory. */
 final class EnomTestRenewal
 {
-    public const KEY='domains_enom_test_renewal';
+    public const KEY=SettingsInventory::ENOM_RENEWAL;
     public static function enabled(AccountBinding $b): bool { return (new Accounts($b))->purchaseEnabled('renewal'); }
     public static function accepted(AccountBinding $b): bool { return (new Accounts($b))->purchaseAccepted('renewal'); }
     public static function stored(AccountBinding $b): bool { return (new Accounts($b))->purchaseStored('renewal'); }

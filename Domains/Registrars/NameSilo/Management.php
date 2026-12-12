@@ -51,13 +51,15 @@ class Management extends ManagementProtocol
     public function freeze(string $key, string $name, string $action, #[\SensitiveParameter] array $payload, int $domainId): array
     {
         if (in_array($action, ['contacts','contact_profile'], true)) { $this->contactsAllowed($name, $domainId); }
-        if ($action === 'contacts') { $payload['profile_operation'] = ManagementProfiles::select($this->binding, $name, $payload, $key, $domainId); } return $payload;
+        if ($action !== 'contacts') { return $payload; }
+        $profile = ManagementProfiles::select($this->binding, $name, $payload, $key, $domainId);
+        return ManagementProfiles::withProfileKey($payload, $profile);
     }
     public function contactCorrectionActions(): array { return ['contact_profile', 'contacts']; }
     public function prerequisite(string $action, #[\SensitiveParameter] array $payload): ?array
     {
-        return $action === 'contacts' ? ['key'=>$payload['profile_operation'], 'action'=>'contact_profile',
-            'input'=>array_diff_key($payload, ['profile_operation'=>true])] : null;
+        return $action === 'contacts' ? ['key'=>ManagementProfiles::profileKey($payload), 'action'=>'contact_profile',
+            'input'=>ManagementProfiles::withoutProfileKey($payload)] : null;
     }
     private function contactsAllowed(string $name, ?int $domainId): void
     {

@@ -2,6 +2,7 @@
 // Adapted from Enom 444f31c TransferOrders/CartOrdering; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Transfer\Input;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Data\{Action, Query, RequestContext, SaleSelection};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
@@ -15,14 +16,14 @@ final readonly class TransferPrecheck
     public const LOCK_POLICY_INVALID = 'Invalid transfer lock policy.';
     public const CHECK_EXPIRED = 'Transfer check expired.';
     public function __construct(private Rdap $rdap) {}
-    public const ENDINGS_KEY = 'domains_transfer_endings';
+    public const ENDINGS_KEY = SettingsInventory::TRANSFER_ENDINGS;
     public const ENDING_REFUSED = 'Transfer ending is not accepted.';
 
     public static function rules(SaleSelection $s, bool $locked = false): array
     {
         $tld = Tld::where(['server_id' => $s->serverId, 'tld' => $s->tld])->when($locked, static fn ($q) => $q->lockForUpdate())->firstOrFail();
         $settings = Server::findOrFail($s->serverId)->settings()->whereIn('key',
-            [self::ENDINGS_KEY, 'domains_transfer_creation_lock_days', 'domains_transfer_previous_lock_days'])->when($locked, static fn ($q) => $q->lockForUpdate())->get()->keyBy('key');
+            [self::ENDINGS_KEY, ...SettingsInventory::TRANSFER_LOCKS])->when($locked, static fn ($q) => $q->lockForUpdate())->get()->keyBy('key');
         $saved = $settings->get(self::ENDINGS_KEY)?->value;
         // Worker selections carry no cart receipt; both paths use the same current provider facts.
         $facts = \Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::facts($tld->catalogue_facts);
@@ -35,8 +36,8 @@ final readonly class TransferPrecheck
             || !Offers::transferEnding($s->registrar, $s->tld, $saved, $s->serverId)
             || !RegistryInputs::supported($s->registrar, $s->tld, $facts->registryFields)) { throw new \DomainException(self::ENDING_REFUSED); }
         $days = [];
-        foreach (['domains_transfer_creation_lock_days', 'domains_transfer_previous_lock_days'] as $key) {
-            $v = $settings->get($key)?->value ?? 60;
+        foreach (SettingsInventory::TRANSFER_LOCKS as $key) {
+            $v = $settings->get($key)?->value ?? SettingsInventory::SERVER[$key]['default'];
             if (filter_var($v, FILTER_VALIDATE_INT) === false || (int) $v < 0 || (int) $v > 365) { throw new \DomainException(self::LOCK_POLICY_INVALID); }
             $days[] = (int) $v;
         }

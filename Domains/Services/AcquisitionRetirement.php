@@ -135,17 +135,22 @@ final readonly class AcquisitionRetirement
         }
         return $new->id;
     }
+    public static function notice(?array $audit): ?array
+    { return $audit['notice'] ?? null; }
+    public static function withNotice(array $audit, array $notice): array
+    { $audit['notice'] = $notice; return $audit; }
+
     /** Caller owns full retirement locks and has checked any staff review. */
     public function closeLocked(array $l,Operation $op,?int $actor,string $reason,array $notice): ?int
     {
         if(DB::transactionLevel()!==1||!DB::connection()->getPdo()->inTransaction()||($l['advisory']??true)){throw new \LogicException('Order closure requires retirement locks.');}
         if(UnpaidAcquisitionProof::require($l)!==$op){throw new \DomainException('Order changed. Review the request before cancelling.');}
         $d=$l['domain'];$s=$l['service'];$invoice=$l['invoices']->firstWhere('id',$op->invoice_id);
-        $audit=['actor_id'=>$actor,'reason'=>$reason,'at'=>$this->clock->now()->format(DATE_ATOM),
+        $audit=self::withNotice(['actor_id'=>$actor,'reason'=>$reason,'at'=>$this->clock->now()->format(DATE_ATOM),
             'before'=>['service'=>$s->status,'invoice'=>$invoice->status,'domain'=>$d->status,'operation'=>$op->state],
-            'after'=>['service'=>'cancelled','invoice'=>'cancelled','domain'=>'cancelled','operation'=>'rejected'],
-            'notice'=>$notice,'reissued_invoice'=>self::reissue($invoice,$l),
-            'prior_payments'=>$l['transactions']->where('invoice_id',$invoice->id)->filter(UnpaidAcquisitionProof::deposit(...))->pluck('id')->all()];
+            'after'=>['service'=>'cancelled','invoice'=>'cancelled','domain'=>'cancelled','operation'=>'rejected']], $notice);
+        $audit['reissued_invoice']=self::reissue($invoice,$l);
+        $audit['prior_payments']=$l['transactions']->where('invoice_id',$invoice->id)->filter(UnpaidAcquisitionProof::deposit(...))->pluck('id')->all();
         // Freeze the closure before projecting the cancelled service; it must never regain send authority.
         if($invoice->status!=='cancelled'&&!$invoice->update(['status'=>'cancelled'])){throw new \DomainException('Invoice could not be cancelled. Review the invoice before retrying.');}
         $op->policy=[...($op->policy??[]),'unpaid_retirement'=>$audit];
@@ -172,8 +177,7 @@ final readonly class AcquisitionRetirement
     }
     private function resolveReview(Domain $d): void
     {
-        DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','acquisition_retirement_review')
-            ->whereNull('resolved_at')->update(['resolved_at'=>$this->clock->now()->getTimestamp()]);
+        ObligationAlerts::resolveDomain((int)$d->id,['acquisition_retirement_review'],$this->clock->now()->getTimestamp());
     }
     private function askStaff(Domain $d,bool $raise=true): ?Operation
     {
@@ -317,7 +321,7 @@ final readonly class AcquisitionRetirement
             $transactions=$observed?($payments[$op->invoice_id]??collect()):InvoiceMoney::postings($op->invoice_id)->orderBy('id')->get();
             $projection=$observed?$money[$op->invoice_id]??null:self::money($op,$transactions);
             if(!self::activity($op,$service,$status,$transactions,$projection,$observed?($peers[$op->invoice_id]??collect()):null)){
-                return DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','acquisition_late_money')->whereNull('resolved_at')->exists();
+                return ObligationAlerts::hasOpen((int)$op->id,['acquisition_late_money']);
             }
             $key=ObligationAlerts::key($seed,'acquisition_late_money',(int)$op->id,self::identity($seed,$service,$status,$transactions,$projection));
             return !DB::table('domains_obligation_alerts')->where('alert_key',$key)->whereNull('resolved_at')->exists();
@@ -337,7 +341,7 @@ final readonly class AcquisitionRetirement
                 if(!self::closed($op,$d,$service,$cancelled)){continue;}
                 $projection=self::money($op,$transactions);
                 if(!self::activity($op,$service,$status,$transactions,$projection)){
-                    DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','acquisition_late_money')->whereNull('resolved_at')->update(['resolved_at'=>$this->clock->now()->getTimestamp()]);
+                    ObligationAlerts::resolveOperation((int)$op->id,['acquisition_late_money'],$this->clock->now()->getTimestamp());
                     continue;
                 }
                 // Existing alert identities distinguish later activity from repeated observations.

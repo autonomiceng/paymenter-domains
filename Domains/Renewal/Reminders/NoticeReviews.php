@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\{Crypt,DB};
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
-use Paymenter\Extensions\Servers\Domains\Services\{OperationClaims,StaffHoldingReview,StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Services\{ObligationAlerts,OperationClaims,StaffHoldingReview,StaffSettingsReview};
 
 final readonly class NoticeReviews
 {
@@ -49,10 +49,10 @@ final readonly class NoticeReviews
                 // A ticket reviews each row once, even when a retry restores identical evidence.
                 $key=hash('sha256',"notice_review\0{$t['key']}\0{$action}\0{$r->id}");if(Audit::used($key,true)){throw new \DomainException('Notice evidence changed. Reload this page.');}
                 if($action==='delivery_review'){if(!Audit::closeNotice((int)$r->id,'notice_reviewed',$now)){throw new \DomainException('Notice outcome changed.');}}
-                else{DB::table('domains_obligation_alerts')->where('id',$r->id)->update(['resolved_at'=>$now]);}
+                else{ObligationAlerts::resolveReviewed((int)$r->id,$now);}
                 Audit::append($server,'staff_settings',['actor_id'=>(int)$actor->id,'action'=>StaffSettingsReview::ACTIONS[$action],'reason'=>'Checked from the domain page.','phase'=>'completed','at'=>gmdate(DATE_ATOM,$now),'input'=>[$action==='delivery_review'?'delivery_id':'alert_id'=>(int)$r->id]],$key,'server',$owner);
             }}
-            if($notices&&!Audit::openNotices($id,$owner)->exists()){DB::table('domains_obligation_alerts')->where('domain_id',$id)->where('code','delivery_uncertain')->whereNull('resolved_at')->update(['resolved_at'=>$now]);}
+            if($notices&&!Audit::openNotices($id,$owner)->exists()){ObligationAlerts::resolveDomain($id,['delivery_uncertain'],$now);}
         });
     }
 }

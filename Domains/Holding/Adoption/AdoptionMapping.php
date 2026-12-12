@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Adoption;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 
 use App\Models\{Invoice, Service, User};
 use Illuminate\Support\Facades\DB;
@@ -43,7 +44,7 @@ final class AdoptionMapping
             throw new \DomainException(Review::MAPPING_UNCONFIRMED);
         }
         if ($service->expires_at !== null) { throw new \DomainException(Review::NATIVE_EXPIRY_PRESENT); }
-        $mapping = $lock ? ['action' => $l['markers']->where('key', 'domains_action')->sole()->value, 'tld' => $extension['tld']] : $this->native->mapping($l['product'], $l['plan']);
+        $mapping = $lock ? ['action' => $l['markers']->where('key', SettingsInventory::ACTION)->sole()->value, 'tld' => $extension['tld']] : $this->native->mapping($l['product'], $l['plan']);
         $annual = $lock ? $l['plan'] : $this->native->annualPlan($l['product']);
         $tld = $mapping['tld'] ?? null;
         $properties = $l['properties']->where('key', 'domain');
@@ -80,7 +81,7 @@ final class AdoptionMapping
             $departed = $departedServices[$peer->id] ?? null;
             if ($departed && ((int) $peer->user_id !== (int) $departed->user_id || $peer->status !== 'cancelled'
                 || Domain::where('service_id', $peer->id)->whereKeyNot($departed->id)->exists())) { throw new \DomainException(Review::COMPETING_HOLDING); }
-            if (!$departed && (!$p || $p->settings()->whereIn('key', ['domains_catalogue', 'domains_tld_id', 'domains_action', 'domains_registrar'])->exists()
+            if (!$departed && (!$p || $p->settings()->whereIn('key', SettingsInventory::MARKERS)->exists()
                 || $p->server_id !== null)) {
                 throw new \DomainException(Review::COMPETING_HOLDING);
             }
@@ -109,7 +110,7 @@ final class AdoptionMapping
             $gross = NativeDomainGuard::gross($retail->retail, $l['tax']);
         } catch (\Throwable) { throw new \DomainException(Review::PRICE_UNCONFIRMED); }
         $settings = $extension['settings'] ?? \App\Models\Server::findOrFail($binding->serverId)->settings()->orderBy('id')->get();
-        $calendarRows = $settings->whereIn('key', ['domains_issue_days', 'domains_due_days']);
+        $calendarRows = $settings->whereIn('key', SettingsInventory::CALENDAR);
         try {
             if ($calendarRows->groupBy('key')->contains(fn ($r) => $r->count() !== 1)) { throw new \DomainException; }
             $timing = BillingCalendar::timing($settings);

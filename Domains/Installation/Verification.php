@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Installation;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 
 use App\Models\Setting;
 use Illuminate\Database\Eloquent\Builder;
@@ -10,7 +11,7 @@ use Illuminate\Database\Migrations\Migrator;
 /** Full table verification and its derived record, which lets order paths skip a repeat check of unchanged schema. */
 final class Verification
 {
-    public const KEY = 'domains_schema_verified';
+    public const KEY = SettingsInventory::SCHEMA_VERIFIED;
     public const PAUSED = 'Ordering is paused for maintenance. Please try again in a few minutes.';
     public const PAUSED_STAFF = 'Orders are paused because a Domains database step is not recorded. Upload the Domains package again to finish the upgrade; if that refuses, restore the backup taken before it.';
 

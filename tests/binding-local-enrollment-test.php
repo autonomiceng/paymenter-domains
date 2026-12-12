@@ -4,6 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/Support/binding-local.php';
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use App\Models\Server;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, Disposition, DriverResult, Environment, ResultReason, SendState};
@@ -15,6 +16,22 @@ use Paymenter\Extensions\Servers\Domains\Services\{LocalAccountEnrollment, Staff
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, Environment as WireEnvironment, RegistrarRequest, RequestContext as WireContext, TransportResponse};
 use Paymenter\Extensions\Servers\Domains\Services\NameSiloSandbox;
 foreach ([10, 11, 12] as $id) { Server::forceCreate(['id' => $id, 'name' => 'Local registrar', 'type' => 'server', 'extension' => 'Domains', 'enabled' => true]); }
+// Exercise the actual server query, including its prefix match and exact audit exception.
+expect(is_file(dirname(__DIR__).'/Domains/Staff/Settings/SettingsInventory.php'), 'Enrollment needs the settings inventory');
+$enrollment = new ReflectionMethod(AccountBindings::class, 'freshEnrollment');
+$server = Server::findOrFail(10);
+foreach ([...array_keys(SettingsInventory::entries()), 'domains_staff_settings_audit.1', 'domains_future_key'] as $key) {
+    $setting = $server->settings()->create(['key'=>$key, 'value'=>'1', 'type'=>'string']);
+    $fresh = true;
+    try { $enrollment->invoke($local, 10); }
+    catch (DomainException $error) {
+        same(AccountBindings::FRESH_SERVER, $error->getMessage(), 'Only retained state can refuse enrollment here');
+        $fresh = false;
+    }
+    $setting->delete();
+    same(!str_starts_with($key, 'domains_') || in_array($key, ['domains_setup_note', 'domains_staff_settings_audit'], true),
+        $fresh, 'Fresh enrollment with server setting '.$key);
+}
 $before = count($wire->calls);
 $reject(fn () => $local->configure(10, 'namesilo', Environment::Live, ['api_key' => 'placeholder-key-one']));
 same($before, count($wire->calls), 'Local enrollment requires staff review before authentication');

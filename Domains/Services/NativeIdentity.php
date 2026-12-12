@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use App\Models\{Order,Plan,Product,Property,Service,ServiceConfig,Setting};
 use Illuminate\Database\Eloquent\Model;
 
@@ -11,7 +12,7 @@ final class NativeIdentity
     private const SERVICE=['id','user_id','order_id','product_id','plan_id','quantity','currency_code','coupon_id'];
     private const PRODUCT=['id','server_id','slug','hidden','allow_quantity'];
     private const PLAN=['id','priceable_type','priceable_id','type','billing_unit','billing_period'];
-    private const MARKERS=['domains_catalogue','domains_tld_id','domains_action','domains_registrar'];
+    private const MARKERS=SettingsInventory::MARKERS;
     public static function boot(): void
     {
         if(!HookRegistration::claim(Service::getEventDispatcher(),self::class)){return;}NativeExpiry::boot();NativeStock::boot();

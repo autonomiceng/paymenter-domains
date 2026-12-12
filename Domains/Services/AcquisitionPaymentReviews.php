@@ -48,7 +48,7 @@ final class AcquisitionPaymentReviews
                 $key=self::key($alert->alert_key);
                 Audit::append((int)$d->id,'acquisition_payment_review',['actor_id'=>(int)$actor->id,'reason'=>$reason,'at'=>$this->clock->now(),'stamp'=>$t['stamp'],'alert_id'=>(int)$alert->id],$key,'domain',(int)$d->user_id);
             }
-            if(DB::table('domains_obligation_alerts')->whereIn('id',$ids)->whereNull('resolved_at')->update(['resolved_at'=>$now])!==count($ids)){
+            if(ObligationAlerts::resolveOpenIds($ids,$now)!==count($ids)){
                 throw new \DomainException('Payment alerts changed. Reload this page.');
             }
         });
