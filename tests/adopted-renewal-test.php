@@ -105,7 +105,7 @@ $cases['refusals']=static function()use($fixed):void {extract($fixed);
     foreach (['environment'=>'test','generation'=>99,'do_not_renew'=>null] as $key=>$bad) {
         $row=clone $domain; $row->snapshot=['holding'=>[...$root['holding'],$key=>$bad]];
         $assert('domains_domains',$domain->id,['snapshot'=>$row->getAttributes()['snapshot']],'Invalid holding '.$key);
-        expect(\Paymenter\Extensions\Servers\Domains\Services\RenewalStop::adopted(['domain'=>$row]) === ($key==='do_not_renew'), 'Missing stop fails closed');
+        expect(\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop::adopted(['domain'=>$row]) === ($key==='do_not_renew'), 'Missing stop fails closed');
     }
     $assert('domains_domains', $domain->id, ['account_fingerprint' => str_repeat('e', 64)], 'Stable fingerprint mismatch');
     $assert('domains_domains', $domain->id, ['authority_generation' => 0], 'Zero authority generation');
@@ -135,7 +135,7 @@ $cases['refusals']=static function()use($fixed):void {extract($fixed);
     \Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();
     Auth::login($staff);
     $raw = $domain->getRawOriginal('snapshot'); DB::table('domains_domains')->where('id', $domain->id)->update(['snapshot' => 'not-ciphertext']);
-    expect(\Paymenter\Extensions\Servers\Domains\Services\RenewalStop::adopted(['domain'=>$domain->fresh()]), 'Unreadable stop fails closed');
+    expect(\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop::adopted(['domain'=>$domain->fresh()]), 'Unreadable stop fails closed');
     try { $facts = DomainDecisions::for($domain->fresh()); expect(isset($facts['Registrar']) && $facts['Renewal']['value'] === 'Off' && !str_contains(json_encode($facts), 'not-ciphertext'), 'Unreadable proof never breaks or leaks into staff facts'); }
     finally { DB::table('domains_domains')->where('id', $domain->id)->update(['snapshot' => $raw]); }
     // Adversarial native objects satisfy every old financial/checkout identity predicate.

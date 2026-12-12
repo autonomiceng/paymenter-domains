@@ -36,7 +36,7 @@ config($deployment);
 $engine->run($op->id,$writer); $state->expiry='2028-10-18'; $state->charge='8.00'; $state->billTime='6:02:00 AM';
 $completed=$completion->run($op->id);
 same('succeeded',$completed->state,'Captured renewal uses the same provider-local window');
-expect(\Paymenter\Extensions\Servers\Domains\Services\RenewalAuthority::completed($completed,$d->fresh(),$b),'Renewal local proof remains usable for the next cycle');
+expect(\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority::completed($completed,$d->fresh(),$b),'Renewal local proof remains usable for the next cycle');
 // Both historical acquisition and current renewal settlement must survive independently.
 $artisan=\Illuminate\Support\Facades\Artisan::class;
 $artisan::registerCommand(new \Paymenter\Extensions\Servers\Domains\Console\TestPurchase);

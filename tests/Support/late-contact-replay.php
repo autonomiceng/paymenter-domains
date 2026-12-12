@@ -6,7 +6,8 @@ use Paymenter\Extensions\Servers\Domains\Data\{AdmittedOperation,DispatchReadine
 use Illuminate\Support\Facades\Queue;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainOperations, OperationClaims, RenewalAuthority, RuntimeDispatch, RuntimePorts, RuntimeWork, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainOperations, OperationClaims, RuntimeDispatch, RuntimePorts, RuntimeWork, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;

@@ -14,7 +14,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController,OwnerAutoRenewController};
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Models\{Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainSummaries,OwnerAutoRenew,RenewalStop,RuntimeIneligible,RuntimeReason};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainSummaries,OwnerAutoRenew,RuntimeIneligible,RuntimeReason};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 
 \Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();
 \Paymenter\Extensions\Servers\Domains\Services\ReminderSchema::install();

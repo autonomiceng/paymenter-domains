@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\{Operations\Reconciliation\OperationTerminalProof, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionMapping;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 
 /** Renewal-only union. Original adoption remains the root after completed renewals. */
 final readonly class HoldingAnchor

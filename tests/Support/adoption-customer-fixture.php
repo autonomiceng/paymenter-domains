@@ -52,10 +52,10 @@ DB::transaction(function()use($d,$bindings):void {
 $l=\Paymenter\Extensions\Servers\Domains\Services\HoldingLocks::take($d);$l['cancel']=collect();
 $l['domain']=clone $l['domain'];$policy=$l['domain']->renewal_policy;
 $l['domain']->renewal_policy=[...$policy,'owner_auto_renew'=>false,'renewals_stopped'=>true];
-same('staff',\Paymenter\Extensions\Servers\Domains\Services\RenewalStop::offReason($l),'Staff takes precedence over adopted and owner');
+same('staff',\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop::offReason($l),'Staff takes precedence over adopted and owner');
 $l['domain']->renewal_policy=[...$policy,'owner_auto_renew'=>false];
-expect(\Paymenter\Extensions\Servers\Domains\Services\RenewalStop::blocked($l),'Original adopted do-not-renew is a hard stop without cancellation');
-same('adopted',\Paymenter\Extensions\Servers\Domains\Services\RenewalStop::offReason($l),'Adopted reason when no cancellation or staff stop');
+expect(\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop::blocked($l),'Original adopted do-not-renew is a hard stop without cancellation');
+same('adopted',\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop::offReason($l),'Adopted reason when no cancellation or staff stop');
 try{\Paymenter\Extensions\Servers\Domains\Services\DomainBilling::requireAuthority($l,$bindings,true);expect(false,'Adopted manual authority refused');}
 catch(\Paymenter\Extensions\Servers\Domains\Services\RuntimeIneligible $e){same(\Paymenter\Extensions\Servers\Domains\Services\RuntimeReason::LifecycleNotReady,$e->reason,'Adopted authority refuses for lifecycle');}
 });

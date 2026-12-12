@@ -1,9 +1,10 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Services;
+namespace Paymenter\Extensions\Servers\Domains\Renewal\Cycle;
 use App\Models\ServiceCancellation;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Paymenter\Extensions\Servers\Domains\Services\NativeCancellation;
 /** Pure predicates; write callers hold HoldingLocks. Issued obligations retain authority. */
 final class RenewalStop
 {

@@ -5,7 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Console;
 
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, RenewalAuthority};
+use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 
 /** A native purchase candidate and retained provider proof, not proof of payment settlement. */

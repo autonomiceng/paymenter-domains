@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\{Crypt,DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 /** Review a single holding. No catalogue publication or issued-debt mutation. */
 final class StaffHoldingReview
 {

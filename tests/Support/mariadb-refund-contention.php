@@ -13,7 +13,8 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\{DB,Event,Queue};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Tld};
 use Paymenter\Extensions\Servers\Domains\Data\RenewalRequest;
-use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits,NativeIntentSchema,PricingRule,Refunds,RenewalAuthority};
+use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits,NativeIntentSchema,PricingRule,Refunds};
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 $root=(string)getenv('REFUND_BARRIERS');expect(is_dir($root),'Private barriers required');$role=getenv('REFUND_ROLE');
 $signal=static fn(string $step)=>file_put_contents($root.'/'.$step,'ready');
 $wait=static function(string $step)use($root):void {

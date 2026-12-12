@@ -5,7 +5,9 @@ namespace Paymenter\Extensions\Servers\Domains\Renewal;
 
 use Paymenter\Extensions\Servers\Domains\Data\{RenewalCode, RenewalRequest};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, ComplimentaryAccounts, HoldingAnchor, RenewalAuthority, RenewalStop};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, ComplimentaryAccounts, HoldingAnchor};
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 
 /** The one base renewal eligibility rule for a locked holding, read in the same order in every phase.
  * Billing (Issue), funding and release (Collection), the registrar send (Execution) and reconciliation (Settlement) use it;

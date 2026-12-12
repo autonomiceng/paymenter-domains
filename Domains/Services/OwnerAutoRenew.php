@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 /** Local billing preference. Issued invoices and registrar settings retain their own authority. */
 final readonly class OwnerAutoRenew
 {

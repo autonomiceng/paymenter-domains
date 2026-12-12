@@ -8,11 +8,14 @@ named below; read them for exact types. History of how the model got here lives 
 - `Installation/Registry.php` lists the 13 schema classes in install order; together they define the 21 tables
   below. One baseline migration (`database/migrations/2026_11_23_000001_create_domains_schema.php`) creates them.
 - Later schema changes ship as ordered `Installation\SchemaChange` steps after the baseline. Once the launch release
-  freezes the baseline, neither it nor a released step is edited; the installer requires the recorded history to be
-  a prefix of the package's steps and the tables to match the shape that prefix leaves before it runs pending steps.
+  freezes the baseline, neither it nor a released step is edited. Before it runs pending steps, the installer requires
+  the recorded history to be a prefix of the package's steps and, once a step is recorded, the tables to match the
+  shape that prefix leaves. With no recorded history (a fresh install, or one that stopped before the baseline was
+  recorded) there is nothing to compare yet: the baseline verifies the tables after creating or resuming them.
   The process is in the [release runbook](../release-runbook.md#schema-steps-after-launch).
-- Activation and orders run `Installation/Verification`, which checks the live tables against the current shape with
-  `SchemaVerifier`; while a step is pending, orders are refused. One exception: inside the install run that owns an
+- Activation and turning orders on run `Installation/Verification`, which checks the live tables against the current
+  shape with `SchemaVerifier`. Each order checks only that every step is recorded (`Verification::recorded`, one read,
+  no table check), so orders are refused while a step is pending. One exception: inside the install run that owns an
   interrupted fresh install (`Installer::recovering`), a table whose columns match may get its missing indexes and
   foreign keys added before the comparison (`resumeIndexes`); a missing primary key is still refused.
 - Uninstall keeps every table. Models for retained ledgers (`Domain`, `Account`, `Price`, `SalesPolicy`) refuse
