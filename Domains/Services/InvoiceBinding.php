@@ -97,7 +97,10 @@ final class InvoiceBinding
         foreach ($lines as $line) {
             $s = $line['snapshot'];
             $tld = $line['contact_tld'];
-            try { $setup = OrderContact::capture($order->user, $tld, $s->action, $line['item_id']); }
+            try {
+                $setup = OrderContact::capture($order->user, $tld, $s->action, $line['item_id']);
+                $firstContact ??= $setup['contacts']['registrant'];
+            }
             catch (ContactValidation $error) { throw new \App\Exceptions\DisplayException('Check your domain contact details before payment: '.implode(', ', $error->labels()).'.'); }
             $renew = $line['renewal_snapshot'];
             $product = Product::findOrFail($line['product_id']); $annual = $this->native->annualPlan($product);
@@ -106,11 +109,11 @@ final class InvoiceBinding
             $defaults=NewDomainDns::capture($s->action);
             try{if($defaults){AcquisitionSetup::nameservers($s->registrar,$defaults['nameservers'],$line['name']);}}
             catch(\InvalidArgumentException){throw new \App\Exceptions\DisplayException('The default nameservers cannot be used for '.$line['name'].'. Ask support to choose nameservers outside this domain before payment.');}
-            $this->prepared[$line['item_id']] = ['annual_plan_id' => $annual->id, 'annual_price' => RetailLine::decimal($price->price), 'renewal' => self::price($renew), 'setup' => $setup, 'default_dns'=>$defaults];
+            $this->prepared[$line['item_id']] = ['annual_plan_id' => $annual->id, 'annual_price' => RetailLine::decimal($price->price), 'renewal' => self::price($renew), 'default_dns'=>$defaults];
         }
         // Reentrant reservation checks may lock these rows later; never first acquire another
         // domain after operations for an earlier cart line. Global unique name arbitrates absence.
-        OrderContact::saveRequested($order->user, $this->prepared[$lines[0]['item_id']]['setup']['contacts']['registrant']);
+        OrderContact::saveRequested($order->user, $firstContact);
         $domains = Domain::whereIn('reservation_name', array_column($lines, 'name'))->orderBy('id')->lockForUpdate()->get();
         Operation::whereIn('domain_id', $domains->pluck('id'))->orderBy('id')->lockForUpdate()->get();
     }
@@ -159,7 +162,7 @@ final class InvoiceBinding
             'policy' => [
                 CheckoutEvidence::DIGEST => CheckoutEvidence::digest($domain, $checkout), 'price' => self::price($s),
                 ...($line['complimentary']?['account_complimentary'=>$line['complimentary']]:[])],
-            'cost' => ['estimated' => $s->wholesale, 'currency' => 'USD', 'unit' => 'term_total'], 'payload' => $line['setup'] + $defaults]);
+            'cost' => ['estimated' => $s->wholesale, 'currency' => 'USD', 'unit' => 'term_total'], 'payload' => OrderContact::capture($service->user()->firstOrFail(), $line['contact_tld'], $s->action, $line['item_id']) + $defaults]);
         $service->forceFill(['plan_id' => $line['annual_plan_id'], 'price' => $line['annual_price'], 'label' => $line['name'], 'expires_at' => null]);
         NativeDomainGuard::initial($service, $domain);
         self::requireIdentity($operation, $domain, $service->fresh(), $invoice, $item);

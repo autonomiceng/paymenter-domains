@@ -110,8 +110,8 @@
         $labels = ['category'=>'Connection to the US', 'purpose'=>'Domain use', 'country'=>'Country of registration'];
         $foreign = Js::from(RegistryInputs::FOREIGN).'.includes(us['.$item.'].category)';
     @endphp
-    <div class="domains-section" wire:key="us-{{ $item }}" data-us role="group" aria-labelledby="us-{{ $item }}">
-        <div class="domains-section__head"><h3 class="domains-h3" id="us-{{ $item }}">{{ $line['name'] }} registration</h3></div>
+    <div class="domains-stack" wire:key="us-{{ $item }}" data-us role="group" aria-labelledby="us-{{ $item }}">
+        <div class="domains-contact-actions"><h3 class="domains-h3" id="us-{{ $item }}">{{ $line['name'] }} registration</h3></div>
         <div class="domains-fields">
         @foreach (RegistryInputs::choices($tld->registrar_key, $tld->registry_fields) as $field => $options)
             @php

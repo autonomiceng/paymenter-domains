@@ -29,11 +29,18 @@ We estimate a registration at the registration rate plus the renewal rate for ea
 and a renewal at its annual rate times years. The API gives no binding prepaid term quote.
 Checkout and the final cost check use the same calculation with current account prices.
 
-The NameSilo feed requires nameservers for registration. Its exception table records the
-[contact fields](https://www.namesilo.com/api-reference/pages?uid=contact/contact-add)
-for .us, .ca and .eu. Sales remain closed when the required input is unavailable.
-NameSilo describes [manual renewal](https://www.namesilo.com/support/v2/articles/domain-manager/renewing-domains)
-and optional automatic renewal. The API reference lists no automatic-only exceptions.
+[NameSilo contact requirements](https://www.namesilo.com/api-reference/pages?uid=contact/contact-add)
+keep .ca and .eu closed. For .us, checkout freezes the nexus and purpose per registration.
+NameSilo gets both on the new profile and purchase. A mismatched profile blocks purchase.
+[NameSilo transfers](https://www.namesilo.com/api-reference/pages?uid=domains/transfer-domain)
+require the same choices and stay closed. Enom [registration attributes](https://cp.enom.com/download/APICommandCatalogEnom.pdf#page=268)
+include the country for C31 and C32. [TP_CreateOrder](https://cp.enom.com/download/APICommandCatalogEnom.pdf#page=753)
+lists no nexus fields. Neither renewal sends registration attributes.
+
+NameSilo registrations always
+send [nameservers](https://www.namesilo.com/api-reference/pages?uid=domains/register-domain).
+NameSilo documents [manual renewal](https://www.namesilo.com/support/v2/articles/domain-manager/renewing-domains)
+and lists no automatic-only exception in that guidance.
 
 [NameSilo](https://www.namesilo.com/blog/en/domain-names/what-happens-to-io-domains-the-chagos-agreement-and-your-options)
 and [Enom](https://support.enom.com/support/solutions/articles/201000107528--ai-domain-policies)

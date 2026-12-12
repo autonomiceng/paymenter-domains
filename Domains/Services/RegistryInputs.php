@@ -9,7 +9,7 @@ final class RegistryInputs
 {
     public const UNSUPPORTED='Registry details are not supported for this ending.';
     private const CATEGORY = ['C11'=>'US citizen', 'C12'=>'US permanent resident', 'C21'=>'US organization',
-        'C31'=>'Foreign business operating in the US', 'C32'=>'Foreign organization with a US office'];
+        'C31'=>'Foreign firm doing business in the US', 'C32'=>'Foreign entity with a US office'];
     private const PURPOSE = ['P1'=>'Business', 'P2'=>'Nonprofit', 'P3'=>'Personal', 'P4'=>'Education', 'P5'=>'Government'];
     public const FOREIGN = ['C31', 'C32'];
 
@@ -17,12 +17,13 @@ final class RegistryInputs
     {
         if (!Offers::supportsSales($registrar) || !is_array($schema)) { return false; }
         if ($tld === 'us') {
-            if ($registrar === 'namesilo') { return $action === 'register' && $schema === ['usnc','usap']; }
+            if ($registrar === 'namesilo') { return in_array($action, ['register','renew'], true) && $schema === ['usnc','usap']; }
             $names = array_column($schema, 'name');
             sort($names);
             return count($schema) === 3 && $names === ['global_cc_us','us_nexus','us_purpose'];
         }
-        return $schema === [] && !preg_match('/(^|\\.)(us|ca|eu)$/D', $tld);
+        $parts = explode('.', $tld);
+        return $schema === [] && !in_array(end($parts), ['us','ca','eu'], true);
     }
 
     /** Both checkout and the frozen request use only known options the registrar offers. */

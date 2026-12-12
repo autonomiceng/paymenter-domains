@@ -7,7 +7,6 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, Edit, Facts, 
 use Paymenter\Extensions\Servers\Domains\Data\{Action, CostUnit, Query as DomainQuery, RenewalStatus};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories;
-use Paymenter\Extensions\Servers\Domains\Services\RegistryInputs;
 
 $keys = array_flip(['usnc','usap','us_nexus','us_purpose','global_cc_us']);
 foreach ([$bindingFor(0), $bindingFor(1)] as $binding) {
@@ -28,15 +27,15 @@ foreach ([$bindingFor(0), $bindingFor(1)] as $binding) {
     expect($facts->saleInputs($binding->registrarKey,'us','register',true), 'Collectable .us registration for '.$binding->registrarKey);
     same($enom, $facts->saleInputs($binding->registrarKey,'us','transfer',true), 'Only Enom transfers need no new nexus data');
     $query = new Query($binding, ['us'], 'register');
-    $revision = fn()=>$ports->readOffers($query, Context::Staff)[0]->revision;
+    $revision = fn()=>$fixturePorts->readOffers($query, Context::Staff)[0]->revision;
     $costs = [];
     foreach (['register'=>'6.0000','renew'=>'8.0000'] as $action=>$price) {
         $costs[] = new Cost($action, 1, true, $price, CostUnit::TermTotal, 'synthetic', $now, $now->modify('+1 day'));
     }
-    $ports->apply(new FeedObserved($binding,'us',$costs),$revision());
-    $ports->apply(new FactsObserved($binding,'us',$facts),$revision());
-    $ports->apply(Edit::override($binding,'us',new Intent(sell:true,transfers:false)),$revision());
-    $ports->apply(Edit::seller($binding,'us',['register']),$revision());
+    $fixturePorts->apply(new FeedObserved($binding,'us',$costs),$revision());
+    $fixturePorts->apply(new FactsObserved($binding,'us',$facts),$revision());
+    $fixturePorts->apply(Edit::override($binding,'us',new Intent(sell:true,transfers:false)),$revision());
+    $fixturePorts->apply(Edit::seller($binding,'us',['register']),$revision());
     $tld = Tld::where(['server_id'=>$binding->serverId,'tld'=>'us'])->sole();
     $cart = commerceCart($user);
     $item = commerceAdd($cart,$native->product($tld,'register'),$name);
@@ -56,6 +55,7 @@ foreach ([$bindingFor(0), $bindingFor(1)] as $binding) {
         $page->call('checkout',$input+['us'=>[$item->id=>array_diff_key($choice,[$missing=>true])]])->assertHasErrors(["us.$item->id.$missing"]);
         same($before,App\Models\Invoice::count(),'No invoice without '.$missing);
     }
+    $page->call('checkout')->assertHasErrors(["us.$item->id.category","us.$item->id.purpose"]);
     $page->call('checkout',$input+['us'=>[$item->id=>$choice]])->assertHasNoErrors();
     $nexusOp = Domain::where('domain',$name)->sole()->operations()->sole();
     same($expected,$nexusOp->payload['registry'],'Only the chosen registration attributes freeze with the operation');
