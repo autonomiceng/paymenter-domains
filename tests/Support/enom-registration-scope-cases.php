@@ -75,7 +75,7 @@ expect(Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetr
 $sealedDomain=$sealedLimitOp->domain->fresh();
 $sealedRelease=Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::ticket((int)$staff->id,(int)$sealedDomain->id,(int)$sealedLimitOp->id,'release',
     Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::stamp($sealedLimitOp->fresh(),$sealedDomain),$clock);
-app(Paymenter\Extensions\Servers\Domains\Services\StaffOperations::class)->run($staff,(int)$sealedDomain->id,(int)$sealedLimitOp->id,'release',$sealedRelease,'The send limit refusal was verified as unsent');
+app(Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations::class)->run($staff,(int)$sealedDomain->id,(int)$sealedLimitOp->id,'release',$sealedRelease,'The send limit refusal was verified as unsent');
 same('queued',$sealedLimitOp->fresh()->state,'Staff can release the post-seal unsent cap hold');
 same(1,count(($sealedLimitOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['capacity_deferrals']??[]),'Release preserves capacity deferrals alongside refusal history');
 fixtureScan('operation',(int)$server->id);

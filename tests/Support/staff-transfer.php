@@ -8,7 +8,8 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{OperationActions,RequestFacts,Staff};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Services\{StaffOperationReview,StaffOperations,StaffOperationWrites,TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Services\{StaffOperationReview,TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperations,StaffOperationWrites};
 staffPanel();app()->instance(Clock::class,$clock);app()->instance(Refunds::class,$refunds);
 $perms=[Staff::VIEW,'admin.domains.manage','admin.invoices.update'];
 foreach(array_keys(StaffOperationReview::ACTIONS)as$action){$perms[]=StaffOperationReview::permission($action);}

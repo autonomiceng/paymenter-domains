@@ -14,7 +14,8 @@ use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalCompletion;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CapturedChargeReview, HistoryAcceptances, HoldingLocks, RuntimeDispatch, StaffOperationReview, StaffOperations};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CapturedChargeReview, HistoryAcceptances, HoldingLocks, RuntimeDispatch, StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingAnchor;
 
 // Native debt, funding, seal and completion need the existing financial fixture; a pure rule test cannot

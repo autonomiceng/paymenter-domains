@@ -12,7 +12,8 @@ use App\Models\{Credit,Invoice,InvoiceTransaction,Role,Service};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,AdmittedRegistrarDriver};
 use Paymenter\Extensions\Servers\Domains\Data\{DriverResult,Disposition,SendState,ResultReason,Evidence};
 use Paymenter\Extensions\Servers\Domains\Presentation\DomainPage;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,ComplimentaryAccounts,DomainOperations,NativeDomainGuard,HolderPricing,RegistrarAnswers,Refunds,StaffOperations,StaffOperationReview,StaffSettingsReview as Review,StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,ComplimentaryAccounts,DomainOperations,NativeDomainGuard,HolderPricing,RegistrarAnswers,Refunds,StaffOperationReview,StaffSettingsReview as Review,StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 (new NativeDomainGuard(new HolderPricing($prices),$clock))->boot();
 app()->instance(Clock::class,$clock);app()->instance(AccountBindings::class,$bindings);app()->instance(Refunds::class,new Refunds($clock));
 $staff=commerceUser();$staff->update(['role_id'=>Role::create(['name'=>'Complimentary closure','permissions'=>[

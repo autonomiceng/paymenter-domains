@@ -156,6 +156,7 @@
     ],
     "tests/Support/enom-renewal-*-cases.php": ["tests/test_installed_package_enom_renewal.py"],
     "tests/Support/enom-renewal-race.php": ["tests/test_installed_package_enom_renewal.py"],
+    "tests/Support/enom-renewal-replacement.php": ["tests/test_installed_package_enom_renewal.py"],
     "tests/Support/enom-renewal-restart.php": ["tests/test_installed_package_enom_renewal.py"],
     "tests/Support/enom-renewal-holders.php": ["tests/test_installed_package_enom_renewal.py"],
     "tests/Support/template-defaults.php": ["tests/test_installed_package_fresh.py"],

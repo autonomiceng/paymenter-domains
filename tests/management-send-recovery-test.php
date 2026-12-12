@@ -13,7 +13,7 @@ app()->instance(DomainManagement::class,$management);
 $staffRun=static function($op,?string $key=null)use($staff,$clock):string{
     $review=\Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::class;
     $key??=$review::ticket($staff->id,$op->domain_id,$op->id,'recheck',$review::stamp($op->fresh(),$op->domain->fresh()),$clock);
-    (new \Paymenter\Extensions\Servers\Domains\Services\StaffOperations($clock))->run($staff,$op->domain_id,$op->id,'recheck',$key,'Review retained management result');
+    (new \Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations($clock))->run($staff,$op->domain_id,$op->id,'recheck',$key,'Review retained management result');
     return $key;
 };
 // Port resolution belongs to the same one-use audited read as provider observation.

@@ -9,7 +9,7 @@ $releaseGuard=static function()use($staff,$renewal,$clock,$user):void {
     Illuminate\Support\Facades\Auth::login($staff);
     $review=Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::class;
     $ticket=$review::ticket($staff->id,$fresh->domain_id,$fresh->id,'release',$review::stamp($fresh,$fresh->domain->fresh()),$clock);
-    (new Paymenter\Extensions\Servers\Domains\Services\StaffOperations($clock))->run($staff,$fresh->domain_id,$fresh->id,'release',$ticket,'Review account configuration');
+    (new Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations($clock))->run($staff,$fresh->domain_id,$fresh->id,'release',$ticket,'Review account configuration');
     Illuminate\Support\Facades\Auth::login($user);
 };
 $runGuard=static function($case)use($releaseGuard,$engine,$writer,$renewal,&$writes){

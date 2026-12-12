@@ -88,7 +88,7 @@ require __DIR__.'/Support/staff-panel.php';staffPanel();
 $staff=staffUser(['admin.domains.view','admin.domains.manage',\Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::permission('release')]);
 $key=\Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::ticket($staff->id,$result->domain_id,$result->id,'release',
     \Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::stamp($result,$result->domain->fresh()),$clock);
-(new \Paymenter\Extensions\Servers\Domains\Services\StaffOperations($clock))->run($staff,$result->domain_id,$result->id,'release',$key,'Release hold');
+(new \Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations($clock))->run($staff,$result->domain_id,$result->id,'release',$key,'Release hold');
 same('queued',$op->fresh()->state,'Not-sent refusal is retryable through staff release');
 config(['domains.provider_send_guard'=>null]);$clock->instant=$clock->now()->modify('+61 seconds');Cache::flush();
 resetWire(['reply'=>static fn($p)=>'<interface-response><Command>'.$p['Command'].'</Command><ErrCount>0</ErrCount><Done>true</Done><RRPCode>200</RRPCode><OrderID>1234</OrderID><ExpirationDate>2027-10-18</ExpirationDate></interface-response>']);
