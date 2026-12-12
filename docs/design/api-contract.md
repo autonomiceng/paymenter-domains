@@ -40,7 +40,8 @@ This table records provider meanings; command pages generally show only 300. The
 policy below determines which refusals are authoritative for each mapped command.
 An inapplicable code leaves the outcome unknown. For `registerDomain`, only 101–114, 116–120,
 263 and 267 in a matching reply containing only `code` and `detail` prove rejection. The sealed
-attempt retains the code, and staff return the paid registration with Staff Credit, as for Enom. Timeouts,
+attempt retains the code. After the locked writer verifies it again, the paid registration returns as credit
+with no staff step, as for Enom. Timeouts,
 unknown replies and contradictory purchase evidence stay with Check status.
 No reply authorizes an automatic retry.
 
