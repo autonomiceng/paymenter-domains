@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, Pri
 use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
 
 /** Partial observations: empty is a no-op; the writer retains omissions and rejects older observations.
- * Costs never change fact timestamps. Disabled is positive provider evidence, not a failed read. */
+ * NameSilo supplies terms and prices together. Enom reads registry metadata separately. */
 final readonly class FeedObserved implements Command
 {
     public array $costs;
@@ -24,10 +24,16 @@ final readonly class FeedObserved implements Command
         }
         $this->costs = $indexed;
     }
+    public function priceFacts(): ?Facts
+    {
+        return \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers::priceFacts(
+            $this->account, $this->ending, $this->costs['register:1'] ?? null);
+    }
     /** Annual support comes only from the registrar's normalized bulk row. Metadata keeps its own age.
      * The cost observation retains the source/time proving each annual term; it is checked separately at sale. */
     public function facts(Facts $metadata): Facts
     {
+        if ($this->account->registrarKey === 'namesilo') { return $metadata; }
         $terms = $metadata->terms;
         foreach (['renew', 'transfer'] as $action) {
             $cost = $this->costs[$action.':1'] ?? null;

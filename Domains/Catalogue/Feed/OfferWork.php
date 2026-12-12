@@ -21,11 +21,11 @@ final class OfferWork
     public function __construct(private readonly Writer $writer, private readonly Clock $clock,
         private readonly AccountReadBudget $minute, private readonly \Closure $feed, private readonly \Closure $allowance,
         private readonly ?\Closure $credentials = null, private readonly ?int $generation = null,
-        private readonly ?\Closure $guard = null, private readonly ?\Closure $factsEvidence = null) {
+        private readonly ?\Closure $guard = null) {
         if (($generation === null) !== ($guard === null)) { throw new \LogicException('Generation and guard must be composed together.'); }
         $this->queue = new FeedQueue($clock, $credentials, $guard);
         $this->turn = new FeedTurn($writer, $clock, $minute, $feed, $allowance, $this->queue, $this->requestSoldFacts(...),
-            $credentials, $generation, $factsEvidence);
+            $credentials, $generation);
     }
 
     /** Manual and automatic triggers enqueue the same account job. No provider I/O. */
@@ -65,7 +65,7 @@ final class OfferWork
             } else {
                 // Promote an old freshness deadline, while preserving failures and unsupported readers.
                 if (!empty($state['tries']) || !empty($state['unsupported']) || ($state['due_at'] ?? 0) <= $this->at()
-                    || ($facts !== null && Offers::acquisitionFactsAccepted($binding, $tld, $facts, $this->clock))) { return; }
+                    || $facts !== null) { return; }
                 $work['facts'][$tld]['due_at'] = $this->at();
             }
             $q->update(['offer_work' => OfferState::json($work)]);
@@ -94,7 +94,6 @@ final class OfferWork
             $status = match (true) {
                 OfferState::readyFacts($binding, $tld, $facts, $this->clock) => 'ready',
                 !$state => 'unknown',
-                !empty($state['waiting_for_evidence']) => 'waiting_for_evidence',
                 !empty($state['unsupported']) => 'unsupported',
                 !empty($state['failure']) => 'retrying',
                 default => 'queued',

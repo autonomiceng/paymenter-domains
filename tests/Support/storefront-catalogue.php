@@ -50,7 +50,7 @@ function storefrontCatalogueFixture(array $fixture, array $endings, array $terms
         foreach ($terms as $term) { $rates[] = new CatalogueRate('register', $term, '6.00', 'synthetic', $now, $now->modify('+1 day')); }
         fixtureObserveOfferEntry($fixturePorts,$fixtureClock,$binding,$ending,$rates);
         $ports=$fixturePorts;$q=new Query($binding,[$ending],'register');
-        $ports->apply(new FactsObserved($binding,$ending,fixtureNameSiloFacts($binding,$ending,new Facts(['register'=>$terms,'renew'=>[1],'transfer'=>[1]],[],true,false,false,'synthetic',$now,$now->modify('+1 day')))),$ports->readOffers($q,Context::Staff)[0]->revision);
+        $ports->apply(new FactsObserved($binding,$ending,new Facts(['register'=>$terms,'renew'=>[1],'transfer'=>[1]],[],true,false,false,'synthetic',$now,$now->modify('+1 day'))),$ports->readOffers($q,Context::Staff)[0]->revision);
         storefrontFixtureEdit($fixturePorts,$tld,['sell'=>true,'longest'=>max($terms),'transfers'=>true],storefrontFixtureRule('20.00','21.00','22.00'));
         $ports->apply(Edit::seller($binding,$ending,['register','transfer']),$ports->readOffers($q,Context::Staff)[0]->revision);
         $catalogueTlds[$ending]=$tld->fresh();

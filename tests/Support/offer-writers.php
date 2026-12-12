@@ -69,7 +69,6 @@ function fixtureObserveOfferFacts(CallerPorts $ports,FakeClock $clock,$binding,a
         $facts=new \Paymenter\Extensions\Servers\Domains\Catalogue\Facts(
             ['register'=>$row['register']??[],'renew'=>$row['renew']??[],'transfer'=>$row['transfer']??[]],
             $row['registry_fields']??(($row['registry']??false)?[]:null),$row['renewal_safe']??false,false,false,'synthetic',$clock->now(),$clock->now()->modify('+1 day'));
-        $facts=fixtureNameSiloFacts($binding,$name,$facts);
         $ports->apply(new \Paymenter\Extensions\Servers\Domains\Catalogue\FactsObserved($binding,$name,$facts),$ports->readOffers($q,Context::Staff)[0]->revision);
     }
 }
@@ -93,24 +92,4 @@ function activeFixtureStorefront(AcquisitionOffers $offers,$native,$bindings,$el
         public \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers $fixtureOffers;
         protected function catalogue(): ?\Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers {return $this->fixtureOffers;}
     };$port->fixtureOffers=$offers;return $port;
-}
-
-/** Independently declared synthetic OTE facts mirror the current production configuration contract.
- * Price replies never supply these terms. No activation/enrollment receipt is manufactured. */
-function fixtureNameSiloFacts($binding,string $ending,\Paymenter\Extensions\Servers\Domains\Catalogue\Facts $facts): \Paymenter\Extensions\Servers\Domains\Catalogue\Facts
-{
-    if($binding->registrarKey!=='namesilo'||$binding->environment!==\Paymenter\Extensions\Servers\Domains\Data\Environment::Test){return $facts;}
-    $account=Account::where('server_id',$binding->serverId)->sole();
-    if(!\Paymenter\Extensions\Servers\Domains\Services\LocalAccountEnrollment::enrolled($account)){return $facts;}
-    $copy=new \Paymenter\Extensions\Servers\Domains\Catalogue\Facts($facts->terms,$facts->registryFields,$facts->renewalSafe,
-        $facts->requiresNameservers,$facts->autoRenewOnly,'namesilo_test_protocol',$facts->observedAt,$facts->freshUntil);
-    $rows=config('domains.namesilo_test.accounts',[]);$row=$rows[$account->stable_identity]??[];
-    $row['fingerprint']=$binding->fingerprint;$row['credential_revision']=app(AccountBindings::class)->credentialRevision($binding);
-    $row['facts'][$ending]=[
-        'terms'=>$copy->terms,'registry_fields'=>$copy->registryFields,'renewal_safe'=>$copy->renewalSafe,
-        'requires_nameservers'=>$copy->requiresNameservers,'auto_renew_only'=>$copy->autoRenewOnly,
-        'observed_at'=>$copy->observedAt->format(DATE_ATOM),'fresh_until'=>$copy->freshUntil->format(DATE_ATOM)];
-    $rows[$account->stable_identity]=$row;
-    config(['domains.namesilo_account.environment'=>'test','domains.namesilo_test.accounts'=>$rows]);
-    return $copy;
 }

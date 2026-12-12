@@ -13,7 +13,6 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CatalogueFreshnes
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferReader, OfferTerms};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionOffers, CardFee, PricingRules, SiteDnsDefault};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{StaffSettingsReview as Review, StaffSettingsReview};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
@@ -180,10 +179,6 @@ final readonly class SalesSetupDraft
                 };
                 [$row, $command] = $this->propose($row, $t, $before, $intent, $block, $rule, $defaultRule, $fee, $showCosts,
                     $readiness[$this->serverId], $now, $native[$t->id] ?? []);
-                if ($block === null && isset($credentials[$this->serverId])
-                    && Offers::testFactsWaiting($binding, $credentials[$this->serverId], $name, $this->clock)) {
-                    $row['facts_state'] = 'waiting_for_evidence';
-                }
                 if ($command || $row['status'] === 'unchanged' && $this->pricing !== 'keep') {
                     // Seller changes also republish this suffix's other accounts. Price-only edits touch the target.
                     $publishing = $command?->publishesSeller() ? $group : [$t];

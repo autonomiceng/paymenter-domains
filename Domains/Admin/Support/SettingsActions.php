@@ -144,7 +144,6 @@ final class SettingsActions
             State::ForSale => self::sellerPriceOnSave($row['prices']),
             default => match (true) {
                 $row['orders_paused'] => 'Sales stay off while orders are paused on this account.',
-                ($row['facts_state'] ?? null) === 'waiting_for_evidence' => TldFacts::TERMS_EVIDENCE_MISSING.'.',
                 default => 'Check the registrar account and its prices before selling.',
             },
         };

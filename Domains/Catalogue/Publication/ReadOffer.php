@@ -52,7 +52,8 @@ final readonly class ReadOffer implements \JsonSerializable
         $q = $this->query ?? throw new \LogicException('Order query missing.');
         $feed = new FeedObserved($this->binding, $s->feed->tld(), array_values(array_replace($s->costs, $costs)));
         $snapshot = new Snapshot($feed, $s->facts, $s->intent, $s->revision, $s->publishedRevision,
-            array_replace($s->retail, $retail), $s->seller, $s->sellerActions, $s->accountReady, $s->hidden, $s->retainedAnnualRetail);
+            array_replace($s->retail, $retail), $s->seller, $s->sellerActions, $s->accountReady, $s->hidden, $s->retainedAnnualRetail,
+            siteNameservers: $s->siteNameservers);
         return new self((new Evaluator)->evaluate($snapshot, $q, $this->context, $now), $this->binding,
             $this->row, $this->context, $this->freshness, orderCost: $costs[$q->action.':'.$q->term] ?? null);
     }

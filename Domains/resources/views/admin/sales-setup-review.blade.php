@@ -1,7 +1,7 @@
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. --}}
 @php
     use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource;
-    use Paymenter\Extensions\Servers\Domains\Admin\Support\{RegistrarFacts, SalesSetupReview, TldFacts};
+    use Paymenter\Extensions\Servers\Domains\Admin\Support\{RegistrarFacts, SalesSetupReview};
     use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
     use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value;
     use Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands;
@@ -83,8 +83,6 @@
                             <div class="domains-sub">{{ SalesSetupReview::termLabel($term) }} {{ $money($amount) }}</div>
                         @endforeach
                     @endif
-                @elseif (($row['facts_state'] ?? null) === 'waiting_for_evidence')
-                    {{ Value::state(State::NotForSale, Reader::Staff, TldFacts::TERMS_EVIDENCE_MISSING.'.') }}
                 @elseif ($state === State::Checking)
                     {{ $result
                         ? Value::state($state, Reader::Staff, SalesSetupReview::termsCheck($row, true))

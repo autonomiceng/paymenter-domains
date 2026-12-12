@@ -56,7 +56,7 @@ final class OfferPublication
         }
         $preserveRetained = $command instanceof Edit && ($command->kind === 'seller' || $command->kind === 'override'
             && ($command->rule === (OfferState::decode($target->catalogue_intent)['pricing_rule'] ?? null)));
-        $changed = (new OfferMutation($this->clock, $this->prices))->apply($command, $target, $targetPrices, $now) || $created;
+        $changed = (new OfferMutation($this->prices))->apply($command, $target, $targetPrices, $now) || $created;
         if (!$changed) { return $revision; }
         $policy = $this->select($command, $target, $policy, $revision, $now, $seller);
         foreach ($seller ? $offers : [$target] as $offer) {

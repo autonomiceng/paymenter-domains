@@ -58,11 +58,6 @@ final class TestFacts extends TestConsole
         $status = $bindings->configurationStatus($id);
         $reads = true;
         try { $registry->requireDomainReads($account->registrar_key); } catch (\DomainException|\InvalidArgumentException) { $reads = false; }
-        if ($status === 'matched' && $account->registrar_key === 'namesilo' && config('domains.namesilo_account.environment') === 'test') {
-            try { $facts = Offers::testFactChecks($binding, $bindings->credentialRevision($binding), app(Clock::class)); }
-            catch (\Throwable) { $facts = null; }
-            if ($facts === null || !$facts('com')) { $status = 'namesilo_test_facts_missing'; }
-        }
         return ['server_id' => $id, 'registrar' => $account->registrar_key, 'environment' => $account->environment,
             'synthetic' => DemoData::is($account),
             // This conservative operator hint is not holding or purchase authority.

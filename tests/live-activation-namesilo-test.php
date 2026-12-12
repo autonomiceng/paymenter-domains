@@ -183,7 +183,7 @@ try{
     same(['transfer','renew'],array_column($review['costs'],'action'),'Setup reviews both transfer and renewal prices');
     same($review,DB::transaction(fn()=>$ready->review($a->fresh(),$features,true)),
         'Locked activation price readiness uses the same receipt-independent feature gates');
-    foreach(['renew','transfer'] as $action){
+    foreach(['register','renew','transfer'] as $action){
         expect(!CallerPorts::routed()->loadBatch([new Query($binding,['com'],$action)],Context::Staff)[0][0]->decision->available,
             'Receipt-independent setup grants no '.$action.' sales permission');
     }
@@ -192,7 +192,7 @@ try{
         expect($ready->review($a->fresh(),$features)['missing']!==null,'Deployment Off still refuses '.$feature.' setup');
         config(['domains.namesilo_live.'.$feature=>true]);
     }
-    expect($ready->review($a->fresh(),['registration'=>true])['missing']!==null,'Live registration stays outside the TEST-only sales gate');
+    same(null,$ready->review($a->fresh(),['registration'=>true])['missing'],'Live registration setup can verify prices before activation');
     expect(!$engine->current($binding),'Reading setup prices never creates an activation receipt');
 }finally{DB::table('domains_accounts')->where('id',$a->id)->update(['processing_enabled'=>false]);}
 $nativeSuccessful=true;

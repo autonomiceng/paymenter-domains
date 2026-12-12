@@ -8,7 +8,6 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CatalogueFreshness, RenewalPrice};
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Services\{PricingRule, WriteHeld};
 
 /** Authorized provider facts and holder evidence. Public intent never grants execution support.
@@ -25,7 +24,7 @@ final class Capabilities
         $t = $locked ?? Tld::where('server_id', $b->serverId)->where('tld', $name)->sole();
         $this->identity($b, $name, $t);
         $f = OfferState::facts($t->catalogue_facts);
-        if (!$f || !$f->fresh($this->clock->now()) || !Offers::acquisitionFactsAccepted($b, $name, $f, $this->clock)) {
+        if (!$f || !$f->fresh($this->clock->now())) {
             throw new \DomainException('Current provider facts unavailable.');
         }
         return $f;
@@ -130,7 +129,6 @@ final class Capabilities
         }
         try { $f = OfferState::facts($t->catalogue_facts); } catch (\Throwable) { $f = null; }
         if ($f && !TermSupport::currentFacts($b, $t->tld, $f)) { $f = null; }
-        // NameSilo stays annual before any TEST protocol check: its price read has no years parameter.
         return TermSupport::renewal($b->registrarKey, $t->tld, $f, $costs, $expiry, $this->clock->now(), environment: $b->environment);
     }
     /** Staff Edit terms/account setup: supported renewal years and why each longer year or family is held. */

@@ -4,6 +4,11 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 require __DIR__.'/native-app.php';
+require_once __DIR__.'/Support/site-dns-default.php';
+use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts,Context,Edit,Intent,Projection,Query as OfferQuery};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferPorts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
+use Paymenter\Extensions\Servers\Domains\Models\DnsTemplate;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead;
 use App\Models\{Credit, Role, Server, Service};
 use Illuminate\Support\Facades\{Auth, DB};
@@ -39,6 +44,7 @@ function curl_exec($h): bool {
     }
     $reply=match($command){
         'registerDomain','transferDomain','contactAdd'=>[],
+        'getPrices'=>['com'=>['registration'=>'6.00','renew'=>'8.00','transfer'=>'7.00']],
         'getAccountBalance'=>['balance'=>'123.45'],
         'getDomainInfo'=>['created'=>'2026-01-01','expires'=>'2027-01-01','status'=>'Active','locked'=>'Yes','private'=>'No','auto_renew'=>'No',
             'nameservers'=>[['nameserver'=>'ns1.example.net','position'=>1],['nameserver'=>'ns2.example.net','position'=>2]]],
@@ -122,6 +128,7 @@ $receipt=static function(bool $registration=true)use($save,$engine,$binding):voi
 $receipt();
 foreach(['renewal','transfer','management'] as $feature){$save('domains_namesilo_'.$feature,['fingerprint'=>$binding->fingerprint,'enabled'=>true]);}
 expect($engine->current($binding),'Synthetic receipt models local activation only');
+expect(Offers::salesFeature($binding,'register',false),'Live catalogue recognizes the accepted registration choice');
 same(['register'=>true,'transfer'=>true],$ports->acquisitionGates($account),'Current receipt and feature choices enable the installed acquisition gates');
 // Even a receipt for this deployment cannot supply its missing contact-creation capability.
 config(['domains.namesilo_live.management'=>false]);$receipt();
@@ -148,9 +155,24 @@ $transport=(new \ReflectionFunction($exchange))->getClosureThis();
 $credentialCheck=(new \ReflectionProperty(AdmittedTransport::class,'credentials'))->getValue($transport)->getValue();
 DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
 expect(is_array($credentialCheck(true)),'Current receipt and Orders On pass the final local credential guard');
-$receipt(false);same(['register'=>false,'transfer'=>true],$ports->acquisitionGates($account),'Registration receipt Off leaves independently reviewed transfer intact');
+$receipt(false);
+expect(!Offers::salesFeature($binding,'register',false),'Withdrawing Live registration closes catalogue sales');
+same(['register'=>false,'transfer'=>true],$ports->acquisitionGates($account),'Registration receipt Off leaves independently reviewed transfer intact');
 $deny(fn()=>$credentialCheck(true));
 $receipt();
+// The same installed Live account can publish the complete price list without per-ending configuration.
+$template=DB::transaction(fn()=>DnsTemplate::create(['name'=>'Synthetic defaults','enabled'=>true,
+    'nameservers'=>['ns1.provider.example','ns2.provider.example'],'edited_by'=>$user->id,'reason'=>'Test registration']));
+siteDnsFixture($template->id);
+$clock->instant=$clock->now()->modify('+1 second');
+$catalogue=new CallerPorts(new Projection($native),$clock,$bindings,static fn()=>null,
+    static fn($b,$action)=>Offers::salesFeature($b,$action,false));
+$revision=$catalogue->readOffers(new OfferQuery($binding,['com'],'register'),Context::Staff)[0]->revision;
+$feed=(new OfferPorts($bindings,$clock))->feed($binding);
+foreach($feed->prices($context()) as $row){$revision=$catalogue->apply($row,$revision);}
+$catalogue->apply(Edit::override($binding,'com',new Intent(sell:true,longest:1,transfers:true)),$revision);
+$sale=$catalogue->readOffers(new OfferQuery($binding,['com'],'register'),Context::Public)[0];
+expect($sale->available,'Live .com annual registration. '.$sale->reason);
 // Exercise the installed transports with armed grants. The guard hook runs after credentials and cURL setup.
 $profilesFor=static function()use($composition) {
     $runtime=$composition();
