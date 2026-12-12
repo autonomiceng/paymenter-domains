@@ -28,6 +28,8 @@ use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 require_once __DIR__.'/operation-row.php';
 require_once __DIR__.'/consumer-checkout.php';
 require_once __DIR__.'/consumer-service.php';
+require_once __DIR__.'/consumer-scheduled-lock.php';
+require_once __DIR__.'/consumer-retained-purchase.php';
 
 /**
  * Test fixture adapter for consumer scripts and tests. It is loaded explicitly from the pinned Domains source, never
@@ -40,7 +42,7 @@ require_once __DIR__.'/consumer-service.php';
  */
 final class ConsumerFixtures
 {
-    use ConsumerCheckout, ConsumerService;
+    use ConsumerCheckout, ConsumerService, ConsumerScheduledLock, ConsumerRetainedPurchase;
 
     /** Demo account scenario => synthetic opening balance in USD. */
     private const ACCOUNTS = ['enom' => '42.17', 'namesilo' => '7.25'];
