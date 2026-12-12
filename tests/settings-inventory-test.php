@@ -2,6 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
+use Paymenter\Extensions\Servers\Domains\Services\NativeActivationInformation;
 
 // Tables, properties, mail templates, session and checkout fields also use the extension prefix.
 $other = explode(' ', implode(' ', [
@@ -37,32 +39,20 @@ foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root)) as
     $path = substr($file->getPathname(), strlen($root));
     $source = file_get_contents($file->getPathname());
     if ($path !== 'Staff/Settings/SettingsInventory.php') {
-        preg_match_all('~["\']domains_([a-z0-9_]+)(?:\.%|\.\w+\.%)?["\']~i', str_replace('!_', '_', $source), $matches);
-        foreach (array_diff($matches[1], $other) as $key) { $found[$path][] = $key; }
+        // Match PHP string literals. A saved Blade program is one string, checked separately below.
+        foreach (token_get_all($source) as $token) {
+            if ($token[0] !== T_CONSTANT_ENCAPSED_STRING) { continue; }
+            $literal = str_replace('!_', '_', substr($token[1], 1, -1));
+            if (preg_match('~^domains_([a-z0-9_]+)(?:\.%|\.\w+\.%)?$~i', $literal, $match)
+                && !in_array($match[1], $other, true)) { $found[$path][] = $match[1]; }
+        }
     }
     if ($path !== 'Services/ObligationAlerts.php' && ($writes = alertWrites($source))) {
         $found[$path][] = "alert writes $writes";
     }
 }
 ksort($found);
-$expected = [
-    'Admin/Support/PricingEditorNotice.php' => ['tld_id'],
-    'Catalogue/Projection.php' => ['tld_id', 'catalogue', 'tld_id', 'action', 'registrar'],
-    'Money/Returns/DisputeRecoveries.php' => ['alert writes 3'],
-    'Money/Returns/RefundRepairs.php' => ['alert writes 1'],
-    'Renewal/Cycle/RenewalOwnership.php' => ['alert writes 1'],
-    'Renewal/Execution/RenewalExecution.php' => ['alert writes 1'],
-    'Renewal/Reminders/NoticeReviews.php' => ['alert writes 2'],
-    'Renewal/Reminders/Reminders.php' => ['alert writes 1'],
-    'Services/AcquisitionPaymentReviews.php' => ['alert writes 1'],
-    'Services/AcquisitionRetirement.php' => ['alert writes 2'],
-    'Services/FundsWaits.php' => ['alert writes 2'],
-    'Services/HoldingDeparture.php' => ['alert writes 1'],
-    'Services/HoldingNativeIdentity.php' => ['action', 'tld_id', 'catalogue', 'registrar', 'action', 'tld_id', 'catalogue', 'tld_id', 'action', 'registrar'],
-    'Services/NativeActivationInformation.php' => ['action', 'activation_information_initialized', 'activation_information_upgraded'],
-    'Services/NativeCatalogue.php' => ['catalogue', 'tld_id', 'action', 'registrar', 'tld_id', 'tld_id', 'action', 'catalogue', 'registrar', 'tld_id', 'tld_id'],
-    'Services/NativeDomainGuard.php' => ['catalogue'],
-    'Services/NativeIdentity.php' => ['catalogue', 'tld_id', 'action', 'registrar'],
-];
-same($expected, $found, 'Settings keys belong in SettingsInventory and only ObligationAlerts writes alerts');
+same([], $found, 'Settings keys belong in SettingsInventory and only ObligationAlerts writes alerts');
+expect(str_contains(NativeActivationInformation::TEXT, "->where('key', '".SettingsInventory::ACTION."')"),
+    'The stored activation program must look up the product action key');
 echo "settings and alert ownership checked\n";

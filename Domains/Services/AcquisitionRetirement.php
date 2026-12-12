@@ -172,8 +172,7 @@ final readonly class AcquisitionRetirement
     }
     private function resolveReview(Domain $d): void
     {
-        DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','acquisition_retirement_review')
-            ->whereNull('resolved_at')->update(['resolved_at'=>$this->clock->now()->getTimestamp()]);
+        ObligationAlerts::resolveDomain((int)$d->id,['acquisition_retirement_review'],$this->clock->now()->getTimestamp());
     }
     private function askStaff(Domain $d,bool $raise=true): ?Operation
     {
@@ -317,7 +316,7 @@ final readonly class AcquisitionRetirement
             $transactions=$observed?($payments[$op->invoice_id]??collect()):InvoiceMoney::postings($op->invoice_id)->orderBy('id')->get();
             $projection=$observed?$money[$op->invoice_id]??null:self::money($op,$transactions);
             if(!self::activity($op,$service,$status,$transactions,$projection,$observed?($peers[$op->invoice_id]??collect()):null)){
-                return DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','acquisition_late_money')->whereNull('resolved_at')->exists();
+                return ObligationAlerts::hasOpen((int)$op->id,['acquisition_late_money']);
             }
             $key=ObligationAlerts::key($seed,'acquisition_late_money',(int)$op->id,self::identity($seed,$service,$status,$transactions,$projection));
             return !DB::table('domains_obligation_alerts')->where('alert_key',$key)->whereNull('resolved_at')->exists();
@@ -337,7 +336,7 @@ final readonly class AcquisitionRetirement
                 if(!self::closed($op,$d,$service,$cancelled)){continue;}
                 $projection=self::money($op,$transactions);
                 if(!self::activity($op,$service,$status,$transactions,$projection)){
-                    DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','acquisition_late_money')->whereNull('resolved_at')->update(['resolved_at'=>$this->clock->now()->getTimestamp()]);
+                    ObligationAlerts::resolveOperation((int)$op->id,['acquisition_late_money'],$this->clock->now()->getTimestamp());
                     continue;
                 }
                 // Existing alert identities distinguish later activity from repeated observations.

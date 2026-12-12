@@ -60,8 +60,7 @@ final class RenewalOwnership
                     \Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW,'departure:'.$key.':'.$now,['record'=>$id])); }
             return $key;
         }
-        DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code',self::REVIEW)
-            ->whereNull('resolved_at')->update(['resolved_at'=>$now]);
+        ObligationAlerts::resolveDomain((int)$d->id,[self::REVIEW],$now);
         return null;
     }
 }

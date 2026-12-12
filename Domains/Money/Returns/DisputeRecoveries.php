@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountMoneyHolds, HookDiagnostics, InvoiceMoney, MoneyDecisions, MoneyOutcome, MoneyRequest, MoneyScope, OperationClaims, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountMoneyHolds, HookDiagnostics, InvoiceMoney, MoneyDecisions, MoneyOutcome, MoneyRequest, MoneyScope, ObligationAlerts, OperationClaims, PricingRule};
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
 /** Lost bank disputes apply only unused returned credit to their bill. */
@@ -78,10 +78,7 @@ final readonly class DisputeRecoveries
     }
     private static function recordRecovery(Operation $op,string $id,int $now,bool $retry=true): void
     {
-        $key=self::key('dispute_recovery',$id);
-        DB::table('domains_obligation_alerts')->insertOrIgnore(['alert_key'=>$key,'domain_id'=>$op->domain_id,'generation'=>$op->authority_generation,
-            'operation_id'=>$op->id,'code'=>'dispute_recovery','first_seen'=>$now,'last_seen'=>$now]);
-        if($retry){DB::table('domains_obligation_alerts')->where('alert_key',$key)->update(['resolved_at'=>null,'last_seen'=>$now]);}
+        ObligationAlerts::recordDispute($op,self::key('dispute_recovery',$id),$now,$retry);
     }
     /** Receipts a lost dispute removed credit from, keyed by payment id, from every assessment on the invoice. */
     public static function removedReceipts(array $money): array
@@ -165,6 +162,6 @@ final readonly class DisputeRecoveries
         if($left>0){throw new \DomainException('Returned dispute shares need review.');}
         // An absent bill never spends later credit: the assessment above freezes this loss's amount.
         if($billId===null&&$owed>0&&($dispute['state']??null)!=='closed'){self::recordRecovery($op,$id,$now->getTimestamp());return;}
-        DB::table('domains_obligation_alerts')->where('alert_key',self::key('dispute_recovery',$id))->whereNull('resolved_at')->update(['resolved_at'=>$now->getTimestamp()]);
+        ObligationAlerts::resolveKey(self::key('dispute_recovery',$id),$now->getTimestamp());
     }
 }

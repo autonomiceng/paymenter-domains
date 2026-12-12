@@ -90,9 +90,7 @@ final class FundsWaits
     public static function sweep(Account $a,\DateTimeImmutable $now): void
     {
         $alerts=Schema::hasTable('domains_obligation_alerts');
-        if($alerts){DB::table('domains_obligation_alerts')->where('code','renewal_funds')->whereNull('resolved_at')
-            ->whereIn('operation_id',Operation::select('id')->where('server_id',$a->server_id)->where('action','renew')->whereIn('state',['pending','uncertain','succeeded','rejected']))
-            ->update(['resolved_at'=>$now->getTimestamp()]);}
+        if($alerts){ObligationAlerts::resolveRenewalFunds((int)$a->server_id,$now->getTimestamp());}
         $q=Operation::where('server_id',$a->server_id)->where('account_fingerprint',$a->account_fingerprint)
             ->where(fn($q)=>$q->where(fn($renew)=>$renew->where('action','renew')->whereIn('state',['held','queued','waiting']))
                 ->orWhere(fn($purchase)=>$purchase->whereIn('action',['register','transfer'])->whereIn('state',['held','queued'])
@@ -144,7 +142,7 @@ final class FundsWaits
             if($decision->value!==true){return;}
             // A complimentary receipt has no customer payment to return.
             if($op->funding_basis!=='complimentary'){app(Refunds::class)->creditRejected((int)$op->id);}
-            if($alerts){DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','funds_wait_review')->whereNull('resolved_at')->update(['resolved_at'=>$now->getTimestamp()]);}
+            if($alerts){ObligationAlerts::resolveOperation((int)$op->id,['funds_wait_review'],$now->getTimestamp());}
         }catch(\Throwable){
             if($alerts){DB::transaction(function()use($op,$now):void {
                 $d=$op->domain()->lockForUpdate()->firstOrFail();ObligationAlerts::record($d,'funds_wait_review',$now->getTimestamp(),(int)$op->id);
