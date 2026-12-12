@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts,FundsWa
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferNotifications;
-(new Paymenter\Extensions\Servers\Domains\Services\NativeDomainGuard(new Paymenter\Extensions\Servers\Domains\Services\HolderPricing($prices),$clock))->boot();
+(new Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard(new Paymenter\Extensions\Servers\Domains\Services\HolderPricing($prices),$clock))->boot();
 Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
 $staff=commerceUser();$staff->update(['role_id'=>Role::create(['name'=>'Complimentary recovery','permissions'=>['admin.domains.view','admin.domains.manage','admin.domains.fund','admin.domains.operations.release']])->id]);
 ComplimentaryAccounts::set($user->id,$staff,true,'Audited recovery account',$clock);

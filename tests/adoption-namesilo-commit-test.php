@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\{CatalogueEntry,CatalogueRate,Environment};
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\Target;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainBilling, HolderPricing, LiveReservations, LocalAccountEnrollment, NativeDomainGuard};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainBilling, HolderPricing, LiveReservations, LocalAccountEnrollment};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionMapping, AdoptionReader};
 function hrtime(bool $number=false): int {return 0;}

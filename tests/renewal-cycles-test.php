@@ -14,7 +14,8 @@ use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, HolderPricing, HoldingLocks, NativeDomainGuard, PricingRule, RefundProof, RenewalFunding};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, HolderPricing, HoldingLocks, PricingRule, RefundProof, RenewalFunding};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 // Every case starts from the same batch of paid, registered and unsent original holdings and buys its renewals from
 // its own group of them. Shared routes are registered before the checkpoint; the late case reads them.
 require_once dirname(__DIR__).'/Domains/routes/owned.php';require_once dirname(__DIR__).'/Domains/routes/web.php';app('router')->getRoutes()->refreshNameLookups();

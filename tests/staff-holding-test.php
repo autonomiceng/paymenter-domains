@@ -19,7 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 app()->instance(Paymenter\Extensions\Servers\Domains\Services\InvoiceBinding::class,$invoiceBinding);
 NativeIntentSchema::install();NativeIdentity::boot();NativeCancellation::boot();
 View::addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');
-app()->instance(Paymenter\Extensions\Servers\Domains\Services\NativeDomainGuard::class,$guard);
+app()->instance(Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard::class,$guard);
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 $review=new StaffHoldingReview($clock);app()->instance(StaffHoldingReview::class,$review);
 $permissions=['admin.domains.view','admin.domains.manage','admin.domains.fund',...array_map(StaffHoldingReview::permission(...),array_keys(StaffHoldingReview::ACTIONS))];

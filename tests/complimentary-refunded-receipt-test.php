@@ -7,7 +7,8 @@ use App\Models\{Gateway, Invoice, InvoiceTransaction, Role};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts, HolderPricing, NativeDomainGuard, PricingRule, Refunds};
+use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts, HolderPricing, PricingRule, Refunds};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 require __DIR__.'/Support/money-receipt.php';
 class ComplimentaryRefundGateway extends MoneyReceiptGateway {
     public static array $ledger = []; public static int $locks=0;

@@ -5,7 +5,8 @@ require __DIR__.'/Support/reconciliation-fixture.php';
 use App\Models\{Coupon, Invoice, Service};
 use Illuminate\Support\Facades\{DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Price};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainBilling, HolderPricing, HoldingLocks, NativeDomainGuard, RetailLine};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainBilling, HolderPricing, HoldingLocks, RetailLine};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 
 $guard = new NativeDomainGuard(new HolderPricing($prices), $clock); $guard->boot(); Queue::fake();
 [$original] = $prepare(placeholderComFixtureName('native-guard-placeholder.com')); same('succeeded', $reconcile->run($original->id)->state, 'Real completed holding');
