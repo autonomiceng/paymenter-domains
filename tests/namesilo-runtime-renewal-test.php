@@ -21,7 +21,7 @@ expect(method_exists(RenewalWriter::class,'useReservation'),'Renewal writer need
 require __DIR__.'/Support/namesilo-no-id-registered.php';
 require __DIR__.'/Support/namesilo-write-wire.php';
 $rb=new AccountBindings($registry);$authority=new RenewalAuthority($rb,$clock,offers: $GLOBALS['caps']??null);
-$guard=new NativeDomainGuard(new HolderPricing($prices),$clock);$guard->boot();Queue::fake();
+$guard=new NativeDomainGuard(new HolderPricing(),$clock);$guard->boot();Queue::fake();
 $billing=new DomainBilling($bindings,$guard,$clock,catalogue: $GLOBALS['caps']??null);$holding=$result->domain->fresh();
 $accepted=new RenewalAcceptance($binding,true,true,25);$features=new WriteFeatures(renewal:true);
 $engine=new RenewalExecution($rb,$authority,new RenewalAdmission($authority,$rb,$accepted,$clock),$accepted,$features,$clock);

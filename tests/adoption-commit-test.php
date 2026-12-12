@@ -32,7 +32,7 @@ expect($installedReader instanceof EnomAdoptionReader, 'Installed Enom registry 
 same($binding, $installedReader->binding(), 'Installed import reader retains the requested account binding');
 $permissions = [Staff::VIEW, Staff::ADOPT_PREVIEW, Staff::ADOPT, 'admin.domains.manage', 'admin.services.update'];
 DB::table('roles')->where('id', $staff->role_id)->update(['permissions' => json_encode($permissions)]);
-$guard = new NativeDomainGuard(new HolderPricing($prices), $clock); $guard->boot();
+$guard = new NativeDomainGuard(new HolderPricing(), $clock); $guard->boot();
 $commit = new AdoptionCommit($mapping, $bindings, $clock);
 $preview = function () use ($reader, $target, $context): \Paymenter\Extensions\Servers\Domains\Data\Adoption\Review {
     $r = $reader->preview($target, $context); same('ready', $r->code, 'Fresh live preview ready: '.$r->code);

@@ -19,7 +19,7 @@ Queue::fake(); Mail::fake(); ObservationSchema::install(); ReminderSchema::insta
 \Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install();
 app()->instance(AccountBindings::class,$bindings);
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
-$guard=new NativeDomainGuard(new HolderPricing($prices),$clock); $guard->boot();
+$guard=new NativeDomainGuard(new HolderPricing(),$clock); $guard->boot();
 $billing=new DomainBilling($bindings,$guard,$clock,$caps??null); $auto=new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\AutoPayAuthorization($clock);
 $observer=new DomainObservation($readBindings,$clock,new AccountReadBudget($clock));
 $gateway=Gateway::create(['name'=>'Synthetic','extension'=>'AeStripe','type'=>'gateway','enabled'=>true]);

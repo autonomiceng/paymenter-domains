@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEvidence
 use Paymenter\Extensions\Servers\Domains\Admin\Support\AcquisitionActions;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,Intent,Query};
 use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
-(new NativeDomainGuard(new HolderPricing($prices),$clock))->boot();
+(new NativeDomainGuard(new HolderPricing(),$clock))->boot();
 // Native full cron, shared hosting invoice, cancellation events and all-null stock.
 $cart=commerceCart($user);commerceAdd($cart,$product,placeholderComFixtureName('unpaid-mixed-placeholder.com'));$hosting=commerceHosting();
 $cart->items()->create(['product_id'=>$hosting->id,'plan_id'=>$hosting->plans()->sole()->id,'quantity'=>1,'config_options'=>[],'checkout_config'=>[]]);commerceCheckout($user,$cart);

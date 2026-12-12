@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RenewalWriter;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAdmission, RenewalCompletion, RenewalExecution};
   Queue::fake();
 $renewBindings = new AccountBindings($registry); $authority = new RenewalAuthority($renewBindings, $clock,offers: $GLOBALS['caps']??null);
-$guard = new NativeDomainGuard(new HolderPricing($prices), $clock); $guard->boot();
+$guard = new NativeDomainGuard(new HolderPricing(), $clock); $guard->boot();
 $billing = new DomainBilling($bindings, $guard, $clock,catalogue: $GLOBALS['caps']??null); $cycles = new RenewalCycles($bindings, $clock); $holding = $result->domain->fresh();
 $accepted = new RenewalAcceptance($binding, true, true, 25); $features = new WriteFeatures(renewal: true);
 $engine = new RenewalExecution($renewBindings, $authority, new RenewalAdmission($authority, $renewBindings, $accepted, $clock), $accepted, $features, $clock);

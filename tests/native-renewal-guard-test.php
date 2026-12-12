@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainBillin
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 
-$guard = new NativeDomainGuard(new HolderPricing($prices), $clock); $guard->boot(); Queue::fake();
+$guard = new NativeDomainGuard(new HolderPricing(), $clock); $guard->boot(); Queue::fake();
 [$original] = $prepare(placeholderComFixtureName('native-guard-placeholder.com')); same('succeeded', $reconcile->run($original->id)->state, 'Real completed holding');
 $d = $original->domain; $service = $d->service; $before = DB::table('invoice_items')->where('id', $original->invoice_item_id)->first();
 // Execute the actual native admin form's Recalculate Price action and EditRecord persistence method.
@@ -46,7 +46,7 @@ $refuseSave(['price' => $calculated], $priceRefusal); // Dirty acquisition price
 $refuseSave(['plan_id' => null], $priceRefusal);
 // Even a price matching retail requires owned authority, with recent or old synced costs.
 DB::table('services')->where('id', $service->id)->update(['price' => '9.99']);
-$freshPrice = (new HolderPricing($prices))->renewal($d, 'USD', $clock->now());
+$freshPrice = (new HolderPricing())->renewal($d, 'USD', $clock->now());
 same('10.40', $freshPrice->retail, 'Native matching-price scenario uses current holder retail');
 $holderBinding = AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $d->server_id)->sole());
 expect($caps->cost($holderBinding, $d->tld) !== null, 'Matching-price scenario starts with a fresh observed cost');
@@ -54,7 +54,7 @@ expect($freshPrice->retained, 'Fresh costs do not replace the contractual retain
 $refuseSave(['price' => '10.40'], $priceRefusal);
 $priorInstant = $clock->instant; $clock->instant = $clock->now()->modify('+2 days');
 same(null, $caps->cost($holderBinding, $d->tld), 'Matching-price scenario also covers an expired observed cost');
-$expiredPrice = (new HolderPricing($prices))->renewal($d, 'USD', $clock->now());
+$expiredPrice = (new HolderPricing())->renewal($d, 'USD', $clock->now());
 expect($expiredPrice->retained, 'Expired cost uses retained retail in the locked price-save scenario');
 same('10.40', $expiredPrice->retail, 'Expired costs preserve the same contractual holder retail');
 $refuseSave(['price' => '10.40'], $priceRefusal);

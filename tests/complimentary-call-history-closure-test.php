@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts, FundsW
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
-(new NativeDomainGuard(new HolderPricing($prices),$clock))->boot();
+(new NativeDomainGuard(new HolderPricing(),$clock))->boot();
 $staff=commerceUser();$staff->update(['role_id'=>App\Models\Role::create(['name'=>'History closure','permissions'=>['admin.domains.fund','admin.domains.view','admin.domains.manage','admin.invoices.update','admin.domains.operations.credit']])->id]);
 ComplimentaryAccounts::set($user->id,$staff,true,'Synthetic history closure',$clock);$failures=[];
 foreach(['register','transfer']as$action){

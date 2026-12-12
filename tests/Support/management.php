@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management;
 Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
-$guard=new NativeDomainGuard(new HolderPricing($prices),$clock);$guard->boot();Queue::fake();
+$guard=new NativeDomainGuard(new HolderPricing(),$clock);$guard->boot();Queue::fake();
 $management=new DomainManagement($bindings,$clock,new WriteFeatures(management:true),true);
 $state=(object)['name'=>'','calls'=>[],'ns'=>['ns1.example.com','ns2.example.com'],'locked'=>true,'renew'=>false,'privacy'=>false,'enabled'=>false,'expiry'=>'2027-10-18',
     'cost'=>'8.00','balance'=>'100.00','dns'=>[],'srv'=>[],'ds'=>[],'glue'=>[],'contacts'=>[],'fault'=>'','afterWrite'=>null,'during'=>null,'apply'=>true];

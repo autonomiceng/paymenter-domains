@@ -19,7 +19,7 @@ $refunds=new Refunds($clock); $staff=commerceUser();
 // Native SQLite is needed to exercise Paid/afterCommit against the retained invoice and operation bindings.
 $presenter=new \Paymenter\Extensions\Servers\Domains\Services\NativePresenter(
     new \Paymenter\Extensions\Servers\Domains\Services\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Services\OwnerPorts),$native,
-    new \Paymenter\Extensions\Servers\Domains\Services\HolderPricing($prices));
+    new \Paymenter\Extensions\Servers\Domains\Services\HolderPricing());
 $role=Role::create(['name'=>'Renewal refunds','permissions'=>['admin.domains.manage','admin.invoices.update']]); $staff->update(['role_id'=>$role->id]);
 $credit=static fn()=>PricingRule::minor((string)(Credit::where('user_id',$user->id)->where('currency_code','USD')->value('amount')??'0.00'));
 $correction=static fn($op,string $amount)=>InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$amount,'fee'=>'0.00','status'=>'succeeded']);

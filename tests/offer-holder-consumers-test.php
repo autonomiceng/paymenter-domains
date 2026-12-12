@@ -30,7 +30,7 @@ same(null, $claims->claim($uncertain->id), 'Uncertain operation cannot be retrie
 $observation->name=$paid->domain->domain;
 same('succeeded', $reconcile->run($paid->id)->state, 'Paid pending reconciliation continues without public offer facts');
 $d=$paid->domain->fresh();
-$holder=new HolderPricing($prices,$caps);
+$holder=new HolderPricing($caps);
 $other=Tld::create(tldColumns(['server_id'=>$binding->serverId,'registrar_key'=>$binding->registrarKey,
     'account_fingerprint'=>$binding->fingerprint,'tld'=>'net','catalogue_retained_annual_retail'=>'22.00']));
 $staleFingerprint=clone $d; $staleFingerprint->account_fingerprint=str_repeat('f',64);
@@ -55,7 +55,7 @@ DB::transaction(function () use ($caps,$d,$clock,$prices): void {
     $l=HoldingLocks::take($d,catalogue:$caps);
     same('10.40',$l['offer']['retail']->retail,'Holding prefix captures retained retail');
     same('8.0000',$l['offer']['cost']->total,'Holding prefix captures normalized annual observation');
-    $guard=new NativeDomainGuard(new HolderPricing($prices,$caps),$clock);
+    $guard=new NativeDomainGuard(new HolderPricing($caps),$clock);
     same('10.40',$guard->quote($l)['annual_net'],'Native quote uses retained locked evidence');
     $quote=['cost'=>['amount'=>'12.0000','currency'=>'USD']];
     same('14.40',LateRenewalQuote::price($l,$quote,['annual_net'=>'10.40'])['annual_net'],'Late quote preserves normalized dollar margin');
@@ -64,7 +64,7 @@ DB::transaction(function () use ($caps,$d,$clock,$prices): void {
 DB::table('domains_tlds')->where('server_id',$binding->serverId)->update(['catalogue_facts'=>null,'catalogue_intent'=>OfferState::json(['sell'=>false]),'catalogue_published_revision'=>null]);
 DB::table('domains_prices')->where('server_id',$binding->serverId)->update([...costColumns(null),'wholesale'=>'999.0000']);
 DB::transaction(function () use ($caps,$d,$clock,$prices): void {
-    $l=HoldingLocks::take($d,catalogue:$caps); $guard=new NativeDomainGuard(new HolderPricing($prices,$caps),$clock);
+    $l=HoldingLocks::take($d,catalogue:$caps); $guard=new NativeDomainGuard(new HolderPricing($caps),$clock);
     same('10.40',$guard->quote($l)['annual_net'],'Unsold, unknown-cost holder keeps annual retail');
     same(null,$l['offer']['cost'],'Obsolete wholesale never supplies a new renewal ceiling');
     commerceReject(fn()=>LateRenewalQuote::price($l,['cost'=>['amount'=>'12.0000']],['annual_net'=>'10.40']));
