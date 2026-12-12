@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\BalanceRetry;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceRetries, ContactProfileHold, ContactSetup, ExecutionWindow, HoldingLocks, RefundProof, TransferInputs, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceRetries, ContactProfileHold, ContactSetup, ExecutionWindow, HoldingLocks, RefundProof, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 
 /** Evidence needed for local readmission or return, without any authority to spend. */

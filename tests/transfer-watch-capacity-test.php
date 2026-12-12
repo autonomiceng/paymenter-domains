@@ -5,7 +5,8 @@ require __DIR__.'/Support/transfer-completion-namesilo-fixture.php';
 use Illuminate\Support\Facades\Queue;
 use Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter;
 use Paymenter\Extensions\Servers\Domains\Data\{HistoryAcceptance,RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{HistoryAcceptances,RuntimeSchema,RuntimeDispatch,RuntimeWork,RuntimePorts,TransferInputs,AccountReadBudget,Runtime};
+use Paymenter\Extensions\Servers\Domains\Services\{HistoryAcceptances,RuntimeSchema,RuntimeDispatch,RuntimeWork,RuntimePorts,AccountReadBudget,Runtime};
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 RuntimeSchema::install();$dispatch=new RuntimeDispatch($clock);$cohort=[];
 // Build genuine sent holds on one account; then exercise the shared ledger without resetting it.

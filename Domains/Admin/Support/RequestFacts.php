@@ -354,7 +354,7 @@ final class RequestFacts
         if (!isset(self::PAID_MOVING[$op->state]) || $op->funding_basis!=='paid_invoice' || !$op->invoice_id) { return null; }
         $moment = Operations::worker($op) !== null ? 'sending' : $op->state;
         // A queued transfer without a valid auth code waits on the customer (OperationActions::customerOwes), so it is not on its way.
-        if ($moment==='queued' && $op->action==='transfer' &&!\Paymenter\Extensions\Servers\Domains\Services\TransferInputs::validCode($op->payload['epp']??null)) { return null; }
+        if ($moment==='queued' && $op->action==='transfer' &&!\Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs::validCode($op->payload['epp']??null)) { return null; }
         return self::invoiceStatus($op)==='paid'?self::PAID_MOVING[$moment]:null;
     }
     /** Local readiness shared by request pages and domain lists. It never releases a hold.
@@ -383,7 +383,7 @@ final class RequestFacts
                 $now=app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now();
                 try { HeldRelease::require($op,HeldRelease::readFacts($op),$now); }
                 catch (\Throwable) {
-                    if($op->action==='transfer'&&(!($deadline=\Paymenter\Extensions\Servers\Domains\Services\TransferInputs::deadline($op,$now))||$now>=$deadline)){
+                    if($op->action==='transfer'&&(!($deadline=\Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs::deadline($op,$now))||$now>=$deadline)){
                         return 'Not sent. This hold can’t be released. Cancel and refund it.';
                     }
                     return null;

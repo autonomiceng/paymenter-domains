@@ -7,7 +7,8 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEvidence;
 use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, CapturedChargeReview, ContactSetup, ManagementEvidence, OwnerSetup,
-    RegistrarAnswers, TransferInputs};
+    RegistrarAnswers};
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections;
 
 /**

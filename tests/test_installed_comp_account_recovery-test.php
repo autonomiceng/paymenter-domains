@@ -57,15 +57,15 @@ $check('complimentary transfer receives missing-code and deadline notices',funct
     same($transfer->created_at->utc()->format(DATE_ATOM),$transfer->policy['paid_at']??null,'Receipt issuance freezes the transfer input clock');
     StoredWait::missingCode($transfer)->check('Missing-code complimentary transfers await their input immediately');
     same([$transfer->id],\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::transfer(\Paymenter\Extensions\Servers\Domains\Models\Operation::whereKey($transfer->id))->pluck('id')->all(),'Native runtime discovers the complimentary transfer');
-    $bindingsBefore=[];foreach([Paymenter\Extensions\Servers\Domains\Services\TransferInputs::class,Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch::class]as$class){$bindingsBefore[$class]=app()->bound($class)?app($class):null;}
-    app()->instance(\Paymenter\Extensions\Servers\Domains\Services\TransferInputs::class,$transfers);
+    $bindingsBefore=[];foreach([Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs::class,Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch::class]as$class){$bindingsBefore[$class]=app()->bound($class)?app($class):null;}
+    app()->instance(\Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs::class,$transfers);
     app()->instance(\Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch::class,new \Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch($clock));
     $runtime=new \Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,new \Paymenter\Extensions\Servers\Domains\Services\RuntimePorts);
     $beforeRuntime=$clock->instant;$fixed=$transfer->policy['paid_at'];
     try{foreach([1,2]as$pass){
         $clock->instant=$beforeRuntime->modify('+'.$pass.' minutes');
         $transfer->update(['state'=>'queued','safe_code'=>null]);
-        same($transfers,app(Paymenter\Extensions\Servers\Domains\Services\TransferInputs::class),'Runtime resolves the real fixture transfer inputs');
+        same($transfers,app(Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs::class),'Runtime resolves the real fixture transfer inputs');
         $runtime->service($transfer->service_id);$transfer->refresh();
         StoredWait::missingCode($transfer)->check('Successful runtime pass '.$pass.' completes paymentAccepted without changing the issued clock');same($fixed,$transfer->policy['paid_at'],'Successful runtime pass '.$pass.' completes paymentAccepted without changing the issued clock');
     }}finally{$clock->instant=$beforeRuntime;foreach($bindingsBefore as$class=>$instance){if($instance===null){app()->forgetInstance($class);}else{app()->instance($class,$instance);}}}
@@ -100,7 +100,7 @@ $check('elapsed complimentary funds wait closes without payment or refund',funct
     same('paid',Invoice::findOrFail($wait->invoice_id)->status,'The zero receipt stays Paid');
 });
 $check('complimentary missing-code transfer closes exactly at its cutoff without credit',function()use($transfer,$transfers,$clock,$money):void {
-    $deadline=Paymenter\Extensions\Servers\Domains\Services\TransferInputs::deadline($transfer->fresh(),$clock->now());
+    $deadline=Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs::deadline($transfer->fresh(),$clock->now());
     expect($deadline!==null,'Issued complimentary transfer has a verified cutoff');
     $before=$money();$open=$transfer->fresh()->getRawOriginal();
     $clock->instant=$deadline->modify('-1 second');

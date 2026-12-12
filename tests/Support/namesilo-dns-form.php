@@ -15,7 +15,8 @@ use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Management;
 use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
-use Paymenter\Extensions\Servers\Domains\Services\{ObservationProjection, OwnedDomains, OwnerPorts, OwnerSetup, Refunds, TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Services\{ObservationProjection, OwnedDomains, OwnerPorts, OwnerSetup, Refunds};
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 staffPanel();storefrontViews();
 $wire=(object)['records'=>[],'writes'=>[],'fault'=>'','next'=>0];

@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 use Paymenter\Extensions\Servers\Domains\Renewal\{PaymentClearance,PaymentClearanceFailure};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 /** Acquisition funds deadline and the existing provider-safe renewal boundary. No provider I/O. */
 final class FundsWaits
 {

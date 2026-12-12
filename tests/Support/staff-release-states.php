@@ -59,7 +59,7 @@ foreach(['ready','unpaid','registry','contacts','cancel','status','mixed-invoice
     if($fault==='contact-owner'){DB::table('services')->where('id',$row->service_id)->update(['user_id'=>$staff->id]);}
     if($fault==='contact-limit'){DB::transaction(fn()=>array_map(fn($n)=>\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationWriter::at($clock->now())->recordContact($row->id,'contact_readmission',['at'=>$clock->now()->format(DATE_ATOM)],'contact_readmission:'.$n),range(1,10)));}
     if($fault==='contact-authority'){DB::table('domains_domains')->where('id',$row->domain_id)->update(['billing_managed'=>false]);}
-    if($fault==='contact-cutoff'){$clock->instant=\Paymenter\Extensions\Servers\Domains\Services\TransferInputs::deadline($row,$clock->now());$row->payload=[...$row->payload,'epp'=>null];DB::table('domains_operations')->where('id',$row->id)->update(['payload'=>$row->getAttributes()['payload']]);}
+    if($fault==='contact-cutoff'){$clock->instant=\Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs::deadline($row,$clock->now());$row->payload=[...$row->payload,'epp'=>null];DB::table('domains_operations')->where('id',$row->id)->update(['payload'=>$row->getAttributes()['payload']]);}
     if($fault==='cancel'){App\Models\ServiceCancellation::create(['service_id'=>$row->service_id,'type'=>'immediate','reason'=>'Customer cancels current service']);}
     if($fault==='status'){$row->domain->service->update(['status'=>'suspended']);}
     if($fault==='mixed-invoice'){DB::transaction(fn()=>App\Models\InvoiceItem::create(['invoice_id'=>$row->invoice_id,'price'=>'10.00','quantity'=>1,'description'=>'Unfunded unrelated line']));}
@@ -70,7 +70,7 @@ foreach(['ready','unpaid','registry','contacts','cancel','status','mixed-invoice
         else{$policy=$row->policy;if($fault==='missing-paid-at'){unset($policy['paid_at']);}else{$policy['paid_at']='invalid';}$row->policy=$policy;$attrs['policy']=$row->getAttributes()['policy'];}
         DB::table('domains_operations')->where('id',$row->id)->update($attrs);
     }
-    if($fault==='expired-deadline'){$clock->instant=\Paymenter\Extensions\Servers\Domains\Services\TransferInputs::deadline($row,$clock->now());}
+    if($fault==='expired-deadline'){$clock->instant=\Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs::deadline($row,$clock->now());}
     Auth::setUser($staff);config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true,'domains.enom_writes.transfer'=>true]);
     if($fault==='retained-cap-disabled'){config(['domains.enom_catalogue.enabled'=>false,'domains.enom_writes.registration'=>false,'domains.enom_writes.transfer'=>false]);}
     if(in_array($fault,['permission','complimentary-permission'],true)){$staff->role->update(['permissions'=>array_values(array_diff($all,[$fault==='permission'?'admin.domains.manage':'admin.domains.fund']))]);}

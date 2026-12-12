@@ -9,7 +9,8 @@ require_once __DIR__.'/Support/ConsumerFixtures.php';
 use App\Models\Service;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{RefundProof, TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Services\RefundProof;
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Tests\ConsumerFixtures;
 // Code submission, the 30-day cutoff and the failed credit retry, each on its own paid transfers of the one
 // prepared transfer-input fixture. The reset restores rows, triggers, listeners, ini settings and the clocks.

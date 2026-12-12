@@ -10,7 +10,8 @@ use Paymenter\Extensions\Servers\Domains\Data\{Action, AdmittedOperation, Dispat
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Services\{ContactProfileHold, ContactSetup, OperationClaims, ProfileAuthorityMismatch,
-    ReadDeferred, RuntimeIneligible, RuntimeReason, TransferInputs, WriteAcceptance, WriteHeld};
+    ReadDeferred, RuntimeIneligible, RuntimeReason, WriteAcceptance, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 
 /** Final preflight and just-in-time authority for a reserved acquisition exchange. */
 final readonly class AcquisitionDispatch

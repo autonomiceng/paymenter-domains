@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryPr
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRetries;
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 /** Advisory selection only. Never apply these filters to reconciliation, retirement or refunds. */
 final class RuntimeCandidates
 {

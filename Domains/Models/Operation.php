@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\{Builder, Model};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementAttempt;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionResult, AttemptFacts, AttemptToken, OperationAttempts, OperationSchema, OperationWriter};
-use Paymenter\Extensions\Servers\Domains\Services\TransferInputs;
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 
 class Operation extends Model
 {

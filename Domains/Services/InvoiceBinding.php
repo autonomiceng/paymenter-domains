@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEvidence, UnpaidAcquisitionProof};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 
 /** Synchronous native hooks. No jobs, provider calls or spending grants. */
 final class InvoiceBinding
