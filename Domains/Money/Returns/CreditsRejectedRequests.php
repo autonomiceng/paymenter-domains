@@ -150,8 +150,8 @@ trait CreditsRejectedRequests
         }
         RefundProof::requireReturnable($op, $l['domain'], $sentReason);
         $staffRequired = $sentReason !== null && $op->funding_basis === 'paid_invoice'
-            && in_array($op->action, ['register', 'transfer'], true) && !RefundCandidates::automaticRegistrationRefusal($op);
-        // A later staff answer still needs a separate decision to start a paid purchase return.
+            && in_array($op->action, ['register', 'transfer'], true);
+        // Existing receipt plans resume above. A registrar answer alone never starts a paid purchase return.
         if ($staffRequired && !$review && !$existing) { return null; }
         $approved = $op->closeAuthority(true);
         if ($approved !== null && (array_keys($approved) !== ['actor_id', 'reason', 'operation_key', 'generation']

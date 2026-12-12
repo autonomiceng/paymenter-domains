@@ -6,6 +6,7 @@ require __DIR__.'/Support/namesilo-registration-base.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Services\{PricingRule, Refunds};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\ProfileAttempt;
 // One paid, still unsent NameSilo TEST order is bought before the checkpoint; each case sends it through the fixed
 // OTE batch route with one synthetic reply mode for profile proof, purchase, readback and follow-up. The reset
@@ -34,7 +35,8 @@ $cases['refused'] = static function () use ($pin, $registration, $makeEngine, $b
     $refunds = new Refunds($clock);
     $refunds->retryPending();
     $refunds->retryPending();
-    same($before + PricingRule::minor($result->amount), $credit(), 'Automatic recovery returns the paid line exactly once');
+    same($before, $credit(), 'A sent refusal returns no money without Staff Credit');
+    same(true, RefundCandidates::waitsForStaff($result->refresh()), 'The proven refusal waits for Staff Credit, as for Enom');
     same(['contactAdd', 'contactList', 'registerDomain'], $registration->calls, 'No registration replay or follow-up after refusal');
 };
 foreach ($nameSiloModes as $mode) {

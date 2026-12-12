@@ -46,15 +46,10 @@ final class RefundCandidates
             ->whereIn('action', self::PURCHASES)->whereIn('safe_code', self::STAFF_CREDIT_CODES);
     }
 
-    /** The refund decision separately verifies the sealed reply and the paid invoice under lock. */
-    public static function automaticRegistrationRefusal(Operation $op): bool
-    { return $op->registrar_key === 'namesilo' && $op->action === 'register' && $op->safe_code === RegistrationRefusals::CODE; }
-
     /** Stale answers still wait for staff. A recorded return has its own recovery path. */
     public static function waitsForStaff(Operation $op): bool
     {
         if ($op->state !== 'rejected' || $op->funding_basis !== 'paid_invoice' || !in_array($op->action, self::PURCHASES, true)
-            || self::automaticRegistrationRefusal($op)
             || !in_array($op->safe_code, self::STAFF_CREDIT_CODES, true)) { return false; }
         try {
             return !self::staffClosed($op) && !$op->returnMarked()
