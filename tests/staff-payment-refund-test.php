@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\{Auth, DB};
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundCandidates, StaffRefund};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationWriter};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, PricingRule, Refunds};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
@@ -68,7 +68,7 @@ $noRetry=static function(Operation $op)use($refunds,$run,$refused):void {
 
 // Two orders and hosting share the original payment. A prior local credit consumes that card even though AE has no row for it.
 $cart=commerceCart($user);
-commerceAdd($cart,$product,placeholderComFixtureName('staff-peer-placeholder.com'),2);
+commerceAdd($cart,$product,placeholderComFixtureName('staff-peer-placeholder.com'),3);
 commerceAdd($cart,$product,placeholderComFixtureName('staff-selected-placeholder.com'));
 commerceCheckout($user,$cart)->assertHasNoErrors();
 $peer=Domain::where('domain','staff-peer-placeholder.com')->sole()->operations()->sole();
