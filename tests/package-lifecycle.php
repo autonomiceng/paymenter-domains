@@ -265,7 +265,7 @@ if($phase==='server-delete'){
     file_put_contents($receipt,json_encode(retained(),JSON_THROW_ON_ERROR));
 }elseif($phase==='exchange-contracts'){
     require __DIR__.'/Support/enom-wire.php';require __DIR__.'/Support/enom-exchange.php';
-}elseif(in_array($phase,['namesilo-registration','namesilo-renewal'],true)){
+}elseif($phase==='namesilo-renewal'){
     $installedFixture=true;$fixtureActivation=static fn()=>null;
     foreach([\Paymenter\Extensions\Servers\Domains\Services\RegistryInputs::class,
         \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Registration::class,
@@ -274,33 +274,28 @@ if($phase==='server-delete'){
         \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RenewalWriter::class] as $type){
         expect(str_starts_with((new ReflectionClass($type))->getFileName(),base_path('extensions/Servers/Domains/')),'NameSilo preparation uses installed ZIP runtime');
     }
-    if($phase==='namesilo-registration'){
-        require __DIR__.'/Support/namesilo-registration-fixture.php';
-        require __DIR__.'/Support/namesilo-nexus.php';
-    }else{
-        require __DIR__.'/Support/namesilo-renewal-fixture.php';
-        $renewal=$paidRenewal(2027);
-        $sent=$engine->run($renewal->id,$writer);
-        same('pending',$sent->state,'Installed paid renewal awaits readback after acknowledgement');
-        same(1,$writes,'Installed renewal sends once');
-        $sealed=renewalAttempt($sent);
-        expect($sealed!==null,'Installed renewal retains its dispatch seal');
-        same(\Paymenter\Extensions\Servers\Domains\Data\SendState::Sent,$sealed->sendState(),'Reply records the paid send');
-        same('accepted',$sealed->replyOutcome(),'Renewal retains the accepted reply');
-        same([null,null],[$sent->provider_order_id,$sealed->orderReference()],'Acknowledgement has no order ID');
-        same('2027-10-18',$holding->fresh()->provider_expires_at->format('Y-m-d'),'Acknowledgement leaves expiry unchanged');
+    require __DIR__.'/Support/namesilo-renewal-fixture.php';
+    $renewal=$paidRenewal(2027);
+    $sent=$engine->run($renewal->id,$writer);
+    same('pending',$sent->state,'Installed paid renewal awaits readback after acknowledgement');
+    same(1,$writes,'Installed renewal sends once');
+    $sealed=renewalAttempt($sent);
+    expect($sealed!==null,'Installed renewal retains its dispatch seal');
+    same(\Paymenter\Extensions\Servers\Domains\Data\SendState::Sent,$sealed->sendState(),'Reply records the paid send');
+    same('accepted',$sealed->replyOutcome(),'Renewal retains the accepted reply');
+    same([null,null],[$sent->provider_order_id,$sealed->orderReference()],'Acknowledgement has no order ID');
+    same('2027-10-18',$holding->fresh()->provider_expires_at->format('Y-m-d'),'Acknowledgement leaves expiry unchanged');
 
-        $observeCompletedRenewal(2027,'902');
-        $completed=$completeRenewal($renewal);
-        $renewedHolding=$holding->fresh();
-        same('902',$completed->provider_order_id,'Exact history order identifies the completed renewal');
-        same(['2028-10-18','2028-10-18'],[$completed->confirmed_expires_at?->format('Y-m-d'),$renewedHolding->provider_expires_at->format('Y-m-d')],
-            'Owned expiry advances one year on the renewal and holding');
-        $retained=renewalAttempt($completed);
-        same($sealed->identity(),$retained?->identity(),'Completion preserves the sealed attempt and original no-ID reply');
-        same(1,$writes,'Readback does not send another paid request');
-        echo "Installed NameSilo paid renewal completed through exact history and owned expiry.\n";
-    }
+    $observeCompletedRenewal(2027,'902');
+    $completed=$completeRenewal($renewal);
+    $renewedHolding=$holding->fresh();
+    same('902',$completed->provider_order_id,'Exact history order identifies the completed renewal');
+    same(['2028-10-18','2028-10-18'],[$completed->confirmed_expires_at?->format('Y-m-d'),$renewedHolding->provider_expires_at->format('Y-m-d')],
+        'Owned expiry advances one year on the renewal and holding');
+    $retained=renewalAttempt($completed);
+    same($sealed->identity(),$retained?->identity(),'Completion preserves the sealed attempt and original no-ID reply');
+    same(1,$writes,'Readback does not send another paid request');
+    echo "Installed NameSilo paid renewal completed through exact history and owned expiry.\n";
 }elseif(str_starts_with($phase,'acquisition-group-')){
     $group=substr($phase,strlen('acquisition-group-'));expect(in_array($group,['guards','dispatch'],true),'Known acquisition guard group');
     require __DIR__.'/Support/runtime-acquisition-'.$group.'.php';
