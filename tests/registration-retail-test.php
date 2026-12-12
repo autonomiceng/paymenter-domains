@@ -200,7 +200,7 @@ $admission->fixtureOffers = $eligibility->fixtureOffers = $quoted;
 $expire = static function (array $keys) use ($clock, $binding): void {
     foreach (DB::table('domains_prices')->where('server_id', $binding->serverId)->where('tld', 'example.net')->get() as $row) {
         if (!in_array($row->action.':'.$row->term, $keys, true)) { continue; }
-        $raw = OfferState::decode(costEvidence($row)); $raw['fresh_until'] = $clock->now()->format(DATE_ATOM);
+        $raw = OfferState::decode(costEvidence($row)); $raw['observed_at'] = $clock->now()->modify('-8 days')->format(DATE_ATOM); $raw['fresh_until'] = $clock->now()->format(DATE_ATOM);
         DB::table('domains_prices')->where('id', $row->id)->update([...costColumns(OfferState::json($raw))]);
     }
 };
