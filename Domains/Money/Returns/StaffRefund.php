@@ -1,0 +1,249 @@
+<?php
+// MIT, Copyright (c) 2026 Autonomic Engineering.
+declare(strict_types=1);
+namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
+
+use App\Enums\InvoiceTransactionStatus;
+use App\Models\{Invoice, InvoiceTransaction, User};
+use Illuminate\Support\{Collection, Str};
+use Illuminate\Support\Facades\{Auth, Crypt, DB};
+use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
+use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, Operations, OperationWriter, StepKey, Transition};
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
+use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, MoneyDecisions, MoneyOutcome, MoneyRequest, OwnerAutoRenew, RefundProof, Refunds};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview, StaffReason, StaffReviewRefused};
+
+/** One reviewed payment, including non-domain lines. Only the gateway owns the outcome. */
+final class StaffRefund
+{
+    private const CHANGED = 'The refund review expired or the invoice or request changed. Refresh Transactions and reopen Refund.';
+    private const FUNDS = 'The available payment could not be verified. Reconcile the invoice, account credit and pending refunds before retrying.';
+    private const WAIT = 'The registrar may still process this request. Check the registrar request, then reopen Refund after the answer.';
+    private const RECOVERY = 'This request has its own refund process. Check the request and any pending payment in Transactions.';
+    private const SPLIT = 'The refund split is invalid. Enter positive amounts within each selected line and the payment limit.';
+
+    public static function quote(User $actor, int $invoiceId, int $paymentId, string $key): array
+    {
+        self::authorize($actor->fresh('role'), $actor->id);
+        if (!str_starts_with($key,'staff:') || strtolower($key)!==$key || !Str::isUuid(substr($key,6))) {
+            throw new StaffReviewRefused(self::CHANGED);
+        }
+        try {
+            $peers = InvoiceMoney::peers([$invoiceId]);
+            $anchor = self::anchor($peers);
+            $l = HoldingLocks::take($anchor->domain, advisory:true, completeInvoices:true);
+            [$invoice,$payment] = self::payment($l,$invoiceId,$paymentId);
+            $invoice->setRelation('items',$l['items']->where('invoice_id',$invoiceId));
+            $money = InvoiceMoney::project($invoice,$l['transactions']->where('invoice_id',$invoiceId),$peers);
+            [$quote,$stamp] = self::review($l,$peers,$invoice,$payment,$money);
+            $ticket = Crypt::encryptString(json_encode([
+                'purpose'=>OperationWriter::STAFF_REFUND, 'actor'=>$actor->id, 'owner'=>$invoice->user_id,
+                'invoice'=>$invoiceId, 'payment'=>$paymentId, 'key'=>$key, 'stamp'=>$stamp,
+                'until'=>app(Clock::class)->now()->getTimestamp()+900,
+            ],JSON_THROW_ON_ERROR));
+            return $quote+['ticket'=>$ticket];
+        } catch (StaffReviewRefused $e) { throw $e; }
+        catch (\Exception $e) { throw new StaffReviewRefused(self::FUNDS,0,$e); }
+    }
+
+    /** @param array<int,int> $lines Selected native item ids mapped to positive minor amounts. */
+    public static function decide(User $actor, int $invoiceId, int $paymentId, string $ticket, array $lines, string $reason): array
+    {
+        StaffReason::require($reason);
+        try { $t = json_decode(Crypt::decryptString($ticket),true,8,JSON_THROW_ON_ERROR); }
+        catch (\Exception $e) { throw new StaffReviewRefused(self::CHANGED,0,$e); }
+        if (($t['purpose']??null)!==OperationWriter::STAFF_REFUND || $t['actor']!==$actor->id
+            || $t['invoice']!==$invoiceId || $t['payment']!==$paymentId || $t['until']<=app(Clock::class)->now()->getTimestamp()
+            || DB::transactionLevel()!==0) { throw new StaffReviewRefused(self::CHANGED); }
+        ksort($lines,SORT_NUMERIC);
+        $anchor = self::anchor(InvoiceMoney::peers([$invoiceId]));
+        $request = new MoneyRequest($anchor->domain,$actor->id);
+        $result = ReceiptReturns::close($anchor,$request,static function(array $l,array $prepared) use ($t,$lines,$reason,$anchor): array {
+            self::authorize($l['staff'],$t['actor']);
+            [$invoice,$payment] = self::payment($l,$t['invoice'],$t['payment']);
+            if ($invoice->user_id!==$t['owner']) { throw new StaffReviewRefused(self::CHANGED); }
+            $gateway = $prepared[$payment->transaction_id]??throw new ReceiptUnprepared(self::CHANGED);
+            if (!$gateway instanceof StripeGateway) { throw new StaffReviewRefused(StripeGateway::REFUND_UNAVAILABLE); }
+            $money = InvoiceMoney::load($l,$t['invoice'],$peers);
+            $key = $t['key'];
+            if ($prior = $money['staffRefunds'][$key]??null) {
+                if ($prior['actor']!==$t['actor'] || $prior['payment']!==$t['payment'] || $prior['lines']!==$lines) {
+                    throw new StaffReviewRefused('This refund already has a different split or owner. Check the first request in Transactions and reopen Refund.');
+                }
+                return self::result($prior);
+            }
+            if (self::anchor($peers)->id!==$anchor->id || InvoiceMoney::ledgerAllocation($money,$money['receipts'][$payment->id],$key)) {
+                throw new StaffReviewRefused(self::CHANGED);
+            }
+            [$quote,$stamp,$bound] = self::review($l,$peers,$invoice,$payment,$money);
+            if ($quote['refusal']) { throw new StaffReviewRefused($quote['refusal']); }
+            foreach ($lines as $id=>$minor) {
+                $line = $quote['lines'][$id]??throw new StaffReviewRefused(self::SPLIT);
+                if ($line['refusal']) { throw new StaffReviewRefused($line['refusal']); }
+                if (!is_int($minor) || $minor<1 || $minor>$line['remaining_minor']) { throw new StaffReviewRefused(self::SPLIT); }
+            }
+            $total = array_sum($lines);
+            if (!$lines || $total>$quote['refundable_minor']) { throw new StaffReviewRefused(self::SPLIT); }
+            if (!hash_equals($t['stamp'],$stamp)) { throw new StaffReviewRefused(self::CHANGED); }
+
+            $decision = ['actor'=>$t['actor'],'payment'=>$payment->id,'key'=>$key,'lines'=>$lines,
+                'operations'=>[],'bases'=>[],'closed'=>[],'auto_renew_off'=>[]];
+            $now = app(Clock::class)->now();
+            foreach ($lines as $id=>$minor) {
+                $line = $quote['lines'][$id];
+                $decision['bases'][$id] = $line['basis_minor'];
+                $decision['operations'][$id] = $line['operation_id'];
+                if (!isset($bound[$id])) { continue; }
+                [$op,$holding] = $bound[$id];
+                app(OwnerAutoRenew::class)->offForStaffLocked($holding);
+                $decision['auto_renew_off'][] = $id;
+                if ($line['effect']==='close_unsent') {
+                    Refunds::closeUnsentLocked($holding,$op,OperationWriter::STAFF_REFUND,$now);
+                    $decision['closed'][] = $id;
+                }
+            }
+            $gateway->refundPayment($invoice,$payment->id,$key,$total,$reason);
+            if (OperationWriter::at($now)->recordMoneyDecision($anchor->id,OperationWriter::STAFF_REFUND,$key,$decision)!==Transition::Applied) {
+                throw new StaffReviewRefused(self::CHANGED);
+            }
+            $fresh = InvoiceMoney::lockedRecord($l,$invoice->id,$peers);
+            $allocation = InvoiceMoney::ledgerAllocation($fresh,$fresh['receipts'][$payment->id],$key);
+            if (($allocation['state']??null)!=='reserved' || (int)$allocation['amount_minor']!==$total
+                || ($fresh['staffRefunds'][$key]['lines']??null)!==$lines) { throw new StaffReviewRefused(self::FUNDS); }
+            return self::result($decision);
+        });
+        if ($result->outcome===MoneyOutcome::Deferred) { throw new StaffReviewRefused(MoneyDecisions::BUSY); }
+        if ($result->error instanceof StaffReviewRefused || $result->error instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface) {
+            throw $result->error;
+        }
+        if ($result->error) { throw new StaffReviewRefused(self::FUNDS,0,$result->error); }
+        return $result->value;
+    }
+
+    private static function result(array $d): array
+    {
+        return ['key'=>$d['key'],'payment_id'=>$d['payment'],'amount_minor'=>array_sum($d['lines']),'lines'=>$d['lines'],
+            'closed_item_ids'=>$d['closed'],'auto_renew_off_item_ids'=>$d['auto_renew_off']];
+    }
+
+    private static function authorize(?User $staff,int $id): void
+    {
+        if ($staff?->id!==$id || Auth::id()!==$id || !$staff->hasPermission('admin.invoices.view')
+            || !$staff->hasPermission('admin.invoice_transactions.update')) {
+            throw new StaffReviewRefused('You cannot refund this payment. Ask billing staff who can view and update invoices and update payments.');
+        }
+        try { StaffOperationReview::requirePermission($staff,'refund',null); }
+        catch (StaffReviewRefused) {
+            throw new StaffReviewRefused('You cannot refund domain requests. Ask staff who can manage and refund domain requests and update invoices.');
+        }
+        if (!$staff->hasPermission(Staff::COSTS)) {
+            throw new StaffReviewRefused('You cannot view registrar costs. Ask domain staff with permission to view costs to review this refund.');
+        }
+    }
+
+    private static function anchor(Collection $peers): Operation
+    {
+        return $peers->sortBy(['domain_id','id'])->first()??throw new StaffReviewRefused(self::CHANGED);
+    }
+
+    private static function payment(array $l,int $invoiceId,int $paymentId): array
+    {
+        $invoice = $l['invoices']->firstWhere('id',$invoiceId);
+        if ($invoice?->status!==Invoice::STATUS_PAID) {
+            throw new StaffReviewRefused('Only paid invoices qualify for a refund. Refresh the invoice and check its status.');
+        }
+        $payment = $l['transactions']->firstWhere('id',$paymentId);
+        if ($payment?->invoice_id!==$invoiceId || $payment->status!==InvoiceTransactionStatus::Succeeded
+            || $payment->is_credit_transaction || $payment->amount<=0 || !StripeGateway::known($payment->gateway)
+            || $invoice->currency_code!=='USD') { throw new StaffReviewRefused(self::FUNDS); }
+        return [$invoice,$payment];
+    }
+
+    /** The same projection under advisory reads and writer locks. Only native ids and display facts leave this class. */
+    private static function review(array $l,Collection $peers,Invoice $invoice,InvoiceTransaction $payment,array $money): array
+    {
+        $receipt = $money['receipts'][$payment->id]??throw new StaffReviewRefused(self::FUNDS);
+        $limit = InvoiceMoney::staffCardLimit($money,$payment->id);
+        $refusal = $receipt['refund_refusal']??($receipt['refundable_minor']===null ? StripeGateway::REFUND_UNAVAILABLE : ($limit ? null : self::FUNDS));
+        $bindings = $waived = $stamps = $prior = $bases = [];
+        $holdings = [$l['domain']->id=>$l];
+        foreach ($peers->sortBy(['domain_id','id']) as $peer) {
+            if ($peer->funding_basis!=='paid_invoice') { throw new StaffReviewRefused(self::CHANGED); }
+            $holding = $holdings[$peer->domain_id]??=HoldingLocks::take($peer->domain,$l['staff']?->id,$l['advisory'],completeInvoices:true);
+            $op = $holding['operations']->firstWhere('id',$peer->id);
+            if (!$op || $holding['user']->id!==$invoice->user_id || $op->invoice_id!==$invoice->id) {
+                throw new StaffReviewRefused(self::CHANGED);
+            }
+            try { [, $item] = RefundPayment::requireLine($op,$holding); }
+            catch (\DomainException $e) { throw new StaffReviewRefused(self::CHANGED,0,$e); }
+            $stamps[] = StaffOperationReview::stamp($op,$holding['domain']);
+            if (InvoiceMoney::waiverNote($op,$invoice)!==null) { $waived[] = $item->id; }
+            $prior[$item->id] = ($prior[$item->id]??0)+ReturnOutcome::of($op,$money)->amount();
+            if (isset($bindings[$item->id]) && $bindings[$item->id][0]->state!=='rejected') {
+                throw new StaffReviewRefused(self::CHANGED);
+            }
+            $bindings[$item->id] = [$op,$holding];
+        }
+        foreach ($money['staffRefunds'] as $decision) {
+            if ($decision['void']) { continue; }
+            foreach ($decision['lines'] as $id=>$minor) {
+                $bases[$id]??=$decision['bases'][$id];
+                $prior[$id] = ($prior[$id]??0)+$minor;
+            }
+        }
+        $shares = InvoiceMoney::lineShares($invoice,$money['T'],$waived);
+        $lines = [];
+        $left = $limit;
+        foreach ($invoice->items->sortBy('id') as $item) {
+            $id = $item->id;
+            [$op,$holding] = $bindings[$id]??[null,null];
+            $share = $shares[$id]??0;
+            $basis = $bases[$id]??$share;
+            $returned = $prior[$id]??0;
+            // A later credit note can reduce the current share, but cannot consume the same refund twice.
+            $remaining = max(0,min($share,$basis-$returned));
+            [$effect,$blocked] = $op ? self::effect($op,$holding) : ['none',null];
+            $suggested = $blocked ? 0 : min($left,$remaining);
+            $left -= $suggested;
+            $cost = $op?->cost['actual']??null;
+            $lines[$id] = ['item_id'=>$id,'operation_id'=>$op?->id,'action'=>$op?->action,'domain'=>$holding['domain']->domain??null,
+                'cost'=>isset($cost['amount'],$cost['currency']) ? ['amount'=>$cost['amount'],'currency'=>$cost['currency']] : null,
+                'auto_renew_off'=>$op ? RenewalStop::ownerOff($holding) : null,'effect'=>$effect,'refusal'=>$blocked,
+                'share_minor'=>$share,'basis_minor'=>$basis,'returned_minor'=>$returned,'remaining_minor'=>$remaining,'suggested_minor'=>$suggested];
+        }
+        $quote = ['currency'=>$invoice->currency_code,'refundable_minor'=>$limit,'refusal'=>$refusal,'lines'=>$lines,
+            'delete_refusal'=>'Registrar deletion is unavailable. Keep completed domains or close a whole unsent request.'];
+        $stamp = hash('sha256',json_encode([$quote,$stamps,$money['receipts'],$money['T'],$payment->fee,
+            $invoice->items->map(fn($item)=>$item->getRawOriginal())->values()],JSON_THROW_ON_ERROR));
+        return [$quote,$stamp,$bindings];
+    }
+
+    private static function effect(Operation $op,array $l): array
+    {
+        if ($op->return_to!==null || ($op->state==='rejected' && !RefundCandidates::staffClosed($op))) {
+            return ['wait',self::RECOVERY];
+        }
+        if ($l['operations']->contains(fn($other)=>$other->id!==$op->id && $other->action==='renew'
+            && !in_array($other->state,['succeeded','rejected'],true))) { return ['wait',self::WAIT]; }
+        if ($op->state==='succeeded') { return ['keep',null]; }
+        if (RefundCandidates::staffClosed($op)) { return ['closed',null]; }
+        if (!in_array($op->state,Refunds::OPEN,true) || Operations::worker($op)) { return ['wait',self::WAIT]; }
+        $attempt = match ($op->action) {
+            'renew'=>OperationAttempts::current($op->id,StepKey::renew(),!$l['advisory']),
+            'register','transfer'=>$op->acquisitionAttemptFacts(),
+            default=>$op->managementAttemptFacts(),
+        };
+        if ($attempt?->current && !$attempt->released) { return ['wait',self::WAIT]; }
+        try {
+            if (in_array($op->action,['register','transfer'],true)) {
+                OperationTerminalProof::requireClosable($op,$l['domain'],$l['operations'],app(Clock::class)->now());
+            } else { RefundProof::requireUnsent($op,$l['domain']); }
+        } catch (\DomainException) { return ['wait',self::WAIT]; }
+        return ['close_unsent',null];
+    }
+}
