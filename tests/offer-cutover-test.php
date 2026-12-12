@@ -117,9 +117,9 @@ $op=Operation::where('operation_key','like','invoice-item:%')->sole();same('28.6
 same($before,$reads->calls,'Locked checkout creates no second provider read');
 // Active workers use deployed protocol policy, independent of the retired ending list.
 same(false,App\Models\Server::findOrFail($binding->serverId)->settings()->where('key','domains_catalogue_acceptance')->exists(),'B8 removes current legacy acceptance');
-same(null,Paymenter\Extensions\Servers\Domains\Services\EnomTestRegistration::localHoldReason($binding,$op),'Active worker accepts evidenced order without legacy catalogue acceptance');
+same(null,Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration::localHoldReason($binding,$op),'Active worker accepts evidenced order without legacy catalogue acceptance');
 config(['domains.enom_writes.registration'=>false]);
-expect(Paymenter\Extensions\Servers\Domains\Services\EnomTestRegistration::localHoldReason($binding,$op)!==null,'Removing write opt-in still holds active order');
+expect(Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration::localHoldReason($binding,$op)!==null,'Removing write opt-in still holds active order');
 config(['domains.enom_writes.registration'=>true]);
 
 $cost=DB::transaction(fn()=>$prices->current($binding->serverId,$binding->fingerprint,'com','register',3,'USD',$now,true,$tlds[0]->fresh()));same([3,'28.60','18.0000'],[$cost->term,$cost->retail,$cost->wholesale],'Locked normalized cost path preserves exact term-total evidence');

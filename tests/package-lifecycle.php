@@ -226,7 +226,7 @@ if($phase==='server-delete'){
     require __DIR__.'/Support/enom-registration-'.$group.'-cases.php';
     file_put_contents($receipt.'.enom-sales-fixture',json_encode(['staff'=>$staff->id,'server'=>$server->id,'user'=>$user->id,'tld'=>$tld->id,'at'=>$clock->now()->format(DATE_ATOM)],JSON_THROW_ON_ERROR));
 }elseif(in_array($phase,['enom-test-cap-seed','enom-test-cap-refuse','enom-test-cap-refuse-reinstall'],true)){
-    $limit=Paymenter\Extensions\Servers\Domains\Services\EnomTestSendLimit::class;
+    $limit=Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit::class;
     $environment=Paymenter\Extensions\Servers\Domains\Data\Environment::Test;$uid='retained-test-cap-uid';
     config([$limit::PER_DAY=>1,$limit::PER_MINUTE=>100000]);
     if($phase==='enom-test-cap-seed'){

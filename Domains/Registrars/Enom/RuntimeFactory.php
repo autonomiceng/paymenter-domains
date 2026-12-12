@@ -7,7 +7,8 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,SendFailure};
 use Paymenter\Extensions\Servers\Domains\Registrars\CurlExchange;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ManagementCommand,ReadCommand,RegistrationCommand,ResponseParser};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomTestRegistration,EnomTestTransfer,OperationClaims,Runtime,RuntimeComposition,WriteAcceptance,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomTestTransfer,OperationClaims,Runtime,RuntimeComposition,WriteAcceptance,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
@@ -104,7 +105,7 @@ final class RuntimeFactory
                 $day=$reserved??\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::prepareSend($this->binding,$purchase);
                 \Paymenter\Extensions\Servers\Domains\Services\ProviderSendGuard::beforeSend('enom',$this->binding->environment->value,$named->value);
                 // Counted before the last deadline check, so DB time cannot stretch the deadline.
-                \Paymenter\Extensions\Servers\Domains\Services\EnomTestSendLimit::admit($this->binding->environment,$uid,$named->value);
+                \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit::admit($this->binding->environment,$uid,$named->value);
                 if ($purchase && $this->binding->environment === Environment::Live
                     && !($role === 'transfer' ? EnomTestTransfer::accepted($this->binding) : EnomTestRegistration::sellable($this->binding))) {
                     throw new EnomTestCallLimit;

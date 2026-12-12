@@ -1,13 +1,14 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Services;
+namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt,OperationAttempts,StepKey};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceRetries, EnomLive, EnomLiveActivation, EnomTestManagement, EnomTestRenewal, EnomTestTransfer, TestCatalogue, WriteAcceptance, WriteFeatures, WriteHeld};
 /** Built-in deployment policy. Staff owns catalogue acceptance and processing. */
 final class EnomTestRegistration
 {

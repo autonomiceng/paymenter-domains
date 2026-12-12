@@ -14,7 +14,8 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TestSetup;
 use Paymenter\Extensions\Servers\Domains\Console\TestPrepare;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomTestSendLimit,Installation,Runtime};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,Installation,Runtime};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,
     'domains.enom_identity.verify'=>true,'domains.enom_identity.daily_call_cap'=>1000]);
 Runtime::register();app(Installation::class)->install();

@@ -47,7 +47,7 @@ resetCurl();
 $transport->send(Environment::Test, ReadCommand::Balance, [], 'uid', 'token', 25000);
 same(8000, $GLOBALS['enomCurl']['options'][CURLOPT_CONNECTTIMEOUT_MS], 'Long request caps connect timeout');
 same(25000, $GLOBALS['enomCurl']['options'][CURLOPT_TIMEOUT_MS], 'Long request preserves total timeout');
-$sends=static fn():int=>\Paymenter\Extensions\Servers\Domains\Services\EnomTestSendLimit::usage('uid')['day'];
+$sends=static fn():int=>\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit::usage('uid')['day'];
 resetCurl();$before=$sends();$transport->send(Environment::Test,ReadCommand::Balance,[],'uid','token',25000);
 same([$before+1,1],[$sends(),$GLOBALS['enomCurl']['calls']],'One TEST transport send records exactly one attempt');
 resetCurl();$before=$sends();$transport->send(Environment::Live,ReadCommand::Balance,[],'uid','token',25000);

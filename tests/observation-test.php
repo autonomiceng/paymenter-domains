@@ -51,7 +51,7 @@ same($before,$original->fresh()->getAttributes(),'Cap recovery preserves origina
 $capConfig=config('domains.enom_test_sends_per_day');config(['domains.enom_test_sends_per_day'=>0]);
 foreach([1,2] as $turn){
  DB::table('domains_observation_work')->where('id',$job->id)->update(['due_at'=>$clock->now()->getTimestamp()]);
- $observation->during=static fn()=>\Paymenter\Extensions\Servers\Domains\Services\EnomTestSendLimit::admit(\Paymenter\Extensions\Servers\Domains\Data\Environment::Test,'synthetic-uid','GetDomainInfo');
+ $observation->during=static fn()=>\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit::admit(\Paymenter\Extensions\Servers\Domains\Data\Environment::Test,'synthetic-uid','GetDomainInfo');
  same('read_deferred',$work->tick(2)[$d->server_id]['holding'],'Cap zero remains deferred on due turn '.$turn);
  $zero=DB::table('domains_observation_work')->where('id',$job->id)->sole();same([0,'refreshed',null,$clock->now()->getTimestamp()+60,$clock->now()->getTimestamp()],[(int)$zero->tries,$zero->safe_code,$zero->claim,(int)$zero->lease_until,(int)$zero->due_at],'Cap zero never spends a failure try or stops work');
  $clock->instant=$clock->now()->modify('+60 seconds');

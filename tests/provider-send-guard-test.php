@@ -8,7 +8,7 @@ require __DIR__.'/Support/provider-send-namesilo-wire.php';
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment, ReadCommand, ManagementCommand};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\EnomTestSendLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit,EnomTestWriteReservation as Reservation};
 $sends=static fn():int=>EnomTestSendLimit::usage('synthetic-uid')['day'];
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Client as NameSiloClient;

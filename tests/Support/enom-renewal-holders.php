@@ -5,7 +5,8 @@ require __DIR__.'/enom-test-sales-fixture.php';
 require_once __DIR__.'/reserved-fixtures.php';
 use Illuminate\Support\Facades\{Auth,Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, EnomTestRenewal, EnomTestSendLimit, NativeDomainGuard, Refunds, RuntimePorts, RuntimeWork, StaffOperationReview, StaffOperations};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, EnomTestRenewal, NativeDomainGuard, Refunds, RuntimePorts, RuntimeWork, StaffOperationReview, StaffOperations};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 // Registration contracts remain in enom-test-registration.php. Seed only this renewal group.
 $staff->role->update(['permissions'=>[...$staff->role->permissions,'admin.invoice_transactions.create']]);

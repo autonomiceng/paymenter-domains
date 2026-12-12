@@ -5,8 +5,9 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, Query, RenewalStatus};
 use Paymenter\Extensions\Servers\Domains\Registrars\{Enom, NameSilo};
-use Paymenter\Extensions\Servers\Domains\Services\{EnomTestRegistration, EnomTestTransfer,
+use Paymenter\Extensions\Servers\Domains\Services\{EnomTestTransfer,
     FreshInstallation, IdentityRefused, LocalAccountEnrollment, NameSiloSandbox, Runtime, TestCatalogue};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
 /** Account-bound registrar composition; local enrollment authenticates a key without claiming provider identity.
  * Enom continues to require its positive provider identity verifier.
  */
