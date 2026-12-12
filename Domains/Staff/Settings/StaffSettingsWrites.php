@@ -1,7 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Services;
+namespace Paymenter\Extensions\Servers\Domains\Staff\Settings;
 use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Tld};
@@ -13,6 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomTestRenewal, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceReads, EnomLiveActivation, FreshInstallation, HistoryAcceptances, RegistrarAnswers, Runtime, RuntimePorts, StaffSettingsReview, UnpaidHoldSetting};
 /** Local reviews and deliberately composed account reads; connection access defaults off. */
 class StaffSettingsWrites
 {

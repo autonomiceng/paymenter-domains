@@ -12,7 +12,8 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionOffers, CartAdmission, CheckoutEligibility, PayCheck,
-    PriceCatalogue, Runtime, RuntimePorts, StaffSettingsWrites, Storefront};
+    PriceCatalogue, Runtime, RuntimePorts, Storefront};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
 
@@ -22,6 +23,7 @@ final class CallerRouting
     // Keep the activation digest stable when an adapter changes namespace.
     private const ROUTE_KEYS = [
         NativeCatalogue::class => 'Paymenter\\Extensions\\Servers\\Domains\\Services\\NativeCatalogue',
+        StaffSettingsWrites::class => 'Paymenter\\Extensions\\Servers\\Domains\\Services\\StaffSettingsWrites',
     ];
     private static ?array $probe = null;
     private static ?array $active = null;

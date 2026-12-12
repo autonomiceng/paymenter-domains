@@ -8,7 +8,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewT
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState,Projection,StaffCommands,Writer};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{StaffSettingsReview as Review,StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview as Review;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 extract(commerceFixture(true));staffSalesFixture();tldPanel();pinStaffClock($now);
 app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($native,$bindings));
 $t=$tlds[0];$other=$tlds[1];$actor=staffUser(array_keys(Staff::permissions()));Auth::setUser($actor);$errors=[];

@@ -32,7 +32,7 @@ $clock->instant=$clock->instant->modify('+2 minutes');BalanceReads::record(\Paym
 $save('list',Livewire::actingAs($staff)->test(RegistrarSetup::class));
 // Accounts render for staff with every setup permission, so all buttons show.
 Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install();
-app()->instance(\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsWrites::class,new \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsWrites(app(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class),app(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class),true));
+app()->instance(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites::class,new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites(app(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class),app(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class),true));
 $full=staffUser([Staff::VIEW,Staff::POLICY,...array_map([StaffSettingsReview::class,'permission'],array_keys(StaffSettingsReview::ACTIONS))]);
 \Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell::registerRoutes(Filament::getCurrentPanel());app('router')->getRoutes()->refreshNameLookups();
 foreach(['account-enom-test'=>$enom->server_id,'account-namesilo-test'=>$silo->server_id,'account-not-connected'=>$empty->id] as $name=>$id){$save($name,Livewire::actingAs($full)->test(RegistrarAccount::class,['account'=>$id]));}
