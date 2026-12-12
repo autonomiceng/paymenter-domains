@@ -6,7 +6,8 @@ use App\Models\{Currency,Server};
 use Illuminate\Support\Facades\{Auth,Cache,DB,Queue};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomLiveActivation, EnomTestTransfer, Installation, Rdap, StaffSettingsReview as Review, StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomLiveActivation, Installation, Rdap, StaffSettingsReview as Review, StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer;
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 
 $transferEnvironment ??= 'test';

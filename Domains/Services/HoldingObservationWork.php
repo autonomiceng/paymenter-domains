@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationRecords
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal, EnomTestTransfer};
 /** Shared bounded holding portion. Only its owner selects and advances account turns. */
 final class HoldingObservationWork
 {

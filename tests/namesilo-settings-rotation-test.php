@@ -5,6 +5,8 @@ $automaticSettingsGc=gc_enabled();gc_disable();
 require __DIR__.'/Support/namesilo-settings-fixture.php';
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal, EnomTestTransfer};
+use Paymenter\Extensions\Servers\Domains\Services\EnomTestManagement;
 foreach(['domains_billing_enabled','domains_manual_renewals_enabled'] as $key){
     $server->settings()->updateOrCreate(['key'=>$key],['value'=>'1','type'=>'boolean','encrypted'=>false]);
 }
@@ -27,7 +29,7 @@ foreach([false,true] as $on){
     expect($account->fresh()->processing_enabled,'Activate resumes Orders after key rotation');
     $rows=array_column(Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::setup($account->fresh(),['label'=>'Active','reason'=>null]),null,'label');
     foreach(['transfer'=>'Transfers (Experimental)','renewal'=>'Renewals','management'=>'DNS, nameservers and contacts'] as $feature=>$label){
-        $class='Paymenter\\Extensions\\Servers\\Domains\\Services\\EnomTest'.ucfirst($feature);
+        $class=['transfer'=>EnomTestTransfer::class,'renewal'=>EnomTestRenewal::class,'management'=>EnomTestManagement::class][$feature];
         foreach([
             'retains its displayed value'=>$rows[$label]['value']===($on?'On':'Off'),
             'retains its saved choice'=>$class::stored($binding)===$on,

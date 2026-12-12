@@ -7,7 +7,8 @@ require __DIR__.'/Support/commerce.php';
 use Illuminate\Support\Facades\{Cache, DB, Log};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, Context, Edit, FactsObserved, FeedObserved, OfferState, Query};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionOffers, EnomTestRenewal};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionOffers};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal;
 
 extract(commerceFixture(true, ending: 'net', registrars: ['enom']));
 $b = AccountBindings::binding(Account::where('server_id', $tlds[0]->server_id)->sole());
@@ -15,7 +16,7 @@ config(['domains.enom_identity.environment' => 'test', 'domains.enom_catalogue.e
     'domains.enom_writes.registration' => true, 'domains.enom_writes.renewal' => true, 'domains.enom_writes.transfer'=>false]);
 App\Models\Server::findOrFail($b->serverId)->settings()->updateOrCreate(['key' => EnomTestRenewal::KEY],
     ['type' => 'string', 'encrypted' => true, 'value' => json_encode(['fingerprint' => $b->fingerprint, ...EnomTestRenewal::protocol($b)])]);
-App\Models\Server::findOrFail($b->serverId)->settings()->updateOrCreate(['key'=>Paymenter\Extensions\Servers\Domains\Services\EnomTestTransfer::KEY],['type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$b->fingerprint,...Paymenter\Extensions\Servers\Domains\Services\EnomTestTransfer::protocol($b)])]);
+App\Models\Server::findOrFail($b->serverId)->settings()->updateOrCreate(['key'=>Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::KEY],['type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$b->fingerprint,...Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::protocol($b)])]);
 $offers = CallerRouting::resolve(AcquisitionOffers::class);
 $command = new Paymenter\Extensions\Servers\Domains\Console\PriceMatch;
 $console = new Symfony\Component\Console\Application; $console->add($command); $command->setLaravel(app());

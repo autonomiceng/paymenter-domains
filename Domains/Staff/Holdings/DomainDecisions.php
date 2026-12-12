@@ -236,7 +236,7 @@ final class DomainDecisions
         if (!$d->billing_managed||!$d->server_id) { return false; }
         try {
             $account??=Account::where('server_id',$d->server_id)->where('registrar_key',$d->registrar_key)->first();
-            return $account!==null&&!\Paymenter\Extensions\Servers\Domains\Services\EnomTestRenewal::on(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account));
+            return $account!==null&&!\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::on(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account));
         } catch (\Exception) { return false; }
     }
     /** Safe cause text shared by the domain page and the list. Unknown saved kinds still need review. With the domain, a stopped sync names the control these staff have. */

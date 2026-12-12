@@ -159,6 +159,8 @@
     "tests/Support/enom-transfer-contacts-cases.php": ["tests/test_installed_package_enom_transfer.py"],
     "tests/Support/enom-transfer-arrival-cases.php": ["tests/test_installed_package_enom_transfer.py"],
     "tests/Support/enom-transfer-preflight-cases.php": ["tests/test_installed_package_enom_transfer.py"],
+    "tests/Support/installed-fresh.php": ["tests/test_installed_package_fresh.py", "tests/test_installed_package_upgrade.py"],
+    "tests/Support/runtime-native.php": ["tests/runtime-lifecycle-test.php", "tests/runtime-presenter-test.php", "tests/runtime-worker-test.php"],
     "tests/Support/runtime-acquisition-dispatch.php": ["tests/test_installed_package_acquisition.py"],
     "tests/Support/runtime-acquisition-fixture.php": ["tests/test_installed_package_acquisition.py"],
     "tests/Support/runtime-acquisition-guards.php": ["tests/test_installed_package_acquisition.py"],

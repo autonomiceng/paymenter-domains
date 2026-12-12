@@ -6,7 +6,8 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Data\Action;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{EnomLiveActivation,EnomTestRenewal,EnomTestManagement,EnomTestTransfer,HistoryAcceptances,StaffSettingsReview as Review};
+use Paymenter\Extensions\Servers\Domains\Services\{EnomLiveActivation,EnomTestManagement,HistoryAcceptances,StaffSettingsReview as Review};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal,EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 $activation=['registration'=>true,'renewal'=>true,'management'=>true,'transfer'=>false,'confirmed'=>true];
 $beforeWire=count($GLOBALS['enomWire']['forms']);
@@ -58,7 +59,7 @@ expect(EnomLiveActivation::current($binding)&&Account::where('server_id',$server
 same([true,true,true],[EnomTestRenewal::accepted($binding),RenewalBillingSettings::read($server->id)['scheduled'],RenewalBillingSettings::read($server->id)['manual']],'One save enables renewal send and both billing flags');
 expect(EnomTestManagement::accepted($binding)&&!EnomTestTransfer::accepted($binding),'Management independent; unproved transfers stay Off');
 same($historyBefore+1,$staffHistoryCount(),'Activate records one audited transaction');
-$late=Paymenter\Extensions\Servers\Domains\Services\EnomLateRenewal::class;
+$late=Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::class;
 expect(!$late::available($binding),'Normal Live activation cannot replace late-renewal evidence');
 $lateBefore=$staffHistoryCount();$deny(fn()=>$write('late_renewal',['accept'=>true]));
 same($lateBefore,$staffHistoryCount(),'Missing late evidence grants no switch or audit success');

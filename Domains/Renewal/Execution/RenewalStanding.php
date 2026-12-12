@@ -6,7 +6,8 @@ use Paymenter\Extensions\Servers\Domains\{Money\Allocations\RenewalReservation, 
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Action, RenewalCode};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomLateRenewal, LateRenewalQuote, RenewalFunding, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, LateRenewalQuote, RenewalFunding, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 /** Current settings, spend pause and funding of one renewal under its holding locks. Returns the funding facts or throws. */
 final class RenewalStanding

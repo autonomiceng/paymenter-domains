@@ -603,7 +603,7 @@ final class SettingsActions
     {
         return match($id){'processing'=>(bool)Account::where('server_id',$server)->value('processing_enabled'),
             'dns_tools'=>Accounts::dnsToolsOn($server),
-            'late_renewal'=>\Paymenter\Extensions\Servers\Domains\Services\EnomLateRenewal::stored(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id',$server)->sole())),
+            'late_renewal'=>\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::stored(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id',$server)->sole())),
             'renew_early'=>\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings::read($server)['manual'],
             'renewals'=>\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings::anyOn($server),default=>self::featureSwitch($server,$id)};
     }

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
-use Paymenter\Extensions\Servers\Domains\Services\{EnomLive, EnomTestTransfer};
+use Paymenter\Extensions\Servers\Domains\Services\EnomLive;
 /**
  * The single-request Purchase scope and the typed "refused before sending" path.
  * EnomTestSendLimit counts TEST sends; EnomLiveCalls reserves LIVE days.

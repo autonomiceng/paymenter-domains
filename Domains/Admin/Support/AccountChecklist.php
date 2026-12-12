@@ -15,7 +15,8 @@ use Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Price};
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Missing};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,RegistrarRegistry};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainBilling, EnomLiveActivation, EnomTestRenewal, EnomTestTransfer, NativeServerGuard, NativeServiceRefusal, UnpaidHoldSetting, RuntimePorts, CardFee, PricingRules, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainBilling, EnomLiveActivation, NativeServerGuard, NativeServiceRefusal, UnpaidHoldSetting, RuntimePorts, CardFee, PricingRules, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
 /** Rows for a registrar account's sections and System checks.
@@ -73,10 +74,10 @@ final class AccountChecklist
                 'Allows DNS records (including SRV) and DNSSEC changes when management is on.');
         }
         if ($binding !== null && $a->registrar_key === 'enom') {
-            $on=\Paymenter\Extensions\Servers\Domains\Services\EnomLateRenewal::stored($binding);
-            $ready=\Paymenter\Extensions\Servers\Domains\Services\EnomLateRenewal::available($binding);
+            $on=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::stored($binding);
+            $ready=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::available($binding);
             $cause=$ready?'Turn on to allow billing for expired domains.':(EnomTestRenewal::accepted($binding)?'Ask your site admin to record Enom’s late renewal evidence.':'Late renewal is paused. Turn on Renewals first.');
-            $rows[]=self::paused($a,self::row('Late renewal',$on?'On':'Off',$on?'success':null,$on?null:$cause,$ready||$on?'late_renewal':null,\Paymenter\Extensions\Servers\Domains\Services\EnomLateRenewal::HELP));
+            $rows[]=self::paused($a,self::row('Late renewal',$on?'On':'Off',$on?'success':null,$on?null:$cause,$ready||$on?'late_renewal':null,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::HELP));
         }
         if($a->registrar_key==='namesilo'){$rows[]=self::row('Late renewal','Not supported',null,'Late renewal is not offered for NameSilo.',null,'Renew expired domains only through a registrar-supported late renewal process. NameSilo late renewal is not available here.');}
         return $rows;
