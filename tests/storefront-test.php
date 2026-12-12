@@ -55,23 +55,23 @@ same(['com'], array_column($store->endings(), 'tld'), 'Only selected seller endi
 // A TLD that sorts before .com must not take the default, and a forged tld is never searched.
 (static function () use ($controller, $store, $req, $bindings, $prices, $native, $now, $fixturePorts, $fixtureClock): void {
     $policies = Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::class;
-    storefrontCatalogueFixture(compact('bindings', 'prices', 'native', 'now', 'fixturePorts', 'fixtureClock'), ['ai', 'io'], [1]);
+    storefrontCatalogueFixture(compact('bindings', 'prices', 'native', 'now', 'fixturePorts', 'fixtureClock'), ['app', 'io'], [1]);
     Illuminate\Support\Facades\Cache::flush();
     $transfer = new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedTransferController($store);
-    same(['ai', 'com', 'io'], array_column($store->endings(), 'tld'), 'Fixture sells a TLD that sorts before .com');
+    same(['app', 'com', 'io'], array_column($store->endings(), 'tld'), 'Fixture sells a TLD that sorts before .com');
     same('com', $controller->search($req([], 'GET'))->getData()['preferred'], 'Register defaults to .com when it is on sale');
     same('com', $transfer->show($req([], 'GET'))->getData()['preferred'], 'Transfer defaults to .com when it is on sale');
     $checked = static fn (array $query): array => array_column($controller->search($req($query, 'GET'))->getData()['results'], 'tld');
-    same(['com', 'io', 'ai'], $checked(['name' => 'example']), 'The default list leads with .com, then follows its order');
+    same(['com', 'io', 'app'], $checked(['name' => 'example']), 'The default list leads with .com, then follows its order');
     // The saved list alone decides: its first TLD on sale leads a bare name, a saved TLD not on sale and an unsaved one on sale are left out.
     Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings::save(['.IO', 'unsold', 'com']);
     same(['io', 'com'], $checked(['name' => 'example']), 'Saved suggestions set which TLDs are checked and their order');
-    same(['ai', 'io', 'com'], $checked(['name' => 'example.ai']), 'A typed TLD leads, then the saved list in its order');
+    same(['app', 'io', 'com'], $checked(['name' => 'example.app']), 'A typed TLD leads, then the saved list in its order');
     App\Models\Setting::where('key', 'domains_suggested_endings')->delete();
-    same('ai', $controller->search($req(['tld' => 'ai'], 'GET'))->getData()['preferred'], 'A chosen TLD beats the default');
+    same('app', $controller->search($req(['tld' => 'app'], 'GET'))->getData()['preferred'], 'A chosen TLD beats the default');
     $forged = $controller->search($req(['name' => 'example', 'tld' => 'unsold'], 'GET'))->getData();
     same('com', $forged['preferred'], 'An unsold tld is not selected');
-    same(['com', 'io', 'ai'], array_column($forged['results'], 'tld'), 'An unsold tld is never searched');
+    same(['com', 'io', 'app'], array_column($forged['results'], 'tld'), 'An unsold tld is never searched');
     $typed = $controller->search($req(['name' => 'example.unsold'], 'GET'))->getData();
     expect(str_contains((string) $typed['notice'], '.unsold isn’t available here.') && !in_array('unsold', array_column($typed['results'], 'tld'), true), 'A typed unsold TLD is refused');
     $transferred = $transfer->show($req(['name' => 'example.unsold'], 'GET'))->getData();
@@ -85,7 +85,7 @@ same(['com'], array_column($store->endings(), 'tld'), 'Only selected seller endi
     Illuminate\Support\Facades\Cache::flush();
     same('io', $controller->search($req([], 'GET'))->getData()['preferred'], 'Without .com the next listed TLD on sale is the default');
     $policies::where('tld', 'com')->update(['register_enabled' => true]);
-    activeFixtureSeller($fixturePorts,'ai', $policies::where('tld', 'ai')->value('revision'), null, false, false);
+    activeFixtureSeller($fixturePorts,'app', $policies::where('tld', 'app')->value('revision'), null, false, false);
     activeFixtureSeller($fixturePorts,'io', $policies::where('tld', 'io')->value('revision'), null, false, false);
     Illuminate\Support\Facades\Cache::flush();
 })();

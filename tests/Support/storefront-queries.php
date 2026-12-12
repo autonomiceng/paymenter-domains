@@ -83,14 +83,15 @@ function storefrontQueryChecks(array $fixture, Storefront $store): void
         if($reason==='unit'){
             expect(!isset($rows['qnet']),'Malformed normalized unit closes the ending instead of interpreting retained costs');
             same('held',$store->check('example.qnet')['status'],'Check rejects malformed normalized unit');
-        }elseif(in_array($reason,['unknown_cost','unknown_retail','held','future','unsynced'],true)){
-            // Longer registrations use the first-year cost too; missing evidence or a loss closes every term.
+        }elseif(in_array($reason,['unknown_cost','unknown_retail','future','unsynced'],true)){
+            // Fixed retail needs a current first-year price. The sale floor uses each term's own cost.
             same([],$rows['qnet']['terms'],'Current '.$reason.' closes every registration term priced from the first year');
             same(null,$rows['qnet']['register'],'Current '.$reason.' never leaks retained native annual price');
             same($before,$reads->calls,'Invalid-term catalogue is local only');
             $result=$store->check('example.qnet');expect(($result['terms']??[])===[]&&!isset($result['term']),'Check offers no registration term without first-year evidence');
             commerceReject(static fn()=>$store->offer('qnet','register',2));
         }else{
+            same('$41.00',$store->offer('qnet','register',2)['price'],'The two-year quote still covers its own bracket');
             same(range(2,10),$rows['qnet']['terms'],'Current '.$reason.' rejects only the invalid term');
             same(null,$rows['qnet']['register'],'Current '.$reason.' never leaks retained native annual price');
             same($before,$reads->calls,'Invalid-term catalogue is local only');
