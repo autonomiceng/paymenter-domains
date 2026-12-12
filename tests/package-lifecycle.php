@@ -51,7 +51,7 @@ function assertRetained(string $receipt): void
         // Only template fields still holding an exact earlier shipped default may change, with the save timestamp.
         // Every other raw value, row identity and multiplicity must survive.
         $prior=priorReminderDefaults();
-        $current=Paymenter\Extensions\Servers\Domains\Services\ReminderTemplates::definitions();
+        $current=Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderTemplates::definitions();
         foreach($rows as &$row){
             if($table==='notification_templates' && isset($prior[$row['key']??null])){
                 $changed=false;

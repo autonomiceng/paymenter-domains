@@ -80,7 +80,7 @@ $advance=static function(int $seconds)use($clock):void {
 };
 $due=static fn($op)=>AcquisitionResult::continuation($op->fresh())->dueAt;
 $readCount=static fn()=>array_sum(array_map(static fn($r)=>count($r->calls),$state->readers));
-\Paymenter\Extensions\Servers\Domains\Services\ReminderSchema::install();
+\Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema::install();
 require_once __DIR__.'/Support/fixture-cases.php';
 // Every case starts from the same funded Enom TEST account, fake balance reader and runtime queue before the first
 // checkout. Each case replays one old file's retries in order, so a later retry still follows the earlier backoff.

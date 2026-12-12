@@ -7,7 +7,8 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts,OwnedDomains,ReminderTemplates,TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts,OwnedDomains,TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderTemplates;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /** Published reads for native consumers: native keys in, plain values out. No tables, models or policy cross this line. */

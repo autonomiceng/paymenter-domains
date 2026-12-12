@@ -2,7 +2,8 @@
 // Pinned native mail shell and fakes only; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 use Illuminate\Support\Facades\{Mail,Queue};
-use Paymenter\Extensions\Servers\Domains\Services\{ObservationSchema,ReminderSchema,ReminderTemplates,RuntimeSchema};
+use Paymenter\Extensions\Servers\Domains\Services\{ObservationSchema,RuntimeSchema};
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderSchema,ReminderTemplates};
 ReminderSchema::install();RuntimeSchema::install();\Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install();ObservationSchema::install();ReminderTemplates::ensure();
 app('view')->addNamespace('domains',dirname(__DIR__,2).'/Domains/resources/views');
 config(['settings.mail_disable'=>false,'settings.logo'=>null]);

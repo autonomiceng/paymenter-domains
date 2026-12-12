@@ -336,7 +336,7 @@ same('2029-01-01',$renew->expected_expires_at->format('Y-m-d'),'One complete ren
 same($invoice->id,$billing->invoice($completed->domain_id,$user)->id,'Transfer renewal billing is idempotent');
 same(null,$invoice->items->sole()->reference_id,'Renewal debt has no native service dispatch');
 // A pending wait stays quiet only while its reads work and will continue.
-Paymenter\Extensions\Servers\Domains\Services\ReminderSchema::install();
+Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema::install();
 $raised=static function($op)use($clock):bool {
     $d=$op->domain->fresh();$now=$clock->now()->getTimestamp();
     return Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::retained(['domain'=>$d,'operations'=>$d->operations()->get()],$now)!==[];

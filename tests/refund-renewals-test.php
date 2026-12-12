@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationWriter;
 use Paymenter\Extensions\Servers\Domains\Services\{PricingRule, Refunds, RenewalFunding, HoldingLocks};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
-\Paymenter\Extensions\Servers\Domains\Services\ReminderSchema::install();
+\Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema::install();
 
 $refunds=new Refunds($clock); $staff=commerceUser();
 // Native SQLite is needed to exercise Paid/afterCommit against the retained invoice and operation bindings.

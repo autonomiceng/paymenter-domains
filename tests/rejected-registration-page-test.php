@@ -19,7 +19,7 @@ foreach(['Registration did not finish'=>['Not registered',''],'Transfer did not 
 // A domain still waiting for its first expiry keeps the existing Missing line.
 same(true,DomainPage::expires(new OwnedDomain('waiting.example','Active','ok',null,'',null,['show'=>'/domains/1'],[],[],[],[],false),null,'/tickets/create')['missing'],'Other missing expiries are unchanged');
 
-\Paymenter\Extensions\Servers\Domains\Services\FoundationSchema::install();\Paymenter\Extensions\Servers\Domains\Services\ReminderSchema::install();
+\Paymenter\Extensions\Servers\Domains\Services\FoundationSchema::install();\Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema::install();
 class RejectedPageGateway extends \App\Classes\Extension\Gateway {
     public function pay(\App\Models\Invoice $invoice,$total){return '';}
     public function receiptLedger(\App\Models\Invoice $invoice):array {return [];}

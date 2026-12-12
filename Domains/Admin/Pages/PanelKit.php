@@ -18,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Row, Setting
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Plain, Reader, State};
 use Paymenter\Extensions\Servers\Domains\Presentation\Codes\InvoiceStatus;
-use Paymenter\Extensions\Servers\Domains\Services\ReminderSchedules;
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 /** The approved M0 panel kit drawn by the real pieces (Head, Value, Row, SettingsRow, Trace), so a skin can be checked
  * against the mock. Demo systems only: it opens while a seeded demo registrar account exists, and it is not in the menu.

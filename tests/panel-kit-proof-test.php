@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\{Auth, DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\PanelKit;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
-use Paymenter\Extensions\Servers\Domains\Services\ReminderSchedules;
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 
 $server = panelKitFixture();
 $setup = (string) getenv('DOMAINS_PANEL_SETUP');

@@ -1,7 +1,7 @@
 <?php
 // Adapted from Enom 444f31c Services/{Reminders,TransferNotifications}.php; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Services;
+namespace Paymenter\Extensions\Servers\Domains\Renewal\Reminders;
 use App\Models\NotificationTemplate;
 use Illuminate\Support\Facades\{DB,Schema};
 /** Native template edits retain preferences; upgrades replace only exact previous defaults. */

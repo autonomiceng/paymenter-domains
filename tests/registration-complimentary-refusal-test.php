@@ -12,7 +12,8 @@ ComplimentaryAccounts::set($user->id,$staff,true,'Synthetic complimentary refusa
 $outside=null;try{ComplimentaryAccounts::authorization($user->id,true);}catch(LogicException $e){$outside=$e->getMessage();}
 same('Current funding requires the owner transaction.',$outside,'Locked complimentary reads cannot run outside a transaction');
 expect(DB::transaction(fn()=>ComplimentaryAccounts::authorization($user->id,true))!==null,'The same authorization succeeds inside native locks');
-foreach(['RuntimeSchema','ReminderSchema','ObservationSchema'] as $schema){('Paymenter\\Extensions\\Servers\\Domains\\Services\\'.$schema)::install();}
+foreach(['RuntimeSchema','ObservationSchema'] as $schema){('Paymenter\\Extensions\\Servers\\Domains\\Services\\'.$schema)::install();}
+\Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema::install();
 $binding=$bindingFor(0);$calls=[];$controls=[];$restoreEvidence=[];
 foreach(['unknown','lost','contradictory','missing_proof','foreign_proof','invalid_receipt'] as $case){
     $makeEngine($binding,static function($origin,$command,$parameters,$timeout)use($case,$purchaseRefusal):string {

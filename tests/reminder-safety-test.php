@@ -6,7 +6,8 @@ use App\Models\{NotificationTemplate,ServiceCancellation};
 use Illuminate\Support\Facades\{Auth,DB,Mail};
 use Paymenter\Extensions\Servers\Domains\Domains;
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
-use Paymenter\Extensions\Servers\Domains\Services\{ReminderSchedules,ReminderSchema};
+
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderSchedules,ReminderSchema};
 // Expiry-day zero and an empty schedule have distinct staff-facing labels.
 Auth::login($staff);$enable(0,'0','');
 $facts=\Paymenter\Extensions\Servers\Domains\Admin\Support\ReminderFacts::schedule($tlds[0]->server_id);

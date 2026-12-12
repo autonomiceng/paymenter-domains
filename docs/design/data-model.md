@@ -99,7 +99,7 @@ Steps, attempts and evidence reference their parent with restricting foreign key
 
 | Table | Holds | Owner and writers |
 | --- | --- | --- |
-| `domains_obligation_alerts` (`Services/ReminderSchema.php`) | Staff alerts keyed by `alert_key`: code, domain, generation, request, first and last seen, resolved | `ObligationAlerts`. Also written by `Money/Returns/DisputeRecoveries`, `Money/Returns/RefundRepairs`, `Renewal/Reminders/NoticeReviews`, `FundsWaits`, `AcquisitionRetirement`, `AcquisitionPaymentReviews`, `HoldingDeparture` and `Reminders` |
+| `domains_obligation_alerts` (`Renewal/Reminders/ReminderSchema.php`) | Staff alerts keyed by `alert_key`: code, domain, generation, request, first and last seen, resolved | `ObligationAlerts`. Also written by `Money/Returns/DisputeRecoveries`, `Money/Returns/RefundRepairs`, `Renewal/Reminders/NoticeReviews`, `FundsWaits`, `AcquisitionRetirement`, `AcquisitionPaymentReviews`, `HoldingDeparture` and `Reminders` |
 | `domains_events` (`Audit/EventSchema.php`) | Encrypted audit events per subject, and keyed customer notices | `Audit/Audit`. `Holding/Retention/EventRetention` marks ordinary events older than 13 months `cold:`; after 3 years it deletes an event without a `notice_key` and replaces a keyed one with an `expired` remnant (`Audit::remnant`) that keeps the key |
 | `domains_dns_templates` (`Management/Records/DnsTemplatesSchema.php`) | Staff DNS templates: name, nameservers, revision, enabled, editor and encrypted reason | `Management/Records/DnsTemplateWrites` |
 | `domains_native_intents` (`Services/NativeIntentSchema.php`) | One row per native service Domains is cancelling or retiring, so the native lifecycle guard allows it | `NativeCancellation` |

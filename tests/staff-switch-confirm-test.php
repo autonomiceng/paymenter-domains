@@ -5,7 +5,7 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';
 use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{ReminderAction,SettingsActions,Staff};
-use Paymenter\Extensions\Servers\Domains\Services\ReminderSchedules;
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 extract(commerceFixture(true));tldPanel();Carbon\Carbon::setTestNow($now);$server=(int)$tlds[0]->server_id;
 Auth::setUser(staffUser([Staff::VIEW,Staff::POLICY]));
 ReminderSchedules::enroll($server);

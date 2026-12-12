@@ -9,9 +9,10 @@ function adoptionCommitFixture(\Paymenter\Extensions\Servers\Domains\Data\Enviro
     config(['app.url' => 'https://domains-tests.invalid', 'domains.adoption.enabled' => true]);
     fixtureOrigin();
     $f = adoptionFixture($environment, $registrars); extract($f);
-    foreach (['NativeIntentSchema', 'ObservationSchema', 'ReminderSchema', 'RuntimeSchema'] as $schema) {
+    foreach (['NativeIntentSchema', 'ObservationSchema', 'RuntimeSchema'] as $schema) {
         ('Paymenter\\Extensions\\Servers\\Domains\\Services\\'.$schema)::install();
     }
+    \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema::install();
     $permissions = ['admin.domains.view', 'admin.domains.adopt.preview', 'admin.domains.adopt', 'admin.domains.manage', 'admin.domains.fund', 'admin.services.update', 'admin.invoices.view'];
     Illuminate\Support\Facades\DB::table('roles')->where('id', $staff->role_id)->update(['permissions' => json_encode($permissions)]);
     $guard = new \Paymenter\Extensions\Servers\Domains\Services\NativeDomainGuard(new \Paymenter\Extensions\Servers\Domains\Services\HolderPricing($prices), $clock);

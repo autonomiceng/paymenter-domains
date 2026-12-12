@@ -90,6 +90,7 @@
     "tests/staff-request-page-render.php": ["tests/staff-request-page-test.php"],
     "tests/staff-domain-page-render.php": ["tests/staff-domain-page-test.php"],
     "tests/registrars-render.php": ["tests/registrars-page-test.php"],
+    "tests/reminders-render.php": ["tests/reminders-test.php"],
     "tests/panel-kit-render.php": ["tests/panel-kit-proof-test.php"],
     "tests/staff-list-render.php": ["tests/staff-domains-list-test.php"],
     "tests/glossary-pages-render.php": ["tests/glossary-sweep-test.php"],

@@ -8,7 +8,7 @@ use Filament\Forms\Components\{Hidden,TextInput,Textarea};
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Presentation\Missing;
-use Paymenter\Extensions\Servers\Domains\Services\ReminderSchedules;
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 /** Optional reminders never toggle mandatory paid-order or recorded-credit notices. */
 final class ReminderAction
 {

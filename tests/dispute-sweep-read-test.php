@@ -4,7 +4,8 @@ declare(strict_types=1);
 require __DIR__.'/Support/operation-fixture.php';
 use App\Models\Gateway;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks, InvoiceMoney, ReminderSchema};
+use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks, InvoiceMoney};
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\DisputeRecoveries;
 
 require __DIR__.'/Support/money-receipt.php';
