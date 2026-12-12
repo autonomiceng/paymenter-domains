@@ -23,7 +23,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAdmission, Re
 // Shared scenarios fund invoices explicitly; credit-policy cases override this immediately before billing.
 \App\Models\Setting::updateOrCreate(['key'=>'credits_auto_use','settingable_type'=>null], ['value'=>false,'type'=>'boolean']);
 $state = (object) ['name' => '', 'expiry' => '10/18/2027 5:00:00 AM', 'day' => '10/18/2027',
-    'price' => '8.95', 'balance' => '100.00', 'owner' => 'account-enom', 'id' => '456', 'auto' => '0',
+    'price' => '8.95', 'bracket' => '8.00', 'balance' => '100.00', 'owner' => 'account-enom', 'id' => '456', 'auto' => '0',
     'premium' => '0', 'hold' => 'False', 'maximum' => '8', 'expired' => 'Expired', 'during' => null, 'duringCommand' => null, 'calls' => [], 'fail' => null, 'years' => 1, 'writes' => 0, 'lost' => false, 'after' => '2028-10-18', 'charge' => '8.95', 'order' => '9002', 'orderYear' => '2027', 'billTime' => '5:00:01 AM', 'multiple' => false, 'afterWrite' => null, 'lastWrite' => null];
 $transport = new class($state) implements Transport {
     public function __construct(private $s) {}
