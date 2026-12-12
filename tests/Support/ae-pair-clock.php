@@ -28,7 +28,7 @@ namespace Paymenter\Extensions\Gateways\AeStripe\Cards {
 namespace Paymenter\Extensions\Gateways\AeStripe\Notices {
     function time(): int { return \pairedAeTime(); }
 }
-namespace Paymenter\Extensions\Gateways\AeStripe\Adoption {
+namespace Paymenter\Extensions\Gateways\AeStripe\Move {
     function time(): int { return \pairedAeTime(); }
 }
 namespace Paymenter\Extensions\Gateways\AeStripe\Subscriptions {
