@@ -135,17 +135,22 @@ final readonly class AcquisitionRetirement
         }
         return $new->id;
     }
+    public static function notice(?array $audit): ?array
+    { return $audit['notice'] ?? null; }
+    public static function withNotice(array $audit, array $notice): array
+    { $audit['notice'] = $notice; return $audit; }
+
     /** Caller owns full retirement locks and has checked any staff review. */
     public function closeLocked(array $l,Operation $op,?int $actor,string $reason,array $notice): ?int
     {
         if(DB::transactionLevel()!==1||!DB::connection()->getPdo()->inTransaction()||($l['advisory']??true)){throw new \LogicException('Order closure requires retirement locks.');}
         if(UnpaidAcquisitionProof::require($l)!==$op){throw new \DomainException('Order changed. Review the request before cancelling.');}
         $d=$l['domain'];$s=$l['service'];$invoice=$l['invoices']->firstWhere('id',$op->invoice_id);
-        $audit=['actor_id'=>$actor,'reason'=>$reason,'at'=>$this->clock->now()->format(DATE_ATOM),
+        $audit=self::withNotice(['actor_id'=>$actor,'reason'=>$reason,'at'=>$this->clock->now()->format(DATE_ATOM),
             'before'=>['service'=>$s->status,'invoice'=>$invoice->status,'domain'=>$d->status,'operation'=>$op->state],
-            'after'=>['service'=>'cancelled','invoice'=>'cancelled','domain'=>'cancelled','operation'=>'rejected'],
-            'notice'=>$notice,'reissued_invoice'=>self::reissue($invoice,$l),
-            'prior_payments'=>$l['transactions']->where('invoice_id',$invoice->id)->filter(UnpaidAcquisitionProof::deposit(...))->pluck('id')->all()];
+            'after'=>['service'=>'cancelled','invoice'=>'cancelled','domain'=>'cancelled','operation'=>'rejected']], $notice);
+        $audit['reissued_invoice']=self::reissue($invoice,$l);
+        $audit['prior_payments']=$l['transactions']->where('invoice_id',$invoice->id)->filter(UnpaidAcquisitionProof::deposit(...))->pluck('id')->all();
         // Freeze the closure before projecting the cancelled service; it must never regain send authority.
         if($invoice->status!=='cancelled'&&!$invoice->update(['status'=>'cancelled'])){throw new \DomainException('Invoice could not be cancelled. Review the invoice before retrying.');}
         $op->policy=[...($op->policy??[]),'unpaid_retirement'=>$audit];

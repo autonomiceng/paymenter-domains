@@ -74,6 +74,11 @@ final class NewAccountLimits
         } catch (\Exception) { return false; }
     }
 
+    public static function decision(?array $policy): ?array
+    { return $policy['new_account_review'] ?? null; }
+    public static function withDecision(array $policy, array $decision): array
+    { return [...$policy, 'new_account_review'=>$decision]; }
+
     public static function candidate(Operation $op): bool
     {
         return $op->funding_basis==='paid_invoice' && in_array($op->action,['register','transfer'],true)
@@ -86,16 +91,16 @@ final class NewAccountLimits
     public static function hold(Operation $op, array $facts, \DateTimeImmutable $now): bool
     {
         if (!self::candidate($op)) { return false; }
-        $decision = $op->policy['new_account_review']??null;
+        $decision = self::decision($op->policy);
         if ($decision!==null && (!$decision['required'] || ($decision['confirmed']??false))) { return false; }
         if ($decision===null) {
             $order = $facts['service']->order_id;
             $peers = Operation::where('invoice_id',$op->invoice_id)->whereIn('action',['register','transfer'])
                 ->whereIn('service_id',\App\Models\Service::where('order_id',$order)->select('id'))
                 ->orderBy('id')->get();
-            $prior = $peers->first(fn($peer)=>isset($peer->policy['new_account_review']));
+            $prior = $peers->first(fn($peer)=>self::decision($peer->policy)!==null);
             if ($prior) {
-                $decision = $prior->policy['new_account_review'];
+                $decision = self::decision($prior->policy);
                 unset($decision['confirmed']);
             } else {
                 $total = 0;
@@ -112,7 +117,7 @@ final class NewAccountLimits
             }
         }
         $required = $decision['required'] && !($decision['confirmed']??false);
-        $policy = [...$op->policy,'new_account_review'=>$decision];
+        $policy = self::withDecision($op->policy, $decision);
         // Contact recovery owns its existing hold; even after recovery the stored review still stops the first claim.
         if ($required && $op->safe_code!=='contact_details_required') {
             if ($op->safe_code!==self::CODE || $op->policy!==$policy) {

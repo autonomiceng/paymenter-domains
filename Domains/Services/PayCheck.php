@@ -181,11 +181,11 @@ class PayCheck
     private static function returning(Invoice $invoice): ?array
     {
         $op=Operation::with('domain')->where('invoice_id',$invoice->id)->where('safe_code',UnpaidAcquisitionProof::CODE)->orderBy('id')->get()
-            ->first(fn($op)=>isset($op->policy['unpaid_retirement']['notice']));
+            ->first(fn($op)=>AcquisitionRetirement::notice($op->policy['unpaid_retirement']??null)!==null);
         if(!$op){return null;}
         $audit=$op->policy['unpaid_retirement'];
         $paid=InvoiceMoney::succeeded((int)$invoice->id);
-        return [...($paid?self::notice('paid_late'):$audit['notice']),'name'=>$op->domain->domain,'invoice'=>$audit['reissued_invoice']??null,'also'=>[]];
+        return [...($paid?self::notice('paid_late'):AcquisitionRetirement::notice($audit)),'name'=>$op->domain->domain,'invoice'=>$audit['reissued_invoice']??null,'also'=>[]];
     }
     private static function send($component,array $closed): void
     {

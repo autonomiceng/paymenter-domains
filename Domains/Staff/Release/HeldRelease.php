@@ -22,7 +22,11 @@ final class HeldRelease
         self::require($op,$l,$now);
         $policy=$op->policy??[];
         $reason = $op->safe_code;
-        if ($reason===NewAccountLimits::CODE) { $policy['new_account_review']['confirmed']=true; }
+        if ($reason===NewAccountLimits::CODE) {
+            $decision = NewAccountLimits::decision($policy) ?? [];
+            $decision['confirmed'] = true;
+            $policy = NewAccountLimits::withDecision($policy, $decision);
+        }
         $queue = static fn (): array => ['safe_code'=>null,'policy'=>$policy];
         if (AcquisitionAttempt::key($op->action)) {
             $admission = match (true) {

@@ -68,7 +68,7 @@ final class ManagementProgress
         foreach($candidates as $op){
             $key=self::setting($op->action);
             try {
-                if(!isset($op->policy['management']) || isset($op->policy['management']['sequence_parent'])){continue;}
+                if(!isset($op->policy['management']) || ManagementSequence::parentKey($op->policy['management'] ?? null)!==null){continue;}
                 $row=self::sequence($op, $d, self::row($op, $d), $related, $configuration);
                 $priority=$row['pending']?2:($op->safe_code==='management_retired'?0:1);
             } catch (\DomainException) {
@@ -128,12 +128,12 @@ final class ManagementProgress
         foreach ($candidates as $candidate) {
             try { $plan = $candidate->policy['management'] ?? []; }
             catch (DecryptException) { continue; } // The row projection reports its unreadable policy.
-            if (isset($plan['sequence_parent'])) { continue; }
-            $steps = $plan['sequence']['steps'] ?? [];
+            if (ManagementSequence::parentKey($plan)!==null) { continue; }
+            $steps = ManagementSequence::plan($plan)['steps'] ?? [];
             if (is_array($steps) && count($steps) <= 50) {
                 array_push($keys, ...array_filter(array_column($steps, 'key'), 'is_string'));
             }
-            if (is_string($plan['prerequisite']['key'] ?? null)) { $keys[] = $plan['prerequisite']['key']; }
+            if (is_string($key = ManagementSequence::prerequisite($plan)['key'] ?? null)) { $keys[] = $key; }
         }
         return $keys ? $domain->operations()->whereIn('operation_key', array_unique($keys))->get()->keyBy('operation_key') : collect();
     }
@@ -141,7 +141,8 @@ final class ManagementProgress
     /** Retained sequence facts only: an unsent parent must not hide its prerequisite's outcome. */
     private static function sequence(Operation $op, Domain $d, array $row, Collection $related, ?string &$configuration): array
     {
-        if (isset($op->policy['management']['sequence']) && $op->managementAttempt()?->terminal===null) {
+        $plan = ManagementSequence::plan($op->policy['management'] ?? null);
+        if ($plan!==null && $op->managementAttempt()?->terminal===null) {
             $done=0;$members=ManagementSequence::members($op, $related);$blocked=null;
             foreach ($members as $child) {
                 if ($child->state==='succeeded' && ManagementEvidence::resolved($child,$d)) { $done++; }
@@ -153,7 +154,7 @@ final class ManagementProgress
             $prefix=$request.$done.' of '.$total.($total===1?' change':' changes').' verified. ';
             // A later settings change cannot finish this request, but a fresh save still replaces it when the rest was never sent.
             if ((int)$d->service->user_id!==(int)$d->user_id
-                || $op->policy['management']['sequence']['configuration']!==($configuration ??= ManagementSequence::currentConfiguration($d)) && !ManagementSequence::unsent($op,$members)) {
+                || $plan['configuration']!==($configuration ??= ManagementSequence::currentConfiguration($d)) && !ManagementSequence::unsent($op,$members)) {
                 return [...$row,'text'=>$prefix.'The account or ownership changed. Contact support to finish the remaining changes.','tone'=>'warning'];
             }
             $working = $blocked && Operations::worker($blocked) !== null;
@@ -167,12 +168,12 @@ final class ManagementProgress
             }
             return [...$row,'text'=>$prefix.'Saving the remaining changes.'];
         }
-        $key=$op->policy['management']['prerequisite']['key']??null;
+        $key=ManagementSequence::prerequisite($op->policy['management'] ?? null)['key']??null;
         if ($op->action!=='contacts' || !is_string($key) || $op->managementAttempt()?->terminal!==null) { return $row; }
         $step = $related->get($key);
         if (!$step || $step->action !== 'contact_profile' || $step->authority_generation !== $d->authority_generation
             || $step->account_fingerprint !== $d->account_fingerprint
-            || ($step->policy['management']['sequence_parent'] ?? null) !== $op->operation_key) { return $row; }
+            || ManagementSequence::parentKey($step->policy['management'] ?? null) !== $op->operation_key) { return $row; }
         $verified=$step->state==='succeeded' && ManagementEvidence::resolved($step,$d);
         if ($verified && $op->state==='succeeded' && ManagementEvidence::resolved($op,$d)) {
             return [...$row,'text'=>'Contact details verified.'];

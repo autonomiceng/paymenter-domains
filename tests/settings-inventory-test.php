@@ -5,6 +5,13 @@ require __DIR__.'/bootstrap.php';
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use Paymenter\Extensions\Servers\Domains\Services\NativeActivationInformation;
 
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
+use Paymenter\Extensions\Servers\Domains\Services\AcquisitionRetirement;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementSequence;
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ManagementProfiles;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationInvariants;
+
 // Tables, properties, mail templates, session and checkout fields also use the extension prefix.
 $other = explode(' ', implode(' ', [
     'accounts business_choices complimentary_accounts dns_templates domains enom_live_calls events native_intents',
@@ -55,4 +62,63 @@ ksort($found);
 same([], $found, 'Settings keys belong in SettingsInventory and only ObligationAlerts writes alerts');
 expect(str_contains(NativeActivationInformation::TEXT, "->where('key', '".SettingsInventory::ACTION."')"),
     'The stored activation program must look up the product action key');
-echo "settings and alert ownership checked\n";
+
+// Each reader takes the map that contains its field. A stored null can still reserve a key.
+$readers = [
+    'new_account_review' => [NewAccountLimits::class, 'decision'],
+    'renewal_replacement' => [RenewalReplacements::class, 'decision'],
+    'unpaid_retirement.notice' => [AcquisitionRetirement::class, 'notice'],
+    'management.sequence' => [ManagementSequence::class, 'plan'],
+    'management.sequence_index' => [ManagementSequence::class, 'index'],
+    'management.sequence_parent' => [ManagementSequence::class, 'parentKey'],
+    'management.intent' => [ManagementSequence::class, 'intent'],
+    'management.prerequisite' => [ManagementSequence::class, 'prerequisite'],
+    'management.input.profile_operation' => [ManagementProfiles::class, 'profileKey'],
+];
+same([], array_keys(array_filter($readers, static fn($reader)=>!is_callable($reader))), 'All decision fields have readers');
+foreach ($readers as $path=>$read) {
+    expect(isset(OperationInvariants::POLICY_KEYS[$path]), 'Unregistered policy field '.$path);
+    $parts = explode('.', $path); $key = end($parts);
+    same(null, $read([]), 'Missing '.$path);
+    same(null, $read([$key=>null]), 'Null '.$path);
+}
+same(false, RenewalReplacements::recorded([]), 'Missing authority allows replacement review');
+same(true, RenewalReplacements::recorded(['renewal_replacement'=>null]), 'Null authority cannot be replaced');
+same(false, RenewalReplacements::retained(['renewal_replacement'=>null], ['renewal_replacement'=>[]]), 'Null authority cannot become a record');
+same(false, ManagementSequence::linked([]), 'Standalone changes have no links');
+foreach (['sequence','sequence_parent','prerequisite'] as $link) {
+    same(true, ManagementSequence::linked([$link=>null]), 'Even a null link blocks staff failure');
+}
+$prior = ['retained'=>1];
+$review = ['total_minor'=>125,'limit_minor'=>null,'required'=>true];
+$decision = NewAccountLimits::withDecision($prior, $review);
+same($prior + ['new_account_review'=>$review], $decision, 'Keep unrelated evidence and an unavailable limit');
+same($review, NewAccountLimits::decision($decision), 'Review remains required');
+$replacement = ['actor_id'=>null,'operation_key'=>'renew','generation'=>1,'expiry'=>'2026-11-01','at'=>'2026-10-01T00:00:00+00:00'];
+$saved = RenewalReplacements::withDecision($prior, $replacement);
+same($prior + ['renewal_replacement'=>$replacement], $saved, 'Retain the system decision without an actor');
+same($replacement, RenewalReplacements::decision($saved), 'Read the replacement record');
+$notice = ['why'=>'unavailable'];
+$audit = AcquisitionRetirement::withNotice($prior, $notice);
+same($prior + ['notice'=>$notice], $audit, 'Keep the retirement audit');
+same($notice, AcquisitionRetirement::notice($audit), 'Read the saved notice');
+$management = ['input'=>['requested'=>1]];
+same($management['input'], ManagementSequence::replayInput($management), 'Replay uses input when intent is missing');
+same($management['input'], ManagementSequence::replayInput($management + ['intent'=>null]), 'Replay also falls back on null intent');
+$plan = ['steps'=>[['key'=>'last']]];
+$last = ManagementSequence::step($management, ['delta'=>2], 1, 'last', $plan);
+same(['input'=>['delta'=>2],'sequence_index'=>1,'sequence'=>$plan,'intent'=>$management['input']], $last, 'Only the final delta carries the plan');
+same($plan, ManagementSequence::plan($last), 'Read the frozen plan');
+same($management['input'], ManagementSequence::intent($last), 'Read the original input');
+$first = ManagementSequence::step($management, ['delta'=>1], 0, 'last', null);
+same(['input'=>['delta'=>1],'sequence_index'=>0,'sequence_parent'=>'last'], $first, 'Child keeps only the parent link');
+same([0,'last'], [ManagementSequence::index($first), ManagementSequence::parentKey($first)], 'Index zero is a real step');
+$prerequisite = ['key'=>'stage','action'=>'contact_profile','input'=>[]];
+$linked = ManagementSequence::withPrerequisite($management, $prerequisite);
+same($management + ['prerequisite'=>$prerequisite], $linked, 'Retain the contact input beside its prerequisite');
+same($prerequisite, ManagementSequence::prerequisite($linked), 'Read the approved prerequisite');
+$input = ManagementProfiles::withProfileKey($prior, 'stage');
+same($prior + ['profile_operation'=>'stage'], $input, 'Keep the frozen profile operation with the input');
+same('stage', ManagementProfiles::profileKey($input), 'Read the frozen profile operation');
+same($prior, ManagementProfiles::withoutProfileKey($input), 'Profile evidence covers the original input');
+echo "settings, policy and alert ownership checked\n";

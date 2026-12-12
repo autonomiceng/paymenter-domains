@@ -166,7 +166,7 @@ final class DomainNotices
         }
         try {
             if (RenewalReplacements::activity($d)) {
-                $invoice=$d->operations()->where('action','renew')->get()->first(fn(Operation $op)=>array_key_exists('renewal_replacement',$op->policy??[]))?->invoice_id;
+                $invoice=$d->operations()->where('action','renew')->get()->first(fn(Operation $op)=>RenewalReplacements::recorded($op->policy))?->invoice_id;
                 return ['title'=>'Payment received after credit. Check the invoice.','tone'=>'warning','action'=>self::invoiceAction($invoice),'invoice'=>$invoice?(int)$invoice:null];
             }
         } catch (\Throwable) { return ['title'=>DomainDecisions::UNREADABLE,'tone'=>'danger']; }

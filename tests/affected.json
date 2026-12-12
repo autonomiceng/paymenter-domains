@@ -21,6 +21,7 @@
     "composer.lock"
   ],
   "explicit": {
+    "Domains/Operations/Authority/OperationInvariants.php": ["tests/settings-inventory-test.php"],
     "Domains/Staff/Settings/SettingsInventory.php": ["tests/binding-local-enrollment-test.php", "tests/settings-inventory-test.php"],
     "scripts/metrics.py": ["tests/test_metrics.py"],
     ".github/workflows/ci.yml": ["tests/test_metrics.py"],
