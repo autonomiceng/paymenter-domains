@@ -7,7 +7,7 @@ use Filament\Actions\Testing\TestAction;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\{DB,Queue};
 use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Services\{HolderPricing,NativeServiceRefusal,PriceCatalogue};
+use Paymenter\Extensions\Servers\Domains\Services\{HolderPricing,NativeServiceRefusal};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
@@ -18,13 +18,13 @@ config(['audit.enabled'=>true,'audit.console'=>true]);
 // observer order before installation rather than changing the refused-write expectations.
 if($guardFirst){
     require_once __DIR__.'/FakeRegistrar.php';
-    $guard=new NativeDomainGuard(new HolderPricing(new PriceCatalogue()),new FakeClock(new DateTimeImmutable('2026-10-18T12:00:00Z')));
+    $guard=new NativeDomainGuard(new HolderPricing(),new FakeClock(new DateTimeImmutable('2026-10-18T12:00:00Z')));
     $guard->boot();
 }
 require __DIR__.'/operation-fixture.php';
 require __DIR__.'/staff-panel.php';
 Queue::fake();
-$guard??=new NativeDomainGuard(new HolderPricing($prices),$clock);
+$guard??=new NativeDomainGuard(new HolderPricing(),$clock);
 app()->instance(Paymenter\Extensions\Servers\Domains\Services\InvoiceBinding::class,$invoiceBinding);
 if($guardFirst){$guard->boot();NativeIdentity::boot();}else{NativeIdentity::boot();$guard->boot();}
 $guardOrder=[];

@@ -13,7 +13,7 @@ foreach (['register', 'transfer'] as $action) {
     scenarioExecution($result); same($money, scenarioMoney(), 'Initial non-selling dispatch preserves native finance');
     same('pending', $result->state, 'NameSilo-only holding dispatches without Enom holdings');
     same([$action === 'register' ? 'registerDomain' : 'transferDomain'], $scenarioSends(), 'Only the original NameSilo account sends');
-    same('10.40', (new HolderPricing($prices))->renewal($result->domain, 'USD', $clock->now())->retail, 'Non-selling NameSilo renewal price remains readable');
+    same('10.40', (new HolderPricing())->renewal($result->domain, 'USD', $clock->now())->retail, 'Non-selling NameSilo renewal price remains readable');
 }
 same(['namesilo'], Domain::query()->distinct()->pluck('registrar_key')->all(), 'NameSilo-only population exercised');
 same(2, Domain::count(), 'Both acquisition actions retain NameSilo holdings');

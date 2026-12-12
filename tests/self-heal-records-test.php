@@ -107,7 +107,7 @@ $check(!in_array('observation_review',$alerts,true),'Account absence does not al
 same([],$state->calls,'Drifted closed gate still sends no family calls');
 same($before,$original->fresh()->getAttributes(),'Drift retries preserve the original registration evidence');same($money,$nativeMoney(),'Drift retries create no financial writes');
 DB::table('services')->where('id',$d->service_id)->update(['status'=>'cancelled']);
-$dto=(new \Paymenter\Extensions\Servers\Domains\Services\NativePresenter($owners,$native,new \Paymenter\Extensions\Servers\Domains\Services\HolderPricing($prices)))->service($user,(int)$d->service_id);
+$dto=(new \Paymenter\Extensions\Servers\Domains\Services\NativePresenter($owners,$native,new \Paymenter\Extensions\Servers\Domains\Services\HolderPricing()))->service($user,(int)$d->service_id);
 same('Cancelled',$dto->serviceStatus,'Presenter carries the native cancellation separately');
 expect($dto->status!=='Cancelled','Retained domain keeps its own state');
 expect($findings===[],implode('; ',$findings));

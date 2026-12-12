@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\NativeEditorNotice;
 Queue::fake();NativeIntentSchema::install();
 // Guard-first boot used to clear numeric model attrs while the SQL extras stayed non-null.
-$guard=new NativeDomainGuard(new HolderPricing($prices),$clock);$guard->boot();
+$guard=new NativeDomainGuard(new HolderPricing(),$clock);$guard->boot();
 app()->instance(Paymenter\Extensions\Servers\Domains\Services\InvoiceBinding::class,$invoiceBinding);
 NativeIdentity::boot();NativeCancellation::boot();NativeCancellation::boot();
 function lifecycleReject(callable $call,string $message=NativeCancellation::MESSAGE): void

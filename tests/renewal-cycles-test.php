@@ -167,7 +167,7 @@ $cases['early']=static function()use($fixed):void {extract($fixed);
     $clock->instant=$at('2027-08-08T12:00:00Z');$cycles->closeEarlyUnpaid($earlyDomain->id);$early=$early->fresh();
     same(['cancelled','rejected','renewal_cancelled_unpaid','Early renewal not paid'],[$earlyInvoice->fresh()->status,$early->state,$early->safe_code,$early->policy['unpaid_retirement']['reason']],'Unpaid early renewal closes');
     same($sent,[$state->calls,$state->writes],'Closing an early renewal sends nothing to the registrar');
-    $invoicePresenter=new \Paymenter\Extensions\Servers\Domains\Services\NativePresenter(new \Paymenter\Extensions\Servers\Domains\Services\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Services\OwnerPorts),$native,new \Paymenter\Extensions\Servers\Domains\Services\HolderPricing($prices));
+    $invoicePresenter=new \Paymenter\Extensions\Servers\Domains\Services\NativePresenter(new \Paymenter\Extensions\Servers\Domains\Services\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Services\OwnerPorts),$native,new \Paymenter\Extensions\Servers\Domains\Services\HolderPricing());
     same('renewal_cancelled_unpaid',$invoicePresenter->invoiceOutcome($user,(int)$earlyInvoice->id)->kind,'Closed early renewal is available without a late-credit note');
     same(null,\Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::renewalCycle($earlyDomain->fresh(),true),'The customer sees no closed invoice and can renew again');
     [$dropped,$droppedDomain,,$droppedInvoice]=$earlyRenewal('renew-dropped-placeholder.com','2027-08-09T12:00:00Z');$clock->instant=$at('2027-08-09T12:00:00Z');
@@ -290,7 +290,7 @@ $cases['complimentary']=static function()use($fixed):void {extract($fixed);
             $capabilitiesRoute = new ReflectionProperty(CallerRouting::class, 'active');
             $routes = $capabilitiesRoute->getValue();
             // Keep the installed gate and annual pricing; simulate the nullable capabilities route.
-            $withoutRoute = new DomainBilling($bindings, new NativeDomainGuard(new HolderPricing($prices, $caps), $clock), $clock);
+            $withoutRoute = new DomainBilling($bindings, new NativeDomainGuard(new HolderPricing($caps), $clock), $clock);
             $capabilitiesRoute->setValue(null, array_diff_key($routes, [Capabilities::class => true]));
             try {
                 $snapshot = static fn () => serialize([$d->fresh()->getRawOriginal(), $d->service->fresh()->getRawOriginal(),

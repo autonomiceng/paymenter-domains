@@ -23,7 +23,7 @@ if (($transferEnvironment??Environment::Test)===Environment::Live) { config(['ap
 extract(commerceFixture(true,environment:$transferEnvironment??Environment::Test,active:$activeCommerceFixture??true,registrars:$fixtureTransferRegistrars??['enom','namesilo'],nameSiloLocal:$fixtureNameSiloLocal??true)); $clock ??= new FakeClock($now);
 // NameSilo-only consumers retain the historical slot used by their genuine transfer callbacks.
 if(($fixtureTransferRegistrars??null)===['namesilo']){$tlds=[1=>$tlds[0]];}
-$guard=new Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard(new Paymenter\Extensions\Servers\Domains\Services\HolderPricing($prices),$clock); $guard->boot();
+$guard=new Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard(new Paymenter\Extensions\Servers\Domains\Services\HolderPricing(),$clock); $guard->boot();
 Carbon\Carbon::setTestNow($now); Carbon\CarbonImmutable::setTestNow($now); Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();
 $state = (object) ['query'=>null,'calls'=>[],'reads'=>0,'readers'=>[],'premium'=>false,'available'=>true,'funds'=>'100.00','mode'=>'','profile'=>[], 'id'=>100,'during'=>null,'rdap'=>0,'rdapUnknown'=>false,'rdap404'=>false,'createShape'=>'nested','enomOrigin'=>($transferEnvironment??Environment::Test)===Environment::Live?'https://reseller.enom.com/interface.asp':'https://resellertest.enom.com/interface.asp'];
 foreach ($tlds as $tld) { App\Models\Server::find($tld->server_id)->settings()->create(['key'=>'domains_transfer_endings','value'=>'com']); }

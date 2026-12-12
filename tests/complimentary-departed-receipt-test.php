@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts, DepartureProof, HolderPricing, PricingRule, Refunds};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
-(new NativeDomainGuard(new HolderPricing($prices), $clock))->boot();
+(new NativeDomainGuard(new HolderPricing(), $clock))->boot();
 app()->instance(Clock::class, $clock); app()->instance(Refunds::class, new Refunds($clock));
 $staff = commerceUser();
 $staff->update(['role_id' => Role::create(['name' => 'Complimentary departed receipts', 'permissions' => ['admin.domains.fund']])->id]);

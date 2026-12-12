@@ -14,7 +14,7 @@ foreach (['domains_billing_enabled', 'domains_manual_renewals_enabled'] as $key)
     $server->settings()->updateOrCreate(['key'=>$key], ['value'=>true, 'type'=>'boolean']);
 }
 $clock->instant = new DateTimeImmutable('2027-09-27T12:00:00Z');
-$guard = new NativeDomainGuard(new HolderPricing($prices), $clock); $guard->boot();
+$guard = new NativeDomainGuard(new HolderPricing(), $clock); $guard->boot();
 $billing = new DomainBilling($bindings, $guard, $clock, catalogue: $GLOBALS['caps']??null);
 $debt = static fn () => serialize([DB::table('invoices')->get(), DB::table('invoice_items')->get(), DB::table('domains_operations')->get()]);
 $before = $debt();

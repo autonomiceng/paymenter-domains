@@ -79,7 +79,7 @@ foreach (['orders', 'services'] as $table) {
 $phase = null; $armed = null;
 foreach (['before-guard' => 'saving', 'after-guard-before-sql' => 'updating'] as $point => $event) {
     if ($event === 'updating') {
-        (new NativeDomainGuard(new HolderPricing($prices), new \Paymenter\Extensions\Servers\Domains\Data\SystemClock))->boot();
+        (new NativeDomainGuard(new HolderPricing(), new \Paymenter\Extensions\Servers\Domains\Data\SystemClock))->boot();
     }
     $listener = static function ($row) use (&$phase, &$armed, $point): void {
         if ($armed === get_class($row) && $phase === $point) { Fiber::suspend($point); }

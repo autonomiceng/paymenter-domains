@@ -54,7 +54,7 @@ $transport = new class($state) implements Transport {
 $registry = new RegistrarRegistry;
 $registry->register('enom', ['token'], $verify, fn ($b, $c) => new Driver(new ReadAdapter($b, 'account-enom', $c['token'], $transport), ['com']));
 $renewBindings = new AccountBindings($registry); $authority = new RenewalAuthority($renewBindings, $clock,$caps??null);
-$guard = new NativeDomainGuard(new HolderPricing($prices), $clock); $guard->boot(); Queue::fake();
+$guard = new NativeDomainGuard(new HolderPricing(), $clock); $guard->boot(); Queue::fake();
 $billing = new DomainBilling($bindings, $guard, $clock, $caps??null); $cycles = new RenewalCycles($bindings, $clock);
 $caps??=null;
 $observeRenewalCost=static function($binding)use($ports,$clock):void{

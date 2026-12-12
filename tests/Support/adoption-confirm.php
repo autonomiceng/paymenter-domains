@@ -15,7 +15,7 @@ function adoptionCommitFixture(\Paymenter\Extensions\Servers\Domains\Data\Enviro
     \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema::install();
     $permissions = ['admin.domains.view', 'admin.domains.adopt.preview', 'admin.domains.adopt', 'admin.domains.manage', 'admin.domains.fund', 'admin.services.update', 'admin.invoices.view'];
     Illuminate\Support\Facades\DB::table('roles')->where('id', $staff->role_id)->update(['permissions' => json_encode($permissions)]);
-    $guard = new \Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard(new \Paymenter\Extensions\Servers\Domains\Services\HolderPricing($prices), $clock);
+    $guard = new \Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard(new \Paymenter\Extensions\Servers\Domains\Services\HolderPricing(), $clock);
     $guard->boot(); \Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity::boot(); \Paymenter\Extensions\Servers\Domains\Services\NativeCancellation::boot();
     $commit = new \Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionCommit($mapping, $bindings, $clock);
     return [...$f, ...compact('commit', 'guard', 'permissions')];

@@ -130,7 +130,7 @@ foreach (['markup_percent', 'fixed'] as $mode) {
         same($total, number_format((float) $item->price->total, 2, '.', ''), $mode.': cart total '.$years);
         // Landing's breakdown reads this native annual plan and this same-account holder renewal.
         $first = $item->product->availablePlans()->first(fn ($plan) => $plan->billing_unit === 'year' && $plan->billing_period === 1)->price('USD');
-        $annual = (new \Paymenter\Extensions\Servers\Domains\Services\HolderPricing($prices, $caps))->renewal(
+        $annual = (new \Paymenter\Extensions\Servers\Domains\Services\HolderPricing($caps))->renewal(
             new \Paymenter\Extensions\Servers\Domains\Models\Domain(['server_id' => $binding->serverId, 'registrar_key' => $binding->registrarKey,
                 'account_fingerprint' => $binding->fingerprint, 'tld' => 'example.net']), 'USD', $clock->now());
         $breakdown = \Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport::lines(number_format((float) $first->total, 2, '.', ''), $annual->retail, $years);

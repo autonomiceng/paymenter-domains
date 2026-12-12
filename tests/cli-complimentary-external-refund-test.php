@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts, HolderPricing, PricingRule, Refunds};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 
-(new NativeDomainGuard(new HolderPricing($prices), $clock))->boot();
+(new NativeDomainGuard(new HolderPricing(), $clock))->boot();
 app()->instance(Clock::class, $clock);
 $refunds = new Refunds($clock); app()->instance(Refunds::class, $refunds);
 Gateway::create(['extension' => 'AeStripe', 'name' => 'Money receipt fixture', 'type' => 'gateway', 'enabled' => true]);

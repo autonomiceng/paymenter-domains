@@ -61,7 +61,7 @@ echo "Unpaid retirement money, send, sibling and age refusals passed.\n";
 require __DIR__.'/Support/installed.php';
 config(['settings.immutable_invoices_enabled'=>true]);
 App\Models\Setting::updateOrCreate(['key'=>'immutable_invoices_enabled'],['value'=>true,'type'=>'boolean']);
-installedPanel();(new NativeDomainGuard(new HolderPricing($prices),$clock))->boot();AcquisitionRetirement::boot();Queue::fake();
+installedPanel();(new NativeDomainGuard(new HolderPricing(),$clock))->boot();AcquisitionRetirement::boot();Queue::fake();
 $staff->role->update(['permissions'=>[...$staff->role->permissions,'admin.invoices.viewAny','admin.invoices.view','admin.invoices.update','admin.domains.operations.credit','admin.domains.operations.disposition']]);$staff->refresh();
 $paired=is_file(dirname(__DIR__).'/.cache/ae-pair/manifest.json');
 $intents=$cardReturns=[];$sends=0;$reads=0;$failCard=false;

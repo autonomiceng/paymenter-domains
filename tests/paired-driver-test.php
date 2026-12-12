@@ -70,7 +70,7 @@ $ports->apply(Paymenter\Extensions\Servers\Domains\Catalogue\Edit::override($b,'
 saveDefaultRule(['mode' => 'fixed', 'markup' => '0', 'round_up' => 'none',
     'fixed' => ['register' => '100.00', 'renew' => '40.00', 'transfer' => '100.00']], static fn($ending)=>activeFixtureRepublish($fixturePorts,$fixtureClock,$ending));
 scenarioSwitch($fixturePorts, $tlds[1]->server_id);
-$holder = new HolderPricing($prices);
+$holder = new HolderPricing();
 same('40.00', $holder->renewal($holdings[0], 'USD', $clock->now())->retail, 'Expensive non-selling Enom holder retains its own retail');
 same('10.40', $holder->renewal($holdings[2], 'USD', $clock->now())->retail, 'NameSilo retail is independent of expensive Enom');
 // Switch to no seller: both accounts remain readable for their existing holders.

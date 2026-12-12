@@ -27,7 +27,7 @@ $fixturePorts=$ports;$fixtureClock=$clock;
 $offers=new \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers($ports,$bindings,$native);
 $admission=activeFixtureAdmission($native,$offers,activeFixtureEligibility($bindings,$clock, $offers));$admission->boot();app()->instance(CartAdmission::class,$admission);
 $binder=new InvoiceBinding($admission,$native,$clock);app()->instance(InvoiceBinding::class,$binder);$binder->boot();
-NativeIdentity::boot();(new NativeDomainGuard(new HolderPricing($prices),$clock))->boot();
+NativeIdentity::boot();(new NativeDomainGuard(new HolderPricing(),$clock))->boot();
 // Rebuild the same synthetic credential contract in each native process.
 foreach(\Paymenter\Extensions\Servers\Domains\Models\Account::all()as$account){
     $server=\App\Models\Server::findOrFail($account->server_id);

@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 
 final class HolderPricing
 {
-    public function __construct(private readonly PriceCatalogue $catalogue, private readonly ?Capabilities $offers = null) {}
+    public function __construct(private readonly ?Capabilities $offers = null) {}
 
     public function renewal(Domain $domain, string $currency, \DateTimeImmutable $now, bool $lock = false, ?\Paymenter\Extensions\Servers\Domains\Models\Tld $locked = null): RenewalPrice
     {

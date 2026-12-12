@@ -17,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld
 use Paymenter\Extensions\Servers\Domains\Operations\Work\LifecycleProof;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEvidence, UnpaidAcquisitionProof};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionRetirement, BalanceReads, ComplimentaryAccounts, ContactDetails, ContactRecovery, ContactValidation, DomainReservations, HolderPricing, LocalAccountEnrollment, PricingRule, ObservationProjection, PayCheck, PriceCatalogue, Runtime};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionRetirement, BalanceReads, ComplimentaryAccounts, ContactDetails, ContactRecovery, ContactValidation, DomainReservations, HolderPricing, LocalAccountEnrollment, PricingRule, ObservationProjection, PayCheck, Runtime};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
@@ -561,7 +561,7 @@ final class ConsumerFixtures
     public static function bootMoneyGuard(Clock $clock): void
     {
         self::requireSyntheticRun();
-        (new NativeDomainGuard(new HolderPricing(app(PriceCatalogue::class)), $clock))->boot();
+        (new NativeDomainGuard(new HolderPricing(), $clock))->boot();
         AcquisitionRetirement::boot();
     }
 

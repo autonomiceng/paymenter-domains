@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult;
 use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts,ComplimentaryCosts,FundsWaits,HolderPricing};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
-(new NativeDomainGuard(new HolderPricing($prices),$clock))->boot();
+(new NativeDomainGuard(new HolderPricing(),$clock))->boot();
 $staff=commerceUser();$staff->update(['role_id'=>App\Models\Role::create(['name'=>'Funding closure','permissions'=>['admin.domains.fund','admin.domains.manage','admin.domains.costs']])->id]);
 ComplimentaryAccounts::set($user->id,$staff,true,'Cover test terms',$clock);
 Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());

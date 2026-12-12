@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{HolderPricing,UserDeletionSch
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{HoldingIdentityLock,NativeIdentity,NativeUserDeletion};
 app()->instance(\Paymenter\Extensions\Servers\Domains\Services\InvoiceBinding::class,$invoiceBinding);
-(new NativeDomainGuard(new HolderPricing($prices),$clock))->boot();NativeIdentity::boot();
+(new NativeDomainGuard(new HolderPricing(),$clock))->boot();NativeIdentity::boot();
 $op=$new(placeholderComFixtureName('delete-retained-placeholder.com'));
 $reject=static function(callable $call,string $message):void {
     $refused=false;try{$call();}catch(DomainException $e){same($message,$e->getMessage(),'Exact deletion refusal');$refused=true;}

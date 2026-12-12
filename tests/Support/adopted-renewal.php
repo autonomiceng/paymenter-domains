@@ -65,7 +65,7 @@ $transport = new class($state) implements Transport {
     $ports = new \Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts(new \Paymenter\Extensions\Servers\Domains\Catalogue\Projection($native),$clock,$renewBindings,static fn()=>null,static fn()=>true);
     $caps = new \Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities($ports,$clock,static fn()=>null);
     $authority = new RenewalAuthority($renewBindings, $clock,offers:$caps);
-    $guard = new NativeDomainGuard(new HolderPricing($prices), $clock); $guard->boot();
+    $guard = new NativeDomainGuard(new HolderPricing(), $clock); $guard->boot();
     $billing = new DomainBilling($renewBindings, $guard, $clock,catalogue:$caps);
     $state->name = 'example.com'; $state->price = '8.00';
     $clock->time = new DateTimeImmutable('2027-09-29T12:00:00Z');

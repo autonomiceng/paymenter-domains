@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
 same(2,(new ReflectionMethod(NativeDomainGuard::class,'persist'))->getNumberOfParameters(),'Projection accepts only the service and values; it owns its preimage');
 Queue::fake();
-$guard = new NativeDomainGuard(new HolderPricing($prices), $clock); $guard->boot();
+$guard = new NativeDomainGuard(new HolderPricing(), $clock); $guard->boot();
 app()->instance(Paymenter\Extensions\Servers\Domains\Services\InvoiceBinding::class, $invoiceBinding);
 NativeIdentity::boot();
 $initial = $new(placeholderComFixtureName('projection-initial-placeholder.com'), term: 3);

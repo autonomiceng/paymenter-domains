@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 
-$guard = new NativeDomainGuard(new HolderPricing($prices), $clock); $guard->boot(); $guard->boot();
+$guard = new NativeDomainGuard(new HolderPricing(), $clock); $guard->boot(); $guard->boot();
 $billing = new DomainBilling($bindings, $guard, $clock,catalogue: $GLOBALS['caps']??null); Queue::fake();
 // Boot guards BEFORE a real checkout: initial same-product annual projection remains admitted.
 $name=placeholderComFixtureName('billing-held-placeholder.com');$original=$fundedRegistration=$new($name,paid:false);
