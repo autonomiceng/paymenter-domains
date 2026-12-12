@@ -46,6 +46,7 @@ function curl_exec($h): bool {
     }
     $reply=match($command){
         'getPrices'=>['code'=>300,'com'=>$GLOBALS['nsCatalogueRow']??['registration'=>'10.00','renew'=>'12.00','transfer'=>'11.00'],
+            'ai'=>['registration'=>'80.00','renew'=>'80.00','transfer'=>'80.00'],
             'net'=>['registration'=>'13.00','renew'=>'14.00','transfer'=>'15.00']],
         'getAccountBalance'=>['code'=>300,'balance'=>'123.45'],
         'checkRegisterAvailability'=>['code'=>300,'available'=>[['domain'=>$p['domains'],'price'=>'10.00','premium'=>0,'duration'=>1]]],
@@ -68,8 +69,8 @@ $writes->run($review('test_renewal'),['accept'=>true,'verified'=>true]);
 $ports=CallerPorts::routed();$scheduler=OfferScheduler::routed();$storefront=app(Storefront::class);
 $offerPorts=new OfferPorts($bindings,$clock);same(25,$offerPorts->allowance($binding,RequestOrigin::Background),'NameSilo TEST shares catalogue headroom');
 $scheduler->sync($binding);$scheduler->tick(1);
-same(['getPrices'],$GLOBALS['nsCatalogueCalls'],'One installed account feed discovers both TLDs');
-same(2,Tld::where('server_id',$binding->serverId)->count(),'Both priced suffixes are retained');
+same(['getPrices'],$GLOBALS['nsCatalogueCalls'],'One installed account feed discovers all TLDs');
+same(3,Tld::where('server_id',$binding->serverId)->count(),'All priced suffixes are retained');
 $revision=static fn()=>$ports->readOffers(new Query($binding,['com'],'register'),Context::Staff)[0]->revision;
 $template = DB::transaction(fn () => DnsTemplate::create(['name'=>'Synthetic purchase nameservers','enabled'=>true,
     'nameservers'=>['ns1.provider.example','ns2.provider.example'], 'edited_by'=>$staff->id, 'reason'=>'Review default nameservers']));
@@ -81,13 +82,13 @@ $refuses=static function(callable $work):void {try{$work();}catch(\Throwable){re
 $offer=$storefront->offer('com','register',1);
 same(['$13.00','$15.60'],[$offer['price'],$offer['renew']],'Installed public route prices annual registration and retained renewal');
 expect($storefront->hasTransferOffers(),'NameSilo annual transfers follow the same seller and price gates');
-$readiness=OfferReadiness::routed()->review($account->fresh(),['registration'=>true,'transfer'=>true]);
+$readiness=OfferReadiness::routed()->review($account->fresh(),['registration'=>true,'transfer'=>true,'renewal'=>true]);
 same(null,$readiness['missing'],'Neutral activation readiness accepts supported NameSilo prices');
 $capabilities=Capabilities::routed();
 same([1],$capabilities->requireOrder($binding,'com','register',1,nameservers:$template->nameservers),'The installed writer admits annual registration');
 expect($capabilities->requireRenewal($binding,'com')->renewalSafe,'The price list admits annual renewal');
 $refuses(fn()=>$capabilities->requireOrder($binding,'com','register',1));
-same(['com','net'],$capabilities->endings($binding),'The account list supplies facts for both endings');
+same(['com','net'],$capabilities->endings($binding,'renew'),'The account list supplies annual renewals only where supported');
 $saleFailures=[];
 $saleRefuses=static function(callable $work,string $label)use(&$saleFailures):void {
     try{$work();}catch(\DomainException){return;}$saleFailures[]=$label;
@@ -112,7 +113,7 @@ try {
 same('On',$rows['Transfers (Experimental)']['value'],'Checklist accepts installed TEST transfer gate');
 $summary=\Paymenter\Extensions\Servers\Domains\Services\EnomLiveActivation::summary($account->fresh(),['registration'=>true,'renewal'=>true,'management'=>true,'transfer'=>true]);
 same([1,1,2],array_values($summary['counts']),'Shared activation summary reads each retained NS16 action');
-same(2,$summary['tlds'],'Renewals include both priced endings');
+same(2,$summary['tlds'],'Renewals include both annual endings');
 same('Cost + 30%',$rows['Customer pays']['value'],'Shared pricing summary uses the current default rule');
 same('Used by 1 TLD',$rows['Customer pays']['cause'],'Shared pricing summary counts retained catalogue defaults');
 same('.com',$rows['What you sell']['value'],'Checklist uses the current installed NS16 TLD selection');
