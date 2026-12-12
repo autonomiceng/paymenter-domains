@@ -62,22 +62,28 @@ final class StaffRefund
             || DB::transactionLevel()!==0) { throw new StaffReviewRefused(self::CHANGED); }
         ksort($lines,SORT_NUMERIC);
         $anchor = self::anchor(InvoiceMoney::peers([$invoiceId]));
-        $request = new MoneyRequest($anchor->domain,$actor->id);
+        $request = new MoneyRequest($anchor->domain??throw new StaffReviewRefused(self::CHANGED),$actor->id);
         $result = ReceiptReturns::close($anchor,$request,static function(array $l,array $prepared) use ($t,$lines,$reason,$anchor): array {
             self::authorize($l['staff'],$t['actor']);
             [$invoice,$payment] = self::payment($l,$t['invoice'],$t['payment']);
             if ($invoice->user_id!==$t['owner']) { throw new StaffReviewRefused(self::CHANGED); }
             $gateway = $prepared[$payment->transaction_id]??throw new ReceiptUnprepared(self::CHANGED);
             if (!$gateway instanceof StripeGateway) { throw new StaffReviewRefused(StripeGateway::REFUND_UNAVAILABLE); }
-            $money = InvoiceMoney::load($l,$t['invoice'],$peers);
             $key = $t['key'];
+            // Replay is a read even if a dispute now needs recovery. The anchor owns the original split.
+            $replay = collect(OperationAttempts::moneyDecisions([$anchor->id]))->contains('key',$key);
+            if ($replay) {
+                $peers = Operation::where('invoice_id',$invoice->id)->orderBy('id')->lockForUpdate()->get();
+                $money = InvoiceMoney::lockedRecord($l,$invoice->id,$peers);
+            } else { $money = InvoiceMoney::load($l,$invoice->id,$peers); }
             if ($prior = $money['staffRefunds'][$key]??null) {
                 if ($prior['actor']!==$t['actor'] || $prior['payment']!==$t['payment'] || $prior['lines']!==$lines) {
                     throw new StaffReviewRefused('This refund already has a different split or owner. Check the first request in Transactions and reopen Refund.');
                 }
                 return self::result($prior);
             }
-            if (self::anchor($peers)->id!==$anchor->id || InvoiceMoney::ledgerAllocation($money,$money['receipts'][$payment->id],$key)) {
+            $receipt = $money['receipts'][$payment->id]??throw new StaffReviewRefused(self::FUNDS);
+            if ($replay || self::anchor($peers)->id!==$anchor->id || InvoiceMoney::ledgerAllocation($money,$receipt,$key)) {
                 throw new StaffReviewRefused(self::CHANGED);
             }
             [$quote,$stamp,$bound] = self::review($l,$peers,$invoice,$payment,$money);
@@ -174,7 +180,12 @@ final class StaffRefund
         $holdings = [$l['domain']->id=>$l];
         foreach ($peers->sortBy(['domain_id','id']) as $peer) {
             if ($peer->funding_basis!=='paid_invoice') { throw new StaffReviewRefused(self::CHANGED); }
-            $holding = $holdings[$peer->domain_id]??=HoldingLocks::take($peer->domain,$l['staff']?->id,$l['advisory'],completeInvoices:true);
+            if (!isset($holdings[$peer->domain_id])) {
+                $seed = $peer->domain;
+                if ($seed?->user_id!==$invoice->user_id) { throw new StaffReviewRefused(self::CHANGED); }
+                $holdings[$peer->domain_id] = HoldingLocks::take($seed,$l['staff']?->id,$l['advisory'],completeInvoices:true);
+            }
+            $holding = $holdings[$peer->domain_id];
             $op = $holding['operations']->firstWhere('id',$peer->id);
             if (!$op || $holding['user']->id!==$invoice->user_id || $op->invoice_id!==$invoice->id) {
                 throw new StaffReviewRefused(self::CHANGED);
@@ -184,7 +195,8 @@ final class StaffRefund
             $stamps[] = StaffOperationReview::stamp($op,$holding['domain']);
             if (InvoiceMoney::waiverNote($op,$invoice)!==null) { $waived[] = $item->id; }
             $prior[$item->id] = ($prior[$item->id]??0)+ReturnOutcome::of($op,$money)->amount();
-            if (isset($bindings[$item->id]) && $bindings[$item->id][0]->state!=='rejected') {
+            $previous = $bindings[$item->id][0]??null;
+            if ($previous && ($previous->state!=='rejected' || $previous->domain_id!==$op->domain_id || $previous->action!==$op->action)) {
                 throw new StaffReviewRefused(self::CHANGED);
             }
             $bindings[$item->id] = [$op,$holding];
@@ -219,6 +231,7 @@ final class StaffRefund
         $quote = ['currency'=>$invoice->currency_code,'refundable_minor'=>$limit,'refusal'=>$refusal,'lines'=>$lines,
             'delete_refusal'=>'Registrar deletion is unavailable. Keep completed domains or close a whole unsent request.'];
         $stamp = hash('sha256',json_encode([$quote,$stamps,$money['receipts'],$money['T'],$payment->fee,
+            $invoice->adjustmentNotes->map(fn($note)=>$note->getRawOriginal())->values(),
             $invoice->items->map(fn($item)=>$item->getRawOriginal())->values()],JSON_THROW_ON_ERROR));
         return [$quote,$stamp,$bindings];
     }

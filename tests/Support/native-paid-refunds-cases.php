@@ -42,17 +42,23 @@ $amount=PricingRule::minor($bill->total);
 $intent=['id'=>'pi_nativeRefund','status'=>'succeeded','amount'=>$amount,'amount_received'=>$amount,'currency'=>'usd',
     'customer'=>'cus_nativeRefund','metadata'=>['invoice_id'=>(string)$bill->id,'ae_stripe_gateway'=>'1']];
 $posts=[];
+$committed=false;
+Operation::updated(static function(Operation $op)use($unsent,&$committed):void {
+    if ($op->id===$unsent->id && $op->wasChanged('state') && $op->state==='rejected') {
+        DB::afterCommit(static function()use(&$committed):void { $committed=true; });
+    }
+});
 Http::swap(new class extends Illuminate\Http\Client\Factory {
     protected function newPendingRequest(){return parent::newPendingRequest()->setHandler(static fn()=>throw new RuntimeException('Unexpected provider transport'));}
 });
 Http::preventStrayRequests();
-Http::fake(static function($request)use(&$intent,&$posts,$unsent){
+Http::fake(static function($request)use(&$intent,&$posts,&$committed){
     $path=parse_url($request->url(),PHP_URL_PATH);
     if ($path==='/v1/payment_intents/'.$intent['id']) { return Http::response($intent); }
     if ($path==='/v1/refunds' && $request->method()==='GET') { return Http::response(['data'=>[],'has_more'=>false]); }
     if ($path==='/v1/refunds' && $request->method()==='POST') {
         $data=$request->data();
-        $posts[]=[$unsent->fresh()->state,(int)$data['amount']];
+        $posts[]=[$committed,(int)$data['amount']];
         return Http::response(['id'=>'re_nativeRefund','status'=>'succeeded','currency'=>'usd','created'=>time(),
             'payment_intent'=>$intent['id'],'amount'=>(int)$data['amount'],'metadata'=>$data['metadata']]);
     }
@@ -75,7 +81,7 @@ $q=StaffRefund::quote($actor,$bill->id,$payment->id,$key);
 $submit=fn()=>StaffRefund::decide($actor,$bill->id,$payment->id,$q['ticket'],[$unsent->invoice_item_id=>200],'Customer changed plans');
 $decision=$submit();
 same($decision,$submit(),'Real gateway replay after posting');
-same([['rejected',200]],$posts,'One refund send after the request closes');
+same([[true,200]],$posts,'One refund send after the request closure commits');
 same(['refunded','paid',200,200,0,$amount-200],[$gateway->receiptReturnStatus($bill,$intent['id'],$key)['state'],$bill->fresh()->status,
     PricingRule::minor($payment->fresh()->refunded_amount),PricingRule::minor($bill->fresh()->remaining),$bill->adjustmentNotes()->count(),
     InvoiceMoney::staffCardLimit(InvoiceMoney::project($bill->id),$payment->id)],'Real posting changes cash once and leaves a paid invoice with the outstanding balance');

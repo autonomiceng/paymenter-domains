@@ -16,8 +16,7 @@ final class RefundCandidates
     public const STAFF_CLOSED = 'Staff closed this request with a payment refund. Check Transactions before returning any more money.';
     public static function staffClosed(Operation $op): bool
     {
-        return $op->state==='rejected' && $op->safe_code==='refund_approved'
-            && ($op->closeAuthority()['reason']??null)===OperationWriter::STAFF_REFUND;
+        return $op->state==='rejected' && ($op->closeAuthority()['reason']??null)===OperationWriter::STAFF_REFUND;
     }
     private const PURCHASES = ['register', 'transfer'];
     private const SENT_REFUSALS = [RegistrationRefusals::CODE, TransferRejections::CODE];
@@ -50,10 +49,10 @@ final class RefundCandidates
     /** Stale answers still wait for staff. A recorded return has its own recovery path. */
     public static function waitsForStaff(Operation $op): bool
     {
-        if (self::staffClosed($op) || $op->state !== 'rejected' || $op->funding_basis !== 'paid_invoice' || !in_array($op->action, self::PURCHASES, true)
+        if ($op->state !== 'rejected' || $op->funding_basis !== 'paid_invoice' || !in_array($op->action, self::PURCHASES, true)
             || !in_array($op->safe_code, self::STAFF_CREDIT_CODES, true)) { return false; }
         try {
-            return !$op->returnMarked()
+            return !self::staffClosed($op) && !$op->returnMarked()
                 && (in_array($op->safe_code, self::SENT_REFUSALS, true) || (($attempt = $op->acquisitionAttemptFacts()) && PurchaseFinalAnswer::hasHistory($attempt)));
         } catch (\Illuminate\Contracts\Encryption\DecryptException | \DomainException) {
             return true;

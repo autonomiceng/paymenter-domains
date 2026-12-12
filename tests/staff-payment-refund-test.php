@@ -9,7 +9,7 @@ use App\Models\{Gateway, Invoice, InvoiceTransaction};
 use Illuminate\Support\Facades\{Auth, DB};
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundCandidates, StaffRefund};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundCandidates, StaffRefund};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, PricingRule, Refunds};
@@ -58,7 +58,7 @@ $decide=fn($row,$q,$lines)=>StaffRefund::decide($staff,$row->invoice_id,$row->id
 $refunds=app(Refunds::class);
 $noRetry=static function(Operation $op)use($refunds,$run,$refused):void {
     $op->refresh();
-    same([false,false],[RefundCandidates::matches($op),RefundCandidates::automatic($op)],'No automatic or staff retry candidate');
+    same([false,false,false],[RefundCandidates::matches($op),RefundCandidates::automatic($op),ReceiptReturns::retryableLine($op)],'No automatic or staff retry candidate');
     $before=[StaffCard::$requests,StaffCard::$sends,nativeFinancialSnapshot($op)];
     $refunds->retryPending($op->id-1,1);
     $refunds->creditRejected($op->id);
@@ -114,7 +114,15 @@ same([7500,300,700,10000,0],[$next['refundable_minor'],$next['lines'][$id]['retu
     PricingRule::minor($bill->fresh()->total),$bill->adjustmentNotes()->count()],'The prior local credit and each staff share count once while the debt remains');
 $noRetry($selected);
 
-// The same paid renewal can be stopped before claim, must wait after send, and can be kept once confirmed.
+// A queued registration still looks unsent on the request row after its worker takes the claim.
+$claimed=$new(placeholderComFixtureName('staff-claimed-placeholder.com'));
+$payment=$cardFor($claimed->invoice);
+$beforeClaim=$review($payment);
+expect($claims->claim($claimed->id)!==null,'Worker claimed the unsubmitted request');
+same(['queued','wait'],[$claimed->fresh()->state,$review($payment)['lines'][$claimed->invoice_item_id]['effect']],'A claim on the attempt blocks a queued request');
+$refused(fn()=>$decide($payment,$beforeClaim,[$claimed->invoice_item_id=>200]));
+
+// The same paid renewal must wait after send and can be kept once confirmed.
 [$op,$domain,$binding,$invoice]=$makeRenewal(placeholderComFixtureName('staff-renew-placeholder.com'));
 $payment=$cardFor($invoice);
 $line=$op->invoice_item_id;
