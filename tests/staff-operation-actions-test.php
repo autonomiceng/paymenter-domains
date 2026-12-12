@@ -36,7 +36,7 @@ $op=$held('staff-actions-placeholder.com'); $page=Livewire::actingAs($staff)->te
 $refusedWithout=static function(string $action,$op)use($staff,$all,$run):void {
     $staff->role->update(['permissions'=>array_values(array_diff($all,[StaffOperationReview::permission($action)]))]);
     try{$run($op->fresh(),$action);expect(false,'Without its permission the '.$action.' writer refuses');}
-    catch(Paymenter\Extensions\Servers\Domains\Services\StaffReviewRefused $refused){same("You don't have permission to do this.",$refused->getMessage(),'The '.$action.' writer refuses for its permission');}
+    catch(Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused $refused){same("You don't have permission to do this.",$refused->getMessage(),'The '.$action.' writer refuses for its permission');}
     finally{$staff->role->update(['permissions'=>$all]);}
 };
 $hiddenWithout=static function($page,string $action,$op)use($staff,$all,$refusedWithout):void {

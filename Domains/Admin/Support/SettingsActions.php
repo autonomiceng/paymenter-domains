@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferTerms, Revi
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness;
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\Fact, Presentation\Reader, Presentation\State, Renewal\BillingCalendar};
-use Paymenter\Extensions\Servers\Domains\Services\StaffReason;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 use Filament\Actions\{Action,ActionGroup};
 use Filament\Forms\Components\{Checkbox,Hidden,Radio,Select,Textarea,TextInput};
 use Filament\Schemas\Components\{Text,View};

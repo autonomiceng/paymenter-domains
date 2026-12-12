@@ -11,7 +11,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLi
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DepartureChecks, DomainObservation, EnomTestManagement, FreshTransaction, HoldingLocks, ObservationProjection, ObservationWork, OperationClaims, ReadDeferred, ReadFailure, StaffOperationReview, StaffReviewRefused, TestCatalogue};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DepartureChecks, DomainObservation, EnomTestManagement, FreshTransaction, HoldingLocks, ObservationProjection, ObservationWork, OperationClaims, ReadDeferred, ReadFailure, StaffOperationReview, TestCatalogue};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
 /** Shared bounded holding portion. Only its owner selects and advances account turns. */
 final class HoldingObservationWork
 {
@@ -148,7 +149,7 @@ final class HoldingObservationWork
     { if ($claim!=='') { DB::table('domains_observation_work')->where('id',$id)->where('claim',$claim)->update(['claim'=>null,'lease_until'=>0]); } }
     public function __construct(private readonly DomainObservation $observer, private readonly Clock $clock) {}
     /** Shared reviewed recovery; the selected scheduler supplies its captured generation guard. */
-    public function resume(int $id, string $reason, StaffOperationReview|\Paymenter\Extensions\Servers\Domains\Services\StaffSyncReview|null $review, \Closure $current): void
+    public function resume(int $id, string $reason, StaffOperationReview|\Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffSyncReview|null $review, \Closure $current): void
     {
         OperationClaims::outside(); if (!preg_match('/^[a-z][a-z0-9_]{4,63}$/D',$reason)) { throw new \InvalidArgumentException('Safe reason required.'); }
         $seed=Domain::findOrFail(DB::table('domains_observation_work')->where('id',$id)->value('domain_id'));

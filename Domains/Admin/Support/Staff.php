@@ -29,8 +29,8 @@ final class Staff
             if(isset(\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::NEEDS[$action])){continue;}
             $permissions[\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::permission($action)]=$label;
         }
-        foreach(\Paymenter\Extensions\Servers\Domains\Services\StaffHoldingReview::ACTIONS as $action=>$label){
-            $permissions[\Paymenter\Extensions\Servers\Domains\Services\StaffHoldingReview::permission($action)]=$label;
+        foreach(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview::ACTIONS as $action=>$label){
+            $permissions[\Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview::permission($action)]=$label;
         }
         return $permissions;
     }

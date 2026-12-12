@@ -1,7 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Services;
+namespace Paymenter\Extensions\Servers\Domains\Staff\Requests;
 /** Match character-based forms while refusing malformed UTF-8 and control characters. */
 final class StaffReason
 {

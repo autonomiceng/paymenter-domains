@@ -65,6 +65,9 @@ namespace Paymenter\Extensions\Servers\Domains\Renewal\Execution {
 namespace Paymenter\Extensions\Servers\Domains\Services {
     if (!function_exists(__NAMESPACE__.'\random_bytes')) { function random_bytes(int $length): string { return \NativeFixtureRandom::bytes($length, 'domains'); } }
 }
+namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings {
+    if (!function_exists(__NAMESPACE__.'\random_bytes')) { function random_bytes(int $length): string { return \NativeFixtureRandom::bytes($length, 'domains'); } }
+}
 namespace Paymenter\Extensions\Servers\Domains\Storefront\Search {
     if (!function_exists(__NAMESPACE__.'\random_bytes')) { function random_bytes(int $length): string { return \NativeFixtureRandom::bytes($length, 'domains'); } }
 }

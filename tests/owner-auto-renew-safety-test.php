@@ -47,13 +47,13 @@ $actions=\Paymenter\Extensions\Servers\Domains\Admin\Support\HoldingActions::mak
 $byName=[];foreach($actions as $action){$byName[$action->getName()]=$action;}
 expect($byName['stop']->isVisible()&&!$byName['resume']->isVisible(),'Staff can hard-stop an owner-Off holding');
 $l=DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Services\HoldingLocks::take($second));
-$ticket=\Paymenter\Extensions\Servers\Domains\Services\StaffHoldingReview::ticket($staffActor->id,$second->id,'stop',\Paymenter\Extensions\Servers\Domains\Services\StaffHoldingReview::stamp($l),$clock);
-(new \Paymenter\Extensions\Servers\Domains\Services\StaffHoldingReview($clock))->run($staffActor,$second->id,'stop',$ticket,'Stop renewal after ownership review');
+$ticket=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview::ticket($staffActor->id,$second->id,'stop',\Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview::stamp($l),$clock);
+(new \Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview($clock))->run($staffActor,$second->id,'stop',$ticket,'Stop renewal after ownership review');
 same('staff',$owners->present($second->fresh())->renewalOff,'Staff stop overrides owner Off');
 commerceReject(fn()=>$preference->set($user,$second->id,true));commerceReject(fn()=>$billing->invoice($second->id,$user));
 $l=DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Services\HoldingLocks::take($second));
-$ticket=\Paymenter\Extensions\Servers\Domains\Services\StaffHoldingReview::ticket($staffActor->id,$second->id,'resume',\Paymenter\Extensions\Servers\Domains\Services\StaffHoldingReview::stamp($l),$clock);
-(new \Paymenter\Extensions\Servers\Domains\Services\StaffHoldingReview($clock))->run($staffActor,$second->id,'resume',$ticket,'Resume after ownership review');
+$ticket=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview::ticket($staffActor->id,$second->id,'resume',\Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview::stamp($l),$clock);
+(new \Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview($clock))->run($staffActor,$second->id,'resume',$ticket,'Resume after ownership review');
 same('owner',$owners->present($second->fresh())->renewalOff,'Staff resume retains owner Off');
 // A rejected domain save never creates a false audit entry.
 [$saveDomain]=$holder('owner-save-failure-placeholder.com');$saveVeto=true;

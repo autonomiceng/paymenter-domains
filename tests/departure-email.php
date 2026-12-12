@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\{DB,Mail};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{DepartedHistory,Staff};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
-use Paymenter\Extensions\Servers\Domains\Services\{DepartureBlocked,HoldingDeparture,HoldingLocks,MoneyOutcome,StaffHoldingReview};
+use Paymenter\Extensions\Servers\Domains\Services\{DepartureBlocked,HoldingDeparture,HoldingLocks,MoneyOutcome};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 
 $nativeSuccessful=false;
 staffPanel();

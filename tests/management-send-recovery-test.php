@@ -54,11 +54,11 @@ $state->fault = 'GetRenew';
 app()->instance(\Paymenter\Extensions\Servers\Domains\Services\OwnerPorts::class,new \Paymenter\Extensions\Servers\Domains\Services\OwnerPorts(static fn()=>$driver));
 $before=count($state->calls);
 try{$staffRun($op);expect(false,'Recent slow read must throttle Check status');}
-catch(\Paymenter\Extensions\Servers\Domains\Services\StaffReviewRefused $e){expect(str_contains($e->getMessage(),'Try again'),'Throttled staff check gives the next step');}
+catch(\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused $e){expect(str_contains($e->getMessage(),'Try again'),'Throttled staff check gives the next step');}
 same($before,count($state->calls),'Staff cannot hammer an exhausted request');
 $clock->instant=$clock->now()->modify('+15 minutes');$before=count($state->calls);
 try{$staffRun($op);expect(false,'Outage must not be reported as Status checked');}
-catch(\Paymenter\Extensions\Servers\Domains\Services\StaffReviewRefused $e){expect(str_contains($e->getMessage(),'15 minutes'),'Failed staff read gives a plain retry step');}
+catch(\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused $e){expect(str_contains($e->getMessage(),'15 minutes'),'Failed staff read gives a plain retry step');}
 same($before+2,count($state->calls),'Spaced Check status performs a real read after the fast budget');
 $snapshot = $op->fresh()->managementAttempt();
 same([2, $lastRecoveryRead], [$snapshot->recovery['number'], $snapshot->recoveryRead],
@@ -97,7 +97,7 @@ app()->instance(\Paymenter\Extensions\Servers\Domains\Services\Runtime::class,ne
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class,$budget);
 $binding=$driver->capabilities()->binding;$origin=\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background;$lease=$budget->acquire($binding,$origin);$before=count($state->calls);
 try{$staffRun($op);expect(false,'Busy account must not report Status checked');}
-catch(\Paymenter\Extensions\Servers\Domains\Services\StaffReviewRefused $e){expect(str_contains($e->getMessage(),'account are busy')&&str_contains($e->getMessage(),'15 minutes'),'Busy account explains when to try again');}
+catch(\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused $e){expect(str_contains($e->getMessage(),'account are busy')&&str_contains($e->getMessage(),'15 minutes'),'Busy account explains when to try again');}
 same($before,count($state->calls),'Recovery respects the normal account read budget');$budget->release($binding,$origin,$lease);
 $clock->instant=$clock->now()->modify('+15 minutes');$before=count($state->calls);$staffRun($op);
 same($before+2,count($state->calls),'Spaced staff check reads beyond a full completed history');
