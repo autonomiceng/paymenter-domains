@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
 /** The write-once departure record and its pure checks. No queries. */
 final class DepartureProof
 {

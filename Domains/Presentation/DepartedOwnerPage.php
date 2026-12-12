@@ -7,7 +7,7 @@ use App\Models\Invoice;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\DepartedPage;
 use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\HoldingDeparture;
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
 /** The customer page of a confirmed departure (mocks 02, 02b, 02c), read from its saved record and the confirmation's
  * history entry only. It is read-only: the one link out is the way back, transfer or register again, on the existing
  * order pages. */
