@@ -123,7 +123,7 @@ app('view')->share('keys',array_fill_keys(Paymenter\Extensions\Servers\Domains\H
 $latestDom=storefrontDom(view('domains::partials.owner-management',['domain'=>$latest])->render());
 expect(str_contains($latestDom->query('//li[@id="dns"]/span[@class="domains-row__v"]')->item(0)?->textContent??'','2 records'),'Current two-record editor count remains visible beside older one-record family evidence');
 $stoppedAt='2026-11-05T10:47:00+00:00';
-$stoppedFacts=$failedFacts;$stoppedFacts['read_stopped']=true;$stoppedFacts['read_attempts']=5;$stoppedFacts['read_failed_at']=$stoppedAt;$stoppedFacts['read_code']='read_failed';$stoppedFacts['read_cause']=\Paymenter\Extensions\Servers\Domains\Services\HoldingReadRetry::STOPPED_CAUSE;
+$stoppedFacts=$failedFacts;$stoppedFacts['read_stopped']=true;$stoppedFacts['read_attempts']=5;$stoppedFacts['read_failed_at']=$stoppedAt;$stoppedFacts['read_code']='read_failed';$stoppedFacts['read_cause']=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::STOPPED_CAUSE;
 $stoppedHtml=view('domains::partials.record-families',['recordFamilies'=>$stoppedFacts,'staff'=>true])->render();
 $stoppedText=preg_replace('/\s+/',' ',strip_tags($stoppedHtml));
 expect(str_contains($stoppedText,'Stopped after 5 attempts. Last failure:'),'Stopped attempt and retained failure time have a visible separator');

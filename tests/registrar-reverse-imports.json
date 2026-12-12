@@ -40,6 +40,14 @@
  "Contracts/RegistrationTransport.php": [
   "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
  ],
+ "Holding/Observation/HoldingObservationWork.php": [
+  "Registrars\\Enom\\Accounts\\EnomLive",
+  "Registrars\\Enom\\Accounts\\EnomTestCallLimit",
+  "Registrars\\Enom\\Accounts\\EnomTestRegistration",
+  "Registrars\\Enom\\Accounts\\EnomTestRenewal",
+  "Registrars\\Enom\\Accounts\\EnomTestTransfer",
+  "Services\\EnomTestManagement"
+ ],
  "Installation/Registry.php": [
   "Registrars\\Enom\\Accounts\\EnomLiveCallSchema"
  ],
@@ -124,14 +132,6 @@
   "Registrars\\Enom\\TestOrderHistory",
   "Registrars\\NameSilo\\TestOrderHistory",
   "Services\\EnomLiveActivation"
- ],
- "Services/HoldingObservationWork.php": [
-  "Registrars\\Enom\\Accounts\\EnomLive",
-  "Registrars\\Enom\\Accounts\\EnomTestCallLimit",
-  "Registrars\\Enom\\Accounts\\EnomTestRegistration",
-  "Registrars\\Enom\\Accounts\\EnomTestRenewal",
-  "Registrars\\Enom\\Accounts\\EnomTestTransfer",
-  "Services\\EnomTestManagement"
  ],
  "Services/LiveReservations.php": [
   "Registrars\\Enom\\Accounts\\EnomLiveCallSchema"

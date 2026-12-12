@@ -402,8 +402,8 @@ expect(DomainQueries::alerting(Domain::whereKey($d->id))->exists(),'The open ale
 expect(isset(Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::stoppedIds(collect([$d]))[$d->id]),'The list reads the hold without a job as stopped');
 $sweep($d);expect($observation($d),'The sweep records the hold without a job');
 // The sweep uses the reader's retry limit and stopped codes: a retry still queued is clear, a stopped incomplete read is not.
-$d=$row('active',null,null);Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::queueInitial($d,$instant);
-$work=Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::current($d);
+$d=$row('active',null,null);Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::queueInitial($d,$instant);
+$work=Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::current($d);
 $work->update(['safe_code'=>'read_failed','tries'=>1,'due_at'=>$timestamp+600]);ObligationAlerts::record($d,'observation_review',$timestamp-60);
 $sweep($d);expect(!$observation($d),'A failed read with its retry queued is not a stopped sync');
 $work->update(['safe_code'=>'records_incomplete','tries'=>0]);
@@ -416,12 +416,12 @@ same($queries($heldPage->take(1)),$queries($heldPage),'Three held domains read i
 // Disabled record reads need recovery only without a next read; active holdings and transient retries keep theirs.
 $heldWork=collect();$stoppedExpected=[];
 foreach ([['grace','records_disabled',true],['active','read_failed',false],['active','records_disabled',false]] as [$status,$code,$stopped]) {
-    $h=$row($status,null,null);Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::queueInitial($h,$instant);
-    Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::current($h)->update(['safe_code'=>$code,
-        'tries'=>Paymenter\Extensions\Servers\Domains\Services\HoldingReadRetry::LIMIT-1,'due_at'=>$timestamp+600]);
+    $h=$row($status,null,null);Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::queueInitial($h,$instant);
+    Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::current($h)->update(['safe_code'=>$code,
+        'tries'=>Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::LIMIT-1,'due_at'=>$timestamp+600]);
     $records::hold($h,'caa_unsupported',$instant);$h=$h->fresh();$heldWork->push($h);
     $stoppedExpected[$h->id]=$stopped;
-    same($stopped,Paymenter\Extensions\Servers\Domains\Services\HoldingReadRetry::status($h)['next_read']===null,'The fixture stops only when no next read is scheduled');
+    same($stopped,Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::status($h)['next_read']===null,'The fixture stops only when no next read is scheduled');
 }
 DB::enableQueryLog();DB::flushQueryLog();$stoppedIds=$records::stoppedIds($heldWork);$heldWorkQueries=count(DB::getQueryLog());DB::disableQueryLog();
 same($queries($heldWork->take(1)),$heldWorkQueries,'Held domains with current work use the same query count for one or three domains');
@@ -431,8 +431,8 @@ foreach ($heldWork as $h) {
     same($stoppedExpected[$h->id],isset($stoppedIds[$h->id]),'The stopped list preserves scheduled reads for disabled records and retries below the limit');
 }
 // A held grace domain with its retry queued is read again by the scheduler, so sync has not stopped.
-$d=$row('grace',null,null);Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::queueInitial($d,$instant);
-Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::current($d)->update(['safe_code'=>'read_failed','tries'=>1,'due_at'=>$timestamp+600]);
+$d=$row('grace',null,null);Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::queueInitial($d,$instant);
+Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::current($d)->update(['safe_code'=>'read_failed','tries'=>1,'due_at'=>$timestamp+600]);
 $records::hold($d,'caa_unsupported',$instant);$d=$d->fresh();
 expect(!$records::stopped($d)&&!isset($records::stoppedIds(collect([$d]))[$d->id]),'A held grace domain with its retry queued has not stopped sync');
 $d=$row('registration_pending','register','held','staff_review_required');

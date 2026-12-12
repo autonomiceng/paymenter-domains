@@ -38,6 +38,9 @@ namespace Paymenter\Extensions\Servers\Domains\Catalogue\Publication {
 namespace Paymenter\Extensions\Servers\Domains\Holding\Adoption {
     if (!function_exists(__NAMESPACE__.'\random_bytes')) { function random_bytes(int $length): string { return \NativeFixtureRandom::bytes($length, 'domains'); } }
 }
+namespace Paymenter\Extensions\Servers\Domains\Holding\Observation {
+    if (!function_exists(__NAMESPACE__.'\random_bytes')) { function random_bytes(int $length): string { return \NativeFixtureRandom::bytes($length, 'domains'); } }
+}
 namespace Paymenter\Extensions\Servers\Domains\Http {
     if (!function_exists(__NAMESPACE__.'\random_bytes')) { function random_bytes(int $length): string { return \NativeFixtureRandom::bytes($length, 'domains'); } }
 }

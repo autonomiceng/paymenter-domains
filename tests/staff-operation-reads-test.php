@@ -145,7 +145,7 @@ $noRow->assertActionVisible('sync_now');
 [$solo]=$prepare(placeholderComFixtureName('staff-solo-placeholder.com'));$run($solo,'recheck');$soloDomain=$solo->domain->fresh();
 DB::table('domains_observation_work')->where('domain_id',$soloDomain->id)->delete();$removeFixtureRequest($solo->id);
 $soloWork=DB::table('domains_observation_work')->insertGetId(['server_id'=>$soloDomain->server_id,'account_fingerprint'=>$soloDomain->account_fingerprint,'domain_id'=>$soloDomain->id,
-    'generation'=>$soloDomain->authority_generation,'phase'=>\Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::phase($soloDomain),'due_at'=>0,'safe_code'=>'read_unavailable','tries'=>5]);
+    'generation'=>$soloDomain->authority_generation,'phase'=>\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::phase($soloDomain),'due_at'=>0,'safe_code'=>'read_unavailable','tries'=>5]);
 $savedPolicy=$soloDomain->renewal_policy??[];
 foreach([99,100] as $rows){
     $seedAudit($soloDomain->fresh(),'renewal_policy',[...$savedPolicy,'staff_holdings'=>array_fill(0,$rows,['action'=>'resume_observation'])]);
@@ -190,7 +190,7 @@ $resumedPage=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$r
 same('scheduled',$resume->fresh()->policy['status_check']['outcome'],'Resume clears stale status');same($clock->now()->getTimestamp(),$resume->fresh()->policy['status_check']['next_at'],'Resume is due immediately');same(0,$resume->fresh()->policy['reconciliation']['polls'],'Bounded read budget reset');same($original,$resume->fresh()->acquisitionAttempt()?->attempt(),'Read resume cannot reset attempt');
 // Registration confirmation makes record sync eligible and queues its initial work.
 $resumedPage->callAction('recheck')->assertNotified('Registrar checked');$resume=$resume->fresh();
-$jobKey=['domain_id'=>$resume->domain_id,'generation'=>$resume->authority_generation,'phase'=>\Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::phase($resume->domain->fresh())];
+$jobKey=['domain_id'=>$resume->domain_id,'generation'=>$resume->authority_generation,'phase'=>\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::phase($resume->domain->fresh())];
 DB::table('domains_observation_work')->updateOrInsert($jobKey,['server_id'=>$resume->server_id,'account_fingerprint'=>$resume->account_fingerprint,'due_at'=>0,'safe_code'=>'read_unavailable','tries'=>5]);
 $job=DB::table('domains_observation_work')->where($jobKey)->value('id');
 // Resume sync lives on the domain page; the request page does not offer it.

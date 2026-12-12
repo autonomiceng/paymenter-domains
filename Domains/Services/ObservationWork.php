@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
 /** No installed schedule or writer. One turn/account, bounded discovery and one read job/turn. */
 final class ObservationWork
 {

@@ -5,7 +5,8 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{Facts,FactsObserved,OfferSta
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Price,SalesPolicy,Tld};
 use Paymenter\Extensions\Servers\Domains\Data\RequestContext;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,DomainObservation,HoldingObservationWork};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,DomainObservation};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
 use Illuminate\Support\Facades\DB;
 
 // Arrange pending projection work directly: publishing through the Writer here would precede the tested fault.

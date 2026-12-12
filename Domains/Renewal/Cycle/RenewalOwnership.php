@@ -6,7 +6,8 @@ use Illuminate\Support\Facades\{DB, Schema};
 use Paymenter\Extensions\Servers\Domains\Data\DomainSnapshot;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
-use Paymenter\Extensions\Servers\Domains\Services\{HoldingReadRetry, ObligationAlerts};
+use Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry;
 /** Collection fence only. A missing holding is not proof to retire debt or release its name. */
 final class RenewalOwnership
 {

@@ -5,7 +5,8 @@ require __DIR__.'/Support/renewal-execution.php';
 require_once __DIR__.'/Support/observation-work.php';
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Data\{DateEvidence, DomainSnapshot, ExpiryPrecision, TransferStatus};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainObservation, HoldingObservationWork, ObservationProjection, ObservationSchema};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainObservation, ObservationProjection, ObservationSchema};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
 
 ObservationSchema::install();
 $failures=[];

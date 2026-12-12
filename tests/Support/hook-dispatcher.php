@@ -3,7 +3,8 @@
 declare(strict_types=1);
 use App\Models\Service;
 use Illuminate\Support\Facades\{DB,Event,Log,View};
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, CartAdmission, InvoiceBinding, NativeCancellation, NativeDomainGuard, NativeExpiry, NativeIdentityDiscrepancies, NativeServerGuard};
+use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, CartAdmission, InvoiceBinding, NativeCancellation, NativeDomainGuard, NativeExpiry, NativeServerGuard};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentityDiscrepancies;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{HoldingIdentityLock, NativeIdentity, NativeIdentityParents, NativeUserDeletion};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\NativeStock;
 use Paymenter\Extensions\Servers\Domains\Money\Native\{InvoiceFunding, NativePaidHooks};

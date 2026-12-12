@@ -4,7 +4,8 @@
 declare(strict_types=1);
 require __DIR__.'/Support/owner-records.php';
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,DomainObservation,HoldingObservationWork,ObservationSchema};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,DomainObservation,ObservationSchema};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
 ObservationSchema::install();[$d,$driver,$original]=$holding(placeholderComFixtureName('inflight-repair-placeholder.com'));
 $worker=new HoldingObservationWork(new DomainObservation($readBindings,$clock,new AccountReadBudget($clock)),$clock);
 $queue=(object)['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint];$guard=static fn()=>null;

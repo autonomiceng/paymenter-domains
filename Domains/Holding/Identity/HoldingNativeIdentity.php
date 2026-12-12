@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Holding\Identity;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\{HoldingNativeMarkersUnavailable, NativeCatalogue};
+use Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue;
 
 /** One structural identity from the already locked native prefix. Never acquisition proof. */
 final class HoldingNativeIdentity

@@ -1,10 +1,11 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Services;
+namespace Paymenter\Extensions\Servers\Domains\Holding\Identity;
 use App\Models\{Order,Service,User};
 use Illuminate\Support\Facades\{DB,Log,Schema};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Paymenter\Extensions\Servers\Domains\Services\{HookRegistration, ObligationAlerts};
 
 /** Diagnostic only. No deletion veto, dispatch authority or automatic native reconstruction. */
 final class NativeIdentityDiscrepancies

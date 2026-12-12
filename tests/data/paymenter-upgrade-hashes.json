@@ -316,7 +316,7 @@
           "Domains/Services/RuntimeWork.php",
           "Domains/Money/Native/NativePaidHooks.php",
           "Domains/Services/AcquisitionRetirement.php",
-          "Domains/Services/NativeActivationInformation.php"
+          "Domains/Catalogue/Publication/NativeActivationInformation.php"
         ],
         "review": "Re-qualify the native paid matrix: mixed Credit/hosting, jobs before Service save, duplicate wakes, terminal refunds/reactivation, Paid after-commit recovery, model-event capability checks and product information mail rendering.",
         "files": {

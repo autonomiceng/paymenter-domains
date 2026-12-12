@@ -97,7 +97,7 @@ final class DomainNotices
             return ['title'=>'Registration not confirmed by the registrar.','body'=>$unreadable?DomainDecisions::UNREADABLE:($facts['registrar_reply']??null),'tone'=>$unreadable?'danger':'warning',
                 'action'=>['label'=>'Check request #'.$op->id,'url'=>Facts::url(fn()=>OperationResource::getUrl('view',['record'=>$op->id]))]];
         }
-        $read=\Paymenter\Extensions\Servers\Domains\Services\HoldingReadRetry::status($d);
+        $read=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::status($d);
         // A read problem leads the head, but late money and its invoice stay beside it: staff resolve both.
         $payment=self::paymentNotice($d);
         $withPayment=static fn(array $notice):array=>$payment===null?$notice:[...$notice,
@@ -110,7 +110,7 @@ final class DomainNotices
                     .(DomainDecisions::syncNow($d)?'Then use Sync now.':'Ask staff who can sync this domain.'),
                 'action'=>['label'=>'Open registrar account','url'=>Facts::url(fn()=>RegistrarFacts::accountUrl((int)$d->server_id))]]);
         }
-        if (!DomainDecisions::ended($d)&&$read['read_review']&&!\Paymenter\Extensions\Servers\Domains\Services\HoldingReadRetry::retryableHold($d)) {
+        if (!DomainDecisions::ended($d)&&$read['read_review']&&!\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::retryableHold($d)) {
             $name=trim((string)\App\Models\Server::whereKey($d->server_id)->value('name'));
             // A failed read is not ownership proof. Name the possible cause without stopping recovery.
             $account='The domain may not be in '.($name!==''?'the assigned account: '.$name.'.':'its assigned registrar account.').' Check the account.';

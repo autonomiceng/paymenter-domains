@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\DomainStatus, Presentation\Missing, Presentation\RequestStatus, Presentation\StaffTime, Renewal\BillingCalendar};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainStates, HoldingObservationWork, ObligationAlerts, ObservationProjection, ObservationWork, OwnedDomains, StaffHoldingReview, StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainStates, ObligationAlerts, ObservationProjection, ObservationWork, OwnedDomains, StaffHoldingReview, StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
@@ -106,8 +107,8 @@ final class DomainDecisions
             // A strictly newer ownership read of the same identity answers membership, while the hold keeps its own notice until records are read again.
             // Retained renewal proof also checks the provider reference, unlike generic observation facts.
             $drift=ObservationRecords::held($d)&&($observation['record_hold']['reason']??null)==='ownership_drift';
-            $absent=RenewalOwnership::blocked($d)||\Paymenter\Extensions\Servers\Domains\Services\HoldingReadRetry::absent($d)
-                ||$drift&&!\Paymenter\Extensions\Servers\Domains\Services\HoldingReadRetry::ownedAfter($d,$observation['record_hold']['at']??null);
+            $absent=RenewalOwnership::blocked($d)||\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::absent($d)
+                ||$drift&&!\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::ownedAfter($d,$observation['record_hold']['at']??null);
             $f['In registrar account']=Facts::row($absent?'No':Facts::flag($facts['owned']??null,'Yes','No'),sub:$absent||isset($facts['owned'])?null:$unread);
             // Before the first registrar read, the customer page says Checking (RecordFamilies initial_read_pending); the staff row waits too.
             try { $first=!$pending&&!$d->last_synced_at&&(($families??\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d,app(Clock::class)->now()))['initial_read_pending']??false); }
@@ -337,7 +338,7 @@ final class DomainDecisions
     { return $d->status==='registration_pending'&&$d->latestAcquisition?->action==='register'&&in_array($d->latestAcquisition->state,['pending','uncertain'],true); }
     private static function readCause(Domain $d): string
     {
-        $read=\Paymenter\Extensions\Servers\Domains\Services\HoldingReadRetry::status($d);
+        $read=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::status($d);
         // The records head shows the error code, and the notice body the one step.
         return $read['read_cause']??'Registrar read stopped.';
     }
@@ -347,7 +348,7 @@ final class DomainDecisions
     {
         Staff::requireView();
         try {
-            $retryable=\Paymenter\Extensions\Servers\Domains\Services\HoldingReadRetry::retryableHold($d);
+            $retryable=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::retryableHold($d);
             if($retryable&&\Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords::pending($d)){return null;}
             if (!ObservationRecords::stopped($d)) {
                 if($retryable){return null;}
@@ -355,8 +356,8 @@ final class DomainDecisions
                 return ['text'=>ucfirst(self::familyName($d->observation['record_hold']['family']??null)??'DNS records').' held '.self::untilRead($next).'.','stopped'=>false];
             }
             if (!ObservationRecords::held($d)) { return ['text'=>self::readCause($d),'stopped'=>true]; }
-            $read=\Paymenter\Extensions\Servers\Domains\Services\HoldingReadRetry::status($d);
-            if($retryable&&$read['read_attempts']>=\Paymenter\Extensions\Servers\Domains\Services\HoldingReadRetry::LIMIT){
+            $read=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::status($d);
+            if($retryable&&$read['read_attempts']>=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::LIMIT){
                 $family=self::familyName($d->observation['record_hold']['family']??null)??'DNS records';
                 $action=self::syncNow($d)?'use Sync now to try again':'ask staff who can sync this domain';
                 return ['text'=>"Couldn't read ".$family.' after '.$read['read_attempts'].' attempts; '.$action.'.','stopped'=>true];
@@ -414,7 +415,7 @@ final class DomainDecisions
      * @return ?array{0:string,1:?int} */
     private static function readProblem(Domain $d): ?array
     {
-        try{$read=\Paymenter\Extensions\Servers\Domains\Services\HoldingReadRetry::status($d);}
+        try{$read=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::status($d);}
         catch(\Illuminate\Contracts\Encryption\DecryptException){return [self::UNREADABLE,null];}
         if(!$read['read_code']){return null;}
         if($read['read_stopped']){return [$read['read_cause'].' '.self::restart($d),null];}

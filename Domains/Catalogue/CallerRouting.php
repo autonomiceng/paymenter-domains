@@ -11,8 +11,9 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionOffers, CartAdmission, CheckoutEligibility, HoldingObservationWork, NativeCatalogue, PayCheck,
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionOffers, CartAdmission, CheckoutEligibility, NativeCatalogue, PayCheck,
     PriceCatalogue, Runtime, RuntimePorts, StaffSettingsWrites, Storefront};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
 
 /** One construction point. A private inspection never grants execution or caches future services. */
 final class CallerRouting

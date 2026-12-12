@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
-use Paymenter\Extensions\Servers\Domains\Services\NativeActivationInformation;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\NativeActivationInformation;
 
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;

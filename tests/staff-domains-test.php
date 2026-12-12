@@ -18,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries;
 use Paymenter\Extensions\Servers\Domains\Policies\DomainPolicy;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 staffPanel(); [$held,$active,$long]=staffData();
 function staffFilter($page, string $name, mixed $value) {
@@ -134,8 +134,8 @@ $sync=static function()use($held): array { $f=DomainDecisions::for($held->fresh(
 foreach ([['read_unavailable',1],['budget_exhausted',5]] as [$code,$tries]) {
     DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>$code,'tries'=>$tries]);
     same(['Read stopped',null],$sync(),'Stopped read row does not repeat the notice or cause');
-    same($code,\Paymenter\Extensions\Servers\Domains\Services\HoldingReadRetry::status($held->fresh())['read_code'],'Stopped read retains its exact safe cause');
-    same($tries,\Paymenter\Extensions\Servers\Domains\Services\HoldingReadRetry::status($held->fresh())['read_attempts'],'Stopped read retains its attempt count');
+    same($code,\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::status($held->fresh())['read_code'],'Stopped read retains its exact safe cause');
+    same($tries,\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::status($held->fresh())['read_attempts'],'Stopped read retains its attempt count');
 }
 foreach ([null,'healthy_pending','refreshed','unresolved'] as $code) {
     DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>$code,'tries'=>2]);

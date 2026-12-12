@@ -167,7 +167,7 @@ same([1,0,null,null,$clock->now()->getTimestamp()],[(int)$job->resumes,(int)$job
 ObservationRecords::hold($readDomain->fresh(),'records_unavailable',$clock->now());
 commerceReject(fn()=>$resume($staff,$ticket($staff)));
 expect(ObservationRecords::held($readDomain->fresh()),'Record hold stays visible until the queued read confirms recovery');
-same($clock->now()->getTimestamp(),Paymenter\Extensions\Servers\Domains\Services\HoldingReadRetry::status($readDomain->fresh(),$clock->now())['next_read'],'The existing automatic read owns record-only recovery');
+same($clock->now()->getTimestamp(),Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::status($readDomain->fresh(),$clock->now())['next_read'],'The existing automatic read owns record-only recovery');
 same(1,(int)DB::table('domains_observation_work')->where('id',$readJob)->value('resumes'),'An already queued read needs no second staff resume');
 same(1,count(array_filter($op->fresh()->policy['staff_actions'],static fn($a)=>$a['action']==='resume_observation')),'The accepted resume retains staff audit');
 same(1,count($readDomain->fresh()->observation['resumptions']),'The accepted resume retains holding audit');
