@@ -93,6 +93,8 @@ final class RegistryFields
     public static function supported(array $schema): bool
     {
         foreach ($schema as $field) {
+            // GetExtAttributes leaves this child empty. Checkout supplies the country list.
+            if ($field['name'] === 'global_cc_us' && $field['child']) { continue; }
             if (!$field['text'] && !$field['options']) { return false; }
         }
         return true;

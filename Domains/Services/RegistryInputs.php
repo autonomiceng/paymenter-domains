@@ -22,7 +22,10 @@ final class RegistryInputs
             $names = array_column($schema, 'name');
             sort($names);
             if (count($schema) !== 3 || $names !== ['global_cc_us','us_nexus','us_purpose']) { return false; }
-            foreach ($schema as $field) { if (empty($field['options'])) { return false; } }
+            foreach ($schema as $field) {
+                if ($field['name'] === self::ENOM['country'] && ($field['child'] ?? false) && ($field['options'] ?? null) === []) { continue; }
+                if (empty($field['options'])) { return false; }
+            }
             return true;
         }
         $parts = explode('.', $tld);
@@ -37,6 +40,7 @@ final class RegistryInputs
             $fields = array_column($schema, 'options', 'name');
             $choices['country'] = array_diff_key(config('app.countries'), ['US'=>true, ''=>true]);
             foreach (self::ENOM as $key=>$wire) {
+                if ($key === 'country' && $fields[$wire] === []) { continue; }
                 $choices[$key] = array_intersect_key($choices[$key], array_flip(array_column($fields[$wire] ?? [], 'value')));
             }
         }
