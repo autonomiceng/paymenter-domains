@@ -286,6 +286,7 @@
             const template = document.createElement('template'); template.innerHTML = data.html.trim();
             const next = template.content.firstElementChild;
             if (!registration) next.classList.toggle('is-first', row.classList.contains('is-first'));
+            else if (data.status === 'in_cart') next.querySelector('.domains-result__name').replaceWith(row.querySelector('.domains-result__name'));
             row.replaceWith(next);
             if (registration && !selectedOrder) selectOrder(next.querySelector('[data-register-order]'));
         };

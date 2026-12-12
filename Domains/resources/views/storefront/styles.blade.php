@@ -1,5 +1,4 @@
-/* Registration results share their column sizes with the header, then stack inside the available width. */
-.domains.domains-registration :is(.domains-head-main, .domains-searchbar, .domains-endings),
+.domains.domains-registration :is(.domains-acquire-tabs, .domains-searchbar, .domains-endings) { max-width: none; }
 .domains .domains-price-search .domains-searchbar { max-width: 45rem; }
 .domains.domains-registration .domains-head-main { align-items: center; }
 .domains.domains-registration .domains-head-actions { margin-inline-start: auto; }
@@ -8,7 +7,7 @@
 .domains .domains-price-filter .domains-input { width: min(18rem, 100%); }
 .domains.domains-registration [data-register-results], .domains.domains-registration [data-register-none] { margin-top: 1.5rem; }
 .domains .domains-register-results {
-    container-type: inline-size;
+    container-type: inline-size; border-radius: .5rem;
     --register-columns: fit-content(60%) minmax(6.5rem, 1fr) 7rem 13rem 9.5rem;
 }
 .domains .domains-register-results :is(.domains-register-columns, .domains-result) {
@@ -69,14 +68,14 @@
 }
 
 /* Suggestions: available names only, in a dense grid. A tile waits as an empty placeholder in its own place. */
-.domains .domains-register-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: .5rem;
+.domains .domains-register-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: .5rem;
     margin: 1.5rem 0 0; padding: 0; list-style: none; }
 .domains .domains-tile, .domains .domains-tile form { display: grid; margin: 0; border-radius: .5rem; }
 .domains .domains-tile[hidden] { display: none; }
 .domains .domains-register-failed:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: 1rem 0 0; }
 .domains .domains-tile:not(:has(form)) { min-height: 3.625rem; border: 1px solid var(--e-line); background: color-mix(in srgb, var(--e-panel) 50%, transparent); }
-.domains .domains-tile__add { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: .75rem; min-height: 3.625rem;
-    padding: .5rem .875rem; border: 1px solid var(--e-line); border-radius: inherit; background: var(--e-panel); color: var(--e-fg); font: inherit;
+.domains .domains-tile__add { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: .5rem; min-height: 3.625rem;
+    padding: .5rem .75rem; border: 1px solid var(--e-line); border-radius: inherit; background: var(--e-panel); color: var(--e-fg); font: inherit;
     text-align: left; cursor: pointer; transition: border-color .15s; }
 .domains .domains-tile__add:hover { border-color: var(--e-accent); }
 .domains .domains-tile__add:focus-visible { outline: 2px solid var(--e-accent); outline-offset: 2px; }
