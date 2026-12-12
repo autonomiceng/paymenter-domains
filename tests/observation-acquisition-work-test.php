@@ -20,7 +20,7 @@ for($i=0;$i<3;$i++){$clock->instant=$clock->now()->modify('+301 seconds');(obser
 same('observed',$pendingDomain->fresh()->observation['followup']['state'],'New acquisition phase drains through restarted queue');
 same(2,DB::table('domains_observation_work')->where('domain_id',$pendingDomain->id)->count(),'Distinct acquisition work retains pending history');same(5,DB::table('domains_observation_work')->where('id',$pendingJob->id)->value('tries'),'Old exhausted history unchanged');
 // Account-level failures retain a safe cause and never consume provider capacity.
-$calls=count($observation->calls);$worker=new \Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork($observer,$clock);
+$calls=count($observation->calls);$worker=new \Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork($observer,$clock);
 commerceReject(fn()=>$worker->turn((object)['server_id'=>$d->server_id,'account_fingerprint'=>str_repeat('e',64)],static fn()=>null));
 same($calls,count($observation->calls),'Stale holding account hint never reads provider');
 // A broken catalogue audit cannot prevent an independent due domain read.

@@ -15,7 +15,7 @@ $entry=new Paymenter\Extensions\Servers\Domains\Domains;$entry->installed();extr
 app()->instance(\Paymenter\Extensions\Servers\Domains\Services\RuntimePorts::class,new \Paymenter\Extensions\Servers\Domains\Services\RuntimePorts);
 $entry->boot();tldPanel();
 $orphan=Paymenter\Extensions\Servers\Domains\Models\Domain::create(['user_id'=>987654,'service_id'=>987654,'domain'=>'missing-native-placeholder.com','sld'=>'missing-native-placeholder','tld'=>'com','server_id'=>$tlds[0]->server_id,'registrar_key'=>'enom','account_fingerprint'=>$tlds[0]->account_fingerprint,'status'=>'registration_pending']);
-Paymenter\Extensions\Servers\Domains\Services\NativeIdentityDiscrepancies::inspect($orphan,now()->getTimestamp());
+Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentityDiscrepancies::inspect($orphan,now()->getTimestamp());
 $staff=staffUser(array_keys(Staff::permissions()));$panel=Filament::getCurrentPanel();
 $panel->viteTheme([])->theme(new HtmlString('<link rel="stylesheet" href="fixture.css">'))->brandName('Paymenter');
 $test=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$tlds[0]->server_id])->assertSuccessful();

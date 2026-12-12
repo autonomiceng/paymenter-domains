@@ -118,6 +118,15 @@
       "tests/staff-holding-test.php"
     ],
     "tests/Support/hook-dispatcher.php": ["tests/test_hook_attribution.py"],
+    "tests/Support/native-paid-cases.php": [
+      "tests/native-paid-baseline-test.php",
+      "tests/native-paid-closure-test.php",
+      "tests/native-paid-contacts-test.php",
+      "tests/native-paid-hooks-test.php",
+      "tests/native-paid-refunds-test.php",
+      "tests/native-paid-retirement-test.php",
+      "tests/native-paid-staff-test.php"
+    ],
     "tests/data/paymenter-upgrade-hashes.json": ["tests/paymenter-upgrade-tripwire-test.php"],
     "tests/package-lifecycle.php": [
       "tests/test_installed_namesilo_enrollment.py",

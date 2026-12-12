@@ -13,7 +13,8 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{FactsObserved, OfferSchedule
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Data\RequestContext;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainObservation, HoldingObservationWork, ObservationWork};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainObservation, ObservationWork};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
 [$d,,$original] = $holding(placeholderComFixtureName('shared-holder-placeholder.com'));
 $b = \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id', $d->server_id)->sole());
 foreach (Account::orderBy('server_id')->get() as $a) { (new \Paymenter\Extensions\Servers\Domains\Tests\OfferFixture)->batch(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($a)); }

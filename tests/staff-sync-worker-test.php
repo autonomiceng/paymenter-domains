@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\{Artisan,Auth,Cache,DB,Queue};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,DomainObservation,HoldingObservationWork,ObservationSchema};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,DomainObservation,ObservationSchema};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 ObservationSchema::install();[$d,$driver]=$holding(placeholderComFixtureName('staff-sync-placeholder.com'));
 staffPanel();$actor=staffUser([Staff::VIEW,'admin.domains.manage']);Auth::setUser($actor);
@@ -110,7 +111,7 @@ expect(!str_contains($page->html(),'wire:poll.'),'Failed sync stops polling');
 DB::table('extensions')->where('id',$d->server_id)->update(['enabled'=>true]);
 // The completed registration already queued this holding's scheduled read.
 $work=DB::table('domains_observation_work')->where(['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint,
-    'domain_id'=>$d->id,'generation'=>$d->authority_generation,'phase'=>\Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::phase($d->fresh())])->sole()->id;
+    'domain_id'=>$d->id,'generation'=>$d->authority_generation,'phase'=>\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::phase($d->fresh())])->sole()->id;
 DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'refreshed','due_at'=>$clock->now()->getTimestamp()+86400]);
 $observation->fault='owner';$clock->instant=$clock->now()->modify('+61 seconds');
 $page->call('pollManagement')->callAction('sync_now')->assertNotified('Sync queued');

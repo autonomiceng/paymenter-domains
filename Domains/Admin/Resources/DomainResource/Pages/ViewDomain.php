@@ -15,7 +15,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Partial,Row,V
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailPage,Section};
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\Reader, Presentation\StaffTime, Presentation\State};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\{DepartureChecks,HoldingDeparture,HoldingReadRetry,OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Services\{DepartureChecks,HoldingDeparture,OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 /** One domain: its own state in the head, then its sections as rows, with Activity beside them and History as a tab.
@@ -33,8 +34,8 @@ class ViewDomain extends RecordDetailPage
     {
         $now=app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->getTimestamp();
         if ($this->resumeStarted!==null&&$now<$this->resumeStarted+900) {
-            $job=\Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::current($this->getRecord(),true)->first();
-            if ($job&&($job->safe_code===null||\Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::reading($job,$now))) { return true; }
+            $job=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::current($this->getRecord(),true)->first();
+            if ($job&&($job->safe_code===null||\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::reading($job,$now))) { return true; }
         }
         return \Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords::pending($this->getRecord());
     }
@@ -44,8 +45,8 @@ class ViewDomain extends RecordDetailPage
     {
         try {
             $d=$this->getRecord();
-            if(!\Paymenter\Extensions\Servers\Domains\Services\HoldingReadRetry::retryableHold($d)){return null;}
-            $read=\Paymenter\Extensions\Servers\Domains\Services\HoldingReadRetry::status($d);
+            if(!\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::retryableHold($d)){return null;}
+            $read=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::status($d);
             return $read['read_stopped']?null:$read['next_read'];
         } catch (\Exception) { return null; }
     }

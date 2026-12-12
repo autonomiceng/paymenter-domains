@@ -8,7 +8,8 @@ use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
 use Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ObservationReader;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainObservation, HoldingObservationWork, HoldingReadRetry, ObservationProjection};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainObservation, ObservationProjection};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingObservationWork, HoldingReadRetry};
 
 $wired = new DomainObservation($readBindings, $clock, $budget, $ports, null, static fn ($binding) => new ObservationReader($binding, $exchange));
 $worker = new HoldingObservationWork($wired, $clock);

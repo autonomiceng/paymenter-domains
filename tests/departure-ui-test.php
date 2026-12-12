@@ -13,7 +13,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\Vi
 use Paymenter\Extensions\Servers\Domains\Contracts\DnsReader;
 use Paymenter\Extensions\Servers\Domains\Dns\{DnsAnswer,DnsContext,DnsQuery};
 use Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords;
-use Paymenter\Extensions\Servers\Domains\Services\{DepartureChecks,HoldingObservationWork,PublicRegistryReader};
+use Paymenter\Extensions\Servers\Domains\Services\{DepartureChecks,PublicRegistryReader};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
 $failures=[];$check=static function(bool $ok,string $why)use(&$failures):void{if(!$ok){$failures[]=$why;}};
 $record=$list->instance()->getTableRecords()->firstWhere('id',$d->id);$table=$list->instance()->getTable();
 $note=$table->getColumn('note')->record($record);$rendered=(string)$note->formatState($note->getState());

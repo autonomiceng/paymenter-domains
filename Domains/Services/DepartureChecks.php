@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Storefront\Search\{PublicDnsQuota,RdapQ
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementNameservers;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingObservationWork, HoldingReadRetry};
 /** Read-only departure evidence. The existing holding queue owns the one automatic recheck. */
 final class DepartureChecks
 {

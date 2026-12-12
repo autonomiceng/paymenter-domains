@@ -14,7 +14,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationSchema};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEvidence;
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionOffers, HoldingObservationWork, InvoiceDescription, OperationClaims, PriceCatalogue, RegistrarAnswers};
+use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionOffers, InvoiceDescription, OperationClaims, PriceCatalogue, RegistrarAnswers};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 

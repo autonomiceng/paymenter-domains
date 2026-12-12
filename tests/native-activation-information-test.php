@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/native-app.php';
 use App\Models\{Category,Product,Service};
-use Paymenter\Extensions\Servers\Domains\Services\NativeActivationInformation;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\NativeActivationInformation;
 $category=Category::create(['name'=>'Domains','slug'=>'domains']);
 foreach(['register','transfer'] as $action){
     $product=Product::create(['category_id'=>$category->id,'name'=>'Domain '.$action,'slug'=>$action]);

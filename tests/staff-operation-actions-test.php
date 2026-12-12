@@ -125,7 +125,7 @@ commerceReject(fn()=>$run($foreign,'release',$key));$staff->role->update(['permi
 // One sent request walks through each state; every state reads the same retained evidence.
 [$sent]=$prepare(placeholderComFixtureName('staff-sent-placeholder.com'),'null');
 // Resume sync sits on the domain page; a sent registration with stopped scheduled work offers it.
-$d=$sent->domain->fresh();$work=['domain_id'=>$d->id,'generation'=>$d->authority_generation,'phase'=>Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::phase($d)];
+$d=$sent->domain->fresh();$work=['domain_id'=>$d->id,'generation'=>$d->authority_generation,'phase'=>Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::phase($d)];
 DB::table('domains_observation_work')->updateOrInsert($work,['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint,'due_at'=>0,'safe_code'=>'read_unavailable','tries'=>5]);
 $hiddenWithout(Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$sent->domain_id]),'resume_observation',$sent);
 // The held row is a real sent transfer the old registrar must approve.

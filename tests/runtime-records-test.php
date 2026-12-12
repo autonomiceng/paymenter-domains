@@ -36,7 +36,7 @@ $familyPage=static function(string $kind)use(&$d,$owners,$post):string {
     return view('domains::show',$data)->render();
 };
 foreach(['held','stopped']as$readState){
- if($readState==='stopped'){\Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::current($d->fresh())->update(['safe_code'=>'read_unavailable','tries'=>5]);}
+ if($readState==='stopped'){\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::current($d->fresh())->update(['safe_code'=>'read_unavailable','tries'=>5]);}
  $heldHtml=$page();same($readState==='stopped'?1:0,substr_count($heldHtml,e(\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::READ_HELD)),'Exactly one recovery notice only for stopped reads');same($readState==='stopped',str_contains($heldHtml,e(\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::READ_HELD)),'Only a stopped read needs the staff-recovery page notice');
  foreach(['dns'=>'srv','srv'=>'dns']as$kind=>$other){
   $alone=$familyPage($kind);$dom=storefrontDom($alone);same(0,$dom->query('//li[@id="'.$other.'"]')->length,$readState.' '.$kind.' page renders that family alone');

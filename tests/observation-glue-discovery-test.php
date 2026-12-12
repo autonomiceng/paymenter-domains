@@ -102,7 +102,7 @@ foreach(['GetHosts','provider_id_mismatch','CheckNSStatus']as$fault){
   foreach(['dns','srv','ds'] as $kind) { same('complete',$d->fresh()->observation['records']['families'][$kind]['state'],'Glue parser failure preserves completed '.$kind); }
   \Illuminate\Support\Facades\Auth::login(staffUser([\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW]));
   same(null,\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::recordHold($d->fresh()),'The pending first automatic read is not presented as a stopped sync');
-  expect(\Paymenter\Extensions\Servers\Domains\Services\HoldingReadRetry::status($d->fresh())['next_read']!==null,'The initial registrar read remains queued for an automatic retry');
+  expect(\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::status($d->fresh())['next_read']!==null,'The initial registrar read remains queued for an automatic retry');
   \Illuminate\Support\Facades\Auth::login($user);
  }
 }

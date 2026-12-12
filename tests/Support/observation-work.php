@@ -3,7 +3,8 @@
 declare(strict_types=1);
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting,OfferScheduler,CatalogueActivation};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,DomainObservation,HoldingObservationWork};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,DomainObservation};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
 
 /** Holding tests use the real shared rotation with their reader and clock. The offer side
  * has no provider allowance; offer protocol/execution has separate synthetic regressions. */
