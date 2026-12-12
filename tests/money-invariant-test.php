@@ -7,7 +7,8 @@ require_once __DIR__.'/Support/fixture-checkpoint.php';
 
 use App\Models\{Credit, Gateway, Invoice, InvoiceTransaction, Role};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, HoldingDeparture, HoldingLocks, InvoiceMoney, PricingRule, Refunds};
+use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, HoldingLocks, InvoiceMoney, PricingRule, Refunds};
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
 
 // The AE owner uses process-local observations. The native runner disables network I/O.
 function fixtureMoneyRecord(array $rows,array $peers,array $ledger,bool $owner=false,int $total=0,array $external=[]):array {

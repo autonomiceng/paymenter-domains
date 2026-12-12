@@ -15,7 +15,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Partial,Row,V
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailPage,Section};
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\Reader, Presentation\StaffTime, Presentation\State};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\{DepartureChecks,HoldingDeparture,OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Services\{DepartureChecks,OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;

@@ -16,6 +16,7 @@ $batch=$presenter->services($user,Domain::pluck('service_id')->all());same(2,cou
 commerceReject(fn()=>$presenter->services($user,array_fill(0,251,1)));
 // Published reads answer from the owner's records and never for another account.
 use App\Models\Service;
+use Paymenter\Extensions\Servers\Domains\Services\DomainBilling;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\{NoticeChanged,Notices,Reads};
 $service=Service::findOrFail($d->service_id);$op=$op->fresh();
@@ -63,10 +64,34 @@ $demoServer=\App\Models\Server::withoutEvents(fn()=>\App\Models\Server::create([
 same(['server_id'=>$demoServer->id,'registrar'=>'enom','environment'=>'test'],Fixtures::seedAccount($demoServer->id,'enom',['token'=>'demo-enom']),'Demo account seeded');
 expect(\Paymenter\Extensions\Servers\Domains\Support\DemoData::is(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$demoServer->id)->sole())
     &&array_map(fn($key)=>$demoServer->settings()->where('key',$key)->sole()->value,['domains_billing_enabled','domains_manual_renewals_enabled'])===[false,false],'Demo account has the demo identity and both renewal invoice switches off');
+$sellers = DB::table('domains_sales_policies')->count();
 $offer=Fixtures::seedOffer($demoServer->id,'net',['retail'=>'15.99','sell'=>false,'longest'=>3,'transfers'=>true,'fixed'=>['register'=>'15.99','renew'=>'15.99','transfer'=>'15.99'],'retained'=>true]);same(['net','15.99'],[$offer['ending'],$offer['retail']],'Demo offer keeps its retail');
+same($sellers, DB::table('domains_sales_policies')->count(), 'Retaining a price creates no seller policy');
 $demoTld=\Paymenter\Extensions\Servers\Domains\Models\Tld::where('server_id',$demoServer->id)->where('tld','net')->sole();
 same('15.99',\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing::own($demoTld)['fixed']['register'],'Fixed offer uses the native catalogue writer');
 same(false,\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($demoTld->catalogue_intent)['sell'],'Fixture cannot confer saleability from cost alone');
+// The TEST read distinguishes the two accounts selling the same ending. It never publishes.
+$console = new Illuminate\Console\Application(app(), app('events'), 'fixture');
+$readOffer = static function (int $server, string $ending) use ($console): array {
+    same(0, $console->call('domains:test-facts', ['server' => $server, '--ending' => $ending]), 'Read one saved TEST offer');
+    return json_decode($console->output(), true, 32, JSON_THROW_ON_ERROR)['offer'];
+};
+same(1, $console->call('domains:test-facts', ['--ending'=>'net']), 'An ending needs an explicit server');
+same(1, $console->call('domains:test-facts', ['server'=>$demoServer->id, '--ending'=>'com']), 'No fallback to another seller');
+same(['server_id'=>$demoServer->id, 'ending'=>'net', 'tld_id'=>$demoTld->id, 'revision'=>$offer['revision'],
+    'has_product'=>true, 'use_default'=>false, 'register_fixed'=>'15.99', 'native_retail'=>null],
+    $readOffer($demoServer->id, 'net'), 'A retained product can lack a native registration price');
+$restored = Fixtures::seedOffer($demoServer->id, 'net', ['fixed'=>null]);
+$default = $readOffer($demoServer->id, 'net');
+expect($restored['revision'] > $offer['revision'] && $default['revision'] === $restored['revision']
+    && $default['use_default'], 'Restoring the default advances the saved revision');
+foreach ($tlds as $seller) {
+    $product = $native->product($seller, 'register');
+    $price = $native->annualPlan($product)->prices()->where('currency_code', 'USD')->sole()->price;
+    $saved = $readOffer($seller->server_id, 'com');
+    same([$seller->id, true, number_format((float)$price, 2, '.', '')],
+        [$saved['tld_id'], $saved['has_product'], $saved['native_retail']], 'The annual USD price belongs to this seller');
+}
 $fixtureProduct=$native->product($tlds[1],'register');$fixtureOrder=\App\Models\Order::withoutEvents(fn()=>\App\Models\Order::create(['user_id'=>$user->id,'currency_code'=>'USD']));
 $fixtureService=Service::withoutEvents(fn()=>Service::create(['user_id'=>$user->id,'order_id'=>$fixtureOrder->id,'product_id'=>$fixtureProduct->id,'plan_id'=>$native->annualPlan($fixtureProduct)->id,'quantity'=>1,'price'=>'10.40','currency_code'=>'USD','status'=>'active']));
 \App\Models\Property::withoutEvents(fn()=>$fixtureService->properties()->create(['key'=>'domain','value'=>'consumer-placeholder.com']));
@@ -86,6 +111,9 @@ same([['status'=>'active','expires'=>$seen['holdings'][0]['expires']],null,null]
     Fixtures::demoHolding(new \Paymenter\Extensions\Servers\Domains\Data\AccountBinding($fixtureBinding->registrarKey,$fixtureBinding->serverId,$fixtureBinding->environment,'another-identity'),'consumer-placeholder.com'),
     Fixtures::demoHolding($fixtureBinding,Domain::where('server_id',$fixtureBinding->serverId)->where('domain','!=','consumer-placeholder.com')->value('domain'))],'Demo holding read is scoped to its account and to demo holdings');
 same([[$demoServer->id,'net']],array_values(array_filter(array_map(fn($o)=>[$o['server_id'],$o['ending']],$seen['offers']),fn($o)=>$o[0]===$demoServer->id)),'Inspect reports the demo offer');
+Fixtures::seedOffer($demoServer->id, 'org', ['retail'=>'15.99', 'sell'=>false]);
+$unpublished = $readOffer($demoServer->id, 'org');
+same([false, null], [$unpublished['has_product'], $unpublished['native_retail']], 'An unpublished ending has no registration product');
 // Paused-site check: unpaid never-sent work is contained only while the digest still matches.
 // A fresh checkout on the same account is the unpaid, never-sent order the containment closes.
 $unpaidName=placeholderComFixtureName('contain-unpaid-placeholder.com');activeCommerceFacts($clock->now(),$clock->now()->modify('+1 day'),$ports);
@@ -139,18 +167,19 @@ expect($digest!==Fixtures::invoiceStateDigest((int)$op->invoice_id),'Invoice req
 DB::table('domains_operations')->where('id',$op->id)->update(['safe_code'=>$op->safe_code]);
 same($digest,Fixtures::invoiceStateDigest((int)$op->invoice_id),'Restoring invoice state restores digest');
 try{DB::transaction(fn()=>Fixtures::cleanup(['users'=>[$foreign->id],'names'=>['consumer-placeholder.com']]));expect(false,'Another user\'s holding is not cleaned up');}catch(DomainException){}
-$removed=DB::transaction(fn()=>Fixtures::cleanup(['users'=>[$user->id],'names'=>['consumer-placeholder.com']]));
-same([1,1,[]],[$removed['holdings'],$removed['requests'],Fixtures::inspect(['names'=>['consumer-placeholder.com']])['holdings']],'Cleanup removes the fixture holding and its request');
+require_once __DIR__.'/Support/consumer-cleanup.php';
+checkConsumerCleanup($fixtureService, $foreign);
 // Consumer reader and notice cases use named fixtures, not private table mutations.
 expect(!$offer['available'] && $offer['product_id'] !== null && $offer['plan_id'] !== null, 'Retained native fixture does not become saleable');
-foreach (['expired', 'no_expiry', 'reader_unmarked'] as $scenario) {
+foreach (['expired', 'no_expiry', 'reader_unmarked', 'active', 'expiring', 'review'] as $scenario) {
     $service = Service::withoutEvents(fn()=>Service::create(['user_id'=>$user->id,'order_id'=>$fixtureOrder->id,'product_id'=>$offer['product_id'],
         'plan_id'=>$offer['plan_id'],'quantity'=>1,'price'=>'15.99','currency_code'=>'USD','status'=>'active']));
     \App\Models\Property::withoutEvents(fn()=>$service->properties()->create(['key'=>'domain','value'=>str_replace('_','-',$scenario).'-fixture.net']));
     $seed = Fixtures::seedHolding($service->id,$scenario);
     $reader = Fixtures::demoHolding(Fixtures::binding($demoServer->id),$seed['domain']);
     if ($scenario === 'reader_unmarked') { same(null,$reader,'Unmarked holding is not visible to the demo reader'); continue; }
-    same($scenario==='expired'?$clock->now()->modify('-10 days')->format('Y-m-d'):null,$reader['expires'],'Reader retains the named expiry scenario');
+    $days = ['expired'=>-10, 'active'=>90, 'expiring'=>10][$scenario] ?? null;
+    same($days ? $clock->now()->modify("$days days")->format('Y-m-d') : null, $reader['expires'], 'Reader retains the named expiry scenario');
     $stored = Domain::where('service_id',$service->id)->sole();
     $locks = DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Services\HoldingLocks::take($stored));
     same(['checkout',null,null],[$locks['identity_source']['kind'],$stored->snapshot['checkout']['invoice_id']??null,$stored->provenance],'Demo holding has structural identity, not provider or payment proof');
@@ -158,7 +187,16 @@ foreach (['expired', 'no_expiry', 'reader_unmarked'] as $scenario) {
     commerceReject(fn()=>$service->delete());
     $invoiceCount=\App\Models\Invoice::count();
     same(false,app(\Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders::class)->remind($stored->id),'Demo holding sends no renewal reminder');
+    same(true, $stored->billing_managed, 'Demo holdings retain billing ownership');
+    foreach ([null, $user] as $actor) {
+        checkedAttempt([null, $invoiceCount, 0], static function () use ($stored, $actor) {
+            try { return app(DomainBilling::class)->invoice($stored->id, $actor); }
+            catch (DomainException) { return null; }
+        }, fn($issued)=>[$issued, \App\Models\Invoice::count(), $stored->operations()->count()],
+            'Neither scheduled nor owner billing may issue a demo renewal');
+    }
     same($invoiceCount,\App\Models\Invoice::count(),'Demo holding inspection leaves invoice count unchanged');
+    if (in_array($scenario, ['active', 'expiring', 'review'], true)) { continue; }
     $request=Fixtures::seedRequest($seed['holding'],'transfer_awaiting_code');
     expect(Reads::transferAwaitsCode($service),'Open transfer fixture needs the code');
     $beforeNotices=count($seen);

@@ -16,6 +16,11 @@ Transfers retain their separate default-off write feature, accepted ending/prech
 
 Build with `python3 scripts/build.py --output-dir /fresh/output`, then verify the ZIP with `python3 scripts/build.py --verify /fresh/output/paymenter-domains-0.1.0.zip` before native upload. Use a trusted artifact source: checksums establish integrity, not publisher identity. Refresh PHP workers after replacing runtime files. Uninstall retains domain and billing evidence; retained registrar accounts cannot be deleted.
 
+On a local TEST site, `domains:test-facts SERVER --ending=com` adds an `offer` object for that
+account and TLD to the saved facts. It includes the TLD id, revision, default or fixed pricing,
+registration product presence and annual USD plan price. A missing product or price has null
+retail. This read makes no provider requests and does not refresh or publish prices.
+
 ## Layout
 
 ```text

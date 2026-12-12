@@ -6,6 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Console;
 use App\Models\Server;
 use Illuminate\Support\Facades\Schema;
 use Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TestOfferFacts;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Offers, RegistrarFactories, RegistrarRegistry};
@@ -14,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 
 final class TestFacts extends TestConsole
 {
-    protected $signature = 'domains:test-facts {server? : Domains server id}';
+    protected $signature = 'domains:test-facts {server? : Domains server id} {--ending= : Include saved registration pricing for this server and TLD}';
     protected $description = 'Print local TEST account and catalogue facts as JSON without provider requests';
 
     protected function runTest(): int
@@ -29,13 +30,22 @@ final class TestFacts extends TestConsole
         }
         if (!app()->bound(Clock::class)) { app()->instance(Clock::class, new \Paymenter\Extensions\Servers\Domains\Data\SystemClock); }
         $accounts = Schema::hasTable((new Account)->getTable()) ? Account::orderBy('server_id')->get() : collect();
+        $extra = [];
+        if (($ending = $this->option('ending')) !== null) {
+            $account = $server ? $accounts->firstWhere('server_id', $server->id) : null;
+            $offer = $account ? TestOfferFacts::read($account, $ending) : null;
+            if ($offer === null) {
+                throw new TestRefused('no matching TEST offer', 'name a TEST server and one of its saved TLDs');
+            }
+            $extra['offer'] = $offer;
+        }
         $rows = $accounts->map(self::account(...));
         $enom = $accounts->where('registrar_key', 'enom')->where('environment', 'test');
         $this->line(json_encode(['account' => $server === null ? null : $rows->firstWhere('server_id', (int) $server->id),
             'accounts' => $rows->all(), 'configuration' => $server === null ? null : app(AccountBindings::class)->configurationStatus((int) $server->id),
             'catalogue' => CatalogueActivation::initializationState()['state'],
             'local_enrollment' => $rows->contains('local_enrollment', true) || Server::where('extension', 'Domains')->whereHas('settings', static fn ($q) => $q->where('key', LocalAccountEnrollment::KEY))->exists(),
-            'enom_usage' => $enom->count() === 1 ? Offers::enomTestUsage($enom->sole()) : null], JSON_THROW_ON_ERROR));
+            'enom_usage' => $enom->count() === 1 ? Offers::enomTestUsage($enom->sole()) : null, ...$extra], JSON_THROW_ON_ERROR));
         return self::SUCCESS;
     }
 

@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Section;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\Fact, Presentation\Reader, Presentation\StaffTime, Presentation\State};
-use Paymenter\Extensions\Servers\Domains\Services\HoldingDeparture;
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementNameservers;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 /** The staff page of a confirmed departure (mock 07), read from its saved record and the confirmation's history entry

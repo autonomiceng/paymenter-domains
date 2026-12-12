@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Installation\Registry;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations, OperationSchema};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Cost, Edit, Facts, FactsObserved, FeedObserved, Intent, Pricing, Query, OfferState, TermSupport};
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock};
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CostUnit, Environment, Money, NameserverEvidence};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, CostUnit, Environment, Money, NameserverEvidence, Query as OrderQuery, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld};
 use Paymenter\Extensions\Servers\Domains\Operations\Work\LifecycleProof;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
@@ -26,6 +26,10 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 
 require_once __DIR__.'/operation-row.php';
+require_once __DIR__.'/consumer-checkout.php';
+require_once __DIR__.'/consumer-service.php';
+require_once __DIR__.'/consumer-scheduled-lock.php';
+require_once __DIR__.'/consumer-retained-purchase.php';
 
 /**
  * Test fixture adapter for consumer scripts and tests. It is loaded explicitly from the pinned Domains source, never
@@ -38,6 +42,8 @@ require_once __DIR__.'/operation-row.php';
  */
 final class ConsumerFixtures
 {
+    use ConsumerCheckout, ConsumerService, ConsumerScheduledLock, ConsumerRetainedPurchase;
+
     /** Demo account scenario => synthetic opening balance in USD. */
     private const ACCOUNTS = ['enom' => '42.17', 'namesilo' => '7.25'];
     /** Holding scenario => [status, days until registrar expiry]. */
@@ -60,7 +66,32 @@ final class ConsumerFixtures
     {
         self::requireSyntheticRun();
         Runtime::register();
-        app(RegistrarRegistry::class)->register($key, $credentialKeys, $verifier, $driverFactory);
+        $registry = app(RegistrarRegistry::class);
+        $registry->register($key, $credentialKeys, $verifier, $driverFactory);
+        app()->instance('domains.fixture.reader.'.$key, $registry);
+    }
+
+    /** Omit credentials to exercise the saved account. Explicit inputs probe the synthetic factory directly. */
+    public static function demoReaderProbe(int $serverId, string $name, #[\SensitiveParameter] ?array $credentials = null,
+        bool $otherIdentity = false): array
+    {
+        self::requireSyntheticRun();
+        $account = Account::where('server_id', $serverId)->sole();
+        $binding = AccountBindings::binding($account);
+        $key = 'domains.fixture.reader.'.$binding->registrarKey;
+        if (!DemoData::is($account) || $binding->environment !== Environment::Test
+            || !app()->bound($key) || app($key) !== app(RegistrarRegistry::class)) {
+            throw new \DomainException('Register the synthetic reader for this demo account first.');
+        }
+        $expected = $otherIdentity
+            ? new AccountBinding($binding->registrarKey, $serverId, Environment::Test, 'unrelated-existing-account')
+            : $binding;
+        $reader = $credentials === null ? app(AccountBindings::class)->reader($serverId)
+            : app(RegistrarRegistry::class)->reader($expected, $credentials);
+        $clock = app(Clock::class);
+        $context = new RequestContext($expected, RequestOrigin::Interactive, $clock->now()->modify('+30 seconds'), new RequestBudget(5), $clock);
+        $answer = $reader->availability(new OrderQuery($name, Action::Register, 1), $context);
+        return ['matched'=>$reader->binding()->matches($binding), 'available'=>$answer->evidence()->available];
     }
 
     /**
@@ -232,7 +263,8 @@ final class ConsumerFixtures
         $retail = $terms['retail'] ?? null;
         $binding = self::binding($serverId);
         $tld = Tld::where('server_id', $serverId)->where('tld', $ending)->first();
-        $ports = CallerPorts::routed() ?? throw new \DomainException('Turn on the catalogue before seeding offers.');
+        $ports = app()->bound('domains.fixture.cart') ? app('domains.fixture.cart')['ports']
+            : CallerPorts::routed() ?? throw new \DomainException('Turn on the catalogue before seeding offers.');
         $query = new Query($binding, [$ending], 'register');
         $revision = static fn () => $ports->readOffers($query, Context::Staff)[0]->revision;
         if ($tld === null || $tld->catalogue_retained_annual_retail === null) {
@@ -422,7 +454,7 @@ final class ConsumerFixtures
 
     /**
      * Deletes the Domains rows of named holdings in the consumer's open transaction, after proving each holding, its
-     * requests and their native services belong to the scope's users. The consumer then removes its native rows.
+     * requests and the native services they name belong to the scope's users. The consumer then removes its native rows.
      * Scope: users (native user ids) and names (domain names), both required.
      */
     public static function cleanup(array $scope): array
@@ -432,13 +464,14 @@ final class ConsumerFixtures
         $users = array_map('intval', $scope['users'] ?? []);
         $names = $scope['names'] ?? [];
         if (!$users || !$names) { throw new \DomainException('Cleanup needs the fixture users and names.'); }
-        $domains = DB::table('domains_domains')->whereIn('domain', $names)->orderBy('id')->lockForUpdate()->get(['id', 'user_id']);
+        $domains = DB::table('domains_domains')->whereIn('domain', $names)->orderBy('id')->lockForUpdate()->get(['id', 'user_id', 'service_id']);
         if ($foreign = $domains->first(static fn ($row) => !in_array((int) $row->user_id, $users, true))) {
             throw new \DomainException('Cleanup blocked: holding:'.$foreign->id.' belongs to another user.');
         }
         $domainIds = $domains->pluck('id')->all();
         $ops = DB::table('domains_operations')->whereIn('domain_id', $domainIds)->orderBy('id')->lockForUpdate()->get(['id', 'service_id']);
-        $foreign = DB::table('services')->whereIn('id', $ops->pluck('service_id')->filter()->all())->whereNotIn('user_id', $users)->value('id');
+        $services = $ops->pluck('service_id')->merge($domains->pluck('service_id'))->filter()->unique()->all();
+        $foreign = DB::table('services')->whereIn('id', $services)->whereNotIn('user_id', $users)->value('id');
         if ($foreign !== null) { throw new \DomainException('Cleanup blocked: service '.$foreign.' belongs to another user.'); }
         $ids = ['operation_id' => $ops->pluck('id')->all()];
         $ids['step_id'] = DB::table(OperationSchema::STEPS)->whereIn('operation_id', $ids['operation_id'])->pluck('id')->all();
