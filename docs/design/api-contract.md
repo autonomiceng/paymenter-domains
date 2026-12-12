@@ -151,13 +151,13 @@ before accepting Paymenter renewal authority.
 
 **Renewal gate:** purchase mappings retain explicit `auto_renew=0` and privacy parameters;
 the standalone client cannot send them. The separate admitted renewal writer sends
-`renewDomain` with the exact name, annual term and `auto_renew=0`, without changing privacy.
-Its default-off renewal feature and binding-scoped USD, batch/rate and per-TLD annual-renewal
+`renewDomain` with the exact name, selected term and `auto_renew=0`, without changing privacy.
+Its default-off renewal feature and binding-scoped USD, batch/rate and per-TLD renewal
 acceptance must pass before the sealed engine grant can be consumed. Support recommended
 explicit `auto_renew=0` on 2026-10-18; parameter output alone does not prove it is honored.
 Completion requires fresh auto-renew-off readback plus unique charge and full-term expiry proof.
 Restores must be disabled in API Manager. NameSilo admission accepts only independently proven
-ordinary annual renewal; grace/redemption remain closed. Mapping output is not fulfillment.
+ordinary [renewal terms](demo-c-terms.md). Grace and redemption remain closed. Mapping output is not fulfillment.
 
 The provider confirms there is no idempotency key or maximum-price parameter. Future
 execution must admit one operation, retain pre-send order snapshots, correlate account/domain/action/
