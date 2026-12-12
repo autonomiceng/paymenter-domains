@@ -6,11 +6,9 @@ require __DIR__.'/Support/staff-panel.php';
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Illuminate\Support\Facades\{Cache, DB};
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, FeedObserved, OfferState, Query, TermSupport};
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CostUnit, Environment, Money};
-use Paymenter\Extensions\Servers\Domains\Models\Tld;
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, FeedObserved, Query};
+use Paymenter\Extensions\Servers\Domains\Data\{CostUnit, Money};
 
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 
 // Native debt, funding, seal and completion need the existing financial fixture; a pure rule test cannot
 // prove invoice totals, the final no-send boundary or preservation of an incurred charge discrepancy.
@@ -42,7 +40,7 @@ Cache::flush(); [$engine, $writer] = $compose($b);
 same('pending', $engine->run($op->id, $writer)->state, 'Paid two-year renewal sends at the unchanged bracket');
 same(2, $state->lastWrite[1]['NumYears'], 'Extend sends two years');
 config(['domains.enom_identity.environment' => null]);
-[$op, $d, $b] = $makeRenewal(placeholderComFixtureName('multiyear-overrun-placeholder.com'), true, 2, beforeBill: $review);
+[$op, $d, $b] = $makeRenewal(placeholderComFixtureName('multiyear-increase-placeholder.com'), true, 2, beforeBill: $review);
 config(['domains.enom_identity.environment' => 'test']);
 // The final executor repeats that read and compares the full quote with the saved ceiling.
 Cache::flush(); [$engine, $writer] = $compose($b); $state->bracket = '7.01'; $writes = $state->writes;

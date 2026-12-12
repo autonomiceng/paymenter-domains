@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue;
 
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\PriceSource;
 use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
 
 /** Preserve per-year rounding, including exact totals not divisible into four-place annual rates.
@@ -10,27 +11,14 @@ use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
 final class Retail
 {
     /** Advance when retail calculation or its required projection changes; saved costs remain reusable.
-     * Version 2 also repairs version 1 publications whose paused native projection kept old totals. */
-    public const VERSION = 2;
+     * Version 3 reprices Enom registrations from the selected bracket. */
+    public const VERSION = 3;
 
     /** Prices needed for an acquisition, including the annual inputs of a longer registration. */
     public static function terms(string $action, int $term): array
     {
         return [[$action, $term], ...($action === 'renew' && $term === 1 ? [] : [['renew', 1]]),
             ...($action === 'register' && $term > 1 ? [['register', 1]] : [])];
-    }
-
-    /** What one sale of this term costs, for staff cost, profit and the below-cost check. Enom quotes one yearly rate for
-     * 2 to 4, 5 to 9 and 10 year registrations; registries charge the first year at the registration cost and later years
-     * at the renewal cost, the way the price is built. Use the higher of the two, so neither rule sells at a loss.
-     * Spending limits keep the registrar's own quote. */
-    public static function cost(Cost $cost, array $costs = []): ?string
-    {
-        if (!$cost->enabled || $cost->total === null || $cost->action !== 'register' || $cost->term === 1) { return $cost->total; }
-        $first = $costs['register:1'] ?? null; $renew = $costs['renew:1'] ?? null;
-        if (!$first?->enabled || !$renew?->enabled || $first->total === null || $renew->total === null) { return $cost->total; }
-        $built = PricingRule::units($first->total) + PricingRule::units($renew->total) * ($cost->term - 1);
-        return PricingRule::decimal(max(PricingRule::units($cost->total), $built), 4);
     }
 
     /** The exact published quote and the resulting retained annual renewal price. */
@@ -49,7 +37,9 @@ final class Retail
     {
         if (!$cost->enabled) { return null; }
         $rule = PricingRule::validate($rule); $term = $cost->term;
-        if ($cost->action === 'register' && $term > 1) {
+        // Fixed prices specify the first year and renewal separately. Enom supplies a single bracket rate.
+        if ($cost->action === 'register' && $term > 1 && ($rule['mode'] === 'fixed'
+            || !PriceSource::tryFrom($cost->source)?->bracketRate())) {
             $first = $costs['register:1'] ?? null; $renew = $costs['renew:1'] ?? null;
             if (!$first?->enabled || !$renew?->enabled) { return null; }
             $firstPrice = self::quote($first, $rule); $renewPrice = self::quote($renew, $rule);

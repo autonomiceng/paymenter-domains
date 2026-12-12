@@ -16,6 +16,12 @@ enum PriceSource: string
     case NameSiloAnnual = 'namesilo_account_annual';
     case NameSiloTerm = 'namesilo_account_term';
 
+    public function bracketRate(): bool
+    {
+        return in_array($this, [self::EnomAnnual, self::EnomTwoYearBracket, self::EnomFiveYearBracket,
+            self::EnomTenYearBracket, self::EnomProductPrice], true);
+    }
+
     public function usesFeedAge(): bool { return $this !== self::EnomProductPrice; }
 
     public function acceptsAdvisory(AccountBinding $binding, CostUnit $unit): bool

@@ -74,7 +74,7 @@ final class StaffCatalogue
         }
         $published=array_filter($quotes,static fn($q)=>$q!==null&&PricingRule::units($q,2)>=1);
         foreach($offers as $key=>$offer){$d=$offer->decision;$cost=$offer->observation();if($cost===null){continue;}
-            $new=$quotes[$key];$total=Retail::cost($cost,$costs);
+            $new=$quotes[$key];$total=$cost->total;
             $renewal=$d->action==='renew';
             $renewalShortfall=$renewal&&$new!==null&&$total!==null&&!PricingRule::covers($new,$total);
             $out[]=['action'=>$d->action,'term'=>$d->term,'cost'=>$total,'current'=>$offer->staffRetail(),'new'=>$new,'synced'=>$cost->fresh($now),
@@ -245,16 +245,12 @@ final class StaffCatalogue
             $a=Account::where('server_id',$id)->sole();
             $bound=$rows->filter(fn($t)=>$t->account_fingerprint===$a->account_fingerprint&&$t->registrar_key===$a->registrar_key)->keyBy('tld');
             if($bound->isEmpty()){continue;}
-            $saved=[];
-            foreach(OfferState::query('domains_prices')->where('server_id',$id)->whereIn('tld',$bound->keys()->all())->whereIn('term',array_unique([1,$years]))->where('currency','USD')
+            foreach(OfferState::query('domains_prices')->where('server_id',$id)->whereIn('tld',$bound->keys()->all())->where('term',$years)->where('currency','USD')
                 ->where('account_fingerprint',$a->account_fingerprint)->where('registrar_key',$a->registrar_key)->orderBy('id')->get() as $p){
                 $cost=OfferState::savedCost($p);
                 if($cost===null||$cost->action!==$p->action||$cost->term!==(int)$p->term){continue;}
-                $saved[(int)$bound[$p->tld]->id][$cost->key()]=$cost;
+                $out[(int)$bound[$p->tld]->id][$cost->key()]=$cost->total;
             }
-            foreach($saved as $tld=>$costs){foreach($costs as $key=>$cost){
-                if($cost->term===$years){$out[$tld][$key]=Retail::cost($cost,$costs);}
-            }}
         }
         return $out;
     }
@@ -278,10 +274,9 @@ final class StaffCatalogue
                 $rule=Pricing::rule($t,$default,$fee);
                 $row=[...$identity,'prices'=>[],
                     'formula'=>'Price = '.PricingRule::describe($rule).($rule['mode']==='fixed'?', times years.':', per year, times years.'),'fee'=>$fee,'fee_in_price'=>$rule['mode']==='markup_fee_percent'];$below=$loss=false;
-                $costs=self::costs($s['offers']);
                 foreach(PriceList::ACTIONS as $action=>$unused){$offer=$s['offers'][$action.':'.$years]??null;$price=$offer?->staffRetail();
                     // A TLD with no offers to read, such as under bad account defaults, still shows its saved costs and losses. Sales stay closed.
-                    $cost=$s['offers']!==[]||$action==='transfer'&&$years!==1?(($observed=$offer?->observation())===null?null:Retail::cost($observed,$costs))
+                    $cost=$s['offers']!==[]||$action==='transfer'&&$years!==1?$offer?->observation()?->total
                         :(($bound??=self::boundCosts($chunk,$years))[(int)$t->id][$action.':'.$years]??null);
                     if($action==='renew'&&$years===1){$price=OfferState::money($t->catalogue_retained_annual_retail,2);}
                     $profit=$price!==null&&$cost!==null?CardFee::profit($price,$cost,$fee):null;$under=$price!==null&&$cost!==null&&!PricingRule::covers($price,$cost);$loses=$profit!==null&&str_starts_with($profit,'-');$below|=$under;$loss|=$loses;

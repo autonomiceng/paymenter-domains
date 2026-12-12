@@ -84,7 +84,6 @@ final class Snapshots
     {
         $prices=[];
         if($holderRenewal!==null&&!isset($all['renew:1'])){$prices[]=['action'=>'renew','term'=>1,'retail'=>MoneyDisplay::charge($holderRenewal),'flags'=>[],'synced'=>false,'observed'=>null,...($grants->costs?['cost'=>null]:[])];}
-        $costs=StaffCatalogue::costs($all);
         foreach($all as $offer){$decision=$offer->decision;$cost=$offer->observation();$flags=[];
             if($decision->reason!==null){$flags[]=$decision->reason;}
             if($cost!==null&&!$cost->enabled){$flags[]='not_offered';}
@@ -94,7 +93,7 @@ final class Snapshots
             if($decision->action==='renew'&&$decision->term===1&&$holderRenewal!==null){$retail=$holderRenewal;}
             $prices[]=['action'=>$decision->action,'term'=>$decision->term,'retail'=>$retail===null?null:MoneyDisplay::charge($retail),
                 'flags'=>$flags,'synced'=>$cost!==null,'observed'=>$cost?->observedAt,
-                ...($grants->costs?['cost'=>$cost?->total===null?null:MoneyDisplay::exact(Retail::cost($cost,$costs))]:[])];
+                ...($grants->costs?['cost'=>$cost?->total===null?null:MoneyDisplay::exact($cost->total)]:[])];
         }
         return $prices;
     }
