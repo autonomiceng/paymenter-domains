@@ -33,7 +33,7 @@ $otherServer=new AccountBinding('enom',$b->serverId+1,Environment::Test,'account
 expect(!Policy::stored($otherServer),'Consent cannot move to another server');
 $live=new AccountBinding('enom',$b->serverId,Environment::Live,'account-enom');
 expect(!Policy::stored($live),'TEST consent cannot enable Live management');
-$liveSetting=$product->server->settings()->firstOrNew(['key'=>\Paymenter\Extensions\Servers\Domains\Services\EnomLive::key($live,Policy::KEY)]);
+$liveSetting=$product->server->settings()->firstOrNew(['key'=>\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::key($live,Policy::KEY)]);
 $liveSetting->encrypted=true;$liveSetting->type='string';
 $legacyLive=['fingerprint'=>$live->fingerprint,'route'=>'https://reseller.enom.com/interface.asp',
     'commands'=>['ModifyNS','SetRegLock','Contacts','SynchAuthInfo','SetHosts','SetDomainSRVHosts','AddDnsSec','DeleteDnsSec'],'interval'=>25];

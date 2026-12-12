@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Money};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\EnomLiveReservationPolicy;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomLive, LiveReservations, OperationClaims};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, LiveReservations, OperationClaims};
 
 /** Enom transport compatibility, including the existing typed definitely-unsent refusal. */
 final class EnomLiveCalls

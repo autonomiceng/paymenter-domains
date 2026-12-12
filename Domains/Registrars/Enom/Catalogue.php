@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, Capability, Environment, PrivacyMode, Support};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ProtocolResult;
-use Paymenter\Extensions\Servers\Domains\Services\EnomLive;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
 
 final class Catalogue
 {

@@ -10,7 +10,8 @@ use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\SettingsActions;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
-use Paymenter\Extensions\Servers\Domains\Services\{ApiCallLimits,EnomLive,EnomLiveCallSchema,StaffSettingsReview as Review,Installation};
+use Paymenter\Extensions\Servers\Domains\Services\{StaffSettingsReview as Review,Installation};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{ApiCallLimits,EnomLive,EnomLiveCallSchema};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit as Limit;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLiveCalls,EnomTestCallLimit,EnomTestCalls};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
@@ -97,7 +98,7 @@ $review=static function(?string $stamp=null)use($staff): Review {
 };
 $write=static fn($r,$day,$minute=3)=>ApiCallLimits::save($r,['day'=>$day,'minute'=>$minute]);
 same([true,true],[admits($uid),admits($uid)],'Seed current usage before lowering the guard');
-$before=\Paymenter\Extensions\Servers\Domains\Services\ApiCallLimits::usage($binding);
+$before=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits::usage($binding);
 // Real encrypted credential binding; synthetic verifier performs no provider I/O.
 $allowanceRegistry=new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $allowanceRegistry->register('enom',['uid','token'],new class implements \Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier {
@@ -110,7 +111,7 @@ config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enab
 $offerPorts=new \Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferPorts($allowanceBindings,$clock);
 $allowance=fn()=>$offerPorts->allowance($binding,\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background);
 $stale=$review();$changed=$review();$write($changed,2,2);
-same(['used'=>$before['used'],'limit'=>2],\Paymenter\Extensions\Servers\Domains\Services\ApiCallLimits::usage($binding),'Sync capacity sees the saved cap immediately');
+same(['used'=>$before['used'],'limit'=>2],\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits::usage($binding),'Sync capacity sees the saved cap immediately');
 same(['day'=>2,'minute'=>2],Limit::limits($uid),'Physical guard reads the same saved limits');
 same(0,$allowance(),'Reduced cap immediately closes active feed allowance');
 same(false,admits($uid),'Lowering below usage refuses further sends');
@@ -140,7 +141,7 @@ same(70,ApiCallLimits::usage($binding)['limit']-ApiCallLimits::usage($binding)['
 same(1,$allowance(),'Active feed keeps its minute-bound room at thirty percent used by other work');
 // Unknown usage still closes the execution guard, but it must not be presented as a measured zero.
 $fault=true;
-same(null,\Paymenter\Extensions\Servers\Domains\Services\ApiCallLimits::usage($binding),'Unreadable send storage makes usage unknown');
+same(null,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits::usage($binding),'Unreadable send storage makes usage unknown');
 same(0,$allowance(),'Unknown usage keeps active feed allowance closed');
 $fault=false;
 $write($review(),200,3);
@@ -164,7 +165,7 @@ foreach([null,0,'invalid'] as $badCap){
 config(['domains.enom_live.accounts.live-cap-uid.daily_call_cap'=>6]);
 $liveReview=new Review($staff->id,$liveServer->id,null,'call_limits',Review::ticket($staff->id,$liveServer->id,null,'call_limits',Review::stamp($liveServer->id,null)),'Adjust our Live runaway guard');
 $write($liveReview,1);
-same(['used'=>2,'limit'=>1],\Paymenter\Extensions\Servers\Domains\Services\ApiCallLimits::usage($liveBinding),'Live sync capacity uses the same saved cap immediately');
+same(['used'=>2,'limit'=>1],\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits::usage($liveBinding),'Live sync capacity uses the same saved cap immediately');
 same('Limit reached. Further calls wait until the count resets.',
     \Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarFacts::calls($live)['sub'],'A positive exhausted Live limit still explains the count reset');
 try{EnomLiveCalls::reserve($liveBinding);expect(false,'Live send exceeded lowered cap');}catch(EnomTestCallLimit){}

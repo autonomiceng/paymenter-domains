@@ -6,7 +6,8 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEvidence, Capabilities, DispatchSeal, DriverResult,
     Environment, Query, ReconciliationResult, RequestContext, SendState};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead;
-use Paymenter\Extensions\Servers\Domains\Services\{EnomLive, EnomTestManagement, TestCatalogue};
+use Paymenter\Extensions\Servers\Domains\Services\{EnomTestManagement, TestCatalogue};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal, EnomTestTransfer};
 /** Catalogue reads with separately admitted holding and sealed-attempt observation. */
 final readonly class CataloguePreview implements \Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver, \Paymenter\Extensions\Servers\Domains\Contracts\AcquisitionPriceReader

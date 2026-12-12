@@ -245,7 +245,7 @@ if($phase==='server-delete'){
     require __DIR__.'/Support/namesilo-enrollment-wire.php';
     $enrollmentInstalledSmoke=true;
     require __DIR__.'/Support/namesilo-enrollment-staff.php';
-    expect(str_starts_with((new ReflectionClass(Paymenter\Extensions\Servers\Domains\Services\NameSiloSandbox::class))->getFileName(),base_path('extensions/Servers/Domains/')),'Enrollment uses installed ZIP');
+    expect(str_starts_with((new ReflectionClass(Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox::class))->getFileName(),base_path('extensions/Servers/Domains/')),'Enrollment uses installed ZIP');
 }elseif($phase==='catalogue'){
     require __DIR__.'/Support/enom-catalogue-wire.php';
     require __DIR__.'/Support/enom-catalogue.php';
@@ -346,12 +346,12 @@ if($phase==='server-delete'){
     same($before,array_slice($after,0,count($before)),'Original migration history unchanged');
     same((int)getenv('PACKAGE_MIGRATIONS'),count(glob(base_path('extensions/Servers/Domains/database/migrations/*.php'))),'Installed baseline migration count');
     foreach(glob(base_path('extensions/Servers/Domains/database/migrations/*.php')) as $migration){same(1,DB::table('migrations')->where('migration',basename($migration,'.php'))->count(),'Each installed migration ran once');}
-    if(class_exists(Paymenter\Extensions\Servers\Domains\Services\EnomLive::class)){
+    if(class_exists(Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::class)){
         $oldLiveConfig=config('domains.enom_live');$oldIdentity=config('domains.enom_identity.environment');$oldUrl=config('app.url');
-        same(false,Paymenter\Extensions\Servers\Domains\Services\EnomLive::requested(),'Upgrade keeps every live opt-in off');
-        same(0,DB::table(Paymenter\Extensions\Servers\Domains\Services\EnomLiveCallSchema::TABLE)->count(),'Upgrade creates no live call or spend authority');
+        same(false,Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::requested(),'Upgrade keeps every live opt-in off');
+        same(0,DB::table(Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema::TABLE)->count(),'Upgrade creates no live call or spend authority');
         foreach(Account::all() as $account){foreach(['catalogue','registration','renewal','management'] as $action){
-            expect(!Paymenter\Extensions\Servers\Domains\Services\EnomLive::enabled(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account),$action),'Retained account gains no live action');
+            expect(!Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::enabled(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account),$action),'Retained account gains no live action');
         }}
         config(['domains.enom_live'=>$oldLiveConfig,'domains.enom_identity.environment'=>$oldIdentity,'app.url'=>$oldUrl]);
     }

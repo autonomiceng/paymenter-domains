@@ -41,7 +41,7 @@ final class RuntimeFactory
         $route=self::originFor($binding->environment);
         return [
             'route'=>$route,
-            'batch_route'=>$test||\Paymenter\Extensions\Servers\Domains\Services\EnomLive::enabled($binding,'catalogue'),
+            'batch_route'=>$test||\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::enabled($binding,'catalogue'),
             'interval_seconds'=>\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::REQUEST_SECONDS,
         ];
     }
@@ -70,7 +70,7 @@ final class RuntimeFactory
                 }
                 $named=$this->command($role,$command);
                 if($this->binding->environment===Environment::Live
-                    &&(!\Paymenter\Extensions\Servers\Domains\Services\EnomLive::enabled($this->binding,$named instanceof ReadCommand?'catalogue':$role)||$role==='transfer'&&!EnomTestTransfer::accepted($this->binding))){throw new EnomTestCallLimit;}
+                    &&(!\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::enabled($this->binding,$named instanceof ReadCommand?'catalogue':$role)||$role==='transfer'&&!EnomTestTransfer::accepted($this->binding))){throw new EnomTestCallLimit;}
                 self::parameters($parameters);
                 // Called only after the protocol's live grant / physical limiter / deadline checks.
                 $credentials=($this->credentials->getValue())(!($named instanceof ReadCommand));
