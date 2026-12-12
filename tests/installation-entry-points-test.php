@@ -13,7 +13,7 @@ $members = [
         'constants' => ['CONTRACT', 'MESSAGE', 'STAFF'],
     ],
     Installation::class => [
-        'static' => ['legacy' => 'void', 'tables' => 'array', 'expectedTables' => 'array'],
+        'static' => ['tables' => 'array', 'expectedTables' => 'array'],
         'instance' => ['install' => 'void', 'verify' => 'void'],
         'constants' => ['BASELINE', 'SCHEMAS', 'VERIFIED_KEY'],
     ],
