@@ -11,7 +11,8 @@ use Illuminate\Support\Facades\{Auth, Cache, DB, Schema};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\StorefrontController;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainSummaries, PolicyEndings, Rdap, Storefront, TransferPrecheck};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainSummaries, PolicyEndings, Rdap, Storefront};
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 
 extract(commerceFixture(true, static fn() => null));
 $owner = commerceUser();

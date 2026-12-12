@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 extract(commerceFixture(true));
 require __DIR__.'/owner-pages.php';
 require_once __DIR__.'/installed-module-routing.php';
-[$prices,$native]=installedModuleRouting($bindings,new Paymenter\Extensions\Servers\Domains\Services\TransferPrecheck(new Paymenter\Extensions\Servers\Domains\Services\Rdap(static fn()=>throw new LogicException('No transfer precheck on display.'))));
+[$prices,$native]=installedModuleRouting($bindings,new Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck(new Paymenter\Extensions\Servers\Domains\Services\Rdap(static fn()=>throw new LogicException('No transfer precheck on display.'))));
 // Finish installed route construction before measuring cold display reads.
 Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::routed();
 $store = app(Storefront::class); $actor = commerceUser();

@@ -45,7 +45,7 @@ foreach(Domain::orderBy('id')->get() as $i=>$d){
     $registration=$b->registrarKey==='enom'?new ($namespace.'Registration')($b,$noExchange):new ($namespace.'Registration')($b,$profiles,$noExchange);
     $transfer=$b->registrarKey==='enom'?new ($namespace.'Transfer')($b,$noExchange):new ($namespace.'Transfer')($b,$profiles,$noExchange);
     $composition=\Paymenter\Extensions\Servers\Domains\Services\RuntimeComposition::make($b,$bindings,$clock,$features,$writeAccept,$accept,
-        new \Paymenter\Extensions\Servers\Domains\Services\TransferPrecheck(new \Paymenter\Extensions\Servers\Domains\Services\Rdap($noExchange)),
+        new \Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck(new \Paymenter\Extensions\Servers\Domains\Services\Rdap($noExchange)),
         $registration,$transfer,$noExchange,$protocol,true,$profiles);
     $composition['reconciliation']=$reconcile;
     $ports->register($b->fingerprint,fn()=>$composition);expect($ports->accepted($a),'Complete synthetic composition accepted');same($composition['management'],Runtime::management($d,null),'Owner actions use accepted current engine');

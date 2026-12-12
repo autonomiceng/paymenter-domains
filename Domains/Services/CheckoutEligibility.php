@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Action,Disposition,Query,RequestBudget,RequestContext,RequestOrigin,SaleSelection};
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 
 /** Short-lived server-side read evidence. A receipt never replaces locked seller admission. */
 class CheckoutEligibility

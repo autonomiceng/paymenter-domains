@@ -12,7 +12,8 @@ set_exception_handler(static function (Throwable $error): never {fwrite(STDERR,$
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory;
-use Paymenter\Extensions\Servers\Domains\Services\{EnomTestCallLimit,EnomTestManagement,EnomTestSendLimit,ManagementEvidence,Rdap,RenewalAcceptance,Runtime,TransferPrecheck,WriteAcceptance,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{EnomTestCallLimit,EnomTestManagement,EnomTestSendLimit,ManagementEvidence,Rdap,RenewalAcceptance,Runtime,WriteAcceptance,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 app()->instance(Clock::class,$clock);
 // The holding is made under the default policy; the TEST policy applies only to the runs.

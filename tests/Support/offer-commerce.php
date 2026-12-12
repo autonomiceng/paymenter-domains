@@ -44,7 +44,7 @@ function offerCommerceFixture(): array
     $ports->apply(Edit::override($binding, 'com', new Intent(sell: true, longest: 3, transfers: true)), $rev());
     $ports->apply(Edit::seller($binding, 'com', ['register', 'transfer']), $rev());
     App\Models\Server::find($binding->serverId)->settings()->create(['key' => 'domains_transfer_endings', 'value' => 'com']);
-    $transfer = new Paymenter\Extensions\Servers\Domains\Services\TransferPrecheck(new Paymenter\Extensions\Servers\Domains\Services\Rdap(static fn () => throw new RuntimeException('Synthetic offline lookup')));
+    $transfer = new Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck(new Paymenter\Extensions\Servers\Domains\Services\Rdap(static fn () => throw new RuntimeException('Synthetic offline lookup')));
     $eligibility = new class($bindings, $clock, $transfer) extends CheckoutEligibility { use OfferCommerceRoute; };
     $eligibility->fixtureOffers = $offers;
     $admission = new class($native, $eligibility) extends CartAdmission { use OfferCommerceRoute; };

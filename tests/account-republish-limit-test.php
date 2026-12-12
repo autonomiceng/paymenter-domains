@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{AccountChecklist,RegistrarFacts,SettingsActions,Staff};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting,Pricing,Projection,StaffCatalogue,StaffCommands,Writer};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{Rdap,RenewalAcceptance,RuntimeComposition,RuntimePorts,StaffSettingsReview as Review,StaffSettingsWrites,TransferPrecheck,WriteAcceptance,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{Rdap,RenewalAcceptance,RuntimeComposition,RuntimePorts,StaffSettingsReview as Review,StaffSettingsWrites,WriteAcceptance,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 $fixture=offerCommerceFixture();extract($fixture);tldPanel();pinStaffClock($now);
 // Orders needs shared workers and an accepted runtime; this one is offline and makes no provider calls.
 $offline=static fn()=>throw new RuntimeException('No provider calls');$runtime=new RuntimePorts;

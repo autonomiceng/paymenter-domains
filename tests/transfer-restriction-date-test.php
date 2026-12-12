@@ -4,7 +4,8 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/commerce.php';
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Environment, Query, RequestBudget, RequestContext, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{CheckoutEligibility, Rdap, TransferPrecheck};
+use Paymenter\Extensions\Servers\Domains\Services\{CheckoutEligibility, Rdap};
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 extract(commerceFixture(true)); $calls=0; $status=200;$created='2020-01-01T00:00:00Z';$statuses=['active'];$transferred=null;$expiry='2027-01-01T00:00:00Z';
 $rdap=new Rdap(static function($url)use(&$calls,&$status,&$created,&$statuses,&$transferred,&$expiry){$calls++;same(0,Illuminate\Support\Facades\DB::transactionLevel(),'RDAP outside locks');
@@ -30,17 +31,17 @@ $token=$eligibility->observe('example.com',$s,[1]);same($s->serverId,$eligibilit
 same(2,$calls,'One bootstrap plus one domain read');
 $created='2026-10-01T00:00:00Z';$statuses=['client transfer prohibited'];
 try{$eligibility->observe('example.com',$s,[1]);throw new RuntimeException('Recent registry registration must refuse');}
-catch(\Paymenter\Extensions\Servers\Domains\Services\TransferRestriction $e){same(['transfer_creation_lock','2026-11-30'],[$e->getMessage(),$e->retryAt?->format('Y-m-d')],'The dated registry window explains the lock');}
+catch(\Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferRestriction $e){same(['transfer_creation_lock','2026-11-30'],[$e->getMessage(),$e->retryAt?->format('Y-m-d')],'The dated registry window explains the lock');}
 $created='2020-01-01T00:00:00Z';
 try{$eligibility->observe('example.com',$s,[1]);throw new RuntimeException('An undated registrar lock must refuse');}
-catch(\Paymenter\Extensions\Servers\Domains\Services\TransferRestriction $e){same(['transfer_locked',null],[$e->getMessage(),$e->retryAt],'An undated lock invents no retry date');}
+catch(\Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferRestriction $e){same(['transfer_locked',null],[$e->getMessage(),$e->retryAt],'An undated lock invents no retry date');}
 $created='2026-09-01T00:00:00Z';$transferred='2026-10-01T00:00:00Z';
 try{$eligibility->observe('example.com',$s,[1]);throw new RuntimeException('Later previous-transfer deadline must refuse');}
-catch(\Paymenter\Extensions\Servers\Domains\Services\TransferRestriction $e){same(['transfer_previous_lock','2026-11-30'],[$e->getMessage(),$e->retryAt?->format('Y-m-d')],'The later previous-transfer deadline wins');}
+catch(\Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferRestriction $e){same(['transfer_previous_lock','2026-11-30'],[$e->getMessage(),$e->retryAt?->format('Y-m-d')],'The later previous-transfer deadline wins');}
 foreach(['redemption period'=>'transfer_redemption','pending delete'=>'transfer_pending_delete','pending transfer'=>'transfer_pending'] as $state=>$code){
     $statuses=[$state,'client transfer prohibited'];
     try{$eligibility->observe('example.com',$s,[1]);throw new RuntimeException('Terminal/in-progress public state must refuse');}
-    catch(\Paymenter\Extensions\Servers\Domains\Services\TransferRestriction $e){same([$code,null],[$e->getMessage(),$e->retryAt],'Public lifecycle state precedes either dated lock');}
+    catch(\Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferRestriction $e){same([$code,null],[$e->getMessage(),$e->retryAt],'Public lifecycle state precedes either dated lock');}
 }
 $transferred=null;$expiry=null;$created='2020-01-01T00:00:00Z';$statuses=['client transfer prohibited'];
 $locked=$rdap->precheck('example.com',60,60,$now);same(false,$locked['allowed'],'Missing-expiry registrar lock refuses transfer');same(['transfer_locked',null],[$locked['code'],$locked['retry_at']??null],'Missing expiry does not hide a lock');

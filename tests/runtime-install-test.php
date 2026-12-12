@@ -42,7 +42,7 @@ same((array) $receiptRecord, (array) DB::table('migrations')->where('migration',
 same($retainedReceipt, (array) DB::table($receipts)->sole(), 'Refused rollback preserves the recipient receipt');
 $entry->installed();
 same($retainedReceipt, (array) DB::table($receipts)->sole(), 'Reinstallation after refused rollback preserves the recipient receipt');
-Runtime::register();same(app(RuntimePorts::class),app(RuntimePorts::class),'One port authority');expect(!app()->bound(\Paymenter\Extensions\Servers\Domains\Services\TransferPrecheck::class),'Disabled TEST transfer preserves absent cart precheck');
+Runtime::register();same(app(RuntimePorts::class),app(RuntimePorts::class),'One port authority');expect(!app()->bound(\Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck::class),'Disabled TEST transfer preserves absent cart precheck');
 $entry->boot();$entry->boot();
 same(1,count(Event::getListeners('navigation')),'One public navigation authority');
 same(1,count(Event::getListeners('navigation.dashboard')),'One dashboard navigation authority');

@@ -8,6 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{Action, Disposition, Query, Reque
 use Paymenter\Extensions\Servers\Domains\Presentation\{StaffTime, TermFacts, TransferWay};
 use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\CanonicalName, CurlGroup};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, SalesPolicy, Tld};
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\{TransferPrecheck, TransferRestriction};
 
 /** Explicit customer projection. No model, seller, cost, provider text or read evidence reaches Blade. */
 class Storefront

@@ -13,7 +13,8 @@ use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{EnomTestManagement, Rdap, RenewalAcceptance, Runtime, TransferPrecheck, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{EnomTestManagement, Rdap, RenewalAcceptance, Runtime, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 
 app()->instance(Clock::class, $clock);
 

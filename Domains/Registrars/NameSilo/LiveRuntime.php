@@ -4,7 +4,8 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,Query};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,LiveActivation,NameSiloFeatureSettings,OperationClaims,ProfileContactOperations,RegistrationProfiles,RenewalAcceptance,RuntimeComposition,TransferPrecheck,WriteAcceptance,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,LiveActivation,NameSiloFeatureSettings,OperationClaims,ProfileContactOperations,RegistrationProfiles,RenewalAcceptance,RuntimeComposition,WriteAcceptance,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 /** Installed Live assembly. Local construction grants no activation or processing authority. */
 final class LiveRuntime
 {

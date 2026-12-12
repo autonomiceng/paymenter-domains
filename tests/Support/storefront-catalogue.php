@@ -7,7 +7,8 @@ use Paymenter\Extensions\Servers\Domains\Data\{CatalogueEntry, CatalogueRate, En
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts,Context,Edit,Facts,FactsObserved,Intent,OfferState,Query};
 use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Models\{Price, Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{CheckoutEligibility, Rdap, Storefront, TransferPrecheck};
+use Paymenter\Extensions\Servers\Domains\Services\{CheckoutEligibility, Rdap, Storefront};
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 
 /** Arrange the active typed command; retired TLD pricing columns confer no authority. */
 function storefrontFixtureEdit(CallerPorts $ports, Tld $tld, ?array $intent = null, ?array $rule = null): void

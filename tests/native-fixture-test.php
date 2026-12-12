@@ -31,7 +31,8 @@ echo "Native fixture: pinned upstream migrations, model, rollback and HTTP guard
 // Real model casts are required to prove that reads preserve old/new encrypted payloads.
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, Rdap, RenewalAcceptance, RuntimeComposition, RuntimePorts, TransferPrecheck, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, Rdap, RenewalAcceptance, RuntimeComposition, RuntimePorts, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 $codecClock=new class implements \Paymenter\Extensions\Servers\Domains\Contracts\Clock {

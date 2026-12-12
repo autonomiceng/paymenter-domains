@@ -60,7 +60,7 @@ Illuminate\Support\Facades\DB::table('domains_accounts')->update(['environment'=
 $d=Domain::firstOrFail();Illuminate\Support\Facades\DB::table('services')->where('id',$d->service_id)->update(['user_id'=>$other->id]);
 try{$owners->owned($user,$d->id);expect(false,'Native ownership drift refused');}catch(Illuminate\Database\Eloquent\ModelNotFoundException){}
 $store=activeFixtureStorefront($offers, $native,$bindings,
-    new Paymenter\Extensions\Servers\Domains\Services\CheckoutEligibility($bindings,$clock,new Paymenter\Extensions\Servers\Domains\Services\TransferPrecheck($rdap)),$clock);
+    new Paymenter\Extensions\Servers\Domains\Services\CheckoutEligibility($bindings,$clock,new Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck($rdap)),$clock);
 $entry=new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedTransferController($store);
 $r=$request($user);$r->query->set('name',placeholderComFixtureName($maxSld.'.com'));$before=count($state->calls);$data=$entry->show($r)->getData();
 same(placeholderComFixtureName($maxSld.'.com'),$data['results'][0]['domain'],'Dedicated transfer entry preserves the exact canonical name');

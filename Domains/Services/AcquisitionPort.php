@@ -8,6 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPreflight;
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 /** A fixed action, real preflight and real bridge; construction performs no reads or sends. */
 final readonly class AcquisitionPort
 {

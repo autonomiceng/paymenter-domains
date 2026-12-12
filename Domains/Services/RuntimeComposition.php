@@ -8,6 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,ManagementProtocol,Reg
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RenewalWriter;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAdmission, RenewalCompletion, RenewalExecution};
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 /** Explicit deployment factory. No credentials, default exchanges, provider reads or processing changes. */
 final class RuntimeComposition
 {

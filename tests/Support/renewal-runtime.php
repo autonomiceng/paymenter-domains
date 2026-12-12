@@ -1,7 +1,8 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering. Real runtime composition with the fixture's admitted renewal transport.
 declare(strict_types=1);
-use Paymenter\Extensions\Servers\Domains\Services\{RuntimeComposition,RuntimeDispatch,RuntimePorts,RuntimeSchema,RuntimeWork,WriteAcceptance,WriteFeatures,RenewalAcceptance,TransferPrecheck,Rdap};
+use Paymenter\Extensions\Servers\Domains\Services\{RuntimeComposition,RuntimeDispatch,RuntimePorts,RuntimeSchema,RuntimeWork,WriteAcceptance,WriteFeatures,RenewalAcceptance,Rdap};
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 $renewalRuntime=static function($b,$engine,$writer,$completion)use($renewBindings,$clock):RuntimeWork {
     $offline=static fn()=>throw new LogicException('No unrelated provider exchange');
     $composition=RuntimeComposition::make($b,$renewBindings,$clock,new WriteFeatures(renewal:true),new WriteAcceptance($b,true,true,25,catalogue:$GLOBALS['caps']??null),new RenewalAcceptance($b,true,true,25,true),
