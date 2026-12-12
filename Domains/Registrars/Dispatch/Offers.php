@@ -152,8 +152,7 @@ final class Offers
     public static function transferEnding(string $registrar, string $tld, mixed $saved, ?int $serverId = null): bool
     {
         return self::supportsSales($registrar)
-            && !($registrar === 'namesilo' && $tld === 'us')
-            && !in_array(substr($tld, (int) strrpos('.'.$tld, '.')), ['uk', 'ca', 'eu', 'ai', 'de'], true)
+            && !in_array(substr($tld, (int) strrpos('.'.$tld, '.')), ['uk', 'ca', 'eu', 'ai', 'de', 'us'], true)
             && (is_string($saved) ? in_array($tld, array_map('trim', explode(',', $saved)), true)
                 : ($registrar === 'namesilo' || $serverId === null || in_array($tld, EnomTestTransfer::endings($serverId), true)));
     }

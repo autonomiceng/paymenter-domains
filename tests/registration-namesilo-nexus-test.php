@@ -6,7 +6,7 @@ require __DIR__.'/Support/namesilo-registration-base.php';
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, Edit, Facts, FactsObserved, FeedObserved, Intent, Query};
 use Paymenter\Extensions\Servers\Domains\Data\{Action, CostUnit, Query as DomainQuery, RenewalStatus};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Tld};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Offers, RegistrarFactories};
 
 $keys = array_flip(['usnc','usap','us_nexus','us_purpose','global_cc_us']);
 foreach ([$bindingFor(0), $bindingFor(1)] as $binding) {
@@ -18,14 +18,15 @@ foreach ([$bindingFor(0), $bindingFor(1)] as $binding) {
     $schema = ['usnc', 'usap'];
     if ($enom) {
         $schema = [];
-        foreach (['us_nexus'=>['C11','C12','C21','C31','C32'], 'global_cc_us'=>['CA','GB'], 'us_purpose'=>['P1','P2','P3','P4','P5']] as $field=>$values) {
-            $schema[] = ['name'=>$field, 'options'=>array_map(fn($value)=>['value'=>$value,
+        foreach (['us_nexus'=>['C11','C12','C21','C31','C32'], 'global_cc_us'=>[], 'us_purpose'=>['P1','P2','P3','P4','P5']] as $field=>$values) {
+            $schema[] = ['name'=>$field, 'child'=>$field === 'global_cc_us', 'options'=>array_map(fn($value)=>['value'=>$value,
                 'requires'=>in_array($value,['C31','C32'],true)?['global_cc_us']:[]], $values)];
         }
     }
     $facts = new Facts(['register'=>[1], 'renew'=>[1], 'transfer'=>[1]], $schema, true, false, false, 'synthetic', $now, $now->modify('+1 day'));
+    expect(!Offers::transferEnding($binding->registrarKey, 'us', 'com,us'), 'A saved list cannot open .us transfers at '.$binding->registrarKey);
+    expect(!$facts->saleInputs($binding->registrarKey,'us','transfer',true), 'No .us transfer without registry details');
     expect($facts->saleInputs($binding->registrarKey,'us','register',true), 'Collectable .us registration for '.$binding->registrarKey);
-    same($enom, $facts->saleInputs($binding->registrarKey,'us','transfer',true), 'Only Enom transfers need no new nexus data');
     $query = new Query($binding, ['us'], 'register');
     $revision = fn()=>$fixturePorts->readOffers($query, Context::Staff)[0]->revision;
     $costs = [];

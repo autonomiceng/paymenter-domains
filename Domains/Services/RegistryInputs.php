@@ -18,7 +18,8 @@ final class RegistryInputs
     {
         if (!Offers::supportsSales($registrar) || !is_array($schema)) { return false; }
         if ($tld === 'us') {
-            if ($registrar === 'namesilo') { return in_array($action, ['register','renew'], true) && $schema === ['usnc','usap']; }
+            if (!in_array($action, ['register','renew'], true)) { return false; }
+            if ($registrar === 'namesilo') { return $schema === ['usnc','usap']; }
             $names = array_column($schema, 'name');
             sort($names);
             if (count($schema) !== 3 || $names !== ['global_cc_us','us_nexus','us_purpose']) { return false; }

@@ -34,8 +34,10 @@ keep .ca and .eu closed. For .us, checkout freezes the nexus and purpose per reg
 NameSilo gets both on the new profile and purchase. A mismatched profile blocks purchase.
 [NameSilo transfers](https://www.namesilo.com/api-reference/pages?uid=domains/transfer-domain)
 require the same choices and stay closed. Enom [registration attributes](https://cp.enom.com/download/APICommandCatalogEnom.pdf#page=268)
-include the country for C31 and C32. [TP_CreateOrder](https://cp.enom.com/download/APICommandCatalogEnom.pdf#page=753)
-lists no nexus fields. Neither renewal sends registration attributes.
+include the country for [C31 and C32](https://www.cdn.neustar/resources/ebooks/policies/usTLD_Nexus_Codes.pdf#page=2).
+When Enom leaves the country options empty, checkout uses Paymenter's countries except the US.
+[TP_CreateOrder](https://cp.enom.com/download/APICommandCatalogEnom.pdf#page=754) requires new contacts
+and extended attributes for .us, so Enom transfers also stay closed. Neither renewal sends registration attributes.
 
 NameSilo registrations always
 send [nameservers](https://www.namesilo.com/api-reference/pages?uid=domains/register-domain).
