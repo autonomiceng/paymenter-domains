@@ -25,6 +25,7 @@ class Operation extends Model
     private ?array $terminalProof = null;
     /** Null when not selected, false when the operation query found no audit. */
     private string|false|null $terminalSnapshot = null;
+    private string|false|null $closeSnapshot = null;
     private bool $noAcquisitionStep = false;
 
     protected $table = 'domains_operations';
@@ -47,7 +48,20 @@ class Operation extends Model
 
     /** The staff authority that closed this request for a return (actor_id, reason, operation_key, generation), or null. */
     public function closeAuthority(bool $lock = false): ?array
-    { return OperationAttempts::evidence((int) $this->id, null, OperationWriter::CLOSE_AUTHORITY, $lock)['evidence'] ?? null; }
+    {
+        if (!$lock && $this->closeSnapshot !== null) {
+            return $this->closeSnapshot === false ? null : OperationAttempts::decodeEvidence($this->closeSnapshot);
+        }
+        return OperationAttempts::evidence((int) $this->id, null, OperationWriter::CLOSE_AUTHORITY, $lock)['evidence'] ?? null;
+    }
+
+    /** Refund scans and money decisions each read the write-once close authority with their own operation rows. */
+    public function scopeWithCloseAuthority(Builder $query): Builder
+    {
+        return $query->addSelect(['close_authority_evidence' => DB::table(OperationSchema::EVIDENCE)
+            ->select('evidence')->whereColumn('operation_id', 'domains_operations.id')->whereNull('attempt_id')
+            ->where('kind', OperationWriter::CLOSE_AUTHORITY)->where('domains_operations.state', 'rejected')->orderBy('id')->limit(1)]);
+    }
 
     /** Where the line's return went, set once in the commit of its first posting or allocation: the first return's
      * destination, or 'late' while only later returns exist. Amounts live in native rows and the AE ledger. */
@@ -171,7 +185,10 @@ class Operation extends Model
         if (array_key_exists('acquisition_terminal_evidence', $attributes)) {
             $this->terminalSnapshot = $attributes['acquisition_terminal_evidence'] ?? false;
         }
-        unset($attributes['has_acquisition_step'], $attributes['acquisition_terminal_evidence']);
+        // A held request can acquire authority before it closes in this transaction. Never cache its absence.
+        $this->closeSnapshot = ($attributes['state'] ?? null) === 'rejected' && array_key_exists('close_authority_evidence', $attributes)
+            ? ($attributes['close_authority_evidence'] ?? false) : null;
+        unset($attributes['has_acquisition_step'], $attributes['acquisition_terminal_evidence'], $attributes['close_authority_evidence']);
         return parent::setRawAttributes($attributes, $sync);
     }
 

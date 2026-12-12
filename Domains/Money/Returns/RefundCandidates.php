@@ -26,7 +26,7 @@ final class RefundCandidates
     private const SKIPPED = ['transfer_provider_rejected',UnpaidAcquisitionProof::CODE];
     public static function query(Builder $q): Builder
     {
-        return $q->where('state','rejected')->where(fn($q)=>$q->where('funding_basis','paid_invoice')
+        return $q->withCloseAuthority()->where('state','rejected')->where(fn($q)=>$q->where('funding_basis','paid_invoice')
             ->orWhere(fn($q)=>$q->where('funding_basis','complimentary')->where(fn($q)=>$q
                 ->where(fn($register)=>$register->where('action','register')->whereIn('safe_code',[RegistrationRefusals::CODE,'refund_approved']))
                 ->orWhere(fn($transfer)=>$transfer->where('action','transfer')->where('safe_code',TransferRejections::CODE)))

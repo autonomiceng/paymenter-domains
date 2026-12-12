@@ -43,6 +43,7 @@ final class HoldingLocks
         // Domains writers at READ COMMITTED already hold the holding row, which serializes creation of acquisition steps.
         $currentView = $advisory || FreshTransaction::active();
         $operations = Operation::where('domain_id', $seed->id)->when($currentView, fn ($q) => $q->withAcquisitionStep())
+            ->when($money !== null, fn ($q) => $q->withCloseAuthority())
             ->when($advisory,fn($q)=>$q->whereIn('id',$opIds)->limit(100))->orderBy('id')->when(!$advisory,fn($q)=>$q->lockForUpdate())->get();
         foreach ($operations as $op) { if ($line = $items->firstWhere('id', $op->invoice_item_id)) { $op->setRelation('item', $line); } } // Amounts read the locked line.
         // Payment rows of the locked invoices, last (HoldingNativeLocks::transactions).

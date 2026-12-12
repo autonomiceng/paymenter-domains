@@ -98,7 +98,7 @@ trait CreditsRejectedRequests
         if ($review && ($review->action !== 'credit' || $review->operationId !== $id)) {
             throw new StaffReviewRefused(StaffOperationReview::CHANGED);
         }
-        $seen = $operation instanceof Operation ? $operation : Operation::findOrFail($id); $staff = $review !== null;
+        $seen = $operation instanceof Operation ? $operation : Operation::withCloseAuthority()->findOrFail($id); $staff = $review !== null;
         if (RefundCandidates::staffClosed($seen)) {
             if ($staff) { throw new StaffReviewRefused(RefundCandidates::STAFF_CLOSED); }
             return null;
