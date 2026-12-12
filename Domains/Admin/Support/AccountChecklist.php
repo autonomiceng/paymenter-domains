@@ -138,7 +138,7 @@ final class AccountChecklist
         $status=app(AccountBindings::class)->configurationStatus((int)$a->server_id);
         return match(true){$status==='site_unbound'&&$a->registrar_key==='namesilo'=>'Ask your site admin to confirm the Live site for this account.',
             $status==='site_unbound'||($status==='matched'&&$a->environment==='live'&&!EnomLiveActivation::current(AccountBindings::binding($a)))=>'Use Activate to check setup and turn on Orders.',
-            $status==='matched'=>$a->registrar_key==='namesilo'?(\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsWrites::processingBlocker($a)??'Ready. Turn on Orders.'):'Check setup, then turn on Orders.',default=>'Fix the API connection first.'};
+            $status==='matched'=>$a->registrar_key==='namesilo'?(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites::processingBlocker($a)??'Ready. Turn on Orders.'):'Check setup, then turn on Orders.',default=>'Fix the API connection first.'};
     }
     /** An Off feature needs attention when this account already manages domains. The row keeps its one line;
      * pausedChecks() lists the domains in System checks. No settings change here. */

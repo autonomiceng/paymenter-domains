@@ -198,7 +198,7 @@ app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$cl
 app()->instance(AccountBindings::class,$readBindings);app()->instance(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class,$refunds);
 $staff=commerceUser();$permissions=['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.operations.credit','admin.domains.manage','admin.invoices.update'];
 $role=\App\Models\Role::create(['name'=>'Transfer answers','permissions'=>$permissions]);$staff->update(['role_id'=>$role->id]);
-$settings=new \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsWrites($native,$readBindings);
+$settings=new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites($native,$readBindings);
 $staffCredit = static function ($op) use ($staff, $clock): void {
     $op->refresh(); $domain = $op->domain;
     $ticket = StaffOperationReview::ticket($staff->id, $domain->id, $op->id, 'credit', StaffOperationReview::stamp($op, $domain), $clock);

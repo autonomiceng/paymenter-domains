@@ -28,4 +28,4 @@ $toggle=static function(bool $on)use($actor,$server):void{
     $ticket=StaffSettingsReview::ticket($actor->id,$server->id,null,'late_renewal',StaffSettingsReview::stamp($server->id,null));
     $r=new StaffSettingsReview($actor->id,$server->id,null,'late_renewal',$ticket,'Account renewal review');$r->input(['accept'=>$on]);EnomLateRenewal::review($r,['accept'=>$on]);
 };
-tldPanel();app()->instance(\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsWrites::class,new \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsWrites($native,$renewBindings));
+tldPanel();app()->instance(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites::class,new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites($native,$renewBindings));

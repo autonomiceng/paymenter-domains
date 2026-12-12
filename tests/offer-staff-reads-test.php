@@ -97,7 +97,7 @@ $component->set(['tableFilters.no_cost'=>['isActive'=>false],'tableFilters.count
 // Mixed valid/missing batch results must reach the existing page failure notification.
 // Resolve the installed scheduler before this isolated writer replaces its container binding.
 \Paymenter\Extensions\Servers\Domains\Catalogue\OfferScheduler::routed();
-$staffWrites=new class($native,$bindings) extends \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsWrites {public StaffCommands $commands;protected function catalogue():?StaffCommands{return $this->commands;}};$staffWrites->commands=$commands;app()->instance(\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsWrites::class,$staffWrites);
+$staffWrites=new class($native,$bindings) extends \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites {public StaffCommands $commands;protected function catalogue():?StaffCommands{return $this->commands;}};$staffWrites->commands=$commands;app()->instance(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites::class,$staffWrites);
 fixtureNotifications();
 $m=new ReflectionMethod(\Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell::class,'write');
 // Reuse the mounted page: the guarded write is independent of the table's active filters.

@@ -8,7 +8,8 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{CatalogueActivation, OfferSc
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TestSetup;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, RegistrarRegistry};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, PriceCatalogue, StaffSettingsWrites, Storefront};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, PriceCatalogue, Storefront};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 
 /**

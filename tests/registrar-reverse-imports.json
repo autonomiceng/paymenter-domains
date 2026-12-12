@@ -198,13 +198,6 @@
   "Registrars\\Enom\\Accounts\\EnomTestTransfer",
   "Services\\EnomLiveActivation"
  ],
- "Services/StaffSettingsWrites.php": [
-  "Registrars\\Enom\\Accounts\\ApiCallLimits",
-  "Registrars\\Enom\\Accounts\\EnomLateRenewal",
-  "Registrars\\Enom\\Accounts\\EnomTestRenewal",
-  "Registrars\\Enom\\Accounts\\EnomTestTransfer",
-  "Services\\EnomLiveActivation"
- ],
  "Staff/Holdings/DomainDecisions.php": [
   "Registrars\\Enom\\Accounts\\EnomTestRenewal"
  ],
@@ -212,6 +205,13 @@
   "Registrars\\Enom\\Accounts\\EnomTestRegistration",
   "Registrars\\Enom\\Accounts\\EnomTestRenewal",
   "Registrars\\Enom\\Accounts\\EnomTestTransfer"
+ ],
+ "Staff/Settings/StaffSettingsWrites.php": [
+  "Registrars\\Enom\\Accounts\\ApiCallLimits",
+  "Registrars\\Enom\\Accounts\\EnomLateRenewal",
+  "Registrars\\Enom\\Accounts\\EnomTestRenewal",
+  "Registrars\\Enom\\Accounts\\EnomTestTransfer",
+  "Services\\EnomLiveActivation"
  ],
  "Transfer/Execution/TransferReadBudget.php": [
   "Registrars\\Enom\\Accounts\\EnomLive",

@@ -90,7 +90,7 @@ if ($registrarsPart !== 'list') {
 ReminderSchedules::enroll((int)$enom->server_id);
 $admin=staffUser([Staff::VIEW,Staff::POLICY,...array_map([StaffSettingsReview::class,'permission'],array_keys(StaffSettingsReview::ACTIONS))]);
 // Setup buttons show only when they can run: bind a writer that can reach the registrar.
-app()->instance(\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsWrites::class,new \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsWrites(app(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class),app(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class),true));
+app()->instance(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites::class,new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites(app(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class),app(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class),true));
 $siloAccount=Account::where('server_id',$silo->server_id)->sole();$siloServer=(int)$silo->server_id;
 $siloRows=static fn()=>array_column(Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::setup($siloAccount->fresh(),['label'=>'Active','reason'=>null]),null,'label');
 }
@@ -168,7 +168,7 @@ foreach(['Server #','Unknown','Enom TEST daily calls','Verified user ID','Retain
 ReminderSchedules::enroll((int)$enom->server_id);
 $admin=staffUser([Staff::VIEW,Staff::POLICY,...array_map([StaffSettingsReview::class,'permission'],array_keys(StaffSettingsReview::ACTIONS))]);
 // Setup buttons show only when they can run: bind a writer that can reach the registrar.
-app()->instance(\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsWrites::class,new \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsWrites(app(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class),app(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class),true));
+app()->instance(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites::class,new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites(app(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class),app(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class),true));
 $page=Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSuccessful();
 // DNS tools are a separate account setting, even when management is not approved yet.
 $dnsSwitch=setupAction('dns_tools',(int)$enom->server_id);

@@ -79,7 +79,7 @@ foreach([
     \Paymenter\Extensions\Servers\Domains\Services\Storefront::class,
     \Paymenter\Extensions\Servers\Domains\Services\PayCheck::class,
     \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class,
-    \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsWrites::class,
+    \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites::class,
     \Paymenter\Extensions\Servers\Domains\Services\PriceCatalogue::class,
 ]as$type){
     app()->offsetUnset($type);
