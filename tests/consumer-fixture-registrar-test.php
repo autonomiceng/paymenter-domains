@@ -86,4 +86,23 @@ same(0,$artisan::call('domains:test-facts'),'Site facts read without any enabled
 $facts=json_decode(trim($artisan::output()),true,16,JSON_THROW_ON_ERROR);
 same(['server_disabled','server_disabled'],array_column($facts['accounts'],'configuration'),'Disabled accounts remain in site facts');
 same(1,$artisan::call('domains:test-facts',['server'=>$local->id]),'Disabled named server refuses');
+// The override for NameSilo must not hide another account's declared TEST reader.
+$enom = App\Models\Server::withoutEvents(fn()=>App\Models\Server::create(['name'=>'Enom test','extension'=>'Domains','type'=>'server','enabled'=>true]));
+Fixtures::seedAccount($enom->id, 'test_enom', ['identity'=>'test-reader']);
+$origin = static function () use ($artisan, $enom): ?string {
+    same(0, $artisan::call('domains:test-facts', ['server'=>$enom->id]), 'Read the Enom binding');
+    return json_decode(trim($artisan::output()), true, 16, JSON_THROW_ON_ERROR)['account']['endpoint'];
+};
+same('https://resellertest.enom.com/interface.asp', $origin(), 'Another binding override leaves Enom TEST visible');
+$never = static fn()=>throw new LogicException('Reading facts cannot open a provider transport');
+foreach ([Environment::Live, null] as $declared) {
+    $untrusted = new RegistrarRegistry;
+    $untrusted->register('enom', ['token'], $verifier, $never, $never, readerEnvironment:$declared);
+    app()->instance(RegistrarRegistry::class, $untrusted);
+    same(null, $origin(), 'A live or undeclared reader pair supplies no TEST origin');
+}
+DB::table('extensions')->where('id', $enom->id)->delete();
+same(0, $artisan::call('domains:test-facts'), 'Orphaned account remains visible');
+$orphan = collect(json_decode($artisan::output(), true, 16, JSON_THROW_ON_ERROR)['accounts'])->sole('server_id', $enom->id);
+same('server_unavailable', $orphan['configuration'], 'A missing server cannot match');
 echo "Consumer fixture registrar passed.\n";$nativeSuccessful=true;
