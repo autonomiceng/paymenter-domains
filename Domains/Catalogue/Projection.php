@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 
 use App\Models\{Category, Plan, Price, Product};
 use Illuminate\Database\Eloquent\Builder;
@@ -26,7 +27,7 @@ final class Projection
         $slugs = [];
         foreach ($seeds as $seed) { foreach (['register', 'transfer'] as $a) { $slugs[] = NativeCatalogue::slug($seed, $a); } }
         return Product::where(static function ($q) use ($seeds, $slugs): void {
-            $q->whereIn('slug', $slugs)->orWhereHas('settings', static fn ($s) => $s->where('key', 'domains_tld_id')->whereIn('value', array_map(static fn ($t) => (string) $t->id, $seeds)));
+            $q->whereIn('slug', $slugs)->orWhereHas('settings', static fn ($s) => $s->where('key', SettingsInventory::TLD_ID)->whereIn('value', array_map(static fn ($t) => (string) $t->id, $seeds)));
         });
     }
 
@@ -110,8 +111,8 @@ final class Projection
                     'slug' => NativeCatalogue::slug($tld, $action), 'category_id' => $category->id, 'server_id' => $tld->server_id,
                     'hidden' => true, 'stock' => null, 'per_user_limit' => 0, 'allow_quantity' => 'separated']);
                 $products->put($product->id, $product);
-                foreach (['domains_catalogue' => '1', 'domains_tld_id' => (string) $tld->id,
-                    'domains_action' => $action, 'domains_registrar' => $tld->registrar_key] as $key => $value) {
+                foreach ([SettingsInventory::CATALOGUE => '1', SettingsInventory::TLD_ID => (string) $tld->id,
+                    SettingsInventory::ACTION => $action, SettingsInventory::REGISTRAR => $tld->registrar_key] as $key => $value) {
                     $product->settings()->create(['key' => $key, 'value' => $value, 'type' => 'string', 'encrypted' => false]);
                 }
             }

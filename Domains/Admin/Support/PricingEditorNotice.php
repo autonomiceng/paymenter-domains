@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use App\Models\Product;
 use Filament\Support\Facades\FilamentView;
 use Filament\View\PanelsRenderHook;
@@ -58,7 +59,7 @@ final class PricingEditorNotice
     public static function render(mixed $record): string
     {
         if(!$record instanceof Product||!NativeIdentity::productRows(NativeIdentity::rows($record))){return '';}
-        $id=$record->settings()->where('key','domains_tld_id')->value('value');
+        $id=$record->settings()->where('key',SettingsInventory::TLD_ID)->value('value');
         $tld=Tld::where('server_id',$record->server_id)->find($id);
         $status=[];$recovery=null;
         if($tld){

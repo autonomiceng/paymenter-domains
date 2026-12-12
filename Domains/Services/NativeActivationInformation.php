@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use App\Models\Product;
 /** Publication holds the product lock. Initialize once and upgrade the previous default once, then preserve staff customization. */
 final class NativeActivationInformation
@@ -25,7 +26,7 @@ See the domain status and manage your domain on the [service page]({{ route('ser
 BLADE;
     public static function initialize(Product $product): void
     {
-        $key='domains_activation_information_initialized';$upgraded='domains_activation_information_upgraded';
+        $key=SettingsInventory::INITIALIZED;$upgraded=SettingsInventory::UPGRADED;
         $mark=static fn(string $name)=>$product->settings()->create(['key'=>$name,'value'=>'1','type'=>'string','encrypted'=>false]);
         // Staff may put the previous default back later; that choice stays.
         if(!$product->settings()->where('key',$upgraded)->exists()){

@@ -2,6 +2,7 @@
 // Adapted from Enom 444f31c Services/Catalogue.php; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 
 use Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport;
 use App\Models\{Category, Plan, Product, Server};
@@ -16,7 +17,7 @@ class NativeCatalogue
     public const IDENTITY_CHANGED = 'Domain product identity changed.';
     public const PRODUCT_MAPPING_INVALID = 'Invalid domain product mapping.';
     public const PLAN_MAPPING_INVALID = 'Invalid domain plan mapping.';
-    private const KEYS = ['domains_catalogue', 'domains_tld_id', 'domains_action', 'domains_registrar'];
+    private const KEYS = SettingsInventory::MARKERS;
     protected function catalogue(): ?\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands
     {return \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::resolve(\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::class);}
     public static function slug(Tld $tld, string $action): string
@@ -43,7 +44,7 @@ class NativeCatalogue
     {
         return Product::where(function ($q) use ($tld): void {
             $q->whereIn('slug', [self::slug($tld, 'register'), self::slug($tld, 'transfer')])
-                ->orWhereHas('settings', static fn ($s) => $s->where('key', 'domains_tld_id')->where('value', (string) $tld->id));
+                ->orWhereHas('settings', static fn ($s) => $s->where('key', SettingsInventory::TLD_ID)->where('value', (string) $tld->id));
         });
     }
 
@@ -59,13 +60,13 @@ class NativeCatalogue
         $server = $display === null ? $product->server()->first() : $display['servers']->get($product->server_id);
         if ($settings->isEmpty() && $server?->extension !== 'Domains') { return null; }
         $value = static fn (string $key) => $settings->where('key', $key)->count() === 1 ? $settings->firstWhere('key', $key)->value : null;
-        $id = $value('domains_tld_id'); $action = $value('domains_action');
+        $id = $value(SettingsInventory::TLD_ID); $action = $value(SettingsInventory::ACTION);
         $tld = is_string($id) && preg_match('/^[1-9][0-9]*$/D', $id) ? ($display === null ? Tld::find((int) $id) : $display['tlds']->get((int) $id)) : null;
         $account = $tld ? ($display === null ? Account::where('server_id', $tld->server_id)->first() : $display['accounts']->get($tld->server_id)) : null;
         if ($settings->count() !== 4 || $settings->contains(static fn ($s): bool => $s->type !== 'string' || $s->encrypted)
-            || $value('domains_catalogue') !== '1' || !$tld || !$account || $server?->extension !== 'Domains'
+            || $value(SettingsInventory::CATALOGUE) !== '1' || !$tld || !$account || $server?->extension !== 'Domains'
             || (int) $product->server_id !== (int) $tld->server_id || $account->account_fingerprint !== $tld->account_fingerprint
-            || $account->registrar_key !== $tld->registrar_key || $value('domains_registrar') !== $tld->registrar_key
+            || $account->registrar_key !== $tld->registrar_key || $value(SettingsInventory::REGISTRAR) !== $tld->registrar_key
             || !in_array($action, ['register', 'transfer'], true) || $product->slug !== self::slug($tld, $action)
             || !$product->hidden || $product->allow_quantity !== 'separated'
             || ($display === null ? $this->unsafeLinks($product) : isset($display['unsafe'][$product->id]))) { throw new \DomainException(self::PRODUCT_MAPPING_INVALID); }
@@ -95,7 +96,7 @@ class NativeCatalogue
             foreach (['register', 'transfer'] as $action) { $slugs[self::slug($tld, $action)] = $tld->id; }
         }
         $products = Product::where(static function ($q) use ($slugs, $tlds): void {
-            $q->whereIn('slug', array_keys($slugs))->orWhereHas('settings', static fn ($s) => $s->where('key', 'domains_tld_id')->whereIn('value', $tlds->keys()->map(strval(...))));
+            $q->whereIn('slug', array_keys($slugs))->orWhereHas('settings', static fn ($s) => $s->where('key', SettingsInventory::TLD_ID)->whereIn('value', $tlds->keys()->map(strval(...))));
         })->with(['settings' => static fn ($q) => $q->whereIn('key', self::KEYS),
             'plans.prices' => static fn ($q) => $q->where('currency_code', 'USD')])->get();
         $ids = $products->modelKeys(); $unsafe = [];
@@ -109,7 +110,7 @@ class NativeCatalogue
         foreach ($products as $product) {
             // A wrong/duplicate marker must poison its reserved slug as well as any marked ending.
             $targets = isset($slugs[$product->slug]) ? [$slugs[$product->slug]] : [];
-            foreach ($product->settings->where('key', 'domains_tld_id') as $setting) {
+            foreach ($product->settings->where('key', SettingsInventory::TLD_ID) as $setting) {
                 // Paymenter's retrieved event casts value by type; grouping must retain the database marker match.
                 $rawId = $setting->getRawOriginal('value');
                 if (is_string($rawId) && preg_match('/^[1-9][0-9]*$/D', $rawId) && $tlds->has((int) $rawId)) { $targets[] = (int) $rawId; }
