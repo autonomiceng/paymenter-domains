@@ -13,7 +13,8 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Data\RequestContext;
 use Paymenter\Extensions\Servers\Domains\Data\CostUnit;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, SalesPolicy, Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, EnomTestTransfer, NativeCatalogue, PricingRule, Storefront};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, NativeCatalogue, PricingRule, Storefront};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer;
 
 extract(commerceFixture(true, ending: 'net', registrars: ['enom']));
 $b = AccountBindings::binding(Account::where('server_id', $tlds[0]->server_id)->sole());

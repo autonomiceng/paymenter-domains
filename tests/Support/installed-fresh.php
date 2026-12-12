@@ -45,8 +45,8 @@ function installedFreshCommerceFixture(): array
     $bindings->setProcessing($server->id,true,static fn()=>null);
     // Synthetic TEST deployment and protocol acceptance; the installed routing/feature guards stay real.
     config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true,'domains.enom_writes.renewal'=>true]);
-    $server->settings()->create(['key'=>Paymenter\Extensions\Servers\Domains\Services\EnomTestRenewal::KEY,'type'=>'string','encrypted'=>true,
-        'value'=>json_encode(['fingerprint'=>$binding->fingerprint,...Paymenter\Extensions\Servers\Domains\Services\EnomTestRenewal::protocol($binding)])]);
+    $server->settings()->create(['key'=>Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::KEY,'type'=>'string','encrypted'=>true,
+        'value'=>json_encode(['fingerprint'=>$binding->fingerprint,...Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::protocol($binding)])]);
     $ports=CallerPorts::routed();expect($ports instanceof CallerPorts,'Fresh checkout uses installed active ports');
     $costs=[];
     foreach([['register','6.0000'],['renew','8.0000']]as[$action,$amount]){$costs[]=new Cost($action,1,true,$amount,Paymenter\Extensions\Servers\Domains\Data\CostUnit::TermTotal,'synthetic',$now,$now->modify('+1 day'));}

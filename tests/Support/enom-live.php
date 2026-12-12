@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Tld};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts,StepKey};
 use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionOffers, AccountBindings, EnomLive, EnomTestManagement, Installation, NativeCatalogue, ObservationWork, Runtime, RuntimePorts, RuntimeWork, StaffSettingsReview as Review, StaffSettingsWrites, Storefront};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRegistration, EnomTestRenewal};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLiveCalls, EnomTestCalls, EnomTestCallLimit};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 $clock=new class implements Clock {
@@ -146,8 +146,7 @@ $write('probe');
 require_once __DIR__.'/installed-offer-evidence.php';
 $tld=installedOfferEvidence($binding,$clock);
 $write('acceptance',['sell'=>['terms'=>['com'=>['longest'=>1,'transfer'=>false]]]]);
-foreach(['renewal','management'] as $action){
-    $class='Paymenter\\Extensions\\Servers\\Domains\\Services\\EnomTest'.ucfirst($action);
+foreach(['renewal'=>EnomTestRenewal::class,'management'=>EnomTestManagement::class] as $action=>$class){
     $server->settings()->create(['key'=>$class::KEY,'encrypted'=>true,'type'=>'string','value'=>json_encode(['fingerprint'=>$binding->fingerprint,...$class::protocol($binding)])]);
     expect(!$class::accepted($binding),'A TEST acceptance row with even the live fingerprint and route grants no live authority');
     $deny(fn()=>$write('test_'.$action,['accept'=>true,'verified'=>true]));

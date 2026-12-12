@@ -10,6 +10,8 @@ use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Route;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal, EnomTestTransfer};
+use Paymenter\Extensions\Servers\Domains\Services\EnomTestManagement;
 use Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview as Review;
 $writes->run($review('processing'),['enabled'=>false,'confirmed'=>true]);
 $page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])->assertSuccessful();
@@ -35,7 +37,7 @@ foreach([[false,false],[true,false],[false,true],[true,true]] as [$scheduled,$ma
     foreach(['domains_billing_enabled'=>$scheduled,'domains_manual_renewals_enabled'=>$manual] as $key=>$on){
         $server->settings()->updateOrCreate(['key'=>$key],['value'=>$on?'1':'0','type'=>'boolean','encrypted'=>false]);
     }
-    same($scheduled&&$manual,Paymenter\Extensions\Servers\Domains\Services\EnomTestRenewal::accepted($binding),
+    same($scheduled&&$manual,Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::accepted($binding),
         'An unsaved TEST renewal permission requires both billing switches');
 }
 // Start the existing toggle/rotation cases from an explicitly reviewed On choice.
@@ -49,7 +51,7 @@ foreach(['transfer','renewal','management'] as $feature){
         $rows=array_column(Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::setup($account->fresh(),['label'=>'Active','reason'=>null]),null,'label');
         $label=['transfer'=>'Transfers (Experimental)','renewal'=>'Renewals','management'=>'DNS, nameservers and contacts'][$feature];
         same('Off',$rows[$label]['value'],$label.' can be turned off');
-        $class='Paymenter\\Extensions\\Servers\\Domains\\Services\\EnomTest'.ucfirst($feature);
+        $class=['transfer'=>EnomTestTransfer::class,'renewal'=>EnomTestRenewal::class,'management'=>EnomTestManagement::class][$feature];
         expect(!$class::accepted(Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account->fresh())),$label.' Off closes the sending gate');
         unset($page);gc_collect_cycles();gc_mem_caches();
         $page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id]);

@@ -8,8 +8,9 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\{Enom, NameSilo};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CatalogueShare, EnomTestRenewal,
-    EnomTestTransfer, LiveReservations, LocalAccountEnrollment, NameSiloFeatureSettings, NameSiloSandbox};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CatalogueShare,
+    LiveReservations, LocalAccountEnrollment, NameSiloFeatureSettings, NameSiloSandbox};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRegistration, EnomTestSendLimit};
 
 /** Catalogue reads by registrar: the offer feed, our send share and allowance, sales feature gates and TEST facts.

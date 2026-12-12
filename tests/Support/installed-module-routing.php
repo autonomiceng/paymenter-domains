@@ -14,7 +14,7 @@ function installedModuleRouting($bindings,$precheck): array
     // Explicit local fixture premise; never inferred from the read reply or staff sales intent.
     foreach(\Paymenter\Extensions\Servers\Domains\Models\Account::where('registrar_key','enom')->get() as $account){
         $binding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account);
-        foreach(['Renewal','Transfer'] as $action){$type=$namespace.'EnomTest'.$action;
+        foreach([\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::class,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::class] as $type){
             \App\Models\Server::findOrFail($binding->serverId)->settings()->updateOrCreate(['key'=>$type::KEY],
                 ['type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$binding->fingerprint,...$type::protocol($binding)])]);
         }

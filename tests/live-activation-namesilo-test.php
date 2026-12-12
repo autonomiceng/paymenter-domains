@@ -41,7 +41,7 @@ config(['domains.namesilo_live'=>['site'=>'https://billing.example.com','catalog
 $engine=new LiveActivation(new NameSilo\ActivationEvidence);
 same(true,Paymenter\Extensions\Servers\Domains\Services\EnomLiveActivation::defaults($a)['transfer'],
     'An unsaved transfer choice is included in the reviewed activation defaults');
-expect(!Paymenter\Extensions\Servers\Domains\Services\EnomTestTransfer::accepted($binding)&&!$a->fresh()->processing_enabled,
+expect(!Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::accepted($binding)&&!$a->fresh()->processing_enabled,
     'Reading proposed defaults grants neither account permission nor Orders');
 $denied=static function(callable $work,string $message):void {
     try{$work();throw new LogicException($message);}catch(DomainException){}

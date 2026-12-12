@@ -66,7 +66,7 @@ foreach (['markup_percent', 'fixed'] as $mode) {
         $deployment = config('domains');
         config(['domains.enom_identity.environment' => 'test', 'domains.enom_catalogue.enabled' => true,
             'domains.enom_writes.registration' => false, 'domains.enom_writes.renewal' => false]);
-        $renewal = \Paymenter\Extensions\Servers\Domains\Services\EnomTestRenewal::class;
+        $renewal = \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::class;
         App\Models\Server::findOrFail($binding->serverId)->settings()->updateOrCreate(['key' => $renewal::KEY],
             ['type' => 'string', 'encrypted' => true, 'value' => json_encode(['fingerprint' => $binding->fingerprint, ...$renewal::protocol($binding)])]);
         (new \Paymenter\Extensions\Servers\Domains\Services\Installation)->install();

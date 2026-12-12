@@ -24,7 +24,7 @@ nativeFixtureCases([
         $transferServer=App\Models\Server::findOrFail($binding->serverId);
         $transferServer->settings()->updateOrCreate(['key'=>'domains_namesilo_transfer'],['encrypted'=>true,'type'=>'string',
             'value'=>json_encode(['fingerprint'=>$binding->fingerprint,'enabled'=>false],JSON_THROW_ON_ERROR)]);
-        expect(!Paymenter\Extensions\Servers\Domains\Services\EnomTestTransfer::accepted($binding),'Revoked NameSilo transfer permission refuses new work');
+        expect(!Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::accepted($binding),'Revoked NameSilo transfer permission refuses new work');
         $r=$reconcile->run($op->id);
         same('succeeded',$r->state,'A sent NameSilo transfer reconciles after account revocation');
         $calls=$observe->calls;$reconcile->run($op->id);same($calls,$observe->calls,'Revoked completed transfer never replays');

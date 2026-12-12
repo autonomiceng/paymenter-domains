@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\{Cache,Mail};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts,StepKey};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling,EnomLateRenewal,EnomTestRenewal,PricingRule,StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling,PricingRule,StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal,EnomTestRenewal};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAutoPay;
 // Review reproductions: switch pause/resume and the exact frozen funds deadline.
 require __DIR__.'/Support/reminder-mail.php';

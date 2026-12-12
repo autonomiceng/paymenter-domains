@@ -81,7 +81,7 @@ function staffSalesFixture(): void
         'domains.enom_writes.registration'=>true,'domains.enom_writes.renewal'=>true,'domains.enom_writes.transfer'=>true]);
     foreach(\Paymenter\Extensions\Servers\Domains\Models\Account::where('registrar_key','enom')->get() as $account){
         $binding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account);
-        foreach([\Paymenter\Extensions\Servers\Domains\Services\EnomTestRenewal::class,\Paymenter\Extensions\Servers\Domains\Services\EnomTestTransfer::class] as $policy){
+        foreach([\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::class,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::class] as $policy){
             \App\Models\Server::findOrFail($binding->serverId)->settings()->updateOrCreate(['key'=>$policy::KEY],
                 ['type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$binding->fingerprint,...$policy::protocol($binding)],JSON_THROW_ON_ERROR)]);
         }
