@@ -79,7 +79,7 @@ class ListTlds extends RecordListPage
     }
     protected function columns(): array
     {
-        $grants=$this->grants();$changeSeller=$grants->policy&&Staff::can(\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::permission('seller'));
+        $grants=$this->grants();$changeSeller=$grants->policy&&Staff::can(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::permission('seller'));
         return [
             Column::value('tld','TLD',fn(Tld $t): Value=>Value::fact(Fact::tlds([$t->tld])))->searchable()->sortable(),
             Column::value('account','Registrar account',fn(Tld $t): Value=>Value::fact(Fact::names([(string)$t->server->name]),

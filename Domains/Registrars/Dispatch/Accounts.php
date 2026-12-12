@@ -13,7 +13,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{CataloguePreview, Tran
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\RegistrationCommand;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{AccountGuard, ActivationEvidence, CredentialAuthenticator};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomLiveActivation, EnomTestManagement,
-    NameSiloFeatureSettings, StaffSettingsReview, StorefrontCatalogueCache, TestCatalogue};
+    NameSiloFeatureSettings, StorefrontCatalogueCache, TestCatalogue};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal, EnomTestTransfer};

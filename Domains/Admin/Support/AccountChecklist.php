@@ -68,7 +68,7 @@ final class AccountChecklist
         }
         if ($a->registrar_key === 'enom') {
             $on=Accounts::dnsToolsOn((int)$a->server_id);
-            $canChange=Staff::can(Staff::POLICY)&&Staff::can(\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::permission('dns_tools'));
+            $canChange=Staff::can(Staff::POLICY)&&Staff::can(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::permission('dns_tools'));
             $cause=!$canChange?'Ask staff who manage registrar settings to change DNS tools on this account.':($binding===null?'Restore the API connection first.':null);
             $rows[]=self::row('DNS tools',$on?'On':'Off',null,$cause,$binding!==null?'dns_tools':null,
                 'Allows DNS records (including SRV) and DNSSEC changes when management is on.');

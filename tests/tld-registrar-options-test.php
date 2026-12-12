@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\{SettingsActions,Staff,Tl
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Facts,OfferState,Query,StaffCatalogue,CatalogueActivation};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,PricingRule};
-use Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview as Review;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 
 extract(commerceFixture(ending:'abc'));staffSalesFixture();tldPanel();pinStaffClock($now);
 [$enom,$silo]=$tlds;
@@ -86,7 +86,7 @@ $open(staffUser([Staff::VIEW,Staff::POLICY,Review::permission('seller')]))->asse
 // A stale or forged selection reaches the command guard, not ModelNotFoundException or a generic toast.
 $commands=new Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands(
     new Paymenter\Extensions\Servers\Domains\Catalogue\Writer(new Paymenter\Extensions\Servers\Domains\Catalogue\Projection($native),$clock,static fn()=>null,static fn()=>true));
-$reviewClass=Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::class;
+$reviewClass=Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::class;
 $r=new $reviewClass($actor->id,$enom->server_id,$enom->id,'seller',$reviewClass::ticket($actor->id,$enom->server_id,$enom->id,'seller',
     Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::stamp($enom->server_id,$enom->id)),'Choose another registrar');
 try{$commands->run($r,['seller'=>$silo->server_id,'register'=>true,'transfer'=>true]);expect(false,'Missing offer selection must refuse');}

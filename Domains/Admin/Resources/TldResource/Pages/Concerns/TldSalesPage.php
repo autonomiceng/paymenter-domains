@@ -10,7 +10,7 @@ use Filament\Notifications\Notification;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{RegistrarFacts,Staff,TldFacts,TldRegistrar,SettingsActions};
 use Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue;
-use Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview as Review;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Head;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Reader,State};
@@ -22,7 +22,7 @@ trait TldSalesPage
     /** Page names for the shared settings actions. Default pricing is edited in What you sell, and saving prices publishes them. */
     private const LABELS=['seller'=>'Change registrar','override'=>'Edit prices'];
     public function mount(int|string $record): void
-    {parent::mount($record);$this->reviewStamp=\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::stamp((int)$this->getRecord()->server_id,(int)$this->getRecord()->id);}
+    {parent::mount($record);$this->reviewStamp=\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::stamp((int)$this->getRecord()->server_id,(int)$this->getRecord()->id);}
     protected function afterActionCalled(Action $action): void
     {
         parent::afterActionCalled($action);
@@ -32,7 +32,7 @@ trait TldSalesPage
             if($target!==null&&(int)$target!==(int)$t->id){$this->redirect(TldResource::getUrl('view',['record'=>$target]));return;}
         }
         // Writers load their own models. Rebuild the page so the next change needs no reload.
-        $t=$this->getRecord()->refresh();$this->reviewStamp=\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::stamp((int)$t->server_id,(int)$t->id);
+        $t=$this->getRecord()->refresh();$this->reviewStamp=\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::stamp((int)$t->server_id,(int)$t->id);
         unset($this->cachedSchemas['infolist'],$this->cachedSchemas['content']);$this->sales=null;$this->snap=null;$this->start=null;$this->registrarChoices=null;$this->cachedActions=[];$this->cachedHeaderActions=[];
         $this->cacheInteractsWithHeaderActions();$this->forceRender();
     }

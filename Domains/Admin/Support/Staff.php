@@ -25,9 +25,9 @@ final class Staff
             // Check status has two permissions; the second restarts reads after the read limit.
             $permissions[\Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::permission($action)]=$label.($action==='resume_reads'?' after read limit':'');
         }
-        foreach(\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::ACTIONS as $action=>$label){
-            if(isset(\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::NEEDS[$action])){continue;}
-            $permissions[\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::permission($action)]=$label;
+        foreach(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::ACTIONS as $action=>$label){
+            if(isset(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::NEEDS[$action])){continue;}
+            $permissions[\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::permission($action)]=$label;
         }
         foreach(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview::ACTIONS as $action=>$label){
             $permissions[\Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview::permission($action)]=$label;

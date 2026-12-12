@@ -5,7 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Catalogue\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState, StaffCatalogue, TermSupport};
 
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,CardFee,FreshInstallation,PricingRules,StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,CardFee,FreshInstallation,PricingRules};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 
 /** What the staff settings dialogs read from the installed catalogue. */

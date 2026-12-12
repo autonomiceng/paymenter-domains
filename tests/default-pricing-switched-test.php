@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState,Pricing,Projection,Writer};
 use Paymenter\Extensions\Servers\Domains\Models\{Price,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{CardFee,PricingRule,PricingRules,StaffSettingsReview as Review};
+use Paymenter\Extensions\Servers\Domains\Services\{CardFee,PricingRule,PricingRules};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 extract(commerceFixture(registrars:['enom']));tldPanel();$target=$tlds[0];
 // Two endings on one real account preserve the sibling witness without unrelated enrollment setup.
 $sibling=$target->replicate();$sibling->tld='net';$sibling->save();

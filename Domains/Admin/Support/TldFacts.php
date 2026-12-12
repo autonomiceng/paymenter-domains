@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 /** Saved facts only. No reader factory, credentials or provider calls. */
 final class TldFacts
 {
-    public const AUDIT = \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::KEY;
+    public const AUDIT = \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::KEY;
     /** A sync read this term and the registrar has no cost for it, so it does not sell it. Nothing to do. */
     public const NOT_OFFERED='Not offered';
     public const NO_SELLER='No registrar chosen';
@@ -189,7 +189,7 @@ final class TldFacts
     {return self::unsupported($reason)&&str_ends_with((string)$reason,' '.self::UNSUPPORTED[1]);}
     /** Change registrar needs both rights, so registrar hints name it only to staff who can use it. */
     public static function canChangeSeller(): bool
-    {return Staff::can(Staff::POLICY)&&Staff::can(\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::permission('seller'));}
+    {return Staff::can(Staff::POLICY)&&Staff::can(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::permission('seller'));}
     public static function fixText(string $reason,?bool $changeSeller=null):string
     {
         if(self::needsNameservers($reason)){return \Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault::fix(Staff::canEditDefaultDns());}
@@ -212,7 +212,7 @@ final class TldFacts
     {
         try{
             $ending=null;
-            $rows=\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::historyRows(\App\Models\Server::findOrFail($serverId));
+            $rows=\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::historyRows(\App\Models\Server::findOrFail($serverId));
             if($tldId){
                 // A price sync is saved for the account; show it only on the TLDs it synced.
                 $ending=Tld::whereKey($tldId)->value('tld');

@@ -101,8 +101,8 @@ $case('paused readiness',static function()use($reset,$actor,$t,$binding,$ports,$
     $ready=Paymenter\Extensions\Servers\Domains\Catalogue\OfferReadiness::routed()->review(Account::where('server_id',$binding->serverId)->sole(),['registration'=>true,'transfer'=>true]);
     same([[],[]],[$ready['costs'],$ready['failures']],'Paused acquisitions are excluded from activation readiness');
     // A term saved in What you sell while sales are paused keeps the pause.
-    $review=new Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview($actor->id,$binding->serverId,null,'acceptance',
-        Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::ticket($actor->id,$binding->serverId,null,'acceptance',Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::stamp($binding->serverId)),'');
+    $review=new Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview($actor->id,$binding->serverId,null,'acceptance',
+        Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::ticket($actor->id,$binding->serverId,null,'acceptance',Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::stamp($binding->serverId)),'');
     $saved=app(StaffSettingsWrites::class)->run($review,['sell'=>['terms'=>['com'=>['longest'=>3]]]]);
     same([],$saved['failures']??[],'The paused term save is accepted');
     $intent=json_decode($t->fresh()->catalogue_intent,true);
@@ -116,8 +116,8 @@ $case('paused readiness',static function()use($reset,$actor,$t,$binding,$ports,$
     $savedFacts=$t->fresh()->getRawOriginal('catalogue_facts');
     Illuminate\Support\Facades\DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::encodeFacts(new Facts(['register'=>[1,3,10],'renew'=>[1],'transfer'=>[1]],[],false,false,false,'synthetic',$now,$now->modify('+1 day')))]);
     $flags=static fn()=>[$t->fresh()->catalogue_intent,(array)Illuminate\Support\Facades\DB::table('domains_sales_policies')->where('tld','com')->first(['register_enabled','transfer_enabled','revision'])];$before=$flags();
-    $review=new Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview($actor->id,$binding->serverId,null,'acceptance',
-        Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::ticket($actor->id,$binding->serverId,null,'acceptance',Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::stamp($binding->serverId)),'');
+    $review=new Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview($actor->id,$binding->serverId,null,'acceptance',
+        Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::ticket($actor->id,$binding->serverId,null,'acceptance',Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::stamp($binding->serverId)),'');
     $refused=false;try{$saved=app(StaffSettingsWrites::class)->run($review,['sell'=>['terms'=>['com'=>['longest'=>10]]]]);$refused=($saved['failures']??[])!==[];}catch(DomainException){$refused=true;}
     expect($refused,'A longer paused term against fresh unsupported terms is refused');
     same($before,$flags(),'The refused save keeps the intent, the pause and the seller flags');
@@ -133,7 +133,7 @@ $reset(['sell'=>false],false);
 
 // Staff who can't change the registrar are told who can allow transfers.
 $ports->apply(Edit::override($binding,'com',new Intent(sell:false,stops:['register','renew','transfer'])),$offer('register')->revision);
-$starter=staffUser(array_values(array_diff(array_keys(Staff::permissions()),[Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::permission('seller')])));
+$starter=staffUser(array_values(array_diff(array_keys(Staff::permissions()),[Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::permission('seller')])));
 Livewire::actingAs($starter)->test(ViewTld::class,['record'=>$t->id])->mountAction('start_selling')->callMountedAction()->assertHasNoActionErrors()
     ->assertNotified(Notification::make()->success()->title('Change recorded')->body('Transfers stay off. Ask staff who can change the registrar.'));
 same(['transfer'],json_decode($t->fresh()->catalogue_intent,true)['stops'],'The transfer stop stays for staff without registrar access');

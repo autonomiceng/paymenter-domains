@@ -8,7 +8,8 @@ use App\Models\Server;
 use Illuminate\Support\Collection;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Cost;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\PriceSource;
-use Paymenter\Extensions\Servers\Domains\Services\{StaffSettingsReview,StorefrontCatalogueCache};
+use Paymenter\Extensions\Servers\Domains\Services\StorefrontCatalogueCache;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 
 /** One per-account age policy for bulk observations; metadata and order quotes keep independent ages. */
 final readonly class CatalogueFreshness

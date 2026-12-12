@@ -59,9 +59,9 @@ function pricingForm(array $form=[],?array $fee=null): array
         'fee_percent'=>$fee['percent'],'fee_fixed'=>$fee['fixed'],...$form];
 }
 
-function pricingReview(int $actor,string $reason='Update prices for these TLDs'): \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview
+function pricingReview(int $actor,string $reason='Update prices for these TLDs'): \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview
 {
-    $all=\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::class;
+    $all=\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::class;
     return new $all($actor,$all::ALL_ACCOUNTS,null,'default_pricing',$all::ticket($actor,$all::ALL_ACCOUNTS,null,'default_pricing',$all::stamp($all::ALL_ACCOUNTS,null)),$reason);
 }
 

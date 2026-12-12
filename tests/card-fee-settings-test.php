@@ -8,7 +8,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState,Pricing};
 use Paymenter\Extensions\Servers\Domains\Models\Price;
-use Paymenter\Extensions\Servers\Domains\Services\{CardFee,PriceCatalogue,PricingRule,PricingRules,StaffSettingsReview as Review};
+use Paymenter\Extensions\Servers\Domains\Services\{CardFee,PriceCatalogue,PricingRule,PricingRules};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 $f=commerceFixture(true);extract($f);tldPanel();Carbon\Carbon::setTestNow($now);$t=$tlds[0];
 $permissions=[Staff::VIEW,Staff::POLICY];foreach(array_keys(Review::ACTIONS) as $key){$permissions[]=Review::permission($key);}

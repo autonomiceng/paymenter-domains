@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{AccountChecklist,SettingsActions,Staff};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting,StaffCatalogue};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview as Review;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 extract(offerCommerceFixture());tldPanel();pinStaffClock($now);
 $actor=staffUser(array_keys(Staff::permissions()));Auth::setUser($actor);
 $account=static fn()=>Account::where('server_id',$binding->serverId)->sole();

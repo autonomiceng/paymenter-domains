@@ -26,7 +26,7 @@ Illuminate\Support\Facades\View::addNamespace('domains',dirname(__DIR__).'/Domai
 // One click on the domain page closes what a retry cannot: an open failed notice and an uncertain email, with no resend. Nothing open, no button.
 $checked=$active->fresh();DB::table('domains_domains')->where('id',$checked->id)->update(['user_id'=>staffUser([])->id]);$checked->refresh();
 \Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferSchema::install();Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install();
-$rights=array_map([\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::class,'permission'],['alert_review','delivery_review']);$review=staffUser([Staff::VIEW,Staff::POLICY,...$rights]);
+$rights=array_map([\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::class,'permission'],['alert_review','delivery_review']);$review=staffUser([Staff::VIEW,Staff::POLICY,...$rights]);
 Livewire::actingAs($review)->test(ViewDomain::class,['record'=>$checked->id])->assertActionHidden('notice_review');
 ObligationAlerts::record($checked->fresh(),'template_failed',$timestamp);
 $uncertain=DB::transaction(fn()=>Audit::append($checked->id,'notice_open',['template'=>'domains_transfer_code_paid','claimed_at'=>$timestamp],hash('sha256','one-click'),'domain',(int)$checked->user_id));

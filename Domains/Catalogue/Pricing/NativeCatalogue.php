@@ -8,7 +8,8 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport;
 use App\Models\{Category, Plan, Product, Server};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{FreshInstallation, RetailLine, StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Services\{FreshInstallation, RetailLine};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 
 /** Permanent account/TLD/action products. Publication never changes an existing dispatch route. */
 class NativeCatalogue

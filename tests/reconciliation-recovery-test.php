@@ -52,8 +52,8 @@ app()->instance(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::
 $staff=commerceUser();$permissions=['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.operations.credit','admin.domains.manage','admin.invoices.update'];
 $role=\App\Models\Role::create(['name'=>'Support answers','permissions'=>$permissions]);$staff->update(['role_id'=>$role->id]);
 $settings=new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites($native,$bindings);
-$review=static fn($op)=>new \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview($staff->id,$op->server_id,null,'enom_answer',
-    \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::ticket($staff->id,$op->server_id,null,'enom_answer',\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::stamp($op->server_id,null)),'Record final synthetic Enom answer');
+$review=static fn($op)=>new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview($staff->id,$op->server_id,null,'enom_answer',
+    \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::ticket($staff->id,$op->server_id,null,'enom_answer',\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::stamp($op->server_id,null)),'Record final synthetic Enom answer');
 $input=static fn($op,$outcome)=>['operation_id'=>$op->id,'attempt_hash'=>\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::reviewIdentity($op),
     'outcome'=>$outcome,'order_reference'=>$outcome==='accepted'?'9001':'','case_reference'=>'synthetic-case-123','evidence'=>'Enom checked the exact account, domain and attempt time. Final answer as selected.','confirmed'=>true];
 foreach(['accepted','not_processed'] as $outcome){

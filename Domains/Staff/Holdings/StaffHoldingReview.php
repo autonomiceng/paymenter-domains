@@ -7,7 +7,8 @@ use Illuminate\Support\Facades\{Crypt,DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, FreshTransaction, OperationClaims, RetailLine, StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, FreshTransaction, OperationClaims, RetailLine};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 /** Review a single holding. No catalogue publication or issued-debt mutation. */

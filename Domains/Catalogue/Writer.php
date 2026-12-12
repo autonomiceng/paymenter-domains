@@ -8,7 +8,8 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\DefaultPricing;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferPublication, ReviewedPublication};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 
 /** Catalogue writer selected by the active installation.
  * Callbacks authorize server-side commands/contexts and check LOCAL readiness, without provider I/O. */

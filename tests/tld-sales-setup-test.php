@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\{Auth, DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState, Pricing, SalesSetup, StaffCatalogue};
-use Paymenter\Extensions\Servers\Domains\Services\{RetailLine, StaffSettingsReview as Review};
+use Paymenter\Extensions\Servers\Domains\Services\RetailLine;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 
 extract(commerceFixture(true));
 staffSalesFixture();

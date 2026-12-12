@@ -10,7 +10,8 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainReservations, FoundationSchema};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
-use Paymenter\Extensions\Servers\Domains\Services\{LocalAccountEnrollment, StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Services\LocalAccountEnrollment;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, Environment as WireEnvironment, RegistrarRequest, RequestContext as WireContext, TransportResponse};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
 // Retained OTE facts must survive switching from the old opt-in to local Test enrollment.

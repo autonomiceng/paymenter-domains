@@ -36,7 +36,7 @@ app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$cl
 // Enom reads the domain on a lost reply before staff record its answer. The read alone cannot complete the renewal.
 same('uncertain',$completion->run($op->id)->state,'A read without the answer keeps the renewal uncertain');
 $staff=commerceUser();$role=\App\Models\Role::create(['name'=>'Renewal support answer','permissions'=>['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer']]);$staff->update(['role_id'=>$role->id]);
-$reviewClass=\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::class;
+$reviewClass=\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::class;
 $review=new $reviewClass($staff->id,$op->server_id,null,'enom_answer',$reviewClass::ticket($staff->id,$op->server_id,null,'enom_answer',$reviewClass::stamp($op->server_id,null)),'Record exact synthetic renewal answer');
 (new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites($native,$renewBindings))->run($review,['operation_id'=>$op->id,
     'attempt_hash'=>\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::identity($op->fresh()),'outcome'=>'accepted','order_reference'=>'9002','case_reference'=>'synthetic-renewal-case','evidence'=>'Exact account and sealed renewal attempt were processed as order 9002.','confirmed'=>true],$clock->now());

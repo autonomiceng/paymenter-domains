@@ -19,7 +19,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailP
 use Paymenter\Extensions\Servers\Domains\Catalogue\{SalesSetup, SalesSetupDraft};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, SalesPolicy};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Reader};
-use Paymenter\Extensions\Servers\Domains\Services\{EndingChoices, StaffSettingsReview as Review};
+use Paymenter\Extensions\Servers\Domains\Services\EndingChoices;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 
 /** Review one numeric record or an exact selection from the catalogue. */

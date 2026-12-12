@@ -13,7 +13,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\OfferState;
 use Paymenter\Extensions\Servers\Domains\Domains;
-use Paymenter\Extensions\Servers\Domains\Services\{RuntimePorts,StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Services\RuntimePorts;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 
 extract(commerceFixture(true));staffSalesFixture();pinStaffClock($now);
 app()->offsetUnset(RuntimePorts::class);

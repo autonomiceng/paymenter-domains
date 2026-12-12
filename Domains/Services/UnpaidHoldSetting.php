@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use App\Models\Server;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 /** How long an unpaid new domain order keeps its name. A bad saved value falls back to the default. */
 final class UnpaidHoldSetting
 {

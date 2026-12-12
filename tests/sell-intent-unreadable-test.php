@@ -39,7 +39,7 @@ foreach(['{"sell":','"invalid"',OfferState::json(['sell'=>[]]),OfferState::json(
     same($before,StaffCommands::stamp($binding->serverId),'Opening the page changes no saved intent or publication');
     try{$page->callTableBulkAction('edit',[$broken->id],['choice'=>'sell','longest'=>'keep','transfer'=>'keep'])->assertHasNoTableBulkActionErrors()->assertNotified("Couldn't save");}
     catch(Throwable $error){throw new RuntimeException('Unreadable bulk intent '.$bad.': '.$error->getMessage(),0,$error);}
-    $review=new \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview($actor->id,$binding->serverId,null,'acceptance',\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::ticket($actor->id,$binding->serverId,null,'acceptance',StaffCommands::stamp($binding->serverId)),'Refuse unreadable selected intent');
+    $review=new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview($actor->id,$binding->serverId,null,'acceptance',\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::ticket($actor->id,$binding->serverId,null,'acceptance',StaffCommands::stamp($binding->serverId)),'Refuse unreadable selected intent');
     $refused=false;try{$commands->run($review,['sell'=>['choices'=>['invalid'=>'sell']]]);}catch(DomainException|InvalidArgumentException|JsonException|TypeError){$refused=true;}
     expect($refused,'Typed command refuses the malformed persisted intent before any save');
     same($before,StaffCommands::stamp($binding->serverId),'Bulk save refuses the broken TLD without writing it');
@@ -98,12 +98,12 @@ DB::table('domains_accounts')->where('server_id',$binding->serverId)->update(['c
 $page=Livewire::actingAs($editor)->test(UnreadableIntentSellPage::class,['account'=>$binding->serverId])->mountAction('rule')->assertActionDataSet(['years'=>3])->assertSchemaComponentHidden('max_cost');
 $page->setActionData(['years'=>5])->callMountedAction()->assertHasNoActionErrors()->assertNotified('Saved');
 same([5,'25.0000'],[$defaultsNow()['defaultLongest'],$defaultsNow()['maxAnnualCost']],'A save without Costs keeps the saved cost limit');
-$review=new \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview($editor->id,$binding->serverId,null,'acceptance',\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::ticket($editor->id,$binding->serverId,null,'acceptance',StaffCommands::stamp($binding->serverId)),'');
+$review=new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview($editor->id,$binding->serverId,null,'acceptance',\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::ticket($editor->id,$binding->serverId,null,'acceptance',StaffCommands::stamp($binding->serverId)),'');
 $commands->run($review,['sell'=>['rule'=>['mode'=>'except','max_cost'=>'1','years'=>2,'transfers'=>false]]]);
 same([2,'25.0000'],[$defaultsNow()['defaultLongest'],$defaultsNow()['maxAnnualCost']],'The command ignores a cost limit sent by staff without Costs');
 // A bad revision alone leaves the saved cost limit readable, so a save without Costs still keeps it.
 DB::table('domains_accounts')->where('server_id',$binding->serverId)->update(['catalogue_defaults'=>'{"_revision":"bad","maxAnnualCost":"25.0000"}']);
-$review=new \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview($editor->id,$binding->serverId,null,'acceptance',\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::ticket($editor->id,$binding->serverId,null,'acceptance',StaffCommands::stamp($binding->serverId)),'');
+$review=new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview($editor->id,$binding->serverId,null,'acceptance',\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::ticket($editor->id,$binding->serverId,null,'acceptance',StaffCommands::stamp($binding->serverId)),'');
 $commands->run($review,['sell'=>['rule'=>['mode'=>'except','max_cost'=>'1','years'=>3,'transfers'=>false]]]);
 same([3,'25.0000'],[$defaultsNow()['defaultLongest'],$defaultsNow()['maxAnnualCost']],'A bad saved revision keeps the readable cost limit');
 expect(is_int($defaultsNow()['_revision']),'The save repairs the bad revision');
