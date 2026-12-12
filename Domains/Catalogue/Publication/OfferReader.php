@@ -130,7 +130,7 @@ final class OfferReader
                         $ready[$key] ??= $servers[$id]->enabled && $servers[$id]->extension === 'Domains'
                             && ($this->ready)($b, $servers[$id], $accounts[$id], $seed, $context);
                         $snapshot = $snapshots[(int) $ready[$key]] ??= OfferState::snapshot($b, $tld, $defaults[$id] ?? throw new \DomainException('Account defaults unreadable.'), $policies[$name] ?? null, $rows, $retail[$id.':'.$name], $ready[$key], freshness: $freshness[$id], nameservers: $dns[$b->registrarKey]);
-                        foreach (TermSupport::publicYears($action) as $term) {
+                        foreach ($context === Context::Public ? TermSupport::saleYears($action) : TermSupport::publicYears($action) as $term) {
                             // load() authorized this query's binding and context once; per-term reads add no new grant.
                             $q = new Query($b, [$name], $action, $term);
                             $d = $evaluator->evaluate($snapshot, $q, $context, $now);

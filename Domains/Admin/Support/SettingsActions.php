@@ -557,7 +557,7 @@ final class SettingsActions
         $waiting=$followers->filter(function(Tld $t)use($accounts,$freshness,$clock,$prices):bool{
             $rows=$prices->get($t->server_id.':'.$t->registrar_key.':'.$t->account_fingerprint.':'.$t->tld,collect());
             if(!isset($accounts[$t->server_id],$freshness[$t->server_id])){return true;}
-            try{return !Pricing::currentCosts($t,AccountBindings::binding($accounts[$t->server_id]),$rows,$freshness[$t->server_id],$clock);}
+            try{return !Pricing::currentCosts($t,$rows,$freshness[$t->server_id],$clock);}
             catch(\Throwable){return true;}
         });
         return ['default'=>$followers->count(),'own'=>$tlds->count()-$followers->count(),'waiting'=>$waiting->pluck('tld')->unique()->values()->all(),'off'=>$off->values()->all()];

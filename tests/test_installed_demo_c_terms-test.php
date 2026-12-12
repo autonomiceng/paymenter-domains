@@ -27,16 +27,8 @@ same(null,$row->transfer,'The real query has no transfer intent override');
 $fields=$edit->invoke($page,$row);$transfer=collect($fields)->first(fn($f)=>method_exists($f,'getName')&&$f->getName()==='transfer');
 same('Leave as is (Off)',$transfer->getOptions()['keep'],'Default pricing does not replace saved transfer Off');
 $rows=Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::termReadiness($binding,'com');
-// Missing current approval keeps Ordinary annual until fresh facts; Grace retains its separate review line.
-same(['Early renewal','1 year','Current terms are not saved yet. Review the registrar terms. Where the registrar supports it, the scheduled check fills them.'],$rows[1],
-    'Ordinary retains annual renewal and explains missing current approval');
-same(['Grace renewal','Off','Review registry rules and safe deadlines before enabling grace renewal.'],$rows[3],'Grace keeps its review explanation');
-// Ordinary and Grace keep separate explanations.
-$ordinary=Capabilities::routed()->termReadiness($binding,'com')['families']['ordinary'];
-same(['state'=>'annual_only','reason'=>'family_unreviewed','terms'=>[1]],$ordinary,'Ordinary family is unreviewed and annual-only');
-same('Longer terms are not reviewed yet.',
-    Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::termReason($ordinary['reason']),
-    'Unreviewed Ordinary family keeps its own explanation rather than the Grace review');
+same('1 year',$rows[1][1],'Without longer prices only one year can be renewed');
+same('Off',$rows[3][1],'Grace stays separate');
 $summary=TldTerms::summary($binding->serverId);
 same([1,1],[$summary['read'],$summary['total']],'The selected TLD has saved terms');
 $r10Failures=[];$r10Check=static function(bool $ok,string $message)use(&$r10Failures):void{if(!$ok){$r10Failures[]=$message;}};

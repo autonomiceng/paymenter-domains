@@ -299,7 +299,7 @@ final class ConsumerFixtures
             app(AccountBindings::class)->setProcessing($serverId, true, static fn () => null);
             $at = app(Clock::class)->now();
             $ports->apply(new FactsObserved($binding, $ending, new Facts(['register' => [1], 'renew' => [1], 'transfer' => []],
-                [], true, false, false, 'synthetic', $at, $at->modify('+1 day'), TermSupport::evidence($binding, $ending))), $revision());
+                [], true, false, false, 'synthetic', $at, $at->modify('+1 day'))), $revision());
             $ports->apply(Edit::seller($binding, $ending, ['register']), $revision());
             $tld = $tld->fresh();
         }

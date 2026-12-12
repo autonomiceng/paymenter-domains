@@ -328,7 +328,7 @@ final readonly class SalesSetupDraft
     {
         $terms = [];
         foreach (['renew','register','transfer'] as $action) {
-            foreach (TermSupport::publicYears($action) as $term) {
+            foreach (TermSupport::saleYears($action) as $term) {
                 $key = $action.':'.$term;
                 $q = new Query($s->feed->binding(), [$s->feed->tld()], $action, $term);
                 $retail = $s->retail[$key] ?? null;

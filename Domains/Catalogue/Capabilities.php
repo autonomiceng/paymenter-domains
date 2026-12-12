@@ -32,7 +32,7 @@ final class Capabilities
     public function requireRenewal(AccountBinding $b, string $name, ?Tld $locked = null): Facts
     {
         $f = $this->facts($b, $name, $locked);
-        if (!$f->safeRenewal() || !$f->supports('renew', 1)) { throw new \DomainException('Renewal capability unavailable.'); }
+        if (!TermSupport::annualBilling($name) || !$f->safeRenewal() || !$f->supports('renew', 1)) { throw new \DomainException('Renewal capability unavailable.'); }
         return $f;
     }
     /** $nameservers are the ones frozen with the order: a paid registration sends those, never today's site default. */
@@ -114,8 +114,6 @@ final class Capabilities
             ? new RenewalPrice($row?->id, $row?->revision, $value, 'USD', true, $warning) : null;
         return compact('retail', 'cost');
     }
-    /** NS17 renewal years for an already locked holding, keyed by years, using the current account age policy.
-     * Year 1 keeps today's annual path; longer years need TermSupport's reviewed evidence. */
     public function renewalTerms(AccountBinding $b, Tld $t, iterable $prices, \DateTimeImmutable $expiry): array
     {
         ($this->authorize)(new Query($b, [$t->tld], 'renew'), Context::Holder);
@@ -128,8 +126,8 @@ final class Capabilities
             if ($c->action === 'renew' && $c->term === (int)$p->term) { $costs[$c->key()] = $c; }
         }
         try { $f = OfferState::facts($t->catalogue_facts); } catch (\Throwable) { $f = null; }
-        if ($f && !TermSupport::currentFacts($b, $t->tld, $f)) { $f = null; }
-        return TermSupport::renewal($b->registrarKey, $t->tld, $f, $costs, $expiry, $this->clock->now(), environment: $b->environment);
+        if (!TermSupport::annualBilling($t->tld)) { return []; }
+        return TermSupport::renewal($f, $costs, $expiry, $this->clock->now());
     }
     /** Staff Edit terms/account setup: supported renewal years and why each longer year or family is held. */
     public function termReadiness(AccountBinding $b, string $name): array
@@ -138,14 +136,13 @@ final class Capabilities
         $t = Tld::where('server_id', $b->serverId)->where('tld', $name)->sole(); $this->identity($b, $name, $t);
         $prices = OfferState::query('domains_prices')->where('server_id', $b->serverId)->where('tld', $name)->where('action', 'renew')->orderBy('id')->get();
         try { $f = OfferState::facts($t->catalogue_facts); } catch (\Throwable) { $f = null; }
-        if ($f && !TermSupport::currentFacts($b, $t->tld, $f)) { $f = null; }
         $costs = []; $freshness = CatalogueFreshness::forAccount($b->serverId);
         foreach ($prices as $p) {
             if ($p->account_fingerprint !== $b->fingerprint || $p->currency !== 'USD' || $p->cost_enabled === null) { continue; }
             try { $c = $freshness->cost(CurrentCost::read($p)); } catch (\Throwable) { continue; }
             if ($c->term === (int)$p->term) { $costs[$c->key()] = $c; }
         }
-        return TermSupport::readiness($b->registrarKey, $name, $f, $costs, $this->clock->now(), environment: $b->environment);
+        return TermSupport::readiness($f, $costs, $this->clock->now());
     }
     private function current(?Cost $cost): ?Cost
     { return $cost && $cost->action === 'renew' && $cost->term === 1 && $cost->enabled && $cost->fresh($this->clock->now()) ? $cost : null; }

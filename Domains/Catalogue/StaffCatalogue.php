@@ -281,7 +281,7 @@ final class StaffCatalogue
                 $costs=self::costs($s['offers']);
                 foreach(PriceList::ACTIONS as $action=>$unused){$offer=$s['offers'][$action.':'.$years]??null;$price=$offer?->staffRetail();
                     // A TLD with no offers to read, such as under bad account defaults, still shows its saved costs and losses. Sales stay closed.
-                    $cost=$s['offers']!==[]||$action!=='register'&&$years!==1?(($observed=$offer?->observation())===null?null:Retail::cost($observed,$costs))
+                    $cost=$s['offers']!==[]||$action==='transfer'&&$years!==1?(($observed=$offer?->observation())===null?null:Retail::cost($observed,$costs))
                         :(($bound??=self::boundCosts($chunk,$years))[(int)$t->id][$action.':'.$years]??null);
                     if($action==='renew'&&$years===1){$price=OfferState::money($t->catalogue_retained_annual_retail,2);}
                     $profit=$price!==null&&$cost!==null?CardFee::profit($price,$cost,$fee):null;$under=$price!==null&&$cost!==null&&!PricingRule::covers($price,$cost);$loses=$profit!==null&&str_starts_with($profit,'-');$below|=$under;$loss|=$loses;

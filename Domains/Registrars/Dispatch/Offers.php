@@ -19,15 +19,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRegis
  * Callers keep the credential revision fence and their own refusal handling. */
 final class Offers
 {
-    public const REVIEWED_RENEWAL_EVIDENCE = ['enom' => Enom\Catalogue::TEST_RENEWAL_APPROVALS];
-    public const EXACT_RENEWAL_QUOTES = ['enom'];
-
-    public static function reviewedTerms(AccountBinding $binding): ?array
-    {
-        $approvals = self::REVIEWED_RENEWAL_EVIDENCE[$binding->registrarKey] ?? null;
-        return $approvals !== null && $binding->environment === Environment::Live ? [] : $approvals;
-    }
-
     public static function enomCatalogueReadable(AccountBinding $binding): bool { return Enom\Catalogue::readable($binding); }
     public static function enomTestDeployment(AccountBinding $binding): bool { return Enom\Catalogue::testDeployment($binding); }
 
@@ -38,8 +29,7 @@ final class Offers
         if ($binding->registrarKey === 'enom') {
             if (!Enom\Catalogue::readable($binding)) { throw new \DomainException('Offer reads are unavailable for this deployment.'); }
             $transport = new Enom\OfferTransport($bindings, $binding, $revision, current: $current);
-            return new Enom\OfferFeed(new Enom\Driver(new Enom\ReadAdapter($binding, $credentials['uid'], $credentials['token'], $transport), []),
-                expansion: self::reviewedTerms($binding));
+            return new Enom\OfferFeed(new Enom\Driver(new Enom\ReadAdapter($binding, $credentials['uid'], $credentials['token'], $transport), []));
         }
         // #386 is an explicit dependency; never silently fall back to the unadmitted cURL transport.
         if ($binding->registrarKey !== 'namesilo' || !is_file(dirname(__DIR__, 2).'/Registrars/NameSilo/AdmittedTransport.php')

@@ -50,7 +50,7 @@ final class OfferPublication
         if ($command instanceof Edit && $command->expectedPricing !== null) {
             if (!Pricing::matchesPublication($target, $command->expectedPricing)) { throw new \DomainException('TLD pricing changed during publication.'); }
             $freshness = CatalogueFreshness::forAccount($binding->serverId);
-            if (!Pricing::currentCosts($target, $binding, $targetPrices->where('currency', 'USD'), $freshness, $this->clock)) {
+            if (!Pricing::currentCosts($target, $targetPrices->where('currency', 'USD'), $freshness, $this->clock)) {
                 throw new \DomainException('Current costs required.');
             }
         }

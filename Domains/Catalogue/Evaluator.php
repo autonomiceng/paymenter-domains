@@ -82,7 +82,7 @@ final class Evaluator
         if ($facts === null) { return 'unknown_facts'; }
         if (!$facts->fresh($now)) { return 'stale_facts'; }
         if (!$facts->safeRenewal() || !$facts->saleInputs($query->binding->registrarKey, $offer->feed->tld(), $action, $offer->siteNameservers)) { return 'unsupported_facts'; }
-        if (!$facts->supports($action, $term) || !$facts->supports('renew', 1)) { return 'unsupported_term'; }
+        if (!TermSupport::annualBilling($offer->feed->tld()) || !$facts->supports($action, $term) || !$facts->supports('renew', 1)) { return 'unsupported_term'; }
         // A new acquisition always has a current annual renewal path, on this same account.
         foreach (Retail::terms($action, $term) as [$needed, $years]) {
             $key = $needed.':'.$years;

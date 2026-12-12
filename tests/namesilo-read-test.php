@@ -79,10 +79,10 @@ same('12.34', $facts?->cost?->amount, 'Account catalogue price exact'); same(Cos
 same([], end($wire->calls)[3], 'No retail flag and no hypothetical quantity discount');
 same('12.3400', Cost::advisory($quote, $binding, $query, 'com', $clock->now())->total, 'The order uses the annual quote total');
 $before = count($wire->calls);
-$unsupported = $driver->quote(new Query('example.com', Action::Register, 3), $context());
+$unsupported = $driver->quote(new Query('example.com', Action::Transfer, 3), $context());
 same(Disposition::Rejected, $unsupported->disposition, 'Unsupported quote is a local read refusal');
 same(SendState::DefinitelyUnsent, $unsupported->sendState, 'Unsupported quote was never sent');
-same(ResultReason::Unsupported, $unsupported->reason, 'Never extrapolate catalogue into multiyear');
+same(ResultReason::Unsupported, $unsupported->reason, 'Transfer term is fixed');
 foreach ([$driver->availability(new Query('example.com', Action::Renew, 1), $context()), $driver->renewalAssessment($query, $context())] as $unsupported) {
     same(SendState::DefinitelyUnsent, $unsupported->sendState, 'Unsupported read never sent');
     same(ResultReason::Unsupported, $unsupported->reason, 'Unsupported read explicit');

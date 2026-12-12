@@ -62,15 +62,13 @@ final class DomainBilling
             // Scheduled renewals stay annual; longer terms are owner requests only.
             if ($actor === null && $years !== 1) { throw new \DomainException('Scheduled renewals are annual.'); }
             $calendar = $this->requireRequest($l, $actor !== null, $years, $late !== null);
+            $terms = self::renewalTerms($l, $this->clock);
+            if (!$actor && !($terms[$years]['available'] ?? false)) { return null; }
+            $cap = TermSupport::cap($terms, $years);
+            $term = $terms[$years]['rule'];
             if($d->price_mode==='complimentary'){
                 if($late!==null&&($l['stamp']!==$late['stamp']||$late['valid_until']<=$this->clock->now()->modify('+25 seconds'))){throw new \DomainException('Renewal quote changed. Try again.');}
                 return AccountComplimentaryRenewals::issue($l,$years,$calendar,$this->clock,$late);
-            }
-            // NS17: a longer term needs reviewed evidence and an exact-term cost, frozen below as its cap.
-            $term = $cap = null;
-            if ($years !== 1) {
-                $terms = self::renewalTerms($l, $this->clock);
-                $cap = TermSupport::cap($terms, $years); $term = $terms[$years]['rule'];
             }
             if ($late !== null && ($l['stamp'] !== $late['stamp'] || $late['valid_until'] <= $this->clock->now()->modify('+25 seconds') || !EnomLateRenewal::accepted(AccountBindings::binding($l['account'])))) { throw new \DomainException('Renewal quote changed. Try again.'); }
             // Holding retail is independent of current seller, sales/renew flags and provider cost.
@@ -217,8 +215,9 @@ final class DomainBilling
     public static function renewalTerms(array $l, Clock $clock): array
     {
         $d = $l['domain'];
+        if (!TermSupport::annualBilling($d->tld)) { return []; }
         return $l['catalogue']?->renewalTerms(AccountBindings::binding($l['account']), $l['tld'], $l['prices'], $d->provider_expires_at)
-            ?? TermSupport::renewal($d->registrar_key, $d->tld, null, null, $d->provider_expires_at, $clock->now());
+            ?? TermSupport::renewal(null, null, $d->provider_expires_at, $clock->now());
     }
 
     private function options(Domain $d): array

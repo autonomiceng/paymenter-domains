@@ -19,8 +19,8 @@ final class AcquisitionOffers
 {
     public const OFFER_UNAVAILABLE = 'Offer unavailable.';
     /** Endings per catalogue read: memory grows with it, and each batch costs one fixed set of queries. Pages keep
-     * their query budget at 250; the price check reads 50, as 250 took domains:price-match to 125 of 128 MiB at 507 endings. */
-    private const BATCH = 250;
+     * their query budget at 200 with ten registration and renewal prices each. Price checks retain more per row. */
+    private const BATCH = 200;
     private const CHECK_BATCH = 50;
 
     public function __construct(private readonly CallerPorts $ports, private readonly AccountBindings $bindings,
@@ -315,7 +315,7 @@ final class AcquisitionOffers
                             $transferOpen[$name] = true;
                         }
                         foreach ($rows as $key => $row) {
-                            if ($key === 'renew:1') { continue; }
+                            if ($row->decision->action === 'renew') { continue; }
                             try {
                                 $price = $row->price(); $annual = $rows['renew:1']->price();
                                 $action = $price->action; $term = $price->term;

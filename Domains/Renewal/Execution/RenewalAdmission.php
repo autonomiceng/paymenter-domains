@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Execution;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{Action, Disposition, Environment, ExpiryPrecision, Query, RenewalCode, RenewalDecision, RenewalRequest, RenewalStatus, RequestBudget, RequestContext, RequestOrigin, SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{Action, Disposition, ExpiryPrecision, Query, RenewalCode, RenewalDecision, RenewalRequest, RenewalStatus, RequestBudget, RequestContext, RequestOrigin, SendState};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceReads, EntryDeadline, OperationClaims, ReadDeferred, Runtime, WriteMoney};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
@@ -31,8 +31,7 @@ final readonly class RenewalAdmission
         OperationClaims::outside(); $status = RenewalStatus::Unknown; $renewalUntil = null;
         try {
             [$binding, $name, $stamp, $retail, $nonpremium, $capabilityUntil, $termRule] = $this->authority->capture($request);
-            // A frozen NS17 rule admits a longer term on TEST accounts only; Live multi-year renewal waits for NS18 proof.
-            if($request->years!==1&&!($termRule&&$binding->environment===Environment::Test)){throw new RenewalRefused(RenewalCode::Term);}
+            if (!$termRule) {throw new RenewalRefused(RenewalCode::Term);}
             if ($reserve) { $this->accepted->reserve($binding); } else { $this->accepted->requireCurrent($binding); }
             $reader = $this->bindings->boundReader($binding);
             $started = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));

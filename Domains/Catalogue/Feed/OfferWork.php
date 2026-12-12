@@ -2,12 +2,11 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Feed;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{CatalogueActivation, OfferState, Query, TermSupport, Writer};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{CatalogueActivation, OfferState, Query, Writer};
 
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget;
 
 /** Account worker on the shared scheduler.
@@ -53,21 +52,11 @@ final class OfferWork
             $this->queue->offerBinding($binding, $t); $work = OfferState::decode($row->offer_work);
             $facts = OfferState::savedFacts($t->catalogue_facts);
             $state = $work['facts'][$tld] ?? null;
-            $authority = hash('sha256', OfferState::json(TermSupport::evidence($binding, $tld)));
-            if ($state === null) {
-                if (count($work['facts'] ?? []) >= 5000) { throw new \DomainException('Offer facts queue is full.'); }
-                $work['facts'][$tld] = ['sold_only' => $soldOnly, 'authority' => $authority, 'due_at' => OfferState::readyFacts($binding, $tld, $facts, $this->clock) ? $facts->freshUntil->getTimestamp() : $this->at()];
-            } elseif (Offers::reviewedTerms($binding) !== null && ($state['authority'] ?? null) !== $authority
-                && !($facts && TermSupport::currentFacts($binding, $tld, $facts))) {
-                // Wake once for a changed approval; repeated hints preserve the new failure backoff.
-                $work['facts'][$tld] = ['sold_only' => $state['sold_only'] ?? $soldOnly,
-                    'authority' => $authority, 'due_at' => $this->at()];
-            } else {
-                // Promote an old freshness deadline, while preserving failures and unsupported readers.
-                if (!empty($state['tries']) || !empty($state['unsupported']) || ($state['due_at'] ?? 0) <= $this->at()
-                    || $facts !== null) { return; }
-                $work['facts'][$tld]['due_at'] = $this->at();
-            }
+            if ($state !== null && ($facts !== null || !empty($state['tries']) || !empty($state['unsupported'])
+                || ($state['due_at'] ?? 0) <= $this->at())) { return; }
+            if ($state === null && count($work['facts'] ?? []) >= 5000) { throw new \DomainException('Offer facts queue is full.'); }
+            $work['facts'][$tld] = ['sold_only' => $state['sold_only'] ?? $soldOnly,
+                'due_at' => $facts?->fresh($this->clock->now()) ? $facts->freshUntil->getTimestamp() : $this->at()];
             $q->update(['offer_work' => OfferState::json($work)]);
         });
     }
@@ -92,7 +81,7 @@ final class OfferWork
             if ($failure) { return $failure; }
             $state = $work['facts'][$tld] ?? []; $facts = OfferState::facts($t->catalogue_facts);
             $status = match (true) {
-                OfferState::readyFacts($binding, $tld, $facts, $this->clock) => 'ready',
+                $facts?->fresh($this->clock->now()) => 'ready',
                 !$state => 'unknown',
                 !empty($state['unsupported']) => 'unsupported',
                 !empty($state['failure']) => 'retrying',

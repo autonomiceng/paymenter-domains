@@ -265,11 +265,10 @@ final readonly class RenewalCycles
                 return $existing;
             }
             if(RenewalStop::stopped($l)){throw new \DomainException('Future renewals are stopped for this domain.');}
-            // NS17: the owner's eligibility, after the idempotent return. A longer term needs its reviewed exact cost, and the cap must cover it.
-            $term = null;
-            if ($years !== 1) {
-                $terms = DomainBilling::renewalTerms($l, $this->clock);
-                TermSupport::cap($terms, $years); $term = $terms[$years]['rule'];
+            $terms = DomainBilling::renewalTerms($l, $this->clock);
+            TermSupport::cap($terms, $years);
+            $term = $terms[$years]['rule'];
+            if ($term !== null) {
                 if (WriteMoney::compare($cap->amount, $term['cost']['amount']) < 0) { throw new \DomainException('Complimentary cap is below the registrar cost.'); }
             }
             if ($l['operations']->contains(fn ($op) => RenewalAuthority::blocksRenewal($op, $l))) { throw new \DomainException('Prior renewal outcome unavailable.'); }

@@ -66,7 +66,7 @@ final class AdmittedTransport implements DeadlineTransport
         if(in_array($command,['registerDomain','transferDomain','renewDomain'],true)){
             if(($parameters['auto_renew']??null)!==0||!is_string($parameters['domain']??null)
                 ||CanonicalName::normalize($parameters['domain'])!==$parameters['domain']){throw new LiveReservationLimit;}
-            if($command!=='transferDomain'&&($parameters['years']??null)!==1){throw new LiveReservationLimit;}
+            if($command!=='transferDomain'&&(!is_int($parameters['years']??null)||$parameters['years']<1||$parameters['years']>10)){throw new LiveReservationLimit;}
             if($command==='renewDomain'&&array_diff(array_keys($parameters),['domain','years','auto_renew'])){throw new LiveReservationLimit;}
             if($command!=='renewDomain'&&!in_array($parameters['private']??null,[0,1],true)){throw new LiveReservationLimit;}
             if($command==='transferDomain'&&array_key_exists('years',$parameters)){throw new LiveReservationLimit;}

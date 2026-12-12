@@ -33,6 +33,7 @@ $clock = new class($now->modify('+1 minute')) implements Clock {
 $wire = new class implements Transport {
     public array $calls = [];
     public int $extra = 0;
+    public bool $omit = false;
     public ?ReadCommand $fail = null;
     public ?Closure $during = null;
     public function send(EnomEnvironment $environment, ReadCommand $command, array $parameters, string $uid, string $token, int $timeoutMs): string
@@ -50,7 +51,8 @@ $wire = new class implements Transport {
             return $header.'<TLDs><TLD><TLD>'.$parameters['TLD'].'</TLD><Registration><Minimum>1</Minimum><Maximum>2</Maximum><Unit>year</Unit><DNSRequired>false</DNSRequired></Registration><ExtAttributes>false</ExtAttributes><Renewal><AutoRenewOnly>false</AutoRenewOnly></Renewal></TLD></TLDs></interface-response>';
         }
         if ($command === ReadCommand::Attributes) { return $header.'<ResponseCount>0</ResponseCount></interface-response>'; }
-        return "Command={$command->value}\nErrCount=0\nDone=true\nCount=1\nTLD1=com\nResellerPriceReg1=7.0000\nRegisterEnabled1=true\nResellerPriceRenew1=8.0000\nRenewEnabled1=true\nResellerPriceTran1=9.0000\nTransferEnabled1=true\n";
+        $renew = $this->omit && $parameters['Years'] === 2 ? '' : 'ResellerPriceRenew1=8.0000';
+        return "Command={$command->value}\nErrCount=0\nDone=true\nCount=1\nTLD1=com\nResellerPriceReg1=7.0000\nRegisterEnabled1=true\n{$renew}\nRenewEnabled1=true\nResellerPriceTran1=9.0000\nTransferEnabled1=true\n";
     }
 };
 $afterFeed = null;
@@ -76,8 +78,7 @@ $nsWire = new class implements DeadlineTransport {
 };
 $factory = static fn ($binding) => $binding->registrarKey === 'namesilo'
     ? new NsFeed(new NsDriver(new NsClient($binding, 'placeholder-key', $nsWire), clock: $clock))
-    : new OfferFeed(new Driver(new ReadAdapter($binding, Account::where('server_id', $binding->serverId)->sole()->stable_identity, 'placeholder-key', $wire), ['com', 'org', 'co.uk']),
-        expansion: $binding->environment === Environment::Test ? \Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport::REVIEWED_EVIDENCE['enom'] : []);
+    : new OfferFeed(new Driver(new ReadAdapter($binding, Account::where('server_id', $binding->serverId)->sole()->stable_identity, 'placeholder-key', $wire), ['com', 'org', 'co.uk']));
 $allowance = 25;
 $worker = new OfferWork($writer, $clock, new AccountReadBudget($clock, 25), $factory,
     static function () use (&$allowance): int { return $allowance; });
@@ -97,6 +98,12 @@ same(5, count($wire->calls), 'Repeated background hints reuse a warm account fee
 expect(Tld::where('server_id', $b->serverId)->where('tld', 'co.uk')->exists(), 'An unpriced discovered suffix is retained for cold search');
 same(false, $reader->loadBatch([new Query($b, ['co.uk'], 'register')], Context::Public)[0][0]->decision->available,
     'Discovery alone cannot publish or select a suffix');
+$renewal = static fn () => $reader->loadBatch([new Query($b, ['com'], 'renew', 2)], Context::Staff)[0][0]->observation();
+same('16.0000', $renewal()->total, 'Initial two-year bracket is priced');
+$wire->omit = true;
+$clock->time = $clock->time->modify('+61 seconds'); $worker->sync($b); $worker->accountTurn($b->serverId);
+same(false, $renewal()->enabled, 'An omitted bracket withdraws the previous two-year cost on this successful sync');
+$wire->omit = false;
 // Sync after durable provider success must survive the rest of the active writer turn.
 $clock->time = $clock->time->modify('+61 seconds'); $worker->sync($b);
 $afterFeed = static function () use ($worker, $b, $clock): void {

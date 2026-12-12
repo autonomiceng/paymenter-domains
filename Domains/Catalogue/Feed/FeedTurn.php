@@ -2,13 +2,13 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Feed;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, Edit, FeedObserved, OfferState, Pricing, Revision, Writer};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, Cost, Edit, FeedObserved, OfferState, Pricing, Revision, Writer};
 use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
 
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, RequestBudget, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CostUnit, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadRefusal;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, CardFee, PricingRules, ReadDeferred, ReadFailure, RuntimeDiagnostics};
@@ -123,14 +123,24 @@ final class FeedTurn
     {
         $origin = RequestOrigin::from($work['origin'] ?? RequestOrigin::Background->value);
         try {
+            $at = $this->clock->now();
             $feed = ($this->feed)($b); $calls = $feed->priceReads();
             $rows = $this->read($b, $origin, $calls, function ($context) use ($feed, $guard, $b, $job): array {
                 $this->queue->save($b, $job, ['offer_feed_tried_at' => $this->at()]);
                 return FeedRun::prices($feed, $context, $guard);
             }, $guard);
-            if (count($rows) > 5000) { throw new \DomainException('Oversized offer feed.'); }
+            // Only a complete account read can withdraw omitted terms, including a whole missing ending.
+            $byEnding = [];
+            foreach ($rows as $row) { $byEnding[$row->tld()] = $row->costs; }
+            $previous = DB::table('domains_prices')->where('server_id', $b->serverId)->where('account_fingerprint', $b->fingerprint)
+                ->where('currency', 'USD')->where('cost_enabled', true)->select('tld', 'action', 'term', 'source');
+            foreach ($previous->cursor() as $p) {
+                $byEnding[$p->tld][$p->action.':'.$p->term] ??= new Cost($p->action, (int) $p->term, false, null,
+                    CostUnit::TermTotal, $p->source, $at, $at->modify('+1 day'));
+            }
+            if (count($byEnding) > 5000) { throw new \DomainException('Oversized offer feed.'); }
             $pending = [];
-            foreach ($rows as $r) { $pending[] = OfferState::json(['tld' => $r->tld(), 'costs' => array_values(array_map(OfferState::encodeCost(...), $r->costs))]); }
+            foreach ($byEnding as $tld => $costs) { $pending[] = OfferState::json(['tld' => $tld, 'costs' => array_values(array_map(OfferState::encodeCost(...), $costs))]); }
             // The bound is the stored list: each row string re-encoded inside it, plus brackets and commas.
             $stored = 1 + count($pending) + array_sum(array_map(static fn (string $row): int => strlen(OfferState::json($row)), $pending));
             if ($stored > 8 * 1024 * 1024) { throw new \DomainException('Oversized offer feed.'); }

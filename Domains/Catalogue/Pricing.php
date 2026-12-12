@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Catalogue;
 
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\CurrentCost;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CatalogueFreshness};
+use Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness;
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
 use Paymenter\Extensions\Servers\Domains\Services\{CardFee,PricingRules};
 
@@ -27,20 +27,18 @@ final class Pricing
     }
 
     /** Saved registration support requires annual inputs. Current facts can retire a longer retained quote. */
-    public static function currentCosts(Tld $tld, AccountBinding $binding, iterable $prices, CatalogueFreshness $freshness, Clock $clock): bool
+    public static function currentCosts(Tld $tld, iterable $prices, CatalogueFreshness $freshness, Clock $clock): bool
     {
         $now = $clock->now();
         $facts = OfferState::facts($tld->catalogue_facts);
         $savedRegistrationTerms = $facts?->terms['register'] ?? null;
         $registrationTerms = $facts?->fresh($now) ? $savedRegistrationTerms : null;
         $required = $savedRegistrationTerms ? ['register:1' => true, 'renew:1' => true] : [];
-        $currentTerms = null;
         $checked = false;
         foreach ($prices as $price) {
             if ($price->action === 'register' && (int) $price->term > 1 && $registrationTerms !== null
                 && !in_array((int) $price->term, $registrationTerms, true)) {
-                $currentTerms ??= OfferState::readyFacts($binding, $tld->tld, $facts, $clock);
-                if ($currentTerms) { continue; }
+                continue;
             }
             $cost = CurrentCost::read($price);
             if ($cost === null || !$freshness->cost($cost)->fresh($now)) { return false; }

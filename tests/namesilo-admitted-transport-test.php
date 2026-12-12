@@ -82,7 +82,7 @@ $grant->run('renewal',41,function()use($grant,$params,$deny,$renew,$read,$used,$
 });
 same(['used'=>4,'spend_micros'=>10000000],$used(),'Purchase consumes reserved call once, with independently counted read');
 $deny(fn()=>$renew($params));
-foreach([[...$params,'payment_id'=>'1'],[...$params,'auto_renew'=>1],[...$params,'years'=>2],[...$params,'private'=>0]] as $unsafe){
+foreach([[...$params,'payment_id'=>'1'],[...$params,'auto_renew'=>1],[...$params,'years'=>0],[...$params,'years'=>11],[...$params,'years'=>'2'],[...$params,'private'=>0]] as $unsafe){
     $deny(fn()=>$grant->run('renewal',42,fn()=>$grant->reserve('renewDomain',$unsafe,new Money('1.00','USD'))));
 }
 $deny(fn()=>$grant->run('renewal',42,fn()=>$grant->reserve('renewDomain',$params,new Money('1.00','EUR'))));

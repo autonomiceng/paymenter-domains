@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\FeedRun;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CatalogueFreshness, Environment, RequestBudget, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, CatalogueFreshness, Environment, Query, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{Driver as EnomDriver, OfferFeed as EnomFeed};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter as EnomClient;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, Transport, Environment as EnomEnvironment};
@@ -75,21 +75,8 @@ foreach ([Environment::Test, Environment::Live] as $environment) {
         expect($timeout > 0 && $timeout <= 25000, 'Feed preserves transport deadline');
         if ($command === ReadCommand::RetailPricing) { same(1, $parameters['TLDOnly'], 'Account reseller feed has no hypothetical domain quantity'); }
     }
-    $savedTime = $clock->at; $clock->at = new DateTimeImmutable('2026-11-05T12:00:00Z');
-    $approved = new EnomFeed($driver, new CatalogueFreshness, expansion: \Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport::REVIEWED_EVIDENCE['enom']);
-    $approvedRows = $indexed($approved->prices($context($binding)));
-    same($environment === Environment::Test ? '22.0000' : null, $approvedRows['com']->costs['renew:2']->total ?? null,
-        'Reviewed TEST two-year total is twice bucket-one renewal cost; Live has no derived quote');
-    same(false, isset($approvedRows['co.uk']->costs['renew:2']), 'Unreviewed suffix has no derived renewal');
-    $approvedFacts = $approved->facts('com', $context($binding, 2))->facts;
-    if ($environment === Environment::Test) {
-        $terms = \Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport::renewal('enom', 'com', $approvedFacts,
-            $approvedRows['com']->costs, new DateTimeImmutable('2027-10-18'), $clock->now(), environment: $environment);
-        same([true, '22.0000'], [$terms[2]['available'], $terms[2]['cost']], 'Real feed supplies annual support, reviewed evidence and exact two-year total');
-    }
-    foreach($enomWire->calls as[$env,$command,$parameters,$timeout]){same($wireEnvironment,$env,'Later feed and facts reads retain environment');expect($timeout>0&&$timeout<=25000,'Later reads retain a positive bounded deadline');}
-    $clock->at = $savedTime;
-
+    same('110.0000', $rows['com']->costs['renew:10']->total, 'Ten-year renewal uses the renewal rate');
+    same(false, isset($rows['com']->costs['transfer:2']), 'Transfers only add one year');
     same('18.0000', $rows['co.uk']->costs['register:2']->total, 'Compound suffix and annual-to-term exact total');
     same('70.0000', $rows['com']->costs['register:10']->total, 'No float rounding on ten-year totals');
     same('27.0000', $rows['com']->costs['register:3']->total ?? null, 'Documented bracket covers year three exactly');
@@ -102,7 +89,7 @@ foreach ([Environment::Test, Environment::Live] as $environment) {
     $before = count($enomWire->calls); $facts = $feed->facts('co.uk', $context($binding, 2));
     same(2, count($enomWire->calls) - $before, 'Cold facts use exactly two reads, never price-per-term reads');
     same([1, 2, 3], $facts->facts->terms['register'], 'Registry term facts preserved');
-    same([1], $facts->facts->terms['renew'] ?? [], 'Positive enabled bulk renewal proves one annual term');
+    same(range(1, 10), $facts->facts->terms['renew'], 'Enabled renewal rates supply the full range');
     same([], $facts->facts->terms['transfer'] ?? [], 'Disabled bulk transfer proves no term');
     same(172800, $rows['com']->costs['renew:1']->freshUntil->getTimestamp() - $oldAt->getTimestamp(), 'Daily costs survive one missed run');
     same([[], true, false, false], [$facts->facts->registryFields, $facts->facts->renewalSafe, $facts->facts->requiresNameservers, $facts->facts->autoRenewOnly], 'Independent registry and renewal facts');
@@ -119,9 +106,9 @@ foreach ([Environment::Test, Environment::Live] as $environment) {
     $enomWire->enabled = 'false'; $enomWire->register = '0.00';
     same(false, $indexed($feed->prices($context($binding)))['com']->costs['register:1']->enabled, 'Provider disabled sentinel is positive evidence');
     $enomWire->enabled = 'unknown';
-    same(false, isset($indexed($feed->prices($context($binding)))['com']->costs['register:1']), 'Unknown flag cannot disable a retained price');
+    same(false, isset($indexed($feed->prices($context($binding)))['com']->costs['register:1']), 'Unknown flag supplies no price');
     $enomWire->omit = true;
-    same(false, isset($indexed($feed->prices($context($binding)))['com']->costs['register:1']), 'Omitted row fields retain prior observations');
+    same(false, isset($indexed($feed->prices($context($binding)))['com']->costs['register:1']), 'Omitted row fields supply no price');
     $enomWire->omit = false; $enomWire->enabled = 'true'; $enomWire->register = '0.00';
     same(false, isset($indexed($feed->prices($context($binding)))['com']->costs['register:1']), 'Enabled zero is malformed, never disabled or free');
     $enomWire->register = 'broken'; $refuses(fn () => $feed->prices($context($binding)));
@@ -161,20 +148,22 @@ $nameSiloWire = new class implements DeadlineTransport {
 };
 foreach ([Environment::Test, Environment::Live] as $environment) {
     $binding = new AccountBinding('namesilo', 3, $environment, 'synthetic-account');
-    $feed = new NameSiloFeed(new NameSiloDriver(new NameSiloClient($binding, 'placeholder-key', $nameSiloWire), clock: $clock), new CatalogueFreshness);
+    $driver = new NameSiloDriver(new NameSiloClient($binding, 'placeholder-key', $nameSiloWire), ['register', 'renew', 'transfer'], $clock);
+    $feed = new NameSiloFeed($driver, new CatalogueFreshness);
     $before = count($nameSiloWire->calls); $rows = $indexed($feed->prices($context($binding, 1)));
     same(1, count($nameSiloWire->calls) - $before, 'NameSilo feed uses exactly one getPrices');
     same('10.0100', $rows['com']->costs['register:1']->total, 'NameSilo exact annual account price');
     same('21.0000', $rows['co.uk']->costs['renew:1']->total, 'Dotted keys do not use dot-path lookup');
-    same(['register:1', 'renew:1', 'transfer:1'], array_keys($rows['com']->costs), 'Annual-only without invented terms');
-    same(['register:1', 'renew:1', 'transfer:1'], array_keys($rows['org']->costs), 'Quarantined row retracts all annual costs');
+    same('109.0100', $rows['com']->costs['register:10']->total, 'Only the first year receives the registration rate');
+    same('110.0000', $rows['com']->costs['renew:10']->total, 'All renewal years use the account renewal price');
+    same(21, count($rows['org']->costs), 'Quarantined row retracts every term');
     foreach ($rows['org']->costs as $cost) {
         same(false, $cost->enabled, 'Quarantined cost is unavailable');
         same(null, $cost->total, 'Quarantined cost is unknown, never zero');
     }
     same([$environment === Environment::Test ? WireEnvironment::Sandbox : WireEnvironment::Live, WireContext::Background, 'getPrices', []], end($nameSiloWire->calls), 'Bound environment, batch origin, and no retail flag');
     $facts = $feed->facts('com', $context($binding))->facts;
-    same(['register' => [1], 'renew' => [1], 'transfer' => [1]], $facts->terms, 'Same offered terms on both accounts');
+    same(['register' => range(1, 10), 'renew' => range(1, 10), 'transfer' => [1]], $facts->terms, 'Same offered terms on both accounts');
     same(true, $facts->requiresNameservers, 'NameSilo registrations send nameservers');
     foreach (['us', 'ca', 'eu'] as $ending) {
         $nameSiloWire->rows[$ending] = $nameSiloWire->rows['com'];
@@ -184,7 +173,14 @@ foreach ([Environment::Test, Environment::Live] as $environment) {
     }
     $nameSiloWire->rows['ai'] = $nameSiloWire->rows['com'];
     $ai = $feed->facts('ai', $context($binding))->facts;
-    same([[], []], [$ai->terms['register'], $ai->terms['renew']], 'The two-year minimum rules out annual .ai registration and renewal');
+    same([[], []], [$ai->terms['register'], $ai->terms['renew']], 'Annual billing cannot serve the .ai minimum');
+    foreach ([Action::Register, Action::Renew] as $action) {
+        $query = new Query('example.com', $action, 3);
+        $quote = $driver->quote($query, $context($binding))->evidence()->quote;
+        $cost = \Paymenter\Extensions\Servers\Domains\Catalogue\Cost::advisory($driver->quote($query, $context($binding)), $binding, $query, 'com', $clock->now());
+        same($rows['com']->costs[$action->value.':3']->total, $cost->total, 'Checkout refresh matches the list');
+        same($cost->total, $quote->cost->amount, 'Spend check sees the whole term');
+    }
     $before = count($nameSiloWire->calls);
     $bad = new AccountBinding('namesilo', 4, $environment, 'other-account');
     $refuses(fn () => $feed->prices($context($bad, 1)));

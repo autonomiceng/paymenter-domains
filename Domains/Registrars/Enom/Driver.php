@@ -244,7 +244,6 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
     /** Account price for acquisition and its future annual renewal, without owned-domain reads. */
     public function acquisitionQuote(Query $query, #[\SensitiveParameter] RequestContext $context): DriverResult
     {
-        if ($query->action === Action::Renew && $query->years !== 1) { return $this->unsupported($context); }
         if ($query->action === Action::Transfer && $query->years !== 1) { return $this->unsupported($context); }
         $parts = $this->parts($query->name);
         $price = $this->productPrice($parts['TLD'], $query->action->value, $query->years, $context);
