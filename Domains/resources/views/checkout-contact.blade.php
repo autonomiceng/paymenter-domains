@@ -10,7 +10,6 @@
     $values['phone'] = ContactDetails::phoneField($values['phone'], $values['country']);
     $registrars = array_unique(array_column(array_column($lines, 'tld'), 'registrar_key'));
     $us = array_filter($lines, fn ($line) => $line['action'] === 'register' && $line['tld']->tld === 'us');
-    $blank = array_fill_keys(array_keys($us), ['category'=>'', 'purpose'=>'', 'country'=>'']);
     $stateRequired = in_array('namesilo', $registrars, true);
     $limits = ContactDetails::limits($stateRequired ? 'namesilo' : 'enom');
     $ready = true;
@@ -25,7 +24,7 @@
 <p>Used for every contact on these domains.</p>
 <form method="POST" id="domains-checkout-contact" novalidate x-data="{
     applied: {{ Js::from($selection) }}, draft: null, ready: {{ Js::from($ready) }}, editing: {{ Js::from(!$ready) }}, checking: false,
-    us: {{ Js::from($blank) }},
+    us: {},
     init() { this.resetDraft(); },
     resetDraft() {
         this.draft = { contact: { ...this.applied.contact }, save_account: this.applied.save_account };
@@ -77,7 +76,12 @@
         const invalid = this.$root.querySelector('[data-us] select:invalid');
         if (invalid) { invalid.reportValidity(); return; }
         const payload = { contact: { ...this.applied.contact }, save_account: this.applied.save_account };
-        if (Object.keys(this.us).length) payload.us = this.us;
+        for (const group of this.$root.querySelectorAll('[data-us]')) {
+            const id = group.dataset.us;
+            payload.us ??= {};
+            payload.us[id] = { ...this.us[id] };
+            if (!group.querySelector('[data-country]:enabled')) delete payload.us[id].country;
+        }
         await this.$wire.checkout(payload);
         await this.$nextTick();
         if (this.$refs.editor.querySelector('[aria-invalid=true]')) this.edit();
@@ -110,7 +114,8 @@
         $labels = ['category'=>'Connection to the US', 'purpose'=>'Domain use', 'country'=>'Country of registration'];
         $foreign = Js::from(RegistryInputs::FOREIGN).'.includes(us['.$item.'].category)';
     @endphp
-    <div class="domains-stack" wire:key="us-{{ $item }}" data-us role="group" aria-labelledby="us-{{ $item }}">
+    <div class="domains-stack" wire:key="us-{{ $item }}" data-us="{{ $item }}" role="group"
+        x-init="us[{{ $item }}] ??= { category: '', purpose: '', country: '' }" aria-labelledby="us-{{ $item }}">
         <div class="domains-contact-actions"><h3 class="domains-h3" id="us-{{ $item }}">{{ $line['name'] }} registration</h3></div>
         <div class="domains-fields">
         @foreach (RegistryInputs::choices($tld->registrar_key, $tld->registry_fields) as $field => $options)
@@ -121,7 +126,7 @@
             <div class="domains-span" data-field @if ($field === 'country') x-show="{{ $foreign }}" x-cloak @endif>
                 <label class="domains-label" for="{{ $id }}">{{ $labels[$field] }}</label>
                 <select class="domains-input" id="{{ $id }}" name="us[{{ $item }}][{{ $field }}]" required
-                    x-model="us[{{ $item }}].{{ $field }}" @if ($field === 'country') x-bind:disabled="!{{ $foreign }}" @endif
+                    x-model="us[{{ $item }}].{{ $field }}" @if ($field === 'country') data-country x-bind:disabled="!{{ $foreign }}" @endif
                     @if ($error) aria-invalid="true" aria-describedby="{{ $id }}-error" @endif>
                     <option value="">Choose {{ $field === 'country' ? 'a country' : 'an option' }}</option>
                     @foreach ($options as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach

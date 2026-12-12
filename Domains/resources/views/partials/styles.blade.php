@@ -213,7 +213,7 @@
 .domains .domains-input:focus { outline: none; border-color: var(--e-accent); box-shadow: 0 0 0 3px hsl(var(--color-primary) / .18); }
 .domains .domains-input:focus-visible { outline: 2px solid var(--e-accent); outline-offset: 2px; }
 @media (pointer: coarse), (max-width: 639px) {
-    .domains .domains-edit .domains-input { min-height: 2.75rem; }
+    .domains .domains-edit .domains-input, .domains [data-us] .domains-input { min-height: 2.75rem; }
 }
 .domains .domains-input[aria-invalid="true"] { border-color: var(--e-bad); }
 .domains .domains-input:disabled { opacity: .55; }

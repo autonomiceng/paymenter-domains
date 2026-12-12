@@ -46,6 +46,12 @@ foreach ([$bindingFor(0), $bindingFor(1)] as $binding) {
         require_once __DIR__.'/Support/render-artifacts.php';
         writeRenderArtifact($out.'/checkout-us.html','<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>'.$checkout.'</body></html>');
     }
+    $other = [];
+    if ($enom) {
+        $second = commerceAdd($cart,$native->product($tld,'register'),'second-placeholder.us');
+        $other[$second->id] = ['category'=>'C11','purpose'=>'P3','country'=>'GB'];
+    }
+    Illuminate\Support\Once::flush();
     $page = Livewire\Livewire::actingAs($user)->withCookies(['cart'=>$cart->ulid])->test(App\Livewire\Cart::class)->set('use_credits',false);
     $input = ['contact'=>commerceOrderContact($user)];
     $choice = $enom ? ['category'=>'C32','purpose'=>'P1','country'=>'GB'] : ['category'=>'C12','purpose'=>'P3'];
@@ -56,11 +62,15 @@ foreach ([$bindingFor(0), $bindingFor(1)] as $binding) {
         same($before,App\Models\Invoice::count(),'No invoice without '.$missing);
     }
     $page->call('checkout')->assertHasErrors(["us.$item->id.category","us.$item->id.purpose"]);
-    $page->call('checkout',$input+['us'=>[$item->id=>$choice]])->assertHasNoErrors();
+    $page->call('checkout',$input+['us'=>[$item->id=>$choice]+$other])->assertHasNoErrors();
+    if ($enom) {
+        $secondOp = Domain::where('domain','second-placeholder.us')->sole()->operations()->sole();
+        same(['us_nexus'=>'C11','us_purpose'=>'P3'],$secondOp->payload['registry'],'Another registration keeps its own choices and drops the stale country');
+    }
     $nexusOp = Domain::where('domain',$name)->sole()->operations()->sole();
     same($expected,$nexusOp->payload['registry'],'Only the chosen registration attributes freeze with the operation');
     Illuminate\Support\Facades\DB::table('invoices')->where('id',$nexusOp->invoice_id)->update(['status'=>'paid']);
-    App\Models\InvoiceTransaction::create(['invoice_id'=>$nexusOp->invoice_id,'amount'=>$nexusOp->amount,'fee'=>'0.00','status'=>'succeeded']);
+    App\Models\InvoiceTransaction::create(['invoice_id'=>$nexusOp->invoice_id,'amount'=>App\Models\Invoice::findOrFail($nexusOp->invoice_id)->total,'fee'=>'0.00','status'=>'succeeded']);
     $sent = []; $registration->calls=[]; $registration->mode='300';
     $makeEngine($binding,static function($origin,$command,$parameters,$timeout)use(&$sent,$keys,$exchange,$enom) {
         $sent[$command] = array_intersect_key($parameters,$keys);
