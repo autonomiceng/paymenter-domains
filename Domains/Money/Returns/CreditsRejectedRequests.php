@@ -10,9 +10,10 @@ use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerm
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, ComplimentaryInvoices, ContactRecovery,
-    FreshTransaction, FundsWaits, HoldingLocks, InvoiceMoney, MoneyDecisions, MoneyOutcome, NativeDomainGuard,
+    FreshTransaction, FundsWaits, HoldingLocks, InvoiceMoney, MoneyDecisions, MoneyOutcome,
     OperationClaims, OperationFailure, OperationRefused, PayCheck, PricingRule, PrivacyRetirement, RefundProof, RegistrarAnswers,
     StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\StaffFinancialRights;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;

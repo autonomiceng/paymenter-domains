@@ -27,7 +27,7 @@ App\Models\Server::findOrFail($enom->serverId)->settings()->updateOrCreate(['key
 Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::reset();
 app('view')->addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');
 same(null,PricingEditorNotice::missing(),'Pinned pricing notice hooks are available');
-PricingEditorNotice::boot();app(Paymenter\Extensions\Servers\Domains\Services\NativeDomainGuard::class)->boot();
+PricingEditorNotice::boot();app(Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard::class)->boot();
 $page=Livewire::actingAs($u)->test(ViewTld::class,['record'=>$tlds[0]->id]);
 $shown=static function(string $html):string{preg_match_all("/content: '([^']*)'/",$html,$m);return html_entity_decode($html,ENT_QUOTES).' '.implode(' ',array_map(fn($t)=>json_decode('"'.$t.'"'),$m[1]));};
 $head=static fn($page)=>html_entity_decode(strip_tags($page->instance()->getSubheading()->toHtml()),ENT_QUOTES);

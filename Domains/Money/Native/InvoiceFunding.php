@@ -3,7 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Native;
 
-use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryInvoices, HookRegistration, InvoiceMoney, OperationFailure, OperationRefused, InvoiceBinding, NativeDomainGuard, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryInvoices, HookRegistration, InvoiceMoney, OperationFailure, OperationRefused, InvoiceBinding, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingNativeIdentity;
 
 use App\Enums\InvoiceTransactionStatus;

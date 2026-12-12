@@ -8,6 +8,7 @@ use App\Models\Service;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, Capabilities};
 use Paymenter\Extensions\Servers\Domains\Data\RenewalPrice;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 
 final class HolderPricing
 {

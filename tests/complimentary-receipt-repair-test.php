@@ -7,7 +7,8 @@ use App\Models\{Credit, Invoice, InvoiceTransaction, Role, Service};
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts, HolderPricing, NativeDomainGuard, PricingRule, Refunds};
+use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts, HolderPricing, PricingRule, Refunds};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 
 (new NativeDomainGuard(new HolderPricing($prices), $clock))->boot();
 app()->instance(Clock::class, $clock); $refunds = new Refunds($clock); app()->instance(Refunds::class, $refunds);

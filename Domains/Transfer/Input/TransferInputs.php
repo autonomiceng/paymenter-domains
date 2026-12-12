@@ -10,7 +10,8 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPayments;
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, ComplimentaryInvoices, ContactSetup, FreshTransaction, HoldingLocks, NativeDomainGuard, OperationClaims, RefundProof, Refunds};
+use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, ComplimentaryInvoices, ContactSetup, FreshTransaction, HoldingLocks, OperationClaims, RefundProof, Refunds};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 /** Dormant owner POST boundary. Installed CSRF/form keys/rate limits and trim exclusion belong to33/39. */
 final class TransferInputs
 {

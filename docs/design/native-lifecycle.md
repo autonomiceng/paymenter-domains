@@ -108,7 +108,7 @@ implemented. Renewal prices follow TLD prices: each renewal invoice uses the pri
 See [acquisition retirement](acquisition-retirement.md) for its separate proof and audit.
 There is no owner-change action.
 Every ordinary native price change requires an owned audited transition, even
-when its amount equals current retail (`D/Domains/Services/NativeDomainGuard.php:130–131`).
+when its amount equals current retail (`D/Domains/Holding/Identity/NativeDomainGuard.php:239–241`).
 Private exact-object projection authority selects the locked Service and planned values.
 Native editor subclasses and route interception have been removed. Scoped model guards
 remain the write boundary; the native form-validation limitation above still applies.
@@ -160,7 +160,7 @@ send, the registrar's matched final negative answer (`D/Domains/Services/RefundP
 `CreditsRejectedRequests` owns account credits and payment returns, including which need staff review
 (`D/Domains/Money/Returns/CreditsRejectedRequests.php:91–153`). Acquisition credit rejects the owned
 acquisition and cancels its native service (`D/Domains/Money/Returns/CreditsRejectedRequests.php:130–134`;
-`D/Domains/Services/NativeDomainGuard.php:218–225`).
+`D/Domains/Holding/Identity/NativeDomainGuard.php:302–310`).
 
 ## Credentials and unsupported native features
 
