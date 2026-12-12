@@ -70,6 +70,7 @@ $actor->role->update(['permissions'=>array_keys(Staff::permissions())]);
 // A newer observation lifts the nameserver hold and allows only transfers.
 $enomFacts['requiresNameservers'] = false;
 $enomFacts['terms']['register'] = [];
+unset($enomFacts['term_evidence'], $enomFacts['renewal_families']);
 DB::table('domains_tlds')->where('id', $t->id)->update(['catalogue_facts'=>OfferState::json($enomFacts)]);
 $choice = TldRegistrar::choices($t->id, false, true)[$t->server_id];
 same(false, $choice['disabled'], 'Transfer-only terms allow a transfer-only switch');

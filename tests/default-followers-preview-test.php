@@ -84,6 +84,7 @@ $withdrawn = $seed('withdrawn', static function (array &$cost) use ($now): bool 
 });
 $facts = OfferState::decode($withdrawn->catalogue_facts);
 $facts['terms']['register'] = [1];
+unset($facts['term_evidence'], $facts['renewal_families']);
 $withdrawn->update(['catalogue_facts' => OfferState::json($facts)]);
 expect(!in_array('withdrawn', $reach->invoke(null)['waiting'], true), 'The preview agrees that a retired term cannot block the surviving annual price');
 

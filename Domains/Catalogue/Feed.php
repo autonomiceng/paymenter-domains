@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Data\RequestContext;
 /** Adapters only observe; reads run outside database locks with the caller's bound budget. */
 interface Feed
 {
-    /** A complete list of observed prices. A failed read throws before any withdrawal.
+    /** Only evidenced exact terms. Omitted/malformed rows are absent, never disabled commands.
      * @return iterable<FeedObserved> */
     public function prices(RequestContext $context): iterable;
     public function facts(string $tld, RequestContext $context): FactsObserved;
