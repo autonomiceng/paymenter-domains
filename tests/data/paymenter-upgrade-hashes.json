@@ -293,7 +293,7 @@
       },
       "native-acquisition-retirement": {
         "consumers": [
-          "Domains/Services/NativeStock.php",
+          "Domains/Catalogue/Publication/NativeStock.php",
           "Domains/Services/NativeCancellation.php",
           "Domains/Services/AcquisitionRetirement.php",
           "Domains/Registration/Checkout/UnpaidAcquisitionProof.php"

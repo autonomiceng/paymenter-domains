@@ -6,7 +6,7 @@ use Illuminate\Cache\MemcachedStore;
 use Illuminate\Support\Facades\RateLimiter;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{ApiCallLimits, CatalogueShare, OperationClaims};
+use Paymenter\Extensions\Servers\Domains\Services\{CatalogueShare, OperationClaims};
 /**
  * Our safety limit per Enom TEST login: a 24-hour ceiling and a per-minute rate.
  * Checked once right before each physical send. Every admitted attempt stays counted, sent or not.

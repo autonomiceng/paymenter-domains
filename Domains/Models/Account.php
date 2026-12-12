@@ -47,7 +47,7 @@ class Account extends Model
             if (!$server || $server->extension !== 'Domains' || !$server->enabled) {
                 throw new \DomainException('Account requires an enabled native Domains server.');
             }
-            if(\Paymenter\Extensions\Servers\Domains\Services\NameSiloSandbox::enrolled($account)
+            if(\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox::enrolled($account)
                 &&($account->registrar_key!=='namesilo'||$account->environment!=='test')){throw new \DomainException('Sandbox enrollment cannot leave OTE.');}
             $account->profile_index_key = bin2hex(random_bytes(32));
             $account->stable_identity = \Paymenter\Extensions\Servers\Domains\Data\AccountBinding::canonicalIdentity($account->registrar_key, $account->stable_identity);

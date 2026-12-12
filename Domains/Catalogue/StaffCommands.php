@@ -40,7 +40,7 @@ final class StaffCommands
             ->when(DB::transactionLevel()>0,fn($q)=>$q->lockForUpdate())->get(Account::AUTHORITY_COLUMNS);
         return 'offer:'.hash('sha256',OfferState::json([CatalogueActivation::generation(),$servers,
             $accounts->map(fn(Account $account)=>$account->authorityStampAttributes())->all(),
-            $accounts->map(\Paymenter\Extensions\Servers\Domains\Services\ApiCallLimits::forAccount(...))->all(),
+            $accounts->map(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits::forAccount(...))->all(),
             $raw(DB::table('settings')->where('settingable_type',(new Server)->getMorphClass())->whereIn('settingable_id',$ids)
                 ->whereRaw("`key` NOT LIKE ? ESCAPE '!'",[str_replace('_','!_',Review::KEY).'%'])->orderBy('id')),
             $staff(DB::table('domains_tlds')->when($ending,fn($q)=>$q->where('tld',$ending),fn($q)=>$q->when($server!==Review::ALL_ACCOUNTS,fn($q)=>$q->where('server_id',$server)))->orderBy('id')),

@@ -11,7 +11,8 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,AttemptEvid
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Tld};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts,StepKey};
 use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionOffers, AccountBindings, EnomLive, EnomTestManagement, Installation, NativeCatalogue, ObservationWork, Runtime, RuntimePorts, RuntimeWork, StaffSettingsReview as Review, StaffSettingsWrites, Storefront};
+use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionOffers, AccountBindings, EnomTestManagement, Installation, NativeCatalogue, ObservationWork, Runtime, RuntimePorts, RuntimeWork, StaffSettingsReview as Review, StaffSettingsWrites, Storefront};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRegistration, EnomTestRenewal};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLiveCalls, EnomTestCalls, EnomTestCallLimit};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
@@ -67,14 +68,14 @@ $a=Account::where('server_id',$server->id)->sole();$binding=\Paymenter\Extension
 $bindings->confirmLiveSite($server->id,'https://billing.example.com');
 $deny=static function(callable $work):void {try{$work();throw new LogicException('Expected refusal');}catch(DomainException){}};
 $actions=['catalogue','registration','renewal','management'];
-foreach($actions as $action){same(false,Paymenter\Extensions\Servers\Domains\Services\EnomLive::enabled($binding,$action),'Live actions default off');}
+foreach($actions as $action){same(false,Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::enabled($binding,$action),'Live actions default off');}
 $accountConfig=['fingerprint'=>$binding->fingerprint,'daily_call_cap'=>1000,'daily_spend_limit_usd'=>'100.00'];
 config(['domains.enom_live.site'=>'https://billing.example.com','domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);
 foreach($actions as $action){config(['domains.enom_live.'.$action=>true]);}
 expect($ports->accepted($a->fresh()),'Valid live composition is available');
 foreach($actions as $action){
     config(['domains.enom_live.'.$action=>false]);
-    expect(!Paymenter\Extensions\Servers\Domains\Services\EnomLive::enabled($binding,$action),'Each action requires its own opt-in');
+    expect(!Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::enabled($binding,$action),'Each action requires its own opt-in');
     if($action==='catalogue'){foreach($actions as $dependent){expect(!EnomLive::enabled($binding,$dependent),'Every live action also requires catalogue');}}
     config(['domains.enom_live.'.$action=>true]);
 }
@@ -248,7 +249,7 @@ same('10.00',$op->fresh()->cost['actual']['amount'],'Live registration actual US
 $before=count($GLOBALS['enomWire']['forms']);$worker->operation($op->id);same($before,count($GLOBALS['enomWire']['forms']),'Duplicate live registration worker sends nothing');
 expect(!$ports->accepted($a->fresh()),'Finished sealed operations grant no recovery composition');
 unset($GLOBALS['testRegisteredName']);config(['domains.enom_live.registration'=>true,'domains.enom_live.renewal'=>true,'domains.enom_live.management'=>true]);
-$liveTable=Paymenter\Extensions\Servers\Domains\Services\EnomLiveCallSchema::TABLE;
+$liveTable=Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema::TABLE;
 same(10000000,(int)DB::table($liveTable)->value('spend_micros'),'One admitted registration reserves ten USD exactly');
 // Limits refuse before both the fake wire and the durable seal.
 foreach(['calls','spend'] as $limit){

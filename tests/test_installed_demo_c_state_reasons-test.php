@@ -55,7 +55,7 @@ $case('D02 automatic refresh times',function()use($t,$actor,$now){
     $page=Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id]);$html=$page->html();expect(str_contains($html,'Last updated')&&str_contains($html,'Next update')&&!str_contains($html,'Sync prices to resume'),'Refresh facts and scheduled due time visible');expect(str_contains($html,'datetime="'.gmdate('c',$now->getTimestamp()).'"')&&str_contains($html,Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at($now->getTimestamp()+86400)),'Account refresh times are exact, even when this ending has no separate read');
 });
 $case('D03 legacy TEST blocker',function()use($t){
-    $legacy=new Account(['server_id'=>$t->server_id,'registrar_key'=>'namesilo','environment'=>'test','stable_identity'=>\Paymenter\Extensions\Servers\Domains\Services\NameSiloSandbox::PREFIX.str_repeat('a',64)]);
+    $legacy=new Account(['server_id'=>$t->server_id,'registrar_key'=>'namesilo','environment'=>'test','stable_identity'=>\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox::PREFIX.str_repeat('a',64)]);
     $row=AccountChecklist::runtime($legacy);same('This account uses the old balance-only TEST connection. Connect an authenticated TEST account.',$row['cause'],'Staff sees exact blocker');
 });
 $case('B06 invalid fixed rule page and modal',function()use($t,$actor){

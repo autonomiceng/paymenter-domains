@@ -10,9 +10,10 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceSchema;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferSchema;
 use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplatesSchema;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
-use Paymenter\Extensions\Servers\Domains\Services\{EnomLiveCallSchema,FoundationSchema,NativeIntentSchema,ObservationSchema,
+use Paymenter\Extensions\Servers\Domains\Services\{FoundationSchema,NativeIntentSchema,ObservationSchema,
     RuntimeSchema,
     UserDeletionSchema};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema;
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\PublicQuotaSchema;
 

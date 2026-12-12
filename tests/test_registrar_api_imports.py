@@ -7,7 +7,7 @@ remove an entry when its last reference goes, and move code instead of adding on
 
 Outside the provider trees and Registrars/Dispatch, every reference to a provider class is listed in
 tests/registrar-reverse-imports.json: Registrars/Enom and Registrars/NameSilo classes, the Enom* and NameSilo*
-classes still in Services, the Enom-only Services/ApiCallLimits, and provider class names or source paths written
+classes still in Services, and provider class names or source paths written
 in strings. The list must match the code exactly. Delete an entry when its reference goes, and call a Dispatch
 entry point instead of adding one.
 Adding an entry to make this test pass is a review block. See docs/design/layout.md.
@@ -81,15 +81,13 @@ def current(root=API):
             if (found := [name for name in outside(p, root) if name not in SHARED_CONTRACT])}
 
 
-# Legacy Services classes and files that belong to Enom without carrying its name.
-ENOM_SERVICES = ('Services\\ApiCallLimits', 'path:Services/ApiCallLimits.php')
-PROVIDER = re.compile(r'Registrars\\(?:Enom|NameSilo)\\\w|Services\\(?:(?:Enom|NameSilo)\w*|ApiCallLimits)$')
+PROVIDER = re.compile(r'Registrars\\(?:Enom|NameSilo)\\\w|Services\\(?:Enom|NameSilo)\w*$')
 # A name in code: not a variable, member or class constant, and not the tail of a longer name.
 TOKEN = re.compile(r'(?<!::)(?<!->)(?<![\w$\\])\\?[A-Za-z_]\w*(?:\\[A-Za-z_]\w*)*')
 STRING_NAME = re.compile(r'Registrars\\{1,2}(?:Enom|NameSilo)\\{1,2}\w+(?:\\{1,2}\w+)*'
-                         r'|Services\\{1,2}(?:(?:Enom|NameSilo)\w*|ApiCallLimits\b)')
+                         r'|Services\\{1,2}(?:Enom|NameSilo)\w*')
 STRING_PATH = re.compile(r'(?:Registrars/)?(?:Enom|NameSilo)/[\w/]*\w\.php'
-                         r'|Services/(?:(?:Enom|NameSilo)\w*|ApiCallLimits)\.php')
+                         r'|Services/(?:Enom|NameSilo)\w*\.php')
 # PHP in Blade: `@php ... @endphp` blocks and `@php(...)` expressions, compiled into the global namespace.
 BLADE_PHP = re.compile(r'@php\b(?!\s*\()(.*?)@endphp|@php\s*(\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))', re.DOTALL)
 
@@ -247,23 +245,22 @@ class RegistrarApiImports(unittest.TestCase):
             for path in sorted((API/own).rglob('*.php')):
                 crossing += [f'{path.relative_to(API)}: {name}' for name in sorted(provider_names(path.read_text()))
                              if name.startswith((f'Registrars\\{other}\\', f'Services\\{other}', f'path:{other}/',
-                                                 f'path:Registrars/{other}/', f'path:Services/{other}'))
-                             or other == 'Enom' and name in ENOM_SERVICES]
+                                                 f'path:Registrars/{other}/', f'path:Services/{other}'))]
         self.assertEqual([], crossing, 'A provider names the other provider; move the shared part out instead')
 
     def test_reverse_reader_resolves_prefixes_aliases_strings_and_blade(self):
         source = (f'<?php\nnamespace {BASE}Catalogue;\nuse {BASE}Registrars\\{{Enom, NameSilo as Silo}};\n'
-                  f'use {BASE}Registrars as R;\nuse {BASE}Services\\{{EnomLive, Storefront}};\n'
+                  f'use {BASE}Registrars as R;\nuse {BASE}Services\\{{EnomTestManagement, Storefront}};\n'
                   'final class Probe { function f(): Enom\\Driver { R\\NameSilo\\Dns::x(); Silo\\Glue::y();\n'
-                  '    $this->Enom; self::EnomLive; return "\\\\' + BASE.replace('\\', '\\\\') + 'Registrars\\\\Enom\\\\Writer"'
+                  '    $this->Enom; self::EnomTestManagement; return "\\\\' + BASE.replace('\\', '\\\\') + 'Registrars\\\\Enom\\\\Writer"'
                   ' . \'/NameSilo/AdmittedTransport.php\'; } }\n')
         self.assertEqual({'Registrars\\Enom\\Driver', 'Registrars\\NameSilo\\Dns', 'Registrars\\NameSilo\\Glue',
-                          'Registrars\\Enom\\Writer', 'Services\\EnomLive', 'path:NameSilo/AdmittedTransport.php'},
+                          'Registrars\\Enom\\Writer', 'Services\\EnomTestManagement', 'path:NameSilo/AdmittedTransport.php'},
                          provider_names(source))
         relative = f'<?php\nnamespace {BASE[:-1]};\nfinal class EnomLike {{ function f() {{ Registrars\\Enom\\Driver::x(); }} }}\n'
         self.assertEqual({'Registrars\\Enom\\Driver'}, provider_names(relative))
-        own = f'<?php\nnamespace {BASE}Services;\nfinal class EnomLive {{ function f() {{ EnomLiveActivation::x(); }} }}\n'
-        self.assertEqual({'Services\\EnomLiveActivation'}, provider_names(own, own='EnomLive'))
+        own = f'<?php\nnamespace {BASE}Services;\nfinal class EnomTestManagement {{ function f() {{ EnomLiveActivation::x(); }} }}\n'
+        self.assertEqual({'Services\\EnomLiveActivation'}, provider_names(own, own='EnomTestManagement'))
         blade = f'@foreach (\\{BASE}Registrars\\NameSilo\\DnsForm::notes($x) as $note) Don\'t @endforeach'
         self.assertEqual({'Registrars\\NameSilo\\DnsForm'}, provider_names(blade, blade=True))
 
@@ -285,9 +282,9 @@ class RegistrarApiImports(unittest.TestCase):
                          provider_names(blade, blade=True))
 
     def test_reverse_reader_counts_the_enom_call_limit_service(self):
-        source = (f'<?php\nnamespace {BASE}Catalogue;\nuse {BASE}Services\\ApiCallLimits;\n'
+        source = (f'<?php\nnamespace {BASE}Catalogue;\nuse {BASE}Registrars\\Enom\\Accounts\\ApiCallLimits;\n'
                   'final class P { function f() { ApiCallLimits::save(); } }\n')
-        self.assertEqual({'Services\\ApiCallLimits'}, provider_names(source))
+        self.assertEqual({'Registrars\\Enom\\Accounts\\ApiCallLimits'}, provider_names(source))
 
 
 if __name__ == '__main__':

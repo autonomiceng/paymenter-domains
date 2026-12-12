@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
 use Paymenter\Extensions\Servers\Domains\Services\{LocalAccountEnrollment, StaffSettingsReview};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, Environment as WireEnvironment, RegistrarRequest, RequestContext as WireContext, TransportResponse};
-use Paymenter\Extensions\Servers\Domains\Services\NameSiloSandbox;
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
 // Retained OTE facts must survive switching from the old opt-in to local Test enrollment.
 // Native encrypted settings and reviewed enrollment are needed to expose the cross-composition gap.
 foreach ([20, 21] as $id) { Server::forceCreate(['id' => $id, 'name' => 'Retained OTE regression', 'type' => 'server', 'extension' => 'Domains', 'enabled' => true]); }

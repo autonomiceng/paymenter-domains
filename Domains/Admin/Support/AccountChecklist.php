@@ -340,7 +340,7 @@ final class AccountChecklist
     {
         $help='Checks the registrar runtime is registered on this site. API connection checks the saved credentials separately.';
         if(app(RuntimePorts::class)->registered($a)){return self::row('Site setup','OK',null,'Runtime registered for this registrar.',null,$help);}
-        $cause=\Paymenter\Extensions\Servers\Domains\Services\NameSiloSandbox::enrolled($a)
+        $cause=\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox::enrolled($a)
             ?'This account uses the old balance-only TEST connection. Connect an authenticated TEST account.'
             :"The registrar connection isn't set up on this site. Check the registrar's site settings, then connect the account again.";
         return self::row('Site setup',null,'danger',$cause,null,$help);

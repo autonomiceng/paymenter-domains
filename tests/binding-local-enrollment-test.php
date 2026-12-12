@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
 use Paymenter\Extensions\Servers\Domains\Services\{LocalAccountEnrollment, StaffSettingsReview};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, Environment as WireEnvironment, RegistrarRequest, RequestContext as WireContext, TransportResponse};
-use Paymenter\Extensions\Servers\Domains\Services\NameSiloSandbox;
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
 foreach ([10, 11, 12] as $id) { Server::forceCreate(['id' => $id, 'name' => 'Local registrar', 'type' => 'server', 'extension' => 'Domains', 'enabled' => true]); }
 // Exercise the actual server query, including its prefix match and exact audit exception.
 expect(is_file(dirname(__DIR__).'/Domains/Staff/Settings/SettingsInventory.php'), 'Enrollment needs the settings inventory');

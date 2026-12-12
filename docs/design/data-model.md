@@ -92,7 +92,7 @@ Steps, attempts and evidence reference their parent with restricting foreign key
 | `domains_read_budgets` (`Services/ObservationSchema.php`) | Per-account read window, leases and next daily and manual read times | `AccountReadBudget` |
 | `domains_observation_work` (same file) | Due holding reads per domain, generation and phase, with claim and lease | `HoldingObservationWork` |
 | `domains_runtime_turns` (`Services/RuntimeSchema.php`) | Resumable scan position per producer and server | `Operations/FairDueScan` |
-| `domains_enom_live_calls` (`Services/EnomLiveCallSchema.php`) | Enom live calls and spend per account (hashed identity) and UTC day | `LiveReservations` |
+| `domains_enom_live_calls` (`Registrars/Enom/Accounts/EnomLiveCallSchema.php`) | Enom live calls and spend per account (hashed identity) and UTC day | `LiveReservations` |
 | `domains_public_read_pool` (`Storefront/Search/PublicQuotaSchema.php`) | Public RDAP and DNS lookup quota per scope | `Storefront/Search/RdapQuota`, `PublicDnsQuota` |
 
 ### Alerts, audit and other records
