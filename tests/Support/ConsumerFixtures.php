@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Installation\Registry;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations, OperationSchema};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Cost, Edit, Facts, FactsObserved, FeedObserved, Intent, Pricing, Query, OfferState, TermSupport};
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock};
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CostUnit, Environment, Money, NameserverEvidence};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, CostUnit, Environment, Money, NameserverEvidence, Query as OrderQuery, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld};
 use Paymenter\Extensions\Servers\Domains\Operations\Work\LifecycleProof;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
@@ -66,7 +66,32 @@ final class ConsumerFixtures
     {
         self::requireSyntheticRun();
         Runtime::register();
-        app(RegistrarRegistry::class)->register($key, $credentialKeys, $verifier, $driverFactory);
+        $registry = app(RegistrarRegistry::class);
+        $registry->register($key, $credentialKeys, $verifier, $driverFactory);
+        app()->instance('domains.fixture.reader.'.$key, $registry);
+    }
+
+    /** Omit credentials to exercise the saved account. Explicit inputs probe the synthetic factory directly. */
+    public static function demoReaderProbe(int $serverId, string $name, #[\SensitiveParameter] ?array $credentials = null,
+        bool $otherIdentity = false): array
+    {
+        self::requireSyntheticRun();
+        $account = Account::where('server_id', $serverId)->sole();
+        $binding = AccountBindings::binding($account);
+        $key = 'domains.fixture.reader.'.$binding->registrarKey;
+        if (!DemoData::is($account) || $binding->environment !== Environment::Test
+            || !app()->bound($key) || app($key) !== app(RegistrarRegistry::class)) {
+            throw new \DomainException('Register the synthetic reader for this demo account first.');
+        }
+        $expected = $otherIdentity
+            ? new AccountBinding($binding->registrarKey, $serverId, Environment::Test, 'unrelated-existing-account')
+            : $binding;
+        $reader = $credentials === null ? app(AccountBindings::class)->reader($serverId)
+            : app(RegistrarRegistry::class)->reader($expected, $credentials);
+        $clock = app(Clock::class);
+        $context = new RequestContext($expected, RequestOrigin::Interactive, $clock->now()->modify('+30 seconds'), new RequestBudget(5), $clock);
+        $answer = $reader->availability(new OrderQuery($name, Action::Register, 1), $context);
+        return ['matched'=>$reader->binding()->matches($binding), 'available'=>$answer->evidence()->available];
     }
 
     /**

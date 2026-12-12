@@ -16,6 +16,7 @@ $batch=$presenter->services($user,Domain::pluck('service_id')->all());same(2,cou
 commerceReject(fn()=>$presenter->services($user,array_fill(0,251,1)));
 // Published reads answer from the owner's records and never for another account.
 use App\Models\Service;
+use Paymenter\Extensions\Servers\Domains\Services\DomainBilling;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\{NoticeChanged,Notices,Reads};
 $service=Service::findOrFail($d->service_id);$op=$op->fresh();
@@ -63,7 +64,9 @@ $demoServer=\App\Models\Server::withoutEvents(fn()=>\App\Models\Server::create([
 same(['server_id'=>$demoServer->id,'registrar'=>'enom','environment'=>'test'],Fixtures::seedAccount($demoServer->id,'enom',['token'=>'demo-enom']),'Demo account seeded');
 expect(\Paymenter\Extensions\Servers\Domains\Support\DemoData::is(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$demoServer->id)->sole())
     &&array_map(fn($key)=>$demoServer->settings()->where('key',$key)->sole()->value,['domains_billing_enabled','domains_manual_renewals_enabled'])===[false,false],'Demo account has the demo identity and both renewal invoice switches off');
+$sellers = DB::table('domains_sales_policies')->count();
 $offer=Fixtures::seedOffer($demoServer->id,'net',['retail'=>'15.99','sell'=>false,'longest'=>3,'transfers'=>true,'fixed'=>['register'=>'15.99','renew'=>'15.99','transfer'=>'15.99'],'retained'=>true]);same(['net','15.99'],[$offer['ending'],$offer['retail']],'Demo offer keeps its retail');
+same($sellers, DB::table('domains_sales_policies')->count(), 'Retaining a price creates no seller policy');
 $demoTld=\Paymenter\Extensions\Servers\Domains\Models\Tld::where('server_id',$demoServer->id)->where('tld','net')->sole();
 same('15.99',\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing::own($demoTld)['fixed']['register'],'Fixed offer uses the native catalogue writer');
 same(false,\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($demoTld->catalogue_intent)['sell'],'Fixture cannot confer saleability from cost alone');
@@ -164,18 +167,19 @@ expect($digest!==Fixtures::invoiceStateDigest((int)$op->invoice_id),'Invoice req
 DB::table('domains_operations')->where('id',$op->id)->update(['safe_code'=>$op->safe_code]);
 same($digest,Fixtures::invoiceStateDigest((int)$op->invoice_id),'Restoring invoice state restores digest');
 try{DB::transaction(fn()=>Fixtures::cleanup(['users'=>[$foreign->id],'names'=>['consumer-placeholder.com']]));expect(false,'Another user\'s holding is not cleaned up');}catch(DomainException){}
-$removed=DB::transaction(fn()=>Fixtures::cleanup(['users'=>[$user->id],'names'=>['consumer-placeholder.com']]));
-same([1,1,[]],[$removed['holdings'],$removed['requests'],Fixtures::inspect(['names'=>['consumer-placeholder.com']])['holdings']],'Cleanup removes the fixture holding and its request');
+require_once __DIR__.'/Support/consumer-cleanup.php';
+checkConsumerCleanup($fixtureService, $foreign);
 // Consumer reader and notice cases use named fixtures, not private table mutations.
 expect(!$offer['available'] && $offer['product_id'] !== null && $offer['plan_id'] !== null, 'Retained native fixture does not become saleable');
-foreach (['expired', 'no_expiry', 'reader_unmarked'] as $scenario) {
+foreach (['expired', 'no_expiry', 'reader_unmarked', 'active', 'expiring', 'review'] as $scenario) {
     $service = Service::withoutEvents(fn()=>Service::create(['user_id'=>$user->id,'order_id'=>$fixtureOrder->id,'product_id'=>$offer['product_id'],
         'plan_id'=>$offer['plan_id'],'quantity'=>1,'price'=>'15.99','currency_code'=>'USD','status'=>'active']));
     \App\Models\Property::withoutEvents(fn()=>$service->properties()->create(['key'=>'domain','value'=>str_replace('_','-',$scenario).'-fixture.net']));
     $seed = Fixtures::seedHolding($service->id,$scenario);
     $reader = Fixtures::demoHolding(Fixtures::binding($demoServer->id),$seed['domain']);
     if ($scenario === 'reader_unmarked') { same(null,$reader,'Unmarked holding is not visible to the demo reader'); continue; }
-    same($scenario==='expired'?$clock->now()->modify('-10 days')->format('Y-m-d'):null,$reader['expires'],'Reader retains the named expiry scenario');
+    $days = ['expired'=>-10, 'active'=>90, 'expiring'=>10][$scenario] ?? null;
+    same($days ? $clock->now()->modify("$days days")->format('Y-m-d') : null, $reader['expires'], 'Reader retains the named expiry scenario');
     $stored = Domain::where('service_id',$service->id)->sole();
     $locks = DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Services\HoldingLocks::take($stored));
     same(['checkout',null,null],[$locks['identity_source']['kind'],$stored->snapshot['checkout']['invoice_id']??null,$stored->provenance],'Demo holding has structural identity, not provider or payment proof');
@@ -183,7 +187,16 @@ foreach (['expired', 'no_expiry', 'reader_unmarked'] as $scenario) {
     commerceReject(fn()=>$service->delete());
     $invoiceCount=\App\Models\Invoice::count();
     same(false,app(\Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders::class)->remind($stored->id),'Demo holding sends no renewal reminder');
+    same(true, $stored->billing_managed, 'Demo holdings retain billing ownership');
+    foreach ([null, $user] as $actor) {
+        checkedAttempt([null, $invoiceCount, 0], static function () use ($stored, $actor) {
+            try { return app(DomainBilling::class)->invoice($stored->id, $actor); }
+            catch (DomainException) { return null; }
+        }, fn($issued)=>[$issued, \App\Models\Invoice::count(), $stored->operations()->count()],
+            'Neither scheduled nor owner billing may issue a demo renewal');
+    }
     same($invoiceCount,\App\Models\Invoice::count(),'Demo holding inspection leaves invoice count unchanged');
+    if (in_array($scenario, ['active', 'expiring', 'review'], true)) { continue; }
     $request=Fixtures::seedRequest($seed['holding'],'transfer_awaiting_code');
     expect(Reads::transferAwaitsCode($service),'Open transfer fixture needs the code');
     $beforeNotices=count($seen);
