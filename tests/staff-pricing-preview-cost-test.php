@@ -59,7 +59,7 @@ try {
 $commands=new StaffCommands(new Writer(new Projection($native),$clock,static fn()=>null,static fn()=>true));
 $r=new Review($actor->id,$binding->serverId,$t->id,'override',Review::ticket($actor->id,$binding->serverId,$t->id,'override',StaffCommands::stamp($binding->serverId,$t->id)),'Save supported terms');
 $commands->run($r,['mode'=>$rule['mode'],'markup'=>$rule['markup'],'round_up'=>$rule['round_up']]);
-same('7.99',Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue::retail([$t->fresh()])[$t->id]['register:1']??null,'Save changes the fresh term just as the preview says');
+same('7.99',Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::retail([$t->fresh()])[$t->id]['register:1']??null,'Save changes the fresh term just as the preview says');
 
 // Update the mounted fields individually, as the live pricing controls do.
 $probe->setValue(null,[StaffCatalogue::class=>$source]);

@@ -7,7 +7,8 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use App\Models\{Category, Plan, Price, Product};
 use Illuminate\Database\Eloquent\Builder;
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
-use Paymenter\Extensions\Servers\Domains\Services\{NativeCatalogue, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\NativeActivationInformation;
 
 /** One-way native projection. Caller owns native locks before server/account/policy/offer locks. */

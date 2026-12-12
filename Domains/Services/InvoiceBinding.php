@@ -12,6 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEvidence
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 
 /** Synchronous native hooks. No jobs, provider calls or spending grants. */
 final class InvoiceBinding

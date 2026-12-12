@@ -14,7 +14,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferReader, OfferTerms};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionOffers, CardFee, NativeCatalogue, PricingRules, SiteDnsDefault, StaffSettingsReview as Review, StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionOffers, CardFee, PricingRules, SiteDnsDefault, StaffSettingsReview as Review, StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferPublication;
 
 /** A normalized selection. Both the preview and the locked writer rebuild its local evidence. */

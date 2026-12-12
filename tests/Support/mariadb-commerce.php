@@ -1,7 +1,8 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering. Offline commerce composition shared by native MariaDB processes.
 declare(strict_types=1);
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CartAdmission, HolderPricing, InvoiceBinding, NativeCatalogue, NativeDomainGuard, PriceCatalogue};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CartAdmission, HolderPricing, InvoiceBinding, NativeDomainGuard, PriceCatalogue};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Tests\{FakeClock,FakeRegistrar};

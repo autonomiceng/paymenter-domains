@@ -1,13 +1,14 @@
 <?php
 // Adapted from Enom 444f31c Services/Catalogue.php; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Services;
+namespace Paymenter\Extensions\Servers\Domains\Catalogue\Pricing;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 
 use Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport;
 use App\Models\{Category, Plan, Product, Server};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
+use Paymenter\Extensions\Servers\Domains\Services\{FreshInstallation, RetailLine, StaffSettingsReview};
 
 /** Permanent account/TLD/action products. Publication never changes an existing dispatch route. */
 class NativeCatalogue

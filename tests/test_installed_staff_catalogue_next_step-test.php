@@ -38,7 +38,7 @@ $reset=static function()use($t,$original,$priceRows,$nativeRows,$queue,$policy,$
 };
 // Registration and transfer retail is published only as the native plan prices; null removes them.
 $nativePrice=static function(string $action,?string $price)use($t):void{
-    $products=DB::table('products')->where('slug',\Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue::slug($t,$action))->pluck('id');
+    $products=DB::table('products')->where('slug',\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::slug($t,$action))->pluck('id');
     $prices=DB::table('prices')->whereIn('plan_id',DB::table('plans')->whereIn('priceable_id',$products)->pluck('id'));
     $price===null?$prices->delete():$prices->update(['price'=>$price]);
 };

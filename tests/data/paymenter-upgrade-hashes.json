@@ -124,7 +124,7 @@
       "identity-install": {
         "consumers": [
           "Domains/Services/AccountBindings.php",
-          "Domains/Services/NativeCatalogue.php",
+          "Domains/Catalogue/Pricing/NativeCatalogue.php",
           "Domains/Services/Installation.php",
           "Domains/Domains.php",
           "Domains/Services/WatchNoticeReview.php",

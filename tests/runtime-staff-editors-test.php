@@ -16,7 +16,8 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{NativeEditorNotice, Staff};
 use Paymenter\Extensions\Servers\Domains\Domains;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainReservations, NativeCatalogue, NativeDomainGuard};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainReservations, NativeDomainGuard};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/installed.php';

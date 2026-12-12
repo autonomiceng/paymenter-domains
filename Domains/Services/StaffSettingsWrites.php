@@ -12,6 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Installation\{Installer,Verification};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomTestRenewal, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 /** Local reviews and deliberately composed account reads; connection access defaults off. */
 class StaffSettingsWrites
 {

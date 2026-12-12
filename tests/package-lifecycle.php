@@ -24,7 +24,8 @@ if(getenv('PACKAGE_TIMINGS')==='1'){
     });
 }
 use Illuminate\Support\Facades\{Artisan,DB,Event,Schema};
-use Paymenter\Extensions\Servers\Domains\Services\{Installation,Runtime,AccountBindings,NativeCatalogue,PriceCatalogue};
+use Paymenter\Extensions\Servers\Domains\Services\{Installation,Runtime,AccountBindings,PriceCatalogue};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Installation\Verification;
 $phase=(string)getenv('PACKAGE_PHASE');$receipt=(string)getenv('PACKAGE_RETAINED');

@@ -16,7 +16,7 @@ $binding=AccountBindings::binding(Account::where('server_id',$tlds[1]->server_id
 // This native service/checkout identity predates today's closed legacy acquisition gate.
 // No acquisition, completion receipt or spending authority is manufactured by this storage fixture.
 $seed=$native->product($tlds[0],'register');$seedPlan=$native->annualPlan($seed);
-$product=$seed->replicate();$product->server_id=$ns;$product->slug=\Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue::slug($tlds[1],'register');$product->stock=0;App\Models\Product::withoutEvents(static fn()=>$product->save());
+$product=$seed->replicate();$product->server_id=$ns;$product->slug=\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::slug($tlds[1],'register');$product->stock=0;App\Models\Product::withoutEvents(static fn()=>$product->save());
 foreach($seed->settings()->get() as $setting){
     $copy=$setting->replicate();$copy->settingable_id=$product->id;
     if($copy->key==='domains_tld_id'){$copy->value=(string)$tlds[1]->id;}if($copy->key==='domains_registrar'){$copy->value='namesilo';}$copy->save();

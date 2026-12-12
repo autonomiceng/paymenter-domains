@@ -14,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 final class Runtime
 {
     private bool $booted=false;

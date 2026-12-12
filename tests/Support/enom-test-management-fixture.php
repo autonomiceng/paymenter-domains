@@ -3,7 +3,8 @@
 declare(strict_types=1);
 use Illuminate\Support\Facades\{Cache,DB,Queue,Schema};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{NativeCatalogue,RuntimeWork};
+use Paymenter\Extensions\Servers\Domains\Services\RuntimeWork;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 require __DIR__.'/enom-test-registration-fixture.php';
 require_once __DIR__.'/synthetic-invoice-attachment.php';

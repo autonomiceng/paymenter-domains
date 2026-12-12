@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, Re
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 
 /** Exact class/message pairs only. Never return exception text, arguments or previous causes. */
 final class CartHandoffFailure

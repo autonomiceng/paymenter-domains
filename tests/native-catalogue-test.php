@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Query};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 extract(commerceFixture());
 [$enom, $namesilo] = $tlds;
 $enomBinding=AccountBindings::binding(Account::where('server_id',$enom->server_id)->sole());

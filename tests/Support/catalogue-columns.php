@@ -42,7 +42,7 @@ function tldColumns(array $values,?\Paymenter\Extensions\Servers\Domains\Models\
 function copyNativeOffer(object $from,object $to): void
 {
     $copy=static fn(object $row,array $values)=>array_diff_key([...(array)$row,...$values],['id'=>true]);
-    $slug=static fn(object $tld,string $action)=>\Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue::slug($tld instanceof \Paymenter\Extensions\Servers\Domains\Models\Tld?$tld:(new \Paymenter\Extensions\Servers\Domains\Models\Tld)->forceFill((array)$tld),$action);
+    $slug=static fn(object $tld,string $action)=>\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::slug($tld instanceof \Paymenter\Extensions\Servers\Domains\Models\Tld?$tld:(new \Paymenter\Extensions\Servers\Domains\Models\Tld)->forceFill((array)$tld),$action);
     $morph=(new \App\Models\Product)->getMorphClass();
     foreach(['register','transfer'] as $action){
         foreach(\Illuminate\Support\Facades\DB::table('products')->where('slug',$slug($from,$action))->get() as $product){

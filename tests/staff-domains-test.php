@@ -345,7 +345,7 @@ $excluded=[
     'SellRule.php'=>['limit','sell','skipped','waiting'], // Row decisions, shown by What you sell.
     'EnomTestCalls.php'=>['send_check'],'EnomTestCallLimit.php'=>['send_check'], // Refusal reasons, shown by SettingsActions::testRefusal.
 ];
-foreach(['Services','Transfer/Input','Holding','Renewal','Registrars/Dispatch','Registrars/Enom/Accounts','Management','Money'] as $folder){foreach(new RecursiveIteratorIterator(new RecursiveDirectoryIterator(dirname(__DIR__).'/Domains/'.$folder)) as $file){
+foreach(['Services','Catalogue/Pricing','Transfer/Input','Holding','Renewal','Registrars/Dispatch','Registrars/Enom/Accounts','Management','Money'] as $folder){foreach(new RecursiveIteratorIterator(new RecursiveDirectoryIterator(dirname(__DIR__).'/Domains/'.$folder)) as $file){
     if($file->getExtension()!=='php'){continue;}
     foreach(array_diff($inventory(file_get_contents($file->getPathname())),$excluded[$file->getBasename()]??[]) as $code){$emitted[$code][]=$file->getBasename();}
 }}

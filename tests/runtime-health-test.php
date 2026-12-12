@@ -38,7 +38,7 @@ $batch=[];
 for($i=0;$i<24;$i++){
     $batch[]=$unpublished($tlds[0],'batch'.chr(97+intdiv($i,26)).chr(97+$i%26));
 }
-app()->instance(\Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue::class,$native);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class,$native);
 DB::table('domains_accounts')->where('id', $badAccount->id)->update(['stable_identity' => 'broken ciphertext']);
 $failures = [];
 \Illuminate\Support\Facades\Event::listen(\Illuminate\Log\Events\MessageLogged::class,
@@ -67,7 +67,7 @@ $next=[];
 for($i=0;$i<25;$i++){$next[]=$unpublished($tlds[0],'retry'.chr(97+intdiv($i,26)).chr(97+$i%26));}
 $failed=$next[12];$rejectPublication=true;$rejected=0;
 \App\Models\Product::creating(static function($product)use($failed,&$rejectPublication,&$rejected):void{
-    if($rejectPublication&&$product->slug===\Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue::slug($failed,'register')){$rejected++;throw new RuntimeException('Synthetic publication failure');}
+    if($rejectPublication&&$product->slug===\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::slug($failed,'register')){$rejected++;throw new RuntimeException('Synthetic publication failure');}
 });
 $clock->instant=$clock->now()->modify('+60 seconds');$runtime->tick();
 same(1,$rejected,'The synthetic failure reaches one TLD publication');
@@ -85,7 +85,7 @@ $tail=[];
 for($i=0;$i<25;$i++){$tail[]=$unpublished($tlds[1],'persistent'.chr(97+intdiv($i,26)).chr(97+$i%26));}
 $persistent=$tail[0];$persistentlyReject=true;$persistentAttempts=0;
 \App\Models\Product::creating(static function($product)use($persistent,&$persistentlyReject,&$persistentAttempts):void{
-    if($persistentlyReject&&$product->slug===\Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue::slug($persistent,'register')){$persistentAttempts++;throw new RuntimeException('Synthetic persistent publication failure');}
+    if($persistentlyReject&&$product->slug===\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::slug($persistent,'register')){$persistentAttempts++;throw new RuntimeException('Synthetic persistent publication failure');}
 });
 for($i=0;$i<2;$i++){
     $clock->instant=$clock->now()->modify('+60 seconds');

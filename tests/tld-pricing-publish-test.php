@@ -51,7 +51,7 @@ foreach($preview as $row){
     same($row['hold'],(new \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue($ports,$clock))->page(collect([$t->fresh()]))[$t->id]['offers'][$row['action'].':'.$row['term']]->decision->reason,'Published hold matches the preview');
 }
 same('7.50',$prices->current($t->server_id,$t->account_fingerprint,'com','register',1,'USD',$now)->retail,'New price is on sale without a separate publish');
-$plan=App\Models\Product::where('slug',\Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue::slug($t,'register'))->sole()->plans()->where('billing_period',1)->sole();
+$plan=App\Models\Product::where('slug',\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::slug($t,'register'))->sole()->plans()->where('billing_period',1)->sole();
 same('7.50',number_format((float)$plan->prices()->where('currency_code','USD')->sole()->price,2,'.',''),'Store price follows: '.json_encode($plan->prices()->get()->toArray()));
 
 // Every settings action has a place, and each placed button is on its page for staff with every settings permission.
