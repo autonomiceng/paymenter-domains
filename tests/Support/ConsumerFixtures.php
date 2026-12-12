@@ -26,6 +26,8 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 
 require_once __DIR__.'/operation-row.php';
+require_once __DIR__.'/consumer-checkout.php';
+require_once __DIR__.'/consumer-service.php';
 
 /**
  * Test fixture adapter for consumer scripts and tests. It is loaded explicitly from the pinned Domains source, never
@@ -38,6 +40,8 @@ require_once __DIR__.'/operation-row.php';
  */
 final class ConsumerFixtures
 {
+    use ConsumerCheckout, ConsumerService;
+
     /** Demo account scenario => synthetic opening balance in USD. */
     private const ACCOUNTS = ['enom' => '42.17', 'namesilo' => '7.25'];
     /** Holding scenario => [status, days until registrar expiry]. */
@@ -232,7 +236,8 @@ final class ConsumerFixtures
         $retail = $terms['retail'] ?? null;
         $binding = self::binding($serverId);
         $tld = Tld::where('server_id', $serverId)->where('tld', $ending)->first();
-        $ports = CallerPorts::routed() ?? throw new \DomainException('Turn on the catalogue before seeding offers.');
+        $ports = app()->bound('domains.fixture.cart') ? app('domains.fixture.cart')['ports']
+            : CallerPorts::routed() ?? throw new \DomainException('Turn on the catalogue before seeding offers.');
         $query = new Query($binding, [$ending], 'register');
         $revision = static fn () => $ports->readOffers($query, Context::Staff)[0]->revision;
         if ($tld === null || $tld->catalogue_retained_annual_retail === null) {
