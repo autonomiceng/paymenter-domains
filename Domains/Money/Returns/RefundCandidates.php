@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 use Illuminate\Database\Eloquent\Builder;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\PurchaseFinalAnswer;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, PurchaseFinalAnswer};
 use Paymenter\Extensions\Servers\Domains\Services\{RefundProof, RegistrationRefusals};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
@@ -13,6 +13,12 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisition
  */
 final class RefundCandidates
 {
+    public const STAFF_CLOSED = 'Staff closed this request with a payment refund. Check Transactions before returning any more money.';
+    public static function staffClosed(Operation $op): bool
+    {
+        return $op->state==='rejected' && $op->safe_code==='refund_approved'
+            && ($op->closeAuthority()['reason']??null)===OperationWriter::STAFF_REFUND;
+    }
     private const PURCHASES = ['register', 'transfer'];
     private const SENT_REFUSALS = [RegistrationRefusals::CODE, TransferRejections::CODE];
     private const STAFF_CREDIT_CODES = [...self::SENT_REFUSALS, 'refund_approved'];
@@ -44,7 +50,7 @@ final class RefundCandidates
     /** Stale answers still wait for staff. A recorded return has its own recovery path. */
     public static function waitsForStaff(Operation $op): bool
     {
-        if ($op->state !== 'rejected' || $op->funding_basis !== 'paid_invoice' || !in_array($op->action, self::PURCHASES, true)
+        if (self::staffClosed($op) || $op->state !== 'rejected' || $op->funding_basis !== 'paid_invoice' || !in_array($op->action, self::PURCHASES, true)
             || !in_array($op->safe_code, self::STAFF_CREDIT_CODES, true)) { return false; }
         try {
             return !$op->returnMarked()
@@ -56,6 +62,7 @@ final class RefundCandidates
     /** A failed retained proof needs repair, not repeated native holding locks. Money is still checked by Refunds. */
     public static function automatic(Operation $op): bool
     {
+        if (self::staffClosed($op)) { return false; }
         if ($op->funding_basis !== 'complimentary' || $op->action !== 'register' || $op->safe_code !== RegistrationRefusals::CODE) { return true; }
         try {
             $domain=$op->domain;
@@ -72,7 +79,7 @@ final class RefundCandidates
     /** Whether the row is a return candidate now: no recorded first return, or one with a line still to return. */
     public static function matches(Operation $op): bool
     {
-        return $op->state==='rejected' && ($op->funding_basis==='paid_invoice'||($op->funding_basis==='complimentary'&&(($op->action==='register'&&in_array($op->safe_code,[RegistrationRefusals::CODE,'refund_approved'],true))
+        return !self::staffClosed($op) && $op->state==='rejected' && ($op->funding_basis==='paid_invoice'||($op->funding_basis==='complimentary'&&(($op->action==='register'&&in_array($op->safe_code,[RegistrationRefusals::CODE,'refund_approved'],true))
                 ||($op->action==='transfer'&&$op->safe_code===TransferRejections::CODE)) &&\App\Models\Service::whereKey($op->service_id)->where(fn($q)=>$q->where('status','!=','cancelled')->orWhereNotNull('expires_at'))->exists())) && in_array($op->action,self::ACTIONS,true)
             && !in_array($op->safe_code,self::SKIPPED,true) && (!$op->returnDecided()||ReceiptReturns::retryableLine($op));
     }

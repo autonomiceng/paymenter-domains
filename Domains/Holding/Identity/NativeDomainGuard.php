@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Money\{Allocations\AccountCredit, Strip
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundCandidates, RefundPayment};
 use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryInvoices, DepartureProof, HolderPricing, HookRegistration, InvoiceMoney, NativeExpiry, NativeServiceRefusal, RefundProof, Refunds, RetailLine};
 
 /** Dormant native adapters; boot once in 39, before checkout/binding. No financial/provider execution. */
@@ -304,7 +304,11 @@ final class NativeDomainGuard
         if (($locked['advisory'] ?? true) || $op->state !== 'rejected' || !in_array($op->action, ['register', 'transfer'], true)
             || !$locked['operations']->contains(static fn ($row) => $row === $op)) { throw new \DomainException('No retained refund disposition.'); }
         RefundProof::requireReturnable($op, $locked['domain'],$sentReason);
-        if($op->funding_basis==='complimentary'){ComplimentaryInvoices::require($op,$locked);}else{$sentReason!==null?RefundPayment::requireSent($op,$locked):RefundPayment::requireCurrent($op,$locked,closing:true);InvoiceMoney::waive($op,$locked);}
+        if($op->funding_basis==='complimentary'){ComplimentaryInvoices::require($op,$locked);}
+        else {
+            $sentReason!==null?RefundPayment::requireSent($op,$locked):RefundPayment::requireCurrent($op,$locked,closing:true);
+            if (!RefundCandidates::staffClosed($op)) { InvoiceMoney::waive($op,$locked); }
+        }
         $service = $locked['service'];
         self::persist($service, ['status' => Service::STATUS_CANCELLED, 'expires_at' => null]);
     }

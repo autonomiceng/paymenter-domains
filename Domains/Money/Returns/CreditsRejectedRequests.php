@@ -7,7 +7,7 @@ use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\{AccountCredit, Posting};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryProof, OperationEvent, Operations, OperationWriter};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, ComplimentaryInvoices, ContactRecovery,
     FreshTransaction, FundsWaits, InvoiceMoney, MoneyDecisions, MoneyOutcome,
@@ -53,27 +53,41 @@ trait CreditsRejectedRequests
                 $review?->record($l);
                 return true;
             }
-            $prior = $purchase ? OperationTerminalProof::requireClosable($op, $l['domain'], $l['operations'], $now)
-                : RefundProof::requireUnsent($op, $l['domain']);
-            RefundPayment::requireCurrent($op, $l, closing:true);
-            if ($purchase) { OperationTerminalProof::recordUnsent($op, $prior, $now); }
-            // Retain the decision if credit fails; retryPending independently rechecks funding and negative proof.
-            ContactRecovery::financialDisposition($op, ['actor_id' => $staffId, 'reason' => $reason,
-                'operation_key' => $op->operation_key, 'generation' => $op->authority_generation], $now);
-            if ($purchase) { TransferInputs::clearTerminalCode($op); }
-            AcquisitionRetirement::retainClosure($op,$l['transactions']->where('invoice_id',$op->invoice_id),
-                $l['invoices']->firstWhere('id',$op->invoice_id)?->status,$this->clock->now());
-            // The order and its service end in this commit, before any money moves: a refund that fails later leaves
-            // a cancelled service and a retryable refund, never a refund for a live service.
-            if (in_array($op->action, ['register', 'transfer'], true)) {
-                $l['domain']->update(['status' => $op->action === 'transfer' ? 'transfer_rejected' : 'registration_rejected']);
-                NativeDomainGuard::terminal($l, $op);
-            }
-            elseif ($op->funding_basis==='paid_invoice') { InvoiceMoney::waive($op,$l); }
+            if ($reason === OperationWriter::STAFF_REFUND) { throw new \DomainException('Use Refund on the payment to choose a partial amount.'); }
+            self::closeUnsentLocked($l, $op, $reason, $now);
             $review?->record($l);
             return false;
         });
         return $closed?$this->creditClosed(Operation::findOrFail($id)):$this->creditRejected($id);
+    }
+
+    /** The caller holds this request and its invoice. Only the payment action may stop queued work without a waiver. */
+    public static function closeUnsentLocked(array $l, Operation $op, string $reason, \DateTimeImmutable $now): void
+    {
+        $staffId = StaffFinancialRights::require($l, $reason);
+        if (($l['advisory'] ?? true) || !$l['operations']->contains(fn($row)=>$row===$op) || $op->returnDecided()) {
+            throw new StaffReviewRefused(StaffOperationReview::CHANGED);
+        }
+        if ($reason === OperationWriter::STAFF_REFUND && Operations::unclaimed($op)) {
+            Operations::apply($op, OperationEvent::Hold);
+        }
+        $purchase = in_array($op->action, ['register', 'transfer'], true);
+        $prior = $purchase ? OperationTerminalProof::requireClosable($op, $l['domain'], $l['operations'], $now)
+            : RefundProof::requireUnsent($op, $l['domain']);
+        RefundPayment::requireCurrent($op, $l, closing:true);
+        if ($purchase) { OperationTerminalProof::recordUnsent($op, $prior, $now); }
+        ContactRecovery::financialDisposition($op, ['actor_id' => $staffId, 'reason' => $reason,
+            'operation_key' => $op->operation_key, 'generation' => $op->authority_generation], $now);
+        if ($purchase) { TransferInputs::clearTerminalCode($op); }
+        AcquisitionRetirement::retainClosure($op,$l['transactions']->where('invoice_id',$op->invoice_id),
+            $l['invoices']->firstWhere('id',$op->invoice_id)?->status,$now);
+        // The order and its service end in this commit, before any money moves: a refund that fails later leaves
+        // a cancelled service and a retryable refund, never a refund for a live service.
+        if ($purchase) {
+            $l['domain']->update(['status' => $op->action === 'transfer' ? 'transfer_rejected' : 'registration_rejected']);
+            NativeDomainGuard::terminal($l, $op);
+        }
+        elseif ($op->funding_basis==='paid_invoice' && !RefundCandidates::staffClosed($op)) { InvoiceMoney::waive($op,$l); }
     }
 
     /** $operation: its id, or a row the caller just read; the decision reads it again under its locks. */
@@ -85,6 +99,10 @@ trait CreditsRejectedRequests
             throw new StaffReviewRefused(StaffOperationReview::CHANGED);
         }
         $seen = $operation instanceof Operation ? $operation : Operation::findOrFail($id); $staff = $review !== null;
+        if (RefundCandidates::staffClosed($seen)) {
+            if ($staff) { throw new StaffReviewRefused(RefundCandidates::STAFF_CLOSED); }
+            return null;
+        }
         // A departed holding released its name: its late money is credited on the released row, never a new holding.
         if ($seen->domain?->status === 'departed') { return $this->creditDeparted($seen, $review); }
         // Automatic work first releases an earlier card return and stops while it is pending (release()); a request without
@@ -115,6 +133,10 @@ trait CreditsRejectedRequests
     {
         $read = $money; $money = null;
         $review?->check($l); $op = $l['operations']->firstWhere('id', $id);
+        if ($op && RefundCandidates::staffClosed($op)) {
+            if ($review) { throw new StaffReviewRefused(RefundCandidates::STAFF_CLOSED); }
+            return null;
+        }
         // A cancelled in-flight receipt and later money use incremental returns; neither assumes full settlement.
         if ($op?->state === 'rejected' && (RefundProof::retired($op, $l['domain'])
             || (($op->returnDecided()||self::closedReceipts($op)!==null)&&FundsWaits::closedRenewal($op,$l['domain'])))) {
