@@ -13,7 +13,8 @@ use Paymenter\Extensions\Servers\Domains\Services\FreshTransaction;
 trait WritesOperationEvidence
 {
     public const CLOSE_AUTHORITY = 'close_authority', DISPUTE_ASSESSMENT = 'dispute_assessment', VOID_RELEASE = 'void_release', CLOSED_ADOPTION = 'closed_adoption';
-    public const MONEY_DECISIONS = [self::DISPUTE_ASSESSMENT, self::VOID_RELEASE, self::CLOSED_ADOPTION];
+    public const STAFF_REFUND = 'staff_payment_refund';
+    public const MONEY_DECISIONS = [self::STAFF_REFUND, self::DISPUTE_ASSESSMENT, self::VOID_RELEASE, self::CLOSED_ADOPTION];
 
     /** Staff authority to close a request and return its payment. Recorded once: a second close writes nothing. */
     public function recordCloseAuthority(int $operationId, array $authority): Transition
@@ -21,7 +22,7 @@ trait WritesOperationEvidence
 
     /** A money decision no native row records, written in the caller's locked money decision: how much of a lost dispute
      * one receipt owes ({dispute, increment, payment, lost, owed}), that a void allocation was released ({allocation, minor},
-     * zero included), or that a closed request adopted the gateway's own return of one receipt ({allocation}). Recorded once per
+     * zero included), a staff payment split by line, or that a closed request adopted the gateway's own return of one receipt ({allocation}). Recorded once per
      * identity: a replay writes nothing. */
     public function recordMoneyDecision(int $operationId, string $kind, string $identity, array $evidence): Transition
     {

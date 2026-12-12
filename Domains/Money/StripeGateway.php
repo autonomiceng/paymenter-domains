@@ -56,6 +56,12 @@ final readonly class StripeGateway
     public function consent($user): bool { return (bool)$this->gateway->autoPayDefault($user); }
     public function scope($owner,$work): mixed { return $this->gateway->withReceiptScope($owner,$work); }
     public function allocate($invoice,$receipt,$key,$minor): mixed { return $this->gateway->allocateReceiptReturn($invoice,$receipt,$key,$minor); }
+    public const REFUND_UNAVAILABLE = 'Staff refunds are unavailable. Restore a compatible AE Stripe gateway, then refresh the invoice.';
+    public function refundPayment(Invoice $invoice,int $paymentId,string $key,int $minor,string $reason): array
+    {
+        if(!method_exists($this->gateway,'refundPayment')){throw new \DomainException(self::REFUND_UNAVAILABLE);}
+        return $this->gateway->refundPayment($invoice,$paymentId,$key,$minor,$reason);
+    }
     public function facts($invoice,bool $locked): array { return $this->gateway->receiptPostingFacts($invoice,$locked); }
     public function ledger($invoice,bool $locked): mixed { return $locked?$this->gateway->receiptLedger($invoice):$this->gateway->receiptLedgerProjection($invoice); }
     public function reversals($invoice,$receipt): mixed { return $this->gateway->receiptReversalProjection($invoice,$receipt); }
