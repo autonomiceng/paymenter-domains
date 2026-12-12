@@ -8,7 +8,8 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Cost,FeedObserved,Qu
 use Paymenter\Extensions\Servers\Domains\Data\CostUnit;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Operation,Price};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,DomainBilling,RegistrarAnswers,HolderPricing,NativeDomainGuard,RenewalAcceptance,RenewalAuthority,StaffSettingsReview as Review,StaffSettingsWrites,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,DomainBilling,RegistrarAnswers,HolderPricing,NativeDomainGuard,RenewalAuthority,StaffSettingsReview as Review,StaffSettingsWrites,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RenewalWriter;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAdmission, RenewalCompletion, RenewalExecution};
 $renewBindings=new AccountBindings($registry);$authority=new RenewalAuthority($renewBindings,$clock,offers: $GLOBALS['caps']??null);

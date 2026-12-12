@@ -7,7 +7,8 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,SendFailure};
 use Paymenter\Extensions\Servers\Domains\Registrars\CurlExchange;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ManagementCommand,ReadCommand,RegistrationCommand,ResponseParser};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomTestCallLimit,EnomTestRegistration,EnomTestTransfer,OperationClaims,RenewalAcceptance,Runtime,RuntimeComposition,WriteAcceptance,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomTestCallLimit,EnomTestRegistration,EnomTestTransfer,OperationClaims,Runtime,RuntimeComposition,WriteAcceptance,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 
 /** Deployment opt-in only. Exchanges remain private inside the genuine engine-bound protocols. */

@@ -19,7 +19,7 @@ $runtimePorts->register($b->fingerprint,static function()use(&$builds,$b,$bindin
     $builds++;
     return Paymenter\Extensions\Servers\Domains\Services\RuntimeComposition::make(
     $b,$bindings,$clock,new Paymenter\Extensions\Servers\Domains\Services\WriteFeatures(management:true),
-    new Paymenter\Extensions\Servers\Domains\Services\WriteAcceptance($b),new Paymenter\Extensions\Servers\Domains\Services\RenewalAcceptance($b),
+    new Paymenter\Extensions\Servers\Domains\Services\WriteAcceptance($b),new Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance($b),
     new Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck(new Paymenter\Extensions\Servers\Domains\Services\Rdap($offline)),
     new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Registration($b,$offline),new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Transfer($b,$offline),$offline,$driver,true);
 });

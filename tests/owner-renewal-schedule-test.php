@@ -80,9 +80,9 @@ DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'pending']);
 App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),null,$renewal->amount);
 $refundStaff=staffUser(['admin.domains.manage','admin.invoices.update']);
 (new Paymenter\Extensions\Servers\Domains\Services\Refunds($clock))->refundHeld($refundStaff,$renewal->id,'service_cancelled');
-Paymenter\Extensions\Servers\Domains\Services\RenewalReplacements::recoverDomain($d->fresh(),$clock);
+Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements::recoverDomain($d->fresh(),$clock);
 same('paid',$invoice->fresh()->status,'A refunded invoice retains its native paid status');
-expect(Paymenter\Extensions\Servers\Domains\Services\RenewalReplacements::reviewed($renewal->fresh(),$d->fresh()),'Returned funding releases this cycle for replacement');
+expect(Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements::reviewed($renewal->fresh(),$d->fresh()),'Returned funding releases this cycle for replacement');
 expect(str_contains($staffRenewal(),$issue),'A refunded renewal authorized for replacement retains the future payment forecast');
 // A late payment on an early renewal closed unpaid becomes credit, not funding for this cycle.
 $closedInvoice=$billing->invoice($d->id,$user,1);

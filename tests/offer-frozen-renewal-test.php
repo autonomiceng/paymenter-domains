@@ -55,7 +55,7 @@ DB::table('domains_tlds')->where('server_id',$binding->serverId)->where('tld','c
     'catalogue_facts'=>\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::encodeFacts(new \Paymenter\Extensions\Servers\Domains\Catalogue\Facts(
         ['register'=>[1],'renew'=>[1],'transfer'=>[1]],[],true,false,false,'synthetic',$clock->now(),$factsUntil))]);
 $authority=new \Paymenter\Extensions\Servers\Domains\Services\RenewalAuthority($renewBindings,$clock,$caps);
-$accepted=new \Paymenter\Extensions\Servers\Domains\Services\RenewalAcceptance($binding,true,true,25,true);
+$accepted=new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance($binding,true,true,25,true);
 $features=new \Paymenter\Extensions\Servers\Domains\Services\WriteFeatures(renewal:true);
 $admission=new \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission($authority,$renewBindings,$accepted,$clock);
 $engine=new \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalExecution($renewBindings,$authority,$admission,$accepted,$features,$clock);

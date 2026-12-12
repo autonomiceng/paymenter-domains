@@ -115,7 +115,7 @@ foreach (['unpaid', 'cancelled', 'paused', 'cost', 'unknown', 'disabled', 'autho
     }
     if ($case === 'authority') { $state->during = static fn () => $d->update(['confirmed_revision' => 2]); }
     if ($case === 'boundary') { $state->duringCommand = ReadCommand::Renewal; $state->during = static fn () => $clock->instant = new DateTimeImmutable('2027-10-18T12:00:01Z'); }
-    if ($case === 'rate') { $accepted = new Paymenter\Extensions\Servers\Domains\Services\RenewalAcceptance($b, true, true, 25, true); $accepted->reserve($b); }
+    if ($case === 'rate') { $accepted = new Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance($b, true, true, 25, true); $accepted->reserve($b); }
     if (str_starts_with($case, 'second_')) {
         $state->duringCommand = ReadCommand::Balance;
         $state->during = static function () use ($state, $case) { $state->duringCommand = ReadCommand::RenewalInfo; $state->during = static function () use ($state, $case) { if ($case === 'second_flags') { $state->auto = '1'; } elseif ($case === 'second_cost') { $state->price = '9.00'; } else { $state->balance = $case === 'second_balance' ? '7.99' : '?'; } }; };
