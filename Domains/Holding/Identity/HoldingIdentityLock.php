@@ -1,11 +1,12 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Services;
+namespace Paymenter\Extensions\Servers\Domains\Holding\Identity;
 use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 
 use App\Models\Service;
 use Illuminate\Support\Facades\{DB, Event};
+use Paymenter\Extensions\Servers\Domains\Services\HookRegistration;
 
 /** Transaction-bound native identity evidence. This does not authorize or enable adoption. */
 final class HoldingIdentityLock

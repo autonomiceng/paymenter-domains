@@ -186,7 +186,7 @@
       "admin-secrecy": {
         "consumers": [
           "Domains/Services/NativeServerGuard.php",
-          "Domains/Services/NativeIdentityParents.php",
+          "Domains/Holding/Identity/NativeIdentityParents.php",
           "Domains/Services/Runtime.php",
           "Domains/Services/AccountBindings.php",
           "Domains/Services/RegistrarBalances.php",

@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/Support/operation-fixture.php';
 use App\Models\Product;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\NativeIdentity;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\NativeStock;
 $hosting=commerceHosting();$registration=$product;$transfer=$native->product($tlds[0],'transfer');
 NativeStock::boot();

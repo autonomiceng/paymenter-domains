@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use App\Models\Service;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
 /** Registry dates belong to Domains; native paid and staff saves remain available. */
 final class NativeExpiry
 {

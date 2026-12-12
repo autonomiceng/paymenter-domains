@@ -1,11 +1,12 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Services;
+namespace Paymenter\Extensions\Servers\Domains\Holding\Identity;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use App\Models\{Order,Plan,Product,Property,Service,ServiceConfig,Setting};
 use Illuminate\Database\Eloquent\Model;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\NativeStock;
+use Paymenter\Extensions\Servers\Domains\Services\{HookRegistration, InvoiceBinding, NativeDomainGuard, NativeExpiry, NativeIdentityDiscrepancies, NativeServiceRefusal};
 
 /** Stable model-event refusals. Bulk, event-suppressed and raw maintenance remain privileged. */
 final class NativeIdentity

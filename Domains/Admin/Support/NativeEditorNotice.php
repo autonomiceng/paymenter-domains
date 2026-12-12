@@ -7,7 +7,8 @@ use Filament\Support\Facades\FilamentView;
 use Filament\View\PanelsRenderHook;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\{HookRegistration,NativeIdentity};
+use Paymenter\Extensions\Servers\Domains\Services\HookRegistration;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
 /** Public, page-scoped render hook. Native controls and routes are untouched. */
 final class NativeEditorNotice
 {

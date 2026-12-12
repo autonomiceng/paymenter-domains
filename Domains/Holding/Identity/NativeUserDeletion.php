@@ -1,11 +1,12 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Services;
+namespace Paymenter\Extensions\Servers\Domains\Holding\Identity;
 use App\Models\{Invoice,Order,Service,User};
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, HookRegistration, UserDeletionSchema};
 
 /** A short transaction records intent before native deletion can cascade a later checkout. */
 final class NativeUserDeletion

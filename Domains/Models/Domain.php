@@ -8,7 +8,7 @@ use App\Models\Service;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Holding\HoldingWriter;
-use Paymenter\Extensions\Servers\Domains\Services\HoldingIdentityLock;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingIdentityLock;
 
 class Domain extends Model
 {

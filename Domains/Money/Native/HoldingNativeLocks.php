@@ -3,7 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Native;
 
-use Paymenter\Extensions\Servers\Domains\Services\{FreshTransaction, MoneyScopeChanged, NativeCancellation, NativeUserDeletion};
+use Paymenter\Extensions\Servers\Domains\Services\{FreshTransaction, MoneyScopeChanged, NativeCancellation};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeUserDeletion;
 
 use App\Models\{AdjustmentNote, Invoice, InvoiceItem, InvoiceTransaction, Order, Plan, Product, Service, ServiceCancellation, TaxRate, User};
 use Illuminate\Database\Eloquent\{Builder, ModelNotFoundException};

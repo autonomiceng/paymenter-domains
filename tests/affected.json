@@ -184,6 +184,7 @@
     "Domains/Installation/Verification.php": ["tests/test_installed_package_upgrade.py", "tests/test_schema_step_mariadb.py"],
     "scripts/installed_fixture.py": ["tests/test_installed_package_upgrade.py"],
     "tests/Support/schema-step/*": ["tests/test_installed_package_upgrade.py", "tests/test_schema_step_mariadb.py"],
+    "tests/Support/mariadb-commerce.php": ["tests/test_checkout_lock_order_mariadb.py", "tests/test_receipt_lock_order_mariadb.py", "tests/test_user_deletion_mariadb.py"],
     "tests/Support/mariadb-operation-schema.php": ["tests/test_operation_schema_mariadb.py"],
     "tests/Support/mariadb-schema-foreign-keys.php": ["tests/test_schema_foreign_keys_mariadb.py"],
     "Domains/database/migrations/*": [

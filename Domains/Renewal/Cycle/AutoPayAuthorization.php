@@ -11,7 +11,8 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, RenewalAuthority};
 use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainBilling, DomainStateInputs, DomainStates, FreshTransaction, HoldingIdentitySource, HoldingLocks, HoldingNativeIdentity, MoneyDecisions, NativeCancellation, OperationClaims, PricingRule, RenewalFunding};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainBilling, DomainStateInputs, DomainStates, FreshTransaction, HoldingLocks, MoneyDecisions, NativeCancellation, OperationClaims, PricingRule, RenewalFunding};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\{HoldingIdentitySource, HoldingNativeIdentity};
 
 /** Public retained renewal authority; the gateway owns all attempts and results. */
 final readonly class AutoPayAuthorization implements RenewalAuthority

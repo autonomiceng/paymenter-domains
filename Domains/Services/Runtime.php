@@ -13,6 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
 final class Runtime
 {
     private bool $booted=false;

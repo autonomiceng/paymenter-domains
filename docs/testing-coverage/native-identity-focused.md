@@ -4,7 +4,7 @@ Changes to native marker identity must preserve controlled writer refusals and f
 
 | Source trigger | Consumer paths to inspect |
 | --- | --- |
-| `Services/HoldingNativeIdentity.php`, including its marker refusal subtype | Both `HoldingLocks` and `HoldingIdentityLock`, their writer/adoption/native model consumers and fixtures; preserve missing action, missing ending and duplicate-marker writer assertions. |
+| `Holding/Identity/HoldingNativeIdentity.php`, including its marker refusal subtype | Both `HoldingLocks` and `HoldingIdentityLock`, their writer/adoption/native model consumers and fixtures; preserve missing action, missing ending and duplicate-marker writer assertions. |
 | Changed test files or shared support fixtures | The tests themselves, every requiring registered consumer, fixture policy and runner discovery checks. |
 
 The conservative lexical inventory contains 288 registered tests, including the

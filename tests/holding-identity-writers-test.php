@@ -43,9 +43,9 @@ foreach (['domains_action', 'domains_tld_id', 'domains_catalogue', 'domains_regi
     DB::transaction(function () use ($domain, $key): void {
         $n = \Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks::take($domain->user_id, $domain->service_id, seed: $domain);
         $tld = \Paymenter\Extensions\Servers\Domains\Models\Tld::where('server_id', $domain->server_id)->where('tld', $domain->tld)->sole();
-        \Paymenter\Extensions\Servers\Domains\Services\HoldingNativeIdentity::capture($domain, $n, $tld);
+        \Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingNativeIdentity::capture($domain, $n, $tld);
         $n['markers']->push(clone $n['markers']->where('key', $key)->sole());
-        try { \Paymenter\Extensions\Servers\Domains\Services\HoldingNativeIdentity::capture($domain, $n, $tld); throw new LogicException('Duplicate accepted'); }
+        try { \Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingNativeIdentity::capture($domain, $n, $tld); throw new LogicException('Duplicate accepted'); }
         catch (DomainException $error) { same('Holding product markers changed.', $error->getMessage(), 'Controlled duplicate marker refusal: '.$key); }
     });
 }
@@ -76,7 +76,7 @@ $recovery=$new(placeholderComFixtureName('owner-first-contact-placeholder.com'),
 $hold=static fn()=>ContactRecovery::hold((int)$recovery->id);
 $hold();
 $recover=static fn()=>ContactRecovery::replace($user,(int)$recovery->id,'Corrected synthetic contact details');
-\Paymenter\Extensions\Servers\Domains\Services\NativeUserDeletion::boot();
+\Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeUserDeletion::boot();
 foreach(['claim/reconciliation'=>static fn()=>$claims->locked((int)$op->id,static fn()=>null),
     'contact hold'=>$hold,'contact recover'=>$recover,
     'customer deletion'=>static fn()=>commerceReject(static fn()=>$user->fresh()->delete())]as$name=>$call){

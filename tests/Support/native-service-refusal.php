@@ -7,7 +7,8 @@ use Filament\Actions\Testing\TestAction;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\{DB,Queue};
 use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Services\{HolderPricing,NativeDomainGuard,NativeIdentity,NativeServiceRefusal,PriceCatalogue};
+use Paymenter\Extensions\Servers\Domains\Services\{HolderPricing,NativeDomainGuard,NativeServiceRefusal,PriceCatalogue};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 require_once dirname(__DIR__).'/native-app.php';
 // Native auditing defaults on; include CLI events for this isolated acceptance matrix.

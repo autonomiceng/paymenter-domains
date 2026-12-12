@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Console;
 use App\Models\Service;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\NativeIdentity;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
 /** Explicit, repeatable cutover repair. Never changes provider expiry or invoices. */
 final class ClearNativeExpiry extends \Illuminate\Console\Command
 {

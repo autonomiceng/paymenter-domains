@@ -7,7 +7,8 @@ require __DIR__.'/Support/native-commerce.php';
 use App\Models\{Order, Service};
 use Illuminate\Support\Facades\{DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\{HoldingIdentityLock, HolderPricing, NativeDomainGuard};
+use Paymenter\Extensions\Servers\Domains\Services\{HolderPricing, NativeDomainGuard};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingIdentityLock;
 // Qualify the adoption lock API with upstream events and its explicitly installed guard below.
 // Full pre-ledger identity refusals have their own native-identity-test matrix.
 $identityEvents = clone Service::getEventDispatcher();

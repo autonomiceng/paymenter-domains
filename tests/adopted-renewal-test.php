@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\{Auth, Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{HoldingAnchor, HoldingLocks, InvoiceBinding};
+use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks, InvoiceBinding};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingAnchor;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 // Every case starts from the same committed live adoption with no acquisition history. The retained-history mode
 // stays in adopted-renewal-history-test.php: its proved-unsent row must exist before the adoption preview reads it.
