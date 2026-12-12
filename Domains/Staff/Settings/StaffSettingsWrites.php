@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Tld};
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,RequestBudget,RequestContext,RequestOrigin,SystemClock};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\SandboxEnrollment;
-use Paymenter\Extensions\Servers\Domains\Installation\{Installer,Verification};
+use Paymenter\Extensions\Servers\Domains\Installation\Verification;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomTestRenewal, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits;
@@ -89,7 +89,6 @@ class StaffSettingsWrites
                 }
                 if((bool)$live->processing_enabled===$enabled){throw new \DomainException(self::PROCESSING_UNCHANGED);}
                 $this->bindings->setProcessing($r->serverId,$enabled,function($server,$account):void {
-                    Installer::legacy();
                     if(self::processingBlocker($account)!==null){
                         throw new \DomainException(self::WORKERS_REQUIRED);
                     }

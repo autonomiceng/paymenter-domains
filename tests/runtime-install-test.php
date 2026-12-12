@@ -86,12 +86,7 @@ commerceReject(fn()=>Server::findOrFail($t->server_id)->update(['extension'=>'En
 commerceReject(fn()=>Server::findOrFail($t->server_id)->delete());
 commerceReject(fn()=>Server::findOrFail($t->server_id)->update(['type'=>'other']));
 $changed=Server::findOrFail($t->server_id);$changed->extension='Enom';commerceReject(fn()=>$changed->delete());
-$legacy=Server::create(['type'=>'server','extension'=>'Enom','name'=>'Legacy','enabled'=>false]);
-$setting=$legacy->settings()->create(['key'=>'operations_enabled','value'=>false,'type'=>'boolean']);
-DB::table('settings')->where('id',$setting->id)->update(['value'=>'1']);
-try{$entry->installed();expect(false,'Legacy active writer refused');}catch(DomainException $e){expect(str_contains($e->getMessage(),'legacy Enom'),'Clear legacy pause message');}
-$legacy->settings()->where('key','operations_enabled')->update(['value'=>'0']);
 // Native Migrator skipping an already recorded migration must still verify retained shape.
 Schema::table('domains_runtime_turns',fn($b)=>$b->dropColumn('finished_at'));
 try{$entry->installed();expect(false,'Retained mismatch refused');}catch(RuntimeException $e){expect(str_contains($e->getMessage(),'schema mismatch'),'Retained schema checked even when migration recorded');}
-echo "Native install/upgrade/retention, duplicate boot, initial-observation seam, activation and legacy refusal passed.\n";$nativeSuccessful=true;
+echo "Native install/upgrade/retention, duplicate boot, initial-observation seam and activation passed.\n";$nativeSuccessful=true;
