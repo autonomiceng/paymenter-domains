@@ -454,7 +454,7 @@ final class ConsumerFixtures
 
     /**
      * Deletes the Domains rows of named holdings in the consumer's open transaction, after proving each holding, its
-     * requests and their native services belong to the scope's users. The consumer then removes its native rows.
+     * requests and the native services they name belong to the scope's users. The consumer then removes its native rows.
      * Scope: users (native user ids) and names (domain names), both required.
      */
     public static function cleanup(array $scope): array
@@ -464,13 +464,14 @@ final class ConsumerFixtures
         $users = array_map('intval', $scope['users'] ?? []);
         $names = $scope['names'] ?? [];
         if (!$users || !$names) { throw new \DomainException('Cleanup needs the fixture users and names.'); }
-        $domains = DB::table('domains_domains')->whereIn('domain', $names)->orderBy('id')->lockForUpdate()->get(['id', 'user_id']);
+        $domains = DB::table('domains_domains')->whereIn('domain', $names)->orderBy('id')->lockForUpdate()->get(['id', 'user_id', 'service_id']);
         if ($foreign = $domains->first(static fn ($row) => !in_array((int) $row->user_id, $users, true))) {
             throw new \DomainException('Cleanup blocked: holding:'.$foreign->id.' belongs to another user.');
         }
         $domainIds = $domains->pluck('id')->all();
         $ops = DB::table('domains_operations')->whereIn('domain_id', $domainIds)->orderBy('id')->lockForUpdate()->get(['id', 'service_id']);
-        $foreign = DB::table('services')->whereIn('id', $ops->pluck('service_id')->filter()->all())->whereNotIn('user_id', $users)->value('id');
+        $services = $ops->pluck('service_id')->merge($domains->pluck('service_id'))->filter()->unique()->all();
+        $foreign = DB::table('services')->whereIn('id', $services)->whereNotIn('user_id', $users)->value('id');
         if ($foreign !== null) { throw new \DomainException('Cleanup blocked: service '.$foreign.' belongs to another user.'); }
         $ids = ['operation_id' => $ops->pluck('id')->all()];
         $ids['step_id'] = DB::table(OperationSchema::STEPS)->whereIn('operation_id', $ids['operation_id'])->pluck('id')->all();

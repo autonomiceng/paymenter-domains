@@ -32,6 +32,14 @@ function checkConsumerCleanup(Service $service, User $other): void
     $retained = Fixtures::seedHolding($control->id, 'active');
     Fixtures::seedRequest($retained['holding'], 'held');
     $sibling = Domain::where('service_id', $control->id)->sole();
+    // A holding whose requests name only the scope's services still names its own native service.
+    DB::beginTransaction();
+    try {
+        DB::table('services')->where('id', $service->id)->update(['user_id'=>$other->id]);
+        DB::table('domains_operations')->where('domain_id', $target->id)->update(['service_id'=>$control->id]);
+        commerceReject(fn()=>Fixtures::cleanup($scope));
+        expect(Domain::whereKey($target->id)->exists(), 'A foreign service named by the holding alone prevents cleanup');
+    } finally { DB::rollBack(); }
 
     $children = static function (Domain $domain): Closure {
         $op = $domain->operations()->sole();
