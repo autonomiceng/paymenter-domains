@@ -111,13 +111,15 @@ $pricing = $controller->pricing($request('/domains/pricing', method: 'GET'))->ge
 same([1, 3], collect($pricing)->firstWhere('tld', 'com')['terms'], 'The price list offers the same years');
 same([1, 3], $store->checkoutPlans($line->product)->map(static fn ($plan) => (int) $plan->billing_period)->all(), 'A cart line offers the same years');
 
-// Change on Review names the current line, with a way back and a new search that keeps it.
-$html = $controller->search($request('/domains/register', ['name' => $first, 'replace' => (string) $line->id], 'GET'))->render();
-$dom = storefrontDom($html);
-expect(str_contains($dom->evaluate('string(//*[@data-domains-replacing])'), $first), 'The replacement names the current line');
-expect($dom->query('//*[@data-domains-replacing]//a[@href="'.route('cart').'"]')->length > 0, 'The replacement can return to the cart');
-same(1, $dom->query('//form[@role="search"]//input[@type="hidden"][@name="replace"][@value="'.$line->id.'"]')->length, 'A new search stays in replace mode');
-same((string) $line->id, $dom->query('//*[@data-domains-results]')->item(0)?->getAttribute('data-replace'), 'Checks carry the line being replaced');
+// Change keeps the original cart line identifiable even after searching for another name.
+foreach ([$first, $second] as $name) {
+    $html = $controller->search($request('/domains/register', ['name' => $name, 'replace' => (string) $line->id], 'GET'))->render();
+    $dom = storefrontDom($html);
+    same(1, substr_count($dom->evaluate('string(//body)'), $first), 'The replacement names the current line once');
+    same(1, $dom->query('//*[@data-domains-replacing]//a[@href="'.route('cart').'"]')->length, 'One link returns to the cart');
+    same(1, $dom->query('//form[@role="search"]//input[@type="hidden"][@name="replace"][@value="'.$line->id.'"]')->length, 'A new search stays in replace mode');
+    same((string) $line->id, $dom->query('//*[@data-domains-results]')->item(0)?->getAttribute('data-replace'), 'Checks carry the line being replaced');
+}
 foreach (['999999', 'x', ''] as $bogus) {
     $html = $controller->search($request('/domains/register', ['name' => $first, 'replace' => $bogus], 'GET'))->render();
     expect(!str_contains($html, 'data-domains-replacing') && !str_contains($html, 'name="replace"'), 'Unknown line is plain search: '.$bogus);

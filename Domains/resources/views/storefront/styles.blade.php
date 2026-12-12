@@ -1,8 +1,9 @@
 /* Registration results share their column sizes with the header, then stack inside the available width. */
-.domains.domains-registration :is(.domains-searchbar, .domains-endings),
+.domains.domains-registration :is(.domains-head-main, .domains-searchbar, .domains-endings),
 .domains .domains-price-search .domains-searchbar { max-width: 45rem; }
-.domains.domains-registration .domains-register-head .domains-head-main { max-width: 42rem; align-items: center; }
-.domains.domains-registration :is(.domains-register-head > a, .domains-register-head .domains-head-actions > a):not(:hover) { text-decoration: none; }
+.domains.domains-registration .domains-head-main { align-items: center; }
+.domains.domains-registration .domains-head-actions { margin-inline-start: auto; }
+.domains.domains-registration .domains-head-actions > a:not(:hover) { text-decoration: none; }
 .domains .domains-price-filter { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
 .domains .domains-price-filter .domains-input { width: min(18rem, 100%); }
 .domains.domains-registration [data-register-results], .domains.domains-registration [data-register-none] { margin-top: 1.5rem; }
