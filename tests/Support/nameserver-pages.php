@@ -5,7 +5,7 @@ require __DIR__.'/management.php';
 require __DIR__.'/owner-pages.php';
 require __DIR__.'/staff-panel.php';
 use Illuminate\Support\Facades\{Auth, Cache, DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationWriter, Transition};

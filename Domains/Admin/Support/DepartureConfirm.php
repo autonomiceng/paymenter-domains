@@ -21,6 +21,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingNativeIdentity;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 /** Confirm transferred away: the head action, its blocking line and its dialog. Facts are read-only previews; the
  * confirmation checks them all again. */
 final class DepartureConfirm

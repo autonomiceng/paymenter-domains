@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Filament\Notifications\Notification;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts;
 staffPanel();
 $staff=staffUser([Staff::VIEW,Staff::COSTS,'admin.domains.manage','admin.domains.fund']);

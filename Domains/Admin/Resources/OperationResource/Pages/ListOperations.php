@@ -5,7 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource
 use Filament\Pages\Enums\SubNavigationPosition;
 use Illuminate\Database\Eloquent\Builder;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{Labels, OperationQueries, PaidUncertainty, RequestFacts, Staff, StaffTabs};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{Labels, OperationQueries, PaidUncertainty, RequestFacts, StaffTabs};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{Column, Filter, RecordListPage};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;

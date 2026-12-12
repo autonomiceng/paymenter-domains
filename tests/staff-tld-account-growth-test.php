@@ -4,7 +4,8 @@
 declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';require_once __DIR__.'/Support/accounts.php';
 use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{Staff,TldFacts};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\Price;
 extract(commerceFixture(nameSiloLocal:false,identities:['namesilo'=>'demo-namesilo']));tldPanel();[$enom,$silo]=$tlds;
 $u=staffUser([Staff::VIEW,Staff::COSTS]);Auth::setUser($u);

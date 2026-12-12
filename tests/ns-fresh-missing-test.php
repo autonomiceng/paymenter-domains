@@ -10,7 +10,7 @@ use Filament\Schemas\{Schema,Components\Callout};
 use Paymenter\Extensions\Servers\Domains\Domains;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarAccount,RegistrarSetup,WhatYouSell};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ListTlds;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting,CatalogueActivation};
 
 // A stub cannot witness fresh-install routing or the four page schemas. Reuse one native app/DB,

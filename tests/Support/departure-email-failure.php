@@ -6,7 +6,7 @@ $invoice=$issueDepartureRenewal();
 require_once __DIR__.'/staff-panel.php';
 require __DIR__.'/reminder-mail.php';
 use Illuminate\Support\Facades\{DB,Mail};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Services\MoneyOutcome;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;

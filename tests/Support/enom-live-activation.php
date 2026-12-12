@@ -32,7 +32,7 @@ $review=static fn()=>new Review($staff->id,$server->id,null,'activate',Review::t
 $stale=$review();config(['domains.support_url'=>null]);$deny(fn()=>$settings->run($stale,$activation));config(['domains.support_url'=>'https://support.example.com']);
 $stale=$review();config(['domains.enom_live.accounts.live-uid.evidence.reference'=>'Changed OFFLINE answer']);$deny(fn()=>$settings->run($stale,$activation));config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);
 $stale=$review();config(['app.url'=>'https://copied.example.com']);$deny(fn()=>$settings->run($stale,$activation));config(['app.url'=>'https://billing.example.com']);
-$other=staffUser(array_keys(Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::permissions()));
+$other=staffUser(array_keys(Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::permissions()));
 $wrongActor=new Review($other->id,$server->id,null,'activate',Review::ticket($staff->id,$server->id,null,'activate',Review::stamp($server->id,null)),'Wrong actor must refuse');
 $deny(fn()=>$settings->run($wrongActor,$activation));
 config(['domains.enom_live.management'=>false]);$deny(fn()=>$write('activate',$activation));config(['domains.enom_live.management'=>true]);

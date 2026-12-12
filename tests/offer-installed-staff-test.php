@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/Support/current-catalogue.php';$nativeSuccessful=false;
 require __DIR__.'/Support/staff-tlds.php';
 use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewTld;
 
 // Actual persisted checked activation, normal container routing and real native Filament rendering.

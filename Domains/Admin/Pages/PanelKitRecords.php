@@ -7,7 +7,7 @@ use Filament\Actions\BulkAction;
 use Filament\Notifications\Notification;
 use Filament\Pages\Enums\SubNavigationPosition;
 use Illuminate\Database\Eloquent\{Builder, Collection};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{Column, Filter, QueryListPage};
 use Paymenter\Extensions\Servers\Domains\Data\Environment;

@@ -5,7 +5,7 @@ require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-panel.php';req
 use Illuminate\Support\Facades\Auth;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{ListDomains, ViewDomain};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 $out=renderOutput($argv[1]??null);
 staffPanel();panelTheme($fixture);
 [$held,$active,$long]=staffData();

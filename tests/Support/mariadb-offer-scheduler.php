@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\{Artisan, DB, Schema};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{FactsObserved, OfferScheduler, PricedFeed, Projection, CatalogueActivation, Writer};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Jobs\SyncPrices;
 use Paymenter\Extensions\Servers\Domains\Data\{Environment, RequestContext};
 use Paymenter\Extensions\Servers\Domains\Models\Account;

@@ -3,7 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Illuminate\Support\Facades\{DB,Schema};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{Staff,StaffAlert};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\StaffAlert;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Contracts\ReadLimiter, Money\MoneyDisplay};
 use Paymenter\Extensions\Servers\Domains\Data\{Disposition,RequestBudget,RequestContext,RequestOrigin};

@@ -5,7 +5,7 @@ declare(strict_types=1);
 require __DIR__.'/Support/owner-records.php';
 require_once __DIR__.'/Support/staff-panel.php';
 use Illuminate\Support\Facades\{Artisan,Auth,Cache,DB,Queue};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,DomainObservation,ObservationSchema};

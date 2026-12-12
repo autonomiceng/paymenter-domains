@@ -8,7 +8,8 @@ use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{AcquisitionPaymentReview,Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\AcquisitionPaymentReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionPaymentReviews,ObligationAlerts,ObservationSchema};
 // Late payment review cases share one retirement fixture, reviewer and review service; each case makes its own
 // unpaid order and the reset restores rows, schema, listeners, container, auth, clock and the review service after it.

@@ -8,6 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferPublication
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, State};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 
 final class SalesSetupReview
 {

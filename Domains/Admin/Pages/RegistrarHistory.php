@@ -4,7 +4,8 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Pages;
 use Filament\Pages\Enums\SubNavigationPosition;
 use Filament\Panel;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{RegistrarPage, Staff, TldFacts};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{RegistrarPage, TldFacts};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\HistoryPage;
 /** The History tab of a registrar account: its settings and price changes, newest first. */
 class RegistrarHistory extends HistoryPage

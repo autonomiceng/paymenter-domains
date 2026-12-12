@@ -5,7 +5,7 @@ require __DIR__.'/Support/departure-fixture.php';
 $invoice=$issueDepartureRenewal();
 require_once __DIR__.'/Support/staff-panel.php';
 use App\Models\{Credit,User};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney,MoneyOutcome,PricingRule};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;

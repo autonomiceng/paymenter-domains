@@ -10,7 +10,7 @@ require_once __DIR__.'/Support/fixture-cases.php';
 use App\Enums\InvoiceTransactionStatus;
 use App\Models\{Credit,Gateway,InvoiceTransaction,Service,User};
 use Illuminate\Support\Facades\{DB,Mail};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Services\{DepartureProof,FundsWaits,InvoiceMoney,MoneyDecisions,MoneyOutcome,MoneyRequest,PricingRule,Refunds};

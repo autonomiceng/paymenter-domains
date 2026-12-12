@@ -54,7 +54,7 @@ DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'pending']);
 DB::table('domains_operations')->where('id',$renewal->id)->update(['state'=>'held']);
 same([],$owners->present($d->fresh())->renewalSchedule,'Invoice under review never falls back to projected dates');
 // Staff must not forecast another payment for an early invoice already paid in this cycle.
-Illuminate\Support\Facades\Auth::setUser(staffUser([Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW]));
+Illuminate\Support\Facades\Auth::setUser(staffUser([Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]));
 $staffRenewal=static fn()=>Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($d->fresh())['Renewal']['sub'];
 $issue=Paymenter\Extensions\Servers\Domains\Presentation\Fact::day($expected['issue'])->text;
 expect(!str_contains($staffRenewal(),$issue),'An issued pending invoice replaces the staff payment forecast');

@@ -19,7 +19,7 @@ same(['pending','enom_test_reconciliation_send_guard',0,'send_guard'],[$result->
 same('Status check paused: Enom sends are off',Labels::operationReason($result),'Staff sees the sending switch, not an exhausted cap or an unsent purchase');
 expect(str_contains(RegistrarCheck::for($result)['body'],'Our sending settings paused this check.'),'Status check notice explains the same cause');
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);staffPanel();
-$viewer=staffUser([\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW]);
+$viewer=staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]);
 \Livewire\Livewire::actingAs($viewer)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$op->id])
     ->assertSee('Our sending settings paused this check.')->assertDontSee('Our check limit was reached.');
 $legacy=clone $result;$legacy->safe_code='enom_test_reconciliation_call_cap';

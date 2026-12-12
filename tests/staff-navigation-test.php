@@ -9,7 +9,7 @@ use Filament\Facades\Filament;
 use Filament\Navigation\NavigationItem;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{ActivationStatus,DnsResolver,RegistrarAccount,RegistrarBalances,RegistrarSetup,WhatYouSell};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource,OperationResource,RoutingProfileResource,TldResource};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Dns\DohEndpoint;
 use Paymenter\Extensions\Servers\Domains\Services\DnsResolverSettings;
 use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites as Writes;

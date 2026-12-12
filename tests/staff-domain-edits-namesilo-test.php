@@ -9,7 +9,7 @@ use Filament\Actions\Testing\TestAction;
 use Illuminate\Support\Facades\{Auth,Cache};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Services\{OwnedDomains, OwnerPorts};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms;

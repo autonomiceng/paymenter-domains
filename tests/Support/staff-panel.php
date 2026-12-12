@@ -8,7 +8,7 @@ require_once __DIR__.'/money-facts.php';
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\{Auth, Route};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource,OperationResource};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 function staffPanel(): void
 {

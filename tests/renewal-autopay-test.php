@@ -163,7 +163,7 @@ same($op->invoice_id, $paidProof($op)->invoiceId, 'Auto Pay uses existing paid-i
 same($i->id, $billing->invoice($d->id)->id, 'Scheduler rerun returns existing invoice');
 same($i->id, $billing->invoice($d->id, $user)->id, 'Owner existing path returns same invoice');
 same(1, count(DomainRenewalGateway::$calls), 'Neither existing path charges again');
-\Illuminate\Support\Facades\Auth::setUser(staffUser([\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW]));
+\Illuminate\Support\Facades\Auth::setUser(staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]));
 $grants = StaffGrants::current();
 same([$i->fresh()->number ?: 'Proforma #'.$op->invoice_id,'Paid'], [RequestFacts::for($op,$grants)['invoice'],RequestFacts::for($op,$grants)['invoice_state']], 'Staff retain the paid invoice identity and state');
 commerceReject(fn () => operationWrite($op->fresh(), ['policy'=>[...$op->policy,'renewal_auto_pay'=>null]]));

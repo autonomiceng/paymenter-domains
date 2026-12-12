@@ -6,7 +6,7 @@ require __DIR__.'/native-app.php';
 require __DIR__.'/Support/staff-panel.php';
 use Illuminate\Support\Facades\{Auth, Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts;
 

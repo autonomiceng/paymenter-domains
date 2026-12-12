@@ -9,7 +9,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarAccount,Registrar
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ListDomains;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ListOperations;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{RegistrarFacts,Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};

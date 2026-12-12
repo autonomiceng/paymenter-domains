@@ -6,7 +6,7 @@ require_once __DIR__.'/Support/staff-panel.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ListDomains;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\DnsReader;
 use Paymenter\Extensions\Servers\Domains\Dns\{DnsAnswer,DnsContext,DnsQuery};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DsState,OwnedDomain,Plain};

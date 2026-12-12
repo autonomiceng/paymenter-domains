@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Paymenter\Extensions\Servers\Domains\Catalogue\OfferState;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 /** Selected sale intent, not current availability: missing facts must remain in the count. */
 final class TldTerms
 {

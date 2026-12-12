@@ -14,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Services\EnomLiveActivation;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 /** A person must approve the spending summary; stored API keys are not spending approval. */
 final class LiveActivationAction
 {

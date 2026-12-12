@@ -12,7 +12,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{L
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainNotices,Labels,OneLine,RequestFacts,Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainNotices,Labels,OneLine,RequestFacts};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries;

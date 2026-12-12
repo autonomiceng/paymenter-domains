@@ -9,6 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\{Models\OfferRow, Models\Tld, Money\MoneyDisplay};
 use Paymenter\Extensions\Servers\Domains\Services\{EndingChoices,PriceList};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 /** The rows What you sell shows and what each one says. One request only: a page reads an account once, not per cell. */
 final class SellTable
 {

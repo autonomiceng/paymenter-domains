@@ -40,7 +40,7 @@ $op->state='rejected';$same('Under review',DsState::event($op,$d)['state'],'Unco
 require __DIR__.'/Support/staff-panel.php';
 staffPanel();[$held,$active,$long]=staffData();
 Illuminate\Support\Facades\View::addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');
-Illuminate\Support\Facades\Auth::login(staffUser([Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW]));
+Illuminate\Support\Facades\Auth::login(staffUser([Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]));
 $html=Livewire\Livewire::test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$active->id])->html();
 $check(str_contains($html,'DNSSEC')&&str_contains($html,'DS records'),'Real staff domain sheet includes the DS section');
 $pending=Operation::create(['domain_id'=>$active->id,'service_id'=>$active->service_id,'server_id'=>$active->server_id,'registrar_key'=>$active->registrar_key,'authority_generation'=>$active->authority_generation,'account_fingerprint'=>$active->account_fingerprint,'operation_key'=>'ds-pending-ui','action'=>'ds_add','state'=>'queued','policy'=>['management'=>['action'=>'ds_add']]]);

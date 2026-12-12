@@ -69,7 +69,7 @@ $user = commerceUser();
 $quoteAction ??= 'register';
 $product = $native->product($tlds[0], $quoteAction);
 Illuminate\Support\Facades\Auth::login($user);
-expect(!$user->hasPermission(\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW), 'Checkout actor is a customer without staff view');
+expect(!$user->hasPermission(\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW), 'Checkout actor is a customer without staff view');
 try { $ports->readOffers(new Query($binding, ['com'], $quoteAction), Context::Staff); throw new RuntimeException('Customer staff read unexpectedly allowed'); }
 catch (Symfony\Component\HttpKernel\Exception\HttpException $e) { same(403, $e->getStatusCode(), 'Production staff permission is enforced'); }
 App\Models\Server::findOrFail($binding->serverId)->settings()->updateOrCreate(['key' => 'domains_transfer_endings'], ['value' => 'com']);

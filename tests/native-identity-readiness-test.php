@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\{Blade,DB};
 use Illuminate\Support\HtmlString;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 // Prepare an already installed C6 fixture; its legacy catalogue remains executable until operator activation.
 (new \Paymenter\Extensions\Servers\Domains\Services\Installation)->install();
 $entry=new Paymenter\Extensions\Servers\Domains\Domains;$entry->installed();extract(commerceFixture(true,static fn()=>null));

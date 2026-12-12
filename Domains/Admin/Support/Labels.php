@@ -6,6 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\{RequestStatus, TransferNo
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence, RegistrationDns};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 final class Labels
 {
     /** The renewal check's catch-all: registrar facts moved during the check (a date boundary, a read, a rotation). It retries by itself, so it is not an account change. */

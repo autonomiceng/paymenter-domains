@@ -6,7 +6,8 @@ use Illuminate\Support\Facades\Auth;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewTld;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{HelpHint,RegistrarFacts,Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{HelpHint,RegistrarFacts};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 extract(commerceFixture(true));tldPanel();Carbon\Carbon::setTestNow($now);$t=$tlds[0];
 $u=staffUser([Staff::VIEW,Staff::COSTS]);Auth::setUser($u);
 $help=static function(string $html,string $tip,string $where,bool $each=false):void{

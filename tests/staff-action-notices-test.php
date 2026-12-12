@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/Support/staff-operation-fixture.php';
 use App\Models\Notification;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 require_once __DIR__.'/Support/ConsumerFixtures.php';
 use Paymenter\Extensions\Servers\Domains\Tests\ConsumerFixtures as Fixtures;
 \Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install();

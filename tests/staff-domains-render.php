@@ -7,7 +7,7 @@ use Filament\Facades\Filament;
 use Illuminate\Support\Facades\{Auth, Blade, DB};
 use Illuminate\Support\HtmlString;
 use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{ListDomains, ViewDomain};
 $out=$argv[1]??'';
 expect(is_dir($out)&&is_writable($out),'Output directory argument required');

@@ -5,7 +5,7 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState,Pricing,Projection,Writer};
 use Paymenter\Extensions\Servers\Domains\Models\{Price,Tld};
 use Paymenter\Extensions\Servers\Domains\Services\{CardFee,PricingRule,PricingRules};

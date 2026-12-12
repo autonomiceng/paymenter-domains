@@ -96,6 +96,8 @@
     "tests/staff-request-invoice-test.php": ["tests/walk3-invoice-state-test.php"],
     "tests/staff-operations-render.php": ["tests/staff-operations-test.php", "tests/staff-operation-actions-test.php"],
     "tests/staff-request-page-render.php": ["tests/staff-request-page-test.php"],
+    "tests/holding-provenance-render.php": ["tests/holding-provenance-test.php"],
+    "tests/staff-domains-render.php": ["tests/staff-domains-test.php"],
     "tests/staff-domain-page-render.php": ["tests/staff-domain-page-test.php"],
     "tests/registrars-render.php": ["tests/registrars-page-test.php"],
     "tests/reminders-render.php": ["tests/reminders-test.php"],

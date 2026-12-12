@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Tld;
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionOffers,HookRegistration};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 /** Persistent consequences before and after edits, including Paymenter's native plan repeater. */
 final class PricingEditorNotice
 {

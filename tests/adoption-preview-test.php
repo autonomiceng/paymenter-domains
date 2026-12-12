@@ -8,7 +8,7 @@ require __DIR__.'/Support/adoption-preview.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use App\Models\{Invoice, Order, Server, Service, ServiceCancellation};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\{StaffContext, Target};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Price};

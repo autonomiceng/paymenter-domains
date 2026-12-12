@@ -21,7 +21,7 @@ for ($i=0;$i<26;$i++) {
         'nameservers'=>json_encode(['ns'.($i*2+1).'.'.$d->domain,'ns'.($i*2+2).'.'.$d->domain]),
         'edited_by'=>$user->id,'reason'=>'synthetic']);
 }
-$limitActor=staffUser([\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW,'admin.domains.manage']);
+$limitActor=staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,'admin.domains.manage']);
 $limitJob=new \Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords($limitActor->id,$d->id,$d->authority_generation,$d->account_fingerprint);
 $recordIo=count($state->calls);$clock->instant=$clock->now()->modify('+61 seconds');$limitJob->handle($observer);
 same($recordIo,count($state->calls),'Candidate limit makes no record-discovery calls');

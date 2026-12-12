@@ -8,7 +8,7 @@ require __DIR__.'/Support/native-commerce.php';
 require_once __DIR__.'/Support/staff-panel.php';
 use App\Models\Invoice;
 use Illuminate\Support\Facades\{Auth, DB, Event};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, Edit, FeedObserved, Intent, OfferState, Query};
 use Paymenter\Extensions\Servers\Domains\Data\{Action, Capabilities, CostUnit, Disposition, DriverResult, Evidence, Money, Query as OrderQuery, QuoteEvidence, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;

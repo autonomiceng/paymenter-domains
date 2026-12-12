@@ -8,7 +8,7 @@ $createTransfer = $newTransfer;
 $newTransfer = static function (string $name, int $i = 0, bool $paid = true, bool $code = true) use ($createTransfer) {
     return $createTransfer(placeholderComFixtureName($name), $i, $paid, $code);
 };
-$lateViewer=staffUser([Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW]);
+$lateViewer=staffUser([Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]);
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 $actions=new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController($owners,
     new Paymenter\Extensions\Servers\Domains\Services\OwnerSetup($clock,$ports),$inputs,

@@ -7,7 +7,7 @@ require_once __DIR__.'/FakeRegistrar.php';
 use App\Models\{Role,User};
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\{Artisan,DB,Schema};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{DnsTemplate};
 use Paymenter\Extensions\Servers\Domains\Services\{BusinessSetting, Installation, SiteDnsDefault};

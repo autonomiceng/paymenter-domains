@@ -4,7 +4,8 @@
 declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';
 use Illuminate\Support\Facades\Auth;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{Staff,TldFacts};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 extract(commerceFixture(nameSiloLocal:false,identities:['namesilo'=>'demo-namesilo']));tldPanel();
 $actor=staffUser([Staff::VIEW,Staff::COSTS]);Auth::setUser($actor);
 $grants=Staff::requireView();$facts=TldFacts::page(collect($tlds),$grants);

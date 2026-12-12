@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionOffers, CartAdmission, CheckoutEligibility, InvoiceBinding, Storefront};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 use Illuminate\Support\Facades\Auth;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 
 /** Use this synthetic fixture's offer reader in place of installed routing. */
 trait OfferCommerceRoute

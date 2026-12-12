@@ -5,7 +5,7 @@ require __DIR__.'/Support/current-catalogue.php';$nativeSuccessful=false;
 require_once __DIR__.'/Support/offer-generation.php';
 use App\Models\{Role,User};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Jobs\SyncPrices;
 use Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation;
 use Paymenter\Extensions\Servers\Domains\Models\Account;

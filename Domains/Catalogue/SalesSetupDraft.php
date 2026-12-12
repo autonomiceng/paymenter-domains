@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\SellerAvailabilit
 use App\Models\Server;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CatalogueFreshness};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;

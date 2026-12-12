@@ -6,7 +6,7 @@ require __DIR__.'/Support/adoption-preview.php';
 require __DIR__.'/Support/lifecycle-scenarios.php';
 use App\Models\{Invoice, InvoiceItem, Order, Service, ServiceCancellation};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\EnomAdoptionReader;

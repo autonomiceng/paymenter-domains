@@ -79,7 +79,7 @@ final class SiteDnsDefault
     }
     public static function authorize(User $actor): void
     {
-        $staff=\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::class;
+        $staff=\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::class;
         abort_unless($staff::allows($actor,$staff::POLICY) && $staff::allows($actor,self::MANAGE),403);
     }
     public static function save(User $actor,int $id): void

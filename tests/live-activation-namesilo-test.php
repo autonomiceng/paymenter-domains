@@ -127,7 +127,7 @@ expect(!$engine->current($binding),'Credential rotation invalidates the receipt 
 expect($stamp!==$engine->stamp($a),'Credential rotation also makes a displayed activation review stale');
 echo "NameSilo local activation evidence and stale-receipt policy passed without registrar transport.\n";
 staffPanel();
-$full=staffUser(array_keys(Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::permissions()));
+$full=staffUser(array_keys(Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::permissions()));
 Illuminate\Support\Facades\Auth::setUser($full);
 expect(Paymenter\Extensions\Servers\Domains\Admin\Support\LiveActivationAction::offered($a->fresh()),'NameSilo has the same reviewed Activate entry point');
 $summary=Paymenter\Extensions\Servers\Domains\Admin\Support\LiveActivationAction::summary($a->fresh())->toHtml();

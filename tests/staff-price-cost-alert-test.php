@@ -7,7 +7,7 @@ require __DIR__.'/native-app.php';
 require __DIR__.'/Support/staff-tlds.php';
 
 use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts;
 staffPanel();[, $active]=staffData(true);$actor=staffUser([Staff::VIEW]);Auth::setUser($actor);

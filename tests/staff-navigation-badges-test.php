@@ -7,7 +7,7 @@ require __DIR__.'/Support/staff-panel.php';
 use Illuminate\Support\Facades\{Auth, DB, Log};
 use Illuminate\Support\Carbon;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource, OperationResource};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts;
 staffPanel(); [$held, $done, $long]=staffData(); Auth::setUser(staffUser([Staff::VIEW]));

@@ -58,7 +58,7 @@ final class RenewalOwnership
             // One bell notice when the review opens; the receipt keeps a repeated or replayed opening silent.
             if (!$open) { $id=(int)$d->id; $body=$d->domain.' is not in our registrar account.';
                 DB::afterCommit(static fn()=>\Paymenter\Extensions\Servers\Domains\Admin\Support\StaffAlert::send('Domain under review',$body,'filament.admin.resources.domains.view',
-                    \Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW,'departure:'.$key.':'.$now,['record'=>$id])); }
+                    \Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,'departure:'.$key.':'.$now,['record'=>$id])); }
             return $key;
         }
         ObligationAlerts::resolveDomain((int)$d->id,[self::REVIEW],$now);

@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\{DB,Queue,Event};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Illuminate\Log\Events\MessageLogged;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{ActivationStatus,RegistrarAccount};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Services\{RuntimeCandidates,RuntimeDiagnostics,RuntimeIneligible,RuntimeReason,RuntimeWork,RuntimePorts};
 expect(!is_link(base_path('extensions/Servers/Domains')),'Activation tests use extracted ZIP bytes');

@@ -38,7 +38,7 @@ $sweep();same(1,$alert($op)->whereNull('resolved_at')->count(),'Completed below-
 expect(DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','operation_review')->whereNull('resolved_at')->exists(),'Completed loss retains its execution review');
 // A later renewal of the same domain, cancelled unpaid, does not inherit that loss on its own Cost row.
 require_once __DIR__.'/Support/staff-panel.php';
-Illuminate\Support\Facades\Auth::setUser(staffUser([Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW,Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::COSTS]));
+Illuminate\Support\Facades\Auth::setUser(staffUser([Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::COSTS]));
 $later=$op->replicate();
 $later->fill(['operation_key'=>hash('sha256','later-cancelled-'.$op->id),'state'=>'rejected','safe_code'=>'renewal_cancelled_unpaid','cost'=>[],'provider_order_id'=>null,'invoice_id'=>null,'invoice_item_id'=>null,
     'policy'=>['price'=>$op->policy['price']]])->save();

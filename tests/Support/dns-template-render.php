@@ -16,7 +16,7 @@ $off = DB::transaction(fn () => DnsTemplate::create(['name'=>'Previous hosting t
     'edited_by'=>$manager->id,'reason'=>'Synthetic former template']));
 config(['domains.site_dns_default.nameservers'=>$profile->nameservers]);
 siteDnsFixture($profile->id);
-$manager->role->update(['permissions'=>[...$manager->role->permissions,\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::POLICY,
+$manager->role->update(['permissions'=>[...$manager->role->permissions,\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::POLICY,
     \Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault::MANAGE]]);
 \Paymenter\Extensions\Servers\Domains\Admin\Support\DialogFooter::boot();
 panelTheme(getenv('PAYMENTER_TEST_FIXTURE'));

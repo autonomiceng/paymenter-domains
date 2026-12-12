@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarSetup,RegistrarAc
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{RoutingProfileResource};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource\Pages\ListConfiguration;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\DnsResolver;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,DnsTemplate};
 use Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault;
 use Paymenter\Extensions\Servers\Domains\Presentation\{State,Tone};

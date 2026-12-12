@@ -3,7 +3,8 @@
 declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';
 use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{AccountChecklist,LiveActivationAction,Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{AccountChecklist,LiveActivationAction};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Catalogue\OfferState;
 extract(commerceFixture());tldPanel();Auth::login(staffUser(array_keys(Staff::permissions())));

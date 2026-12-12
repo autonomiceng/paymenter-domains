@@ -13,6 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus, Reader, State};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 /** What a registrar account's tabs share: the head with the account's own state, the setup actions, the tabs, and the
  * notices that say why the account is not simply Active. Data only; the page types draw it. */
 trait RegistrarPage
