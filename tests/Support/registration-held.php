@@ -72,7 +72,7 @@ same(0,App\Models\Order::count(),'Held checkout rolls back the native order');sa
 same(0,Operation::count(),'Held checkout creates no registration');
 same(0,App\Models\Service::count(),'Held checkout creates no service');same(0,App\Models\Invoice::count(),'Held checkout creates no debt');
 // The existing staff review is explicit and audited; acceptance does not implicitly activate writes.
-$staff=staffUser(array_keys(Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::permissions()));
+$staff=staffUser(array_keys(Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::permissions()));
 $review=static fn($action,$tldId)=>new Review($staff->id,$server->id,$tldId,$action,Review::ticket($staff->id,$server->id,$tldId,$action,Review::stamp($server->id,$tldId)),'Review synthetic held account');
 $settings=new StaffSettingsWrites($native,$bindings);
 $settings->run($review('acceptance',null),['sell'=>['terms'=>[$ending=>['longest'=>1,'transfer'=>false]]]]);

@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\{Auth,Crypt,DB,Route};
 use Livewire\Livewire;
 use Filament\Facades\Filament;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites as Writes;
 require dirname(__DIR__,2).'/Domains/routes/web.php';require dirname(__DIR__,2).'/Domains/routes/owned.php';
 extract(dnsFixture()); DB::transaction(fn()=> $profile->update(['enabled'=>true,'revision'=>2,'reason'=>'Synthetic template enabled']));

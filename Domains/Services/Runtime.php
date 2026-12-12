@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 use Illuminate\Support\Facades\{Event,Gate,Schedule,View};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\SystemClock;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;

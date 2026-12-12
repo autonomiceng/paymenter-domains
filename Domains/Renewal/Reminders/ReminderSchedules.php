@@ -7,7 +7,7 @@ use App\Models\{Server,User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Services\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 /** New connections enroll with reminder delivery enabled. The schedule lives on the account row. */

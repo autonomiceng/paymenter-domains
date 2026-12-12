@@ -14,7 +14,7 @@ foreach($tlds as $i=>$t){
     // Callers that need the unpaid order as checkout leaves it set $unpaidNativeOrders; the default holds it for staff review.
     if(!($unpaidNativeOrders??false)){$d->operations()->sole()->update(['state'=>'held','safe_code'=>'staff_review_required']);}
 }
-$staff=staffUser([...array_keys(\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::permissions()),'admin.servers.viewAny','admin.services.viewAny','admin.servers.view','admin.servers.create','admin.servers.update','admin.services.view','admin.services.update']);
+$staff=staffUser([...array_keys(\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::permissions()),'admin.servers.viewAny','admin.services.viewAny','admin.servers.view','admin.servers.create','admin.servers.update','admin.services.view','admin.services.update']);
 $server=\App\Models\Server::findOrFail($tlds[0]->server_id);
 $server->settings()->create(['key'=>'private_synthetic_secret','value'=>'SECRET-NEVER-IN-SNAPSHOT','encrypted'=>true]);
 $service=\App\Models\Service::findOrFail($d->service_id);

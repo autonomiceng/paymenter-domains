@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 /** Server-only render facts. Capture afresh for each table build; never retain on a component. */
 final readonly class StaffGrants
 {

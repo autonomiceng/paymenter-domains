@@ -7,7 +7,7 @@ require __DIR__.'/Support/storefront.php';
 use Illuminate\Support\Facades\Auth;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{PanelKit, PanelKitDetail, PanelKitHistory, PanelKitList, PanelKitRecords, PanelKitSettings};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Row, SettingsRow, Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{DetailPage, Section, SettingsPage};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Plain, Reader, State};

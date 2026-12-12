@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 // Run the queued worker through the real observer and fake wire, then revoke its staff permission.
 require_once __DIR__.'/Support/staff-panel.php';
-$syncActor=staffUser([\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW,'admin.domains.manage']);
+$syncActor=staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,'admin.domains.manage']);
 $syncJob=new \Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords($syncActor->id,$d->id,$d->authority_generation,$d->account_fingerprint);
 $clock->instant=$clock->now()->modify('+61 seconds');$syncJob->handle($observer);
 same($clock->now()->format(DATE_ATOM),$d->fresh()->observation['records']['at'],'Queued worker saves record inventory through the observer');
@@ -62,7 +62,7 @@ $state->fault='GetDomainSRVHosts';$state->calls=[];
 same('refreshed',$observer->run($d->id,readRecords:true),'Record failure preserves successful domain refresh');expect(ObservationRecords::held($d->fresh()),'Record stage is durably held');
 same('read_failed',$d->fresh()->observation['record_hold']['code']??null,'Partial Enom discovery retains its safe failure cause');
 require_once __DIR__.'/Support/staff-panel.php';
-\Illuminate\Support\Facades\Auth::login(staffUser([\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW]));
+\Illuminate\Support\Facades\Auth::login(staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]));
 // Model the existing automatic retry separately from a permanent stop.
 // Completion queued this exact holding already; model its first automatic retry in place.
 $existing=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::current($d)->sole();
@@ -124,7 +124,7 @@ same('2028-10-18',$d->fresh()->observation['facts']['expiry'],'Successful domain
 $observation->years=1;$clock->instant=$clock->now()->modify('+61 seconds');$observer->run($d->id,readRecords:true);
 // An exact not-found read outranks older ownership facts until a strictly newer read of the same identity proves ownership.
 $readJob=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::current($d)->sole();
-$staffViewer=staffUser([\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW]);\Illuminate\Support\Facades\Auth::login($staffViewer);
+$staffViewer=staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]);\Illuminate\Support\Facades\Auth::login($staffViewer);
 $membership=static fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($d->fresh())['In registrar account']['value'];
 same(true,$d->fresh()->observation['facts']['owned'],'Absence premise: saved facts prove ownership');same('Yes',$membership(),'Owned holding shows membership');
 $observation->fault='absent';$clock->instant=$clock->now()->modify('+61 seconds');

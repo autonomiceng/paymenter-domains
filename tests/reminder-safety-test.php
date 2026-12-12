@@ -62,7 +62,7 @@ same($before,Mail::queued(DomainNotice::class)->count(),'Global mail-disable que
 (new Domains([]))->uninstalled();
 ReminderSchema::install();
 $row=ReminderSchedules::read($d->server_id);same(true,(bool)$row->enabled,'Reinstall retains customized schedule');
-$enable(1);$staff->role->update(['permissions'=>[\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW]]);
+$enable(1);$staff->role->update(['permissions'=>[\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]]);
 commerceReject(fn()=>ReminderSchedules::save($staff,$d->server_id,$row->revision,true,'1','3','revoked_role'));
 // A durable bounded cursor progresses; repeated fixed-time invocation cannot storm an account.
 $batch=iterator_to_array(ReminderSchedules::next($clock->now()->getTimestamp(),2),false);same(2,count($batch),'Per-account limit');

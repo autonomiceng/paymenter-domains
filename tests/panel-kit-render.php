@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Auth;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{PanelKit, PanelKitHistory, PanelKitList, PanelKitSettings};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ListOperations;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 $out = renderOutput($argv[1] ?? null);
 panelKitFixture();
 panelTheme((string) getenv('PAYMENTER_TEST_FIXTURE'));

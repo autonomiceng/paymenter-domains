@@ -5,7 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileRes
 use Filament\Actions\Action;
 use Livewire\Attributes\Locked;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DefaultNameservers,Staff,StaffTabs,DnsTemplateActions};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{DefaultNameservers,StaffTabs,DnsTemplateActions};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{Column,RecordListPage,Section};
 use Paymenter\Extensions\Servers\Domains\Models\DnsTemplate;

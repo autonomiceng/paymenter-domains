@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewa
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Illuminate\Support\Facades\DB;
 require_once __DIR__.'/Support/staff-panel.php';
-$staff = staffUser(array_keys(\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::permissions()));
+$staff = staffUser(array_keys(\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::permissions()));
 auth()->login($staff);
 DB::table('domains_tlds')->where('id', $tlds[0]->id)->update(['catalogue_facts' => null]);
 $tlds[0]->refresh();

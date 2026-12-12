@@ -6,7 +6,7 @@ require dirname(__DIR__).'/native-app.php';
 require __DIR__.'/namesilo-enrollment-wire.php';
 require __DIR__.'/staff-panel.php';
 use App\Models\Server;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Services\{Installation,Runtime};

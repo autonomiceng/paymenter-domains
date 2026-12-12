@@ -13,6 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, ContactValidation, OwnedDomains, OwnerFormValidation, OwnerFormStale};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementForms, ManagementProgress, TransferOutHeld};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 /** Staff edits on the domain page: the owner's form path and every check it runs, credited to the staff member. */
 final class DomainEditActions
 {

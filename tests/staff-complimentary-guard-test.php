@@ -6,7 +6,7 @@ require __DIR__.'/Support/staff-operation-fixture.php';
 use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 [$op,$d]=$makeRenewal(placeholderComFixtureName('staff-complimentary-guard-placeholder.com'));
 // Every grant the action needs, cost reading included, so each hidden check is the renewal guard and not a missing grant.
 $staff=staffUser([...$all,Staff::COSTS]);Auth::setUser($staff);

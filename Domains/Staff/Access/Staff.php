@@ -1,9 +1,10 @@
 <?php
 // Adapted from Enom 444f31c Admin/Support/Staff; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
+namespace Paymenter\Extensions\Servers\Domains\Staff\Access;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\StaffGrants;
 /** Dormant permission catalogue. Gate39 registers these with Paymenter's permissions event. */
 final class Staff
 {

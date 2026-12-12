@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderSchema,Remin
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 require __DIR__.'/reminder-mail.php';
 $guard=new NativeDomainGuard(new HolderPricing($prices),$clock);$guard->boot();$billing=new DomainBilling($bindings,$guard,$clock,catalogue: $GLOBALS['caps']??null);
-$reminders=new Reminders($clock,$bindings);$staff=staffUser([\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW,\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::POLICY]);
+$reminders=new Reminders($clock,$bindings);$staff=staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::POLICY]);
 // These delivery scenarios explicitly start with reminders paused; new-account defaults are covered by the account upgrade test.
 foreach($tlds as $t){ReminderSchedules::enroll((int)$t->server_id);fixtureReminderPolicy($t->server_id,['enabled'=>false]);}
 $enable=static function(int $i=0,string $before='60,30,7,1',string $after='3')use($staff,$tlds):void {

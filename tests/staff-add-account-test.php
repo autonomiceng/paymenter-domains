@@ -6,7 +6,7 @@ require __DIR__.'/native-app.php';
 require __DIR__.'/Support/staff-panel.php';
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarAccount,RegistrarSetup};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 (new Paymenter\Extensions\Servers\Domains\Domains([]))->installed();
 staffPanel();
 $panel=\Filament\Facades\Filament::getPanel('admin');

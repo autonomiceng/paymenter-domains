@@ -5,7 +5,7 @@ require __DIR__.'/native-app.php';
 require __DIR__.'/Support/staff-panel.php';
 use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarSetup;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 staffPanel();staffData();Auth::setUser(staffUser([Staff::VIEW]));
 
 $reads=[];DB::listen(function($query)use(&$reads):void{$reads[]=$query->sql;});

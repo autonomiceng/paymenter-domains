@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as R
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 $staff=staffUser([...array_keys(Staff::permissions())]);$reminders=new Reminders($clock,$bindings);$slow=new RuntimePorts;$runtime=new RuntimeWork($clock,$slow);
 $slow->registerInitialManagedRecordObservations(static function($kind='holding')use($clock){$clock->instant=$clock->now()->modify($kind==='holding'?'+531 seconds':'+756 seconds');});
 foreach($tlds as $t){ReminderSchedules::enroll($t->server_id);fixtureReminderPolicy($t->server_id,['enabled'=>false]);}

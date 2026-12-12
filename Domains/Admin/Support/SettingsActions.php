@@ -28,6 +28,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,Registrar
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\SandboxEnrollment;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Installation\Installer;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 final class SettingsActions
 {
     private const OUTCOME_NEXT='Open the account page to check before you try again; trying again may send another key check.';

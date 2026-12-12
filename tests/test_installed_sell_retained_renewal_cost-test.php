@@ -4,7 +4,8 @@ declare(strict_types=1);
 // Native Staff snapshots are required to distinguish retained retail from the current sale decision.
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';require __DIR__.'/Support/offer-commerce.php';
 use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{SellTable,Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\SellTable;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,OfferState,Query,StaffCatalogue};
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
 extract(offerCommerceFixture());tldPanel();pinStaffClock($now);

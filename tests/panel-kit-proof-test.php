@@ -8,7 +8,7 @@ use Filament\Facades\Filament;
 use Illuminate\Support\Facades\{Auth, DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\PanelKit;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 
 $server = panelKitFixture();

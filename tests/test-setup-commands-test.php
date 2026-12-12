@@ -7,7 +7,7 @@ declare(strict_types=1);
 require __DIR__.'/Support/current-catalogue.php';
 use App\Models\{Role, Server, User};
 use Illuminate\Support\Facades\{Artisan, DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Edit, Intent, Query};
 use Paymenter\Extensions\Servers\Domains\Console\{TestConfigure, TestEnroll, TestPrepare, TestProof, TestReadiness};
 use Paymenter\Extensions\Servers\Domains\Models\Account;

@@ -25,7 +25,7 @@ foreach(['domains_transfer_code_paid','domains_transfer_code_reminder'] as $key)
     }
     $template->update(['body'=>$default]);ReminderTemplates::ensure();same($default,$template->fresh()->body,'Transfer upgrade is stable');
 }
-$staff=staffUser([\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW,\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::POLICY]);
+$staff=staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::POLICY]);
 foreach($tlds as $t){ReminderSchedules::enroll($t->server_id);ReminderSchedules::save($staff,$t->server_id,1,true,'60,30,7,1','3','transfer_test');}
 $reminders=new Reminders($clock,$bindings);$renders=[];
 foreach([0,1] as $i){

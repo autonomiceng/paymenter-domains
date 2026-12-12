@@ -8,7 +8,7 @@ require __DIR__.'/Support/owner-pages.php';
 require __DIR__.'/Support/staff-panel.php';
 use App\Models\Invoice;
 use Illuminate\Support\Facades\{Auth,Cache};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Data\{ManagementRequest, RequestBudget, RequestContext, RequestOrigin, PrivacyMode, Support};
 [$d,$driver,$original]=$holding('baseline');

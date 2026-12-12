@@ -1,7 +1,8 @@
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. --}}
 @php
     use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource;
-    use Paymenter\Extensions\Servers\Domains\Admin\Support\{RegistrarFacts, SalesSetupReview, Staff, TldFacts};
+    use Paymenter\Extensions\Servers\Domains\Admin\Support\{RegistrarFacts, SalesSetupReview, TldFacts};
+    use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
     use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value;
     use Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands;
     use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferPublication;

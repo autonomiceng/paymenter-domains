@@ -9,7 +9,7 @@ require __DIR__.'/Support/staff-panel.php';
 require __DIR__.'/Support/staff-alerts.php';
 use App\Models\Notification as NativeNotification;
 use Illuminate\Support\Facades\Cache;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 staffPanel();staffAlertFixture();
 $viewer=staffUser([Staff::VIEW]);$blind=staffUser(['admin.domains.dns.view']);
 $link=static fn($op)=>route('filament.admin.resources.registrar-requests.view',['record'=>$op->id]);

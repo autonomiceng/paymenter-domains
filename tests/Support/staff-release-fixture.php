@@ -6,7 +6,8 @@ require_once __DIR__.'/fixture-checkpoint.php';
 use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{Labels,OperationActions,RequestFacts,Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{Labels,OperationActions,RequestFacts};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Data\RenewalCode;
 
 // Shared release assertions; cases live in focused entrypoints.

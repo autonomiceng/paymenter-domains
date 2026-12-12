@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Pages;
 use Filament\Pages\Enums\SubNavigationPosition;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, SettingsRow, Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{Section, SettingsPage};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Plain, Reader};

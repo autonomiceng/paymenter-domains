@@ -5,7 +5,7 @@ declare(strict_types=1);
 require_once __DIR__.'/reserved-fixtures.php';
 require __DIR__.'/staff-operation-fixture.php';
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 $all[]=Staff::COSTS;$staff->role->update(['permissions'=>$all]);$staff->update(['first_name'=>'Alex','last_name'=>'Admin']);
 $held=static function(string $name)use($makeRenewal,$run):array{
     [$op,,,$invoice]=$makeRenewal(placeholderComFixtureName($name));

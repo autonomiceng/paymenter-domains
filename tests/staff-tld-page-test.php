@@ -5,7 +5,8 @@ require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';requ
 use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\{ListTlds,TldHistory,ViewTld};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{ReminderFacts,Staff,TldFacts};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{ReminderFacts,TldFacts};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Price};
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
 use Paymenter\Extensions\Servers\Domains\Services\{ObservationSchema,PriceCatalogue};

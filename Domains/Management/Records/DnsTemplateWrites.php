@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Dns\RoutingProfile;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\{DnsTemplate};
 /** Revision-checked DNS template edits and replay protection. */
 final class DnsTemplateWrites

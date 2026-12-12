@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Pages;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Head;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\DetailPage;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Presentation\Reader;
 /** Old address of Activation status. Go-live facts now show in each account's System checks on Registrars, so it only sends staff there. */
 class ActivationStatus extends DetailPage

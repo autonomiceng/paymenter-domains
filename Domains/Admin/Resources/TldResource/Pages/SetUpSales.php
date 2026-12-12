@@ -13,7 +13,8 @@ use Illuminate\Support\{Arr, Collection, Facades\Auth, Facades\Crypt, Facades\Lo
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Paymenter\Extensions\Servers\Domains\{Admin\Resources\TldResource, Catalogue\TermSupport};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{SettingsActions, Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Partial};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailPage, Section};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{SalesSetup, SalesSetupDraft};

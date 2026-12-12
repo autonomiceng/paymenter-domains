@@ -100,7 +100,7 @@ foreach(['GetHosts','provider_id_mismatch','CheckNSStatus']as$fault){
   same('glue',$d->fresh()->observation['record_hold']['family'],'Legacy Enom glue-only failure identifies the failed family');
   same($clock->now()->format(DATE_ATOM),$d->fresh()->last_synced_at->format(DATE_ATOM),'Glue parser failure still saves fresh core facts');
   foreach(['dns','srv','ds'] as $kind) { same('complete',$d->fresh()->observation['records']['families'][$kind]['state'],'Glue parser failure preserves completed '.$kind); }
-  \Illuminate\Support\Facades\Auth::login(staffUser([\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW]));
+  \Illuminate\Support\Facades\Auth::login(staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]));
   same(null,\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::recordHold($d->fresh()),'The pending first automatic read is not presented as a stopped sync');
   expect(\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::status($d->fresh())['next_read']!==null,'The initial registrar read remains queued for an automatic retry');
   \Illuminate\Support\Facades\Auth::login($user);

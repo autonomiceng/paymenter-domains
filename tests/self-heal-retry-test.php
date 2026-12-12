@@ -96,7 +96,7 @@ same($resumes+1,(int)(clone $q)->value('resumes'),'Unchanged failure consumes no
 $q->update(['safe_code'=>'binding_mismatch','tries'=>1,'due_at'=>0]);$calls=count($state->calls);
 same('idle',$worker->turn($queue,$guard),'Permanent binding refusal stays stopped');same($calls,count($state->calls),'Permanent refusal sends no wire');
 require_once __DIR__.'/Support/staff-panel.php';
-$actor=staffUser([\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW,'admin.domains.manage']);
+$actor=staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,'admin.domains.manage']);
 (new \Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords($actor->id,$d->id,$d->authority_generation,$d->account_fingerprint))->handle(new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),$ports));
 expect(!HoldingObservationWork::stopped($d->fresh()),'Successful optional staff retry restores daily read work');
 same('refreshed',(clone $q)->value('safe_code'),'Manual read success does not leave a stale stopped heading');

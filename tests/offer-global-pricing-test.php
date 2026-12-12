@@ -7,7 +7,8 @@ require __DIR__.'/Support/commerce.php';require __DIR__.'/Support/native-commerc
 use App\Models\{Price as NativePrice,Product};
 use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Support\Facades\{Auth,DB,Event};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{Staff,SettingsActions};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Edit,OfferState,Pricing,Projection,StaffCommands,CatalogueActivation,Writer};
 use Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};

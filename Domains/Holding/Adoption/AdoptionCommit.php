@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Holding\Adoption;
 
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\{Admin\Support\Staff, Renewal\BillingCalendar};
+use Paymenter\Extensions\Servers\Domains\{Staff\Access\Staff, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;

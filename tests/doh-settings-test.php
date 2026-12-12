@@ -13,7 +13,7 @@ use Filament\Facades\Filament;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites as Rights;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\DnsResolver as Page;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\DnsReader;
 use Paymenter\Extensions\Servers\Domains\Dns\{DohEndpoint,DohTransport,NativeDnsReader,DnsQuery,DnsContext};
 use Paymenter\Extensions\Servers\Domains\Services\{DnsResolverSettings,Runtime};

@@ -8,7 +8,7 @@ require __DIR__.'/Support/staff-panel.php';
 use App\Models\Invoice;
 use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 staffPanel();[, $d]=staffData(true);staffRenewalsOn($d);$actor=staffUser([Staff::VIEW]);Auth::setUser($actor);

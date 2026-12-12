@@ -63,7 +63,7 @@ $ports->apply(new \Paymenter\Extensions\Servers\Domains\Catalogue\FactsObserved(
 $ports->apply(\Paymenter\Extensions\Servers\Domains\Catalogue\Edit::override($binding,'net',new \Paymenter\Extensions\Servers\Domains\Catalogue\Intent(sell:true)),$revision());
 $ports->apply(\Paymenter\Extensions\Servers\Domains\Catalogue\Edit::seller($binding,'net',['register']),$revision());
 require __DIR__.'/Support/staff-tlds.php';tldPanel();
-$actor=staffUser([\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW]);
+$actor=staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]);
 \Illuminate\Support\Facades\Auth::setUser($actor);
 $staff=new \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue($ports,$clock);
 $a=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$binding->serverId)->sole();

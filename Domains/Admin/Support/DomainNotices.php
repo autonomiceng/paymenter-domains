@@ -12,6 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{ObligationAlerts, Observation
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 /** The staff domain page head: the most urgent notice, its links, and request links in status text. Request-local; never cache across actors. */
 final class DomainNotices
 {

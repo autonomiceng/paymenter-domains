@@ -4,7 +4,8 @@ declare(strict_types=1);
 // Account switches that reach customers ask first and say who the change reaches. The page click-through is in registrars-account-history-test.
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';
 use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{ReminderAction,SettingsActions,Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{ReminderAction,SettingsActions};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 extract(commerceFixture(true));tldPanel();Carbon\Carbon::setTestNow($now);$server=(int)$tlds[0]->server_id;
 Auth::setUser(staffUser([Staff::VIEW,Staff::POLICY]));

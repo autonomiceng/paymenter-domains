@@ -32,7 +32,7 @@ Cache::flush();$op=$submit($d,$driver,'lock',['locked'=>false]);$state->fault='S
 same('uncertain',$management->run($op->id,$driver)->state,'Sealed unclear reply remains uncertain');
 same($op->id,$submit($d,$driver,'lock',['locked'=>true])->id,'A different desired state returns the unfinished sealed request');
 same(1,count(array_filter($state->calls,fn($call)=>$call[0]==='SetRegLock'&&$call[1]['UnlockRegistrar']===1)),'No repeated unlock');
-$actor=staffUser([\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW,'admin.domains.manage']);
+$actor=staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,'admin.domains.manage']);
 same($op->id,$management->request($actor,$d->id,'lock',['locked'=>false],$key(),$driver)->id,'Staff and customer share the existing request');
 // A legacy newer unsent row must neither outrank nor mask the older sealed request.
 $legacy=$op->replicate();$legacy->fill(['operation_key'=>'manage:'.$d->id.':'.$key(),'state'=>'queued',

@@ -2,7 +2,8 @@
 // Adapted from Enom 444f31c RequestsRelationManager; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DepartedHistory,Labels,RequestFacts,RequestRows,Staff,StaffDomainStatus,StaffReviewHistory};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{DepartedHistory,Labels,RequestFacts,RequestRows,StaffDomainStatus,StaffReviewHistory};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Illuminate\Support\HtmlString;

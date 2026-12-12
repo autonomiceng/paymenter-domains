@@ -17,7 +17,7 @@ commerceReject(fn()=>$presenter->services($user,array_fill(0,251,1)));
 // Published reads answer from the owner's records and never for another account.
 use App\Models\Service;
 use Paymenter\Extensions\Servers\Domains\Services\DomainBilling;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\{NoticeChanged,Notices,Reads};
 $service=Service::findOrFail($d->service_id);$op=$op->fresh();
 expect(Reads::ownsHolding($user,$d->id)&&!Reads::ownsHolding($foreign,$d->id),'Holding ownership needs the native owner');
@@ -214,7 +214,7 @@ expect(Reads::transferAwaitsCode($transferService),'Native transfer service with
 $unheld=Service::withoutEvents(fn()=>Service::create(['user_id'=>$user->id,'order_id'=>$fixtureOrder->id,'product_id'=>$offer['product_id'],
     'plan_id'=>$offer['plan_id'],'quantity'=>1,'price'=>'15.99','currency_code'=>'USD','status'=>'active']));
 \App\Models\Property::withoutEvents(fn()=>$unheld->properties()->create(['key'=>'domain','value'=>'unheld-fixture.net']));
-$adoptionGrant=staffUser([\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW,\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::ADOPT_PREVIEW]);
+$adoptionGrant=staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::ADOPT_PREVIEW]);
 $review=app(\Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionReader::class)->preview(
     new \Paymenter\Extensions\Servers\Domains\Data\Adoption\Target('unheld-fixture.net',$unheld->id,$user->id,$demoServer->id,\Paymenter\Extensions\Servers\Domains\Data\Environment::Test),
     new \Paymenter\Extensions\Servers\Domains\Data\Adoption\StaffContext($adoptionGrant->id,'Review retained demo service'));

@@ -6,7 +6,7 @@ require __DIR__.'/Support/staff-tlds.php';
 
 use App\Models\{Invoice, InvoiceItem, Order, Product, Server, Service};
 use Illuminate\Support\Facades\{Auth, DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState, Pricing, SalesSetup, StaffCatalogue};
 use Paymenter\Extensions\Servers\Domains\Services\RetailLine;
