@@ -20,8 +20,8 @@
 @endphp
 <section class="domains" wire:key="domains-order-contact">
 @include('domains::partials.styles')
-<div class="domains-panel"><div class="domains-panel__h"><h2 class="domains-h2">Domain contact details</h2></div><div class="domains-panel__b domains-order-contact">
-<p>Used for every contact on these domains.</p>
+<div class="domains-panel domains-order-contact">
+<h2 class="domains-panel__h domains-h2">Domain contact details</h2>
 <form method="POST" id="domains-checkout-contact" novalidate x-data="{
     applied: {{ Js::from($selection) }}, draft: null, ready: {{ Js::from($ready) }}, editing: {{ Js::from(!$ready) }}, checking: false,
     us: {},
@@ -89,6 +89,8 @@
     }
 }" x-on:submit.prevent="submit()">
 @csrf
+<div class="domains-contact-body">
+<p>Used for every contact on these domains.</p>
 <div class="domains-contact-summary" x-show="!editing" x-cloak>
 <address>
     <strong x-text="[applied.contact.first_name, applied.contact.last_name].join(' ')"></strong>
@@ -108,19 +110,21 @@
     <button type="button" class="domains-btn domains-btn--secondary" x-show="ready" x-on:click="finish(false)">Cancel<span class="domains-sr"> changes to domain contact details</span></button>
 </div>
 </fieldset>
+</div>
 @foreach ($us as $item => $line)
     @php
         $tld = $line['tld'];
         $labels = ['category'=>'Connection to the US', 'purpose'=>'Domain use', 'country'=>'Country of registration'];
         $foreign = Js::from(RegistryInputs::FOREIGN).'.includes(us['.$item.'].category)';
     @endphp
-    <div class="domains-stack" wire:key="us-{{ $item }}" data-us="{{ $item }}" role="group"
+    <div wire:key="us-{{ $item }}" data-us="{{ $item }}" role="group"
         x-init="us[{{ $item }}] ??= { category: '', purpose: '', country: '' }" aria-labelledby="us-{{ $item }}">
-        <div class="domains-contact-actions"><h3 class="domains-h3" id="us-{{ $item }}">{{ $line['name'] }} registration</h3></div>
-        <div class="domains-fields">
+        <h3 class="domains-panel__h domains-h3" id="us-{{ $item }}">{{ $line['name'] }} registration</h3>
+        <div class="domains-contact-body domains-fields">
         @foreach (RegistryInputs::choices($tld->registrar_key, $tld->registry_fields) as $field => $options)
             @php
                 $id = "us-$item-$field";
+                $foreignOptions = $field === 'category' ? array_intersect_key($options, array_flip(RegistryInputs::FOREIGN)) : [];
                 $error = $errors->first("us.$item.$field");
             @endphp
             <div class="domains-span" data-field @if ($field === 'country') x-show="{{ $foreign }}" x-cloak @endif>
@@ -129,7 +133,12 @@
                     x-model="us[{{ $item }}].{{ $field }}" @if ($field === 'country') data-country x-bind:disabled="!{{ $foreign }}" @endif
                     @if ($error) aria-invalid="true" aria-describedby="{{ $id }}-error" @endif>
                     <option value="">Choose {{ $field === 'country' ? 'a country' : 'an option' }}</option>
-                    @foreach ($options as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach
+                    @foreach (array_diff_key($options, $foreignOptions) as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach
+                    @if ($foreignOptions)
+                        <optgroup label="Foreign organization">
+                            @foreach ($foreignOptions as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach
+                        </optgroup>
+                    @endif
                 </select>
                 @if ($error)<p id="{{ $id }}-error" class="domains-error">{{ $error }}</p>@endif
             </div>
@@ -137,5 +146,5 @@
         </div>
     </div>
 @endforeach
-</form></div></div></section>
+</form></div></section>
 @endif

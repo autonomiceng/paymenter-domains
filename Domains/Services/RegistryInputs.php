@@ -10,8 +10,9 @@ final class RegistryInputs
     public const UNSUPPORTED='Registry details are not supported for this ending.';
     private const ENOM = ['category'=>'us_nexus','purpose'=>'us_purpose','country'=>'global_cc_us'];
     private const CATEGORY = ['C11'=>'US citizen', 'C12'=>'US permanent resident', 'C21'=>'US organization',
-        'C31'=>'Foreign firm doing business in the US', 'C32'=>'Foreign entity with a US office'];
-    private const PURPOSE = ['P1'=>'Business', 'P2'=>'Nonprofit', 'P3'=>'Personal', 'P4'=>'Education', 'P5'=>'Government'];
+        'C31'=>'Regular lawful activity in the US', 'C32'=>'Office or other facility in the US'];
+    private const PURPOSE = ['P1'=>'For-profit business', 'P2'=>'Nonprofit, club, association or faith group',
+        'P3'=>'Personal', 'P4'=>'Education', 'P5'=>'Government'];
     public const FOREIGN = ['C31', 'C32'];
 
     public static function supported(string $registrar, string $tld, mixed $schema, string $action = 'register'): bool

@@ -43,6 +43,16 @@ foreach ([$bindingFor(0), $bindingFor(1)] as $binding) {
     app('request')->cookies->set('cart',$cart->ulid);
     Illuminate\Support\Once::flush();
     $checkout = view('domains::checkout-contact')->render();
+    $dom = storefrontDom($checkout);
+    foreach (['category'=>['C11','C12','C21','C31','C32'], 'purpose'=>['P1','P2','P3','P4','P5']] as $field=>$codes) {
+        $labels = [];
+        foreach ($dom->query("//select[@name='us[$item->id][$field]']//option[@value!='']") as $option) {
+            $labels[$option->getAttribute('value')] = trim($option->textContent);
+        }
+        ksort($labels);
+        same($codes, array_keys($labels), 'All registry choices are selectable');
+        expect(!in_array('', $labels, true) && count(array_unique($labels)) === count($codes), 'Each choice has a distinct name');
+    }
     if ($enom && ($out=$argv[1]??null)) {
         require_once __DIR__.'/Support/render-artifacts.php';
         writeRenderArtifact($out.'/checkout-us.html','<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>'.$checkout.'</body></html>');
