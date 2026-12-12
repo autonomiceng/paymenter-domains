@@ -11,7 +11,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLi
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DepartureChecks, DomainObservation, EnomTestManagement, FreshTransaction, HoldingLocks, ObservationProjection, ObservationWork, OperationClaims, ReadDeferred, ReadFailure, StaffOperationReview, TestCatalogue};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DepartureChecks, DomainObservation, EnomTestManagement, FreshTransaction, ObservationProjection, ObservationWork, OperationClaims, ReadDeferred, ReadFailure, StaffOperationReview, TestCatalogue};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
 /** Shared bounded holding portion. Only its owner selects and advances account turns. */
 final class HoldingObservationWork

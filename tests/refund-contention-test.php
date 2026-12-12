@@ -7,7 +7,8 @@ use App\Models\{Credit, Gateway, Invoice, InvoiceTransaction, Role};
 use Illuminate\Database\{DeadlockException, QueryException};
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, HoldingLocks, InvoiceMoney, MoneyDecisions, MoneyOutcome, MoneyRequest, MoneyScope, MoneyScopeChanged, NativeIntentSchema, PricingRule, Refunds, StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, InvoiceMoney, MoneyDecisions, MoneyOutcome, MoneyRequest, MoneyScope, MoneyScopeChanged, NativeIntentSchema, PricingRule, Refunds, StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 

@@ -4,7 +4,8 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
 use Illuminate\Database\Query\Builder;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\{DepartureChecks, FreshTransaction, HoldingLocks, ObservationProjection, ReadFailure};
+use Paymenter\Extensions\Servers\Domains\Services\{DepartureChecks, FreshTransaction, ObservationProjection, ReadFailure};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 /** Read-only recovery policy. It grants no financial or registrar-write authority. */
 final class HoldingReadRetry
 {

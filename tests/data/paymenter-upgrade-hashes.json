@@ -49,7 +49,7 @@
         "consumers": [
           "Domains/Holding/Identity/NativeDomainGuard.php",
           "Domains/Money/Native/InvoiceFunding.php",
-          "Domains/Services/HoldingLocks.php",
+          "Domains/Holding/Identity/HoldingLocks.php",
           "Domains/Services/DomainBilling.php",
           "Domains/Services/Refunds.php",
           "Domains/Services/OwnedDomains.php"

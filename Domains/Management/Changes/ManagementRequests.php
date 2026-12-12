@@ -10,8 +10,9 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EntryDeadline, FreshTransaction,
-    HoldingLocks, ManagementEvidence, OperationClaims, OwnedDomains, OwnerFormStale, PricingRule, PrivacyRetirement, Runtime,
+    ManagementEvidence, OperationClaims, OwnedDomains, OwnerFormStale, PricingRule, PrivacyRetirement, Runtime,
     RuntimeIneligible, RuntimeReason};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 trait ManagementRequests

@@ -5,7 +5,8 @@ require __DIR__.'/Support/renewal-execution.php';
 use App\Models\{InvoiceTransaction, ServiceCancellation};
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Models\{Operation, Price};
-use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks, RenewalFunding};
+use Paymenter\Extensions\Servers\Domains\Services\RenewalFunding;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 [$op, $d, $b, $invoice] = $makeRenewal(placeholderComFixtureName('renew-execute-placeholder.com')); [$engine, $writer, $completion] = $compose($b);
 // A paid status without succeeded native funds never permits dispatch.
 $tx = $invoice->transactions()->sole(); commerceReject(fn () => $tx->update(['amount' => '999.00'])); commerceReject(fn () => $tx->delete());

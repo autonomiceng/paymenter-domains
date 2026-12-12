@@ -13,7 +13,8 @@ use App\Models\{BillingAgreement, Credit, Gateway, Invoice, Notification, Notifi
 use Illuminate\Support\Facades\{DB, Log, Mail, Queue};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{RequestFacts, StaffGrants};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, HoldingLocks, HolderPricing, RenewalFunding};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, HolderPricing, RenewalFunding};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{RenewalAutoPay, RenewalCycles};
 

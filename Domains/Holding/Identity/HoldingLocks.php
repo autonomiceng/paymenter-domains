@@ -1,7 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Services;
+namespace Paymenter\Extensions\Servers\Domains\Holding\Identity;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 
 use App\Models\Server;
@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Native\{HoldingNativeLocks, Money
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Price, Tld};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, ProfileAttempt};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalProof;
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\{HoldingIdentitySource, HoldingNativeIdentity};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, FreshTransaction};
 
 /** Internal billing/save prefix, joining exactly one caller-owned transaction. Never performs I/O. */
 final class HoldingLocks

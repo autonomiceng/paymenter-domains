@@ -6,6 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryProof, AcquisitionAdmissionOutcome, AcquisitionLane, AcquisitionResult, OperationEvent, Operations};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 /** Retry a paid, unsent acquisition through Release. The normal preflight still enforces both frozen price limits. */
 final class PriceHoldRetries
 {

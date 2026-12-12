@@ -6,7 +6,8 @@ require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::c
 
 use App\Models\{Credit, Gateway, Invoice, InvoiceTransaction};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks, InvoiceMoney, PricingRule, Refunds};
+use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, PricingRule, Refunds};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 

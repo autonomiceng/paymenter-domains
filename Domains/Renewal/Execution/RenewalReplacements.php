@@ -7,7 +7,8 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundPayment, ReturnOutcome};
-use Paymenter\Extensions\Servers\Domains\Services\{FreshTransaction, HoldingLocks, InvoiceMoney, OperationClaims, PricingRule, RefundProof, StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Services\{FreshTransaction, InvoiceMoney, OperationClaims, PricingRule, RefundProof, StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 /** Explicit replacement authority for an exactly refunded unsent renewal. No new invoice or send here. */
 final class RenewalReplacements
 {

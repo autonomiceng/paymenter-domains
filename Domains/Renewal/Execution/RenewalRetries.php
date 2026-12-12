@@ -5,7 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Renewal\Execution;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationEvent, OperationWriter, Operations, StepKey, Transition};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, FreshTransaction, FundsWaits, HoldingLocks, OperationClaims, RefundProof, RenewalFunding};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, FreshTransaction, FundsWaits, OperationClaims, RefundProof, RenewalFunding};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 /** A new attempt on the SAME renewal line and paid debt, only after the sealed attempt's retained local refusal. */
 final class RenewalRetries
 {

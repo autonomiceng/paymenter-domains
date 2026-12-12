@@ -17,7 +17,8 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundPayment, ReturnOutcome};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainBilling, FundsWaits, HoldingLocks, InvoiceMoney, LateRenewalQuote, OperationClaims, OperationFailure, OperationRefused, PricingRule, RefundProof, WriteMoney};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainBilling, FundsWaits, InvoiceMoney, LateRenewalQuote, OperationClaims, OperationFailure, OperationRefused, PricingRule, RefundProof, WriteMoney};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingAnchor;
 /** Explicit internal financial transitions. Native UI/scheduling are separate consumers. */
 final readonly class RenewalCycles

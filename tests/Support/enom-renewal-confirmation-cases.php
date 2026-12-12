@@ -17,7 +17,7 @@ $server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'],['value'=
 require __DIR__.'/enom-renewal-execution-fixture.php';
 $op=$ops['success'];$start('success');
 $stopDomain=$op->domain()->firstOrFail();$stopReview=Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview::class;
-$stopKey=$stopReview::ticket($staff->id,$stopDomain->id,'stop',$stopReview::stamp(Paymenter\Extensions\Servers\Domains\Services\HoldingLocks::take($stopDomain,advisory:true)),$clock);
+$stopKey=$stopReview::ticket($staff->id,$stopDomain->id,'stop',$stopReview::stamp(Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($stopDomain,advisory:true)),$clock);
 (new $stopReview($clock))->run($staff,$stopDomain->id,'stop',$stopKey,'Stop future cycles and retain the paid issued renewal');
 $before=$money();same($op->invoice_id,$billing->invoice($stopDomain->id,$user)->id,'Future stop retains issued paid debt');
 config(['domains.enom_writes.renewal'=>false]);(new RuntimeWork($clock,new RuntimePorts))->operation($op->id);same([],$GLOBALS['enomWire']['forms'],'Off sends no requests');

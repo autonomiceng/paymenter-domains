@@ -56,7 +56,7 @@ try {
     same($before, $writer->calls, 'Disabled write sends nothing');
     $writer->disabled = false;
     DB::transaction(function () use ($op, $clock): void {
-        $locks = Paymenter\Extensions\Servers\Domains\Services\HoldingLocks::take($op->domain);
+        $locks = Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($op->domain);
         HeldRelease::release($locks['operations']->firstWhere('id', $op->id), $locks, $clock)->requireApplied();
     });
     same('queued', $op->fresh()->state, 'Staff release restores an ordinary disabled-write hold');

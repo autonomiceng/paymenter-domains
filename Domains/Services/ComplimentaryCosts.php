@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Operations\Authori
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 /** A price increase never expands an issued account grant without an audited staff approval. */
 final class ComplimentaryCosts
 {

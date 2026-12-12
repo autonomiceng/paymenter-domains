@@ -42,7 +42,7 @@ $correction=$correctionEngine->run($correction->id,$correctionDriver);
 same('rejected',$correction->state,'Definite nameserver refusal is final: '.$correction->state.' / '.$correction->safe_code);
 same(null,\Paymenter\Extensions\Servers\Domains\Services\CorrectionWork::produce($d,$correctionEngine,$correctionDriver),'Rejected correction creates no new retry');
 same(1,count(array_filter($correctionCalls,fn($c)=>$c==='ModifyNS')),'Only one correction write');
-$alerts=\Illuminate\Support\Facades\DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::retained(\Paymenter\Extensions\Servers\Domains\Services\HoldingLocks::take($d),$clock->now()->getTimestamp()));
+$alerts=\Illuminate\Support\Facades\DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::retained(\Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($d),$clock->now()->getTimestamp()));
 same([],$alerts,'Refused ancillary nameserver correction raises no staff alert');
 same(['title'=>'Domain registered. Chosen nameservers not confirmed.','body'=>'The customer can set up DNS with their provider, then change nameservers.','tone'=>'info'],
     \Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($result,['reason'=>\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::reason($result)]),

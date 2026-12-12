@@ -5,7 +5,8 @@ require_once __DIR__.'/Support/operation-row.php';
 require __DIR__.'/Support/renewal-execution.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, HoldingLocks, RenewalFunding};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, RenewalFunding};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 
 // Every financial action retains both its new-debt and existing-funded-debt refusal.
 foreach (['register', 'renew', 'transfer', 'privacy_purchase', 'privacy_renew'] as $action) {

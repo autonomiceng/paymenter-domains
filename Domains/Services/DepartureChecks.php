@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementNameserver
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingObservationWork, HoldingReadRetry};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 /** Read-only departure evidence. The existing holding queue owns the one automatic recheck. */
 final class DepartureChecks
 {

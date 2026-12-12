@@ -51,7 +51,7 @@ $activity=storefrontDom($html);
 same(1,$activity->query('//*[@id="history"]//ol[@class="domains-trace"]/li[div/b[normalize-space(.)="Imported"] and span[last()][normalize-space(.)="Completed"]]')->length,'Adoption visible in activity');
 same('cancellation',$dto->renewalOff,'Native cancellation takes precedence over adopted stop');
 DB::transaction(function()use($d,$bindings):void {
-$l=\Paymenter\Extensions\Servers\Domains\Services\HoldingLocks::take($d);$l['cancel']=collect();
+$l=\Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($d);$l['cancel']=collect();
 $l['domain']=clone $l['domain'];$policy=$l['domain']->renewal_policy;
 $l['domain']->renewal_policy=[...$policy,'owner_auto_renew'=>false,'renewals_stopped'=>true];
 same('staff',\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop::offReason($l),'Staff takes precedence over adopted and owner');

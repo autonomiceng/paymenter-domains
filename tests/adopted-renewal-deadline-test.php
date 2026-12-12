@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/Support/adopted-renewal.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\HoldingLocks;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingAnchor;
 extract(adoptedRenewalFixture());
 $snapshot = $domain->getRawOriginal('snapshot');
