@@ -12,6 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Native\{HoldingNativeLocks, Money
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Price, Tld};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, ProfileAttempt};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalProof;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\{HoldingIdentitySource, HoldingNativeIdentity};
 
 /** Internal billing/save prefix, joining exactly one caller-owned transaction. Never performs I/O. */
 final class HoldingLocks

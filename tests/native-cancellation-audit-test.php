@@ -7,7 +7,8 @@ require_once __DIR__.'/native-app.php';
 config(['audit.enabled'=>true,'audit.console'=>true]);
 use App\Models\{Service,ServiceCancellation};
 use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Services\{NativeCancellation,NativeIdentity,NativeIntentSchema};
+use Paymenter\Extensions\Servers\Domains\Services\{NativeCancellation,NativeIntentSchema};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
 // Negative discovery stays retryable until the extension table is installed.
 same([],NativeCancellation::withIntents(collect(),[999999],true)->all(),'Absent intent storage is harmless');
 NativeIntentSchema::install();

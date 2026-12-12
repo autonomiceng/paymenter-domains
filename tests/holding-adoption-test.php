@@ -5,7 +5,7 @@ require __DIR__.'/native-app.php';
 require __DIR__.'/Support/adoption-holding.php';
 use Illuminate\Support\Facades\{DB, Schema};
 use Paymenter\Extensions\Servers\Domains\Domains;
-use Paymenter\Extensions\Servers\Domains\Services\{HoldingIdentityLock};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingIdentityLock;
 $f = adoptionHoldingFixture(); $d = $f['domain']; $a = $f['adoption'];
 $guard = new \Paymenter\Extensions\Servers\Domains\Services\NativeDomainGuard(new \Paymenter\Extensions\Servers\Domains\Services\HolderPricing($f['prices']), $f['clock']); $guard->boot();
 foreach (['PROVENANCE' => 'adopted', 'SNAPSHOT' => encrypt(json_encode(['holding' => ['version' => 1]]), false)] as $key => $value) {

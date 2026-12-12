@@ -6,11 +6,11 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\{HeldRelease,ReleaseDecision};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Services\{StaffOperationReview, ContactRecovery, HoldingIdentitySource, HoldingNativeIdentity, RegistryInputs};
+use Paymenter\Extensions\Servers\Domains\Services\{StaffOperationReview, ContactRecovery, RegistryInputs};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundCandidates};
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\Returns\ReturnOutcome, Presentation\Missing, Presentation\RequestStatus, Presentation\State, Registrars\Enom\Accounts\EnomTestRegistration};
+use Paymenter\Extensions\Servers\Domains\{Holding\Identity\HoldingIdentitySource, Holding\Identity\HoldingNativeIdentity, Money\MoneyDisplay, Money\Returns\ReturnOutcome, Presentation\Missing, Presentation\RequestStatus, Presentation\State, Registrars\Enom\Accounts\EnomTestRegistration};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, Operations};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, ComplimentaryCosts, ContactProfileHold, ContactStepRetries, ManagementEvidence, RegistrarCheck, RegistrationDns, StaffOperationWrites, WriteHeld};
@@ -66,7 +66,7 @@ final class RequestFacts
                     $out['contact_ready']=self::contactReady($op);
                 }catch(\Paymenter\Extensions\Servers\Domains\Services\ContactValidation $error){$out['contact_missing']=$error->missingMessage();}
                 catch(\DomainException $error){
-                    if($error->getMessage()===\Paymenter\Extensions\Servers\Domains\Services\HoldingIdentitySource::EVIDENCE_UNAVAILABLE){throw $error;}
+                    if($error->getMessage()===\Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingIdentitySource::EVIDENCE_UNAVAILABLE){throw $error;}
                     $out['contact_recovery']=self::CONTACT_RECOVERY[$error->getMessage()]??'Customer details need a check before this can go on.';
                 }
             }

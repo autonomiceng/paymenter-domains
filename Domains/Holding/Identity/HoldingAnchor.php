@@ -1,11 +1,12 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Services;
+namespace Paymenter\Extensions\Servers\Domains\Holding\Identity;
 use Paymenter\Extensions\Servers\Domains\{Operations\Reconciliation\OperationTerminalProof, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionMapping;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
+use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
 
 /** Renewal-only union. Original adoption remains the root after completed renewals. */
 final readonly class HoldingAnchor

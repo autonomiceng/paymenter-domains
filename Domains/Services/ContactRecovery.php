@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAttempt, AcquisitionResult, OperationAttempts, OperationSchema, OperationWriter, PurchaseSendState, OperationEvent, Operations, StepKey, Transition};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingNativeIdentity;
 
 /** Local contact-only recovery. Never sends, refunds, releases a name or reinterprets a provider result. */
 final class ContactRecovery

@@ -14,7 +14,8 @@ use Paymenter\Extensions\Servers\Domains\{Admin\Support\Panel\Row, Admin\Support
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
-use Paymenter\Extensions\Servers\Domains\Services\{DepartureBlocked,DepartureChecks,HoldingDeparture,HoldingLocks,InvoiceMoney,MoneyDecisions,MoneyOutcome,StaffHoldingReview,StaffReason,HoldingNativeIdentity,StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Services\{DepartureBlocked,DepartureChecks,HoldingDeparture,HoldingLocks,InvoiceMoney,MoneyDecisions,MoneyOutcome,StaffHoldingReview,StaffReason,StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingNativeIdentity;
 /** Confirm transferred away: the head action, its blocking line and its dialog. Facts are read-only previews; the
  * confirmation checks them all again. */
 final class DepartureConfirm

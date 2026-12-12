@@ -9,6 +9,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\{HoldingIdentityLock, NativeIdentity};
 /** Scoped native write guards. No provider calls and no transaction spans two model events. */
 final class NativeCancellation
 {

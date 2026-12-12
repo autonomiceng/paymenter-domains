@@ -10,7 +10,8 @@ PHPUnit\TextUI\Configuration\Registry::init((new PHPUnit\TextUI\CliArguments\Bui
 use App\Models\{User,Service};
 use Illuminate\Support\Facades\{DB,Queue};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission,CheckoutEligibility,InvoiceBinding,NativeIdentity,NativeDomainGuard,HolderPricing,NativeIdentityDiscrepancies};
+use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission,CheckoutEligibility,InvoiceBinding,NativeDomainGuard,HolderPricing,NativeIdentityDiscrepancies};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 Queue::fake();extract(commerceFixture(true));$clock=new FakeClock($now);
@@ -49,7 +50,7 @@ User::deleting(static function(User $u)use($user):void {if($u->id===$user->id){F
 $delete=new Fiber(fn()=>$user->fresh()->delete());
 same('after-all-guards-before-delete',$delete->start(),'Paused after the deletion guard');
 same(0,DB::transactionLevel(),'Paused native delete has no outer transaction');
-commerceCheckout($user,$cart)->assertDispatched('notify',fn($event,$params)=>$params[0]===['message'=>\Paymenter\Extensions\Servers\Domains\Services\NativeUserDeletion::PENDING,'type'=>'error']);
+commerceCheckout($user,$cart)->assertDispatched('notify',fn($event,$params)=>$params[0]===['message'=>\Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeUserDeletion::PENDING,'type'=>'error']);
 same(0,Domain::count(),'Deletion-first checkout must not create a retained domain');
 $delete->resume();expect($delete->isTerminated(),'Native delete completed');
 expect(!User::whereKey($user->id)->exists(),'Deletion-first user deleted safely');

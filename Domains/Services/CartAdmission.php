@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
 use Paymenter\Extensions\Servers\Domains\Data\SaleSelection;
 use Paymenter\Extensions\Servers\Domains\Installation\Verification;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeUserDeletion;
 
 /** One batch in native Order Creating, after all native user/coupon/product locks. */
 class CartAdmission

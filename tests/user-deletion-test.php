@@ -8,7 +8,8 @@ PHPUnit\TextUI\Configuration\Registry::init((new PHPUnit\TextUI\CliArguments\Bui
 use App\Models\{Invoice,Order,Service,User};
 use Illuminate\Support\Facades\{DB,Event,Schema};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{HoldingIdentityLock,HolderPricing,NativeDomainGuard,NativeIdentity,NativeUserDeletion,UserDeletionSchema};
+use Paymenter\Extensions\Servers\Domains\Services\{HolderPricing,NativeDomainGuard,UserDeletionSchema};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\{HoldingIdentityLock,NativeIdentity,NativeUserDeletion};
 app()->instance(\Paymenter\Extensions\Servers\Domains\Services\InvoiceBinding::class,$invoiceBinding);
 (new NativeDomainGuard(new HolderPricing($prices),$clock))->boot();NativeIdentity::boot();
 $op=$new(placeholderComFixtureName('delete-retained-placeholder.com'));

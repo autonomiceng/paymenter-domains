@@ -8,7 +8,7 @@ require __DIR__.'/Support/native-commerce.php';
 use App\Models\{Order,Service,Property,Product,ServiceConfig,Setting};
 use Illuminate\Support\Facades\{DB,Queue};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\NativeIdentity;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
 // Preserve upstream events while installing schema; this test controls guard/listener ordering explicitly.
 $identityEvents=clone Service::getEventDispatcher();
 Queue::fake();extract(commerceFixture());Service::setEventDispatcher($identityEvents);$owner=commerceUser();$other=commerceUser();
@@ -54,7 +54,7 @@ foreach([Order::class,Service::class,Property::class,ServiceConfig::class,Produc
 }
 function identityReject(callable $attempt,string $label):void {
     global $checkingIdentityMutation;$checkingIdentityMutation=true;$refused=false;
-    try{$attempt();}catch(DomainException $e){same($label==='owner cascade'?\Paymenter\Extensions\Servers\Domains\Services\NativeUserDeletion::RETAINED:(str_contains($label,'expiry')?\Paymenter\Extensions\Servers\Domains\Services\NativeExpiry::NUMERIC_MESSAGE:'This change affects managed domain identity and was refused.'),$e->getMessage(),$label.' safe refusal');$refused=true;}finally{$checkingIdentityMutation=false;}
+    try{$attempt();}catch(DomainException $e){same($label==='owner cascade'?\Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeUserDeletion::RETAINED:(str_contains($label,'expiry')?\Paymenter\Extensions\Servers\Domains\Services\NativeExpiry::NUMERIC_MESSAGE:'This change affects managed domain identity and was refused.'),$e->getMessage(),$label.' safe refusal');$refused=true;}finally{$checkingIdentityMutation=false;}
     expect($refused,$label.' refused before mutation');
 }
 // Uncast native booleans retain their SQL meaning on fresh and retrieved catalogue saves.
@@ -261,7 +261,7 @@ foreach(['order-owner'=>Order::class,'service-owner'=>Service::class,'service-or
     });
     same('before-guard',$competitor->start(),$edit.' paused before guard');
     DB::transaction(function()use($race,$raceOrder,$owner,$p,$tlds,$edit):void {
-        $owners=\Paymenter\Extensions\Servers\Domains\Services\HoldingIdentityLock::lockForAdoption($raceOrder->id,$race->id)->owners($owner->id);
+        $owners=\Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingIdentityLock::lockForAdoption($raceOrder->id,$race->id)->owners($owner->id);
         same($owner->id,$owners['service_user_id'],'Adoption rechecked native owner');
         Domain::create(['service_id'=>$race->id,'user_id'=>$owner->id,'domain'=>placeholderComFixtureName('race-'.$edit.'-placeholder.com'),'sld'=>'race-'.$edit.'-placeholder','tld'=>'com',
             'server_id'=>$p->server_id,'registrar_key'=>'enom','account_fingerprint'=>$tlds[0]->account_fingerprint,'status'=>'registration_pending']);

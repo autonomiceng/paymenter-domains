@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/adoption-preview.php';
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{HoldingIdentityLock};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingIdentityLock;
 function adoptionHoldingFixture(\Paymenter\Extensions\Servers\Domains\Data\Environment $environment = \Paymenter\Extensions\Servers\Domains\Data\Environment::Test, ?Closure $beforePreview = null): array
 {
     $f = adoptionFixture($environment); extract($f);

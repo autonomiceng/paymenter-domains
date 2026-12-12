@@ -55,7 +55,7 @@ config(['domains.adoption.enabled' => true]);
 // A valid preview cannot acquire a first holding for an owner with deletion requested.
 $intentTable=\Paymenter\Extensions\Servers\Domains\Services\UserDeletionSchema::TABLE;
 DB::table($intentTable)->insert(['user_id'=>$owner->id,'created_at'=>now()]);$before=scenarioMoney();$blocked=false;
-try{$confirm($a);}catch(DomainException $e){same(\Paymenter\Extensions\Servers\Domains\Services\NativeUserDeletion::PENDING,$e->getMessage(),'Exact adoption deletion refusal');$blocked=true;}
+try{$confirm($a);}catch(DomainException $e){same(\Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeUserDeletion::PENDING,$e->getMessage(),'Exact adoption deletion refusal');$blocked=true;}
 finally{DB::table($intentTable)->where('user_id',$owner->id)->delete();}
 expect($blocked,'Marked owner cannot confirm valid adoption');same(0,Domain::count(),'Marked adoption creates no holding');same($before,scenarioMoney(),'Marked adoption preserves native money');
 

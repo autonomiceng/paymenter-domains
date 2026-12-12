@@ -8,7 +8,8 @@ require_once __DIR__.'/Support/fixture-cases.php';
 use App\Models\User;
 use Illuminate\Support\Facades\{Crypt,DB};
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
-use Paymenter\Extensions\Servers\Domains\Services\{NativeUserDeletion,StaffSettingsReview,UserDeletionSchema};
+use Paymenter\Extensions\Servers\Domains\Services\{StaffSettingsReview,UserDeletionSchema};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeUserDeletion;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\EventRetention;
 // Every case starts from the same installed extension, owner, other customer, server and DNS profile. Each case adds
 // its own history, money or deletion rows; the deletion cases boot the native user deletion hooks themselves.
