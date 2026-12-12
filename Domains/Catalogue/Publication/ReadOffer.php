@@ -67,7 +67,8 @@ final readonly class ReadOffer implements \JsonSerializable
         $q = $this->query ?? throw new \LogicException('Preview query missing.');
         $retail = array_filter(array_intersect_key($retail, $s->costs), static fn ($price) => is_string($price));
         $snapshot = new Snapshot($s->feed, $s->facts, $s->intent, $s->revision, $s->revision, array_replace($s->retail, $retail),
-            $s->seller, $s->sellerActions, $s->accountReady, $s->hidden, $s->retainedAnnualRetail);
+            $s->seller, $s->sellerActions, $s->accountReady, $s->hidden, $s->retainedAnnualRetail,
+            siteNameservers: $s->siteNameservers);
         return (new Evaluator)->evaluate($snapshot, $q, Context::Staff, $now)->reason;
     }
 

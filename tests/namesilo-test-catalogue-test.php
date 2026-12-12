@@ -96,6 +96,9 @@ $saleRefuses=static function(callable $work,string $label)use(&$saleFailures):vo
 $before=count($GLOBALS['nsCatalogueCalls']);
 $locked=DB::transaction(fn()=>CallerRouting::resolve(AcquisitionOffers::class)->admit([$offer['selection']]));
 same('13.00',$locked[0]['snapshot']->retail,'Locked seller admission uses the same exact annual retail');
+$preview=$ports->loadBatch([new Query($binding,['com'],'register',1)],Context::Staff)[0][0];
+same(null,$preview->afterPublishing(['register:1'=>'13.00','renew:1'=>'15.60'],$clock->now()),
+    'A staff price preview keeps the selected site nameservers');
 $read=$ports->loadBatch([new Query($binding,['com'],'register',1)],Context::Public)[0][0];
 expect($read->forOrder($read->pricingInputs(),['register:1'=>$locked[0]['snapshot']->retail],$clock->now())->decision->available,
     'Rechecking an order price keeps the site nameservers required by NameSilo');
