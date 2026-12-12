@@ -13,7 +13,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarAccount,Registrar
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{AccountChecklist,RegistrarFacts,TldFacts};
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,Money};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,BalanceReads,NativeServerGuard,RegistrarBalances,Runtime,StaffSettingsReview as Review};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,BalanceReads,NativeServerGuard,RegistrarBalances,Runtime};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 

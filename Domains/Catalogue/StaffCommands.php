@@ -7,7 +7,8 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{ReviewedPublicat
 use App\Models\Server;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,CardFee,PricingRule,StaffSettingsReview as Review};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,CardFee,PricingRule};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 
 /** Writer owns the reviewed transaction. */
 final class StaffCommands

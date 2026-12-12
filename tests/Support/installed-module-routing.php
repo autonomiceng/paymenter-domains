@@ -46,7 +46,7 @@ function installedFixtureRenewalReviews(): void
     foreach(\Paymenter\Extensions\Servers\Domains\Models\Account::where('registrar_key','namesilo')->get() as $account){
         $binding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account);
         $actor=\App\Models\User::where('email','fixture-enrollment@example.test')->sole();
-        $type=\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::class;
+        $type=\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::class;
         $review=new $type($actor->id,$binding->serverId,null,'test_renewal',$type::ticket($actor->id,$binding->serverId,null,'test_renewal',$type::stamp($binding->serverId,null)),'Synthetic installed annual renewal review');
         \Paymenter\Extensions\Servers\Domains\Services\NameSiloFeatureSettings::review($review,['accept'=>true,'verified'=>true],'renewal');
         expect(\Paymenter\Extensions\Servers\Domains\Services\NameSiloFeatureSettings::accepted($binding,'renewal'),'Installed synthetic annual renewal acceptance is explicit');

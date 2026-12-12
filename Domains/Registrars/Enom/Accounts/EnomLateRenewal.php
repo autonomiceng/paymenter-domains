@@ -5,7 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 /** Account opt-in only. Live requires dated provider evidence in the deployment, never prefilled lifecycle settings. */
 final class EnomLateRenewal
 {

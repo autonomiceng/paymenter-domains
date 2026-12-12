@@ -1,8 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Services;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
+namespace Paymenter\Extensions\Servers\Domains\Staff\Settings;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation;
 use App\Models\{Role,Server,User};
@@ -13,6 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomTestRenewal, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CardFee, EnomLiveActivation, HistoryAcceptances, PricingRules, UnpaidHoldSetting};
 /** Actor-bound, expiring, single-use review. Settings stay encrypted; audit contains safe state only. */
 final class StaffSettingsReview
 {

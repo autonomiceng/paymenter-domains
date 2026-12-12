@@ -7,7 +7,8 @@ use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,Facts,FactsObserved,Projection,Query,TermSupport,Writer};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Price,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,CardFee,PricingRule,StaffSettingsReview as Review};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,CardFee,PricingRule};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 extract(commerceFixture(registrars:['enom']));tldPanel();$target=$tlds[0];
 $sibling=$target->replicate();$sibling->tld='net';$sibling->save();
 foreach(Price::where('server_id',$target->server_id)->where('tld',$target->tld)->get() as $price){$copy=$price->replicate();$copy->tld='net';$copy->save();}

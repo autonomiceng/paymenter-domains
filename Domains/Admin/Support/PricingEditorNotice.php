@@ -8,7 +8,8 @@ use Filament\Support\Facades\FilamentView;
 use Filament\View\PanelsRenderHook;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, TermSupport};
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionOffers,HookRegistration,StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionOffers,HookRegistration};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
 /** Persistent consequences before and after edits, including Paymenter's native plan repeater. */
 final class PricingEditorNotice

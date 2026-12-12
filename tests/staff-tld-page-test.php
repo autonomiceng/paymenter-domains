@@ -8,7 +8,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\{List
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{ReminderFacts,Staff,TldFacts};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Price};
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
-use Paymenter\Extensions\Servers\Domains\Services\{ObservationSchema,PriceCatalogue,StaffSettingsReview as Review};
+use Paymenter\Extensions\Servers\Domains\Services\{ObservationSchema,PriceCatalogue};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 $f=commerceFixture(nameSiloLocal:false,identities:['namesilo'=>'demo-namesilo']);extract($f);staffSalesFixture();tldPanel();ObservationSchema::install();Illuminate\Support\Facades\View::addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');Carbon\Carbon::setTestNow($now);
 [$enom,$silo]=$tlds;
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true]);

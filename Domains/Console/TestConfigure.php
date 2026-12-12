@@ -7,7 +7,8 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 
 /** Verifies and saves Enom TEST credentials through the reviewed account binding. Running it again with the same
  * credentials changes nothing; different credentials on a configured server refuse. */

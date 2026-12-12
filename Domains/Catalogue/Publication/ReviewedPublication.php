@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\{Auth, DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CatalogueActivation, Edit, Intent, OfferState, Projection, Revision, SalesSetupDraft};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{FreshTransaction, PricingRule, StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Services\{FreshTransaction, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 
 /** One reviewed batch, with the complete shared prefix locked before any row mutation. */
 final class ReviewedPublication

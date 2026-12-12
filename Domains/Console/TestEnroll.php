@@ -5,7 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Console;
 
 use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 
 /** Enrolls a NameSilo OTE key through the reviewed sandbox enrollment. Running it again with the same key changes

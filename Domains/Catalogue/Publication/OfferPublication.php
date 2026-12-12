@@ -10,7 +10,8 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceWriter;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CatalogueFreshness};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, StaffSettingsReview, StorefrontCatalogueCache};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, StorefrontCatalogueCache};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 
 /** One offer group's write inside the caller's transaction: locks, revision check, mutation, native publication and audit. */
 final class OfferPublication

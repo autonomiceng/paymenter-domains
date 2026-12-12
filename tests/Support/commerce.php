@@ -80,7 +80,7 @@ function seedCommerceCatalogue(AccountBindings $bindings, ?\Paymenter\Extensions
             // Use the real local enrollment/review with a synthetic authenticator; no provider routing is installed.
             $role=App\Models\Role::create(['name'=>'Synthetic account reviewer','permissions'=>array_keys(\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::permissions())]);
             $actor=App\Models\User::create(['first_name'=>'Synthetic','last_name'=>'Reviewer','email'=>'fixture-enrollment@example.test','password'=>'synthetic-password','role_id'=>$role->id]);
-            $class=\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::class;
+            $class=\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::class;
             $review=new $class($actor->id,$server->id,null,'configure',$class::ticket($actor->id,$server->id,null,'configure',$class::stamp($server->id,null)),'Synthetic fixture account enrollment');
         }
         $binding = $bindings->configure($server->id, $key, $environment, ['token' => $identities[$key]??'account-'.$key],$review);

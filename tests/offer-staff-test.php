@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\{Auth,Crypt,DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Intent,OfferState,Query,StaffCommands,Writer,Projection};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview as Review;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 expect(is_file(dirname(__DIR__).'/Domains/Catalogue/StaffCommands.php'), 'Reviewed staff commands need the Writer-owned atomic entry');
 require __DIR__.'/Support/offer-commerce.php';
 $fixture=offerCommerceFixture();extract($fixture);tldPanel();pinStaffClock($now);

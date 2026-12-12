@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Renewal\Cycle;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
 use App\Models\Server;
-use Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 /** Staff-reviewed renewal billing switches and calendar. Native server settings stay the only source; issued debts keep their own calendar. */
 final class RenewalBillingSettings
 {

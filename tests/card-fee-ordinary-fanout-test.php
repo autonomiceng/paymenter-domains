@@ -6,7 +6,8 @@ require __DIR__.'/Support/staff-tlds.php';
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\{Price,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{CardFee,StaffSettingsReview as Review};
+use Paymenter\Extensions\Servers\Domains\Services\CardFee;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 // The installed staff writer, native price rows and publication revisions are the affected boundary.
 extract(commerceFixture(true));tldPanel();

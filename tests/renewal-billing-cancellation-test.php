@@ -6,7 +6,8 @@ use App\Models\{Invoice, Service};
 use Illuminate\Support\Facades\{Artisan, DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation, Price};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow, DomainPage};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, HolderPricing, StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, HolderPricing};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 

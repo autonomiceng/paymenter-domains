@@ -6,7 +6,8 @@ use App\Models\{BillingAgreement,Gateway,Invoice};
 use Illuminate\Support\Facades\{Cache,Mail};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling,PricingRule,StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling,PricingRule};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal,EnomTestRenewal};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAutoPay;
 // The native payment hook must not read or lock unrelated invoice rows (SQLite has no row locks).

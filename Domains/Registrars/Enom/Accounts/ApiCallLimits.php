@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 /** Our runaway guard. Staff caps live on the one account row for each environment and login. */
 final class ApiCallLimits
 {

@@ -9,7 +9,8 @@ PHPUnit\TextUI\Configuration\Registry::init((new PHPUnit\TextUI\CliArguments\Bui
 use App\Models\{Invoice,Role,User};
 use Illuminate\Support\Facades\{Artisan,DB,Event,Queue,Schema};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{ContactRecovery,MoneyDecisions,RegistrarAnswers,StaffSettingsReview as Review};
+use Paymenter\Extensions\Servers\Domains\Services\{ContactRecovery,MoneyDecisions,RegistrarAnswers};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 $root=(string)getenv('CHECKOUT_BARRIERS');expect(is_dir($root),'Private barriers required');
 $phase=getenv('CHECKOUT_PHASE');$case=(string)getenv('CHECKOUT_CASE');$prefix=(string)getenv('SCHEMA_PREFIX');
 $signal=static fn(string $step)=>file_put_contents($root.'/'.$case.'-'.$step,'ready');

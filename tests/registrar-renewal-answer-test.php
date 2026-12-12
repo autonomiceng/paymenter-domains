@@ -8,7 +8,8 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Cost,FeedObserved,Qu
 use Paymenter\Extensions\Servers\Domains\Data\CostUnit;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Operation,Price};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,DomainBilling,RegistrarAnswers,HolderPricing,StaffSettingsReview as Review,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,DomainBilling,RegistrarAnswers,HolderPricing,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;

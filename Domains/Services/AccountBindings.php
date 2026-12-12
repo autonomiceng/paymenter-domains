@@ -14,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 
 // Binding policy adapted from Enom d2c55e2 Services/RuntimeGuard.php.
 final class AccountBindings
