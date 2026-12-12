@@ -40,6 +40,7 @@
             </div>
             @if ($error || $errors->has('domain'))<p id="domains-name-error" class="domains-error" role="alert">{{ $error ?? $errors->first('domain') }}</p>@endif
         </form>
+
         @if ($notice)
             <div class="domains-notice domains-notice--warn" role="status"><span class="domains-status domains-tone-warn" aria-hidden="true"></span><div>{{ $notice }}</div></div>
         @endif
@@ -47,6 +48,7 @@
         @if ($results)
             <section aria-labelledby="domains-results-heading">
                 <h2 id="domains-results-heading" class="domains-sr">Results for {{ $sld }}</h2>
+                {{-- One serial check queue: the typed name first, then each suggestion fills its tile or drops out. --}}
                 <div tabindex="-1" autofocus aria-labelledby="domains-results-heading" data-register-results
                     data-support-url="{{ \Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl() }}" data-domains-results="{{ route('domains.domains.check') }}"
                     data-request-key="{{ $checkKey }}" @if ($replace) data-replace="{{ $replace['id'] }}" @endif @if ($notice) data-instead="1" @endif>
@@ -72,7 +74,6 @@
         @else
             @include('domains::storefront.ending-prices')
         @endif
-        <p class="domains-endings">All amounts in USD.</p>
     @endif
 </div>
 </div>
