@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 /** Checks the independent input cutoff before an acquisition can claim or recover. */
 final class ExecutionWindow
 {

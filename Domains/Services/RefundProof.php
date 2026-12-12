@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttemp
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections;
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 /** Payment-return proof. Sent finality never grants definitely-unsent proof or retry authority. */
 final class RefundProof
 {

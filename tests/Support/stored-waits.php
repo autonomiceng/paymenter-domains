@@ -4,7 +4,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
-use Paymenter\Extensions\Servers\Domains\Services\TransferInputs;
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 
 /**
  * The waits a native operation can be in before its first attempt: unpaid, unpaid with a late receipt on its cancelled

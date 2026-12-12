@@ -12,6 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAttempt, AcquisitionResult, OperationAttempts, OperationSchema, OperationWriter, PurchaseSendState, OperationEvent, Operations, StepKey, Transition};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingNativeIdentity;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 
 /** Local contact-only recovery. Never sends, refunds, releases a name or reinterprets a provider result. */
 final class ContactRecovery

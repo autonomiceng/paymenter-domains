@@ -12,7 +12,8 @@ use Illuminate\Support\Facades\{Auth, Cache, Queue};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionLane, AcquisitionResult};
-use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, FundsWaits, PricingRule, Refunds, StaffOperationReview, TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, FundsWaits, PricingRule, Refunds, StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 staffPanel();app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);app()->instance(Refunds::class,new Refunds($clock));
@@ -30,7 +31,7 @@ foreach ([true,false] as $enabled) {
     checkedWait(StoredWait::missingCode($op),fn()=>$claims->holdUnclaimed($op->id,'write_rate_limited'),fn()=>$state->calls,'Defensive unclaimed hold preserves editable input');
 }
 $request=Illuminate\Http\Request::create('/internal-transfer-input','POST'); $request->request->set('transfer_code',str_repeat('x',12)); $request->setUserResolver(fn()=>$user); $inputs->submitCode($request,$op->id);
-expect(Paymenter\Extensions\Servers\Domains\Services\TransferInputs::validCode($op->fresh()->payload['epp']??null),'Later owner input remains editable');
+expect(Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs::validCode($op->fresh()->payload['epp']??null),'Later owner input remains editable');
 $op=$newTransfer(placeholderComFixtureName('disabled-transfer-placeholder.com')); $makeTransfer(0,new Paymenter\Extensions\Servers\Domains\Services\WriteFeatures(registration:true));
 same('held',$engine->execute($op->id)->state,'Default off transfer gate'); same([],$state->calls,'Registration permission grants no transfer permission');
 $funded=$newTransfer(placeholderComFixtureName('refuse-enom-placeholder.com'));
@@ -222,7 +223,7 @@ $state->calls = [];
 $held = $engine->execute($op->id);
 same('transfer_not_registered', $held->safe_code, 'Registry absence holds the purchase before seal');
 commerceReject(fn () => $act($held, 'refund'));
-$clock->instant = Paymenter\Extensions\Servers\Domains\Services\TransferInputs::deadline($held, $clock->now())->modify('+1 second');
+$clock->instant = Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs::deadline($held, $clock->now())->modify('+1 second');
 $act($held, 'refund');
 $closed = $held->fresh();
 expect(OperationTerminalProof::safe($closed, $closed->domain), 'After cutoff, the retained unsent purchase proves the cancellation');

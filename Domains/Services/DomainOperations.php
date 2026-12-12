@@ -14,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPreflight;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestCalls};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer;
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 
 /** Dormant internal facade; no installed queue registration, completion or refund policy. */
 final class DomainOperations
