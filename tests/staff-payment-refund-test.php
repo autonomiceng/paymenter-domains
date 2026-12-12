@@ -92,7 +92,11 @@ same($original,$before(),'Review changes neither request nor payment');
 $grant(array_diff($rights,[Staff::COSTS]));
 $refused(fn()=>$review($row));
 $refused(fn()=>$decide($row,$q,$split));
-$grant(array_diff($rights,[StaffHoldingReview::permission('stop')]));
+$withoutStop=array_diff($rights,[StaffHoldingReview::permission('stop')]);
+$grant($withoutStop);
+$restricted=$review($row)['lines'];
+same(['wait',true,0,null,true],[$restricted[$id]['effect'],$restricted[$id]['refusal']!==null,$restricted[$id]['suggested_minor'],
+    $restricted[$hosting->id]['refusal'],$restricted[$hosting->id]['suggested_minor']>0],'Missing stop permission disables only the line that would change auto-renew');
 $refused(fn()=>$decide($row,$q,$split));
 $grant($rights);
 StaffCard::$wrongAmount=true;
@@ -109,7 +113,10 @@ $after=$before();
 same($result,$decide($row,$q,$split),'Same review replays the original result');
 $refused(fn()=>$decide($row,$q,[$id=>400,$hosting->id=>600]));
 same([$after,2],[$before(),StaffCard::$requests],'Replay and changed split never call the gateway again');
+$grant($withoutStop);
 $next=$review($row);
+same(null,$next['lines'][$id]['refusal'],'A domain already off needs no stop permission');
+$grant($rights);
 same([7500,300,700,10000,0],[$next['refundable_minor'],$next['lines'][$id]['returned_minor'],$next['lines'][$hosting->id]['returned_minor'],
     PricingRule::minor($bill->fresh()->total),$bill->adjustmentNotes()->count()],'The prior local credit and each staff share count once while the debt remains');
 $noRetry($selected);
@@ -127,6 +134,9 @@ $refused(fn()=>$decide($payment,$beforeClaim,[$claimed->invoice_item_id=>200]));
 $payment=$cardFor($invoice);
 $line=$op->invoice_item_id;
 $old=$review($payment);
+$unsent=$old['lines'][$line];
+same(['wait',0,true],[$unsent['effect'],$unsent['suggested_minor'],str_contains($unsent['refusal']??'','Cancel and refund')],'An unsent renewal requires cancellation through the request');
+$refused(fn()=>$decide($payment,$old,[$line=>200]));
 [$renew,$wire,$completion]=$compose($binding);
 same('pending',$renew->run($op->id,$wire)->state,'Registrar has accepted the request');
 same('wait',$review($payment)['lines'][$line]['effect'],'An unconfirmed term cannot be refunded');
@@ -143,12 +153,14 @@ same([true,false,'2028-10-18'],[RenewalStop::ownerOff($policy),RenewalStop::bloc
 DB::transaction(fn()=>$invoice->adjustmentNotes()->create(['type'=>'credit','amount'=>'-2.00','description'=>'Separate adjustment','status'=>App\Enums\AdjustmentNoteStatus::Active]));
 same($keep['lines'][$line]['share_minor']-200,$review($payment)['lines'][$line]['remaining_minor'],'The later note does not deduct the same refund again');
 
-[$op,$domain,$binding,$invoice]=$makeRenewal(placeholderComFixtureName('staff-unsent-placeholder.com'));
-$payment=$cardFor($invoice);
-$expiry=$domain->provider_expires_at;
-$decide($payment,$review($payment),[$op->invoice_item_id=>200]);
-$noRetry($op);
-$writes=$state->writes;
-$runRenewal($op,$binding);
-same(['rejected',$expiry->format('Y-m-d'),$writes,0],[$op->fresh()->state,$domain->fresh()->provider_expires_at->format('Y-m-d'),$state->writes,$invoice->adjustmentNotes()->count()],'Closed renewal cannot spend or waive');
+// A separate, unpaid renewal cannot spend the completed registration's payment.
+[$pending,$domain,,$unpaid]=$makeRenewal(placeholderComFixtureName('staff-unpaid-placeholder.com'),false);
+$purchase=$domain->operations()->where('action','register')->sole();
+$payment=$cardFor($purchase->invoice);
+$untouched=fn()=>[$pending->fresh()->getRawOriginal(),$unpaid->fresh()->getRawOriginal(),$unpaid->adjustmentNotes()->count(),$unpaid->transactions()->count()];
+$before=$untouched();
+$quote=$review($payment);
+same('keep',$quote['lines'][$purchase->invoice_item_id]['effect'],'An unpaid renewal permits refunding the completed term');
+$decide($payment,$quote,[$purchase->invoice_item_id=>200]);
+same($before,$untouched(),'The unpaid request and invoice stay intact');
 $nativeSuccessful=true;

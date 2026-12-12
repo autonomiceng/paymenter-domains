@@ -36,7 +36,7 @@ final class StaffRefund
         try {
             $peers = InvoiceMoney::peers([$invoiceId]);
             $anchor = self::anchor($peers);
-            $l = HoldingLocks::take($anchor->domain??throw new StaffReviewRefused(self::CHANGED), advisory:true, completeInvoices:true);
+            $l = HoldingLocks::take($anchor->domain??throw new StaffReviewRefused(self::CHANGED), $actor->id, advisory:true, completeInvoices:true);
             [$invoice,$payment] = self::payment($l,$invoiceId,$paymentId);
             $invoice->setRelation('items',$l['items']->where('invoice_id',$invoiceId));
             $money = InvoiceMoney::project($invoice,$l['transactions']->where('invoice_id',$invoiceId),$peers);
@@ -231,6 +231,7 @@ final class StaffRefund
             // A later credit note can reduce the current share, but cannot consume the same refund twice.
             $remaining = max(0,min($share,$basis-$returned));
             [$effect,$blocked] = $op ? self::effect($op,$holding) : ['none',null];
+            if ($op && !$blocked && ($blocked = OwnerAutoRenew::staffOffRefusal($holding))) { $effect = 'wait'; }
             $suggested = $blocked ? 0 : min($left,$remaining);
             $left -= $suggested;
             $cost = $op?->cost['actual']??null;
@@ -252,22 +253,36 @@ final class StaffRefund
         if ($op->return_to!==null || ($op->state==='rejected' && !RefundCandidates::staffClosed($op))) {
             return ['wait',self::RECOVERY];
         }
-        if ($l['operations']->contains(fn($other)=>$other->id!==$op->id && $other->action==='renew'
-            && !in_array($other->state,['succeeded','rejected'],true))) { return ['wait',self::WAIT]; }
+        foreach ($l['operations'] as $other) {
+            if ($other->id===$op->id || $other->action!=='renew' || in_array($other->state,['succeeded','rejected'],true)) { continue; }
+            if (!self::unsent($other,$l)) { return ['wait',self::WAIT]; }
+            // Renewal execution cannot admit an unpaid request. Its invoice and term remain separate.
+            if ($other->funding_basis==='paid_invoice' && $l['invoices']->firstWhere('id',$other->invoice_id)?->status===Invoice::STATUS_PENDING) { continue; }
+            return ['wait','A separate renewal request for this domain is still open. Complete or cancel that request, then reopen Refund.'];
+        }
         if ($op->state==='succeeded') { return ['keep',null]; }
         if (RefundCandidates::staffClosed($op)) { return ['closed',null]; }
-        if (!in_array($op->state,Refunds::OPEN,true) || Operations::worker($op)) { return ['wait',self::WAIT]; }
+        if (!self::unsent($op,$l)) { return ['wait',self::WAIT]; }
+        if (in_array($op->action,['renew','privacy_renew'],true)) {
+            return ['wait','This renewal has not been sent to the registrar. Open the request and choose Put on hold if needed, then Cancel and refund. This closes the request, returns the remaining payment and lets you renew the domain again.'];
+        }
+        return ['close_unsent',null];
+    }
+
+    private static function unsent(Operation $op,array $l): bool
+    {
+        if (!in_array($op->state,Refunds::OPEN,true) || Operations::worker($op)) { return false; }
         $attempt = match ($op->action) {
             'renew'=>OperationAttempts::current($op->id,StepKey::renew(),!$l['advisory']),
             'register','transfer'=>$op->acquisitionAttemptFacts(),
             default=>$op->managementAttemptFacts(),
         };
-        if ($attempt?->current && !$attempt->released) { return ['wait',self::WAIT]; }
+        if ($attempt?->current && !$attempt->released) { return false; }
         try {
             if (in_array($op->action,['register','transfer'],true)) {
                 OperationTerminalProof::requireClosable($op,$l['domain'],$l['operations'],app(Clock::class)->now());
             } else { RefundProof::requireUnsent($op,$l['domain']); }
-        } catch (\DomainException) { return ['wait',self::WAIT]; }
-        return ['close_unsent',null];
+        } catch (\DomainException) { return false; }
+        return true;
     }
 }

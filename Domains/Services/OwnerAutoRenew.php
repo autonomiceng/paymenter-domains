@@ -33,12 +33,16 @@ final readonly class OwnerAutoRenew
             $this->save($l,$actor,$enabled);
         });
     }
+    public static function staffOffRefusal(array $l): ?string
+    {
+        return RenewalStop::ownerOff($l) || $l['staff']?->hasPermission(StaffHoldingReview::permission('stop'))
+            ? null : 'You cannot turn off auto-renew. Ask domain staff with permission to turn off renewal invoices.';
+    }
     public function offForStaffLocked(array $l): void
     {
         if (RenewalStop::ownerOff($l)) { return; }
-        if (($l['advisory']??true) || DB::transactionLevel()!==1 || !$l['staff']?->hasPermission(StaffHoldingReview::permission('stop'))) {
-            throw new StaffReviewRefused('You cannot turn off auto-renew. Ask domain staff with permission to turn off renewal invoices.');
-        }
+        if (($l['advisory']??true) || DB::transactionLevel()!==1) { throw new \LogicException('Staff changes require holding locks.'); }
+        if ($refusal=self::staffOffRefusal($l)) { throw new StaffReviewRefused($refusal); }
         $this->save($l,$l['staff'],false);
     }
     private function save(array $l,User $actor,bool $enabled): void
