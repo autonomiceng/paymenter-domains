@@ -49,7 +49,7 @@ same(null,$tld->catalogue_facts,'Bulk prices invent no provider support facts');
 \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::resolve(\Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork::class)->requestFacts($binding,'com');\Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::resolve(\Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork::class)->accountTurn($server->id);
 $facts=OfferState::facts($tld->fresh()->catalogue_facts);
 same([1],$facts->terms['register'],'Cold registry reads prove only returned registration terms');
-same([1],$facts->terms['renew']??[],'Normalized positive bulk renewal proves exactly one annual term');
+same(range(1,10),$facts->terms['renew']??[],'Four enabled renewal brackets cover one to ten years');
 // The second ending has registration prices but no positive annual renewal row. Registry metadata alone cannot fill that gap.
 \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::resolve(\Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork::class)->requestFacts($binding,'net');
 \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::resolve(\Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork::class)->accountTurn($server->id);
