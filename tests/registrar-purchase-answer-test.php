@@ -26,7 +26,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 app()->instance(Clock::class,$clock);app()->instance(AccountBindings::class,$bindings);
 $staff=commerceUser();$role=App\Models\Role::create(['name'=>'Purchase answers','permissions'=>['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.operations.credit','admin.domains.manage','admin.invoices.update']]);$staff->update(['role_id'=>$role->id]);
-$settings=new StaffSettingsWrites($native,$bindings);
+$settings=new StaffSettingsWrites($bindings);
 $staffCredit = static function ($op) use ($staff, $clock): void {
     $op->refresh(); $domain = $op->domain;
     $ticket = StaffOperationReview::ticket($staff->id, $domain->id, $op->id, 'credit', StaffOperationReview::stamp($op, $domain), $clock);

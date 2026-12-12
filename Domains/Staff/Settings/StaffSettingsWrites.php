@@ -8,11 +8,10 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Tld};
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,RequestBudget,RequestContext,RequestOrigin,SystemClock};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\SandboxEnrollment;
-use Paymenter\Extensions\Servers\Domains\Installation\{Installer,Verification};
+use Paymenter\Extensions\Servers\Domains\Installation\Verification;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomTestRenewal, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceReads, EnomLiveActivation, FreshInstallation, HistoryAcceptances, RegistrarAnswers, Runtime, RuntimePorts, UnpaidHoldSetting};
 /** Local reviews and deliberately composed account reads; connection access defaults off. */
 class StaffSettingsWrites
@@ -22,7 +21,7 @@ class StaffSettingsWrites
     public const CHECKS_OFF='Connection checks are unavailable.';
     public const NOT_VERIFIED='Connection not verified.';
     public const SANDBOX_CONFIRM='Sandbox contract confirmation required.';
-    public function __construct(private readonly NativeCatalogue $native,private readonly AccountBindings $bindings,private readonly bool $allowInjectedProbes=false) {}
+    public function __construct(private readonly AccountBindings $bindings,private readonly bool $allowInjectedProbes=false) {}
     protected function catalogue(): ?\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands
     {return \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::resolve(\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::class);}
     public static function workerBlocker(): ?string
@@ -90,7 +89,6 @@ class StaffSettingsWrites
                 }
                 if((bool)$live->processing_enabled===$enabled){throw new \DomainException(self::PROCESSING_UNCHANGED);}
                 $this->bindings->setProcessing($r->serverId,$enabled,function($server,$account):void {
-                    Installer::legacy();
                     if(self::processingBlocker($account)!==null){
                         throw new \DomainException(self::WORKERS_REQUIRED);
                     }

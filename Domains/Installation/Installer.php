@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Installation;
 
-use App\Models\{NotificationTemplate,Server,Setting};
+use App\Models\{NotificationTemplate,Setting};
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Migrations\Migrator;
 use Illuminate\Support\Facades\{Cache,DB};
@@ -21,20 +21,10 @@ final class Installer
     public const CONTRACT = 'b26d0544921d372ee9ed0041440ef72ee6dbfa7dc98983684b7feb219d605675';
     public const MESSAGE = 'Domains catalogue activation is missing or incompatible. Verify the installation before processing.';
     public const STAFF = 'Ask your site admin to verify the Domains installation, then try again.';
-    public const LEGACY_ACTIVE='Pause processing on every legacy Enom server before installing or enabling Domains.';
 
     private static ?self $owner = null;
     private static bool $upgrading = false;
     private function __construct(private readonly string $intent, private readonly string $manifest) {}
-
-    public static function legacy(): void
-    {
-        foreach (Server::where('extension','Enom')->get() as $server) {
-            // Server extensions boot even when their native enabled switch is off.
-            $value = $server->settings()->where('key','operations_enabled')->first()?->value;
-            if (filter_var($value, FILTER_VALIDATE_BOOLEAN)) { throw new \DomainException(self::LEGACY_ACTIVE); }
-        }
-    }
 
     public static function requireCompatible(): void
     {
@@ -50,7 +40,7 @@ final class Installer
     /** Install fresh, or verify and refresh retained data; never adopt history without its installation record. */
     public static function install(): void
     {
-        OperationClaims::outside(); self::legacy();
+        OperationClaims::outside();
         if (self::uninstalled()) { Runtime::register(); self::installFresh(); SiteDnsDefault::ensure(); return; }
         self::requireCompatible();
         self::retained();
@@ -61,7 +51,7 @@ final class Installer
     /** The native lifecycle entry: create durable intent, migrate and activate, or hand over to the retained path. */
     public static function installFresh(): void
     {
-        OperationClaims::outside(); self::requireCompatible(); self::legacy();
+        OperationClaims::outside(); self::requireCompatible();
         Cache::lock('domains-fresh-installation', 60)->block(5, static function (): void {
             self::connectionLock('domains-install-', self::run(...));
         });

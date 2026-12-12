@@ -73,15 +73,15 @@ function fixtureObserveOfferFacts(CallerPorts $ports,FakeClock $clock,$binding,a
         $ports->apply(new \Paymenter\Extensions\Servers\Domains\Catalogue\FactsObserved($binding,$name,$facts),$ports->readOffers($q,Context::Staff)[0]->revision);
     }
 }
-function fixtureObserveOfferEntry(CallerPorts $ports,FakeClock $clock,\Paymenter\Extensions\Servers\Domains\Data\CatalogueEntry $entry): void
+function fixtureObserveOfferEntry(CallerPorts $ports,FakeClock $clock,\Paymenter\Extensions\Servers\Domains\Data\AccountBinding $binding,string $tld,array $rates): void
 {
     $clock->instant=$clock->now()->modify('+1 second');$costs=[];
-    foreach($entry->rates as $rate){
+    foreach($rates as $rate){
         $costs[]=new \Paymenter\Extensions\Servers\Domains\Catalogue\Cost($rate->action,$rate->term,$rate->perYear!==null,$rate->perYear,
             \Paymenter\Extensions\Servers\Domains\Data\CostUnit::Annual,$rate->source,$clock->now(),$clock->now()->modify('+1 day'));
     }
-    $q=new Query($entry->binding,[$entry->tld],'register');
-    $ports->apply(new \Paymenter\Extensions\Servers\Domains\Catalogue\FeedObserved($entry->binding,$entry->tld,$costs),$ports->readOffers($q,Context::Staff)[0]->revision);
+    $q=new Query($binding,[$tld],'register');
+    $ports->apply(new \Paymenter\Extensions\Servers\Domains\Catalogue\FeedObserved($binding,$tld,$costs),$ports->readOffers($q,Context::Staff)[0]->revision);
 }
 
 function activeFixtureStorefront(AcquisitionOffers $offers,$native,$bindings,$eligibility,$clock): \Paymenter\Extensions\Servers\Domains\Services\Storefront

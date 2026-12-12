@@ -9,7 +9,7 @@ use App\Models\{Category, Currency, Order, Product, Property, Server, Service};
 use Filament\Facades\Filament;
 use Illuminate\Http\Request;
 use Illuminate\Routing\RouteCollection;
-use Illuminate\Support\Facades\{DB, View};
+use Illuminate\Support\Facades\View;
 use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -97,12 +97,7 @@ try {
     app()->instance('request', $oldRequest);
 }
 
-DB::table('settings')->where('id', $setting->id)->update(['value' => '1']);
 $createServer = Livewire::actingAs($staff)->test(CreateServer::class);
-$createServer->fillForm(['name' => 'Refused native registrar', 'extension' => 'Domains'])->call('create')->assertHasFormErrors(['extension']);
-expect(!Server::where('name', 'Refused native registrar')->exists(), 'Active legacy refusal precedes persistence');
-DB::table('settings')->where('id', $setting->id)->update(['value' => '0']);
-
 $createServer->fillForm(['name' => 'New installed registrar', 'extension' => 'Domains'])->call('create')->assertHasNoFormErrors();
 expect(Server::where('name', 'New installed registrar')->exists(), 'Native create form installs before persistence');
 

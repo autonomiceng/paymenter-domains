@@ -10,7 +10,6 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,LiveActivationEvidence
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,HistoryAcceptance};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Presentation\Missing;
-use Paymenter\Extensions\Servers\Domains\Installation\Installer;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 /** Local readiness and retained receipts only. No transport, feature writes or processing authority. */
@@ -123,7 +122,6 @@ final class LiveActivation
             }
             foreach(self::FEATURES as $feature){if(($features[$feature]??false)&&!$this->provider->enabled($b,$feature)){throw new \DomainException(ucfirst($feature).' setup Missing. Ask your site admin to enable it for this account.');}}
             if(!app(RuntimePorts::class)->accepted($a)){throw new \DomainException('Site setup Missing. Ask your site admin to install the registrar runtime.');}
-            Installer::legacy();
         });
         if(StaffSettingsWrites::workerBlocker()!==null||!$this->workerReady()){
             $missing[]='Background worker Missing. Ask your site admin to start the scheduler and shared queue, cache and sessions; this page cannot start server processes.';

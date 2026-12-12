@@ -12,7 +12,6 @@ final class Installation
     public const SCHEMAS = Registry::SCHEMAS;
     public const VERIFIED_KEY = Verification::KEY;
 
-    public static function legacy(): void { Installer::legacy(); }
     public static function tables(): array { return Registry::tables(); }
     public static function expectedTables(): array { return Registry::expectedTables(); }
     public function install(): void { Installer::install(); }

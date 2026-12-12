@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 app()->instance(Clock::class, $clock); app()->instance(AccountBindings::class, $bindings);
-$settings = new StaffSettingsWrites($native, $bindings);
+$settings = new StaffSettingsWrites($bindings);
 $staffWith = static function (array $permissions, string $name) {
     $staff = commerceUser(); $role = \App\Models\Role::create(['name' => $name, 'permissions' => $permissions]); $staff->update(['role_id' => $role->id]); return $staff;
 };

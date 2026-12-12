@@ -6,7 +6,7 @@ require __DIR__.'/native-app.php';
 require __DIR__.'/Support/adoption-confirm.php';
 use App\Models\{Order,Server,Service};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Data\{CatalogueEntry,CatalogueRate,Environment};
+use Paymenter\Extensions\Servers\Domains\Data\{CatalogueRate,Environment};
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\Target;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Tld};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainBilling, HolderPricing, LiveReservations, LocalAccountEnrollment};

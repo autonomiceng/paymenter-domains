@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Execution\{TransferPolling,Tra
 app()->instance(Clock::class,$clock);app()->instance(AccountBindings::class,$bindings);
 $staff=commerceUser();$permissions=['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.operations.credit','admin.domains.manage','admin.invoices.update'];
 $role=App\Models\Role::create(['name'=>'Registrar answers','permissions'=>$permissions]);$staff->update(['role_id'=>$role->id]);
-$settings=new StaffSettingsWrites($native,$bindings);
+$settings=new StaffSettingsWrites($bindings);
 $staffCredit = static function ($op) use ($staff, $clock): void {
     $op->refresh(); $domain = $op->domain;
     $ticket = StaffOperationReview::ticket($staff->id, $domain->id, $op->id, 'credit', StaffOperationReview::stamp($op, $domain), $clock);

@@ -17,7 +17,7 @@ $staff->update(['role_id' => App\Models\Role::create(['name' => 'Renewal proof o
     'admin.domains.view', 'admin.domains.manage-policy', 'admin.domains.settings.enom_answer', 'admin.domains.manage', 'admin.invoices.update',
     'admin.domains.operations.resume_reads',
 ]])->id]);
-$settings = new StaffSettingsWrites($native, $renewBindings);
+$settings = new StaffSettingsWrites($renewBindings);
 // Not processed through the staff answer, with its own fresh registrar read; true when it is refused.
 $record = static function ($op) use ($staff, $settings, $clock, $renewBindings, $bindings): bool {
     $op = $op->fresh(); app()->instance(AccountBindings::class, $renewBindings);

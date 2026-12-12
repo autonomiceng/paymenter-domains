@@ -70,7 +70,7 @@ same(false,Account::where('server_id',$t->server_id)->sole()->processing_enabled
 ReminderSchedules::enroll($t->server_id);$row=ReminderSchedules::read($t->server_id);same(true,(bool)$row->enabled,'New connections default reminder schedules On');
 $u=staffUser(array_keys(\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::permissions()));
 $review=fn()=>new Review($u->id,$t->server_id,null,'processing',Review::ticket($u->id,$t->server_id,null,'processing',Review::stamp($t->server_id,null)),'Review processing configuration');
-$writer=new StaffSettingsWrites($native,$bindings);
+$writer=new StaffSettingsWrites($bindings);
 commerceReject(fn()=>$writer->run($review(),['enabled'=>true,'confirmed'=>false]));
 commerceReject(fn()=>$writer->run($review(),['enabled'=>true,'confirmed'=>true]));
 same(false,Account::where('server_id',$t->server_id)->sole()->processing_enabled,'No acceptance or shared workers means no activation');
@@ -86,12 +86,7 @@ commerceReject(fn()=>Server::findOrFail($t->server_id)->update(['extension'=>'En
 commerceReject(fn()=>Server::findOrFail($t->server_id)->delete());
 commerceReject(fn()=>Server::findOrFail($t->server_id)->update(['type'=>'other']));
 $changed=Server::findOrFail($t->server_id);$changed->extension='Enom';commerceReject(fn()=>$changed->delete());
-$legacy=Server::create(['type'=>'server','extension'=>'Enom','name'=>'Legacy','enabled'=>false]);
-$setting=$legacy->settings()->create(['key'=>'operations_enabled','value'=>false,'type'=>'boolean']);
-DB::table('settings')->where('id',$setting->id)->update(['value'=>'1']);
-try{$entry->installed();expect(false,'Legacy active writer refused');}catch(DomainException $e){expect(str_contains($e->getMessage(),'legacy Enom'),'Clear legacy pause message');}
-$legacy->settings()->where('key','operations_enabled')->update(['value'=>'0']);
 // Native Migrator skipping an already recorded migration must still verify retained shape.
 Schema::table('domains_runtime_turns',fn($b)=>$b->dropColumn('finished_at'));
 try{$entry->installed();expect(false,'Retained mismatch refused');}catch(RuntimeException $e){expect(str_contains($e->getMessage(),'schema mismatch'),'Retained schema checked even when migration recorded');}
-echo "Native install/upgrade/retention, duplicate boot, initial-observation seam, activation and legacy refusal passed.\n";$nativeSuccessful=true;
+echo "Native install/upgrade/retention, duplicate boot, initial-observation seam and activation passed.\n";$nativeSuccessful=true;

@@ -72,13 +72,9 @@ class_alias(App\Classes\Extension\Server::class,'Paymenter\\Extensions\\Servers\
 $control=Server::create(['type'=>'server','extension'=>'SyntheticHosting','name'=>'Unrelated hosting control','enabled'=>false]);
 Livewire::actingAs($staff)->test(EditServer::class,['record'=>$control->id])->callAction('delete')->assertSuccessful()->assertNotified('Deleted');
 expect(!Server::whereKey($control->id)->exists(),'Unrelated native server deletion continues');
-// Legacy processing exclusion and installation refusal are scoped model events, with no remaps.
+// Keep the separate model guard against enabling legacy processing.
 $legacy=Server::create(['type'=>'server','extension'=>'Enom','name'=>'Paused legacy','enabled'=>false]);
 $toggle=$legacy->settings()->create(['key'=>'operations_enabled','value'=>false,'type'=>'boolean']);
 serverSettingsReject(fn()=>$toggle->update(['value'=>true]));
-DB::table('settings')->where('id',$toggle->id)->update(['value'=>'1']);
-Livewire::actingAs($staff)->test(CreateServer::class)->fillForm(['name'=>'Legacy must refuse','extension'=>'Domains'])->call('create')->assertHasFormErrors(['extension']);
-expect(!Server::where('name','Legacy must refuse')->exists(),'Installation refusal precedes native persistence');
-DB::table('settings')->where('id',$toggle->id)->update(['value'=>'0']);
 same(0,$io->readers,'All native forms, local health and cached balance facts make zero provider reads');
 echo "Native server create, edit and lifecycle qualification passed.\n";$nativeSuccessful=true;
