@@ -27,6 +27,7 @@ final class ProfileContactOperations
         $contacts=ContactDetails::validate('namesilo',$op->payload['contacts']??null);
         if(count(array_unique(array_map(static fn($c)=>json_encode($c,JSON_THROW_ON_ERROR),$contacts)))!==1){throw new WriteHeld('contact_profile_proof_required');}
         $parameters=RegistrationProfiles::parameters($contacts['registrant']);
+        $parameters += RegistryInputs::validate('namesilo', $op->domain->tld, $op->payload['registry_schema'], $op->payload['registry'], $op->action);
         $step=$this->authority($op,function(Operation $r)use($op,$ctx):ProfileAttempt {
             $step=ProfileAttempt::load((int)$r->id,true);
             if($step){$this->matches($r,$op,$step);}

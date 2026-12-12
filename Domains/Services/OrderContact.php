@@ -14,7 +14,7 @@ final class OrderContact
     public static function begin(User $owner, #[\SensitiveParameter] mixed $input): void
     {
         self::clear();
-        if (!is_array($input) || array_diff(array_keys($input), ['contact', 'save_account'])
+        if (!is_array($input) || array_diff(array_keys($input), ['contact', 'save_account', 'us'])
             || !is_array($input['contact'] ?? null) || !is_bool($input['save_account'] ?? false)) {
             throw new ContactValidation(['contact']);
         }
@@ -23,12 +23,17 @@ final class OrderContact
 
     public static function clear(): void { request()->attributes->remove(self::ATTRIBUTE); }
 
-    public static function capture(User $owner, Tld $tld): array
+    public static function contacts(User $owner): array
     {
         $input = request()->attributes->get(self::ATTRIBUTE);
         if ($input !== null && ($input['owner'] ?? null) !== (int) $owner->id) { throw new \DomainException('Contact owner changed.'); }
-        $contacts = $input === null ? ContactDetails::collect($owner) : self::roles($input['contact']);
-        return ContactSetup::forOrder($tld, $contacts);
+        return $input === null ? ContactDetails::collect($owner) : self::roles($input['contact']);
+    }
+
+    public static function capture(User $owner, Tld $tld, string $action, int $item): array
+    {
+        return ContactSetup::forOrder($tld, self::contacts($owner), $action, $item,
+            request()->attributes->get(self::ATTRIBUTE)['us'][$item] ?? null);
     }
 
     public static function roles(#[\SensitiveParameter] array $contact): array
@@ -45,10 +50,10 @@ final class OrderContact
         }
     }
 
-    public static function saveRequested(User $owner, Tld $tld): void
+    public static function saveRequested(User $owner, #[\SensitiveParameter] array $contact): void
     {
         if (request()->attributes->get(self::ATTRIBUTE)['save_account'] ?? false) {
-            self::saveAccount($owner, self::capture($owner, $tld)['contacts']['registrant']);
+            self::saveAccount($owner, $contact);
         }
     }
 }

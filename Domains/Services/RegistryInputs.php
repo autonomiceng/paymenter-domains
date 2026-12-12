@@ -8,28 +8,68 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 final class RegistryInputs
 {
     public const UNSUPPORTED='Registry details are not supported for this ending.';
-    /** No registry-specific schema has been accepted. Missing schema is not an empty schema. */
-    public static function supported(string $registrar, string $tld, mixed $schema): bool
+    private const CATEGORY = ['C11'=>'US citizen', 'C12'=>'US permanent resident', 'C21'=>'US organization',
+        'C31'=>'Foreign business operating in the US', 'C32'=>'Foreign organization with a US office'];
+    private const PURPOSE = ['P1'=>'Business', 'P2'=>'Nonprofit', 'P3'=>'Personal', 'P4'=>'Education', 'P5'=>'Government'];
+    public const FOREIGN = ['C31', 'C32'];
+
+    public static function supported(string $registrar, string $tld, mixed $schema, string $action = 'register'): bool
     {
-        $parts = explode('.', $tld);
-        return Offers::supportsSales($registrar) && $schema === []
-            && !in_array($parts[array_key_last($parts)], ['us', 'ca', 'eu'], true);
+        if (!Offers::supportsSales($registrar) || !is_array($schema)) { return false; }
+        if ($tld === 'us') {
+            if ($registrar === 'namesilo') { return $action === 'register' && $schema === ['usnc','usap']; }
+            $names = array_column($schema, 'name');
+            sort($names);
+            return count($schema) === 3 && $names === ['global_cc_us','us_nexus','us_purpose'];
+        }
+        return $schema === [] && !preg_match('/(^|\\.)(us|ca|eu)$/D', $tld);
     }
 
-    public static function validate(string $registrar, string $tld, mixed $schema, #[\SensitiveParameter] mixed $values): array
+    /** Both checkout and the frozen request use only known options the registrar offers. */
+    public static function choices(string $registrar, array $schema): array
     {
-        // Preparation only: a trusted frozen setup can carry nexus inputs, but publication
-        // stays closed in supported() until collection and provider semantics are accepted.
-        if ($registrar === 'namesilo' && $tld === 'us' && $schema === []) {
-            self::nameSiloNexus($tld, $values);
-            return $values;
+        $choices = ['category'=>self::CATEGORY, 'purpose'=>self::PURPOSE];
+        if ($registrar === 'enom') {
+            $fields = array_column($schema, 'options', 'name');
+            $choices['country'] = array_diff_key(config('app.countries'), ['US'=>true, ''=>true]);
+            foreach (['category'=>'us_nexus','purpose'=>'us_purpose','country'=>'global_cc_us'] as $key=>$wire) {
+                $choices[$key] = array_intersect_key($choices[$key], array_flip(array_column($fields[$wire] ?? [], 'value')));
+            }
         }
-        // Endings such as .aaa.pro, for which Enom requires a profession, are intentionally refused.
-        // Add a general way to collect registry fields before enabling an individual ending.
-        if (!self::supported($registrar, $tld, $schema) || $values !== []) {
-            throw new \DomainException(self::UNSUPPORTED);
+        return $choices;
+    }
+
+    public static function forOrder(string $registrar, array $schema, int $item, #[\SensitiveParameter] mixed $input): array
+    {
+        $messages = ['category'=>'Choose your connection to the US.', 'purpose'=>'Choose how you will use this domain.',
+            'country'=>'Choose the country where the organization is registered.'];
+        $errors = [];
+        foreach (self::choices($registrar, $schema) as $key=>$options) {
+            if ($key === 'country' && !in_array($input['category'] ?? null, self::FOREIGN, true)) { continue; }
+            if (!is_string($input[$key] ?? null) || !isset($options[$input[$key]])) { $errors["us.$item.$key"] = $messages[$key]; }
         }
-        return [];
+        if ($errors) { throw new ContactValidation(array_keys($errors), $errors); }
+        if ($registrar === 'namesilo') { return ['usnc'=>$input['category'], 'usap'=>$input['purpose']]; }
+        $values = ['us_nexus'=>$input['category'], 'us_purpose'=>$input['purpose']];
+        if (in_array($input['category'], self::FOREIGN, true)) { $values['global_cc_us'] = $input['country']; }
+        return $values;
+    }
+
+    public static function validate(string $registrar, string $tld, mixed $schema, #[\SensitiveParameter] mixed $values, string $action = 'register'): array
+    {
+        if (!self::supported($registrar, $tld, $schema, $action)) { throw new \DomainException(self::UNSUPPORTED); }
+        if ($tld === 'us' && $action === 'register') {
+            if ($registrar === 'namesilo') {
+                self::nameSiloNexus($tld, $values);
+                return $values;
+            }
+            try {
+                $expected = self::forOrder($registrar, $schema, 0, ['category'=>$values['us_nexus'] ?? null,
+                    'purpose'=>$values['us_purpose'] ?? null, 'country'=>$values['global_cc_us'] ?? null]);
+                if ($expected === $values) { return $expected; }
+            } catch (ContactValidation) { throw new \DomainException(self::UNSUPPORTED); }
+        } elseif ($values === []) { return []; }
+        throw new \DomainException(self::UNSUPPORTED);
     }
 
     /** Explicit frozen category/purpose only; no defaults or arbitrary registry attributes. */

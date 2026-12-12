@@ -66,12 +66,15 @@ final class CartCheckoutRefresh
                     return;
                 }
                 if ($params !== []) { OrderContact::begin(Auth::user(), $params[0] ?? null); }
-                foreach ($admission->contactTlds() as $tld) { OrderContact::capture(Auth::user(), $tld); }
+                foreach ($admission->contactLines() as $item => ['tld'=>$tld, 'action'=>$action]) {
+                    OrderContact::capture(Auth::user(), $tld, $action, $item);
+                }
             } catch (ContactValidation $e) {
                 self::contactErrors($component, $e, $tld->registrar_key ?? 'enom');
-                $component->notify($params === []
+                if (str_starts_with($e->fields[0] ?? '', 'us.')) { $component->notify(implode(' ', $e->refusals), 'error'); }
+                else { $component->notify($params === []
                     ? 'Check your '.implode(', ', $e->labels()).' in Account. Save your details, then return to the cart and try checkout again.'
-                    : 'Check the domain contact details below before payment.', 'error');
+                    : 'Check the domain contact details below before payment.', 'error'); }
                 OrderContact::clear(); $returnEarly();
             } catch (\Throwable $e) { OrderContact::clear(); self::unavailable($component, $e); $returnEarly(); }
         });
@@ -163,8 +166,8 @@ final class CartCheckoutRefresh
         if (!Auth::check()) { return []; }
         try {
             OrderContact::begin(Auth::user(), $input); $phone = true;
-            foreach ($admission->contactTlds() as $tld) {
-                $saved = OrderContact::capture(Auth::user(), $tld)['contacts']['registrant'];
+            foreach ($admission->contactLines() as ['tld'=>$tld]) {
+                $saved = ContactDetails::validate($tld->registrar_key, OrderContact::contacts(Auth::user()))['registrant'];
                 $phone = ContactDetails::readablePhone($saved['phone'], $saved['country']);
             }
             return $phone;

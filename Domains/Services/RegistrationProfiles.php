@@ -26,6 +26,7 @@ final class RegistrationProfiles
         }
         $fields = ['fn' => 'first_name', 'ln' => 'last_name', 'cp' => 'company', 'ad' => 'address', 'ad2' => 'address2',
             'cy' => 'city', 'st' => 'state', 'zp' => 'zip', 'ct' => 'country', 'em' => 'email', 'ph' => 'phone'];
+        foreach (['usnc','usap'] as $key) { if (isset($parameters[$key])) { $fields[$key] = $key; } }
         foreach ($fields as $wire => $field) {
             if ($field === 'phone'
                 ? !\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\ContactReadback::phoneMatches($row[$field] ?? null, $parameters[$wire], $parameters['ct'])

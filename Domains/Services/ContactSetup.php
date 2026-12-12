@@ -11,13 +11,15 @@ final class ContactSetup
     private static bool $recovering = false;
 
     /** New orders must be ready before native Cart creates its invoice. Legacy capture stays read-only. */
-    public static function forOrder(Tld $tld, #[\SensitiveParameter] array $contacts): array
+    public static function forOrder(Tld $tld, #[\SensitiveParameter] array $contacts, string $action, int $item, #[\SensitiveParameter] mixed $choice): array
     {
         $contacts = ContactDetails::validate($tld->registrar_key, $contacts);
-        if (!RegistryInputs::supported($tld->registrar_key, $tld->tld, $tld->registry_fields)) {
+        if (!RegistryInputs::supported($tld->registrar_key, $tld->tld, $tld->registry_fields, $action)) {
             throw new \DomainException('Registry details are not supported for this order.');
         }
-        return ['contacts'=>$contacts, 'registry'=>[], 'registry_schema'=>$tld->registry_fields,
+        $registry = $tld->tld === 'us' && $action === 'register'
+            ? RegistryInputs::forOrder($tld->registrar_key, $tld->registry_fields, $item, $choice) : [];
+        return ['contacts'=>$contacts, 'registry'=>$registry, 'registry_schema'=>$tld->registry_fields,
             'setup_required'=>false, 'setup_fields'=>[], 'registry_supported'=>true];
     }
 
@@ -27,7 +29,7 @@ final class ContactSetup
         $contacts = ContactDetails::collect($owner); $fields = [];
         try { $contacts = ContactDetails::validate($tld->registrar_key, $contacts); }
         catch (ContactValidation $error) { $fields = $error->fields; }
-        $registry = RegistryInputs::supported($tld->registrar_key, $tld->tld, $tld->registry_fields);
+        $registry = $tld->tld !== 'us' && RegistryInputs::supported($tld->registrar_key, $tld->tld, $tld->registry_fields);
         return ['contacts' => $contacts, 'registry' => [], 'registry_schema' => $tld->registry_fields,
             'setup_required' => $fields !== [] || !$registry, 'setup_fields' => $fields, 'registry_supported' => $registry];
     }
@@ -38,7 +40,7 @@ final class ContactSetup
         if (!in_array($operation->action, ['register', 'transfer', 'contacts'], true)) { throw new \DomainException('Contact action unavailable.'); }
         ContactDetails::validate($operation->registrar_key, $operation->payload['contacts'] ?? null);
         RegistryInputs::validate($operation->registrar_key, $operation->domain->tld,
-            $operation->payload['registry_schema'] ?? null, $operation->payload['registry'] ?? null);
+            $operation->payload['registry_schema'] ?? null, $operation->payload['registry'] ?? null, $operation->action);
     }
 
     /** Mandatory acquisition claim gate in 19/20, under its current ordered locks. Queued is not ready. */

@@ -169,6 +169,11 @@ foreach ([Environment::Test, Environment::Live] as $environment) {
         $nameSiloWire->rows[$ending] = $nameSiloWire->rows['com'];
         $restricted = $feed->facts($ending, $context($binding))->facts;
         expect($restricted->registryFields !== [], 'The account price cannot supply registry details');
+        if ($ending === 'us') {
+            expect($restricted->saleInputs('namesilo','us','register',true), 'The .us form supplies the two required fields');
+            expect(!$restricted->saleInputs('namesilo','us','transfer',true), 'No .us transfer without nexus details');
+            continue;
+        }
         same(TldFacts::UNSUPPORTED[0], OfferTerms::unsupportedCause($restricted, 'namesilo', $ending), 'Staff see the registry details refusal');
     }
     $nameSiloWire->rows['ai'] = $nameSiloWire->rows['com'];

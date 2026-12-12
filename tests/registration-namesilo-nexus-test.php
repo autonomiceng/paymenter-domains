@@ -2,8 +2,76 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/namesilo-registration-base.php';
-use Paymenter\Extensions\Servers\Domains\Contracts\RegistrationTransport;
-use Paymenter\Extensions\Servers\Domains\Data\{Action, AdmittedOperation, DriverResult, Money, Query, RequestBudget, RequestContext, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\DomainSummaries;
-require __DIR__.'/Support/namesilo-nexus.php';
-$nativeSuccessful=true;echo "Native NameSilo registration scenario passed.\n";
+
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, Edit, Facts, FactsObserved, FeedObserved, Intent, Query};
+use Paymenter\Extensions\Servers\Domains\Data\{Action, CostUnit, Query as DomainQuery, RenewalStatus};
+use Paymenter\Extensions\Servers\Domains\Models\{Domain, Tld};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories;
+use Paymenter\Extensions\Servers\Domains\Services\RegistryInputs;
+
+$keys = array_flip(['usnc','usap','us_nexus','us_purpose','global_cc_us']);
+foreach ([$bindingFor(0), $bindingFor(1)] as $binding) {
+    $enom = $binding->registrarKey === 'enom';
+    $name = $binding->registrarKey.'-placeholder.us';
+    [, $renew] = RegistrarFactories::renewalCommand($binding)(RenewalStatus::Ordinary, new DomainQuery($name, Action::Renew, 1));
+    same([], array_intersect_key($renew, $keys), 'Renewals carry no registration choices');
+
+    $schema = ['usnc', 'usap'];
+    if ($enom) {
+        $schema = [];
+        foreach (['us_nexus'=>['C11','C12','C21','C31','C32'], 'global_cc_us'=>['CA','GB'], 'us_purpose'=>['P1','P2','P3','P4','P5']] as $field=>$values) {
+            $schema[] = ['name'=>$field, 'options'=>array_map(fn($value)=>['value'=>$value,
+                'requires'=>in_array($value,['C31','C32'],true)?['global_cc_us']:[]], $values)];
+        }
+    }
+    $facts = new Facts(['register'=>[1], 'renew'=>[1], 'transfer'=>[1]], $schema, true, false, false, 'synthetic', $now, $now->modify('+1 day'));
+    expect($facts->saleInputs($binding->registrarKey,'us','register',true), 'Collectable .us registration for '.$binding->registrarKey);
+    same($enom, $facts->saleInputs($binding->registrarKey,'us','transfer',true), 'Only Enom transfers need no new nexus data');
+    $query = new Query($binding, ['us'], 'register');
+    $revision = fn()=>$ports->readOffers($query, Context::Staff)[0]->revision;
+    $costs = [];
+    foreach (['register'=>'6.0000','renew'=>'8.0000'] as $action=>$price) {
+        $costs[] = new Cost($action, 1, true, $price, CostUnit::TermTotal, 'synthetic', $now, $now->modify('+1 day'));
+    }
+    $ports->apply(new FeedObserved($binding,'us',$costs),$revision());
+    $ports->apply(new FactsObserved($binding,'us',$facts),$revision());
+    $ports->apply(Edit::override($binding,'us',new Intent(sell:true,transfers:false)),$revision());
+    $ports->apply(Edit::seller($binding,'us',['register']),$revision());
+    $tld = Tld::where(['server_id'=>$binding->serverId,'tld'=>'us'])->sole();
+    $cart = commerceCart($user);
+    $item = commerceAdd($cart,$native->product($tld,'register'),$name);
+    app('request')->cookies->set('cart',$cart->ulid);
+    Illuminate\Support\Once::flush();
+    $checkout = view('domains::checkout-contact')->render();
+    if ($enom && ($out=$argv[1]??null)) {
+        require_once __DIR__.'/Support/render-artifacts.php';
+        writeRenderArtifact($out.'/checkout-us.html','<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>'.$checkout.'</body></html>');
+    }
+    $page = Livewire\Livewire::actingAs($user)->withCookies(['cart'=>$cart->ulid])->test(App\Livewire\Cart::class)->set('use_credits',false);
+    $input = ['contact'=>commerceOrderContact($user)];
+    $choice = $enom ? ['category'=>'C32','purpose'=>'P1','country'=>'GB'] : ['category'=>'C12','purpose'=>'P3'];
+    $expected = $enom ? ['us_nexus'=>'C32','us_purpose'=>'P1','global_cc_us'=>'GB'] : ['usnc'=>'C12','usap'=>'P3'];
+    $before = App\Models\Invoice::count();
+    foreach (array_keys($choice) as $missing) {
+        $page->call('checkout',$input+['us'=>[$item->id=>array_diff_key($choice,[$missing=>true])]])->assertHasErrors(["us.$item->id.$missing"]);
+        same($before,App\Models\Invoice::count(),'No invoice without '.$missing);
+    }
+    $page->call('checkout',$input+['us'=>[$item->id=>$choice]])->assertHasNoErrors();
+    $nexusOp = Domain::where('domain',$name)->sole()->operations()->sole();
+    same($expected,$nexusOp->payload['registry'],'Only the chosen registration attributes freeze with the operation');
+    Illuminate\Support\Facades\DB::table('invoices')->where('id',$nexusOp->invoice_id)->update(['status'=>'paid']);
+    App\Models\InvoiceTransaction::create(['invoice_id'=>$nexusOp->invoice_id,'amount'=>$nexusOp->amount,'fee'=>'0.00','status'=>'succeeded']);
+    $sent = []; $registration->calls=[]; $registration->mode='300';
+    $makeEngine($binding,static function($origin,$command,$parameters,$timeout)use(&$sent,$keys,$exchange,$enom) {
+        $sent[$command] = array_intersect_key($parameters,$keys);
+        if (!$enom) { return $exchange($origin,$command,$parameters,$timeout); }
+        same('https://resellertest.enom.com/interface.asp',$origin,'Enom TEST only');
+        return '<interface-response><Command>'.$command.'</Command><ErrCount>0</ErrCount><Done>true</Done><RRPCode>200</RRPCode><OrderID>1234</OrderID><ExpirationDate>2027-10-18</ExpirationDate></interface-response>';
+    });
+    if (!$enom) { require __DIR__.'/Support/namesilo-nexus.php'; }
+    $result = $runRegistration($nexusOp->fresh());
+    same($expected,$sent[$enom?'Purchase':'registerDomain']??null,'Registration sends the frozen choices');
+    if (!$enom) { same($expected,$sent['contactAdd'],'Fresh contact also carries the nexus'); }
+    same('pending',$result->state,'Accepted registration awaits charge proof');
+}
+$nativeSuccessful=true;echo "Native .us registration and renewal parameters passed.\n";
