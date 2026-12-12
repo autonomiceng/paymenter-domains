@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainEditActions,Staff}
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainObservation, ObservationSchema, OwnedDomains, OwnerPorts};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
-use Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms;
 $view()->assertSee('Email auth code');
@@ -29,8 +29,8 @@ same(['ns5.example.com','ns6.example.com'],$op->payload['nameservers'],'Same nor
 $op=$management->request($actor,$d->id,'nameservers',$op->payload,bin2hex(random_bytes(32)),$driver);
 $permissions=$actor->role->permissions;
 $actor->role->update(['permissions'=>[...$permissions,'admin.invoices.update',...array_map(
-    \Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::permission(...),
-    array_keys(\Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::ACTIONS))]]);
+    \Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::permission(...),
+    array_keys(\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::ACTIONS))]]);
 commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationWrites::hold($op,[]));
 foreach(['queued','held','rejected'] as $stateName){
     $op->update(['state'=>$stateName]);

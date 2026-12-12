@@ -10,7 +10,7 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\{ListOperations, ViewOperation};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 $out=$argv[1]??'';
 expect(is_dir($out)&&is_writable($out),'Output directory argument required');
 staffPanel(); [$held,$active,$long]=staffData(ordinaryCompleted:true);

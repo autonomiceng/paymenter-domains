@@ -4,7 +4,8 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\{Auth, Cache};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\ProfileAttempt;
-use Paymenter\Extensions\Servers\Domains\Services\{ContactStepRetries, LocalAccountEnrollment, OperationClaims, StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Services\{ContactStepRetries, LocalAccountEnrollment, OperationClaims};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 
 /** Installed invoices, native authority and staff release must exercise the actual acquisition engine. */

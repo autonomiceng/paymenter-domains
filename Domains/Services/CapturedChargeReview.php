@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 /** Review of an incurred charge. No new send, charge, refund or replacement of the original proof. The proof and the review
  * identity are read through the renewal attempt reader. */
 final class CapturedChargeReview

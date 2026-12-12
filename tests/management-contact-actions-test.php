@@ -7,7 +7,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\{ManagementCheck,Operatio
 use App\Models\Role;
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Data\{ManagementRequest,RequestBudget,RequestContext,RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence, OwnerPorts, StaffOperationReview, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence, OwnerPorts, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 [$d,$driver,$original]=$holding(placeholderComFixtureName('manage-contacts-placeholder.com'));$contact=$original->payload['contacts']['registrant'];$contact['first_name']='Changed';$contact['job_title']='Director';$op=$submit($d,$driver,'contacts',['role'=>'all','contact'=>$contact]);same('succeeded',$management->run($op->id,$driver)->state,'Four roles plus optional fields read back');$write=array_values(array_filter($state->calls,fn($v)=>$v[0]==='Contacts'))[0][1];same(false,isset($write['ContactType']),'All roles one command without single ContactType');same('Changed',$write['TechFirstName'],'All-role fields');

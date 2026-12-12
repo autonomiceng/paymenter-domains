@@ -10,7 +10,7 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\{ListOperations,ViewOperation};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{OperationActions,Staff};
-use Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 $out=$argv[1]??'';expect(is_dir($out)&&is_writable($out),'Output directory required');
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new \Paymenter\Extensions\Servers\Domains\Data\SystemClock);
 staffPanel();[$held,$active,$long]=staffData();$op=$held->operations()->sole();

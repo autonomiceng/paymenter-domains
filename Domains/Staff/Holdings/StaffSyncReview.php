@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffReason, StaffReviewRefused};
 /** Resume sync on a domain with no request to hold the review. Same locks, permission and writer as StaffOperationReview, with the row in the domain's staff history. */
 final class StaffSyncReview

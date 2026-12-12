@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttemp
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
-use Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 /** Plain text only. Policy is already loaded and its append-only history is capped at 100 entries. A renewal's send facts
  * come from its RenewalAttempt, read once per page and passed in. */
 final class StaffReviewHistory

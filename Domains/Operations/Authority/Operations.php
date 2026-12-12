@@ -7,7 +7,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementAttempt;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{ObligationAlerts, RequestAlerts, StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Services\{ObligationAlerts, RequestAlerts};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 
 /**
  * The one writer of operation rows: their state, reason and revision, every other column through Note, and the

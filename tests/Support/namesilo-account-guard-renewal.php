@@ -7,7 +7,7 @@ $writer->guardAccount(new Paymenter\Extensions\Servers\Domains\Data\RequestConte
 $releaseGuard=static function()use($staff,$renewal,$clock,$user):void {
     $fresh=$renewal->fresh();if($fresh->state!=='held'){return;}
     Illuminate\Support\Facades\Auth::login($staff);
-    $review=Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::class;
+    $review=Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::class;
     $ticket=$review::ticket($staff->id,$fresh->domain_id,$fresh->id,'release',$review::stamp($fresh,$fresh->domain->fresh()),$clock);
     (new Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations($clock))->run($staff,$fresh->domain_id,$fresh->id,'release',$ticket,'Review account configuration');
     Illuminate\Support\Facades\Auth::login($user);
