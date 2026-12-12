@@ -79,7 +79,7 @@ foreach(['succeeded','failed'] as $settles){
     same($beforeCredit+($settles==='succeeded'?PricingRule::minor($processing->amount):0),$cash(),'Only settled money returns, once');
     if($settles==='succeeded'){
         \Paymenter\Extensions\Servers\Domains\Services\ReminderSchedules::enroll($processing->server_id);
-        $notices=new \Paymenter\Extensions\Servers\Domains\Services\Reminders($clock,$renewBindings);
+        $notices=new \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders($clock,$renewBindings);
         expect($notices->remind($xd->id),'A settled cancelled receipt sends the return notice');
         same(false,$notices->remind($xd->id),'The return notice sends once');
         same('domains_domain_order_refunded',\Illuminate\Support\Facades\Mail::queued(\Paymenter\Extensions\Servers\Domains\Mail\DomainNotice::class)->last()->emailTemplate->key,'A closed renewal uses the return notice');

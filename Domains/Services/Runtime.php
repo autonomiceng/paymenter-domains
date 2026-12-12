@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Data\SystemClock;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 final class Runtime
 {
     private bool $booted=false;

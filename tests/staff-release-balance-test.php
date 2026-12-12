@@ -434,7 +434,7 @@ $cases = [
         same('held',$capped->fresh()->state,'The fourth automatic price retry stays held for staff');
         same($history,$capped->fresh()->policy['staff_actions'],'Exhausted automatic retries leave staff History unchanged');
         Queue::assertNotPushed(\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,fn($job)=>$job->operationId===$capped->id);
-        app(\Paymenter\Extensions\Servers\Domains\Services\Reminders::class)->remind((int)$capped->domain_id);
+        app(\Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders::class)->remind((int)$capped->domain_id);
         expect(\Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::open([(int)$capped->domain_id])->where('operation_id',$capped->id)->where('code','operation_review')->exists(),'An exhausted price hold retains its normal staff alert');
         $run($capped->fresh(),'release');same('queued',$capped->fresh()->state,'Staff Release still works after automatic tries run out');
         config(['domains.enom_writes.registration'=>false]);$capped=$lowEngine->execute($capped->id);

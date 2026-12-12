@@ -72,7 +72,7 @@ $cases['unpaid']=static function()use($fixed):void {extract($fixed);
         if($case==='manual_on'){
             $expiredDomain->update(['provider_expires_at'=>'2027-11-18']);$clock->instant=new DateTimeImmutable('2027-10-19T12:00:00Z');
             foreach([1,2] as $pass){
-                $key=DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Services\RenewalCycles::next(HoldingLocks::take($expiredDomain->fresh())));
+                $key=DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::next(HoldingLocks::take($expiredDomain->fresh())));
                 same('renew:'.$expiredDomain->id.':g'.$expiredDomain->authority_generation.':2027-11-18',$key,'Moved expiry permits a later cycle key: '.$pass);
             }
             $cycles->expireUnpaid($expiredDomain->id);same($after,$snapshot(),'Future expiry preserves cancelled history');
@@ -201,7 +201,7 @@ $cases['early']=static function()use($fixed):void {extract($fixed);
     // Staff and customer read the same billing date: at the issue date the invoice is the normal one for both.
     [$edge]=$earlyRenewal('renew-early-edge-placeholder.com','2027-09-20T12:00:00Z');app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);$edgeLabel=static fn()=>\Paymenter\Extensions\Servers\Domains\Admin\Support\Labels::requestStatus($edge->fresh())['reason'];
     $clock->instant=$at('2027-09-20T12:00:00Z');same(RequestStatus::earlyRenewal($edge->policy['calendar']['due']),$edgeLabel(),'Before the issue date staff read the early words');
-    $clock->instant=$at($edge->policy['calendar']['issue'].'T00:00:00Z');same(null,\Paymenter\Extensions\Servers\Domains\Services\RenewalCycles::early($edge->fresh(),$clock->now()),'On the issue date it is the normal invoice');
+    $clock->instant=$at($edge->policy['calendar']['issue'].'T00:00:00Z');same(null,\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::early($edge->fresh(),$clock->now()),'On the issue date it is the normal invoice');
     expect($edgeLabel()!==RequestStatus::earlyRenewal($edge->policy['calendar']['due']),'Staff stop saying early on the same date');
     $consumed('early');
 };
@@ -217,7 +217,7 @@ $cases['late']=static function()use($fixed):void {extract($fixed);
         $user->credits()->update(['amount'=>'0.00']);$made=$earlyRenewal($name,'2027-08-01T12:00:00Z');config(['settings.credits_auto_use'=>true]);$clock->instant=$at('2027-08-08T12:00:00Z');$cycles->closeEarlyUnpaid($made[1]->id);same('cancelled',$made[3]->fresh()->status,'The week closes the invoice');
         $clock->instant=$at('2027-08-09T12:00:00Z');return $made;
     };
-    $notes=static fn($domain)=>Operation::where('domain_id',$domain->id)->get()->map(fn($op)=>\Paymenter\Extensions\Servers\Domains\Services\RenewalCycles::lateNote($op))->filter()->values()->all();
+    $notes=static fn($domain)=>Operation::where('domain_id',$domain->id)->get()->map(fn($op)=>\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::lateNote($op))->filter()->values()->all();
     $words=static fn(string $amount)=>'Paid after this invoice closed. We added '.$amount.' to account credit. You can apply it on an invoice.';
     [$late,$lateDomain,,$lateInvoice]=$closed('renew-late-partial-placeholder.com');
     $pay::addPayment($lateInvoice->id,null,'1.00');$refunds->retryPending();

@@ -602,7 +602,7 @@ class ViewDomain extends RecordDetailPage
         // A renewal row that cannot be read is unsettled as far as this offer goes.
         try{if(self::renewalUnsettled($d)){return [];}
             if(\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop::stopped(\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop::read($d))||($d->renewal_policy['automatic_spend_paused']??false)){return [];}
-            return array_filter(app(\Paymenter\Extensions\Servers\Domains\Services\RenewalCycles::class)->complimentaryOptions((int)$d->id,Auth::user())['terms'],fn($t)=>$t['cost']!==null);
+            return array_filter(app(\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::class)->complimentaryOptions((int)$d->id,Auth::user())['terms'],fn($t)=>$t['cost']!==null);
         }catch(\Exception){return [];}
     }
     /** A renewal of this domain is open or unconfirmed, or one already renewed the current expiry: a free one now could renew it twice at our cost. */
@@ -618,7 +618,7 @@ class ViewDomain extends RecordDetailPage
             ->visible(fn()=>self::complimentaryTerms($d)!==[])
             ->modalHeading('Complimentary renewal')->modalSubmitActionLabel('Confirm complimentary renewal')->modalWidth('3xl')->modalFooterActionsAlignment(\Filament\Support\Enums\Alignment::End)
             ->schema(function()use($d):array {
-                try{$options=app(\Paymenter\Extensions\Servers\Domains\Services\RenewalCycles::class)->complimentaryOptions((int)$d->id,Auth::user());}catch(\Throwable){$options=['terms'=>[]];}
+                try{$options=app(\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::class)->complimentaryOptions((int)$d->id,Auth::user());}catch(\Throwable){$options=['terms'=>[]];}
                 $terms=self::complimentaryTerms($d);$company=\Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company();
                 // The domain's linked service owns its displayed annual price, even when owner requests are closed.
                 try{$service=$d->service;$annual=$service?->currency_code==='USD'?\Paymenter\Extensions\Servers\Domains\Services\PriceCatalogue::retail((string)$service->price):null;}catch(\Throwable){$annual=null;}
@@ -633,7 +633,7 @@ class ViewDomain extends RecordDetailPage
                     ]]))];
             })->action(function(array $data)use($d):void {
                 try {
-                    $cycles=app(\Paymenter\Extensions\Servers\Domains\Services\RenewalCycles::class);$options=$cycles->complimentaryOptions((int)$d->id,Auth::user());
+                    $cycles=app(\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::class);$options=$cycles->complimentaryOptions((int)$d->id,Auth::user());
                     $term=$options['terms'][(int)($data['years']??0)]??null;
                     if(!$term||$term['cost']===null){throw new \DomainException('Current registrar cost is missing.');}
                     $cycles->complimentary((int)$d->id,Auth::user(),$term['years'],new \Paymenter\Extensions\Servers\Domains\Data\Money($term['cost'],'USD'),'staff_complimentary_renewal');

@@ -15,7 +15,7 @@ final class Labels
     public static function requestStatus(\Paymenter\Extensions\Servers\Domains\Models\Operation $op, bool $ordersOff=false, ?StaffGrants $grants=null): array
     {
         $status=\Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::for(\Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::readsAs($op->state,$op->safe_code,$ordersOff));
-        if (($due=\Paymenter\Extensions\Servers\Domains\Services\RenewalCycles::early($op))!==null) { $status['reason']=\Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::earlyRenewal($due); }
+        if (($due=\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::early($op))!==null) { $status['reason']=\Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::earlyRenewal($due); }
         if ($op->safe_code!==null && isset(\Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::STATES[$op->state])) { $status['reason']=self::operationReason($op,$grants); }
         return $status;
     }
@@ -31,7 +31,7 @@ final class Labels
     }
     public static function operationReason(\Paymenter\Extensions\Servers\Domains\Models\Operation $op, ?StaffGrants $grants=null): ?string
     {
-        if (($late=\Paymenter\Extensions\Servers\Domains\Services\RenewalCycles::lateNote($op))!==null) { return $late; }
+        if (($late=\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::lateNote($op))!==null) { return $late; }
         if(RequestFacts::quietRegistrationDns($op)){
             return \Paymenter\Extensions\Servers\Domains\Services\RegistrationDns::pending($op,$op->domain)?'Domain registered. Chosen nameservers not confirmed':null;
         }

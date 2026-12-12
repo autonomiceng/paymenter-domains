@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource, Routin
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{DialogFooter,Staff};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting,StaffCatalogue,Capabilities};
-use Paymenter\Extensions\Servers\Domains\Services\RenewalCycles;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 extract(offerCommerceFixture());DialogFooter::boot();tldPanel();pinStaffClock($now);
 $actor=staffUser(array_keys(Staff::permissions()));Auth::login($actor);
 $probe=new ReflectionProperty(CallerRouting::class,'probe');

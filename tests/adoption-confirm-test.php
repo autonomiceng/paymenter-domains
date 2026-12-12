@@ -14,7 +14,8 @@ use Illuminate\Support\Facades\{DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Data\{Money, RenewalRequest};
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\StaffContext;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainBilling, DomainObservation, HoldingAnchor, HoldingLocks, RenewalCycles, RenewalFunding, RenewalReminders, RuntimeDispatch};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainBilling, DomainObservation, HoldingAnchor, HoldingLocks, RenewalFunding, RenewalReminders, RuntimeDispatch};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 // Confirmed adoption cases share one committed-fixture preparation; each case restores rows, schema, listeners,

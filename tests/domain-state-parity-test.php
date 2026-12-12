@@ -16,7 +16,7 @@ $rows=['domain'=>(array)DB::table('domains_domains')->where('id',$d->id)->first(
     'invoice'=>(array)DB::table('invoices')->where('id',$invoice->id)->first(),'order'=>(array)DB::table('invoices')->where('id',$op->invoice_id)->first()];
 $start=$clock->instant;$expiry=$d->provider_expires_at->format('Y-m-d');
 $requests=static fn(bool $on)=>$product->server->settings()->updateOrCreate(['key'=>'domains_manual_renewals_enabled'],['value'=>$on,'type'=>'boolean']);
-$retire=static fn()=>(new Paymenter\Extensions\Servers\Domains\Services\RenewalCycles($bindings,$clock))->retireUnpaid($cycle->id);
+$retire=static fn()=>(new Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles($bindings,$clock))->retireUnpaid($cycle->id);
 $off=Crypt::encryptString(json_encode(['owner_auto_renew'=>false]));
 // The renewal invoice as each view words it: paid, review, cancelled, closed, missing, or other (a due invoice, a planned date or nothing).
 $listInvoice=static function(array $r):string {

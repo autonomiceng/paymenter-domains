@@ -9,6 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalDecision;
 use Paymenter\Extensions\Servers\Domains\Renewal\{RenewalEligibility, RenewalPhase};
 use Paymenter\Extensions\Servers\Domains\Data\RenewalCode;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 /** Caller owns HoldingLocks. No snapshot or status label grants spending authority. */
 final class RenewalFunding
 {

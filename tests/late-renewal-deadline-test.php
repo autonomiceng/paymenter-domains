@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\{Cache,Mail};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts,StepKey};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling,EnomLateRenewal,EnomTestRenewal,PricingRule,RenewalAutoPay,StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling,EnomLateRenewal,EnomTestRenewal,PricingRule,StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAutoPay;
 // Review reproductions: switch pause/resume and the exact frozen funds deadline.
 require __DIR__.'/Support/reminder-mail.php';
 $cash=static fn()=>PricingRule::minor((string)(\App\Models\Credit::where('user_id',$user->id)->where('currency_code','USD')->value('amount')??'0.00'));
@@ -55,7 +56,7 @@ foreach(['on','off','unknown'] as $case){
     $observed[$case.'-replay']=[$cash()-$cashBefore,$state->writes-$before,$dinv->fresh()->status];$expected[$case.'-replay']=[PricingRule::minor($dop->amount),0,'cancelled'];
     if($dop->fresh()->state==='rejected'){
         \Paymenter\Extensions\Servers\Domains\Services\ReminderSchedules::enroll($dop->server_id);
-        $notices=new \Paymenter\Extensions\Servers\Domains\Services\Reminders($clock,$renewBindings);
+        $notices=new \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders($clock,$renewBindings);
         expect($notices->remind($dead->id),'Deadline closure sends the existing return notice');same(false,$notices->remind($dead->id),'Deadline return notice sends once');
         same('domains_domain_order_refunded',Mail::queued(\Paymenter\Extensions\Servers\Domains\Mail\DomainNotice::class)->last()->emailTemplate->key,'Deadline closure uses the return notice');
     }
@@ -79,7 +80,7 @@ same(['cancelled','rejected',100,0],$actual,'Frozen cutoff must cancel collectio
 $refunds->closeRefused($account);$refunds->creditRejected($partialOp->id);$partialEngine->run($partialOp->id,$partialWriter);
 same([100,0,100],[$cash(),$state->writes-$sent,MoneyFacts::lateReturns($partialOp->fresh())[0]['minor']],'Repeated closure returns only the settled dollar once, never the unpaid balance');
 \Paymenter\Extensions\Servers\Domains\Services\ReminderSchedules::enroll($partialOp->server_id);
-$notices=new \Paymenter\Extensions\Servers\Domains\Services\Reminders($clock,$renewBindings);
+$notices=new \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders($clock,$renewBindings);
 expect($notices->remind($partialDomain->id),'Partial return sends the existing closed-renewal notice');same(false,$notices->remind($partialDomain->id),'Partial return notice sends once');
 same('domains_domain_order_refunded',Mail::queued(\Paymenter\Extensions\Servers\Domains\Mail\DomainNotice::class)->last()->emailTemplate->key,'Partial payment gets the return notice');
 

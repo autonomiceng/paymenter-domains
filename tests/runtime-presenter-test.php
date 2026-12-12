@@ -157,7 +157,7 @@ foreach (['expired', 'no_expiry', 'reader_unmarked'] as $scenario) {
     commerceReject(fn()=>$service->update(['quantity'=>2]));
     commerceReject(fn()=>$service->delete());
     $invoiceCount=\App\Models\Invoice::count();
-    same(false,app(\Paymenter\Extensions\Servers\Domains\Services\Reminders::class)->remind($stored->id),'Demo holding sends no renewal reminder');
+    same(false,app(\Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders::class)->remind($stored->id),'Demo holding sends no renewal reminder');
     same($invoiceCount,\App\Models\Invoice::count(),'Demo holding inspection leaves invoice count unchanged');
     $request=Fixtures::seedRequest($seed['holding'],'transfer_awaiting_code');
     expect(Reads::transferAwaitsCode($service),'Open transfer fixture needs the code');

@@ -7,7 +7,8 @@ use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\DomainStatus, Presentation\Missing, Presentation\RequestStatus, Presentation\StaffTime, Renewal\BillingCalendar};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainStates, HoldingObservationWork, ObligationAlerts, ObservationProjection, ObservationWork, OwnedDomains, RenewalCycles, RenewalOwnership, StaffHoldingReview, StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainStates, HoldingObservationWork, ObligationAlerts, ObservationProjection, ObservationWork, OwnedDomains, RenewalOwnership, StaffHoldingReview, StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
@@ -185,7 +186,7 @@ final class DomainDecisions
                     $dates = BillingCalendar::dates($d->provider_expires_at, ...BillingCalendar::timing($server?->settings ?? collect()));
                     if (!BillingCalendar::passed($dates['issue'], app(Clock::class)->now()->setTimezone(new \DateTimeZone('UTC')))) { $calendar = $dates; }
                 }
-                $autoPay = \Paymenter\Extensions\Servers\Domains\Services\RenewalAutoPay::ready($service);
+                $autoPay = \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAutoPay::ready($service);
                 $amount = $f['Renewal price']['value'] === null ? null : preg_replace('~ / year$~', '', $f['Renewal price']['value']);
                 // Off: the line gives the reason. On: it says how the renewal is paid.
                 $f['Renewal']['sub'] = $off ?: \Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::line(true, $amount, $autoPay, $autoPay ? $service->billingAgreement->name : null, $calendar, $d->price_mode === 'complimentary');
