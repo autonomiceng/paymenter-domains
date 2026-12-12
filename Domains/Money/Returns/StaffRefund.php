@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, MoneyDecisions, MoneyOutcome, MoneyRequest, OwnerAutoRenew, RefundProof, Refunds};
-use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\{Staff, StaffFinancialRights};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview, StaffReason, StaffReviewRefused};
 
 /** One reviewed payment, including non-domain lines. Only the gateway owns the outcome. */
@@ -36,7 +36,7 @@ final class StaffRefund
         try {
             $peers = InvoiceMoney::peers([$invoiceId]);
             $anchor = self::anchor($peers);
-            $l = HoldingLocks::take($anchor->domain, advisory:true, completeInvoices:true);
+            $l = HoldingLocks::take($anchor->domain??throw new StaffReviewRefused(self::CHANGED), advisory:true, completeInvoices:true);
             [$invoice,$payment] = self::payment($l,$invoiceId,$paymentId);
             $invoice->setRelation('items',$l['items']->where('invoice_id',$invoiceId));
             $money = InvoiceMoney::project($invoice,$l['transactions']->where('invoice_id',$invoiceId),$peers);
@@ -65,6 +65,7 @@ final class StaffRefund
         $request = new MoneyRequest($anchor->domain??throw new StaffReviewRefused(self::CHANGED),$actor->id);
         $result = ReceiptReturns::close($anchor,$request,static function(array $l,array $prepared) use ($t,$lines,$reason,$anchor): array {
             self::authorize($l['staff'],$t['actor']);
+            StaffFinancialRights::require($l,OperationWriter::STAFF_REFUND);
             [$invoice,$payment] = self::payment($l,$t['invoice'],$t['payment']);
             if ($invoice->user_id!==$t['owner']) { throw new StaffReviewRefused(self::CHANGED); }
             $gateway = $prepared[$payment->transaction_id]??throw new ReceiptUnprepared(self::CHANGED);
@@ -87,20 +88,13 @@ final class StaffRefund
                 throw new StaffReviewRefused(self::CHANGED);
             }
             [$quote,$stamp,$bound] = self::review($l,$peers,$invoice,$payment,$money);
-            if ($quote['refusal']) { throw new StaffReviewRefused($quote['refusal']); }
-            foreach ($lines as $id=>$minor) {
-                $line = $quote['lines'][$id]??throw new StaffReviewRefused(self::SPLIT);
-                if ($line['refusal']) { throw new StaffReviewRefused($line['refusal']); }
-                if (!is_int($minor) || $minor<1 || $minor>$line['remaining_minor']) { throw new StaffReviewRefused(self::SPLIT); }
-            }
-            $total = array_sum($lines);
-            if (!$lines || $total>$quote['refundable_minor']) { throw new StaffReviewRefused(self::SPLIT); }
+            $total = self::total($quote,$lines);
             if (!hash_equals($t['stamp'],$stamp)) { throw new StaffReviewRefused(self::CHANGED); }
 
             $decision = ['actor'=>$t['actor'],'payment'=>$payment->id,'key'=>$key,'lines'=>$lines,
                 'operations'=>[],'bases'=>[],'closed'=>[],'auto_renew_off'=>[]];
             $now = app(Clock::class)->now();
-            foreach ($lines as $id=>$minor) {
+            foreach (array_keys($lines) as $id) {
                 $line = $quote['lines'][$id];
                 $decision['bases'][$id] = $line['basis_minor'];
                 $decision['operations'][$id] = $line['operation_id'];
@@ -129,6 +123,19 @@ final class StaffRefund
         }
         if ($result->error) { throw new StaffReviewRefused(self::FUNDS,0,$result->error); }
         return $result->value;
+    }
+
+    private static function total(array $quote,array $lines): int
+    {
+        if ($quote['refusal']) { throw new StaffReviewRefused($quote['refusal']); }
+        foreach ($lines as $id=>$minor) {
+            $line = $quote['lines'][$id]??throw new StaffReviewRefused(self::SPLIT);
+            if ($line['refusal']) { throw new StaffReviewRefused($line['refusal']); }
+            if (!is_int($minor) || $minor<1 || $minor>$line['remaining_minor']) { throw new StaffReviewRefused(self::SPLIT); }
+        }
+        $total = array_sum($lines);
+        if (!$lines || $total>$quote['refundable_minor']) { throw new StaffReviewRefused(self::SPLIT); }
+        return $total;
     }
 
     private static function result(array $d): array
@@ -175,7 +182,11 @@ final class StaffRefund
     {
         $receipt = $money['receipts'][$payment->id]??throw new StaffReviewRefused(self::FUNDS);
         $limit = InvoiceMoney::staffCardLimit($money,$payment->id);
-        $refusal = $receipt['refund_refusal']??($receipt['refundable_minor']===null ? StripeGateway::REFUND_UNAVAILABLE : ($limit ? null : self::FUNDS));
+        $refusal = match (true) {
+            $receipt['refundable_minor']===null => StripeGateway::REFUND_UNAVAILABLE,
+            $limit===0 => $receipt['refund_refusal']??self::FUNDS,
+            default => null,
+        };
         $bindings = $waived = $stamps = $prior = $bases = [];
         $holdings = [$l['domain']->id=>$l];
         foreach ($peers->sortBy(['domain_id','id']) as $peer) {

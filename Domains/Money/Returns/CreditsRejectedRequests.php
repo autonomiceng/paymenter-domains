@@ -53,7 +53,7 @@ trait CreditsRejectedRequests
                 $review?->record($l);
                 return true;
             }
-            if ($reason === OperationWriter::STAFF_REFUND) { throw new \DomainException('Use Refund on the payment to choose a partial amount.'); }
+            if ($reason === OperationWriter::STAFF_REFUND) { throw new \DomainException('This request cannot set a partial refund. Use Refund on the payment to choose the amount.'); }
             self::closeUnsentLocked($l, $op, $reason, $now);
             $review?->record($l);
             return false;

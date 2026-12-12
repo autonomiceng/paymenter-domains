@@ -510,8 +510,9 @@ final class InvoiceMoney
     public static function staffCardLimit(array $record,int $paymentId): int
     {
         $r=$record['receipts'][$paymentId]??null;
-        if(!$r||!$r['knownCard']||$record['pending']||$r['refund_refusal']!==null){return 0;}
-        return min($r['refundable_minor']??0,self::share($record,$paymentId,$record['held']));
+        if (!$r || !$r['knownCard'] || $record['pending'] || $r['refund_refusal']!==null
+            || !is_int($r['refundable_minor']) || $r['refundable_minor']<=0) { return 0; }
+        return min($r['refundable_minor'],self::share($record,$paymentId,$record['held']));
     }
     private static function share(array $record,int $receiptId,int $left): int
     {
