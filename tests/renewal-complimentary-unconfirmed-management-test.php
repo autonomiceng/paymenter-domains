@@ -5,7 +5,8 @@ require __DIR__.'/Support/management.php';
 use App\Models\Role;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\Money;
-use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks, ManagementEvidence, RenewalFunding};
+use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence, RenewalFunding};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 
 $staff = commerceUser();

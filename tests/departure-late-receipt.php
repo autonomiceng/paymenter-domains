@@ -7,7 +7,8 @@ require_once __DIR__.'/Support/staff-panel.php';
 use App\Models\{Credit,Service,User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
-use Paymenter\Extensions\Servers\Domains\Services\{DepartureProof,HoldingLocks,MoneyOutcome,PricingRule,Refunds};
+use Paymenter\Extensions\Servers\Domains\Services\{DepartureProof,MoneyOutcome,PricingRule,Refunds};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 

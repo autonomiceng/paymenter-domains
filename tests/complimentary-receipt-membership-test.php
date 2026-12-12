@@ -7,7 +7,8 @@ expect(is_file(__DIR__.'/../Domains/Services/ComplimentaryAccounts.php'),'Accoun
 require __DIR__.'/Support/renewal-execution.php';
 use App\Models\{Invoice,Role};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts,ComplimentaryCosts,ComplimentaryInvoices,HoldingLocks,RenewalFunding};
+use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts,ComplimentaryCosts,ComplimentaryInvoices,RenewalFunding};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 $staff=commerceUser();$role=Role::create(['name'=>'Complimentary funding','permissions'=>['admin.domains.manage','admin.domains.fund','admin.domains.costs']]);$staff->update(['role_id'=>$role->id]);
 $enable=fn()=>ComplimentaryAccounts::set($user->id,$staff,true,'Staff account gift',$clock);
 $disable=fn()=>ComplimentaryAccounts::set($user->id,$staff,false,'Gift ended',$clock);

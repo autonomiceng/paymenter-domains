@@ -7,7 +7,8 @@ require __DIR__.'/Support/operation-fixture.php';
 use App\Models\{Order,Service,User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{ContactRecovery,ContactSetup,HoldingLocks};
+use Paymenter\Extensions\Servers\Domains\Services\{ContactRecovery,ContactSetup};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingIdentityLock;
 // A live paid request proves each fixture would otherwise be admissible.
 foreach(['services','orders','users'] as $table){foreach(['before_claim','during_preflight'] as $phase){

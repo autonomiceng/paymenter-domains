@@ -13,6 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, Rene
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundPayment, ReturnOutcome};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 /** An account-specific support answer is evidence, never permission to resend a purchase. */
 final class RegistrarAnswers
 {

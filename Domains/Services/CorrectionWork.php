@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Data\PrivacyMode;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementCorrections, ManagementDeferred};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 /** Deterministic, nonfinancial corrections to frozen details. Sealed requests are only observed. */
 final class CorrectionWork
 {

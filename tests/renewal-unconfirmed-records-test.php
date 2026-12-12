@@ -5,7 +5,8 @@ require_once __DIR__.'/Support/operation-row.php';
 require __DIR__.'/Support/renewal-execution.php';
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, HoldingLocks, ManagementEvidence, RenewalFunding};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, ManagementEvidence, RenewalFunding};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 
 // Retained sealed requests whose original reply was lost and whose desired record never read back.
 $unknown = static function ($d, string $action, string $basis = 'non_billable_management'): Operation {

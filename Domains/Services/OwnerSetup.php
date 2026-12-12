@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\PrivacyVisibility;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 /** Local, explicit, immutable acquisition setup. Never sends or changes contacts/funding/outcomes. */
 final class OwnerSetup
 {

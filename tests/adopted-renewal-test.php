@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\{Auth, Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks, InvoiceBinding};
+use Paymenter\Extensions\Servers\Domains\Services\InvoiceBinding;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingAnchor;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 // Every case starts from the same committed live adoption with no acquisition history. The retained-history mode

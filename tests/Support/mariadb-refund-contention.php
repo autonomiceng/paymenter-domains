@@ -119,7 +119,7 @@ $fixtures=[];foreach([
 }
 $ports=new Paymenter\Extensions\Servers\Domains\Services\RuntimePorts;app()->instance(Paymenter\Extensions\Servers\Domains\Services\RuntimePorts::class,$ports);
 $ports->registerInitialManagedRecordObservations(Paymenter\Extensions\Servers\Domains\Services\Runtime::initialManagedRecordObservations(...));
-DB::transaction(static fn()=>Paymenter\Extensions\Servers\Domains\Services\HoldingLocks::take($orders['retry']->domain));
+DB::transaction(static fn()=>Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($orders['retry']->domain));
 foreach($fixtures as $type=>$fixture){app()->instance($type,$fixture);}
 $proofs=[];
 foreach($cases as $case=>$rounds){

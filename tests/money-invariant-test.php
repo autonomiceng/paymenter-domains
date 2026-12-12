@@ -7,7 +7,7 @@ require_once __DIR__.'/Support/fixture-checkpoint.php';
 
 use App\Models\{Credit, Gateway, Invoice, InvoiceTransaction, Role};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, HoldingLocks, InvoiceMoney, PricingRule, Refunds};
+use Paymenter\Extensions\Servers\Domains\{Services\FundsWaits, Holding\Identity\HoldingLocks, Services\InvoiceMoney, Services\PricingRule, Services\Refunds};
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
 
 // The AE owner uses process-local observations. The native runner disables network I/O.

@@ -6,7 +6,8 @@ namespace Paymenter\Extensions\Servers\Domains\Money\Native;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks, MoneyRequest, MoneyScopeChanged};
+use Paymenter\Extensions\Servers\Domains\Services\{MoneyRequest, MoneyScopeChanged};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 
 /** The holding rows acquired for one decision, valid only inside that decision's transaction. */
 final class MoneyLockContext

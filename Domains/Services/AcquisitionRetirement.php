@@ -19,6 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffReason, StaffReviewRefused};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 /** Owned acquisition closure. Every decision takes the native W/A0 prefix before domain/operations. */
 final readonly class AcquisitionRetirement
 {

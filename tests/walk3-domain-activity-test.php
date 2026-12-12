@@ -3,7 +3,7 @@
 require __DIR__.'/Support/staff-operation-fixture.php';
 require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
-use Paymenter\Extensions\Servers\Domains\Services\HoldingLocks;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
 $op=$held('walk3-activity-placeholder.com');$run($op,'refund');
 $events=array_column(array_filter(DomainHistory::entries($op->domain->fresh()),'is_array'),'event');

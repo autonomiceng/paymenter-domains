@@ -73,7 +73,7 @@ foreach($operationReads as $query){
     $check(preg_match('/limit ([0-9]+)/',$query['query'],$limit)===1&&(int)$limit[1]<=100,'Each repeat preview operation read is bounded to at most 100 rows');
 }
 $check(count($accountReads)===1,'The repeat preview reads its account once, not for each completion');
-$locked=DB::transaction(static fn()=>Paymenter\Extensions\Servers\Domains\Services\HoldingLocks::take($d->fresh()));
+$locked=DB::transaction(static fn()=>Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($d->fresh()));
 $executionWait=Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait::next($locked['domain'],$locked['operations'],$clock->now(),Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($locked['account']));
 $check($preview!==null&&$executionWait!==null&&(new DateTimeImmutable($preview))->getTimestamp()===$executionWait->getTimestamp()&&$executionWait->getTimestamp()===$goes->getTimestamp(),'Invalid recent rows beyond two pages do not hide the authoritative locked completion');
 Operation::whereIn('id',$decoys)->delete();

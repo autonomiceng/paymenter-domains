@@ -17,7 +17,8 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld
 use Paymenter\Extensions\Servers\Domains\Operations\Work\LifecycleProof;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEvidence, UnpaidAcquisitionProof};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionRetirement, BalanceReads, ComplimentaryAccounts, ContactDetails, ContactRecovery, ContactValidation, DomainReservations, HoldingLocks, HolderPricing, LocalAccountEnrollment, PricingRule, ObservationProjection, PayCheck, PriceCatalogue, Runtime, StaffOperationReview, StaffSettingsReview, StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionRetirement, BalanceReads, ComplimentaryAccounts, ContactDetails, ContactRecovery, ContactValidation, DomainReservations, HolderPricing, LocalAccountEnrollment, PricingRule, ObservationProjection, PayCheck, PriceCatalogue, Runtime, StaffOperationReview, StaffSettingsReview, StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;

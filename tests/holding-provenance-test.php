@@ -19,7 +19,7 @@ same(null,$d->provenance,'No purchase provenance fabricated for preexisting rows
 (new Installation)->install();
 same($original,$d->fresh()->getRawOriginal(),'Reinstall preserves original ciphertext and history');
 $dispatch=new RuntimeDispatch($clock);expect($dispatch->current($debt),'Purchased holding remains eligible for dispatch checks');
-$l=DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Services\HoldingLocks::take($d));
+$l=DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($d));
 $alerts=[];$schedule=(object)['before_days'=>'[7]','after_days'=>'[3]'];
 $planned=DB::transaction(fn()=>RenewalReminders::plan($l,$schedule,$clock->now(),$alerts,$bindings));expect($planned!==null,'Purchased renewal notice has genuine eligible debt');
 expect(RenewalAuthority::completed($d->operations()->where('action','register')->sole(),$d,\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($l['account'])),'Purchased completion remains strict and usable');
