@@ -160,7 +160,7 @@ $cases['pricing']=static function()use($fixed):void{extract($fixed);$pin();
         foreach ([['register',1],['register',3],['renew',1],['transfer',1]] as [$action,$term]) {
             $rates[] = new Paymenter\Extensions\Servers\Domains\Data\CatalogueRate($action,$term,$cost,'synthetic',$now,$now->modify('+1 day'));
         }
-        fixtureObserveOfferEntry($fixturePorts,$fixtureClock,new Paymenter\Extensions\Servers\Domains\Data\CatalogueEntry($binding,'com',$rates,[1,3],true,true));
+        fixtureObserveOfferEntry($fixturePorts,$fixtureClock,$binding,'com',$rates);
         Illuminate\Support\Once::flush(); $checkout->call('checkout',['contact'=>commerceOrderContact($user),'save_account'=>false]);
         same($ordersBefore,Order::count(),'A retained cart cannot charge an unseen synced price');
         same($history,[DB::table('invoices')->orderBy('id')->get()->toJson(),DB::table('invoice_items')->orderBy('id')->get()->toJson()],'Sync and refused checkout preserve issued invoices');
@@ -174,7 +174,7 @@ $cases['pricing']=static function()use($fixed):void{extract($fixed);$pin();
     }
     // A new active offer revision refreshes evidence once even when the visible retail is unchanged.
     $beforeReads = $reads->calls;
-    fixtureObserveOfferEntry($fixturePorts,$fixtureClock,new Paymenter\Extensions\Servers\Domains\Data\CatalogueEntry($binding,'com',$rates,[1,3],true,true));
+    fixtureObserveOfferEntry($fixturePorts,$fixtureClock,$binding,'com',$rates);
     Illuminate\Support\Once::flush(); $checkout->call('checkout',['contact'=>commerceOrderContact($user),'save_account'=>false]);
     same($ordersBefore+1,Order::count(),'A refreshed cart sells at the synced price');
     same($beforeReads+1, $reads->calls, 'Current active revision receives one refreshed provider check');

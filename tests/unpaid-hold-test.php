@@ -15,7 +15,7 @@ use App\Models\{Credit,Invoice,InvoiceTransaction,Server,Service};
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\{DB,Event,Mail,Queue};
 use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Data\{CatalogueEntry,CatalogueRate};
+use Paymenter\Extensions\Servers\Domains\Data\CatalogueRate;
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation,Tld};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter,Transition};
@@ -131,7 +131,7 @@ $other=$tlds[1];$binding=\Paymenter\Extensions\Servers\Domains\Services\AccountB
 $net=Tld::create(tldColumns(['server_id'=>$other->server_id,'registrar_key'=>$other->registrar_key,'account_fingerprint'=>$other->account_fingerprint,'tld'=>'net','catalogue_intent'=>\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::json(new \Paymenter\Extensions\Servers\Domains\Catalogue\Intent(sell:true,longest:1,transfers:true)),'enabled'=>true,'min_years'=>1,'max_years'=>1]));
 $accepted=fixtureObserveOfferFacts($fixturePorts,$fixtureClock,$binding,$kept->endings+['net'=>['register'=>[1],'renew'=>[1],'transfer'=>[1],'registry'=>true,'renewal_safe'=>true]]);
 $rates=array_map(fn($a)=>new CatalogueRate($a,1,'6.00','synthetic',$clock->now(),$clock->now()->modify('+1 day')),['register','renew','transfer']);
-fixtureObserveOfferEntry($fixturePorts,$fixtureClock,new CatalogueEntry($binding,'net',$rates,[1],true,true));
+fixtureObserveOfferEntry($fixturePorts,$fixtureClock,$binding,'net',$rates);
 activeFixtureRepublish($fixturePorts,$fixtureClock,$net->id,$clock->now());
 // A newly added ending has no previous seller row: select it through the current writer.
 $netPorts=$fixturePorts;$netQuery=new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($binding,['net'],'register');

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/native-app.php';
 use Paymenter\Extensions\Servers\Domains\Presentation\{Availability, Plain, Read, State};
-use Paymenter\Extensions\Servers\Domains\Presentation\Codes\{InvoiceStatus, RecordRead};
+use Paymenter\Extensions\Servers\Domains\Presentation\Codes\InvoiceStatus;
 
 $never = new Read(null); $good = new Read(100); $failed = new Read(100, 200); $recovered = new Read(300, 200);
 same(State::NotReadYet, Availability::value($never, false), 'Never read: nothing for anyone to do');
@@ -22,23 +22,11 @@ same(null, Availability::setting(true, true), 'A chosen setting shows its value'
 same(State::NotSet, Availability::setting(false, true), 'An empty required setting is Not set, which staff fix');
 same(Plain::None, Availability::setting(false, false), 'An empty optional setting is None');
 
-// Registrar record reads.
-same([State::Ok, null], [RecordRead::state('complete', $good)->state, RecordRead::state('complete', $good)->code], 'A complete read is OK');
-same(State::NotSupported, RecordRead::state('unsupported', $good)->state, 'A family the registrar can\'t read');
-foreach (['unknown', 'partial'] as $code) {
-    same(State::NotReadYet, RecordRead::state($code, $never)->state, 'No complete read yet: '.$code);
-    same(State::CouldntRead, RecordRead::state($code, $failed)->state, 'The last read failed: '.$code);
-    same(State::Checking, RecordRead::state($code, new Read(100, null, true))->state, 'Reading now: '.$code);
-}
-$odd = RecordRead::state('future_code', $good);
-same([State::NotRecognized, 'code', 'future_code'], [$odd->state, $odd->code?->kind, $odd->code?->text], 'An unmapped code reads Not recognized and keeps the code');
-same([State::NotRecognized, null], [RecordRead::state('<b>Some text</b>', $good)->state, RecordRead::state('<b>Some text</b>', $good)->code], 'Provider text that isn\'t a code never echoes');
-
-// A provider code spelled like one of our words is still only a code: Not recognized, with the code for staff.
-foreach ([RecordRead::state('failed', new Read(null, 200)), RecordRead::state('Active', $good), InvoiceStatus::state('unpaid', null, '2026-11-12')] as $coded) {
-    same([State::NotRecognized, 'code'], [$coded->state, $coded->code?->kind], 'A code that matches a word falls back: '.$coded->code?->text);
-}
-same(['failed', 'Active', 'unpaid'], [RecordRead::state('failed', new Read(null, 200))->code?->text, RecordRead::state('Active', $good)->code?->text, InvoiceStatus::state('unpaid', null, '2026-11-12')->code?->text], 'The code keeps its own spelling');
+// A status spelled like one of our words is still an unrecognized code.
+$coded = InvoiceStatus::state('unpaid', null, '2026-11-12');
+same([State::NotRecognized, 'code', 'unpaid'], [$coded->state, $coded->code?->kind, $coded->code?->text], 'The code keeps its own spelling');
+$invalid = InvoiceStatus::state('<b>Some text</b>', null, '2026-11-12');
+same([State::NotRecognized, null], [$invalid->state, $invalid->code], 'Provider text that isn\'t a code never echoes');
 
 // Paymenter invoices.
 same(State::Paid, InvoiceStatus::state('paid', '2026-11-01', '2026-11-12')->state, 'Paid');

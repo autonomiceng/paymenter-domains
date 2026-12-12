@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LIMIT = 40
 OVERSIZED = {
     'Domains/Admin/Support': 66,
-    'Domains/Data': 58,
+    'Domains/Data': 57,
     'Domains/Services': 167,
     'Domains/resources/views/partials': 47,
 }

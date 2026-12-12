@@ -3,7 +3,7 @@
 declare(strict_types=1);
 use App\Models\{Product, Server};
 use Illuminate\Support\Facades\{Cache, DB};
-use Paymenter\Extensions\Servers\Domains\Data\{CatalogueEntry, CatalogueRate, Environment};
+use Paymenter\Extensions\Servers\Domains\Data\{CatalogueRate, Environment};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts,Context,Edit,Facts,FactsObserved,Intent,OfferState,Query};
 use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Models\{Price, Tld};
@@ -48,7 +48,7 @@ function storefrontCatalogueFixture(array $fixture, array $endings, array $terms
         $rates = [new CatalogueRate('renew', 1, '8.00', 'synthetic', $now, $now->modify('+1 day')),
             new CatalogueRate('transfer', 1, '7.00', 'synthetic', $now, $now->modify('+1 day'))];
         foreach ($terms as $term) { $rates[] = new CatalogueRate('register', $term, '6.00', 'synthetic', $now, $now->modify('+1 day')); }
-        fixtureObserveOfferEntry($fixturePorts,$fixtureClock,new CatalogueEntry($binding, $ending, $rates, $terms, true, true));
+        fixtureObserveOfferEntry($fixturePorts,$fixtureClock,$binding,$ending,$rates);
         $ports=$fixturePorts;$q=new Query($binding,[$ending],'register');
         $ports->apply(new FactsObserved($binding,$ending,fixtureNameSiloFacts($binding,$ending,new Facts(['register'=>$terms,'renew'=>[1],'transfer'=>[1]],[],true,false,false,'synthetic',$now,$now->modify('+1 day')))),$ports->readOffers($q,Context::Staff)[0]->revision);
         storefrontFixtureEdit($fixturePorts,$tld,['sell'=>true,'longest'=>max($terms),'transfers'=>true],storefrontFixtureRule('20.00','21.00','22.00'));
