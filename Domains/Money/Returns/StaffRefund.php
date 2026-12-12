@@ -255,7 +255,7 @@ final class StaffRefund
         }
         foreach ($l['operations'] as $other) {
             if ($other->id===$op->id || $other->action!=='renew' || in_array($other->state,['succeeded','rejected'],true)) { continue; }
-            if (!self::unsent($other,$l)) { return ['wait',self::WAIT]; }
+            if (!self::unsent($other,$l)) { return ['wait','The registrar may still process a separate renewal request for this domain. Check that renewal request, then reopen Refund after the answer.']; }
             // Renewal execution cannot admit an unpaid request. Its invoice and term remain separate.
             if ($other->funding_basis==='paid_invoice' && $l['invoices']->firstWhere('id',$other->invoice_id)?->status===Invoice::STATUS_PENDING) { continue; }
             return ['wait','A separate renewal request for this domain is still open. Complete or cancel that request, then reopen Refund.'];
@@ -264,7 +264,7 @@ final class StaffRefund
         if (RefundCandidates::staffClosed($op)) { return ['closed',null]; }
         if (!self::unsent($op,$l)) { return ['wait',self::WAIT]; }
         if (in_array($op->action,['renew','privacy_renew'],true)) {
-            return ['wait','This renewal has not been sent to the registrar. Open the request and choose Put on hold if needed, then Cancel and refund. This closes the request, returns the remaining payment and lets you renew the domain again.'];
+            return ['wait','This renewal has not been sent to the registrar. Open the request and choose Put on hold if needed, then Cancel and refund. This closes the request and returns the remaining payment.'];
         }
         return ['close_unsent',null];
     }
