@@ -244,9 +244,9 @@ final class DomainBilling
             RenewalCycles::next($l);
             $late = self::expired($l['domain'], $this->clock->now()) && EnomLateRenewal::accepted(AccountBindings::binding($l['account']));
             $this->requireRequest($l, true, $late ? 1 : null, $late);
-            if ($late) { return ['terms' => [1], 'order_by' => null, 'late' => true]; }
-            $annual = $l['domain']->price_mode==='complimentary'?'0.00':$this->native->quote($l)['annual_gross'];
             $support = self::renewalTerms($l, $this->clock);
+            if ($late) { return ['terms' => ($support[1]['available'] ?? false) ? [1] : [], 'order_by' => null, 'late' => true]; }
+            $annual = $l['domain']->price_mode==='complimentary'?'0.00':$this->native->quote($l)['annual_gross'];
             $terms = array_keys(array_filter($support, static fn (array $term) => $term['available']));
             $lines = [];
             foreach ($terms as $years) {

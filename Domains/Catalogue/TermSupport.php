@@ -44,6 +44,7 @@ final class TermSupport
             // The retained annual price survives catalogue outages. New longer invoices need a current term cost.
             $reason = match (true) {
                 $years === 1 && $cost && !$cost->enabled => 'provider_disabled',
+                $years === 1 && $facts?->fresh($now) && !empty($facts->terms['renew']) && !$facts->supports('renew', 1) => 'unsupported_facts',
                 $years === 1 => null,
                 !$facts => 'unknown_facts',
                 !$facts->fresh($now) => 'stale_facts',

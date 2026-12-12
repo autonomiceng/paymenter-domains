@@ -134,6 +134,7 @@ final class Capabilities
     {
         ($this->authorize)(new Query($b, [$name], 'renew'), Context::Staff);
         $t = Tld::where('server_id', $b->serverId)->where('tld', $name)->sole(); $this->identity($b, $name, $t);
+        if (!TermSupport::annualBilling($name)) { return ['renew' => []]; }
         $prices = OfferState::query('domains_prices')->where('server_id', $b->serverId)->where('tld', $name)->where('action', 'renew')->orderBy('id')->get();
         try { $f = OfferState::facts($t->catalogue_facts); } catch (\Throwable) { $f = null; }
         $costs = []; $freshness = CatalogueFreshness::forAccount($b->serverId);

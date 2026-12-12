@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, Evaluator, Facts, FeedObserved, Intent, Query, Retail, Revision, Snapshot};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, Evaluator, Facts, FeedObserved, Intent, Query, Revision, Snapshot};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CostUnit, Environment};
 
 $now = new DateTimeImmutable('2026-11-10T20:00:00Z');
@@ -10,7 +10,7 @@ $seen = $now->modify('-1 hour'); $until = $now->modify('+1 day');
 $revision = new Revision(7, 3, 2);
 $binding = new AccountBinding('enom', 1, Environment::Test, 'synthetic-account');
 $cost = static fn (string $action, int $term, string $amount, CostUnit $unit = CostUnit::TermTotal): Cost =>
-    new Cost($action, $term, true, $amount, $unit, 'enom_bulk_bucket_2', $seen, $until);
+    new Cost($action, $term, true, $amount, $unit, 'enom_bulk_bucket_'.$term, $seen, $until);
 $facts = new Facts(['register' => [1, 2, 5], 'renew' => [1]], [], true, false, false, 'exact_terms', $seen, $until);
 // Enom TEST quotes .net at 15.55 for one year and one yearly rate of 8.95 for two to nine years.
 $feed = static fn (array $extra = []): FeedObserved => new FeedObserved($binding, 'net', [$cost('register', 1, '15.5500'), $cost('renew', 1, '8.9500'),
