@@ -8,7 +8,8 @@ use Paymenter\Extensions\Servers\Domains\Data\{HistoryAcceptance, RequestOrigin}
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, StepKey};
-use Paymenter\Extensions\Servers\Domains\Services\{EnomLive, EnomLiveCalls, EnomLiveCallSchema, HistoryAcceptances, NativeCatalogue, PricingRule, ReconciliationEvidence, Refunds, Runtime, RuntimeWork, StaffOperationReview, StaffOperations, TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Services\{EnomLive, EnomLiveCallSchema, HistoryAcceptances, NativeCatalogue, PricingRule, ReconciliationEvidence, Refunds, Runtime, RuntimeWork, StaffOperationReview, StaffOperations, TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCalls;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferReadBudget;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 
@@ -32,7 +33,7 @@ foreach(['config','acceptance','calls','spend'] as $missing){
     if($missing==='calls'){config(['domains.enom_live.accounts.live-uid.daily_call_cap'=>1]);}
     if($missing==='spend'){config(['domains.enom_live.accounts.live-uid.daily_spend_limit_usd'=>'0.00']);}
     if(in_array($missing,['config','acceptance'],true)){
-        try{$exchange(EnomLive::route(),'TP_CreateOrder',[],25000);throw new RuntimeException('Physical transfer should refuse');}catch(\Paymenter\Extensions\Servers\Domains\Services\EnomTestCallLimit){}
+        try{$exchange(EnomLive::route(),'TP_CreateOrder',[],25000);throw new RuntimeException('Physical transfer should refuse');}catch(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit){}
         same(0,$credentialReads,'Physical transfer refuses before credentials: '.$missing);
     }
     $run();
@@ -72,11 +73,11 @@ same(1,count(array_filter($GLOBALS['enomWire']['forms'],static fn(array $p)=>$p[
 $reset();app(RuntimeWork::class)->operation($lost->id);same('uncertain',$lost->fresh()->state,'Unknown acknowledgement never completes by guess');expect(!in_array('TP_CreateOrder',array_column($GLOBALS['enomWire']['forms'],'Command'),true),'Unknown acknowledgement cannot charge twice');
 // Another worker can reserve after admission; only the atomic physical guard can preserve checkout headroom.
 EnomLiveCalls::reserve($binding);
-$ledger=DB::table(EnomLiveCallSchema::TABLE)->where(['account'=>hash('sha256','live-uid'),'day'=>\Paymenter\Extensions\Servers\Domains\Services\EnomTestCalls::day()]);
+$ledger=DB::table(EnomLiveCallSchema::TABLE)->where(['account'=>hash('sha256','live-uid'),'day'=>\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::day()]);
 $ledger->update(['used'=>499]);$budget=new TransferReadBudget($clock);$origin=RequestOrigin::Background;$token=$budget->acquire($binding,$origin);
 try {
     EnomLiveCalls::reserve($binding);$refused=false;
-    try{$budget->run($binding,static fn()=>EnomLiveCalls::reserve($binding));}catch(\Paymenter\Extensions\Servers\Domains\Services\EnomTestCallLimit){$refused=true;}
+    try{$budget->run($binding,static fn()=>EnomLiveCalls::reserve($binding));}catch(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit){$refused=true;}
     expect($refused,'Live transfer physical reservation preserves checkout headroom after admission');
     same(500,(int)$ledger->value('used'),'Refused background reservation spends no checkout headroom');
 }finally{$budget->release($binding,$origin,$token);}

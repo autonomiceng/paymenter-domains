@@ -236,7 +236,7 @@ if($phase==='server-delete'){
     }else{
         same(1,$limit::usage($uid)['day'],'New process sees the existing exhausted window');
         try{$limit::admit($environment,strtoupper($uid),'GetBalance');throw new LogicException('Fresh process admitted above the cap');}
-        catch(Paymenter\Extensions\Servers\Domains\Services\EnomTestCallLimit $error){same('over_limit',$error->reason,'Fresh process refuses within the exhausted window');}
+        catch(Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit $error){same('over_limit',$error->reason,'Fresh process refuses within the exhausted window');}
     }
 }elseif($phase==='held'){
     require __DIR__.'/Support/registration-held.php';

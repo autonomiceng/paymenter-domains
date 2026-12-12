@@ -17,7 +17,7 @@ $dnsWire = new class($wire, $observation, $dnsFault) implements \Paymenter\Exten
     public function send(EnomEnvironment $env, ReadCommand $command, array $parameters, string $uid, string $token, int $timeoutMs): string {
         if ($command !== ReadCommand::Nameservers) { return $this->inner->send($env, $command, $parameters, $uid, $token, $timeoutMs); }
         $this->state->calls[] = $command;
-        if ($this->fault->mode === 'cap') { throw new \Paymenter\Extensions\Servers\Domains\Services\EnomTestCallLimit; }
+        if ($this->fault->mode === 'cap') { throw new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit; }
         if ($this->fault->mode === 'transport') { throw new RuntimeException('Synthetic transport failure'); }
         if (in_array($this->fault->mode, ['refused', 'refused-strict'], true)) {
             return '<interface-response><Command>GetDNS</Command><ErrCount>1</ErrCount><Done>true</Done><errors><Err1>DNS read refused</Err1></errors></interface-response>';

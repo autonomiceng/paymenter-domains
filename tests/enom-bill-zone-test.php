@@ -10,7 +10,8 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEv
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ProtocolResult, ReadCommand};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{Driver, OrderCharge, ReadAdapter};
-use Paymenter\Extensions\Servers\Domains\Services\{EnomBillZones, ReconciliationEvidence};
+use Paymenter\Extensions\Servers\Domains\Services\ReconciliationEvidence;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomBillZones;
 // The send window opens at 12:00:00 UTC and lasts 300 seconds. 6:00:01 AM fits as Mountain (MDT), 5:00:01 AM as Pacific (PDT).
 [$op, $binding] = $prepare(placeholderComFixtureName('zone-calibration-placeholder.com'));
 same(Environment::Live, $binding->environment, 'Live account');

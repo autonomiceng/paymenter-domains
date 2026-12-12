@@ -11,7 +11,8 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,AttemptEvid
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Tld};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts,StepKey};
 use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionOffers, AccountBindings, EnomLive, EnomLiveCalls, EnomTestManagement, EnomTestCalls, EnomTestCallLimit, EnomTestRegistration, Installation, NativeCatalogue, ObservationWork, Runtime, RuntimePorts, RuntimeWork, StaffSettingsReview as Review, StaffSettingsWrites, Storefront};
+use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionOffers, AccountBindings, EnomLive, EnomTestManagement, EnomTestRegistration, Installation, NativeCatalogue, ObservationWork, Runtime, RuntimePorts, RuntimeWork, StaffSettingsReview as Review, StaffSettingsWrites, Storefront};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLiveCalls, EnomTestCalls, EnomTestCallLimit};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 $clock=new class implements Clock {
     public DateTimeImmutable $at;
@@ -123,7 +124,7 @@ same($used + 1, $usage(), 'The expired reservation remains booked on its origina
 $before=count($GLOBALS['enomWire']['forms']);
 foreach(['https://stage.example.com',null,'http://billing.example.com'] as $site){
     config(['domains.enom_live.site'=>$site]);expect(!$ports->accepted($a->fresh()),'Site mismatch refuses composition');
-    $deny(fn()=>Paymenter\Extensions\Servers\Domains\Services\EnomLiveCalls::reserve($binding));
+    $deny(fn()=>Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCalls::reserve($binding));
 }
 config(['domains.enom_live.site'=>'https://billing.example.com','app.url'=>'https://copied.example.com']);expect(!$ports->accepted($a->fresh()),'Copied application URL refuses live composition');$deny(fn()=>EnomLiveCalls::reserve($binding));config(['app.url'=>'https://billing.example.com']);
 DB::table('domains_accounts')->where('server_id',$server->id)->update(['live_site'=>'https://copied.example.com']);expect(!$ports->accepted($a->fresh()),'Retained site must match deployment');$deny(fn()=>EnomLiveCalls::reserve($binding));DB::table('domains_accounts')->where('server_id',$server->id)->update(['live_site'=>'https://billing.example.com']);
@@ -136,7 +137,7 @@ foreach([[$binding,'https://resellertest.enom.com/interface.asp'],[new AccountBi
 $testServer=Server::create(['name'=>'Retained TEST','type'=>'server','extension'=>'Domains','enabled'=>true]);
 Account::withVerifiedBindingWrite(fn()=>Account::create(['server_id'=>$testServer->id,'registrar_key'=>'enom','environment'=>'test','stable_identity'=>'live-uid']));
 expect(!$ports->accepted($a->fresh()),'Same TEST UID on another server refuses live');
-$deny(fn()=>Paymenter\Extensions\Servers\Domains\Services\EnomLiveCalls::reserve($binding));
+$deny(fn()=>Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCalls::reserve($binding));
 // Remove this synthetic conflicting row directly; production bindings are retained.
 DB::table('domains_accounts')->where('server_id',$testServer->id)->delete();
 same($before,count($GLOBALS['enomWire']['forms']),'Binding refusals send nothing');
@@ -331,9 +332,9 @@ $used=(int)DB::table($liveTable)->where('day',EnomTestCalls::day())->value('used
 foreach([['daily_call_cap'=>'1000'],['daily_call_cap'=>-1],['daily_spend_limit_usd'=>10.0],['daily_spend_limit_usd'=>'-1.00'],['daily_spend_limit_usd'=>'0.0000001']] as $invalid){config(['domains.enom_live.accounts'=>['live-uid'=>[...$accountConfig,...$invalid]]]);$deny(fn()=>EnomLiveCalls::reserve($binding));}
 config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);same($used,(int)DB::table($liveTable)->where('day',EnomTestCalls::day())->value('used'),'Invalid limits never consume a new unit');
 $day=EnomTestCalls::day();$at=$clock->at;
-Paymenter\Extensions\Servers\Domains\Services\EnomTestWriteReservation::run($binding,'renewal',$renew->id,static function()use($binding,$clock,$deny):void {
-    Paymenter\Extensions\Servers\Domains\Services\EnomTestWriteReservation::reserve($binding,'renewal',new Paymenter\Extensions\Servers\Domains\Data\Money('0.000001','USD'));
-    $clock->at=$clock->at->modify('+1 day');$deny(fn()=>Paymenter\Extensions\Servers\Domains\Services\EnomTestWriteReservation::prepare($binding,'renewal'));
+Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestWriteReservation::run($binding,'renewal',$renew->id,static function()use($binding,$clock,$deny):void {
+    Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestWriteReservation::reserve($binding,'renewal',new Paymenter\Extensions\Servers\Domains\Data\Money('0.000001','USD'));
+    $clock->at=$clock->at->modify('+1 day');$deny(fn()=>Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestWriteReservation::prepare($binding,'renewal'));
 });
 $clock->at=$at;same(10000001,(int)DB::table($liveTable)->where('day',$day)->value('spend_micros'),'Unsent reservation retains one exact USD millionth');
 require __DIR__.'/enom-live-balances.php';

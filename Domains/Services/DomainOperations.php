@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAuthority, AcquisitionResult, AcquisitionRetryProof, OperationAttempts, Operations};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPreflight;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestCalls};
 
 /** Dormant internal facade; no installed queue registration, completion or refund policy. */
 final class DomainOperations

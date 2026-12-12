@@ -54,7 +54,7 @@ $cases['renewal']=static function()use($fixed):void {extract($fixed);
         finally { DB::table('domains_operations')->where('id', $op->id)->update(['policy' => $sealed]); }
     }
     // Each Live renewal confirmed by its own order calibrates the bill clock after its completion, without delaying it.
-    expect(\Paymenter\Extensions\Servers\Domains\Services\EnomBillZones::measured($binding) !== null, 'Live renewals measure the account bill zone');
+    expect(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomBillZones::measured($binding) !== null, 'Live renewals measure the account bill zone');
     same(2, $state->writes, 'Exactly two synthetic renewal writes');
     same(0, $domain->operations()->whereIn('action', ['register', 'transfer'])->count(), 'No acquisition operation synthesized');
 };

@@ -5,7 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 use Paymenter\Extensions\Servers\Domains\Contracts\ObservationReader as ReadPort;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,ManagementRequest,RequestContext};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand as R,ResponseParser,ProtocolResult};
-use Paymenter\Extensions\Servers\Domains\Services\{OperationClaims,ReadDeferred,EnomTestCallLimit,ReadFailure};
+use Paymenter\Extensions\Servers\Domains\Services\{OperationClaims,ReadDeferred,ReadFailure};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
 /** Dormant read-only composition over the accepted identity/record discovery contract. */
 final class ObservationReader implements ReadPort
 {

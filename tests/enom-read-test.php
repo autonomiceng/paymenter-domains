@@ -17,7 +17,7 @@ $wire = new class implements Transport {
         #[\SensitiveParameter] string $uid, #[\SensitiveParameter] string $token, int $timeoutMs): string
     {
         $this->calls[] = [$command, $parameters];
-        if ($this->cap) { throw new \Paymenter\Extensions\Servers\Domains\Services\EnomTestCallLimit; }
+        if ($this->cap) { throw new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit; }
         if ($this->fail || $this->failCommand === $command) { throw new RuntimeException('synthetic-secret timeout'); }
         $result = body($command->value, $this->payloads[$command->name] ?? '');
         return ($this->reject || $this->rejectCommand === $command) ? str_replace('<ErrCount>0', '<ErrCount>1', $result) : $result;
@@ -381,7 +381,7 @@ same([Disposition::Unknown, SendState::PossiblySent, null], [$failedRead->dispos
 same([ReadCommand::Info, ReadCommand::Renewal], array_column(array_slice($wire->calls, $before), 0), 'Failed narrow renewal does no extra reads');
 $wire->failCommand = null; $wire->cap = true;
 try { $driver->readRenewalDomain('example.com', $context()); throw new LogicException('Expected typed cap'); }
-catch (\Paymenter\Extensions\Servers\Domains\Services\EnomTestCallLimit) {}
+catch (\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit) {}
 $wire->cap = false;
 
 require __DIR__.'/Support/enom-captured-audit.php';

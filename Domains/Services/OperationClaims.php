@@ -15,6 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AdmittedOperation
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAdmissionOutcome, AcquisitionAttempt, AcquisitionAuthority, AcquisitionDispatch, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, AcquisitionWindow, AttemptToken, OperationAttempts, OperationSchema, OperationWriter, Transition, WireOutcome, Operations, OperationEvent, ProfileAttempt};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls;
 
 /** All financial checks run twice: claim and final seal. No provider callback runs under these locks. */
 final class OperationClaims

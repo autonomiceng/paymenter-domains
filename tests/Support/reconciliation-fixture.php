@@ -24,7 +24,7 @@ $wire = new class($observation) implements Transport {
     public function send(EnomEnvironment $env, ReadCommand $command, array $parameters, string $uid, string $token, int $timeoutMs): string {
         same(0, Illuminate\Support\Facades\DB::transactionLevel(), 'Provider reads outside financial locks');
         if ($this->state->fault === 'transport') { throw new RuntimeException('Synthetic transport unavailable'); }
-        if ($this->state->fault === 'send_guard') { throw new \Paymenter\Extensions\Servers\Domains\Services\EnomTestCallLimit('send_guard'); }
+        if ($this->state->fault === 'send_guard') { throw new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit('send_guard'); }
         expect($timeoutMs > 0 && $timeoutMs <= 25000, 'Bounded read timeout'); $s = $this->state; $s->calls[] = $command;
         if ($s->during) { $hook = $s->during; $s->during = null; $hook(); }
         if ($s->fault === 'absent' && $command === ReadCommand::Info) {

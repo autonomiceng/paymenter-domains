@@ -262,8 +262,8 @@ class RegistrarApiImports(unittest.TestCase):
                          provider_names(source))
         relative = f'<?php\nnamespace {BASE[:-1]};\nfinal class EnomLike {{ function f() {{ Registrars\\Enom\\Driver::x(); }} }}\n'
         self.assertEqual({'Registrars\\Enom\\Driver'}, provider_names(relative))
-        own = f'<?php\nnamespace {BASE}Services;\nfinal class EnomLive {{ function f() {{ EnomTestCalls::x(); }} }}\n'
-        self.assertEqual({'Services\\EnomTestCalls'}, provider_names(own, own='EnomLive'))
+        own = f'<?php\nnamespace {BASE}Services;\nfinal class EnomLive {{ function f() {{ EnomLiveActivation::x(); }} }}\n'
+        self.assertEqual({'Services\\EnomLiveActivation'}, provider_names(own, own='EnomLive'))
         blade = f'@foreach (\\{BASE}Registrars\\NameSilo\\DnsForm::notes($x) as $note) Don\'t @endforeach'
         self.assertEqual({'Registrars\\NameSilo\\DnsForm'}, provider_names(blade, blade=True))
 

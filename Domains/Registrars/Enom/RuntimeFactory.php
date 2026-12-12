@@ -7,7 +7,8 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,SendFailure};
 use Paymenter\Extensions\Servers\Domains\Registrars\CurlExchange;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ManagementCommand,ReadCommand,RegistrationCommand,ResponseParser};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomTestCallLimit,EnomTestRegistration,EnomTestTransfer,OperationClaims,Runtime,RuntimeComposition,WriteAcceptance,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomTestRegistration,EnomTestTransfer,OperationClaims,Runtime,RuntimeComposition,WriteAcceptance,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 
@@ -98,9 +99,9 @@ final class RuntimeFactory
                 ];
                 if(!curl_setopt_array($handle,$options)){throw new \RuntimeException('Enom exchange incomplete.');}
                 $purchase=$named===RegistrationCommand::Purchase||($this->testTransfer||$this->binding->environment===Environment::Live)&&$named===RegistrationCommand::Transfer;
-                $reserved=($role==='renewal'||$role==='management'&&$named instanceof ManagementCommand)?\Paymenter\Extensions\Servers\Domains\Services\EnomTestWriteReservation::prepare($this->binding,$role):null;
+                $reserved=($role==='renewal'||$role==='management'&&$named instanceof ManagementCommand)?\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestWriteReservation::prepare($this->binding,$role):null;
                 if($this->binding->environment===Environment::Live&&($role==='renewal'||$named instanceof ManagementCommand)&&$reserved===null){throw new EnomTestCallLimit;}
-                $day=$reserved??\Paymenter\Extensions\Servers\Domains\Services\EnomTestCalls::prepareSend($this->binding,$purchase);
+                $day=$reserved??\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::prepareSend($this->binding,$purchase);
                 \Paymenter\Extensions\Servers\Domains\Services\ProviderSendGuard::beforeSend('enom',$this->binding->environment->value,$named->value);
                 // Counted before the last deadline check, so DB time cannot stretch the deadline.
                 \Paymenter\Extensions\Servers\Domains\Services\EnomTestSendLimit::admit($this->binding->environment,$uid,$named->value);
@@ -114,8 +115,8 @@ final class RuntimeFactory
                 }
                 $options[CURLOPT_CONNECTTIMEOUT_MS]=min(8000,$timeoutMs);$options[CURLOPT_TIMEOUT_MS]=$timeoutMs;
                 if(!curl_setopt_array($handle,$options)){throw new \RuntimeException('Enom exchange incomplete.');}
-                if($reserved!==null){\Paymenter\Extensions\Servers\Domains\Services\EnomTestWriteReservation::consume($this->binding,$role,$day);}
-                else{\Paymenter\Extensions\Servers\Domains\Services\EnomTestCalls::authorizeSend($this->binding,$purchase,$day);}
+                if($reserved!==null){\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestWriteReservation::consume($this->binding,$role,$day);}
+                else{\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::authorizeSend($this->binding,$purchase,$day);}
                 $reply = CurlExchange::exchange($origin, $options[CURLOPT_POSTFIELDS], $options[CURLOPT_HTTPHEADER],
                     $timeoutMs, $named->bodyLimit(), static function () use ($handle, &$body, $timeoutMs): array {
                         if (curl_exec($handle) === false) {

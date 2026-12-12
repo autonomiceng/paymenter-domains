@@ -427,7 +427,7 @@ same('recheck',RequestFacts::notice($lostRenew->fresh())['action']??null,'An unr
 $policy=$lostRenew->fresh()->policy;$policy['renewal_polls']=OperationReconciliation::POLL_LIMIT;$lostRenew->fresh()->update(['policy'=>$policy]);
 same('resume_reads',RequestFacts::notice($lostRenew->fresh())['action']??null,'An unread too-old renewal with no reads left offers the resume');
 $policy['renewal_polls']=0;$lostRenew->fresh()->update(['policy'=>$policy]);
-$state->during=static function(){throw new \Paymenter\Extensions\Servers\Domains\Services\EnomTestCallLimit('send_guard');};
+$state->during=static function(){throw new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit('send_guard');};
 (new RenewalCompletion($renewBindings,$clock))->run($lostRenew->id);$state->during=null;$state->calls=[];
 same(false,$lostRenew->fresh()->policy['status_check']['read_attempted'],'A renewal read refused before sending is not a read of this attempt');
 $unread($lostRenew,'A renewal read refused before sending');
