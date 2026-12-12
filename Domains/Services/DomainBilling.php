@@ -5,7 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 
 use App\Models\{Invoice, User};
 use Illuminate\Support\Facades\{Cache,DB};
-use Paymenter\Extensions\Servers\Domains\{Catalogue\TermSupport, Contracts\Clock, Renewal\Cycle\AutoPayAuthorization, Renewal\BillingCalendar, Renewal\PaymentClearance, Renewal\PaymentClearanceFailure};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Pricing, Pricing\CurrentCost, Retail, TermSupport};
+use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Renewal\Cycle\AutoPayAuthorization, Renewal\BillingCalendar, Renewal\PaymentClearance, Renewal\PaymentClearanceFailure};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\{AccountCredit, Posting};
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
@@ -71,8 +72,9 @@ final class DomainBilling
                 return AccountComplimentaryRenewals::issue($l,$years,$calendar,$this->clock,$late);
             }
             if ($late !== null && ($l['stamp'] !== $late['stamp'] || $late['valid_until'] <= $this->clock->now()->modify('+25 seconds') || !EnomLateRenewal::accepted(AccountBindings::binding($l['account'])))) { throw new \DomainException('Renewal quote changed. Try again.'); }
-            // Holding retail is independent of current seller, sales/renew flags and provider cost.
+            // The service keeps its normal annual price even when this invoice uses another bracket.
             $price = $this->native->project($l);
+            if ($years > 1) { $price = self::termPrice($l, $years, Pricing::rule($l['tld'])); }
             if ($late !== null) { $price = LateRenewalQuote::price($l, $late, $price); }
             $amount = PricingRule::total($price['annual_gross'], $years);
             return RenewalCycles::issue($l, function (string $key) use ($d, $s, $l, $actor, $calendar, $years, $amount, $term, $cap, $late, $price): Invoice {
@@ -199,6 +201,18 @@ final class DomainBilling
         return $invoice;
     }
 
+    /** Retail rounds each year before multiplication. Freeze the selected row and its per-year tax basis. */
+    private static function termPrice(array $l, int $years, array $rule): array
+    {
+        $row = $l['prices']->where('currency', 'USD')->sole('term', $years);
+        $cost = CurrentCost::read($row);
+        $total = Retail::quote($cost, $rule);
+        $net = PricingRule::decimal(intdiv(PricingRule::minor($total), $years));
+        return ['id' => $row->id, 'revision' => $row->revision, 'annual_net' => $net,
+            'annual_gross' => NativeDomainGuard::gross($net, $l['tax']), 'currency' => 'USD', 'unit' => 'term_total',
+            'retained' => false, 'staff_alert' => PricingRule::covers($total, $cost->total) ? null : 'below_cost'];
+    }
+
     /** The renewal line still owes what was issued: the frozen annual price times the term, positive. */
     public static function issuedLine(Operation $op, \App\Models\InvoiceItem $item): bool
     { try { return PricingRule::minor($item->price) > 0 && PricingRule::minor($item->price) === PricingRule::minor(PricingRule::total((string) ($op->policy['price']['annual_gross'] ?? ''), (int) $op->term)); } catch (\InvalidArgumentException|\RuntimeException) { return false; } }
@@ -234,11 +248,16 @@ final class DomainBilling
             $annual = $l['domain']->price_mode==='complimentary'?'0.00':$this->native->quote($l)['annual_gross'];
             $support = self::renewalTerms($l, $this->clock);
             $terms = array_keys(array_filter($support, static fn (array $term) => $term['available']));
+            $lines = [];
+            foreach ($terms as $years) {
+                $rate = $years === 1 || $l['domain']->price_mode === 'complimentary' ? $annual
+                    : self::termPrice($l, $years, $rule ??= Pricing::rule($l['tld']))['annual_gross'];
+                $lines[$years] = TermSupport::lines($rate, $rate, $years) + ['expiry' => $support[$years]['expiry']];
+            }
             $scheduled = RenewalBillingSettings::enabled($l['settings']->pluck('value', 'key'))
                 && !RenewalStop::stopped($l) && in_array(1, $terms, true);
             return ['terms' => $terms, 'order_by' => BillingCalendar::shift($l['domain']->provider_expires_at, -1),
-                'lines' => array_combine($terms, array_map(static fn (int $y) => TermSupport::lines($annual, $annual, $y)
-                    + ['expiry' => $support[$y]['expiry']], $terms)), 'next_annual' => $annual,
+                'lines' => $lines, 'next_annual' => $annual,
                 'scheduled_annual' => $scheduled ? $annual : null];
         })();
     }

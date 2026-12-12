@@ -33,7 +33,8 @@ final class Renewal
     }
 
     public static function assess(Query $query, DomainSnapshot $domain, ProtocolResult $authenticatedInfo, ProtocolResult $extend, ProtocolResult $check,
-        ?ProtocolResult $expired, \DateTimeImmutable $now, \DateTimeImmutable $freshUntil, ?ProtocolResult $lifecycle = null, ?string $tld = null): Evidence
+        ?ProtocolResult $expired, \DateTimeImmutable $now, \DateTimeImmutable $freshUntil, ?ProtocolResult $lifecycle = null, ?string $tld = null,
+        ?QuoteEvidence $bracket = null): Evidence
     {
         $unknown = new Evidence(domain: $domain);
         $row = $check->value('domains.domain');
@@ -60,7 +61,8 @@ final class Renewal
         $quote = null; $currency = $extend->value('currency', 'USD');
         if ($price !== null && Pricing::annual($price) !== null && Pricing::checkUsd($prices) && Pricing::cents($prices['renewal'] ?? null) === $price
             && (is_string($currency) && strtoupper($currency) === 'USD')) {
-            $quote = new QuoteEvidence($query, Pricing::total($price, $query->years), CostUnit::TermTotal,
+            // Check and GetExtendInfo establish ordinary renewal eligibility and the annual rate only.
+            $quote = $query->years > 1 ? $bracket : new QuoteEvidence($query, Pricing::total($price, 1), CostUnit::TermTotal,
                 $past ? 'enom_check_extend_expired' : 'enom_check_extend', $now, $freshUntil);
         }
         return new Evidence(domain: $domain, quote: $quote, premium: false, renewal: $status,
