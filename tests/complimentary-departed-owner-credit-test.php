@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 
-(new NativeDomainGuard(new HolderPricing($prices), $clock))->boot();
+(new NativeDomainGuard(new HolderPricing(), $clock))->boot();
 app()->instance(Clock::class, $clock); app()->instance(Refunds::class, new Refunds($clock));
 $staff = commerceUser();
 $staff->update(['role_id' => Role::create(['name' => 'Departed complimentary receipts', 'permissions' => [

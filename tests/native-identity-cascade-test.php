@@ -20,7 +20,7 @@ Queue::fake();extract(commerceFixture(true));$clock=new FakeClock($now);
 ReminderSchema::install();NativeIdentity::boot();
 $admission=activeFixtureAdmission($native,$offers,activeFixtureEligibility($bindings,$clock, $offers));$admission->boot();
 $binder=new InvoiceBinding($admission,$native,$clock);app()->instance(InvoiceBinding::class,$binder);$binder->boot();
-(new NativeDomainGuard(new HolderPricing($prices),$clock))->boot();
+(new NativeDomainGuard(new HolderPricing(),$clock))->boot();
 $user=commerceUser();$cart=commerceCart($user);$product=$native->product($tlds[0],'register');
 commerceAdd($cart,$product,placeholderComFixtureName('parent-race-placeholder.com'));
 // Inspect the real admitted line before native checkout creates its canonical Property.

@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 
-$guard = new NativeDomainGuard(new HolderPricing($prices), $clock); $guard->boot(); $guard->boot();
+$guard = new NativeDomainGuard(new HolderPricing(), $clock); $guard->boot(); $guard->boot();
 $billing = new DomainBilling($bindings, $guard, $clock,catalogue: $GLOBALS['caps']??null); Queue::fake();
 [$original]=$prepare(placeholderComFixtureName('billing-cancellation-placeholder.com'));
 same('succeeded',$reconcile->run($original->id)->state,'Real completed cancellation anchor');

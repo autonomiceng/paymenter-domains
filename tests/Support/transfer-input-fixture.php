@@ -26,7 +26,7 @@ $eligibility = activeFixtureEligibility($bindings,$clock, $offers,new TransferPr
 $adapter = activeFixtureAdmission($native,$offers,$eligibility); $adapter->boot();
 $invoiceBinding=new InvoiceBinding($adapter,$native,$clock);$invoiceBinding->boot();
 app()->instance(InvoiceBinding::class,$invoiceBinding);
-(new NativeDomainGuard(new HolderPricing($prices),$clock))->boot();
+(new NativeDomainGuard(new HolderPricing(),$clock))->boot();
 $user = commerceUser(); $other = commerceUser(); $product = $native->product($tlds[0],'transfer');
 $refunds = new Refunds($clock); $inputs = new TransferInputs($clock,$refunds);
 $new = static function (string $name, bool $paid=true) use($user,$product,$reads): Operation {

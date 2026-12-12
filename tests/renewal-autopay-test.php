@@ -61,7 +61,7 @@ class DomainRenewalGateway extends MoneyReceiptGateway
 }
 class_alias(DomainRenewalGateway::class, 'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 Queue::fake(); Mail::fake();
-$guard = new NativeDomainGuard(new HolderPricing($prices), $clock); $guard->boot();
+$guard = new NativeDomainGuard(new HolderPricing(), $clock); $guard->boot();
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);$billing = new DomainBilling($bindings, $guard, $clock,catalogue: $GLOBALS['caps']??null);
 $gateway = Gateway::create(['name'=>'Synthetic saved method', 'extension'=>'AeStripe', 'type'=>'gateway', 'enabled'=>true]);
 $agreement = BillingAgreement::create(['user_id'=>$user->id, 'gateway_id'=>$gateway->id, 'name'=>'Synthetic card', 'external_reference'=>'synthetic-only']);

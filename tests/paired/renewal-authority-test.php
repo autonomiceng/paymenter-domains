@@ -44,7 +44,7 @@ Http::fake(function ($request) use (&$intents, &$sent, &$onCreate) {
     if (!$post && str_starts_with($path, '/v1/payment_methods/')) { return Http::response(['id'=>basename($path), 'object'=>'payment_method', 'customer'=>'cus_fixture']); }
     throw new RuntimeException('Unexpected Stripe fixture request');
 });
-$guard = new NativeDomainGuard(new HolderPricing($prices), $clock); $guard->boot();
+$guard = new NativeDomainGuard(new HolderPricing(), $clock); $guard->boot();
 app()->instance(Clock::class, $clock); app()->instance(AccountBindings::class, $bindings);
 $billing = new DomainBilling($bindings, $guard, $clock, catalogue: $GLOBALS['caps'] ?? null);
 foreach (['domains_billing_enabled', 'domains_manual_renewals_enabled'] as $key) {

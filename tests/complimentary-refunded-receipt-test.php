@@ -17,14 +17,14 @@ class ComplimentaryRefundGateway extends MoneyReceiptGateway {
 }
 class_alias(ComplimentaryRefundGateway::class, 'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 Gateway::create(['extension' => 'AeStripe', 'name' => 'Synthetic refunded receipt', 'type' => 'gateway', 'enabled' => true]);
-(new NativeDomainGuard(new HolderPricing($prices), $clock))->boot();
+(new NativeDomainGuard(new HolderPricing(), $clock))->boot();
 app()->instance(Clock::class, $clock); app()->instance(Refunds::class, new Refunds($clock));
 $staff = commerceUser();
 $staff->update(['role_id' => Role::create(['name' => 'Complimentary refunded receipts', 'permissions' => ['admin.domains.fund']])->id]);
 ComplimentaryAccounts::set($user->id, $staff, true, 'Complimentary refunded fixture', $clock);
 $credit = static fn () => PricingRule::minor((string) ($user->credits()->where('currency_code', 'USD')->value('amount') ?? '0.00'));
 require __DIR__.'/Support/owner-pages.php';
-$presenter=new \Paymenter\Extensions\Servers\Domains\Services\NativePresenter($owners,$native,new HolderPricing($prices));
+$presenter=new \Paymenter\Extensions\Servers\Domains\Services\NativePresenter($owners,$native,new HolderPricing());
 $results = []; $expected = [];
 // The gateway refunded part or all of a 10.00 payment on the zero receipt before the missed handler's sweep.
 foreach ([0 => 1000, 400 => 600, 1000 => 0] as $refunded => $owed) {

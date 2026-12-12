@@ -21,7 +21,7 @@ $assertSessionCodeAbsent=static function(array $values,string $code):void {
     expect(!str_contains($encoded,$needle)&&!str_contains($encoded,substr(json_encode($needle,JSON_THROW_ON_ERROR),1,-1)),'Transfer code is absent from session');
 };
 $controller=new OwnedDomainController($owners);
-$presenter=new NativePresenter($owners,$native,new HolderPricing($prices));
+$presenter=new NativePresenter($owners,$native,new HolderPricing());
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 staffPanel();$viewer=staffUser(array_keys(Staff::permissions()));
 foreach ([false,true] as $paid) {

@@ -36,7 +36,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, HolderPricing, OwnedDomains, RuntimeIneligible, RuntimeReason};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
-$guard=new NativeDomainGuard(new HolderPricing($prices),$clock);$guard->boot();
+$guard=new NativeDomainGuard(new HolderPricing(),$clock);$guard->boot();
 $billing=new DomainBilling($bindings,$guard,$clock,catalogue: $GLOBALS['caps']??null);Queue::fake();
 $controller=new OwnerRenewalController($owners,$billing);$session=app('request')->session();$other=commerceUser();
 [$source]=$prepare(placeholderComFixtureName('owner-renew-placeholder.com'));same('succeeded',$reconcile->run($source->id)->state,'Owner registration confirmed');
