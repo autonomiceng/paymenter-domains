@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewa
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings as Billing;
 extract(commerceFixture(true));tldPanel();Carbon\Carbon::setTestNow($now);$t=$tlds[0];$server=App\Models\Server::find($t->server_id);
 $permissions=[Staff::VIEW,Staff::POLICY,Review::permission('renewal_billing')];
-$u=staffUser($permissions);Auth::setUser($u);$writer=new StaffSettingsWrites($native,$bindings);app()->instance(StaffSettingsWrites::class,$writer);
+$u=staffUser($permissions);Auth::setUser($u);$writer=new StaffSettingsWrites($bindings);app()->instance(StaffSettingsWrites::class,$writer);
 $name=setupAction('renewal_billing',$t->server_id);
 $rows=static fn()=>DB::table('settings')->where('settingable_type',$server->getMorphClass())->where('settingable_id',$t->server_id)->whereIn('key',Billing::KEYS)->orderBy('id')->get()->map(fn($r)=>(array)$r)->all();
 $review=static fn(string $reason='Review renewal billing for synthetic account')=>new Review($u->id,$t->server_id,null,'renewal_billing',Review::ticket($u->id,$t->server_id,null,'renewal_billing',Review::stamp($t->server_id,null)),$reason);

@@ -50,8 +50,7 @@ final class Runtime
             },static fn($binding)=>$a->make(RuntimePorts::class)->dedicatedObservationReader($binding)));
         $app->make(RuntimePorts::class)->registerInitialManagedRecordObservations(self::initialManagedRecordObservations(...));
         if (RegistrarFactories::bootstrap($app->make(RegistrarRegistry::class))) {
-            $app->singleton(StaffSettingsWrites::class, fn($a)=>new StaffSettingsWrites($a->make(NativeCatalogue::class),
-                $a->make(AccountBindings::class), true));
+            $app->singleton(StaffSettingsWrites::class, fn($a)=>new StaffSettingsWrites($a->make(AccountBindings::class), true));
         }
         // Identity reads do not install accepted runtime ports or write senders.
         app(NativeServerGuard::class)->boot();

@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 extract(commerceFixture(true));tldPanel();Carbon\Carbon::setTestNow($now);$server=(int)$tlds[0]->server_id;
 $u=staffUser([Staff::VIEW,Staff::POLICY,Review::permission('renewal_billing'),'admin.users.view']);Auth::setUser($u);
-$writes=new StaffSettingsWrites($native,$bindings);
+$writes=new StaffSettingsWrites($bindings);
 $billing=RenewalBillingSettings::read($server);
 $review=static fn()=>new Review($u->id,$server,null,'renewal_billing',Review::ticket($u->id,$server,null,'renewal_billing',Review::stamp($server,null)),'Turned on');
 $writes->run($review(),['scheduled'=>$billing['scheduled'],'manual'=>!$billing['manual'],'issue_days'=>$billing['issue_days'],'due_days'=>$billing['due_days'],'confirmed'=>true]);

@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 extract(commerceFixture(true));tldPanel();Carbon\Carbon::setTestNow($now);$server=(int)$tlds[0]->server_id;
 $u=staffUser([Staff::VIEW,Staff::POLICY,Review::permission('renewal_billing')]);Auth::setUser($u);
-app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($native,$bindings));
+app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($bindings));
 ReminderSchedules::enroll($server);$saved=(array)ReminderSchedules::read($server);
 $reminders=setupAction('reminders',$server);
 $page=Livewire::actingAs($u)->test(RegistrarAccount::class,['account'=>$server])->mountAction($reminders)->assertActionMounted($reminders);

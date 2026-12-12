@@ -114,7 +114,7 @@ try {
     $clock->instant = $clock->now()->modify('+10 minutes'); $stop();
     $ticket = StaffSettingsReview::ticket($staff->id, $op->server_id, null, 'enom_answer', StaffSettingsReview::stamp($op->server_id, null));
     $review = new StaffSettingsReview($staff->id, $op->server_id, null, 'enom_answer', $ticket, 'Record renewal answer');
-    $settings = new StaffSettingsWrites($native, $renewBindings);
+    $settings = new StaffSettingsWrites($renewBindings);
     commerceReject(static fn () => $settings->run($review, ['operation_id' => $op->id, 'attempt_hash' => RegistrarAnswers::identity($op->fresh()),
         'outcome' => 'not_processed', 'order_reference' => '', 'case_reference' => '',
         'evidence' => 'Registrar support checked the exact account and renewal attempt.', 'confirmed' => true], $clock->now()));

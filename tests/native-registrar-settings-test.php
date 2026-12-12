@@ -16,7 +16,6 @@ use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,BalanceReads,NativeServerGuard,RegistrarBalances,Runtime};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 
 // Reuse the installed schema before any fixture rows or the settings clock are changed.
 Runtime::register();
@@ -28,7 +27,7 @@ $second=Server::findOrFail(DB::table('extensions')->insertGetId(['name'=>'Native
 $panel=Filament\Facades\Filament::getCurrentPanel();$panel->pages([RegistrarSetup::class,RegistrarAccount::class,BalancesPage::class]);
 Illuminate\Support\Facades\Route::name('filament.admin.')->prefix($panel->getPath())->group(function()use($panel):void {RegistrarSetup::registerRoutes($panel);RegistrarAccount::registerRoutes($panel);BalancesPage::registerRoutes($panel);});
 app('router')->getRoutes()->refreshNameLookups();
-$writer=new StaffSettingsWrites(app(NativeCatalogue::class),$bindings,true);app()->instance(StaffSettingsWrites::class,$writer);
+$writer=new StaffSettingsWrites($bindings,true);app()->instance(StaffSettingsWrites::class,$writer);
 $processingAction=static fn(Server $s)=>setupAction('processing',$s->id);
 $unconfigured=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$first->id])->assertActionDoesNotExist($processingAction($first))->assertDontSee('Resume orders');
 $configure=static function(Server $s,string $registrar,string $secret)use($staff):void {

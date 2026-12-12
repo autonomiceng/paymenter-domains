@@ -74,7 +74,7 @@ same(0,App\Models\Service::count(),'Held checkout creates no service');same(0,Ap
 // The existing staff review is explicit and audited; acceptance does not implicitly activate writes.
 $staff=staffUser(array_keys(Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::permissions()));
 $review=static fn($action,$tldId)=>new Review($staff->id,$server->id,$tldId,$action,Review::ticket($staff->id,$server->id,$tldId,$action,Review::stamp($server->id,$tldId)),'Review synthetic held account');
-$settings=new StaffSettingsWrites($native,$bindings);
+$settings=new StaffSettingsWrites($bindings);
 $settings->run($review('acceptance',null),['sell'=>['terms'=>[$ending=>['longest'=>1,'transfer'=>false]]]]);
 expect(count(Review::historyRows($server->fresh()))>0,'Explicit acceptance recorded in staff audit');
 $intent=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($tld->fresh()->catalogue_intent);

@@ -77,7 +77,7 @@ same($before, $state(), 'A repeated configure changes nothing');
 $dnsTools = static fn (): bool => filter_var(Server::findOrFail($server)->settings()->where('key', 'domains_dns_tools')->value('value'), FILTER_VALIDATE_BOOLEAN);
 $review = static fn (User $actor): StaffSettingsReview => new StaffSettingsReview((int) $actor->id, $server, null, 'dns_tools',
     StaffSettingsReview::ticket((int) $actor->id, $server, null, 'dns_tools', StaffSettingsReview::stamp($server, null)), 'Synthetic DNS tools review');
-$writes = new StaffSettingsWrites($native, $bindings);
+$writes = new StaffSettingsWrites($bindings);
 $limited = User::create(['first_name' => 'Synthetic', 'last_name' => 'Limited', 'email' => 'test-setup-limited@example.test', 'password' => 'synthetic-password',
     'role_id' => Role::create(['name' => 'Synthetic without DNS tools', 'permissions' => array_values(array_diff(array_keys(Staff::permissions()), ['admin.domains.settings.dns_tools']))])->id]);
 $refused = null;
