@@ -317,13 +317,12 @@ final class RequestFacts
         [$status['label'],$status['tone']]=self::STATUSES['on_hold'];
         return $status;
     }
-    /** The request still reads Awaiting payment until the paid invoice is picked up, as customers see it (OwnedDomains).
-     * Staff read that it is paid, and whether it goes out on its own or waits on Orders. Null when the invoice is not paid. */
+    /** Paid before pickup. Staff see the queue or the Orders hold even while the saved state awaits payment. */
     public static function paidWaiting(Operation $op, ?array $accounts=null): ?string
     {
         if (!Operations::waitsForPayment($op) || !$op->invoice_id) { return null; }
         if (self::invoiceStatus($op)!=='paid') { return null; }
-        return OperationQueries::ordersOff($op,$accounts)?'Paid. Not sent. '.self::ORDERS_OFF:self::PAID_GOES;
+        return OperationQueries::ordersOff($op,$accounts)?'Paid. Not sent. '.self::ORDERS_OFF:self::PAID_QUEUED;
     }
     /** Pending requests already read Checking. Uncertain requests with automatic checks can become Delayed. */
     public static function checkState(Operation $op): ?State
@@ -345,10 +344,9 @@ final class RequestFacts
     /** Lists and history preload invoices once; detail callers may read their single invoice directly. */
     private static function invoiceStatus(Operation $op): ?string
     { return $op->relationLoaded('invoice')?$op->invoice?->status:\App\Models\Invoice::whereKey($op->invoice_id)->value('status'); }
-    public const PAID_GOES='Paid. Goes out automatically.';
-    /** A paid request on its way, for the moments its saved state has no words: queued, while its worker sends (Operations::worker),
-     * then sent, until the registrar answers. */
-    private const PAID_MOVING=['queued'=>self::PAID_GOES,'sending'=>'Paid. Sending now.',
+    public const PAID_QUEUED='Paid and queued.';
+    /** Payment alone does not imply a worker has claimed or sent the request. */
+    private const PAID_MOVING=['queued'=>self::PAID_QUEUED,'sending'=>'Paid. Sending now.',
         'pending'=>'Sent to the registrar.'];
     private static function paidMoving(Operation $op): ?string
     {
@@ -390,7 +388,7 @@ final class RequestFacts
                     return null;
                 }
             }
-            if (ContactStepRetries::waitsForOrders($op,$on)) { return self::ordersPaused($op); }
+            if (ContactStepRetries::waitsForOrders($op,$on)) { return 'Not sent. '.self::ORDERS_OFF; }
             if ($on&&$op->safe_code==='processing'&&ContactStepRetries::candidate($op)) { return 'Not sent. It retries by itself.'; }
         }
         if ($balancePending ?? BalanceRetries::pending($op)) {
@@ -427,12 +425,6 @@ final class RequestFacts
         } catch (\Throwable) { return $stopped; }
         if (!$on) { return 'Ready to send. '.self::ORDERS_OFF; }
         return $op->state==='held' ? 'Ready to send. Release the hold.' : null;
-    }
-    /** A held order that goes out by itself once Orders are on, named by its registrar account. */
-    private static function ordersPaused(Operation $op): string
-    {
-        $name=trim((string)RequestReads::account($op)['value']);
-        return 'Not sent: Orders paused for '.($name!==''?$name:'this registrar account').'. Sends when Orders are on.';
     }
     /** When a timed retry runs next, in the viewer's time zone like every other time here. Nothing once it is due: the next tick takes it. */
     private static function nextTry(Operation $op): ?int
@@ -501,7 +493,7 @@ final class RequestFacts
             $notice=['title'=>$correction?'The registrar’s answer needs another review.':'Registrar rejected the transfer.',
                 'tone'=>'warning','proof'=>TransferRejections::PROOF,'link'=>'registrars'];
             $notice['body']='Ask '.PaidUncertainty::registrar($op).' support to confirm this transfer’s '.EnomAnswerAction::proof($notice['proof']).'.'
-                .(TransferRejections::eligible($op)?'':' Don’t start another transfer.');
+                .($correction?' Use the latest registrar details.':(TransferRejections::eligible($op)?'':' Don’t start another transfer.'));
             return $notice;
         }
         if ($correction) {

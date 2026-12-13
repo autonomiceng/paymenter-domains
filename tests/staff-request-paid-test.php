@@ -26,7 +26,7 @@ same('Paid',RequestFacts::for($op->fresh())['invoice_state']??null,'The invoice 
 // The request list's Note reads what its Status column does: paid, never that the customer has not paid.
 $note=static function($record=null)use($staff,$op):?string{\Illuminate\Support\Facades\Auth::setUser($staff);
     return Livewire::actingAs($staff)->test(ListOperations::class)->instance()->getTable()->getColumn('note')->record(($record??$op)->fresh())->getState();};
-same(RequestFacts::PAID_GOES,$note(),'The list note reads paid while the request waits to be picked up');
+same(RequestFacts::PAID_QUEUED,$note(),'The list note reads paid while the request waits to be picked up');
 // A paid order keeps saying where it is from its worker's claim and seal to the registrar's reply, on the list and the request page.
 $sent=$new('staff-request-sent-placeholder.com');
 same(['paid_invoice',null],[$sent->funding_basis,$sent->acquisitionAttemptFacts()],'Fixture: a paid order no worker has picked up');
@@ -34,12 +34,12 @@ $says=static function(string $case,?string $words)use($sent,$note):void{
     $reason=RequestFacts::status($sent->fresh())['reason'];
     if($words===null){
         same('Paid',RequestFacts::for($sent->fresh())['invoice_state']??null,'The invoice stays paid while the request is '.$case);
-        expect($reason!==null&&$reason!==RequestFacts::PAID_GOES,'A claimed order no longer waits to be picked up');
+        expect($reason!==null&&$reason!==RequestFacts::PAID_QUEUED,'A claimed order no longer waits to be picked up');
     }
     else{same($words,$reason,'A paid request '.$case.' says where it is');}
     same($reason,$note($sent),'The list and the request agree for a paid request '.$case);
 };
-$says('not yet picked up',RequestFacts::PAID_GOES);
+$says('not yet picked up',RequestFacts::PAID_QUEUED);
 $seen=['claimed'=>[],'sealed'=>[]];$wires=$writer->calls;
 $preflight->during=static function()use($sent,$says,$clock,&$seen):void{
     $facts=$sent->fresh()->acquisitionAttemptFacts();expect($facts?->claiming($clock->now())===true,'Fixture: the worker holds a live claim before its seal');
@@ -64,7 +64,7 @@ $saved=DB::table('domains_operations')->where('id',$op->id)->first(['action','pa
 DB::table('domains_operations')->where('id',$op->id)->update(['state'=>'queued','safe_code'=>null,'action'=>'transfer']);
 $transfer=$op->fresh();$transfer->payload=[...($transfer->payload??[]),'epp'=>''];
 same('code',Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::customerOwes($transfer),'Fixture: the transfer has no auth code');
-expect(RequestFacts::reason($transfer,false)!==RequestFacts::PAID_GOES,'A transfer without its auth code does not read as on its way');
+expect(RequestFacts::reason($transfer,false)!==RequestFacts::PAID_QUEUED,'A transfer without its auth code does not read as on its way');
 DB::table('domains_operations')->where('id',$op->id)->update((array)$saved);
 DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);
 same('Paid. Not sent. Orders are off for this account.',RequestFacts::status($op->fresh())['reason'],'A paid request waiting on Orders says so');
