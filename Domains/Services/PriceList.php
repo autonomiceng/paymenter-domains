@@ -26,20 +26,6 @@ class PriceList
         throw new \DomainException(FreshInstallation::MESSAGE);
     }
 
-    /** One formula per account and pricing type, with the TLDs it prices. Grouped by account id, since two accounts can share a name. */
-    public static function explain(array $rows): array
-    {
-        $explanations=[];
-        foreach($rows as $row){
-            $key=$row['server_id'].':'.$row['pricing'].':'.$row['formula'];
-            $explanations[$key]??=['account'=>$row['account'],'pricing'=>$row['pricing'],'formula'=>$row['formula'],'fee'=>$row['fee'],'fee_in_price'=>$row['fee_in_price'],'tlds'=>[]];
-            $explanations[$key]['tlds'][]=$row['tld'];
-        }
-        return array_values($explanations);
-
-    }
-    /** Only saved-setting validation failures are recoverable here; database and programmer errors propagate. */
-
     public function headings(): array
     {
         $out=['TLD','Registrar account','Years','Pricing','Currency'];

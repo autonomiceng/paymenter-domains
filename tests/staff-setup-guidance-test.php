@@ -38,10 +38,6 @@ DB::table('domains_sales_policies')->update(['server_id'=>null]);$reader=staffUs
 $list=Livewire::actingAs($reader)->test(WhatYouSell::class)->set('tableFilters.for_sale.isActive',false);$record=$list->instance()->getTableRecords()->first();
 expect($record!==null,'The real saved offer row exists');$status=$list->instance()->getTable()->getColumn('status')->record($record);
 $check(trim((string)$status->getDescriptionBelow())!=='','Gray row renders a recovery description outside its tooltip');
-// Grouped formula inputs must reach the explanation, independently of generic table help.
-Auth::setUser($actor);$explanations=[['account'=>'Synthetic registrar','pricing'=>'Custom markup','formula'=>'Registrar cost plus USD 2.00','fee'=>'2.9% plus USD 0.30','fee_in_price'=>true,'tlds'=>['com','net']]];
-$help=view('domains::admin.sell-explained',compact('explanations'))->render();
-foreach(['Registrar cost plus USD 2.00','2.9% plus USD 0.30','com','net']as$text){$check(str_contains($help,$text),'Grouped formula includes '.$text);}
 $warning=['cause'=>'custom_rule','tlds'=>['com'],'account'=>'Synthetic registrar'];$omitted=view('domains::admin.sell-note',compact('warning'))->render();
 $check(str_contains($omitted,'left out')&&!str_contains($omitted,'has no price'),'Unreadable rule explains omitted prices without asserting absence');
 expect($failures===[],implode('; ',$failures));$nativeSuccessful=true;echo "Native staff setup and price recovery guidance passed.\n";

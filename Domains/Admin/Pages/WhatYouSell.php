@@ -337,7 +337,6 @@ class WhatYouSell extends Page implements HasTable
     }
     /** The saved read the panel and the left-out warning show. Empty for staff without costs. */
     public function savedPrices(): array {return $this->reads()->saved();}
-    public function explanations(): array {return $this->savedPrices()['explanations'];}
     private function show(): ?string {return $this->canSeeCosts()?self::showFilter($this->getTableFilterState('show')['value']??null):null;}
     /** A saved Show value this page no longer offers reads as no Show filter, so the page still opens. */
     private static function showFilter(mixed $value): ?string {return is_string($value)&&$value!=='all'&&isset(PriceList::FILTERS[$value])?$value:null;}
@@ -481,8 +480,8 @@ class WhatYouSell extends Page implements HasTable
             ->badge(fn(OfferRow $record)=>$cell($record,$field)['mark'])->extraAttributes(fn(OfferRow $record)=>$cell($record,$field)['mark']?['data-domains-tone'=>'err']:[]);
         return ColumnGroup::make(PriceList::ACTIONS[$action],[
             $column('cost',$action==='register'?fn()=>$this->years().'-year cost':'Cost')->sortable(fn()=>$action==='register'&&$this->years()===1),
-            $column('price','Price'),
-            $column('profit','Profit'),
+            $column('price',fn()=>HelpHint::beside('Price','The saved customer price for the selected term. It can differ from the current rule.','About Price'))->translateLabel(false),
+            $column('profit',fn()=>HelpHint::beside('Profit','Estimated profit is the saved price minus registrar cost and the card fee. The fixed fee applies once per payment.','About Profit'))->translateLabel(false),
         ])->alignCenter();
     }
     /** Bulk edit's fields. With one TLD they say what that TLD has now, since this is also how a single row is edited. */

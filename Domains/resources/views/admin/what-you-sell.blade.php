@@ -6,11 +6,6 @@
         /* What the skin's table head says for a plain cell, for the Register, Renew and Transfer cells above it. */
         .domains-sell-table .fi-ta-header-group-cell{padding:8px 20px;border-width:0 0 1px 1px;border-style:solid;border-color:var(--domains-sell-rule);color:var(--panel-fg-2,var(--gray-400));font-size:13px;font-weight:400;line-height:20px}.domains-sell-table .fi-ta-header-cell{border:0}.domains-sell-table thead .fi-ta-selection-cell{padding-block:8px;text-align:start}
         .domains-sell-choices{display:flex;flex-wrap:wrap;gap:.5rem}
-        .domains-price-help{display:grid;gap:1rem;font-size:.875rem}
-        .domains-price-help h3{font-weight:600}
-        .domains-price-help dl{display:grid;grid-template-columns:minmax(8rem,12rem) minmax(0,1fr);gap:.5rem 1rem}
-        .domains-price-help dt{color:var(--gray-500)}.dark .domains-price-help dt{color:var(--gray-400)}
-        .domains-price-help code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.8125rem;overflow-wrap:anywhere}
         /* One group needs no second header row. Filament would print it above a single Register. */
         .domains-sell-table .fi-ta-table-head-groups-row:not(:has(.fi-ta-header-group-cell ~ .fi-ta-header-group-cell)){display:none}
         .domains-sell-table .fi-ta-table td,.domains-sell-table .fi-ta-table th{white-space:nowrap}
@@ -21,6 +16,8 @@
         .domains-sell-table .fi-ta-table td.domains-sell-pin .fi-ta-text-item{white-space:normal;overflow-wrap:anywhere;width:9rem;min-width:9rem;max-width:9rem}
         .domains-sell-table .fi-ta-table>thead>tr,.dark .domains-sell-table .fi-ta-table>thead>tr{background:none}
         .fi-header-subheading .domains-help-beside{margin-inline:0 .875rem}
+        /* Filament also uses the header label inside the Columns checkbox. Only the header has help. */
+        .domains-sell-table .fi-ta-col-manager-label .domains-help-beside{padding:0}.domains-sell-table .fi-ta-col-manager-label .domains-help{display:none}
         /* With more than one group on, cells are 12px apart as in the mock, so every group fits a 1440 screen. The rules below keep the 20px edge. */
         .domains-sell-table :where(.fi-ta-table:has(.fi-ta-header-group-cell ~ .fi-ta-header-group-cell)) :is(th.fi-ta-header-cell,td .fi-ta-text){padding-inline:12px}
         /* One edge with or without ticks: a text cell's own padding makes it, so the head and a tick box line up with it. */
@@ -43,7 +40,6 @@
         .dark .domains-sell-table .fi-ta-row.fi-selected:has(+.fi-ta-row.fi-selected)>td{border-bottom:1px solid color-mix(in srgb,white 5%,color-mix(in srgb,white 5%,var(--panel-card,var(--gray-900))))}
         .dark .domains-sell-table .fi-ta-row:is(.fi-selected:has(+.fi-ta-row:not(.fi-selected)),:not(.fi-selected):has(+.fi-ta-row.fi-selected))>td{border-bottom:1px solid color-mix(in srgb,white 5%,var(--panel-card,var(--gray-900)))}
         @media(max-width:40rem){
-            .domains-price-help dl{grid-template-columns:minmax(0,1fr)}
             /* The account and year choices share a row, and search and the buttons wrap below, so nothing is cut. */
             .domains-sell-table .fi-ta-header-toolbar>div:last-child{flex-wrap:wrap;width:100%;row-gap:.75rem}.domains-sell-table .fi-ta-header-toolbar>.fi-ta-actions:not(:has(>:not([style*="display: none"]))){display:none}
             .domains-sell-choices{flex:1 0 100%;flex-wrap:nowrap}.domains-sell-choices .fi-input-wrp{flex:1 1 auto;min-width:0}
@@ -58,7 +54,6 @@
                 <x-filament::button type="submit" color="gray">Add TLD</x-filament::button>
             </form>
         @endif
-        @include('domains::admin.sell-explained',['saved' => $this->savedPrices(),'explanations' => $this->explanations()])
         {{ $this->content }}
     </div>
 </x-filament-panels::page>

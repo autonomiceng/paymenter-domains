@@ -151,15 +151,14 @@ final class SellTable
         $fact=$this->facts()[self::key($row)]??null;
         return $fact===null?null:TldFacts::priceState($fact,refresh:false)['value'];
     }
-    /** @return array{0:?string,1:?string,2?:?string} estimated price, profit and why the price is a loss, from the saved rule. Only for a row with no saved price. */
 
     /** The saved prices for this view. Staff without costs never read them. */
     public function saved(): array
     {
-        if(!$this->grants()->costs){return ['rows'=>[],'skipped'=>[],'warnings'=>[],'explanations'=>[]];}
+        if(!$this->grants()->costs){return ['rows'=>[],'skipped'=>[],'warnings'=>[]];}
         if($this->savedRead!==null){return $this->savedRead;}
         $this->facts();
-        return $this->savedRead=$this->costs?$this->source()->matrix(collect($this->rowTlds),$this->years):['rows'=>[],'skipped'=>[],'warnings'=>[],'explanations'=>[]];
+        return $this->savedRead=$this->costs?$this->source()->matrix(collect($this->rowTlds),$this->years):['rows'=>[],'skipped'=>[],'warnings'=>[]];
     }
     /** Left-out TLDs the page does not show, without loading their offer/price snapshots: on other pages, or dropped by For sale.
      * Reads identities in bounded chunks, names at most WARNING_LIMIT and counts the rest.
