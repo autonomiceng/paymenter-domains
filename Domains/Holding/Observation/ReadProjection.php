@@ -14,7 +14,7 @@ final class ReadProjection
         $hold=ObservationRecords::held($d)?$d->observation['record_hold']:null;
         if ($failure && (!$hold || strtotime($failure['at']??'')>=strtotime($hold['at']??''))) { $hold=null; }
         $family=$hold['family']??null; $reason=$hold['reason']??null;
-        $current=$hold??$failure;
+        $current=$hold??$failure; $primary=$failure!==null&&$hold===null;
         $code=$current['code']??$job['read_code'];
         $when=$job['read_failed_at']??null;
         if (strtotime($current['at']??'')>strtotime($when??'')) { $when=$current['at']; }
@@ -22,11 +22,11 @@ final class ReadProjection
             $job['read_code']&&!in_array($job['read_code'],['records_incomplete','read_failed','read_deadline','read_no_evidence','read_exception'],true)=>$job['read_cause'],
             $family!==null=>'The check stopped at '.self::family($family).'.',
             $code==='read_deadline'=>'The registrar read timed out.',
-            $code==='read_failed'||$failure!==null&&$hold===null=>'The registrar read failed.',
+            $code==='read_failed'||$primary=>'The registrar read failed.',
             $hold!==null=>'The check didn’t finish.',
             default=>$job['read_cause']??null,
         };
-        return ['read_failed_at'=>$when,'failed_family'=>$family,'read_cause'=>$cause,'hold_reason'=>$reason,'primary'=>$failure!==null&&$hold===null];
+        return ['read_failed_at'=>$when,'failed_family'=>$family,'read_cause'=>$cause,'hold_reason'=>$reason,'primary'=>$primary];
     }
     public static function family(string $kind): string
     {
@@ -49,7 +49,7 @@ final class ReadProjection
             $good=$complete?$row:($row['last_good']??[]);
             $at=$good['at']??($complete?$batch['at']:null); $facts=$good['facts']??[];
             $value=match($kind) {
-                'nameservers'=>$facts['nameservers']??null,'contacts'=>$owner($facts),
+                'nameservers'=>($facts['nameservers']??[])?:null,'contacts'=>$owner($facts),
                 'flags'=>array_filter($facts,'is_bool')?:null, default=>$good['records']??null,
             };
             $keep($kind,$value,$at,$complete?$batch['sequence']:null);
@@ -66,20 +66,23 @@ final class ReadProjection
         }
         foreach (['lock'=>'locked','privacy'=>'privacy'] as $section=>$key) {
             $saved=$d->observation['sections'][$section]??[];
-            if (ObservationProjection::matches($d,$saved)) { $keep($key,OwnedDomains::storedFlag($d,$section,$key),$saved['at']??null); }
+            if (!ObservationProjection::matches($d,$saved)) { continue; }
+            $facts=$saved['facts']??[];
+            $keep($key,$key==='locked'?($facts['locked']??null):($facts['privacy']['enabled']??$facts['enabled']??null),$saved['at']??null);
         }
         $list=$proof['glue']??null; $hosts=array_fill_keys(array_keys($list['value']??[]),$list['at']??null);
-        foreach (ObservationProjection::confirmedReads($d)[0] as ['op'=>$op,'read'=>$read]) {
+        foreach (ObservationProjection::confirmedReads($d,display:true)[0] as ['op'=>$op,'read'=>$read]) {
+            if (($read['confirmed']??true)!==true) { continue; }
             $facts=$read['facts']; $at=$read['at']; $seq=$read['sequence']??null;
             $kind=match($op->action) { 'ds_add','ds_delete'=>'ds', 'glue_add','glue_delete','glue_update'=>'glue',default=>$op->action };
             if ($kind==='contacts'&&in_array($op->payload['role']??null,['registrant','all'],true)) { $keep($kind,$owner($facts),$at,$seq); }
             if (in_array($kind,['dns','srv','ds'],true)) { $keep($kind,$facts['sequence_preimage']['records']??$facts['records']??null,$at,$seq); }
             if ($kind==='auto_renew_off') { $keep('auto_renew',$facts['auto_renew']??null,$at,$seq); }
-            if ($kind==='glue'&&isset($facts['host'])&&(isset($list['sequence'],$seq)?$seq>$list['sequence']:$at>=($list['at']??''))) {
-                if (isset($facts['ip'])) { $hosts[$facts['host']]=$at; } else { unset($hosts[$facts['host']]); }
+            if ($kind==='glue'&&isset($facts['host'])&&(isset($list['sequence'],$seq)?$seq>$list['sequence']:strtotime($at)>=strtotime($list['at']??''))) {
+                if (isset($facts['ip'])) { $hosts[$facts['host']]=$at; } else { unset($hosts[$facts['host']]); $removed=$at; }
             }
         }
-        if ($hosts||$list) { $proof['glue']=['value'=>$hosts,'at'=>$list['at']??null]; }
+        if ($hosts||$list) { $proof['glue']=['value'=>$hosts,'at'=>!$hosts&&isset($removed)?$removed:($list['at']??null)]; }
         return $proof;
     }
 }

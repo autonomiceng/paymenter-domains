@@ -510,6 +510,8 @@ class ViewDomain extends RecordDetailPage
             return $progress===null?$row:DomainRows::progress($row,$progress);
         }
         if ($family['label']==='DS records'&&is_string($fact['value'])&&$fact['value']!==\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ) { $fact['value']='DNSSEC: '.$fact['value']; }
+        if ($family['kind']==='dns'&&$family['state']==='complete') { $fact['asOf']=$family['at']; }
+        if (($fact['asOf']??null)===$this->familyState()['at']) { unset($fact['asOf']); }
         $row=$this->row($family['label'],$family['state']==='complete'?[...$fact,'read'=>'complete']:$fact,$side);
         if (!in_array($family['state'],['complete','unknown'],true)&&!isset($fact['progress'])&&!in_array($fact['tone']??null,['danger','warning'],true)) { $row->result(DomainRows::family($family)); }
         return $row;

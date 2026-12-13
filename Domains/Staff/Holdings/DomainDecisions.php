@@ -338,7 +338,7 @@ final class DomainDecisions
         try {
             $read??=ReadProjection::failure($d,HoldingReadRetry::status($d));
             if (!ObservationRecords::stopped($d)) {
-                if (!ObservationRecords::held($d)||HoldingReadRetry::retryableHold($d)||($next=HoldingObservationWork::nextRead($d))===null) { return null; }
+                if (($read['primary']??false)||!ObservationRecords::held($d)||HoldingReadRetry::retryableHold($d)||($next=HoldingObservationWork::nextRead($d))===null) { return null; }
                 return ['text'=>ucfirst(ReadProjection::family($read['failed_family']??'dns')).' held '.self::untilRead($next).'.','stopped'=>false];
             }
             $reason=$read['hold_reason'];

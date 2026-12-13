@@ -51,6 +51,7 @@ final class RecordFamilies
             if (!$proof) { return Value::state(State::CouldntRead,$reader); }
             $at=isset($proof['at'])?Fact::date(strtotime($proof['at']),$reader):null; $v=$proof['value'];
             if ($kind==='glue'&&$v) {
+                if (count(array_unique($v))===1) { return Value::fact(Fact::lines(array_keys($v)),'Last confirmed',Fact::date(strtotime(reset($v)),$reader)); }
                 $names=[];
                 foreach ($v as $host=>$when) { $names[]=$host.($when===$proof['at']?'':' ('.Fact::date(strtotime($when),$reader)->text.')'); }
                 return Value::fact(Fact::lines($names),$at?'Last full list':null,$at);

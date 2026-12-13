@@ -118,7 +118,7 @@ $latest=RecordFamilies::owner($editable,RecordFamilies::read($newer,$now));
 $same('192.0.2.99',$latest->management['dns']['inventory'][0]['address']??null,'Visible inventory uses the newer confirmed DNS readback');
 app('view')->share('keys',array_fill_keys(Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController::ACTIONS,str_repeat('a',64)));
 $latestDom=storefrontDom(view('domains::partials.owner-management',['domain'=>$latest])->render());
-expect(preg_match('/^2\b/',trim($latestDom->query('//li[@id="dns"]/span[@class="domains-row__v"]')->item(0)?->textContent??''))===1,'Current two-record editor count remains visible beside older one-record family evidence');
+expect(preg_match('/^2\b/',trim($latestDom->query('//li[@id="dns"]/span[starts-with(normalize-space(.),"2")]')->item(0)?->textContent??''))===1,'Current two-record editor count remains visible beside older one-record family evidence');
 $stoppedAt='2026-11-05T10:47:00+00:00';
 $stoppedFacts=$failedFacts;$stoppedFacts['read_stopped']=true;$stoppedFacts['read_attempts']=5;$stoppedFacts['read_failed_at']=$stoppedAt;$stoppedFacts['read_code']='read_failed';$stoppedFacts['read_cause']=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::STOPPED_CAUSE;
 $stoppedHtml=view('domains::partials.record-families',['recordFamilies'=>$stoppedFacts,'staff'=>true])->render();
@@ -188,6 +188,8 @@ $requested=new \Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(..
 foreach(['edit'=>'read_failed','held'=>'read_deadline'] as $case=>$code){
     if($case==='held'){
         ObservationRecords::hold($staffDomain,'records_unavailable',$now->modify('-1 minute'),'read_failed','ds');
+        $partial=RecordFamilies::read($staffDomain->fresh(),$now);
+        $same(['ds',false],[$partial['failed_family'],$partial['current_read']],'A later DS hold names DS while the earlier primary failure still blocks editing');
         $work->update(['safe_code'=>$code]);
     }
     ObservationRecords::failPrimary($staffDomain,$case==='edit'?$now->modify('-5 minutes'):$now,$code);

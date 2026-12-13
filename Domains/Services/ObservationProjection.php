@@ -124,13 +124,13 @@ final class ObservationProjection
         $sections['known_glue']=$glue; return $sections;
     }
     /** Without an inventory, return the bounded confirmations before whole-list editor filtering. */
-    public static function confirmedReads(Domain $d, ?array $inventory=null): array
+    public static function confirmedReads(Domain $d, ?array $inventory=null, bool $display=false): array
     {
         $ops=$d->operations()->where('authority_generation',$d->authority_generation)->where('account_fingerprint',$d->account_fingerprint)->orderByDesc('id')->limit(101)->get();
         // Never treat a truncated history as a complete inventory. A fresh observation stands alone.
         $overflow=$ops->count()>100;
         $gap=$overflow && (!$inventory || $inventory['sequence']<($d->observation['management_sequence']??0));
-        $reads = self::managementReads($d, $ops->take(100), $overflow, $inventory);
+        $reads = self::managementReads($d, $ops->take(100), $overflow&&!$display, $inventory);
         foreach ($d->observation['record_reads']??[] as $read) {
             if (($read['identity']??null)===ObservationRecords::identity($d) && is_string($read['at']??null) && (!$inventory || ($read['at']>=$inventory['at'] && ($read['sequence']??0)>$inventory['sequence']))) { $reads[]=['op'=>(object)['action'=>$read['action'],'id'=>PHP_INT_MAX],'read'=>$read]; }
         }
