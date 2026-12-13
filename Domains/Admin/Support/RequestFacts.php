@@ -524,15 +524,14 @@ final class RequestFacts
         }
         if (isset($facts['cutoff'])) { return ['title'=>$facts['cutoff'],'tone'=>'danger','action'=>'refund','fallback'=>'Ask staff with refund access to cancel it.']; }
         if (self::delayedTransfer($op)) {
-            return ['title'=>'Transfer is taking too long.','tone'=>'warning','transfer_checks'=>true,'action'=>OperationActions::readLimit($op)?'resume_reads':'recheck'];
+            return ['title'=>'Transfer is taking too long.','tone'=>'warning','action'=>OperationActions::readLimit($op)?'resume_reads':'recheck'];
         }
         if ($op->action==='transfer' && $notice=\Paymenter\Extensions\Servers\Domains\Presentation\TransferNotice::for($op,app(Clock::class)->now()->getTimestamp())) {
             $r=$op->policy['reconciliation']??[];
             $alert=($r['staff_alert']??false)&&!TransferPolling::expected($op);
             if ($alert) { $notice['action']=OperationActions::readLimit($op)?'resume_reads':'recheck'; }
             $notice['body']=($r['transfer_status']??null)==='needs_action'?self::transferFix($r):null;
-            if (!$alert && $notice['tone']==='info') { $notice['transfer_checks']=true; }
-            elseif (!$notice['body'] && ($notice['contact']??true)) { $notice['fallback']='Contact '.PaidUncertainty::registrar($op).' support.'; }
+            if (!$notice['body'] && $notice['tone']==='warning' && ($notice['contact']??true)) { $notice['fallback']='Contact '.PaidUncertainty::registrar($op).' support.'; }
             return $notice;
         }
         if (isset($facts['outcome'])&&($stand=self::answerState($op))!==null) { return self::answerNotice($op,$stand,$facts); }
@@ -597,17 +596,15 @@ final class RequestFacts
         }
         return null;
     }
-    /**
-     * Staff display of recorded transfer checks. The scheduler owns the next timestamp and when checks stop.
-     * @return array{last_at:?int,last_result:?string,next_at:?int,next_reason:?string,due:bool,manual_queued:bool,checking:bool,customer_action:?string}
-     */
-    public static function transferChecks(Operation $op): array
+    /** Every active transfer shows the dispatcher's schedule, independently of any staff action. */
+    public static function transferChecks(Operation $op): ?array
     {
+        if (!TransferPolling::applies($op)) { return null; }
         $r = $op->policy['reconciliation'] ?? [];
         $now = app(Clock::class)->now()->getTimestamp();
         $schedule = TransferPolling::schedule($op, $now);
-        // A pending status can carry its own timestamp without a separate read record.
-        $pendingAt=!isset($r['last_transfer_read']) && ($r['transfer_status']??null)==='pending' ? ($r['read_at']??null) : null;
+        // Legacy reads have only read_at. Never substitute it for another attempt's read.
+        $last=isset($r['last_transfer_read'])?$schedule['last_read_at']:($r['read_at']??null);
         $result = match ($schedule['last_result']) {
             'pending' => self::AUTO_TRANSFER,
             'needs_action' => 'Old registrar needs an update.',
@@ -626,7 +623,7 @@ final class RequestFacts
             'transfer_authority_changed' => 'The saved transfer details changed.',
             default => 'Registrar didn’t confirm further checks.',
         };
-        return ['last_at'=>$schedule['last_read_at']??(is_int($pendingAt)?$pendingAt:null), 'last_result'=>$result, 'next_at'=>$schedule['next_read_at'],
+        return ['last_at'=>is_int($last)?$last:null, 'last_result'=>$result, 'next_at'=>$schedule['next_read_at'],
             'next_reason'=>$reason, 'due'=>$schedule['next_read_at'] !== null && $schedule['next_read_at'] <= $now,
             'manual_queued'=>($r['manual_check'] ?? false) === true,
             'checking'=>TransferPolling::reading($op, $now), 'customer_action'=>$customerAction];

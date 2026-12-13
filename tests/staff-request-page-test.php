@@ -415,6 +415,21 @@ $filter('status',['under_review'])->assertCanSeeTableRecords([$transfer]);
 $policy['reconciliation']['read_at']=$readNow;$transfer->update(['policy'=>$policy]);
 same(true,RequestFacts::automaticTransfer($transfer),'A fresh pending read still progresses automatically');
 $filter('status',['under_review'])->assertCanNotSeeTableRecords([$transfer]);
+// A checklist or failed read does not replace the schedule. The latter still permits a manual check.
+$missingChecks=[];
+foreach (['needs_action'=>'transfer_needs_action','unknown'=>'transfer_status_unavailable'] as $result=>$reason) {
+    $read=['transfer_status'=>$result,'reason'=>$reason,'staff_alert'=>$result==='unknown','read_at'=>$readNow-600,'next_at'=>$readNow+3600];
+    $transfer->update(['policy'=>[...$policy,'reconciliation'=>$read]]);
+    $page=Livewire::actingAs($manager)->test(ViewOperation::class,['record'=>$transfer->id])->assertSuccessful();
+    $times=[];
+    foreach (\Dom\HTMLDocument::createFromString($page->html(),LIBXML_NOERROR)->querySelectorAll('time[datetime]') as $time) {
+        $times[]=strtotime($time->getAttribute('datetime'));
+    }
+    if (array_diff([$read['read_at'],$read['next_at']],$times)) { $missingChecks[]=$result; }
+    if ($result==='unknown') { expect(str_contains($page->html(),"mountAction('recheck',"),'Staff can retry the failed read now'); }
+    else { $page->assertSee(RequestFacts::OLD_REGISTRAR_FIX); }
+}
+same([],$missingChecks,'Both check times appear beside the checklist or the retry action');
 unset($policy['reconciliation']['read_at']);$transfer->update(['policy'=>$policy]);
 same(false,RequestFacts::automaticTransfer($transfer),'Without a read the old transfer start is stale');
 sealTransferForPolling($transfer,$readNow-3600);

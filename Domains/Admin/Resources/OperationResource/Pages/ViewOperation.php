@@ -140,24 +140,21 @@ class ViewOperation extends RecordDetailPage
         // Support needs the request's facts for the ticket, so whoever can record the answer can copy them.
         $copy=$answers&&($notice['copy']??true)?SupportDetails::action($op)->label('Copy details')->extraAttributes(['aria-label'=>SupportDetails::LABEL],merge:true):null;
         $fail=$this->getAction('mark_failed',false); $fail=$fail?->isVisible()?Sheet::button($fail):null;
-        // The notice's link moves to the row it names; the notice keeps the one action that retries, and the registrar's answer
-        // sits on Registrar reply when the notice already has its action.
-        $link=$notice===null?null:($notice['link']??null);
-        $action=isset($notice['action'])?$this->getAction($notice['action'],false):null; $acts=(bool)$action?->isVisible();
-        if (!$acts && isset($notice['fallback'])) { $notice['body']=$notice['fallback']; }
-        $transferChecks=($notice['transfer_checks']??false)?RequestFacts::transferChecks($op):null;
-        if ($transferChecks !== null && ($transferChecks['manual_queued'] || $transferChecks['checking']
-            || (($notice['action']??null) === 'recheck' && $transferChecks['next_at'] !== null && !$transferChecks['due']))) {
-            $acts = false;
-        }
-        $lead=$notice===null?null:($answers&&$transferChecks===null&&(($notice['primary']??null)==='enom_answer'||!$acts)?$answer:($acts?Sheet::button($action,$notice['action']==='refund'?'danger':'gray'):null));
-        // When the answer leads, the notice's own action (Check status, a read before a manual answer) sits on Registrar reply.
+        $link=$notice['link']??null;
+        $action=isset($notice['action'])?$this->getAction($notice['action'],false):null;
+        $transferChecks=($facts['unreadable']??false)?null:RequestFacts::transferChecks($op);
+        $delayed=$transferChecks && RequestFacts::delayedTransfer($op);
+        $waiting=$transferChecks && ($transferChecks['manual_queued'] || $transferChecks['checking']
+            || ($delayed && ($notice['action']??null)==='recheck' && $transferChecks['next_at']!==null && !$transferChecks['due']));
+        if (!$action?->isVisible() && isset($notice['fallback'])) { $notice['body']=$notice['fallback']; }
+        $lead=!$waiting && $action?->isVisible()?Sheet::button($action,$notice['action']==='refund'?'danger':'gray'):null;
         $check=null;
-        if ($lead===$answer&&$answer!==null) { $answers=false; $lead=Sheet::button($answer); $check=$acts&&$notice['action']!=='refund'?Sheet::button($action):null; }
-        if ($transferChecks!==null) {
-            $review=self::transferReview($op,$transferChecks,$lead);
-        } elseif ($notice) { $review[]=RequestRows::notice($notice,$state,$lead); }
-        elseif ($status['reason']!==null&&($reason=RequestRows::sentence($status['reason']))!==null) { $review[]=RequestRows::reason($reason); }
+        if ($answers && !$delayed && (($notice['primary']??null)==='enom_answer' || !$lead)) {
+            $answers=false; $check=$lead; $lead=Sheet::button($answer);
+        }
+        if ($notice && (!$transferChecks || !$delayed && $notice['tone']!=='info')) { $review[]=RequestRows::notice($notice,$state,$lead); }
+        if ($transferChecks) { $review=self::transferReview($op,$transferChecks,$lead,$review); }
+        elseif (!$notice && ($reason=RequestRows::sentence($status['reason']))!==null) { $review[]=RequestRows::reason($reason); }
         $history=StaffReviewHistory::rows($op,$grants);
         // History shows a staff check with its time, so Last check gives the latest read only when History does not (P-WRD-2).
         if (isset($notice['last_check'])&&!in_array((int)$notice['last_check'],array_column($history??[],'read'),true)) {
@@ -239,10 +236,10 @@ class ViewOperation extends RecordDetailPage
             ...($payment===[]?[]:[Section::make('Payment',$payment)]),
         ];
     }
-    private static function transferReview(Operation $op,array $checks,?Action $action): array
+    private static function transferReview(Operation $op,array $checks,?Action $action,array $review): array
     {
         $who=PaidUncertainty::registrar($op);
-        $plan = match (true) {
+        $plan = $review ? null : match (true) {
             $checks['checking'] => $checks['customer_action'],
             $checks['manual_queued'] => trim('A manual check is queued. '.$checks['customer_action']),
             $checks['customer_action'] !== null => $checks['customer_action'],
@@ -250,6 +247,7 @@ class ViewOperation extends RecordDetailPage
             $action === null => 'Contact '.$who.' to confirm the result.',
             default => 'Contact '.$who.' if this check can’t confirm the result.',
         };
+        if ($plan!==null) { $review[]=Row::noticeText('request',RequestRows::text($plan),$action); }
         $last=$checks['last_at']===null
             ? ($checks['last_result']===null ? Value::state(State::NotReadYet,Reader::Staff) : RequestRows::text($checks['last_result']))
             : Value::fact(Fact::date($checks['last_at'],Reader::Staff),$checks['last_result']);
@@ -260,11 +258,7 @@ class ViewOperation extends RecordDetailPage
             default => RequestRows::text('None scheduled', $checks['next_reason']),
         };
         $nextRow = Row::make('Next check',$next);
-        return [
-            ...($plan === null ? [] : [Row::noticeText('request',RequestRows::text($plan),$action)]),
-            Row::make('Last check',$last),
-            $plan === null && $action !== null ? $nextRow->actions($action) : $nextRow,
-        ];
+        return [...$review,Row::make('Last check',$last),!$review && $action ? $nextRow->actions($action) : $nextRow];
     }
     /** A renewal's attempt facts, read once by each part of the page that shows them: sections, rail and answer.
      * Null when the record no longer decrypts, so each part reads it again under its own unreadable-data boundary. */

@@ -14,7 +14,7 @@ foreach([
         $clock->instant = new DateTimeImmutable('@'.Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling::deadline($op));
     }
     $now=$clock->now()->getTimestamp();
-    $times=$reason==='transfer_pending'?['read_at'=>$now-600,'next_at'=>$now+3600]:[];
+    $times=$reason!=='transfer_deadline_passed'?['read_at'=>$now-600,'next_at'=>$now+3600]:[];
     $op->update(['state'=>$stateName,'safe_code'=>$safe,'policy'=>[...$op->policy,'reconciliation'=>[...$times,'reason'=>$reason,'transfer_status'=>$status,'staff_alert'=>$reason!=='transfer_pending','final_check'=>$reason==='transfer_deadline_passed'?'done':null]]]);
     $dto=$owners->present($op->domain->fresh(),false);$staffNotice=RequestFacts::notice($op,['unreadable'=>false]);
     $html=view('domains::partials.transfer-code',['domain'=>$dto,'keys'=>[]])->render();
@@ -24,13 +24,10 @@ foreach([
     if ($status==='needs_action') {
         same(RequestFacts::OLD_REGISTRAR_FIX,$staffNotice['body'],'Staff send the general checklist to the customer');
         expect(!str_contains($text,'WHOIS privacy'),'A legacy needs-action outcome without a specific cause keeps the general checklist');
-    } else {
-        same(true,$staffNotice['transfer_checks']??false,'Staff see the check schedule: '.$reason);
-        if ($times) {
-            $checks=RequestFacts::transferChecks($op);
-            same(array_values($times),[$checks['last_at'],$checks['next_at']],'The pending transfer shows its actual read and next scheduled check');
-        }
     }
+    $checks=RequestFacts::transferChecks($op);
+    if ($times) { same(array_values($times),[$checks['last_at'],$checks['next_at']],'The read and retry are independent of the transfer notice: '.$reason); }
+    else { expect($checks['next_reason']!==null && $checks['next_at']===null,'An overdue transfer gives the reason checks stopped'); }
     if($reason==='transfer_deadline_passed'){expect(!str_contains($text,'don’t need to do anything')&&!str_contains($text,'nothing you need to do'),'Expired transfer never tells its owner no action is needed');}
 }
 $op->update(['state'=>'uncertain','safe_code'=>'reconciliation_required','policy'=>[...$op->policy,'reconciliation'=>['reason'=>'transfer_rejection_unreconciled','transfer_status'=>'rejected','staff_alert'=>true]]]);
