@@ -35,10 +35,11 @@ $page->call('removeTableFilters');
 same(['com','info','net','org'],$rows($page),'Rows shown after removing the filter are the rows Select all picks');
 same(4,$page->instance()->getAllSelectableTableRecordsCount(),'Select all counts the rows shown');
 expect(str_contains($page->html(),'.net'),'The page shows the rows the filter no longer hides');
-// The dialog names what a bulk save will change.
+// The dialog names every TLD a bulk save will change, more than three too.
 $ids=Tld::where('server_id',$binding->serverId)->orderBy('id')->pluck('id')->all();
-$page->mountTableBulkAction('edit',array_slice($ids,0,3))->call('$refresh');$modal=$page->effects['partials']['action-modals.0']??'';
-foreach(['.com','.net','.org'] as $name){expect(str_contains($modal,$name),'Bulk dialog names '.$name);}
+$page->mountTableBulkAction('edit',$ids)->call('$refresh');$modal=$page->effects['partials']['action-modals.0']??'';
+foreach(['.com','.info','.net','.org'] as $name){expect(str_contains($modal,$name),'Bulk dialog names '.$name);}
+expect(!preg_match('/and \d+ more/',$modal),'Bulk dialog lists every selected TLD, not a count');
 $saveOff=static function(string $modal):bool{preg_match_all('/<button\b[^>]*>.*?<\/button>/s',$modal,$m);$save=array_values(array_filter($m[0],static fn($b)=>str_contains($b,'Save terms')));same(1,count($save),'Dialog has one Save terms button');return str_contains($save[0],'aria-disabled="true"');};
 expect(!$saveOff($modal),'Save is open for a selection it can save');
 for($i=0;$i<23;$i++){$copy=$tlds[0]->fresh()->replicate();$copy->tld='bulk'.chr(97+$i);$copy->catalogue_intent=null;$copy->save();}

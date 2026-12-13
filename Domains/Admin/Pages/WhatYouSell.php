@@ -284,7 +284,7 @@ class WhatYouSell extends Page implements HasTable
         $holders=Domain::where($records->first()->only(['server_id','account_fingerprint']))->whereNotNull('reservation_name')
             ->whereIn('tld',$records->pluck('tld'))->groupBy('tld')->selectRaw('tld, count(*) as holders')->pluck('holders','tld');
         $names=$records->sortByDesc(fn(OfferRow $row)=>$holders[$row->tld]??0)->map(fn(OfferRow $row)=>'.'.$row->tld)->values()->all();
-        return Fact::names($names)->text;
+        return Fact::lines($names)->text;
     }
     /** Filament puts Save first in a form dialog; these read Cancel, then Save. */
     private static function cancelFirst(): \Closure
@@ -369,7 +369,7 @@ class WhatYouSell extends Page implements HasTable
                         .(isset($progress['due_at'])?' '.Sheet::moment((int)$progress['due_at'],'Next update')->toHtml().'.':'')))
                     ->footer($all&&!$readerFailed?$button('Show this account',TldResource::getUrl('index',$scope)):null);
             }elseif(!$readerFailed&&isset($this->table)&&($feed=$this->reasons()['feeds'][$server]??null)){
-                $components[]=Html::make(StatusMark::line($feed['tone'],$name.' prices: '.State::Checking->label(),'sell-feed-'.$server,$feed['next']));
+                $components[]=Html::make(StatusMark::line($feed['tone'],$name.' prices: '.State::from($feed['state'])->label(),'sell-feed-'.$server,$feed['next']));
             }
         }
         // Account notices are available before Filament boots the table. Row notices need its columns and records.

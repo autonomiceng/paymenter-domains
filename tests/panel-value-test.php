@@ -57,6 +57,7 @@ same(['Nov 11, 2026', '2026-11-11'], [$late->text, $late->datetime], 'A customer
 same(0.0, $read(Value::fact(Fact::date($at, Reader::Customer)))->evaluate('count(//time[@data-domains-time])') + $read(Value::fact(Fact::day('2027-03-04')))->evaluate('count(//time[@data-domains-time])'), 'Calendar dates stay as written, never converted');
 same([['Nov 12, 2026', '2026-11-12', null], ['Mar 4, 2027', '2027-03-04']], [[Fact::date($at, Reader::Customer)->text, Fact::date($at, Reader::Customer)->datetime, Fact::date($at, Reader::Customer)->title], [Fact::day('2027-03-04 00:00:00')?->text, Fact::day('2027-03-04')?->datetime]], 'Customers read dates only; calendar days stay as stored');
 same([null, '.com, .net, .org and 2 more', 'Enom TEST, NameSilo', 'ns1.example.net', null, null], [Fact::day('2027-02-30'), Fact::tlds(['io', 'org', 'dev', 'com', 'net'])?->text, Fact::names(['Enom TEST', ' NameSilo '])?->text, Fact::host('NS1.Example.net.')?->text, Fact::host('not a host'), Fact::names([])], 'Facts from typed data, null when there is nothing to show');
+same(['.com', '.com and .net', '.com, .net and .org'], [Fact::tlds(['com'])?->text, Fact::tlds(['net', 'com'])?->text, Fact::tlds(['org', 'com', 'net'])?->text], 'Short TLD lists put "and" before the last name');
 
 // Nameserver lists carry host metadata; account labels and mixed lists stay text.
 same(['host', 'text', 'text', 'ns1.example.net, ns2.example.net'], [

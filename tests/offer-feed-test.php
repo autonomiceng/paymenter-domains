@@ -45,6 +45,11 @@ $enomWire = new class implements Transport {
         if ($command === ReadCommand::Tlds) { return $header.'<TLDList><TLD>com</TLD><TLD>co.uk</TLD><TLD>org</TLD></TLDList></interface-response>'; }
         $us = ($parameters['TLD'] ?? null) === 'us';
         if ($command === ReadCommand::TldInfo) {
+            if ($parameters['TLD'] === 'pe') {
+                return $header.'<tlds><tld><TLD>PE</TLD><ExtAttributes>False</ExtAttributes>'
+                    .'<Registration><Unit>Year</Unit><Minimum>1</Minimum><Maximum>5</Maximum><DNSRequired>True</DNSRequired></Registration>'
+                    .'<Renewal><AutoRenewOnly>False</AutoRenewOnly></Renewal></tld></tlds></interface-response>';
+            }
             return $header.'<TLDs><TLD><TLD>'.$parameters['TLD'].'</TLD><Registration><Minimum>1</Minimum><Maximum>3</Maximum><Unit>year</Unit><DNSRequired>false</DNSRequired></Registration><ExtAttributes>'.($us ? 'true' : 'false').'</ExtAttributes><Renewal><AutoRenewOnly>false</AutoRenewOnly></Renewal></TLD></TLDs></interface-response>';
         }
         if ($us && $command === ReadCommand::Attributes) {
@@ -90,6 +95,9 @@ foreach ([Environment::Test, Environment::Live] as $environment) {
     }
     same('110.0000', $rows['com']->costs['renew:10']->total, 'Ten-year renewal uses the renewal rate');
     same(false, isset($rows['com']->costs['transfer:2']), 'Transfers only add one year');
+    $pe = $feed->facts('pe', $context($binding, 2));
+    same(['pe', range(1, 5), true, []], [$pe->tld(), $pe->facts->terms['register'], $pe->facts->requiresNameservers, $pe->facts->registryFields],
+        'An uppercase Enom reply supplies terms and DNS requirements for the requested ending');
     $us = $feed->facts('us', $context($binding, 2))->facts;
     expect($us->saleInputs('enom', 'us', 'register', true), 'Enom can sell .us with an empty country child');
     same('18.0000', $rows['co.uk']->costs['register:2']->total, 'Compound suffix and annual-to-term exact total');

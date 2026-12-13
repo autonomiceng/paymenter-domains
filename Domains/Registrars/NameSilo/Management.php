@@ -106,7 +106,7 @@ class Management extends ManagementProtocol
     }
     private static function id(#[\SensitiveParameter] mixed $id): bool
     { return is_string($id) && preg_match('/^[1-9][0-9]{0,19}$/D', $id) === 1; }
-    private static function reply(#[\SensitiveParameter] string $body, string $command): array
+    protected static function reply(#[\SensitiveParameter] string $body, string $command): array
     {
         try { $v = json_decode($body, true, 24, JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING); }
         catch (\Throwable) { throw new \DomainException('Management reply unavailable.'); }

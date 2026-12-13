@@ -36,7 +36,7 @@ $seed('fresh');
 $seed('stale',static function(array &$cost)use($now):bool{$cost['observed_at']=$now->modify('-1 day')->format(DATE_ATOM);$cost['fresh_until']=$now->format(DATE_ATOM);return true;});
 expect(str_contains($preview(),'.stale'),'Stale observations remain followers with missing costs');
 $seed('missing',static fn(array $cost):bool=>false);
-expect(str_contains($preview(),'.missing, .stale'),'Missing and stale observations are both named');
+expect(str_contains($preview(),'.missing and .stale'),'Missing and stale observations are both named');
 $seed('norenew',static fn(array $cost):bool=>$cost['action']!=='renew');
 $seed('future',static function(array &$cost)use($now):bool{$cost['observed_at']=$now->modify('+1 second')->format(DATE_ATOM);return true;});
 $seed('nocost',static function(array &$cost):bool{if($cost['action']==='renew'){$cost['enabled']=false;$cost['total']=null;}return true;});

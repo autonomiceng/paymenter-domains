@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering. Synthetic native record-reader witness.
 declare(strict_types=1);
 require __DIR__.'/Support/management-namesilo.php';
+use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
 // NS15 native encrypted round-trip, owner projection and sequence planning with opaque CAA/SRV siblings.
 [$d,$driver,$original]=$holding('ns15');$ms->route='apibatch';
 // DNS and DS records are read for a domain on NameSilo's nameservers.
@@ -10,18 +11,30 @@ $dnsRows=[['record_id'=>'A1','type'=>'A','host'=>$d->domain,'value'=>'8.8.8.8','
  ['record_id'=>'CAA1','type'=>'CAA','host'=>$d->domain,'value'=>'0:issue:ca.example','ttl'=>'7207','distance'=>'0'],
  ['record_id'=>'SRV1','type'=>'SRV','host'=>'_sip._tcp.'.$d->domain,'value'=>'5:443:sip.example.','ttl'=>'600','distance'=>'7']];
 $dnsFault=false;$nsCalls=[];
-$nsExchange=static function($origin,$cmd,$p,$timeout)use($managementExchange,&$dnsRows,&$dnsFault,&$nsCalls):string {
+// OTE returns no collection for either empty list. The request IP is synthetic.
+$dsReply='{"request":{"operation":"dnsSecListRecords","ip":"192.0.2.10"},"reply":{"code":300,"detail":"You have not created any DS records for this domain yet."}}';
+$nsExchange=static function($origin,$cmd,$p,$timeout)use($managementExchange,&$dnsRows,&$dnsFault,&$nsCalls,&$dsReply):string {
  $nsCalls[]=$cmd;
  if($cmd==='dnsListRecords'){return $dnsFault?'{}':json_encode(['request'=>['operation'=>$cmd],'reply'=>['code'=>300,'detail'=>'ok','resource_record'=>$dnsRows]]);}
- if($cmd==='dnsSecListRecords'){return json_encode(['request'=>['operation'=>$cmd],'reply'=>['code'=>300,'detail'=>'ok','ds_record'=>[]]],JSON_THROW_ON_ERROR);}
+ if($cmd==='dnsSecListRecords'){return $dsReply;}
+ if($cmd==='listRegisteredNameServers'){return '{"request":{"operation":"listRegisteredNameServers","ip":"192.0.2.10"},"reply":{"code":300,"detail":"success"}}';}
  return $managementExchange($origin,$cmd,$p,$timeout);
 };
 $ns15=new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ObservationReader($binding,$nsExchange,records:true);
-$ctx=fn()=>new \Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background,$clock->now()->modify('+250 seconds'),new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(25),$clock,stopOnReadFailure:true);
+$ctx=fn($origin=RequestOrigin::Background)=>new \Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,$origin,$clock->now()->modify('+250 seconds'),new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(25),$clock,stopOnReadFailure:true);
 $request=new \Paymenter\Extensions\Servers\Domains\Data\ManagementRequest($binding,'ns15-ns',$d->domain,'discovery',[],domainId:$d->id);
 $ms->ids=array_fill_keys(['registrant','administrative','technical','billing'],'900001');
 $ms->profiles['900001']=['first_name'=>'Synthetic','last_name'=>'Person','company'=>'','address'=>'1 Example Street','address2'=>'','city'=>'Portland','state'=>'OR','zip'=>'97201','country'=>'US','email'=>'synthetic@example.com','phone'=>'+1.5035550123'];
-$discovered=$ns15->discover($request,$ctx());
+$ms->route='api';
+$discovered=$ns15->discover($request,$ctx(RequestOrigin::Interactive));
+$empty=['state'=>'complete','records'=>[]];
+same([$empty,$empty],[$discovered['ds'],$discovered['glue']],'An interactive read confirms both empty lists');
+$dsReply='{"request":{"operation":null,"ip":"192.0.2.10"},"reply":{"code":"107","detail":"Invalid API operation"}}';
+same('ds',$ns15->discover($request,$ctx(RequestOrigin::Interactive))['failed_family']??null,'An interactive refusal is still a DS failure');
+$ms->route='apibatch';
+$dsReply='{"request":{"operation":"dnsSecListRecords","ip":"192.0.2.10"},"reply":{"code":201,"detail":"error"}}';
+same('ds',$ns15->discover($request,$ctx())['failed_family']??null,'A batch provider error is still a DS failure');
+$dsReply='{"request":{"operation":"dnsSecListRecords"},"reply":{"code":300,"detail":"ok","ds_record":[]}}';
 same('complete',$discovered['dns']['state'],'NameSilo canonical DNS inventory complete');
 same('complete',$discovered['settings']['contacts']['state'],'Bounded contacts read resolves all exact role IDs');
 same(1,count(array_filter($ms->calls,fn($r)=>$r[0]==='contactList')),'Shared contact IDs consume one read');

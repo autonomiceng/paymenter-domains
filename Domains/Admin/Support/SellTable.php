@@ -117,13 +117,14 @@ final class SellTable
         }
         $action=in_array('register',$facts['intent']['stops']??[],true)?'transfer':'register';
         $step=$this->nextStep($row,$action);
-        $state=$step['state']==='checking'?self::checking():$s;
+        $state=self::progress($step)??$s;
         return ['label'=>$state['label'],'tone'=>$state['tone'],'next'=>$step['next']?:$s['reason']]+$step;
     }
     /** Both the Status and money columns use the staff state and its Filament colour. */
-    private static function checking(): array
+    private static function progress(array $step): ?array
     {
-        return ['label'=>State::Checking->label(),'tone'=>array_flip(StatusMark::TONES)[State::Checking->tone(Reader::Staff)->value]];
+        $state=match($step['state']??null){'checking'=>State::Checking,'running'=>State::Running,default=>null};
+        return $state===null?null:['label'=>$state->label(),'tone'=>array_flip(StatusMark::TONES)[$state->tone(Reader::Staff)->value]];
     }
     /** Sale state for the rows on screen, read once. Null when no prices are saved for it yet. */
 
@@ -235,7 +236,7 @@ final class SellTable
         $sold=$this->sold($row,$action);
         $step=$field!=='profit'&&$sold!=='off'&&($saved['prices'][$action][$field]??null)===null?$this->nextStep($row,$action):[];
         if($field==='cost'&&($saved['prices'][$action]['cost']??null)===null&&$this->retainedRenewal($row,$action)
-            &&($step['state']??null)!=='checking'&&($step['open']??null)!=='account'){
+            &&self::progress($step)===null&&($step['open']??null)!=='account'){
             $step=['state'=>'missing','next'=>'No current registrar cost for annual renewal.','open'=>null];
         }
         return $this->savedCell($saved['prices'][$action]??null,$field,$sold,$step);
@@ -252,8 +253,7 @@ final class SellTable
         if($sold==='off'||($saved['status']??null)===PriceList::TRANSFERS_OFF){return self::marked('Off','gray');}
         if($field==='profit'){return self::cellOf(null);}
         if(($step['state']??null)==='off'){return [...self::marked('Off','gray'),...$step];}
-        if(($step['state']??null)==='checking'){
-            $state=self::checking();
+        if(($state=self::progress($step))!==null){
             return [...self::marked($state['label'],$state['tone']),...$step];
         }
         return [...self::marked(Missing::LABEL,Missing::COLOR,$step['next']?:'Open Edit prices on the TLD page.'),...$step];

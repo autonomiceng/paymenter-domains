@@ -55,7 +55,7 @@ final class Catalogue
     public static function details(ProtocolResult $reply, string $tld, AccountBinding $binding): ?array
     {
         $row = $reply->value('tlds.tld');
-        if ($reply->status !== 'success' || !is_array($row) || ($row['tld'] ?? null) !== $tld) { return null; }
+        if ($reply->status !== 'success' || !is_string($row['tld'] ?? null) || strtolower($row['tld']) !== $tld) { return null; }
         $minimum = $row['registration']['minimum'] ?? null; $maximum = $row['registration']['maximum'] ?? null;
         $terms = is_string($minimum) && is_string($maximum) && preg_match('/^[1-9][0-9]?$/D', $minimum)
             && preg_match('/^[1-9][0-9]?$/D', $maximum) && (int) $minimum <= (int) $maximum && (int) $maximum <= 10
