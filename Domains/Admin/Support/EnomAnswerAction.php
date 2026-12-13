@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Filament\Actions\Action;
+use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections;
 use Filament\Forms\Components\{Checkbox,Hidden,Select,Textarea,TextInput};
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Section;
@@ -18,6 +19,8 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 final class EnomAnswerAction
 {
+    public static function proof(array $fields): string
+    { return \Illuminate\Support\Arr::join($fields,', ',' and ').' in USD, including zero amounts'; }
     public static function label(Operation $op): string
     { return 'Resolve with '.self::registrar($op).' support'; }
     private static function registrar(Operation $op): string
@@ -71,10 +74,10 @@ final class EnomAnswerAction
                     TextInput::make('transfer_status')->label('Final transfer status')->required()->maxLength(128)
                         ->visible(fn($get)=>$get('outcome')==='transfer_rejected'&&$op->registrar_key==='namesilo')
                         ->helperText('As support gave it.'),
-                    TextInput::make('charge')->label('Charge (USD)')->required()->visible(fn($get)=>$get('outcome')==='transfer_rejected')
-                        ->helperText($charge.'Final charge, 0 if none.'),
-                    TextInput::make('registrar_refund')->label('Refund (USD)')->required()->visible(fn($get)=>$get('outcome')==='transfer_rejected')
-                        ->helperText($refund.'Registrar refund, 0 if none. The customer gets a full refund. We cover one failed fee.'),
+                    ...array_map(fn($key)=>TextInput::make($key)->label($key==='charge'?'Charge (USD)':'Refund (USD)')
+                        ->required()->visible(fn($get)=>$get('outcome')==='transfer_rejected')
+                        ->helperText($key==='charge'?$charge.'Final charge, 0 if none.':$refund.'Registrar refund, 0 if none. The customer gets a full refund. We cover one failed fee.'),
+                        array_keys(TransferRejections::AMOUNTS)),
                 ]),
                 Section::make('2. The support ticket')->contained(false)->schema([
                     TextInput::make('case_reference')->label('Case number')->maxLength(128)
@@ -89,7 +92,7 @@ final class EnomAnswerAction
                     Checkbox::make($conflict ? 'all_orders_reviewed' : 'confirmed')->label(fn($get)=>$registrar.' support '
                         .($conflict && $get('outcome') !== 'accepted' ? 'checked all matching orders, explained the conflict and ' : '')
                         .match(true) {
-                            $transfer => 'confirmed the rejection, charge and refund are final.',
+                            $transfer => 'confirmed this transfer’s '.self::proof(TransferRejections::PROOF).'.',
                             $op->action==='register' && $get('outcome')==='not_processed' => 'confirmed this request cannot complete later.',
                             default => 'confirmed this result is final.',
                         })->accepted()->required(),
@@ -97,7 +100,7 @@ final class EnomAnswerAction
             ])->action(function(array $data)use($server,$registrar,$transfer,$conflict):void{
                 try{
                     if ($conflict) { $data['confirmed'] = ($data['all_orders_reviewed'] ?? false) === true; }
-                    if($transfer){$data['final_confirmed']=($data['confirmed']??false)===true;}
+                    if($transfer){$data[TransferRejections::FINAL]=($data['confirmed']??false)===true;}
                     $r=new Review((int)Auth::id(),$server,null,'enom_answer',(string)($data['review_key']??''),'Recorded '.$registrar.' support answer');
                     app(StaffSettingsWrites::class)->run($r,$data);
                     Notification::make()->success()->title($registrar.' answer recorded')->send();

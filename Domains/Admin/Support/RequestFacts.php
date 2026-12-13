@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Release\{HeldRelease,ReleaseDecis
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Services\{ContactRecovery, RegistryInputs};
-use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
+use Paymenter\Extensions\Servers\Domains\Transfer\Execution\{TransferPolling,TransferRejections};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundCandidates};
 use Paymenter\Extensions\Servers\Domains\{Staff\Access\Staff, Staff\Requests\StaffOperationReview, Holding\Identity\HoldingIdentitySource, Holding\Identity\HoldingNativeIdentity, Money\MoneyDisplay, Money\Returns\ReturnOutcome, Presentation\Missing, Presentation\RequestStatus, Presentation\State, Registrars\Enom\Accounts\EnomTestRegistration};
@@ -495,7 +495,16 @@ final class RequestFacts
             return ['title'=>'The registrar charged more than the quote.','body'=>$step.' Spending stays paused.',
                 'tone'=>'warning','action'=>$tooOld?null:($approve?'approve_charge':($recover?HistoryRecovery::NAME:$status))];
         }
-        if (\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::correction($op)) {
+        $correction=\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::correction($op);
+        if ($op->action==='transfer' && ($correction || $op->safe_code==='transfer_provider_rejected' && $op->state==='rejected'
+            || ($op->policy['reconciliation']['reason']??null)==='transfer_rejection_unreconciled')) {
+            $notice=['title'=>$correction?'The registrar’s answer needs another review.':'Registrar rejected the transfer.',
+                'tone'=>'warning','proof'=>TransferRejections::PROOF,'link'=>'registrars'];
+            $notice['body']='Ask '.PaidUncertainty::registrar($op).' support to confirm this transfer’s '.EnomAnswerAction::proof($notice['proof']).'.'
+                .(TransferRejections::eligible($op)?'':' Don’t start another transfer.');
+            return $notice;
+        }
+        if ($correction) {
             return ['title'=>'The registrar’s answer needs another review.',
                 'body'=>'Ask support to confirm the final result using the latest registrar details.', 'tone'=>'warning','primary'=>'enom_answer'];
         }
@@ -514,11 +523,6 @@ final class RequestFacts
             return ['title'=>$facts['reason'].'.','body'=>'Check these on the domain page.','tone'=>'warning','link'=>'domain'];
         }
         if (isset($facts['cutoff'])) { return ['title'=>$facts['cutoff'],'tone'=>'danger','action'=>'refund','fallback'=>'Ask staff with refund access to cancel it.']; }
-        if($op->action==='transfer'&&($op->state==='rejected'&&$op->safe_code==='transfer_provider_rejected'||($op->policy['reconciliation']['reason']??null)==='transfer_rejection_unreconciled')){
-            $registrar=$op->registrar_key==='enom'?'Enom':'NameSilo';
-            return ['title'=>'Registrar rejected the transfer.','body'=>'Ask '.$registrar.' support for the final charge or refund'
-                .(\Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections::eligible($op)?', then record it.':'. Don’t start another transfer.'),'tone'=>'warning','link'=>'registrars'];
-        }
         if (self::delayedTransfer($op)) {
             return ['title'=>'Transfer is taking too long.','tone'=>'warning','transfer_checks'=>true,'action'=>OperationActions::readLimit($op)?'resume_reads':'recheck'];
         }
