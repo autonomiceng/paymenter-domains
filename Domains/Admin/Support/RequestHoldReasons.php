@@ -78,7 +78,7 @@ final class RequestHoldReasons
         if (!isset($recovery['step'])) { return ['title'=>$recovery['line']??null,'invoice_fallback'=>$recovery['invoice_fallback']??null,'fallback'=>$handoff?($recovery['fallback']??null):null]; }
         $cause=$recovery['cause']??ListNote::clause($reason);
         $prefix=$cause?$cause.', so ':''; $step=$recovery['step'];
-        return ['title'=>ucfirst($prefix.$step).'.','fallback'=>$handoff?ucfirst($prefix.'ask domain staff to '.$step).' and release the hold.':null];
+        return ['title'=>ucfirst($prefix.$step).'.','fallback'=>$handoff?ucfirst($prefix.'ask domain staff to '.$step).' before releasing the hold.':null];
     }
     public static function releaseBlocked(Operation $op): ?string
     {return $op->state==='held'?self::for($op)['blocked']:null;}

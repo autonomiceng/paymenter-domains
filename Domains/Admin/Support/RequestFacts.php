@@ -584,7 +584,7 @@ final class RequestFacts
                 &&($releasable||($op->policy['read_retries']??0)>=BalanceRetries::READ_LIMIT)) {
                 $cause=$op->safe_code==='registrar_price_missing'?'the registrar gave no price':'the registrar check failed';
                 return $notice+['title'=>'Automatic retries stopped after '.$cause.'.',
-                    'fallback'=>'Automatic retries stopped after '.$cause.', so ask billing staff to release the hold or cancel and refund the order.'];
+                    'fallback'=>'Automatic retries stopped after '.$cause.', so ask '.($op->funding_basis==='complimentary'?'domain staff to review the hold':'billing staff to release the hold or cancel and refund the order').'.'];
             }
             if ($final) {
                 $cause=$contact??Labels::reason($op->safe_code, refundAction:true);
@@ -739,12 +739,13 @@ final class RequestFacts
     private static function unsent(Operation $op,bool $orders,bool $manage): array
     {
         $again=ManagementEvidence::recoverable($op); $account=RequestReads::account($op)['account'];
+        $delegateOrders=$account&&!$account->processing_enabled&&!$orders;
         $pause=match(true){$account===null=>['no registrar account matches','ask your site admin to check the account and domain'],
-            !$account->processing_enabled=>['Orders are off',$orders?'turn them on in Registrars':'ask staff who manage registrar accounts to turn them on'],default=>AccountChecklist::managementPause($account)};
+            !$account->processing_enabled=>['Orders are off',$delegateOrders?'ask domain staff to turn them on in Registrars':'turn them on in Registrars'],default=>AccountChecklist::managementPause($account)};
         if (!$pause) { return $again?['tone'=>'info']
             :['title'=>'Retries ended without sending the change, so '.($manage?'make':'ask domain staff to make').' it again on the domain page if needed.','tone'=>'warning','link'=>'domain']; }
         [$cause,$fix]=$pause;
-        return ['title'=>($again?'Nothing was sent':'Retries ended without sending the change').' because '.$cause.', so '.$fix.($again?'.':' and '.($manage?'redo':'ask domain staff to redo').' the change on the domain page if needed.'),
+        return ['title'=>($again?'Nothing was sent':'Retries ended without sending the change').' because '.$cause.', so '.$fix.($again?'.':' and '.($manage||$delegateOrders?'redo':'ask domain staff to redo').' the change on the domain page if needed.'),
             'tone'=>'warning','link'=>$account?'registrars':null];
     }
 }
