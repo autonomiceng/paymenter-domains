@@ -193,9 +193,9 @@
 @media (max-width: 40rem) { .domains .domains-notice--cart { padding: .75rem .875rem .75rem .75rem; } }
 .domains .domains-https.domains-notice { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 .75rem; border-top: 0; border-bottom: 1px solid var(--e-line); }
 .domains .domains-https p { grid-column: 1 / -1; font-size: .84375rem; line-height: 1.1875rem; }
-.domains .domains-https a { display: inline-flex; align-items: center; gap: .25rem; min-height: 1.5rem; font-weight: 500; }
-.domains .domains-https > a { grid-area: 1 / 2; justify-self: start; } .domains .domains-https > a:not(:hover) { text-decoration: none; }
-@media (max-width: 639px), (pointer: coarse) { .domains .domains-https > a { grid-area: auto / 1; } .domains .domains-https a { min-height: 2.75rem; } }
+.domains .domains-https > a { grid-area: 1 / 2; justify-self: start; display: inline-flex; align-items: center; gap: .25rem; min-height: 1.5rem; font-weight: 500; }
+.domains .domains-https > a:not(:hover) { text-decoration: none; }
+@media (max-width: 639px), (pointer: coarse) { .domains .domains-https > a { grid-area: auto / 1; min-height: 2.75rem; } }
 .domains-was { margin-right: .625rem; color: hsl(var(--color-muted)); font: 400 .9375rem/1 var(--font-sans, inherit); letter-spacing: 0; text-decoration-thickness: 1px; }
 .domains .domains-testbar { display: flex; align-items: center; gap: .5rem; padding: .5rem .875rem; font-size: .8125rem; border-radius: .5rem;
     color: var(--e-warn); border: 1px dashed color-mix(in srgb, var(--e-warn) 55%, transparent); background: color-mix(in srgb, var(--e-warn) 7%, transparent); }
