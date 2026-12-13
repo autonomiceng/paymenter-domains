@@ -90,11 +90,17 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
     /** Selected-term annual account rate; only explicit disablement means no price. */
     public function productPrice(string $tld, string $action, int $years, #[\SensitiveParameter] RequestContext $context): ReadResult
     {
+        $price = $this->readProductPrice($tld, $action, $years, $context);
+        return $price instanceof ReadResult ? $price : $this->result(null);
+    }
+
+    private function readProductPrice(string $tld, string $action, int $years, #[\SensitiveParameter] RequestContext $context): ReadResult|DriverResult
+    {
         Catalogue::tld($tld);
         $type = match ($action) { 'register' => 10, 'renew' => 16, 'transfer' => 19, default => throw new \InvalidArgumentException('Invalid price action.') };
         if ($years < 1 || $years > 10) { throw new \InvalidArgumentException('Invalid price term.'); }
         $reply = $this->read(ReadCommand::ProductPrice, ['TLD' => $tld, 'ProductType' => $type, 'Years' => Pricing::bracket($years)], $context);
-        if ($reply->status !== 'success') { return $this->result(null); }
+        if ($reply->status !== 'success') { return $this->neutral($reply); }
         $enabled = $reply->value('productprice.productenabled'); $price = $reply->value('productprice.price');
         if (is_string($enabled) && in_array(strtolower($enabled), ['false', '0'], true)) {
             return new ReadResult($this->binding(), 'no_price');
@@ -247,11 +253,18 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
         if ($query->action === Action::Transfer && $query->years !== 1) { return $this->unsupported($context); }
         $parts = $this->parts($query->name);
         $price = $this->productPrice($parts['TLD'], $query->action->value, $query->years, $context);
-        if ($price->status !== 'success' || Pricing::annual($price->facts()['price']) === '0.0000') { return $this->neutral(new ProtocolResult('unknown', 'price_unconfirmed')); }
-        $quote = new QuoteEvidence($query, Pricing::total(Pricing::annual($price->facts()['price']), $query->years), CostUnit::TermTotal,
-            PriceSource::EnomProductPrice->value, $now = $context->now(), $now->modify('+'.$this->priceMaxAgeSeconds.' seconds'));
+        $quote = $this->productQuote($query, $price, $context);
+        if (!$quote) { return $this->neutral(new ProtocolResult('unknown', 'price_unconfirmed')); }
         // Account/TLD price is advisory: it proves neither ordinary-name nor availability eligibility.
         return new DriverResult($this->binding(), Disposition::Accepted, SendState::Sent, ResultReason::Acknowledged, new Evidence(quote: $quote));
+    }
+
+    private function productQuote(Query $query, ReadResult $price, #[\SensitiveParameter] RequestContext $context): ?QuoteEvidence
+    {
+        $annual = Pricing::annual($price->facts()['price'] ?? null);
+        if ($annual === null || $annual === '0.0000') { return null; }
+        return new QuoteEvidence($query, Pricing::total($annual, $query->years), CostUnit::TermTotal,
+            PriceSource::EnomProductPrice->value, $now = $context->now(), $now->modify('+'.$this->priceMaxAgeSeconds.' seconds'));
     }
 
     public function renewalAssessment(Query $query, #[\SensitiveParameter] RequestContext $context): DriverResult
@@ -269,7 +282,12 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
             if ($expired->status === 'success') { $lifecycle = $this->read(ReadCommand::TldInfo, ['TLD'=>$parts['TLD']], $context); }
         }
         if ($expired !== null && $expired->status !== 'success') { return $this->neutral($expired); }
-        $bracket = $query->years > 1 && !$expired ? $this->acquisitionQuote($query, $context)->evidence()->quote : null;
+        $bracket = null;
+        if ($query->years > 1 && !$expired) {
+            $price = $this->readProductPrice($parts['TLD'], $query->action->value, $query->years, $context);
+            if ($price instanceof ReadResult) { $bracket = $this->productQuote($query, $price, $context); }
+            elseif ($price->sendState === SendState::PossiblySent) { return $price; }
+        }
         return new DriverResult($this->binding(), Disposition::Accepted, SendState::Sent, ResultReason::Acknowledged,
             Renewal::assess($query, $domain, $reply, $extend, $check, $expired, $now, $now->modify('+'.$this->priceMaxAgeSeconds.' seconds'), $lifecycle, $parts['TLD'], $bracket));
     }
