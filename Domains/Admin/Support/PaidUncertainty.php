@@ -41,12 +41,10 @@ final class PaidUncertainty
                 'fallback'=>'Checks stopped without a result, so ask staff to record '.$who.'’s answer about this '.$kind.'.'];
         }
         $step=RegistrarCheck::step($op);
-        $recover=HistoryRecovery::offered($op);
+        $recover=HistoryRecovery::available($op);
         $notice=['tone'=>'warning','action'=>$recover?HistoryRecovery::NAME:OperationActions::statusAction($op)];
-        if ($recover && (!$step || isset($step['answer_after']))) { return $notice+['title'=>HistoryRecovery::CAUSE]+($step??[]); }
-        if (HistoryRecovery::tooOld($op)&&!in_array(RegistrarCheck::status($op)['outcome']??null,['awaiting_answer','not_checked','deferred'],true)) {
-            return $notice+['title'=>HistoryRecovery::TOO_OLD];
-        }
+        if ($recover) { return $notice+['title'=>HistoryRecovery::CAUSE,'fallback'=>'Enom’s reply was lost, so ask domain staff to check its order history.']+($step??[]); }
+        if (HistoryRecovery::tooOld($op)&&!in_array(RegistrarCheck::status($op)['outcome']??null,['awaiting_answer','not_checked','deferred'],true)) { return $notice+['title'=>HistoryRecovery::TOO_OLD]; }
         if ($step) { return $notice+$step; }
         if ($check=ManagementCheck::words($op)) {
             return $notice+['management'=>true,'title'=>$check['detail'],'last_check'=>$check['at'],

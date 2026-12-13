@@ -140,13 +140,17 @@ class ViewOperation extends RecordDetailPage
         // Support needs the request's facts for the ticket, so whoever can record the answer can copy them.
         $copy=$answers?SupportDetails::action($op)->label('Copy details')->extraAttributes(['aria-label'=>SupportDetails::LABEL],merge:true):null;
         $fail=$this->getAction('mark_failed',false); $fail=$fail?->isVisible()?Sheet::button($fail):null;
-        $link=$notice['link']??null;
+        $accountLabel=($notice['link']??null)==='registrars'?($notice['link_label']??'Open account'):'Open account';
         $action=isset($notice['action'])?$this->getAction($notice['action'],false):null;
         $delayed=$transferChecks && RequestFacts::delayedTransfer($op);
         $waiting=$transferChecks && in_array($notice['action']??null,['recheck','resume_reads'],true) && ($transferChecks['manual_queued'] || $transferChecks['checking']
             || ($delayed && ($notice['action']??null)==='recheck' && $transferChecks['next_at']!==null && !$transferChecks['due']));
         $lead=!$waiting && $action?->isVisible()?Sheet::button($action,$notice['action']==='refund'?'danger':'gray'):null;
         $check=null;
+        if (!$lead && in_array($notice['action']??null,[HistoryRecovery::NAME,'approve_charge'],true) && ($read=OperationActions::statusAction($op))) {
+            $statusAction=$this->getAction($read,false);
+            if ($statusAction?->isVisible()) { $check=Sheet::button($statusAction); }
+        }
         if ($answers && !$delayed && (($notice['primary']??null)==='enom_answer' || !$lead)) {
             $answers=false; $check=$lead; $lead=Sheet::button($answer);
         }
@@ -161,7 +165,7 @@ class ViewOperation extends RecordDetailPage
         $customerUrl = $customer && UserResource::canEdit($customer)
             ? Facts::url(fn () => UserResource::getUrl('edit', ['record' => $customer])) : null;
         $domainUrl=$domain?Facts::url(fn()=>DomainResource::getUrl('view',['record'=>$op->domain_id])):null;
-        $accountUrl=$link==='registrars'?Facts::url(fn()=>RegistrarFacts::accountUrl((int)$op->server_id,RequestFacts::SWITCH_LINKS[$notice['link_label']??'Open account']??null)):Facts::url(fn()=>RegistrarFacts::accountUrl((int)$op->server_id));
+        $accountUrl=Facts::url(fn()=>RegistrarFacts::accountUrl((int)$op->server_id,RequestFacts::SWITCH_LINKS[$accountLabel]??null));
         $domainValue = RequestRows::text($domain?->domain, cause: 'Domain not found.');
         if ($domain !== null) {
             try {
@@ -176,7 +180,7 @@ class ViewOperation extends RecordDetailPage
         $name = $customer ? (trim($customer->first_name.' '.$customer->last_name) ?: $email)
             : ($domain?->user_id ? 'Customer #'.$domain->user_id : null);
         $request[]=self::linked(Row::make('Customer',RequestRows::text($name,$name===$email?null:$email,'Customer account not found.')),'Open customer',$customerUrl);
-        $request[]=self::linked(Row::make('Registrar account',RequestRows::text($account['value'],$account['sub'])),$link==='registrars'?($notice['link_label']??'Open account'):'Open account',$accountUrl);
+        $request[]=self::linked(Row::make('Registrar account',RequestRows::text($account['value'],$account['sub'])),$accountLabel,$accountUrl);
         // History opens with Request created and its time, so the sheet says it only when History can't be read.
         if ($this->history===null) { $request[]=Row::make('Created',RequestRows::time($op->created_at,Missing::NO_TIME)); }
         // A renewal waiting out Enom's repeat refusal goes at a fixed time; the notice says why, this row says when.
@@ -237,14 +241,12 @@ class ViewOperation extends RecordDetailPage
         $review=[];
         $last=$checks['last_at']??$notice['last_check']??null;
         $result=$checks['last_result']??null;
-        $handoff=isset($notice['fallback']) && (!$lead || $lead->getName()!==($notice['primary']??$notice['action']??'enom_answer'));
+        $handoff=isset($notice['fallback']) && (!$lead || $lead->getName()!==($notice['primary']??$notice['action']??null));
         $line=$handoff?$notice['fallback']:($notice['title']??null);
-        $due=match(true){
-            isset($notice['next_check'])=>[$notice['check_label']??'Next check',$notice['next_check']],
-            isset($notice['answer_after'])=>['Record answer after',$notice['answer_after']],
-            isset($notice['next_try'])=>['Next try',$notice['next_try']],
-            default=>null,
-        };
+        $due=null;
+        foreach (['next_check'=>$notice['check_label']??'Next check','answer_after'=>'Record answer after','next_try'=>'Next try'] as $key=>$label) {
+            if (isset($notice[$key])) { $due=[$label,$notice[$key]]; break; }
+        }
         if (isset($notice['transfer'])) {
             $cause=$checks['checking']||$checks['manual_queued']?null:($checks['next_reason']??$line);
             $line=$checks['customer_action']??($cause && !$lead?rtrim($cause,'.').', so ask domain staff to check with '.PaidUncertainty::registrar($op).'.':$cause);
