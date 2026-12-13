@@ -536,7 +536,8 @@ final class RequestFacts
         if (isset($facts['outcome']) || isset($facts['auto_renew'])) { return PaidUncertainty::notice($op,$facts); }
         if ($op->state==='queued' && ($ready=self::readyMessage($op))!==null) {
             $ordersLink=!ManagementEvidence::retryable($op)||!RequestReads::account($op)['account']?->processing_enabled;
-            return ['title'=>$ready===self::RETRY?null:(str_contains($ready,self::ORDERS_OFF)?self::TURN_ON:'Ask the site administrator to check the missing registrar account.'),'tone'=>'warning',...($ordersLink?['link'=>'registrars','link_label'=>self::ORDERS_SWITCH]:[])];
+            $line=$ready===self::RETRY?null:(str_contains($ready,self::ORDERS_OFF)?self::TURN_ON:'Ask the site administrator to check the missing registrar account.');
+            return ['title'=>$line,'tone'=>'warning',...($ordersLink?['link'=>'registrars','link_label'=>self::ORDERS_SWITCH]:[])];
         }
         if ($op->state==='queued'&&$op->safe_code==='renewal_binding_changed') { return ['title'=>Labels::reason($op->safe_code).'.','tone'=>'info']; }
         if (RenewalRepeatWait::until($op)!==null) { return ['title'=>RenewalRepeatWait::STAFF.'.','tone'=>'info']; }

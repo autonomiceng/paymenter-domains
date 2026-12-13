@@ -15,7 +15,7 @@ final class RequestHoldReasons
     public static function for(Operation $op): array
     {
         $account=RequestReads::account($op)['account'];
-        $staff=['step'=>'review the saved order'];
+        $staff=['step'=>'review the saved order','release'=>true];
         $registrar=['link'=>'registrars','link_label'=>'Open account'];
         $orders=['link'=>'registrars','link_label'=>'Go to Orders switch'];
         $domain=['link'=>'domain'];
@@ -33,12 +33,12 @@ final class RequestHoldReasons
             'configuration_unavailable','configuration_unverified','transfer_setup_review_required','enom_test_transfer_setup_required','enom_test_setup_required',
             'namesilo_account_guard','binding_mismatch','account_unavailable'=>$registrar+['step'=>'check the registrar account connection'],
             'contact_details_required','registration_correction_required','registration_evidence_required'=>$domain+['line'=>'Ask the customer to complete the missing details on the order page.'],
-            ContactProfileHold::CODE=>$profile===null&&ContactProfileHold::unsent($op,retry:true)?['step'=>'check the saved contact details']:$registrar+['step'=>'check contact creation for this NameSilo account','blocked'=>$profile],
+            ContactProfileHold::CODE=>$profile===null&&ContactProfileHold::unsent($op,retry:true)?['step'=>'check the saved contact details','release'=>true]:$registrar+['step'=>'check contact creation for this NameSilo account','blocked'=>$profile],
             'invoice_unpaid','renewal_invoice_unpaid','balance_retry_funding_changed'=>['link'=>'invoice','line'=>'Check the invoice for missing payments or pending returns.'],
             'renewal_funding_or_authority','automatic_spend_paused','renewal_spend_paused','renewal_anchor_changed','balance_retry_authority_changed','balance_retry_setup_changed','nameservers_required'=>$domain+['step'=>'check the domain settings'],
-            'cost','renewal_cost_unconfirmed','registrar_price_missing'=>$registrar+['line'=>'Check the registrar account for the missing price.'],
+            'cost','renewal_cost_unconfirmed','registrar_price_missing'=>$registrar+['line'=>'Ask domain staff to check the missing price with the registrar.'],
             'registrar_price_increased','renewal_cost_overrun'=>$domain+['line'=>'Check the spending limit on the domain because the registrar price exceeds it.'],
-            'reads','registrar_read_failed','renewal_reads_unavailable','read_failed','read_exception','read_deadline','read_no_evidence','usd_balance_required','enom_test_transfer_usd_balance_required'=>['step'=>'check the registrar account'],
+            'reads','registrar_read_failed','renewal_reads_unavailable','read_failed','read_exception','read_deadline','read_no_evidence','usd_balance_required','enom_test_transfer_usd_balance_required'=>['step'=>'check the registrar account','release'=>true],
             'write_rate_limited','renewal_rate_limited','enom_test_call_cap','enom_test_transfer_call_cap','enom_test_management_call_cap','enom_test_renewal_call_cap'=>
                 $registrar+['line'=>'Ask the site administrator to check why our request limit stopped this order.'],
             'owner','provider_membership_unconfirmed','domain_not_in_account'=>$registrar+['step'=>'verify the domain belongs to this registrar account'],
@@ -80,7 +80,7 @@ final class RequestHoldReasons
             default=>ListNote::clause($reason),
         };
         $prefix=$cause?$cause.', so ':''; $step=$recovery['step'];
-        return ['title'=>ucfirst($prefix.$step).'.','fallback'=>$recovery['link']===null && $recovery['blocked']===null?ucfirst($prefix.'ask domain staff to '.$step).' and release the hold.':null];
+        return ['title'=>ucfirst($prefix.$step).'.','fallback'=>isset($recovery['release'])?ucfirst($prefix.'ask domain staff to '.$step).' and release the hold.':null];
     }
     public static function releaseBlocked(Operation $op): ?string
     {return $op->state==='held'?self::for($op)['blocked']:null;}

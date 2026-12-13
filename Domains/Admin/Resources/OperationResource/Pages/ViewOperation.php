@@ -213,7 +213,7 @@ class ViewOperation extends RecordDetailPage
             }
             if (array_key_exists('cost',$facts)) { $payment[]=Row::make('Cost',RequestRows::text($facts['cost'],$facts['cost_sub'])); }
             if (array_key_exists('auth_code',$facts)) {
-                $row=Row::make('Auth code',RequestRows::text($facts['auth_code'],$facts['auth_code_sub']));
+                $row=Row::make('Auth code',RequestRows::text($facts['auth_code']??$facts['auth_code_sub']));
                 $request[]=is_string($email)&&filter_var($email,FILTER_VALIDATE_EMAIL)
                     ?$row->actions(Sheet::link('email_customer','Email customer','mailto:'.$email)):$row;
             }
@@ -235,8 +235,8 @@ class ViewOperation extends RecordDetailPage
         $review=[];
         $last=$checks['last_at']??$notice['last_check']??null;
         $result=$checks['last_result']??null;
-        $control=$lead??(isset($notice['control'])?$this->getAction($notice['control'],false)?->isVisible():false);
-        $line=!$control && isset($notice['fallback'])?$notice['fallback']:($notice['title']??null);
+        $handoff=!$lead && isset($notice['fallback']) && !(isset($notice['control']) && $this->getAction($notice['control'],false)?->isVisible());
+        $line=$handoff?$notice['fallback']:($notice['title']??null);
         $due=match(true){
             isset($notice['next_check'])=>[$notice['check_label']??'Next check',$notice['next_check']],
             isset($notice['answer_after'])=>['Record answer after',$notice['answer_after']],
@@ -247,16 +247,16 @@ class ViewOperation extends RecordDetailPage
             // A staff read keeps its actor and time in History, with its outcome beside the control or in History.
             foreach (array_reverse($this->history??[],true) as $i=>$event) {
                 if (($event['read']??null)!==$last) { continue; }
-                if (isset($notice['management']) && ($lead || !isset($notice['fallback']))) { $this->history[$i]['event']='Status check'; }
+                if (isset($notice['management']) && !$handoff) { $this->history[$i]['event']='Status check'; }
                 $last=null;
                 break;
             }
-            if ($last!==null && !$lead && isset($notice['management'],$notice['fallback'])) { $result=$notice['title']; }
+            if ($last!==null && $handoff && isset($notice['management'])) { $result=$notice['title']; }
         }
         if (isset($notice['transfer'])) {
             $cause=$checks['checking']||$checks['manual_queued']?null:($checks['next_reason']??$line);
             $line=$checks['customer_action']??($cause && !$lead?rtrim($cause,'.').', so ask '.PaidUncertainty::registrar($op).' for the result.':$cause);
-        } elseif (isset($notice['unconfirmed']) && $lead && in_array(RequestStatus::UNCONFIRMED,array_column($this->history??[],'event'),true)) {
+        } elseif (isset($notice['unconfirmed']) && (isset($checks['next_at']) || $lead && in_array(RequestStatus::UNCONFIRMED,array_column($this->history??[],'event'),true))) {
             $line=null;
         } elseif (!$notice) {
             if ($lead) { $line='Ask '.PaidUncertainty::registrar($op).' support to check this unconfirmed order.'; }
