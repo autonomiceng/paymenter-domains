@@ -165,8 +165,12 @@ Schema::create('cache', static function ($t): void { $t->string('key')->primary(
 $template = DB::transaction(fn () => DnsTemplate::create(['name' => 'Synthetic TEST', 'enabled' => true, 'edited_by' => $staff->id,
     'nameservers' => ['ns1.provider.example', 'ns2.provider.example'], 'reason' => 'Review default nameservers']));
 siteDnsFixture($template->id);
-[$code, $out] = $run(TestPrepare::class, $enroll + ['endings' => ['net:1']]);
+$before = $state();
+$refuses($run(TestPrepare::class, $enroll + ['endings' => ['com:1'], '--first-free' => true]), 'every ending given already has another seller',
+    'name an ending no other account sells', 'First free with only the Enom-sold .com');
+[$code, $out] = $run(TestPrepare::class, $enroll + ['endings' => ['com:1', 'net:1'], '--first-free' => true]);
 same(0, $code, 'Prepare the upgraded NameSilo catalogue: '.$out);
+expect(str_contains($out, 'catalogue prepared: net.'), 'First free skips .com, which Enom sells, and names the ending it sold: '.trim($out));
 $check = $enroll + ['--json' => true];
 [$code, $out] = $run(TestReadiness::class, $check);
 same(0, $code, 'NameSilo purchase readiness with the installed TEST runtime: '.$out);

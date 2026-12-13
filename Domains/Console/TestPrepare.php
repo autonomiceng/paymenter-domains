@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Console;
 
 use App\Models\Server;
-use Paymenter\Extensions\Servers\Domains\Models\Account;
+use Paymenter\Extensions\Servers\Domains\Models\{Account, SalesPolicy};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories;
 use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TestSetup;
@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TestSetup;
 final class TestPrepare extends TestCommand
 {
     protected $signature = 'domains:test-prepare {server : Domains server id} {endings* : Endings to sell as ending:longest-years, for example com:10}
-        {--staff= : Email of the staff user the reviews record}';
+        {--staff= : Email of the staff user the reviews record} {--first-free : Sell only the first ending given that no other account sells}';
     protected $description = 'Prepare the TEST catalogue, renewal settings and processing on a demo or local site';
 
     public static function nameSiloAccount(Server $server): ?Account
@@ -38,6 +38,12 @@ final class TestPrepare extends TestCommand
         $account = self::nameSiloAccount($server) ?? $this->enomAccount($server);
         $name = $account->registrar_key === 'namesilo' ? 'NameSilo' : 'Enom';
         $this->step = 'preparing the '.$name.' TEST catalogue';
+        if ($this->option('first-free')) {
+            // A saved seller keeps its ending even while its sales are paused, so only an ending with none, or this one, is free.
+            $sellers = SalesPolicy::whereIn('tld', array_keys($endings))->pluck('server_id', 'tld');
+            $endings = array_slice(array_filter($endings, static fn ($ending) => ($sellers[$ending] ?? $server->id) === $server->id, ARRAY_FILTER_USE_KEY), 0, 1, true)
+                ?: throw new TestRefused('every ending given already has another seller', 'name an ending no other account sells');
+        }
         (new TestSetup($account, $this->staff()))->prepare($endings);
         $this->line($name.' TEST catalogue prepared: '.implode(', ', array_keys($endings)).'. Processing is on and every offer resolves to this seller.');
         return self::SUCCESS;
