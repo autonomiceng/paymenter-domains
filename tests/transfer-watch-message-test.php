@@ -13,22 +13,28 @@ foreach([
     if ($reason === 'transfer_deadline_passed') {
         $clock->instant = new DateTimeImmutable('@'.Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling::deadline($op));
     }
-    $op->update(['state'=>$stateName,'safe_code'=>$safe,'policy'=>[...$op->policy,'reconciliation'=>['reason'=>$reason,'transfer_status'=>$status,'staff_alert'=>$reason!=='transfer_pending','final_check'=>$reason==='transfer_deadline_passed'?'done':null]]]);
+    $now=$clock->now()->getTimestamp();
+    $times=$reason==='transfer_pending'?['read_at'=>$now-600,'next_at'=>$now+3600]:[];
+    $op->update(['state'=>$stateName,'safe_code'=>$safe,'policy'=>[...$op->policy,'reconciliation'=>[...$times,'reason'=>$reason,'transfer_status'=>$status,'staff_alert'=>$reason!=='transfer_pending','final_check'=>$reason==='transfer_deadline_passed'?'done':null]]]);
     $dto=$owners->present($op->domain->fresh(),false);$staffNotice=RequestFacts::notice($op,['unreadable'=>false]);
     $html=view('domains::partials.transfer-code',['domain'=>$dto,'keys'=>[]])->render();
     $text=html_entity_decode(strip_tags($html),ENT_QUOTES|ENT_HTML5,'UTF-8');
     expect(str_contains(strtolower($text),$words),'Customer receives the actual transfer reason and next step: '.$reason);
     expect(str_contains($text,$staffNotice['title']),'Customer and staff see the same transfer condition: '.$reason);
-    if ($reason === 'transfer_deadline_passed') {
-        same(true,$staffNotice['transfer_checks'] ?? false,'Staff see the overdue check details');
+    if ($status==='needs_action') {
+        same(RequestFacts::OLD_REGISTRAR_FIX,$staffNotice['body'],'Staff send the general checklist to the customer');
+        expect(!str_contains($text,'WHOIS privacy'),'A legacy needs-action outcome without a specific cause keeps the general checklist');
     } else {
-        expect(str_contains($text,$staffNotice['body']),'Customer and staff see the same active transfer instructions: '.$reason);
+        same(true,$staffNotice['transfer_checks']??false,'Staff see the check schedule: '.$reason);
+        if ($times) {
+            $checks=RequestFacts::transferChecks($op);
+            same(array_values($times),[$checks['last_at'],$checks['next_at']],'The pending transfer shows its actual read and next scheduled check');
+        }
     }
-    if($status==='needs_action'){expect(!str_contains($text,'WHOIS privacy'),'A legacy needs-action outcome without a specific cause keeps the general checklist');}
     if($reason==='transfer_deadline_passed'){expect(!str_contains($text,'don’t need to do anything')&&!str_contains($text,'nothing you need to do'),'Expired transfer never tells its owner no action is needed');}
 }
 $op->update(['state'=>'uncertain','safe_code'=>'reconciliation_required','policy'=>[...$op->policy,'reconciliation'=>['reason'=>'transfer_rejection_unreconciled','transfer_status'=>'rejected','staff_alert'=>true]]]);
 $dto=$owners->present($op->domain->fresh(),false);
 same(['tone'=>'warn','text'=>'Registrar rejected the transfer. Final result and fee need a check. Contact support. Don’t start another transfer.','action'=>['label'=>'Contact support','url'=>'/tickets/create']],
     \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::notice($dto,'/tickets/create'),'The main domain page asks for support while a rejected transfer needs finality and fee review');
-echo "Customer and staff share pending, old-registrar and deadline instructions.\n";$nativeSuccessful=true;
+echo "Transfer checks and customer steps agree on the transfer condition.\n";$nativeSuccessful=true;

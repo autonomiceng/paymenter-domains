@@ -94,6 +94,14 @@ $deadline=TransferInputs::deadline($late,$clock->now());expect($deadline!==null,
 $policy=$late->policy;$code=$late->payload['epp'];$money=nativeFinancialSnapshot($late);
 $user->properties()->where('key','phone')->update(['value'=>'+1.2025550100']);
 $clock->instant=$deadline->modify('+1 second');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
+// Without a code saved by the deadline the same paid contact hold can only be cancelled.
+$missing=clone $late;$missing->payload=[...$late->payload,'epp'=>null];
+$query=DB::table('domains_operations')->where('id',$late->id);
+$query->update(['payload'=>$missing->getAttributes()['payload']]);
+try {
+    Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$late->id])->assertActionHidden('release')
+        ->assertActionVisible('refund')->assertSee('Auth code deadline')->assertSee('Cancel and refund');
+} finally { $query->update(['payload'=>$late->getRawOriginal('payload')]); }
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$late->id])->assertActionVisible('release')
     ->assertSee('Use updated account details')->assertDontSee('Release hold')
     ->callAction('release')->assertNotified('Contact details updated');

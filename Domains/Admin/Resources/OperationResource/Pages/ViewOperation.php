@@ -137,9 +137,10 @@ class ViewOperation extends RecordDetailPage
         // sits on Registrar reply when the notice already has its action.
         $link=$notice===null?null:($notice['link']??null);
         $action=isset($notice['action'])?$this->getAction($notice['action'],false):null; $acts=(bool)$action?->isVisible();
+        if (!$acts && isset($notice['fallback'])) { $notice['body']=$notice['fallback']; }
         $transferChecks=($notice['transfer_checks']??false)?RequestFacts::transferChecks($op):null;
         if ($transferChecks !== null && ($transferChecks['manual_queued'] || $transferChecks['checking']
-            || ($notice['action'] === 'recheck' && $transferChecks['next_at'] !== null && !$transferChecks['due']))) {
+            || (($notice['action']??null) === 'recheck' && $transferChecks['next_at'] !== null && !$transferChecks['due']))) {
             $acts = false;
         }
         $lead=$notice===null?null:($answers&&$transferChecks===null&&(($notice['primary']??null)==='enom_answer'||!$acts)?$answer:($acts?Sheet::button($action,$notice['action']==='refund'?'danger':'gray'):null));

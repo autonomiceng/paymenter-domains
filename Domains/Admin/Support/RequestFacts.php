@@ -42,7 +42,7 @@ final class RequestFacts
     /** Why "Use updated account details" can't run, by service refusal. */
     private const CONTACT_RECOVERY=[ContactRecovery::OWNER_CHANGED=>'The customer on this order changed. Check the order.',
         ContactRecovery::UNAVAILABLE=>"The customer can't update details on this request. Contact them.",
-        ContactRecovery::INPUTS_REVIEW=>'Saved transfer details need a check.',
+        ContactRecovery::INPUTS_REVIEW=>'Can’t verify the auth code deadline. Check the order.',
         ContactRecovery::LIMIT_REACHED=>'The customer tried too many times. Contact them.',
         HoldingNativeIdentity::AUTHORITY_CHANGED=>'The order or product changed after purchase. Check the order.',
         HoldingIdentitySource::CHECKOUT_CHANGED=>'The order or product changed after purchase. Check the order.',
@@ -58,6 +58,7 @@ final class RequestFacts
         $grants ??= Staff::requireView();
         $out=['reason'=>self::reason($op)];
         try {
+            $blockedCode=false;
             if($op->state==='held'&&$op->safe_code==='contact_details_required'){
                 try{
                     $l=HeldRelease::readFacts($op);
@@ -67,6 +68,7 @@ final class RequestFacts
                 }catch(\Paymenter\Extensions\Servers\Domains\Services\ContactValidation $error){$out['contact_missing']=$error->missingMessage();}
                 catch(\DomainException $error){
                     if($error->getMessage()===\Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingIdentitySource::EVIDENCE_UNAVAILABLE){throw $error;}
+                    $blockedCode=$error->getMessage()===ContactRecovery::INPUTS_REVIEW;
                     $out['contact_recovery']=self::CONTACT_RECOVERY[$error->getMessage()]??'Customer details need a check before this can go on.';
                 }
             }
@@ -105,7 +107,7 @@ final class RequestFacts
                 $out['invoice_sub']=$op->invoice_id ? null : Missing::NO_INVOICE;
             }
             $codeMissing=$op->safe_code==='staff_review_required'&&OperationActions::customerOwes($op)==='code';
-            if ($op->state==='held' && ($op->safe_code==='transfer_setup_review_required'||$codeMissing) && AcquisitionRetryProof::virgin($op) && OperationActions::transferCutoff($op)) {
+            if ($op->state==='held' && ($op->safe_code==='transfer_setup_review_required'||$codeMissing||$blockedCode) && AcquisitionRetryProof::virgin($op) && OperationActions::transferCutoff($op)) {
                 try {
                     \Paymenter\Extensions\Servers\Domains\Services\RefundProof::requireUnsent($op,$op->domain);
                     $out['cutoff']='Auth code deadline passed.';
@@ -511,25 +513,22 @@ final class RequestFacts
             }
             return ['title'=>$facts['reason'].'.','body'=>'Check these on the domain page.','tone'=>'warning','link'=>'domain'];
         }
-        if (isset($facts['cutoff'])) { return ['title'=>$facts['cutoff'],'tone'=>'danger','action'=>'refund']; }
+        if (isset($facts['cutoff'])) { return ['title'=>$facts['cutoff'],'tone'=>'danger','action'=>'refund','fallback'=>'Ask staff with refund access to cancel the order.']; }
         if($op->action==='transfer'&&($op->state==='rejected'&&$op->safe_code==='transfer_provider_rejected'||($op->policy['reconciliation']['reason']??null)==='transfer_rejection_unreconciled')){
             $registrar=$op->registrar_key==='enom'?'Enom':'NameSilo';
             return ['title'=>'Registrar rejected the transfer.','body'=>'Ask '.$registrar.' support for the final charge or refund'
                 .(\Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections::eligible($op)?', then record it.':'. Don’t start another transfer.'),'tone'=>'warning','link'=>'registrars'];
         }
         if (self::delayedTransfer($op)) {
-            return ['title'=>'Transfer is taking too long.','tone'=>'warning','action'=>OperationActions::readLimit($op)?'resume_reads':'recheck',
-                'transfer_checks'=>true];
+            return ['title'=>'Transfer is taking too long.','tone'=>'warning','transfer_checks'=>true,'action'=>OperationActions::readLimit($op)?'resume_reads':'recheck'];
         }
-        if(\Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling::applies($op)&&$notice=\Paymenter\Extensions\Servers\Domains\Presentation\TransferNotice::for($op,app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->getTimestamp())){
+        if ($op->action==='transfer' && $notice=\Paymenter\Extensions\Servers\Domains\Presentation\TransferNotice::for($op,app(Clock::class)->now()->getTimestamp())) {
             $r=$op->policy['reconciliation']??[];
             $alert=($r['staff_alert']??false)&&!TransferPolling::expected($op);
-            if($alert){$notice['action']=OperationActions::readLimit($op)?'resume_reads':'recheck';}
-            $notice['body']=match(true){
-                ($r['transfer_status']??null)==='needs_action'=>self::transferFix($r),
-                $alert||($notice['tone']==='warning'&&($notice['contact']??true))=>'Ask '.PaidUncertainty::registrar($op).' support to check this transfer.',
-                default=>null,
-            };
+            if ($alert) { $notice['action']=OperationActions::readLimit($op)?'resume_reads':'recheck'; }
+            $notice['body']=($r['transfer_status']??null)==='needs_action'?self::transferFix($r):null;
+            if (!$alert && $notice['tone']==='info') { $notice['transfer_checks']=true; }
+            elseif (!$notice['body'] && ($notice['contact']??true)) { $notice['fallback']='Ask '.PaidUncertainty::registrar($op).' support to check this transfer.'; }
             return $notice;
         }
         if (isset($facts['outcome'])&&($stand=self::answerState($op))!==null) { return self::answerNotice($op,$stand,$facts); }
@@ -603,6 +602,8 @@ final class RequestFacts
         $r = $op->policy['reconciliation'] ?? [];
         $now = app(Clock::class)->now()->getTimestamp();
         $schedule = TransferPolling::schedule($op, $now);
+        // A pending status can carry its own timestamp without a separate read record.
+        $pendingAt=!isset($r['last_transfer_read']) && ($r['transfer_status']??null)==='pending' ? ($r['read_at']??null) : null;
         $result = match ($schedule['last_result']) {
             'pending' => self::AUTO_TRANSFER,
             'needs_action' => 'Old registrar needs an update.',
@@ -616,12 +617,12 @@ final class RequestFacts
             null => null,
             'transfer_followup_expired', 'transfer_followup_window_complete', 'transfer_followup_unproven'
                 => RequestRows::sentence(Labels::reason($schedule['stop_reason'])),
-            'transfer_status_unavailable' => 'The last check could not confirm the transfer status.',
+            'transfer_status_unavailable' => 'Transfer status unconfirmed.',
             'transfer_needs_action' => 'The old registrar needs an update.',
             'transfer_authority_changed' => 'The saved transfer details changed.',
-            default => 'The registrar did not confirm that automatic checks could continue.',
+            default => 'Registrar didn’t confirm further checks.',
         };
-        return ['last_at'=>$schedule['last_read_at'], 'last_result'=>$result, 'next_at'=>$schedule['next_read_at'],
+        return ['last_at'=>$schedule['last_read_at']??(is_int($pendingAt)?$pendingAt:null), 'last_result'=>$result, 'next_at'=>$schedule['next_read_at'],
             'next_reason'=>$reason, 'due'=>$schedule['next_read_at'] !== null && $schedule['next_read_at'] <= $now,
             'manual_queued'=>($r['manual_check'] ?? false) === true,
             'checking'=>TransferPolling::reading($op, $now), 'customer_action'=>$customerAction];
@@ -646,7 +647,6 @@ final class RequestFacts
     /** What release sends, in the words staff see. */
     public static function sendWords(Operation $op, Account $account): string
     { return ($account->environment==='live'?'':'test ').($op->action==='transfer'?'transfer':'purchase'); }
-    /** The Release hold dialog: heading, button and what release starts. $sends: sendWords() when release sends to Enom at once. */
     /** Refunds and disputes the gateway recorded on the request's own invoice, so staff see money we no longer hold.
      * Null when there are none; ['words'=>null] when they could not be read. */
     /** The invoice's current state in a word. A refund or dispute after payment has its own Payment row. */
