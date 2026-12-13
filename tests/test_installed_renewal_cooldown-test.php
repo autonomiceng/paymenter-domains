@@ -20,11 +20,9 @@ $clock->instant = $confirmedAt->modify('+6 hours');
 activeCommerceFacts($clock->now(), $clock->now()->modify('+30 days'), $ports);
 $observeRenewalCost($b);
 $t = Tld::where('server_id', $d->server_id)->where('tld', 'com')->sole();
-$facts = TermSupport::attach('com', OfferState::facts($t->catalogue_facts), TermSupport::REVIEWED_EVIDENCE['enom']['com'] ?? null);
-DB::table('domains_tlds')->where('id', $t->id)->update(['catalogue_facts' => OfferState::encodeFacts($facts)]);
 $q = new Query($b, ['com'], 'renew');
 $ports->apply(new FeedObserved($b, 'com', [new Cost('renew', 2, true, '16.0000', CostUnit::TermTotal,
-    'enom_renew_annual_total', $clock->now(), $clock->now()->modify('+30 days'))]), $ports->readOffers($q, Context::Staff)[0]->revision);
+    'enom_bulk_bucket_2', $clock->now(), $clock->now()->modify('+30 days'))]), $ports->readOffers($q, Context::Staff)[0]->revision);
 $invoice = $billing->invoice($d->id, $user, 2);
 $second = Operation::where('invoice_id', $invoice->id)->sole();
 App\Helpers\ExtensionHelper::addPayment($invoice, null, $second->amount);

@@ -87,7 +87,7 @@ storefrontViews(); $user = commerceUser(); Auth::login($user);
 $controller = new StorefrontController($store); $owned = app(OwnedDomainController::class);
 expect(!Illuminate\Support\Facades\Schema::hasTable('domains_sell_rows'),'Retired sell store remains absent at reseller scale');
 same([599, 599, 1797, 1198, 1198], [Tld::count(), SalesPolicy::count(), Price::count(), Product::count(), Plan::count()], 'Reseller sells the full scale shape');
-// A whole-catalogue read costs one fixed set of about 20 queries per batch of 250 endings (three batches here), never
+// A whole-catalogue read costs one fixed set of about 20 queries per batch of 200 endings (three batches here), never
 // a query per ending; batches keep a large catalogue's memory bounded.
 $catalogueQueries = 96;
 $failures = []; $before = $reads->calls; $count = 0; $measuring = false; $queries = [];

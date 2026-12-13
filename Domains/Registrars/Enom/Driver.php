@@ -244,11 +244,10 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
     /** Account price for acquisition and its future annual renewal, without owned-domain reads. */
     public function acquisitionQuote(Query $query, #[\SensitiveParameter] RequestContext $context): DriverResult
     {
-        if ($query->action === Action::Renew && $query->years !== 1) { return $this->unsupported($context); }
         if ($query->action === Action::Transfer && $query->years !== 1) { return $this->unsupported($context); }
         $parts = $this->parts($query->name);
         $price = $this->productPrice($parts['TLD'], $query->action->value, $query->years, $context);
-        if ($price->status !== 'success') { return $this->neutral(new ProtocolResult('unknown', 'price_unconfirmed')); }
+        if ($price->status !== 'success' || Pricing::annual($price->facts()['price']) === '0.0000') { return $this->neutral(new ProtocolResult('unknown', 'price_unconfirmed')); }
         $quote = new QuoteEvidence($query, Pricing::total(Pricing::annual($price->facts()['price']), $query->years), CostUnit::TermTotal,
             PriceSource::EnomProductPrice->value, $now = $context->now(), $now->modify('+'.$this->priceMaxAgeSeconds.' seconds'));
         // Account/TLD price is advisory: it proves neither ordinary-name nor availability eligibility.
@@ -270,8 +269,9 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
             if ($expired->status === 'success') { $lifecycle = $this->read(ReadCommand::TldInfo, ['TLD'=>$parts['TLD']], $context); }
         }
         if ($expired !== null && $expired->status !== 'success') { return $this->neutral($expired); }
+        $bracket = $query->years > 1 && !$expired ? $this->acquisitionQuote($query, $context)->evidence()->quote : null;
         return new DriverResult($this->binding(), Disposition::Accepted, SendState::Sent, ResultReason::Acknowledged,
-            Renewal::assess($query, $domain, $reply, $extend, $check, $expired, $now, $now->modify('+'.$this->priceMaxAgeSeconds.' seconds'), $lifecycle, $parts['TLD']));
+            Renewal::assess($query, $domain, $reply, $extend, $check, $expired, $now, $now->modify('+'.$this->priceMaxAgeSeconds.' seconds'), $lifecycle, $parts['TLD'], $bracket));
     }
     /** Actual charge read for an original attempt plus retained successful execution, never a purchase path. */
     public function orderCharge(AttemptEvidence $attempt, #[\SensitiveParameter] \Paymenter\Extensions\Servers\Domains\Data\PersistedExecution $execution,

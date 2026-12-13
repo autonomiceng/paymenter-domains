@@ -29,21 +29,22 @@ $transport=nsWriteTransport($binding,$clock);
 $writer=new RenewalWriter($binding,$features,$accepted,fn()=>$engine,$transport->exchange());$writer->useReservation($transport->reservation);
 commerceReject(fn()=>$writer->useReservation($transport->reservation));
 $holding->service->product->server->settings()->updateOrCreate(['key'=>'domains_manual_renewals_enabled'],['value'=>true,'type'=>'boolean']);
-$observeAnnual=static function()use($clock,$binding,$ports):void {
+$observeTerms=static function()use($clock,$binding,$ports):void {
     activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'),$ports);
     $q=new Query($binding,['com'],'renew');
-    $ports->apply(new FeedObserved($binding,'com',[new Cost('renew',1,true,'8.9500',CostUnit::TermTotal,'synthetic',$clock->now(),$clock->now()->modify('+30 days'))]),$ports->readOffers($q,Context::Staff)[0]->revision);
+    $ports->apply(new FeedObserved($binding,'com',[new Cost('renew',1,true,'8.9500',CostUnit::TermTotal,'synthetic',$clock->now(),$clock->now()->modify('+30 days')),
+        new Cost('renew',2,true,'17.9000',CostUnit::TermTotal,'namesilo_account_term',$clock->now(),$clock->now()->modify('+30 days'))]),$ports->readOffers($q,Context::Staff)[0]->revision);
     same('8.9500',$ports->loadBatch([$q],Context::Holder)[0][0]->costPrice($clock->now())->wholesale,'Physical renewal starts from current normalized annual cost');
 };
-$mode='success';$GLOBALS['nsReply']=static function($cmd,$p)use(&$mode):string {
-    same('renewDomain',$cmd,'Renewal owns one named mutation');same(['domain'=>'native-history-placeholder.com','years'=>'1','auto_renew'=>'0'],$p,'Exact annual, balance-funded mapping');
+$mode='success';$GLOBALS['nsReply']=static function($cmd,$p)use(&$mode,&$years):string {
+    same('renewDomain',$cmd,'Renewal owns one named mutation');same(['domain'=>'native-history-placeholder.com','years'=>(string)$years,'auto_renew'=>'0'],$p,'Exact balance-funded term');
     if($mode==='lost'){throw new \RuntimeException('Synthetic reply loss');}
-    return json_encode(['request'=>['operation'=>$cmd],'reply'=>['code'=>300,'detail'=>'synthetic','domain'=>$p['domain'],'order_amount'=>'8.95']]);
+    return json_encode(['request'=>['operation'=>$cmd],'reply'=>['code'=>300,'detail'=>'synthetic','domain'=>$p['domain'],'order_amount'=>'17.90']]);
 };
 for($cycle=0;$cycle<2;$cycle++){
-    $year=2027+$cycle;$clock->instant=new \DateTimeImmutable($year.'-09-27T12:00:00Z');$observeAnnual();
-    $bill=$billing->invoice($holding->id,$user);$op=Operation::where('invoice_id',$bill->id)->sole();\App\Helpers\ExtensionHelper::addPayment($bill,null,$op->amount);
-    $clock->instant=new \DateTimeImmutable($year.'-10-16T12:00:00Z');$observeAnnual();$GLOBALS['nsOperation']=$op->id;Cache::flush();
+    $years=$cycle===0?2:1;$year=2027+2*$cycle;$clock->instant=new \DateTimeImmutable($year.'-09-27T12:00:00Z');$observeTerms();
+    $bill=$billing->invoice($holding->id,$user,$years);$op=Operation::where('invoice_id',$bill->id)->sole();\App\Helpers\ExtensionHelper::addPayment($bill,null,$op->amount);
+    $clock->instant=new \DateTimeImmutable($year.'-10-16T12:00:00Z');$observeTerms();$GLOBALS['nsOperation']=$op->id;Cache::flush();
     foreach(['server_id','account_fingerprint'] as $field){
         $foreign=clone $op;$foreign->$field=$field==='server_id'?$op->server_id+1:str_repeat('a',64);$entered=false;
         commerceReject(fn()=>$writer->withinReservation($foreign,static function()use(&$entered){$entered=true;}));same(false,$entered,'Foreign renewal '.$field.' cannot enter reservation');
@@ -59,11 +60,11 @@ for($cycle=0;$cycle<2;$cycle++){
         if($mode==='unsent'&&renewalAttempt(Operation::findOrFail($GLOBALS['nsOperation']))!==null){throw new \RuntimeException('Synthetic local refusal');}
     }]);
     $money=$nativeMoney();$before=nsUsage($binding);$result=$engine->run($op->id,$writer);
-    same($money,$nativeMoney(),'Renewal execution preserves native finance and jobs');same($before['spend_micros']+8950000,nsUsage($binding)['spend_micros'],'Fresh admitted wholesale spend reserved once');
+    same($money,$nativeMoney(),'Renewal execution preserves native finance and jobs');same($before['spend_micros']+$years*8950000,nsUsage($binding)['spend_micros'],'Fresh admitted wholesale spend reserved once. '.$result->state.' '.$result->safe_code);
     same($cycle===0?'pending':'held',$result->state,'Renewal accepted or strictly unsent');
     $sent=$GLOBALS['nsPhysical'];$engine->run($op->id,$writer);same($sent,$GLOBALS['nsPhysical'],'Original sealed renewal never replays');
     if($cycle===0){
-        $wire->historyId='902';$wire->expiry='2028-10-18';$wire->historyAction='renewal';$wire->historyDate=$clock->now()->setTimezone(new \DateTimeZone('America/Los_Angeles'))->modify('+1 second')->format('Y-m-d H:i:s');
+        $wire->historyYears='2';$wire->historyTotal='17.90';$wire->historyId='902';$wire->expiry='2029-10-18';$wire->historyAction='renewal';$wire->historyDate=$clock->now()->setTimezone(new \DateTimeZone('America/Los_Angeles'))->modify('+1 second')->format('Y-m-d H:i:s');
         \Paymenter\Extensions\Servers\Domains\Services\HistoryAcceptances::save(new \Paymenter\Extensions\Servers\Domains\Data\HistoryAcceptance($binding,'America/Los_Angeles',0,86400,'namesilo_renewal_v1'));
         $clock->instant=$clock->now()->modify('+301 seconds');same('succeeded',(new RenewalCompletion($rb,$clock))->run($op->id)->state,'Fresh owned expiry and unique history complete renewal');
     }else{

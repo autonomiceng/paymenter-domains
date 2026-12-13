@@ -31,7 +31,7 @@ final class Evaluator
         }
         return new Decision($offer->feed->tld(), $query->action, $query->term, $retail !== null, $retail, $offer->revision,
             $context === Context::Staff ? $reason : ($retail === null ? 'unavailable' : null), $warning,
-            $scope && $context === Context::Staff && $cost !== null ? Retail::cost($cost, $offer->costs) : null);
+            $scope && $context === Context::Staff && $cost !== null ? $cost->total : null);
     }
 
     /** Staff or seller decisions only. Missing, stale or unready data is never "off sale". */
@@ -82,7 +82,7 @@ final class Evaluator
         if ($facts === null) { return 'unknown_facts'; }
         if (!$facts->fresh($now)) { return 'stale_facts'; }
         if (!$facts->safeRenewal() || !$facts->saleInputs($query->binding->registrarKey, $offer->feed->tld(), $action, $offer->siteNameservers)) { return 'unsupported_facts'; }
-        if (!$facts->supports($action, $term) || !$facts->supports('renew', 1)) { return 'unsupported_term'; }
+        if (!TermSupport::annualBilling($offer->feed->tld()) || !$facts->supports($action, $term) || !$facts->supports('renew', 1)) { return 'unsupported_term'; }
         // A new acquisition always has a current annual renewal path, on this same account.
         foreach (Retail::terms($action, $term) as [$needed, $years]) {
             $key = $needed.':'.$years;
@@ -92,7 +92,7 @@ final class Evaluator
             if (!$cost->fresh($now)) { return 'stale_price'; }
             $retail = $offer->retail[$key] ?? null;
             if ($retail === null || PricingRule::units($retail, 2) < 1) { return 'unpublished_price'; }
-            if ($action !== 'renew' && $key === $action.':'.$term && !PricingRule::covers($retail, Retail::cost($cost, $offer->costs))) { return 'below_cost'; }
+            if ($action !== 'renew' && $key === $action.':'.$term && !PricingRule::covers($retail, $cost->total)) { return 'below_cost'; }
         }
         if ($intent->maxAnnualCost !== null) {
             foreach ($offer->costs as $cost) {

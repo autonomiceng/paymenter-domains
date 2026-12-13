@@ -20,10 +20,8 @@ $calls=0;$readable=true;
 $work=new OfferWork($ports->writer(),$clock,new AccountReadBudget($clock,25),static function()use(&$calls){$calls++;throw new LogicException('Rendering must not resolve a provider');},static fn()=>0);
 $source=new StaffCatalogue($ports,$clock,$work,static function()use(&$readable){return $readable;});
 $t=Tld::findOrFail($tlds[0]->id);
-$facts=\Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport::attach('com',OfferState::facts($t->catalogue_facts),\Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport::evidence($binding,'com'));
-DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>OfferState::encodeFacts($facts)]);
+$facts=OfferState::facts($t->catalogue_facts);
 $t->refresh();$original=$t->getRawOriginal();
-$factAuthority=hash('sha256',OfferState::json(\Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport::evidence($binding,'com')));
 $priceRows=DB::table('domains_prices')->where('server_id',$binding->serverId)->where('tld','com')->get();$nativeRows=DB::table('prices')->get();
 $policy=(array)DB::table('domains_sales_policies')->where('tld','com')->first();
 $defaults=DB::table('domains_accounts')->where('server_id',$binding->serverId)->value('catalogue_defaults');
@@ -76,7 +74,7 @@ same($queued,DB::table('domains_accounts')->where('server_id',$binding->serverId
 same(0,$calls,'Staff rendering never resolves a provider or sends a request');
 // Existing retry dates survive repeated hints, so staff do not bypass the read budget/backoff.
 $retry=$now->getTimestamp()+120;
-$queue->update(['offer_work'=>OfferState::json(['facts'=>['com'=>['authority'=>$factAuthority,'due_at'=>$retry,'tries'=>2,'failure'=>'read_failed']]])]);
+$queue->update(['offer_work'=>OfferState::json(['facts'=>['com'=>['due_at'=>$retry,'tries'=>2,'failure'=>'read_failed']]])]);
 [$table,$row]=nextTable();same($nextCheck($retry),$html($table->cell($row,'register','price')['next']),'Fact retry uses its existing due time');
 
 } catch (Throwable $error) {$failures[]='Case 1: '.$error->getMessage();}
@@ -149,7 +147,7 @@ $beforeQueue=$queue->value('offer_work');
 try {
 $reset();$clearPrice();
 DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>null]);
-$queue->update(['offer_work'=>OfferState::json(['facts'=>['com'=>['unsupported'=>true,'authority'=>$factAuthority,'due_at'=>null]]])]);
+$queue->update(['offer_work'=>OfferState::json(['facts'=>['com'=>['unsupported'=>true,'due_at'=>null]]])]);
 [$table,$row]=nextTable();same('Checking',$table->cell($row,'register','price')['text'],'Even without a facts reader, the system fills prices before asking staff');
 foreach($priceRows as $price){DB::table('domains_prices')->where('id',$price->id)->update((array)$price);}
 foreach($nativeRows as $price){DB::table('prices')->updateOrInsert(['id'=>$price->id],(array)$price);}
@@ -304,7 +302,7 @@ case 'registrar cost':
     $next='1-year registration cost';break;
 case 'registrar terms':
     DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>null]);
-    $queue->update(['offer_work'=>OfferState::json(['facts'=>['com'=>['unsupported'=>true,'authority'=>$factAuthority,'due_at'=>null]]])]);
+    $queue->update(['offer_work'=>OfferState::json(['facts'=>['com'=>['unsupported'=>true,'due_at'=>null]]])]);
     $next='Ask the registrar to confirm terms for .com.';break;
 case 'registrar requirements':
     $facts=OfferState::decode($original['catalogue_facts']);$facts['requiresNameservers']=true;$facts['terms']['transfer']=[]; /* Transfers don't need nameservers; without them registration is the sale. */DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>OfferState::json($facts)]);

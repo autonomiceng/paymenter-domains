@@ -75,7 +75,7 @@ $revision=static fn()=>$ports->readOffers(new Query($binding,['com'],'register')
 $template = DB::transaction(fn () => DnsTemplate::create(['name'=>'Synthetic purchase nameservers','enabled'=>true,
     'nameservers'=>['ns1.provider.example','ns2.provider.example'], 'edited_by'=>$staff->id, 'reason'=>'Review default nameservers']));
 siteDnsFixture($template->id);
-$ports->apply(Edit::override($binding,'com',new Intent(sell:true,longest:1,transfers:true)),$revision());
+$ports->apply(Edit::override($binding,'com',new Intent(sell:true,longest:10,transfers:true)),$revision());
 $ports->apply(Edit::seller($binding,'com',['register','transfer']),$revision());
 same('ready',$scheduler->status($binding,'com')['state'],'Price sync supplies the current terms');
 $refuses=static function(callable $work):void {try{$work();}catch(\Throwable){return;}throw new \RuntimeException('Expected refusal.');};
@@ -85,7 +85,11 @@ expect($storefront->hasTransferOffers(),'NameSilo annual transfers follow the sa
 $readiness=OfferReadiness::routed()->review($account->fresh(),['registration'=>true,'transfer'=>true,'renewal'=>true]);
 same(null,$readiness['missing'],'Neutral activation readiness accepts supported NameSilo prices');
 $capabilities=Capabilities::routed();
-same([1],$capabilities->requireOrder($binding,'com','register',1,nameservers:$template->nameservers),'The installed writer admits annual registration');
+foreach(range(1,10) as $years){
+    $storefront->offer('com','register',$years);
+    expect($ports->readOffers(new Query($binding,['com'],'renew',$years),Context::Staff)[0]->available,'Enabled renewal term '.$years);
+}
+same(range(1,10),$capabilities->requireOrder($binding,'com','register',10,nameservers:$template->nameservers),'The installed writer admits ten years');
 expect($capabilities->requireRenewal($binding,'com')->renewalSafe,'The price list admits annual renewal');
 $refuses(fn()=>$capabilities->requireOrder($binding,'com','register',1));
 same(['com','net'],$capabilities->endings($binding,'renew'),'The account list supplies annual renewals only where supported');
@@ -99,8 +103,11 @@ same('13.00',$locked[0]['snapshot']->retail,'Locked seller admission uses the sa
 $preview=$ports->loadBatch([new Query($binding,['com'],'register',1)],Context::Staff)[0][0];
 same(null,$preview->afterPublishing(['register:1'=>'13.00','renew:1'=>'15.60'],$clock->now()),
     'A staff price preview keeps the selected site nameservers');
-$read=$ports->loadBatch([new Query($binding,['com'],'register',1)],Context::Public)[0][0];
-expect($read->forOrder($read->pricingInputs(),['register:1'=>$locked[0]['snapshot']->retail],$clock->now())->decision->available,
+$ten=$storefront->offer('com','register',10);
+$lockedTen=DB::transaction(fn()=>CallerRouting::resolve(AcquisitionOffers::class)->admit([$ten['selection']]))[0]['snapshot'];
+same([10,'118.0000','153.40'],[$lockedTen->term,$lockedTen->wholesale,$lockedTen->retail],'Ten years lock the first year and nine renewals');
+$read=$ports->loadBatch([new Query($binding,['com'],'register',10)],Context::Public)[0][0];
+expect($read->forOrder($read->pricingInputs(),['register:10'=>$lockedTen->retail],$clock->now())->decision->available,
     'Rechecking an order price keeps the site nameservers required by NameSilo');
 same($before,count($GLOBALS['nsCatalogueCalls']),'Local readiness and locked sale admission never send');
 $checklist=\Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::setup($account->fresh(),['label'=>'Connected','reason'=>null]);
@@ -115,7 +122,7 @@ try {
 } finally { DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>$processing]); }
 same('On',$rows['Transfers (Experimental)']['value'],'Checklist accepts installed TEST transfer gate');
 $summary=\Paymenter\Extensions\Servers\Domains\Services\EnomLiveActivation::summary($account->fresh(),['registration'=>true,'renewal'=>true,'management'=>true,'transfer'=>true]);
-same([1,1,2],array_values($summary['counts']),'Shared activation summary reads each retained NS16 action');
+same([10,1,2],array_values($summary['counts']),'Shared activation summary reads each retained NS16 action');
 same(2,$summary['tlds'],'Renewals include both annual endings');
 same('Cost + 30%',$rows['Customer pays']['value'],'Shared pricing summary uses the current default rule');
 same('Used by 1 TLD',$rows['Customer pays']['cause'],'Shared pricing summary counts retained catalogue defaults');
@@ -231,7 +238,6 @@ $before=count($GLOBALS['nsCatalogueCalls']);auth()->login($staff);
 config(['domains.namesilo_test.registration'=>false]);
 $refuses(fn()=>DB::transaction(fn()=>CallerRouting::resolve(AcquisitionOffers::class)->admit([$offer['selection']])));
 config(['domains.namesilo_test.registration'=>true]);
-$refuses(fn()=>$storefront->offer('com','register',2));
 $refuses(fn()=>$storefront->offer('com','transfer',2));
 $refuses(fn()=>$storefront->offer('net','register',1));
 $clock->instant=$clock->now()->modify('+2 days +1 second');

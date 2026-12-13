@@ -4,7 +4,6 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\CurrentCost;
 
-use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CostUnit};
 use Paymenter\Extensions\Servers\Domains\Services\{EndingChoices, PricingRule};
 
@@ -124,12 +123,9 @@ final class OfferState
     {
         if ($json === null) { return null; }
         $v = self::decode($json);
-        // Retired TEST configuration cannot authorize sales before the first price sync.
         if ($v['source'] === 'namesilo_test_protocol') { return null; }
-        // Unreadable optional evidence is dropped, never a reason to lose the ordinary facts.
-        $expansion = array_filter(array_intersect_key($v, ['term_evidence' => 1, 'renewal_families' => 1]), 'is_array');
         return new Facts($v['terms'], $v['registryFields'], $v['renewalSafe'], $v['requiresNameservers'],
-            $v['autoRenewOnly'], $v['source'], new \DateTimeImmutable($v['observedAt']), new \DateTimeImmutable($v['freshUntil']), $expansion);
+            $v['autoRenewOnly'], $v['source'], new \DateTimeImmutable($v['observedAt']), new \DateTimeImmutable($v['freshUntil']));
     }
 
     /** A saved observation only has an age and terms to reuse when it can be read. */
@@ -138,28 +134,10 @@ final class OfferState
         try { return self::facts($json); } catch (\Throwable) { return null; }
     }
 
-    /** Enom term approvals must still match the current deployment. */
-    public static function readyFacts(AccountBinding $binding, string $tld, ?Facts $facts, Clock $clock): bool
-    {
-        return $facts !== null && $facts->fresh($clock->now()) && TermSupport::currentFacts($binding, $tld, $facts);
-    }
-
-    /** Optional expansion evidence is read separately; this does not change current supported terms. */
-    public static function termEvidence(?string $json, string $action, int $year, \DateTimeImmutable $now): ?array
-    {
-        try { return ExpansionFacts::term(self::decode($json), $action, $year, $now); }
-        catch (\Throwable) { return null; }
-    }
-    public static function familyEvidence(?string $json, string $family, \DateTimeImmutable $now): ?array
-    {
-        try { return ExpansionFacts::family(self::decode($json), $family, $now); }
-        catch (\Throwable) { return null; }
-    }
-    /** Evidence is stored as top-level siblings; facts without it keep the old shape byte for byte. */
     public static function encodeFacts(Facts $f): string
     {
-        $v = array_diff_key(get_object_vars($f), ['expansion' => true]);
-        return self::json([...$v, 'observedAt' => $f->observedAt->format(DATE_ATOM), 'freshUntil' => $f->freshUntil->format(DATE_ATOM), ...$f->expansion]);
+        $v = get_object_vars($f);
+        return self::json([...$v, 'observedAt' => $f->observedAt->format(DATE_ATOM), 'freshUntil' => $f->freshUntil->format(DATE_ATOM)]);
     }
     /** True only for a complete marker published under the current retail rule. Anything else still needs the
      * retail upgrade, which repairs kept native prices before the marker is replaced. */

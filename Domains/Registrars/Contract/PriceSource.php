@@ -12,9 +12,15 @@ enum PriceSource: string
     case EnomTwoYearBracket = 'enom_bulk_bucket_2';
     case EnomFiveYearBracket = 'enom_bulk_bucket_5';
     case EnomTenYearBracket = 'enom_bulk_bucket_10';
-    case EnomReviewedRenewal = 'enom_renew_annual_total';
     case EnomProductPrice = 'enom_product_price';
     case NameSiloAnnual = 'namesilo_account_annual';
+    case NameSiloTerm = 'namesilo_account_term';
+
+    public function bracketRate(): bool
+    {
+        return in_array($this, [self::EnomAnnual, self::EnomTwoYearBracket, self::EnomFiveYearBracket,
+            self::EnomTenYearBracket, self::EnomProductPrice], true);
+    }
 
     public function usesFeedAge(): bool { return $this !== self::EnomProductPrice; }
 
@@ -23,6 +29,7 @@ enum PriceSource: string
         return match ($this) {
             self::EnomProductPrice => $binding->registrarKey === 'enom',
             self::NameSiloAnnual => $binding->registrarKey === 'namesilo' && $unit === CostUnit::Annual,
+            self::NameSiloTerm => $binding->registrarKey === 'namesilo' && $unit === CostUnit::TermTotal,
             default => false,
         };
     }

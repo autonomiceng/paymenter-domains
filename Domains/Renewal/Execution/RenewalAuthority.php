@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Renewal\{RenewalEligibility, RenewalPhase};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, FreshTransaction, ManagementEvidence, MoneyDecisions, OperationClaims, PricingRule, ReconciliationEvidence, WriteMoney};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, FreshTransaction, ManagementEvidence, MoneyDecisions, OperationClaims, ReconciliationEvidence, WriteMoney};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingAnchor;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
@@ -54,7 +54,7 @@ final readonly class RenewalAuthority
                     throw new RenewalRefused(RenewalCode::Changed);
                 }
                 $value = ($l['offer']['retail'] ?? null)?->retail;
-                $retail = $value === null ? null : PricingRule::total($value, $request->years);
+                $retail = $request->years === 1 ? $value : $issued?->amount;
                 // Resolve original registration proof after the latest anchor advances to a renewal.
                 $registration = $l['identity_source']['kind'] !== 'checkout' ? null : $all->first(fn ($op) => in_array($op->action, ['register', 'transfer'], true) && $op->state === 'succeeded' && self::resolved($op, $domain, $binding));
                 $prior = $registration ?? $prior;
@@ -69,9 +69,8 @@ final readonly class RenewalAuthority
                         && WriteMoney::compare((new Money($prior->cost['actual']['amount'] ?? '', 'USD'))->amount,
                             (new Money($admission['cost']['amount'] ?? '', 'USD'))->amount) === 0;
                 } catch (\InvalidArgumentException | \TypeError) {}
-                // NS17: a longer term is admissible only through its named debt's frozen exact-term rule.
-                $termRule = \Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport::admits($binding->registrarKey, $request->years,
-                    $all->first(fn ($op) => self::expected($op, $request))?->policy['renewal'] ?? null, environment: $binding->environment);
+                // A longer term is admissible only through its named debt's frozen exact-term rule.
+                $termRule = TermSupport::admits($request->years, $issued?->policy['renewal'] ?? null);
                 return [$binding, $domain->domain, $current, $retail, $nonpremium, $capabilityUntil, $termRule];
             });
         } catch (RenewalRefused|RenewalBusy $error) { throw $error; }

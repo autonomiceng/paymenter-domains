@@ -7,7 +7,6 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, CostUnit,
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, PriceSource};
 use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
 
-/** Exact-term USD observation. Annual input is valid only for the explicitly evidenced term; renewals beyond 1 year are exact totals. */
 final readonly class Cost
 {
     public ?string $total;
@@ -18,8 +17,7 @@ final readonly class Cost
     {
         if (!in_array($action, ['register', 'renew', 'transfer'], true) || !TermSupport::valid($term)
             || ($action === 'transfer' && $term !== 1)
-            // A longer renewal is an exact provider total; annual units would be a guessed annual-times-years cap.
-            || ($action === 'renew' && $term !== 1 && $sourceUnit !== CostUnit::TermTotal) || $currency !== 'USD'
+            || $currency !== 'USD'
             || $enabled !== ($amount !== null) || $freshUntil <= $observedAt
             || !preg_match('/^[a-z][a-z0-9_]{0,63}$/D', $source)) {
             throw new \InvalidArgumentException('Invalid exact-term cost observation.');
@@ -38,7 +36,7 @@ final readonly class Cost
         $quote = $result->evidence()->quote;
         if ($result->disposition !== Disposition::Accepted || !$quote || !$query->matches($quote->query)
             || $quote->cost?->currency !== 'USD' || !PriceSource::tryFrom($quote->source)?->acceptsAdvisory($binding, $quote->unit)
-            || ($query->action !== Action::Register && $query->years !== 1) || $quote->observedAt > $now
+            || ($query->action === Action::Transfer && $query->years !== 1) || $quote->observedAt > $now
             || ($quote->validUntil !== null && $quote->validUntil <= $now)) {
             throw new \DomainException('Current matching advisory quote required.');
         }
@@ -46,7 +44,7 @@ final readonly class Cost
         try { $units = PricingRule::units($amount); }
         catch (\InvalidArgumentException) { throw new \DomainException('Unsupported quote precision.'); }
         // The product price total came from one annual bracket rate.
-        if ($quote->unit === CostUnit::TermTotal && $units % $query->years !== 0) {
+        if ($quote->source === PriceSource::EnomProductPrice->value && $quote->unit === CostUnit::TermTotal && $units % $query->years !== 0) {
             throw new \DomainException('Unsupported selected-term precision.');
         }
         $limit = $now->modify('+5 minutes');

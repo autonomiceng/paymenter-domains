@@ -170,9 +170,11 @@ $catalogue=new CallerPorts(new Projection($native),$clock,$bindings,static fn()=
 $revision=$catalogue->readOffers(new OfferQuery($binding,['com'],'register'),Context::Staff)[0]->revision;
 $feed=(new OfferPorts($bindings,$clock))->feed($binding);
 foreach($feed->prices($context()) as $row){$revision=$catalogue->apply($row,$revision);}
-$catalogue->apply(Edit::override($binding,'com',new Intent(sell:true,longest:1,transfers:true)),$revision);
-$sale=$catalogue->readOffers(new OfferQuery($binding,['com'],'register'),Context::Public)[0];
-expect($sale->available,'Live .com annual registration. '.$sale->reason);
+$catalogue->apply(Edit::override($binding,'com',new Intent(sell:true,longest:10,transfers:true)),$revision);
+foreach(range(1,10) as $years){
+    $sale=$catalogue->readOffers(new OfferQuery($binding,['com'],'register',$years),Context::Public)[0];
+    expect($sale->available,'Live .com registration for '.$years.' years. '.$sale->reason);
+}
 // Exercise the installed transports with armed grants. The guard hook runs after credentials and cURL setup.
 $profilesFor=static function()use($composition) {
     $runtime=$composition();

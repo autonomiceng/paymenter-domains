@@ -22,7 +22,7 @@ $costs = [new Cost('renew', 1, true, '10.9900', CostUnit::TermTotal, 'synthetic'
 foreach ([1, 2, 5, 10] as $years) {
     // The longer Enom registration bucket deliberately differs from both annual inputs.
     $costs[] = new Cost('register', $years, true, $years === 1 ? '17.9900' : PricingRule::decimal(100000 * $years, 4),
-        CostUnit::TermTotal, 'synthetic', $clock->now(), $now->modify('+1 day'));
+        CostUnit::TermTotal, 'enom_bulk_bucket_'.$years, $clock->now(), $now->modify('+1 day'));
 }
 $ports->apply(new FeedObserved($binding, 'example.net', $costs), $revision());
 $ports->apply(new FactsObserved($binding, 'example.net', new Facts(['register' => [1, 2, 5, 10], 'renew' => [1], 'transfer' => [1]],
@@ -31,9 +31,10 @@ $eligibility = activeFixtureEligibility($bindings, $clock, $offers);
 $admission = activeFixtureAdmission($native, $offers, $eligibility); $admission->boot();
 $binder = new InvoiceBinding($admission, $native, $clock); $binder->boot(); app()->instance(InvoiceBinding::class, $binder);
 $store = activeFixtureStorefront($offers, $native, $bindings, $eligibility, $clock);
-$expected = [1 => '17.99', 2 => '28.98', 5 => '61.95', 10 => '116.90'];
+$fixed = [1 => '17.99', 2 => '28.98', 5 => '61.95', 10 => '116.90'];
 $issued = [];
 foreach (['markup_percent', 'fixed'] as $mode) {
+    $expected = $mode === 'fixed' ? $fixed : [1 => '17.99', 2 => '20.00', 5 => '50.00', 10 => '100.00'];
     $label = str_replace('_', '-', $mode);
     $rule = [...PricingRule::DEFAULT, 'mode' => $mode, 'markup' => '0.00',
         'fixed' => ['register' => '17.99', 'renew' => '10.99', 'transfer' => '12.00']];
@@ -115,8 +116,8 @@ foreach (['markup_percent', 'fixed'] as $mode) {
         $upgradeItem = commerceAdd($upgradeCart, $installedOffers->offer('example.net', 'register', 2)['product'], 'upgrade-cart.example.net', 2);
         $upgradePage = Livewire\Livewire::actingAs($upgradeUser)->withCookies(['cart' => $upgradeCart->ulid])
             ->test(App\Livewire\Cart::class)->set('use_credits', false);
-        same('28.98', number_format((float) $upgradeItem->fresh()->price->total, 2, '.', ''), 'Upgraded two-year cart line');
-        same('28.98', number_format((float) $upgradePage->get('total')->total, 2, '.', ''), 'Upgraded two-year native cart total matches its line');
+        same('20.00', number_format((float) $upgradeItem->fresh()->price->total, 2, '.', ''), 'Upgraded two-year cart line');
+        same('20.00', number_format((float) $upgradePage->get('total')->total, 2, '.', ''), 'Upgraded two-year native cart total matches its line');
         config(['domains' => $deployment]);
     }
     Cache::flush();
@@ -128,6 +129,7 @@ foreach (['markup_percent', 'fixed'] as $mode) {
         $offer = $offers->offer('example.net', 'register', $years);
         $item = commerceAdd($cart, $offer['product'], $label.'-'.$years.'.example.net', $years);
         same($total, number_format((float) $item->price->total, 2, '.', ''), $mode.': cart total '.$years);
+        if ($mode !== 'fixed') { continue; }
         // Landing's breakdown reads this native annual plan and this same-account holder renewal.
         $first = $item->product->availablePlans()->first(fn ($plan) => $plan->billing_unit === 'year' && $plan->billing_period === 1)->price('USD');
         $annual = (new \Paymenter\Extensions\Servers\Domains\Services\HolderPricing($caps))->renewal(
@@ -177,7 +179,7 @@ $user = commerceUser(); $cart = commerceCart($user);
 commerceAdd($cart, $native->product($tlds[0], 'register'), 'refresh-price.example.net', 2);
 $page = Livewire\Livewire::actingAs($user)->withCookies(['cart' => $cart->ulid])
     ->test(App\Livewire\Cart::class)->set('use_credits', false);
-same('28.98', number_format((float) $page->get('total')->total, 2, '.', ''), 'Customer initially sees the published total');
+same('20.00', number_format((float) $page->get('total')->total, 2, '.', ''), 'Customer initially sees the published total');
 $wire = new class implements \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\Transport {
     public array $calls = [];
     public function send($environment, $command, array $parameters, string $uid, string $token, int $timeoutMs): string
@@ -198,7 +200,7 @@ $admission->fixtureOffers = $eligibility->fixtureOffers = $quoted;
 $expire = static function (array $keys) use ($clock, $binding): void {
     foreach (DB::table('domains_prices')->where('server_id', $binding->serverId)->where('tld', 'example.net')->get() as $row) {
         if (!in_array($row->action.':'.$row->term, $keys, true)) { continue; }
-        $raw = OfferState::decode(costEvidence($row)); $raw['fresh_until'] = $clock->now()->format(DATE_ATOM);
+        $raw = OfferState::decode(costEvidence($row)); $raw['observed_at'] = $clock->now()->modify('-8 days')->format(DATE_ATOM); $raw['fresh_until'] = $clock->now()->format(DATE_ATOM);
         DB::table('domains_prices')->where('id', $row->id)->update([...costColumns(OfferState::json($raw))]);
     }
 };
@@ -206,12 +208,12 @@ $clock->instant = $clock->now()->modify('+1 second');
 $expire(['register:1']); app('request')->cookies->set('cart', $cart->ulid);
 Illuminate\Support\Once::flush(); $admission->refresh();
 same([[10, 1]], $wire->calls, 'Only the stale first registration year is read');
-same('30.98', number_format((float) App\Classes\Cart::get()->items->sole()->price->total, 2, '.', ''), 'Cart uses refreshed first year plus current renewal');
+same('20.00', number_format((float) App\Classes\Cart::get()->items->sole()->price->total, 2, '.', ''), 'Refreshing the one-year price cannot change the selected bracket');
 $clock->instant = $clock->now()->modify('+6 minutes');
 $expire(['register:2', 'renew:1']); Cache::flush();
 Illuminate\Support\Once::flush(); $admission->refresh();
 same([[10, 1], [10, 2], [16, 1], [10, 1]], $wire->calls, 'Full refresh quotes selected cost and both annual inputs');
-same('32.98', number_format((float) App\Classes\Cart::get()->items->sole()->price->total, 2, '.', ''), 'Cart combines both refreshed annual sell prices');
+same('18.00', number_format((float) App\Classes\Cart::get()->items->sole()->price->total, 2, '.', ''), 'Cart applies the refreshed selected bracket');
 // An already mounted customer page must review repricing before the refreshed charge.
 $orders = Order::count();
 $page->call('checkout', ['contact' => commerceOrderContact($user), 'save_account' => false]); $page->assertHasNoErrors();
@@ -221,7 +223,7 @@ expect(str_contains($notice, 'Review the total'), 'Refreshed invoice requires th
 Illuminate\Support\Once::flush(); $page->call('checkout', ['contact' => commerceOrderContact($user), 'save_account' => false]);
 $page->assertHasNoErrors();
 $refreshed = Operation::whereHas('domain', fn ($q) => $q->where('domain', 'refresh-price.example.net'))->sole();
-same([2, '32.98', '18.0000', '32.98', '32.98'], [(int) $refreshed->term, $refreshed->amount, $refreshed->cost['estimated'],
+same([2, '18.00', '18.0000', '18.00', '18.00'], [(int) $refreshed->term, $refreshed->amount, $refreshed->cost['estimated'],
     InvoiceItem::findOrFail($refreshed->invoice_item_id)->price, $refreshed->policy['price']['retail']], 'Refreshed cart/invoice agree while selected wholesale and term stay separate: '.json_encode([$refreshed->term, $refreshed->amount, $refreshed->cost, InvoiceItem::findOrFail($refreshed->invoice_item_id)->price]));
 // Dependency observation drift must invalidate the saved longer-term quote.
 $selection = new \Paymenter\Extensions\Servers\Domains\Data\SaleSelection(...$refreshed->domain->snapshot['checkout']['catalogue']);
@@ -230,21 +232,23 @@ $changed = OfferState::decode(costEvidence($annual)); $changed['total'] = '25.99
 DB::table('domains_prices')->where('id', $annual->id)->update([...costColumns(OfferState::json($changed))]);
 commerceReject(fn () => $quoted->validate($selection));
 DB::table('domains_prices')->where('id', $annual->id)->update([...costColumns(costEvidence($annual))]);
-// The mixed retail must still cover the independently quoted selected term's wholesale cost.
+// Fixed retail must still cover the selected bracket.
+$ports->apply(Edit::override($binding, 'example.net', new Intent(sell: true, longest: 10, transfers: true),
+    [...PricingRule::DEFAULT, 'mode' => 'fixed', 'fixed' => ['register' => '19.99', 'renew' => '12.99', 'transfer' => '12.00']]), $revision());
 $clock->instant = $clock->now()->modify('+1 minute');
 $ports->apply(new FeedObserved($binding, 'example.net', [new Cost('register', 10, true, '200.0000', CostUnit::TermTotal,
     'synthetic', $clock->now(), $now->modify('+1 day'))]), $revision());
 same('below_cost', $ports->readOffers(new Query($binding, ['example.net'], 'register', 10), Context::Staff)[0]->reason, 'Selected-term below-cost guard remains authoritative');
-// Nonzero markup and fees round each annual input before combining the purchased term.
+// Round the bracket rate before multiplying by years.
 $inputs = []; foreach ($costs as $cost) { $inputs[$cost->key()] = $cost; }
 foreach ([
-    ['32.98', [...PricingRule::DEFAULT, 'markup' => '10.00', 'round_up' => 'ending_99']],
-    ['33.00', [...PricingRule::DEFAULT, 'mode' => 'markup_amount', 'markup' => '2.00', 'round_up' => 'half']],
-    ['33.98', [...PricingRule::DEFAULT, 'mode' => 'markup_fee_percent', 'markup' => '8.00', 'round_up' => 'ending_99',
+    ['23.98', [...PricingRule::DEFAULT, 'markup' => '10.00', 'round_up' => 'ending_99']],
+    ['24.00', [...PricingRule::DEFAULT, 'mode' => 'markup_amount', 'markup' => '2.00', 'round_up' => 'half']],
+    ['23.98', [...PricingRule::DEFAULT, 'mode' => 'markup_fee_percent', 'markup' => '8.00', 'round_up' => 'ending_99',
         'card_fee' => ['percent' => '2.90', 'fixed' => '0.30']]],
 ] as [$total, $rule]) {
     same($total, Retail::quote($inputs['register:2'], $rule, $inputs), 'Annual rounding precedes the registration total: '.$rule['mode']);
 }
-same(null, Retail::quote($inputs['register:2'], PricingRule::DEFAULT), 'Missing annual inputs never invent a registration total');
+same('26.00', Retail::quote($inputs['register:2'], PricingRule::DEFAULT), 'The selected bracket supplies its own rate');
 $nativeSuccessful = true;
 echo "Registration retail search/cart/invoice and exact wholesale checks passed.\n";

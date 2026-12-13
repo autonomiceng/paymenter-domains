@@ -133,7 +133,7 @@ $reject(static fn () => new Cost('register', 1, true, '10', CostUnit::Annual, 's
 $reject(static fn () => new Cost('register', 10, true, '99999999.9999', CostUnit::Annual, 'synthetic_feed', $seen, $until));
 $reject(static fn () => $cost('register', 1, '10.00001'));
 $reject(static fn () => new FeedObserved($binding, 'com', [$cost('renew', 1, '10'), $cost('renew', 1, '11')]));
-$reject(static fn () => new Query($binding, ['com'], 'renew', 2));
+$reject(static fn () => new Query($binding, ['com'], 'transfer', 2));
 $reject(static fn () => new Revision(-1, 1, 1));
 $reject(static fn () => new Facts(['register' => [1, 1]], [], true, false, false, 'synthetic_facts', $seen, $until));
 echo "Neutral offer evaluator checks passed.\n";

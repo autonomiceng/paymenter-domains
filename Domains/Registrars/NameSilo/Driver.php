@@ -97,22 +97,21 @@ final class Driver implements RegistrarDriver, AvailabilityList
     public function quote(Query $query, #[\SensitiveParameter] RequestContext $context): DriverResult
     {
         $this->binding()->requireMatch($context->binding);
-        if ($query->years !== 1) { return $this->unsent(ResultReason::Unsupported); }
+        if ($query->action === Action::Transfer && $query->years !== 1) { return $this->unsent(ResultReason::Unsupported); }
         if (!in_array($query->action->value, $this->annualActions, true)) { return $this->unsent(ResultReason::Unverified); }
         $reply = $this->read(Request::prices(), $context);
         if ($reply->outcome !== Outcome::Success) { return $this->neutral($reply); }
         $rows = $reply->catalogueRows();
         try { $parts = DomainName::parse($query->name, array_keys($rows)); }
         catch (\InvalidArgumentException) { return $this->unknown(SendState::Sent); }
-        $amount = $rows[$parts['tld']][match ($query->action) {
-            Action::Register => 'registration', Action::Renew => 'renew', Action::Transfer => 'transfer',
-        }] ?? null;
-        // No-price has no positive signal here: null/missing is a failed quote, never withdrawal.
-        if (!is_string($amount)) { return $this->unknown(SendState::Sent); }
         try {
+            if (!\Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport::annualBilling($parts['tld'])) { return $this->unknown(SendState::Sent); }
+            $amount = OfferFeed::amount($rows[$parts['tld']], $query->action, $query->years);
+            if ($amount === null) { return $this->unknown(SendState::Sent); }
             $now = $this->clock->now();
-            return $this->neutral($reply, new Evidence(quote: new QuoteEvidence($query, new Money($amount, 'USD'), CostUnit::Annual,
-                PriceSource::NameSiloAnnual->value, $now, $now->modify('+'.$this->freshSeconds.' seconds'))));
+            return $this->neutral($reply, new Evidence(quote: new QuoteEvidence($query, new Money($amount, 'USD'),
+                $query->years === 1 ? CostUnit::Annual : CostUnit::TermTotal,
+                ($query->years === 1 ? PriceSource::NameSiloAnnual : PriceSource::NameSiloTerm)->value, $now, $now->modify('+'.$this->freshSeconds.' seconds'))));
         } catch (\InvalidArgumentException) { return $this->unknown(SendState::Sent); }
     }
     public function readDomain(string $name, #[\SensitiveParameter] RequestContext $context): DriverResult

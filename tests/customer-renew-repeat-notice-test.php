@@ -26,10 +26,8 @@ $clock->instant = $completedAt->modify('+6 hours');
 activeCommerceFacts($clock->now(), $clock->now()->modify('+30 days'), $ports);
 $observeRenewalCost($b);
 $t = Tld::where('server_id', $d->server_id)->where('tld', 'com')->sole();
-$facts = TermSupport::attach('com', OfferState::facts($t->catalogue_facts), TermSupport::REVIEWED_EVIDENCE['enom']['com'] ?? null);
-DB::table('domains_tlds')->where('id', $t->id)->update(['catalogue_facts' => OfferState::encodeFacts($facts)]);
 $ports->apply(new FeedObserved($b, 'com', [new Cost('renew', 2, true, '16.0000', CostUnit::TermTotal,
-    'enom_renew_annual_total', $clock->now(), $clock->now()->modify('+30 days'))]), $ports->readOffers(new Query($b, ['com'], 'renew'), Context::Staff)[0]->revision);
+    'enom_bulk_bucket_2', $clock->now(), $clock->now()->modify('+30 days'))]), $ports->readOffers(new Query($b, ['com'], 'renew'), Context::Staff)[0]->revision);
 require __DIR__.'/Support/owner-pages.php';
 $writes = [$state->writes, count($state->calls), Operation::count()];
 $present = $owners->present($d->fresh());

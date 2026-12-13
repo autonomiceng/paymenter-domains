@@ -6,8 +6,9 @@ verifier/registry entry ships: the public read contract does not prove such an i
 neither a key nor a label substitutes. Synthetic registry verifiers establish integration only.
 
 `acceptedAnnualActions` defaults empty. Each enabled action requires independent account USD/
-annual-term acceptance. `getPrices` omits `retail_prices` and hypothetical quantity discounts;
-no multi-year quote is inferred. The order-price boundary checks binding, action, term, currency, units,
+annual rate acceptance. `getPrices` omits `retail_prices` and hypothetical quantity discounts.
+The [account feed](../../../docs/design/offer-feeds.md) and the driver use the same term totals.
+The order-price boundary checks binding, action, term, currency, units,
 observation dates and the destination TLD before using the exact amount. Unknown cost throws; it never
 constructs a null withdrawal. PriceCatalogue alone creates revisioned PriceSnapshots. Neutral
 contracts/storage semantics are unchanged; no currency conversion or dispatch floor is added.
@@ -22,7 +23,7 @@ reads a mandatory bounded transport. PurchaseMapping still cannot reach either p
 Domain expiry keeps date-only precision with no timezone. Missing premium stays null. Account-
 scoped domain info observes ownership but does not prove which purchase executed. No domain or
 purchase order ID is invented. Ordinary renewal assessment requires exact `Active`, a date-only
-expiry at least two UTC calendar days ahead and an accepted exact annual account quote. Grace,
+expiry at least two UTC calendar days ahead and a current quote for the selected term. Grace,
 restoration and near-expiry dates remain unknown. The engine additionally requires this holding's
 unique completed registration with actual charge and retained nonpremium admission proof;
 provider renewal reads do not claim premium=false. Transfer-in proof remains a slice28 gate.

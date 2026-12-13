@@ -27,11 +27,12 @@ App\Models\Server::findOrFail($b->serverId)->settings()->updateOrCreate(['key' =
 $terms = range(1, 10); $q = new Query($b, ['net'], 'register');
 $rev = fn () => $ports->readOffers($q, Context::Staff)[0]->revision;
 $now = $now->modify('+1 minute'); $clock->instant = $now; $costs = [];
-foreach ([['renew', 1, '8.0000'], ['transfer', 1, '7.0000'], ...array_map(static fn ($n) => ['register', $n, '6.0000'], $terms)] as [$a, $n, $cost]) {
+foreach ([['transfer', 1, '7.0000'], ...array_map(static fn ($n) => ['renew', $n, '8.0000'], $terms),
+    ...array_map(static fn ($n) => ['register', $n, '6.0000'], $terms)] as [$a, $n, $cost]) {
     $costs[] = new Cost($a, $n, true, PricingRule::decimal(PricingRule::units($cost) * $n, 4), CostUnit::TermTotal, 'synthetic', $now, $now->modify('+1 day'));
 }
 $ports->apply(new FeedObserved($b, 'net', $costs), $rev());
-$ports->apply(new FactsObserved($b, 'net', new Facts(['register' => $terms, 'renew' => [1], 'transfer' => [1]], [], true, false, false, 'synthetic', $now, $now->modify('+1 day'))), $rev());
+$ports->apply(new FactsObserved($b, 'net', new Facts(['register' => $terms, 'renew' => $terms, 'transfer' => [1]], [], true, false, false, 'synthetic', $now, $now->modify('+1 day'))), $rev());
 $ports->apply(Edit::override($b, 'net', new Intent(sell: true, longest: 10, transfers: true)), $rev());
 $seedMatches = $offers->priceMatches();
 same(11, count($seedMatches), 'One ending lists ten registration terms and a transfer');

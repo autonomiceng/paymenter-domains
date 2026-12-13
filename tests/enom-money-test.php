@@ -83,14 +83,16 @@ $extend = '<Expiration>10/12/2028</Expiration><Price>8.95</Price><RegistrarHold>
 $check = '<Domains><Domain><Name>example.com</Name><RRPCode>211</RRPCode><IsPremium>0</IsPremium><IsPlatinum>0</IsPlatinum><IsEAP>0</IsEAP><Prices><Currency/><Renewal>8.95</Renewal></Prices></Domain></Domains>';
 $wire->data += ['Info' => $info, 'RenewalInfo' => $extend, 'Check' => $check];
 $renew = new Query('example.com', Action::Renew, 2);
-$result = $driver->renewalAssessment($renew, $context(3));
+$wire->data['ProductPrice'] = '<ProductPrice><ProductEnabled>true</ProductEnabled><Price>7.25</Price></ProductPrice>';
+same(null, $driver->renewalAssessment($renew, $context(3))->evidence()->quote, 'Annual checks alone cannot price two years');
+$result = $driver->renewalAssessment($renew, $context(4));
 same(RenewalStatus::Ordinary, $result->evidence()->renewal, 'Owned precise future expiry and limits establish ordinary provider state');
-same('17.9000', $result->evidence()->quote?->cost?->amount, 'Documented annual renewal price gives exact selected total');
+same('14.5000', $result->evidence()->quote?->cost?->amount, 'Renewal uses the selected bracket rate for both years');
 foreach(['<RegistrarHold>True</RegistrarHold>','<Price>99.00</Price>','<Currency>EUR</Currency>','<MaxExtension>1</MaxExtension>',''] as $wrapped) {
     $wire->data['RenewalInfo']=$extend.'<GetExtendInfo>'.$wrapped.'</GetExtendInfo>';
     $reply=(new ResponseParser)->parse(ReadCommand::RenewalInfo,'<interface-response><Command>GetExtendInfo</Command><ErrCount>0</ErrCount><Done>true</Done>'.$wire->data['RenewalInfo'].'</interface-response>');
     same(null,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Renewal::limits($reply),'Wrapped renewal facts never supply flat limits');
-    $assessment=$driver->renewalAssessment($renew,$context(3))->evidence();
+    $assessment=$driver->renewalAssessment($renew,$context(4))->evidence();
     same(RenewalStatus::Unknown,$assessment->renewal,'Unsupported wrapped renewal evidence stays unknown');
     same(null,$assessment->quote,'Conflicting wrapped evidence never supplies a quote');
 }

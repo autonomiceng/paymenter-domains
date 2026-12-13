@@ -73,7 +73,7 @@ $retainedTerm = DB::table('domains_prices')->where('id', $retired->id);
 $retainedDeadline = $retainedTerm->value('fresh_until');
 $retainedTerm->update(['fresh_until' => $clock->now()]);
 $facts = new Facts(['register' => [1], 'renew' => [1], 'transfer' => [1]], [], true, false, false,
-    'synthetic', $clock->now(), $now->modify('+2 hours'), TermSupport::evidence($binding, 'com'));
+    'synthetic', $clock->now(), $now->modify('+2 hours'));
 $writer->apply(new FactsObserved($binding, 'com', $facts), $reader->loadBatch([$annual], Context::Staff)[0][0]->decision->revision);
 same(true, $reader->loadBatch([$annual], Context::Public)[0][0]->decision->available, 'The current annual term is still offered before the save');
 same('unsupported_term', $reader->loadBatch([$long], Context::Staff)[0][0]->decision->reason, 'Current registrar facts withdraw the retained term');
@@ -98,7 +98,7 @@ same($before, $priceRows($target), 'A refused retry preserves the target prices'
 same($siblingBefore, $state($sibling), 'The caught-up sibling stays current');
 
 $transferFacts = new Facts(['register' => [], 'renew' => [1], 'transfer' => [1]], [], true, false, false,
-    'synthetic', $clock->now(), $now->modify('+1 day'), TermSupport::evidence($binding, 'com'));
+    'synthetic', $clock->now(), $now->modify('+1 day'));
 $writer->apply(new FactsObserved($binding, 'com', $transferFacts), $reader->loadBatch([$annual], Context::Staff)[0][0]->decision->revision);
 same(['published' => 2, 'failed' => [], 'skipped' => []], $writer->defaultPricing(pricingReview($actor->id), $newRule, CardFee::NONE),
     'An ending whose facts advertise transfers and renewals can publish without a registration quote');

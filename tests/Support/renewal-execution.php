@@ -23,7 +23,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAdmission, Re
 // Shared scenarios fund invoices explicitly; credit-policy cases override this immediately before billing.
 \App\Models\Setting::updateOrCreate(['key'=>'credits_auto_use','settingable_type'=>null], ['value'=>false,'type'=>'boolean']);
 $state = (object) ['name' => '', 'expiry' => '10/18/2027 5:00:00 AM', 'day' => '10/18/2027',
-    'price' => '8.95', 'balance' => '100.00', 'owner' => 'account-enom', 'id' => '456', 'auto' => '0',
+    'price' => '8.95', 'bracket' => '8.00', 'balance' => '100.00', 'owner' => 'account-enom', 'id' => '456', 'auto' => '0',
     'premium' => '0', 'hold' => 'False', 'maximum' => '8', 'expired' => 'Expired', 'during' => null, 'duringCommand' => null, 'calls' => [], 'fail' => null, 'years' => 1, 'writes' => 0, 'lost' => false, 'after' => '2028-10-18', 'charge' => '8.95', 'order' => '9002', 'orderYear' => '2027', 'billTime' => '5:00:01 AM', 'multiple' => false, 'afterWrite' => null, 'lastWrite' => null];
 $transport = new class($state) implements Transport {
     public function __construct(private $s) {}
@@ -35,6 +35,7 @@ $transport = new class($state) implements Transport {
         if ($s->fail === $command) { throw new RuntimeException('synthetic-private-token'); }
         $data = match ($command) {
             ReadCommand::Info => '<GetDomainInfo><DomainName DomainNameID="'.$s->id.'">'.$s->name.'</DomainName><Status><Belongs-To>'.$s->owner.'</Belongs-To><Expiration>'.$s->expiry.'</Expiration></Status></GetDomainInfo>',
+            ReadCommand::ProductPrice => '<ProductPrice><ProductEnabled>true</ProductEnabled><Price>'.($parameters === ['TLD' => 'com', 'ProductType' => 16, 'Years' => 2] ? $s->bracket : '').'</Price></ProductPrice>',
             ReadCommand::RenewalInfo => '<Expiration>'.$s->day.'</Expiration><Price>'.$s->price.'</Price><RegistrarHold>'.$s->hold.'</RegistrarHold><MaxExtension>'.$s->maximum.'</MaxExtension>',
             ReadCommand::Check => '<Domains><Domain><Name>'.$s->name.'</Name><RRPCode>211</RRPCode><IsPremium>'.$s->premium.'</IsPremium><IsPlatinum>0</IsPlatinum><IsEAP>0</IsEAP><Prices><Currency/><Renewal>'.$s->price.'</Renewal></Prices></Domain></Domains>',
             ReadCommand::Renewal => '<RenewName>'.$s->auto.'</RenewName>',

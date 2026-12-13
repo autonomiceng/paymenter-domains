@@ -3,9 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Cost, ExpansionFacts, Facts, FactsObserved, FeedObserved, PricedFeed, TermSupport};
-use Paymenter\Extensions\Servers\Domains\Data\{CatalogueFreshness, CostUnit, Environment, RequestContext};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\PriceSource;
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Cost, Facts, FactsObserved, FeedObserved, PricedFeed};
+use Paymenter\Extensions\Servers\Domains\Data\{CatalogueFreshness, CostUnit, RequestContext};
 use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
 
 /** Five account reads. Bucket membership is evidence, never interpolation from an annual price. */
@@ -14,9 +13,7 @@ final class OfferFeed implements PricedFeed
     private array $observations = [];
     public function __construct(private readonly Driver $reader,
         private readonly ?CatalogueFreshness $freshness = null,
-        private readonly array $terms = Pricing::BRACKET_TERMS,
-        /** Reviewed NS17 term/family evidence keyed by suffix; first-pass suffixes only, default none. */
-        private readonly array $expansion = [])
+        private readonly array $terms = Pricing::BRACKET_TERMS)
     {
         foreach ($terms as $bucket => $years) {
             if (!isset(Pricing::BRACKET_TERMS[$bucket]) || !is_array($years)) { throw new \InvalidArgumentException('Invalid bucket evidence.'); }
@@ -48,45 +45,23 @@ final class OfferFeed implements PricedFeed
             foreach ($read['rows'] as $tld => $row) {
                 try { Catalogue::tld((string) $tld); } catch (\InvalidArgumentException) { continue; }
                 $rows[$tld] ??= [];
-                $actions = ['register' => ['resellerpricereg', 'registerenabled', $this->terms[$bucket] ?? []]];
-                if ($bucket === 1) {
-                    $actions += ['renew' => ['resellerpricerenew', 'renewenabled', [1]], 'transfer' => ['resellerpricetran', 'transferenabled', [1]]];
-                }
+                $terms = $this->terms[$bucket] ?? [];
+                $actions = ['register' => ['resellerpricereg', 'registerenabled', $terms],
+                    'renew' => ['resellerpricerenew', 'renewenabled', $terms]];
+                if ($bucket === 1) { $actions['transfer'] = ['resellerpricetran', 'transferenabled', [1]]; }
                 foreach ($actions as $action => [$field, $flag, $terms]) {
                     $enabled = $row[$flag] ?? null;
                     $amount = PricingRule::wholesale($row[$field] ?? null);
-                    // Unknown/malformed is omission. Only an explicit false withdraws a price.
+                    // A complete sync withdraws any saved price omitted here.
                     if ($enabled === null || $enabled && ($amount === null || PricingRule::units($amount) < 1)) { continue; }
                     foreach ($terms as $term) {
                         try {
                             $rows[$tld][] = new Cost($action, $term, $enabled, $enabled ? $amount : null,
                                 CostUnit::Annual, 'enom_bulk_bucket_'.$bucket, $at, $until);
-                        } catch (\InvalidArgumentException) { /* Unrepresentable exact total retains old evidence. */ }
+                        } catch (\InvalidArgumentException) { /* Unrepresentable term is omitted. */ }
                     }
                 }
             }
-        }
-        // The reviewed TEST rule uses bucket 1's per-year renewal cost, never a registration bucket rate.
-        if ($context->binding->environment === Environment::Test && $this->expansion !== []) {
-            foreach ($rows as $tld => &$costs) {
-                $evidence = $this->expansion[$tld] ?? [];
-                $family = ExpansionFacts::family($evidence, 'ordinary', $at);
-                if (!in_array($tld, TermSupport::FIRST_PASS, true) || $family === null) { continue; }
-                $annual = null;
-                foreach ($costs as $cost) { if ($cost->key() === 'renew:1') { $annual = $cost; } }
-                if ($annual === null) { continue; }
-                foreach ($family['terms'] as $years) {
-                    $term = ExpansionFacts::term($evidence, 'renew', $years, $at);
-                    if ($years === 1 || $term === null || $term['rule'] !== 'annual_cost_times_years'
-                        || $term['price_unit'] !== 'term_total' || $family['price_unit'] !== 'term_total') { continue; }
-                    try {
-                        $total = $annual->enabled ? PricingRule::decimal(PricingRule::units($annual->total) * $years, 4) : null;
-                        $costs[] = new Cost('renew', $years, $annual->enabled, $total, CostUnit::TermTotal,
-                            PriceSource::EnomReviewedRenewal->value, $at, $until);
-                    } catch (\InvalidArgumentException) { /* Unknown total retains old evidence. */ }
-                }
-            }
-            unset($costs);
         }
         $list = $this->read($this->reader->catalogue($context), $context);
         foreach ($list['tlds'] as $tld) { $rows[$tld] ??= []; }
@@ -110,6 +85,6 @@ final class OfferFeed implements PricedFeed
             $auto === null ? null : !$auto, $details['requires_nameservers'], $auto,
             'enom_tld_facts', $at, $at->modify('+2592000 seconds'));
         if (isset($this->observations[$tld])) { $facts = $this->observations[$tld]->facts($facts); }
-        return new FactsObserved($context->binding, $tld, TermSupport::attach($tld, $facts, $this->expansion[$tld] ?? null));
+        return new FactsObserved($context->binding, $tld, $facts);
     }
 }

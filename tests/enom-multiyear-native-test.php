@@ -6,31 +6,27 @@ require __DIR__.'/Support/staff-panel.php';
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Illuminate\Support\Facades\{Cache, DB};
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, FeedObserved, OfferState, Query, TermSupport};
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CostUnit, Environment, Money};
-use Paymenter\Extensions\Servers\Domains\Models\Tld;
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, FeedObserved, Query};
+use Paymenter\Extensions\Servers\Domains\Data\{CostUnit, Money};
 
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 
 // Native debt, funding, seal and completion need the existing financial fixture; a pure rule test cannot
 // prove invoice totals, the final no-send boundary or preservation of an incurred charge discrepancy.
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class, $clock);
 staffPanel();
 
-$review = static function ($d) use ($ports, $clock): void {
-    $t = Tld::where('server_id', $d->server_id)->where('tld', 'com')->sole();
-    $facts = TermSupport::attach('com', OfferState::facts($t->catalogue_facts), TermSupport::REVIEWED_EVIDENCE['enom']['com'] ?? null);
-    DB::table('domains_tlds')->where('id', $t->id)->update(['catalogue_facts' => OfferState::encodeFacts($facts)]);
+$review = static function ($d) use ($ports, $clock, $state): void {
+    $state->bracket = '7.00';
     $b = \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $d->server_id)->sole());
     $q = new Query($b, ['com'], 'renew');
-    $ports->apply(new FeedObserved($b, 'com', [new Cost('renew', 2, true, '16.0000', CostUnit::TermTotal,
-        'enom_renew_annual_total', $clock->now(), $clock->now()->modify('+30 days'))]), $ports->readOffers($q, Context::Staff)[0]->revision);
+    $ports->apply(new FeedObserved($b, 'com', [new Cost('renew', 2, true, '14.0000', CostUnit::TermTotal,
+        'enom_bulk_bucket_2', $clock->now(), $clock->now()->modify('+30 days'))]), $ports->readOffers($q, Context::Staff)[0]->revision);
     $choices = $GLOBALS['billing']->renewalChoices($d);
-    same([1, 2], $choices['terms'], 'Normal owner panel offers reviewed Enom TEST two-year renewal');
-    same(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::total($choices['next_annual'], 2), $choices['lines'][2]['total'], 'Panel charges twice annual sell price');
+    same([1, 2], $choices['terms'], 'Normal owner panel offers Enom TEST two-year renewal');
+    same('18.20', $choices['lines'][2]['total'], 'Two years at the selected bracket plus markup');
 };
 [$op, $d, $b, $invoice] = $makeRenewal(placeholderComFixtureName('multiyear-test-placeholder.com'), true, 2, beforeBill: $review);
-same('16.0000', $op->policy['renewal']['cost_cap']['amount'], 'Saved two-year ceiling is twice annual cost');
+same(['14.0000', '18.20'], [$op->policy['renewal']['cost_cap']['amount'], $op->amount], 'Freeze the bracket cost and owner total');
 same($op->amount, $invoice->items()->sole()->price, 'Native invoice matches frozen customer total');
 config(['domains.enom_identity.environment' => 'test', 'domains.enom_catalogue.enabled' => true, 'domains.enom_writes.renewal' => true]);
 $accepted = new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance($b, true, true, 25);
@@ -39,9 +35,15 @@ $request = new \Paymenter\Extensions\Servers\Domains\Data\RenewalRequest($d->id,
     $d->confirmed_revision, '2027-10-18', '456', 2, $op->operation_key);
 $decision = $admission->check($request);
 same(true, $decision->allowed(), 'Paid Enom TEST two-year debt admitted');
-same('16.0000', $decision->cost->amount, 'Pre-send quote is annual cost times two');
+same('14.0000', $decision->cost->amount, 'Pre-send quote uses the selected renewal bracket');
+Cache::flush(); [$engine, $writer] = $compose($b);
+same('pending', $engine->run($op->id, $writer)->state, 'Paid two-year renewal sends at the unchanged bracket');
+same(2, $state->lastWrite[1]['NumYears'], 'Extend sends two years');
+config(['domains.enom_identity.environment' => null]);
+[$op, $d, $b] = $makeRenewal(placeholderComFixtureName('multiyear-increase-placeholder.com'), true, 2, beforeBill: $review);
+config(['domains.enom_identity.environment' => 'test']);
 // The final executor repeats that read and compares the full quote with the saved ceiling.
-Cache::flush(); [$engine, $writer] = $compose($b); $state->price = '8.01'; $writes = $state->writes;
+Cache::flush(); [$engine, $writer] = $compose($b); $state->bracket = '7.01'; $writes = $state->writes;
 same('held', $engine->run($op->id, $writer)->state, 'Two-year quote above saved ceiling is held');
 same('renewal_cost_overrun', $op->fresh()->safe_code, 'Over-limit reason retained');
 same($writes, $state->writes, 'No send above the saved limit');
@@ -52,7 +54,7 @@ $role = App\Models\Role::create(['name' => 'Synthetic funding', 'permissions' =>
     'admin.domains.view', 'admin.domains.operations.resume_reads', 'admin.domains.operations.recheck']]);
 $staff->update(['role_id' => $role->id]);
 $unavailable = []; $unreadable = [];
-foreach (['changed' => ['20.00', 'actual_charge_changed'], 'overrun' => ['16.00', 'actual_cost_overrun']] as $case => [$limit, $reason]) {
+foreach (['changed' => ['20.00', 'actual_charge_changed'], 'overrun' => ['14.00', 'actual_cost_overrun']] as $case => [$limit, $reason]) {
     config(['domains.enom_identity.environment' => null]);
     [$seed, $compDomain, $compBinding] = $makeRenewal(placeholderComFixtureName('multiyear-'.$case.'-placeholder.com'), false);
     $cycles->retireUnpaid($seed->id);
@@ -63,7 +65,7 @@ foreach (['changed' => ['20.00', 'actual_charge_changed'], 'overrun' => ['16.00'
     config(['domains.enom_identity.environment' => 'test']);
     [$compEngine, $compWriter, $compCompletion] = $compose($compBinding);
     same('pending', $compEngine->run($comp->id, $compWriter)->state, 'Staff two-year cap admits the same quote');
-    same('16.0000', \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($comp)->authorizedCost()?->amount, 'Two-year authorized send freezes the full quote');
+    same('14.0000', \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($comp)->authorizedCost()?->amount, 'Two-year authorized send freezes the full quote');
     same(2, $state->lastWrite[1]['NumYears'], 'Ordinary Extend sends exactly two years');
     $state->expiry = '2029-10-18'; $state->charge = '16.01';
     $held = $compCompletion->run($comp->id);
@@ -115,6 +117,5 @@ foreach (['changed' => ['20.00', 'actual_charge_changed'], 'overrun' => ['16.00'
 
 same([], $unreadable, 'Unreadable renewal attempt must not break staff action evaluation: '.implode(', ', $unreadable));
 same([], $unavailable, 'Captured holds need audited Check status below the poll limit: '.implode(', ', $unavailable));
-same(false, TermSupport::admits('enom', 2, $op->policy['renewal'], environment: Environment::Live), 'Frozen TEST debt cannot admit Live two-year renewal');
 echo "Enom TEST multiyear native: ok\n";
 $nativeSuccessful = true;

@@ -14,7 +14,7 @@ final readonly class Query
     {
         if ($tlds === [] || count($tlds) > 500 || count(array_unique($tlds)) !== count($tlds)
             || !in_array($action, ['register', 'renew', 'transfer'], true) || !TermSupport::valid($term)
-            || ($action !== 'register' && $term !== 1) || $currency !== 'USD') {
+            || ($action === 'transfer' && $term !== 1) || $currency !== 'USD') {
             throw new \InvalidArgumentException('Invalid offer query.');
         }
         foreach ($tlds as $tld) {

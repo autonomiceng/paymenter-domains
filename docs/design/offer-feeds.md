@@ -4,38 +4,42 @@
 `PricedFeed`; `priceReads()` supplies the bounded physical read count without registrar branching.
 The shared account worker invokes them through the checked catalogue routing.
 
-Enom reads reseller pricing for Years 1/2/5/10 and the suffix list once. Each requested bucket
-is an evidenced exact term by default. Additional terms require an explicit bucket-to-term map
-from provider evidence; a floor-bucket algorithm alone cannot prove them. Only registration uses
-multiyear buckets; renewal/transfer remain annual. Annual input becomes an integer-calculated
-exact-term total. Retail fields are ignored. Both envelope and indexed/XML row currency reject
-explicit non-USD; absent currency retains the existing Enom USD protocol convention.
+Enom reads the suffix list and four reseller price brackets. The
+[Enom API command catalog](https://cp.enom.com/download/APICommandCatalogEnom.pdf#page=474)
+describes `PE_GetRetailPricing`, including registration and renewal rates. Years 1, 2, 5 and 10
+supply annual rates for terms 1, 2–4, 5–9 and 10 respectively. Each enabled action uses its own
+rate times the selected years. Transfer uses the annual bracket only. Retail fields are ignored.
+Explicit non-USD currency, a failed bucket or a failed list read invalidates the run.
+Absent currency follows the Enom USD convention.
 
-Missing/malformed prices or flags produce no cost observation. Explicit false produces disabled,
-never a free price. Failed bucket/list reads return no commands. A listed unpriced suffix supplies
-an empty discovery command; it cannot erase costs or refresh facts.
-
-The annual bulk row proves one renewal/transfer year only when its reseller amount is positive
-and that action is enabled. No missing/zero amount grants a term. Enom `facts()` combines a
-completed bulk read with the two metadata reads when available; the writer also combines saved
-bulk rows with later metadata, so separate worker turns and restarts behave identically. Cost
-observations retain the annual proof's source and original dates. Metadata keeps its independent
-30-day age, registration terms and unknown registry fields. Bulk prices never prove extra fields,
-nameserver requirements or auto-renew-only safety.
+After a successful account read, an omitted ending, missing term, zero amount or disabled flag
+withdraws the affected prices. A failed read leaves the last complete list intact. Only positive
+enabled prices supply renewal and transfer terms. The writer
+combines those terms with the separately observed registration limits, registry requirements,
+nameservers and renewal mode. Only Enom metadata reads refresh their 30-day age.
 
 NameSilo TEST and Live use one account [getPrices](https://www.namesilo.com/api-reference/pages?uid=account/get-prices)
-read without the retail flag. A positive registration, renewal and transfer price supplies annual
-terms with the same observation and expiry as the prices. An unusable row withdraws all three
-costs and terms. A cold check reads the list again and requires a usable row.
+read without the retail flag. Its age applies to both prices and facts. A [quarantined row](catalogue.md)
+withdraws every term. [Registration](https://www.namesilo.com/api-reference/pages?uid=domains/register-domain)
+and [renewal](https://www.namesilo.com/api-reference/pages?uid=domains/renew-domain) accept 1–10 years.
+[Transfer](https://www.namesilo.com/api-reference/pages?uid=domains/transfer-domain) has no years parameter
+and the catalogue offers one year. NameSilo describes [first-year promotions](https://www.namesilo.com/discounts-and-promotions)
+and [subsequent years at renewal rates](https://www.namesilo.com/blog/en/discount-program/why-com-prices-went-up-in-2026-and-how-to-pay-less).
+We estimate a registration at the registration rate plus the renewal rate for each later year,
+and a renewal at its annual rate times years. The API gives no binding prepaid term quote.
+Checkout and the final cost check use the same calculation with current account prices.
 
-[NameSilo contact requirements](https://www.namesilo.com/api-reference/pages?uid=contact/contact-add)
-keep .us, .ca and .eu closed until the registry fields can be collected. Registrations always
-send [nameservers](https://www.namesilo.com/api-reference/pages?uid=domains/register-domain).
-NameSilo documents [manual renewal](https://www.namesilo.com/support/v2/articles/domain-manager/renewing-domains)
-and lists no automatic-only exception in that guidance. The two-year minimum for .ai
-[registration](https://www.namesilo.com/tld/ai) and
-[renewal](https://www.namesilo.com/blog/en/domain-names/what-happens-to-io-domains-the-chagos-agreement-and-your-options)
-keeps it out of annual sales and renewal offers.
+The NameSilo feed requires nameservers for registration. Its exception table records the
+[contact fields](https://www.namesilo.com/api-reference/pages?uid=contact/contact-add)
+for .us, .ca and .eu. Sales remain closed when the required input is unavailable.
+NameSilo describes [manual renewal](https://www.namesilo.com/support/v2/articles/domain-manager/renewing-domains)
+and optional automatic renewal. The API reference lists no automatic-only exceptions.
+
+[NameSilo](https://www.namesilo.com/blog/en/domain-names/what-happens-to-io-domains-the-chagos-agreement-and-your-options)
+and [Enom](https://support.enom.com/support/solutions/articles/201000107528--ai-domain-policies)
+require at least two years for .ai registration and renewal. The [scheduler](demo-c-terms.md)
+can only bill a year at a time. Both catalogues therefore exclude .ai, including its subdomains,
+and billing skips those holdings.
 
 The registrar account Overview shows “Prices stay current for”, in hours (default 48, range
 24–168), using the neighbouring account row and Edit dialog. The setting uses the existing
@@ -69,4 +73,5 @@ No daily ledger or NS2/NS3 transport seam changes here.
 `FeedRun::prices` buffers all commands and calls the queue's binding/generation guard before and
 after reads. An older overlapping run or rebound account must throw and expose no observations.
 This is not persistence authority: B4/B5 must repeat that guard with revision/binding checks under
-the writer's existing locks, then apply only newer observations and retain omitted good data.
+the writer's existing locks, then apply only newer observations. The account worker records withdrawals for missing terms
+before it queues the complete feed. Partial updates leave unrelated terms alone.

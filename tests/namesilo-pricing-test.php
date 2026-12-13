@@ -55,7 +55,7 @@ $context=static fn()=>new RequestContext($binding,RequestOrigin::Background,$clo
 $feed=new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\OfferFeed($driver);
 $commands=iterator_to_array((static function()use($feed,$context){yield from $feed->prices($context());})());
 same(1,count($commands),'One account price row becomes one normalized command');$first=$commands[0];
-same(['register:1','renew:1','transfer:1'],array_keys($first->costs),'Account listing establishes annual prices only');
+same(21,count($first->costs),'Account listing supplies ten registration and renewal terms and one transfer');
 same('12.3400',$first->costs['register:1']->total,'Annual account quote preserves exact precision');
 same('namesilo_account_annual',$first->costs['register:1']->source,'Account source retained');
 $wire->price='bad';try{$feed->prices($context());throw new LogicException('Malformed whole-account prices accepted');}catch(DomainException){}

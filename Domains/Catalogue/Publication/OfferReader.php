@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Publication;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Decision, Evaluator, OfferState, Query, Revision, TermSupport};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Decision, Evaluator, OfferState, Query, Retail, Revision, StaffCatalogue, TermSupport};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, SiteDnsDefault};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 
@@ -76,7 +76,22 @@ final class OfferReader
         $tlds = $fetch(OfferState::query('domains_tlds')->where($scope)->orderBy('id'))->get()->keyBy(static fn ($t) => $t->server_id.':'.$t->tld);
         $prices = $fetch(OfferState::query('domains_prices')->where($scope)->orderBy('id'))->get()->groupBy(static fn ($p) => $p->server_id.':'.$p->tld);
         // Native plan prices are read, not locked: locked callers already hold their native locks.
-        $native = NativeCatalogue::retail(Tld::hydrate($tlds->map(static fn ($t) => (array) $t)->values()->all()));
+        $models = Tld::hydrate($tlds->map(static fn ($t) => (array) $t)->values()->all());
+        $native = NativeCatalogue::retail($models);
+        // Longer renewals have no native plan. Staff see the same current retail rule as the owner.
+        if ($context === Context::Staff) {
+            $once = [];
+            foreach ($models as $model) {
+                $rule = null;
+                foreach ($prices[$model->server_id.':'.$model->tld] ?? [] as $p) {
+                    if ($p->action !== 'renew' || (int) $p->term === 1 || $p->currency !== 'USD') { continue; }
+                    $cost = OfferState::savedCost($p);
+                    if (!$cost?->enabled) { continue; }
+                    try { $native[$model->id][$cost->key()] = Retail::quote($cost, $rule ??= StaffCatalogue::ruleOnce($model, $once)); }
+                    catch (\InvalidArgumentException|\DomainException|\JsonException) { break; }
+                }
+            }
+        }
         $retail = $tlds->map(static fn ($t) => $native[$t->id]);
         $freshness = \Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness::forAccounts($ids, $lock, omitInvalid: $display);
         // One site nameserver read per registrar, not per ending.
@@ -130,7 +145,7 @@ final class OfferReader
                         $ready[$key] ??= $servers[$id]->enabled && $servers[$id]->extension === 'Domains'
                             && ($this->ready)($b, $servers[$id], $accounts[$id], $seed, $context);
                         $snapshot = $snapshots[(int) $ready[$key]] ??= OfferState::snapshot($b, $tld, $defaults[$id] ?? throw new \DomainException('Account defaults unreadable.'), $policies[$name] ?? null, $rows, $retail[$id.':'.$name], $ready[$key], freshness: $freshness[$id], nameservers: $dns[$b->registrarKey]);
-                        foreach (TermSupport::publicYears($action) as $term) {
+                        foreach ($context === Context::Public ? TermSupport::saleYears($action) : TermSupport::publicYears($action) as $term) {
                             // load() authorized this query's binding and context once; per-term reads add no new grant.
                             $q = new Query($b, [$name], $action, $term);
                             $d = $evaluator->evaluate($snapshot, $q, $context, $now);

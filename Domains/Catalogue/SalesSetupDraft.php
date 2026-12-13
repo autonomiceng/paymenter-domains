@@ -309,7 +309,7 @@ final readonly class SalesSetupDraft
             $row['prices'][$key] = ['before' => $before->retail[$key] ?? null, 'after' => $term['retail'],
                 'available' => $term['available'], 'reason' => $term['reason']];
             if ($showCosts) {
-                $cost = isset($after->costs[$key]) ? Retail::cost($after->costs[$key], $after->costs) : null;
+                $cost = $after->costs[$key]->total ?? null;
                 $row['prices'][$key]['cost'] = $cost;
                 $row['prices'][$key]['profit'] = $cost === null || $term['retail'] === null ? null : CardFee::profit($term['retail'], $cost, $fee);
             }
@@ -328,7 +328,7 @@ final readonly class SalesSetupDraft
     {
         $terms = [];
         foreach (['renew','register','transfer'] as $action) {
-            foreach (TermSupport::publicYears($action) as $term) {
+            foreach (TermSupport::saleYears($action) as $term) {
                 $key = $action.':'.$term;
                 $q = new Query($s->feed->binding(), [$s->feed->tld()], $action, $term);
                 $retail = $s->retail[$key] ?? null;
