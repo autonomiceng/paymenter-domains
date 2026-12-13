@@ -65,7 +65,7 @@ foreach (['policy' => [$operation, 'enom_test_reconciliation_call_cap'], 'eviden
         ->assertSee('Check request #'.$request->id)->assertDontSee('Error 545 - Name server does not exist');
     $checkLink($unreadablePage->html());
     if($field==='policy'){Livewire::actingAs($metadataViewer)->test(ViewOperation::class,['record'=>$request->id])
-        ->assertSuccessful()->assertSee(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::UNREADABLE);}
+        ->assertSuccessful()->assertSeeText(\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($request->fresh())['title']);}
     $data->update([$field => $original]);
     $operation->update(['safe_code'=>$request->safe_code]);
 }

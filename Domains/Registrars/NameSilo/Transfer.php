@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Contracts\TransferProtocol;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AdmittedOperation, DispatchReadiness, Query, Disposition, DriverResult, Evidence, RequestContext, ResultReason, SendState, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Outcome, PurchaseMapping, ResponseParser};
-use Paymenter\Extensions\Servers\Domains\Services\{OperationClaims, RegistrationProfiles, WriteAcceptance};
+use Paymenter\Extensions\Servers\Domains\Services\{OperationClaims, RegistrationProfiles, RegistryInputs, WriteAcceptance};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 final class Transfer extends TransferProtocol
 {
@@ -22,7 +22,9 @@ final class Transfer extends TransferProtocol
     {
         $roles = $this->profiles->wireRoles($key, $digest);
         if (count(array_unique($roles)) !== 1) { throw new \DomainException('Transfer requires one proven four-role profile.'); }
-        return PurchaseMapping::transfer($query->name, $payload['epp'], $payload['privacy'] ?? false, $roles['registrant'], $payload['nameservers'] ?? []);
+        $nexus = RegistryInputs::nameSiloNexus(explode('.', $query->name, 2)[1], $payload['registry'] ?? null);
+        return PurchaseMapping::transfer($query->name, $payload['epp'], $payload['privacy'] ?? false,
+            $roles['registrant'], $payload['nameservers'] ?? [], $nexus);
     }
     protected function sendRegistration(AdmittedOperation $op, RequestContext $ctx, #[\SensitiveParameter] array $payload, string $origin, int $timeoutMs): DriverResult
     {

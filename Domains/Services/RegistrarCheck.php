@@ -216,7 +216,7 @@ final class RegistrarCheck
         }
         $what=$found?'the unconfirmed charge for the domain found in this account':'this unconfirmed order';
         $ask='Ask '.$who.' to check '.$what;
-        if (!$ready) { return ['title'=>'Record answer after','instruction'=>$ask.'.','answer_after'=>$check['answer_after']]; }
+        if (!$ready) { return ['title'=>$ask.'.','answer_after'=>$check['answer_after']]; }
         return ['title'=>$ask.'.','primary'=>'enom_answer','last_check'=>$check['at']??null,
             'fallback'=>'Ask staff to record '.$who.'’s answer about '.$what.'.'];
     }
@@ -228,10 +228,10 @@ final class RegistrarCheck
         if ($outcome === 'awaiting_answer') { return self::answerWords($check, true); }
         if ($outcome === 'deferred' && ($check['reason']??null)!=='scheduled') {
             $cause=($check['reason']??null)==='send_guard'?'our sending settings paused this check':'we reached our check limit';
-            if (isset($check['next_at'])) { return ['title'=>'Next check','instruction'=>ucfirst($cause).'.','next_check'=>$check['next_at']]; }
+            if (isset($check['next_at'])) { return ['title'=>ucfirst($cause).'.','next_check'=>$check['next_at']]; }
             return ['title'=>ucfirst($cause).'.','fallback'=>'Ask staff to check status because '.$cause.'.'];
         }
-        return ['title'=>$outcome==='checked'?self::STILL:self::words($check)['title'].'.','fallback'=>'Ask staff to check status with the registrar for this unconfirmed request.'];
+        return ['title'=>match($outcome){'not_checked'=>null,'checked'=>self::STILL,default=>self::words($check)['title'].'.'},'fallback'=>'Ask staff to check status with the registrar for this unconfirmed request.'];
     }
     /** The one date format these lines use, the staff pages' own: Nov 4, 2026, 1:53 PM PST. */
     private static function at(int $at): string

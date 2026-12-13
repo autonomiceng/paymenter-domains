@@ -15,11 +15,21 @@ final class RegistryInputs
         'P3'=>'Personal', 'P4'=>'Education', 'P5'=>'Government'];
     public const FOREIGN = ['C31', 'C32'];
 
+    public static function needsUsDetails(string $tld, string $action): bool
+    {
+        return $tld === 'us' && in_array($action, ['register','transfer'], true);
+    }
+
+    public static function usLines(array $lines): array
+    {
+        return array_filter($lines, static fn ($line) => self::needsUsDetails($line['tld']->tld, $line['action']));
+    }
+
     public static function supported(string $registrar, string $tld, mixed $schema, string $action = 'register'): bool
     {
         if (!Offers::supportsSales($registrar) || !is_array($schema)) { return false; }
         if ($tld === 'us') {
-            if (!in_array($action, ['register','renew'], true)) { return false; }
+            if ($action !== 'renew' && !self::needsUsDetails($tld, $action)) { return false; }
             if ($registrar === 'namesilo') { return $schema === ['usnc','usap']; }
             $names = array_column($schema, 'name');
             sort($names);
@@ -69,7 +79,7 @@ final class RegistryInputs
     public static function validate(string $registrar, string $tld, mixed $schema, #[\SensitiveParameter] mixed $values, string $action = 'register'): array
     {
         if (!self::supported($registrar, $tld, $schema, $action)) { throw new \DomainException(self::UNSUPPORTED); }
-        if ($tld === 'us' && $action === 'register') {
+        if (self::needsUsDetails($tld, $action)) {
             if ($registrar === 'namesilo') {
                 self::nameSiloNexus($tld, $values);
                 return $values;

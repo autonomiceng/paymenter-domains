@@ -73,8 +73,22 @@ $historicalTransfer = static function(string $name,int $i)use($user,$native,$pri
         InvoiceBinding::requireIdentity($op,$domain,$service,$invoice,$item);return $op;
     });
 };
+$prepareTransfer = static function (Operation $op, bool $paid = true, bool $code = true, bool $complimentary = false) use ($inputs,$state,$user): Operation {
+    $name = $op->domain->domain;
+    // Each phase checks the outcome it leaves, with no registrar send: checkout unpaid, native payment missing its code,
+    // then the code saved before payment, or released to the worker once paid.
+    $sends=static fn()=>$state->calls;
+    if ($complimentary) { StoredWait::missingCode($op)->check('Complimentary checkout leaves '.$name.' waiting for its code'); }
+    else { StoredWait::unpaid($op,'pending')->check('Checkout leaves '.$name.' unpaid'); }
+    if ($paid) { checkedWait(StoredWait::missingCode($op),static function()use($op,$inputs):void{App\Helpers\ExtensionHelper::addPayment($op->invoice_id,null,$op->amount);$inputs->paymentAccepted($op->id);},$sends,'Paid '.$name.' waits for its code'); }
+    if ($code) { $r = Illuminate\Http\Request::create('/internal-transfer-input','POST',['transfer_code'=>'SyntheticOnly']); $r->setUserResolver(fn()=>$user); $submit=static fn()=>$inputs->submitCode($r,$op->id);
+        if ($paid || $complimentary) { checkedWait(StoredWait::codeQueued($op),$submit,$sends,'Saving the code for paid '.$name.' releases it with no attempt'); }
+        else { checkedWait(StoredWait::codeBeforePayment($op),$submit,$sends,'Saving the code for unpaid '.$name.' claims nothing'); } }
+    if ($op->registrar_key === 'namesilo') { $op->refresh()->update(['payload'=>[...$op->payload,'nameservers'=>['ns1.provider.example','ns2.provider.example'],'privacy'=>false]]); }
+    $state->query = OperationClaims::query($op,$op->domain); return $op->fresh();
+};
 $startsWithRetainedTransfer = $fixtureRetainedTransfer ?? false;
-$newTransfer = static function ($name, int $i=0, bool $paid=true, bool $code=true) use ($user,$native,$fixturePorts,$tlds,$clock,$inputs,$state,$historicalTransfer,$startsWithRetainedTransfer): Operation {
+$newTransfer = static function ($name, int $i=0, bool $paid=true, bool $code=true) use ($user,$native,$fixturePorts,$tlds,$prepareTransfer,$historicalTransfer,$startsWithRetainedTransfer): Operation {
     if (class_exists(FixtureSetup::class, false)) { $fixtureTimer = new FixtureSetup; }
     $policy = DB::table('domains_sales_policies')->where('tld','com')->first();
     if ((int) $policy->server_id !== $tlds[$i]->server_id) { activeFixtureSeller($fixturePorts,'com',$policy->revision,$tlds[$i]->server_id,true,true); }
@@ -88,17 +102,7 @@ $newTransfer = static function ($name, int $i=0, bool $paid=true, bool $code=tru
         $op = Domain::where('domain',$name)->sole()->operations()->sole();
         // A complimentary account (set by the test) funds checkout at once, so the transfer waits for its code.
         $complimentary=\Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::authorization($user->id)!==null;}
-    // Each phase checks the outcome it leaves, with no registrar send: checkout unpaid, native payment missing its code,
-    // then the code saved before payment, or released to the worker once paid.
-    $sends=static fn()=>$state->calls;
-    if ($complimentary) { StoredWait::missingCode($op)->check('Complimentary checkout leaves '.$name.' waiting for its code'); }
-    else { StoredWait::unpaid($op,'pending')->check('Checkout leaves '.$name.' unpaid'); }
-    if ($paid) { checkedWait(StoredWait::missingCode($op),static function()use($op,$inputs):void{App\Helpers\ExtensionHelper::addPayment($op->invoice_id,null,$op->amount);$inputs->paymentAccepted($op->id);},$sends,'Paid '.$name.' waits for its code'); }
-    if ($code) { $r = Illuminate\Http\Request::create('/internal-transfer-input','POST',['transfer_code'=>'SyntheticOnly']); $r->setUserResolver(fn()=>$user); $submit=static fn()=>$inputs->submitCode($r,$op->id);
-        if ($paid || $complimentary) { checkedWait(StoredWait::codeQueued($op),$submit,$sends,'Saving the code for paid '.$name.' releases it with no attempt'); }
-        else { checkedWait(StoredWait::codeBeforePayment($op),$submit,$sends,'Saving the code for unpaid '.$name.' claims nothing'); } }
-    if ($i === 1) { $op->refresh()->update(['payload'=>[...$op->payload,'nameservers'=>['ns1.provider.example','ns2.provider.example'],'privacy'=>false]]); }
-    $state->query = OperationClaims::query($op,$op->domain); return $op->fresh();
+    return $prepareTransfer($op, $paid, $code, $complimentary);
 };
 $registry = new RegistrarRegistry;
 $verifier = new class implements AccountVerifier, \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator {
@@ -120,7 +124,11 @@ $exchange = static function ($origin,$command,$p,$timeout) use ($state): string 
     same(0,DB::transactionLevel(),'Wire outside locks'); expect($timeout > 0 && $timeout <= 25000,'Bounded wire'); $state->calls[] = $command;
     $reply = ['code'=>300,'detail'=>'synthetic'];
     if ($command === 'contactAdd') { $state->profile=$p; $reply['contact_id']=(string)++$state->id; }
-    elseif ($command === 'contactList') { $row=array_combine(['first_name','last_name','company','address','address2','city','state','zip','country','email','phone'],array_values($state->profile)); $reply['contact']=$row+['contact_id'=>(string)$state->id,'default_profile'=>$state->mode==='default'?'1':'0']; }
+    elseif ($command === 'contactList') {
+        $nexus = array_intersect_key($state->profile, array_flip(['usnc','usap']));
+        $row = array_combine(['first_name','last_name','company','address','address2','city','state','zip','country','email','phone'],array_values(array_diff_key($state->profile, $nexus)));
+        $reply['contact'] = $row + $nexus + ['contact_id'=>(string)$state->id,'default_profile'=>$state->mode==='default'?'1':'0'];
+    }
     else {
         if ($state->mode === 'lost') { throw new RuntimeException('Synthetic response loss'); }
         if ($state->mode === 'malformed') { return '{}'; }

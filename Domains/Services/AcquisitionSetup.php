@@ -33,7 +33,7 @@ final class AcquisitionSetup
                 if ($op->action === 'transfer' && $servers) { throw new \InvalidArgumentException; }
                 $servers = self::nameservers($registrar, $servers);
             } else {
-                if ($op->action === 'transfer') { self::validateTransfer($domain->domain, 'validation-only', $privacy, $servers); }
+                if ($op->action === 'transfer') { self::validateTransfer($domain, $op, 'validation-only', $privacy, $servers); }
                 else {
                     $nexus = RegistryInputs::nameSiloNexus($domain->tld, $op->payload['registry'] ?? null);
                     PurchaseMapping::register($domain->domain, (int) $op->term, $privacy, '1', $servers, $nexus);
@@ -43,9 +43,10 @@ final class AcquisitionSetup
         } catch (\InvalidArgumentException) { throw new SetupValidation(['nameservers']); }
         return ['nameservers' => $servers, 'privacy' => $privacy];
     }
-    public static function validateTransfer(string $name, #[\SensitiveParameter] string $code, bool $privacy, array $servers): void
+    public static function validateTransfer(Domain $domain, Operation $op, #[\SensitiveParameter] string $code, bool $privacy, array $servers): void
     {
-        PurchaseMapping::transfer($name, $code, $privacy, '1', $servers);
+        $nexus = RegistryInputs::nameSiloNexus($domain->tld, $op->payload['registry'] ?? null);
+        PurchaseMapping::transfer($domain->domain, $code, $privacy, '1', $servers, $nexus);
     }
 
     public static function ready(Operation $op): bool

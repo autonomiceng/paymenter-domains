@@ -1,4 +1,5 @@
 @php
+    use Paymenter\Extensions\Servers\Domains\Support\DemoData;
     use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CartCheckoutRefresh, ContactDetails, ContactValidation, RegistryInputs};
     $lines = app(CartAdmission::class)->contactLines();
     $owner = auth()->user();
@@ -9,7 +10,7 @@
     $values = $contacts['registrant'];
     $values['phone'] = ContactDetails::phoneField($values['phone'], $values['country']);
     $registrars = array_unique(array_column(array_column($lines, 'tld'), 'registrar_key'));
-    $us = array_filter($lines, fn ($line) => $line['action'] === 'register' && $line['tld']->tld === 'us');
+    $us = RegistryInputs::usLines($lines);
     $stateRequired = in_array('namesilo', $registrars, true);
     $limits = ContactDetails::limits($stateRequired ? 'namesilo' : 'enom');
     $ready = true;
@@ -114,12 +115,16 @@
 @foreach ($us as $item => $line)
     @php
         $tld = $line['tld'];
+        // The cart supplies test tooltips by item ID for both the line and its summary.
+        $test = !empty($domainTips[$item]);
         $labels = ['category'=>'Connection to the US', 'purpose'=>'Domain use', 'country'=>'Country of registration'];
         $foreign = Js::from(RegistryInputs::FOREIGN).'.includes(us['.$item.'].category)';
     @endphp
     <div wire:key="us-{{ $item }}" data-us="{{ $item }}" role="group"
         x-init="us[{{ $item }}] ??= { category: '', purpose: '', country: '' }" aria-labelledby="us-{{ $item }}">
-        <h3 class="domains-panel__h domains-h3" id="us-{{ $item }}">{{ $line['name'] }} registration</h3>
+        <h3 class="domains-panel__h domains-h3" id="us-{{ $item }}">
+            {{ $line['name'] }} {{ $line['action'] === 'transfer' ? 'transfer' : 'registration' }}{{ DemoData::label(false, $test) }}
+        </h3>
         <div class="domains-contact-body domains-fields">
         @foreach (RegistryInputs::choices($tld->registrar_key, $tld->registry_fields) as $field => $options)
             @php
@@ -131,7 +136,10 @@
                 <label class="domains-label" for="{{ $id }}">{{ $labels[$field] }}</label>
                 <select class="domains-input" id="{{ $id }}" name="us[{{ $item }}][{{ $field }}]" required
                     x-model="us[{{ $item }}].{{ $field }}" @if ($field === 'country') data-country x-bind:disabled="!{{ $foreign }}" @endif
-                    @if ($error) aria-invalid="true" aria-describedby="{{ $id }}-error" @endif>
+                    @if ($error)
+                        aria-invalid="true" aria-describedby="{{ $id }}-error"
+                        x-on:change="document.getElementById($el.id + '-error')?.remove(); $el.removeAttribute('aria-invalid'); $el.removeAttribute('aria-describedby')"
+                    @endif>
                     <option value="">Choose {{ $field === 'country' ? 'a country' : 'an option' }}</option>
                     @foreach (array_diff_key($options, $foreignOptions) as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach
                     @if ($foreignOptions)

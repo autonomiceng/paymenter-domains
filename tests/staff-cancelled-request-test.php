@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts;
 staffPanel();
 foreach(['admin.domains.operations.credit','admin.domains.operations.disposition'] as $permission){$permissions[]=$permission;}
 $staff->role->update(['permissions'=>[...$permissions,'admin.domains.costs','admin.invoices.update']]);$staff->refresh();
@@ -27,12 +28,13 @@ DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'paid']);
 $request()->assertSee('Cancelled')->assertActionHidden('credit');
 InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'succeeded']);
 $retirement->inspect($op->domain_id);
-$request()->assertSee('Cancelled')->assertSee('Record payment review')->assertSee('Open domain')
+$notice=RequestFacts::notice($op->fresh());
+$request()->assertSee('Cancelled')->assertSee($notice['title'])->assertSee('Open domain')
     ->assertSee('Not charged')->assertDontSee('not paid')->assertDontSee('Missing')->assertActionHidden('credit');
 // A later failed try cannot hide an earlier real payment or its staff review.
 InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'failed']);
 $retirement->inspect($op->domain_id);
-$request()->assertSee('Record payment review');
+same($notice,RequestFacts::notice($op->fresh()),'A failed attempt does not replace the outstanding payment review');
 // A failed attempt stays visible, but is not money and needs no payment review.
 $attempt=$new(placeholderComFixtureName('truth-failed-attempt-placeholder.com'),paid:false);
 Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$attempt->domain_id])->assertSuccessful()
@@ -40,8 +42,9 @@ Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$attempt->domain_i
 InvoiceTransaction::create(['invoice_id'=>$attempt->invoice_id,'amount'=>$attempt->amount,'fee'=>'0.00','status'=>'failed']);
 $retirement->inspect($attempt->domain_id);
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$attempt->id])->assertSuccessful()
-    ->assertDontSee('Record payment review')->assertSee('Not charged')
+    ->assertSee('Not charged')
     ->assertDontSee('No credit added')->assertActionHidden('credit');
+same(null,RequestFacts::notice($attempt->fresh()),'A failed attempt alone needs no review');
 same(0,DB::table('domains_obligation_alerts')->where('domain_id',$attempt->domain_id)->whereNull('resolved_at')->count(),'A failed attempt alone needs no staff alert');
 // Money on another invoice for this service means the order is not unpaid.
 $money=$new(placeholderComFixtureName('truth-second-invoice-placeholder.com'),paid:false);

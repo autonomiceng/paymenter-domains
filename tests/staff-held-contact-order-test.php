@@ -192,7 +192,7 @@ $entries=array_map(fn($r)=>[preg_replace('/-\d+(-\d+)?$/','',(string)$r['__key']
 same([['engine_hold','System'],['first-hold','System'],['release','System']],$entries,'Domain history has both system holds and the automatic release by the system: '.json_encode($entries));
 DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
 Auth::login($costStaff);
-[$heading,$submit,$words]=RequestFacts::releaseConfirmation($op,$account,null,false);
+[$heading,$submit,$words]=OperationActions::releaseConfirmation($op,$account,null,false);
 same(['Send to NameSilo now?','Release and send'],[$heading,$submit],'Release asks before it sends');
 expect(str_contains($words,'NameSilo charges about '.\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::exact($op->cost['estimated']).' from the registrar balance.'),'Release says what NameSilo charges');
 $release=static fn()=>collect(OperationActions::make($op->fresh(),'held-contact-confirm'))->first(fn($a)=>$a->getName()==='release');
@@ -343,7 +343,8 @@ $payload=$op->payload;$payload['contacts']['registrant']['first_name']='Changed'
 $before=[$nativeMoney(),$sent->contactAdd,$sent->registerDomain,$op->acquisitionAttempt()?->attempt()];
 expect(!HeldRelease::offered($op,$clock->now()),'Changed order details cannot release the saved contact step');
 expect(OperationActions::relevant('refund',$op),'A changed unsent order can still be cancelled and refunded');
-same([false,true,ContactProfileHold::RETRY_BLOCKED],[$actions($op,$staff)['release']->isVisible(),$actions($op,$staff)['refund']->isVisible(),RequestFacts::notice($op->fresh())['body']??null],'The page offers only Cancel and refund and says why');
+same('refund',RequestFacts::notice($op)['action']??null,'Cancellation is the primary recovery when the contact step cannot be retried');
+same([false,true,ContactProfileHold::RETRY_BLOCKED],[$actions($op,$staff)['release']->isVisible(),$actions($op,$staff)['refund']->isVisible(),ContactProfileHold::releaseBlocked($op->fresh())],'The page offers only Cancel and refund and says why');
 $refused(fn()=>$run($op,'release'),'The writer also refuses changed details','The contact step cannot be retried with these order details. Cancel and refund this order.');
 same(['held','contact_profile_proof_required'],[$op->fresh()->state,$op->fresh()->safe_code],'Changed details stay held');
 same($before,[$nativeMoney(),$sent->contactAdd,$sent->registerDomain,$op->fresh()->acquisitionAttempt()?->attempt()],'Refused release changes no money or send evidence');
@@ -362,7 +363,7 @@ DB::transaction(static function()use($op,$clock):void {
 $profile=static fn()=>($s=ProfileAttempt::load($op->id))?[$s->state(),$s->facts->token->attemptId,$s->payloadDigest]:null;
 same(['unsent',OperationClaims::payloadDigest($op)],[$profile()[0],$profile()[2]],'The ended contact step still matches the order details');
 $before=[$nativeMoney(),$sent->contactAdd,$sent->registerDomain,$op->acquisitionAttempt()?->attempt(),$profile()];
-same([false,true,ContactProfileHold::RETRY_ENDED],[$actions($op,$staff)['release']->isVisible(),$actions($op,$staff)['refund']->isVisible(),RequestFacts::notice($op->fresh())['body']??null],'The page names the ended step without blaming unchanged details');
+same([false,true,ContactProfileHold::RETRY_ENDED],[$actions($op,$staff)['release']->isVisible(),$actions($op,$staff)['refund']->isVisible(),ContactProfileHold::releaseBlocked($op->fresh())],'The page names the ended step without blaming unchanged details');
 try{$run($op,'release');throw new LogicException('An ended contact step cannot be released');}
 catch(DomainException $error){same('This contact step has ended and cannot be retried. Cancel and refund this order.',$error->getMessage(),'The writer names the ended step without blaming unchanged details');}
 same(['held','contact_profile_proof_required'],[$op->fresh()->state,$op->fresh()->safe_code],'The ended contact step stays held');

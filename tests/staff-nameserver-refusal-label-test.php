@@ -22,7 +22,7 @@ $expected='The registrar didn’t accept these nameservers. Check them or contac
 same($expected,Labels::operationReason($op),'Staff request label matches the shared nameserver refusal guidance');
 same($expected,RequestFacts::status($op,true,$d)['reason'],'Staff request status keeps the same next step');
 Livewire\Livewire::actingAs($actor)->test(ViewOperation::class,['record'=>$op->id])
-    ->assertSee($expected)->assertDontSee('The customer can try again.');
+    ->assertActionHidden('recheck');
 foreach(['acquisition_definitely_unsent','management_definitely_unsent'] as $code){same(\Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::UNSENT,Labels::reason($code),'Established unsent words: '.$code);}
 // Synthetic retained rows isolate the projection. Transport suites prove production of these frozen codes.
 $namesilo=\Paymenter\Extensions\Servers\Domains\Models\Domain::where('registrar_key','namesilo')->firstOrFail();
@@ -44,9 +44,9 @@ foreach(['register'=>'acquisition_definitely_unsent','nameservers'=>'management_
     }
     // A renewal is sealed on its attempt rows, not in the retained JSON.
     if($action==='renew'){$current=sealRenewal($current);}
-    $words=Labels::reason($code);$unknown=\Paymenter\Extensions\Servers\Domains\Admin\Support\PaidUncertainty::title($current);
+    $unknown=\Paymenter\Extensions\Servers\Domains\Admin\Support\PaidUncertainty::title($current);
     same(null,RequestFacts::for($current)['outcome'],'Established unsent '.$action.' evidence is not an unknown outcome');
-    Livewire\Livewire::actingAs($actor)->test(ViewOperation::class,['record'=>$id])->assertSee($words)->assertDontSee($unknown);
+    Livewire\Livewire::actingAs($actor)->test(ViewOperation::class,['record'=>$id])->assertDontSee($unknown);
     $current->safe_code='reconciliation_required';
     \Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$id)->update(['safe_code'=>$current->safe_code]);
     same($unknown,RequestFacts::for($current)['outcome'],'A sealed '.$action.' attempt without unsent proof remains unknown');

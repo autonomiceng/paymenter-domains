@@ -125,11 +125,11 @@ same(0, $dom->query('.//button[@aria-label="Edit Reminder schedule"]', $r)->leng
 Illuminate\Support\Facades\Auth::forgetUser();expect(!PanelKit::canAccess(), 'Signed-out readers can\'t open the kit');
 Illuminate\Support\Facades\Auth::setUser(staffUser([]));expect(!PanelKit::canAccess(), 'Staff without the Domains view can\'t open the kit');
 
-// A request notice with a timed retry: a typed body reaches the page as text, escaped once, and the retry stays a time.
-$noticeRow = Paymenter\Extensions\Servers\Domains\Admin\Support\RequestRows::notice(['title' => 'Held for balance.', 'body' => new Illuminate\Support\HtmlString('Funds are <b>low</b> &amp; due.'), 'tone' => 'warning', 'next_try' => $at], State::Queued, null);
+// A request notice with a timed retry: a typed line reaches the page as text, escaped once, and the retry stays a time.
+$noticeRow = Paymenter\Extensions\Servers\Domains\Admin\Support\RequestRows::notice(new Illuminate\Support\HtmlString('Funds are <b>low</b> &amp; due.'), ['Next try',$at], null);
 Schema::make($page->instance())->components([$noticeRow])->getComponents();
 $notice = $noticeRow->toEmbeddedHtml();
-expect(!str_contains($notice, '&lt;b&gt;') && !str_contains($notice, '&amp;amp;') && str_contains($notice, 'Funds are low &amp; due.'), 'A typed notice body is text, escaped once');
+expect(!str_contains($notice, '&lt;b&gt;') && !str_contains($notice, '&amp;amp;') && str_contains($notice, 'Funds are low &amp; due.'), 'A typed notice line is text, escaped once');
 $noticeDom = storefrontDom($notice);
 same($at, (new DateTimeImmutable($noticeDom->evaluate('string(//time/@datetime)')))->getTimestamp(), 'The next try preserves the retry instant');
 // An inventory shows every value: a domain's five nameservers read as five names, never "and 2 more".

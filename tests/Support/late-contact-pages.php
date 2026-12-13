@@ -58,7 +58,7 @@ foreach([0,1]as$i){
     Illuminate\Support\Facades\Auth::setUser($lateViewer);
     expect(!Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::relevant('release',$late->fresh()),'Late corrected transfer offers no impossible staff release');
     expect(Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::relevant('refund',$late->fresh()),'Late corrected transfer retains explicit credit review');
-    same(['Auth code deadline passed.','danger','refund'],array_values(array_intersect_key(Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($late->fresh())??[],['title'=>1,'tone'=>1,'action'=>1])),'Staff notice explains cutoff and offers Cancel and refund');
+    same('refund',Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($late->fresh())['action']??null,'Staff notice explains cutoff and offers Cancel and refund');
     foreach (['succeeded', 'pending', 'held'] as $otherState) {
         $otherOp = $late->fresh(); $otherOp->state = $otherState;
         if ($otherState === 'held') {

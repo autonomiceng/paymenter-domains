@@ -30,7 +30,7 @@ foreach([false,true] as $ordersOn){
         ->callAction('hold')->assertHasNoActionErrors()->assertNotified('Request on hold');
     [$head,$request]=$page($op);
     $check(str_contains($head,State::UnderReview->label())&&str_contains($head,'put on hold by staff'),'Held transfer header names the staff hold');
-    $check(str_contains($request,State::UnderReview->label())&&str_contains($request,'Put on hold by Alex Admin'),'Held request activity names the staff hold');
+    $check(str_contains($request,State::UnderReview->label())&&str_contains($request,trim($staff->first_name.' '.$staff->last_name)),'Held request activity names the staff hold');
     DB::table('domains_accounts')->where('server_id',$op->server_id)->update(['processing_enabled'=>$ordersOn]);
     $clock->instant=$clock->now()->modify('+1 minute');
     Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->assertActionEnabled('release')
@@ -62,7 +62,7 @@ foreach([false,true] as $ordersOn){
     Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])
         ->callAction('hold')->assertHasNoActionErrors()->assertNotified('Request on hold');
     [$head,$request,$entry,$text,$xpath]=$page($op);
-    $check(str_contains($head,'put on hold by staff')&&str_contains($request,'Put on hold by Alex Admin'),'A new staff hold is the real current cause');
+    $check(str_contains($head,'put on hold by staff')&&str_contains($request,trim($staff->first_name.' '.$staff->last_name)),'A new staff hold is the real current cause');
     $check($entry('Put on hold')->length===2,'Activity includes both staff holds');
     $latest=$xpath->query('//*[@data-piece="trace"]//*['.$class('domains-panel-step-t').']')->item(0);
     $check($text($latest)==='Put on hold','The newer hold precedes the historical release');

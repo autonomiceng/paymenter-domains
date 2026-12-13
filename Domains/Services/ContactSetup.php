@@ -17,7 +17,7 @@ final class ContactSetup
         if (!RegistryInputs::supported($tld->registrar_key, $tld->tld, $tld->registry_fields, $action)) {
             throw new \DomainException('Registry details are not supported for this order.');
         }
-        $registry = $tld->tld === 'us' && $action === 'register'
+        $registry = RegistryInputs::needsUsDetails($tld->tld, $action)
             ? RegistryInputs::usAttributes($tld->registrar_key, $tld->registry_fields, $choice, $item) : [];
         return ['contacts'=>$contacts, 'registry'=>$registry, 'registry_schema'=>$tld->registry_fields,
             'setup_required'=>false, 'setup_fields'=>[], 'registry_supported'=>true];

@@ -39,8 +39,9 @@ final class HistoryRecovery
     }
     /** Only when this hold is the reason: a lost reply, no saved history, and these values can read this attempt now. */
     public static function offered(Operation $op): bool
+    { return Staff::can(Staff::POLICY)&&Staff::can(Review::permission('history'))&&self::available($op); }
+    public static function available(Operation $op): bool
     {
-        if(!Staff::can(Staff::POLICY)||!Staff::can(Review::permission('history'))){return false;}
         $attempt=self::lost($op);
         return $attempt!==null&&$attempt->historyAcceptance===null
             &&(new HistoryAcceptance($attempt->binding,self::TIMEZONE,self::LAG,self::RETENTION,'enom_renewal_v1'))->covers($attempt,app(Clock::class)->now());

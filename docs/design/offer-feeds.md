@@ -30,14 +30,14 @@ and a renewal at its annual rate times years. The API gives no binding prepaid t
 Checkout and the final cost check use the same calculation with current account prices.
 
 [NameSilo contact requirements](https://www.namesilo.com/api-reference/pages?uid=contact/contact-add)
-keep .ca and .eu closed. For .us, checkout freezes the nexus and purpose per registration.
+keep .ca and .eu closed. For .us, checkout freezes the nexus and purpose per registration or transfer.
 NameSilo gets both on the new profile and purchase. A mismatched profile blocks purchase.
 [NameSilo transfers](https://www.namesilo.com/api-reference/pages?uid=domains/transfer-domain)
-require the same choices and stay closed. Enom [registration attributes](https://cp.enom.com/download/APICommandCatalogEnom.pdf#page=268)
+require the same choices as registrations. Enom [registration attributes](https://cp.enom.com/download/APICommandCatalogEnom.pdf#page=268)
 include the country for [C31 and C32](https://www.cdn.neustar/resources/ebooks/policies/usTLD_Nexus_Codes.pdf#page=2).
 When Enom leaves the country options empty, checkout uses Paymenter's countries except the US.
-[TP_CreateOrder](https://cp.enom.com/download/APICommandCatalogEnom.pdf#page=754) requires new contacts
-and extended attributes for .us, so Enom transfers also stay closed. Neither renewal sends registration attributes.
+[TP_CreateOrder](https://cp.enom.com/download/APICommandCatalogEnom.pdf#page=754) uses new contacts
+(`UseContacts=0`) and the same extended attributes for .us. Neither renewal sends these attributes.
 
 NameSilo registrations always
 send [nameservers](https://www.namesilo.com/api-reference/pages?uid=domains/register-domain).

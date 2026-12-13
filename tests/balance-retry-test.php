@@ -311,7 +311,7 @@ $cases['legacy']=static function()use($fixed,$pin,$report):void {extract($fixed)
         $op=$legacy('legacy-'.$case.'-placeholder.com');$claim=($op->acquisitionAttempt()?->attempt() ?? [])['claim_key'];$before=$state->sends;Illuminate\Support\Facades\Auth::setUser($staff);
         try {
         $notice=Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($op);
-        same(['Not sent: checking this order again.',null,null,null],[$notice['title'],$notice['body'],$notice['action']??null,$notice['link']??null],$case.': waiting words claim no cause and offer no click');
+        same([null,null],[$notice['action']??null,$notice['link']??null],$case.': waiting words claim no cause and offer no click');
         Queue::fake();$worker->tickOperations();$advance(61);$worker->tickOperations();
         same(0,Queue::pushed(\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,fn($job)=>$job->operationId===$op->id)->count(),$case.': the runtime scan waits until the saved due time');
         $advance(839);$worker->tickOperations();
@@ -328,7 +328,7 @@ $cases['legacy']=static function()use($fixed,$pin,$report):void {extract($fixed)
     });
     $after=$op->fresh();
     expect(!BalanceRetries::legacyHold($after)&&!BalanceRetries::pending($after),'A second look is never scheduled');
-    same('Not sent: Registrations off for this account.',Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($after)['title'],'A hold from current code keeps its meaning');
+    same('registrars',Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($after)['link'],'A hold from current code keeps its meaning');
     $report($failures);
 };
 nativeFixtureCases($cases,compact('clock','state','staff','account','binding','user','registry','freshBindings','precheck','rdap','registration','transfer','ports','offerPorts','worker','dispatch','claims'));

@@ -8,7 +8,6 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row, Trace, Value}
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Reader, State};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 /** A registrar request's status, facts and history (RequestFacts, StaffReviewHistory) as panel rows and a trace, for
  * the Detail page type. A missing value takes Not read yet when its cause says nothing is needed, else Couldn't read. */
 final class RequestRows
@@ -20,25 +19,14 @@ final class RequestRows
         return State::tryFrom(strtolower(str_replace(' ', '_', $status['label'])))
             ?? match ($status['label']) { 'In progress' => Operations::unclaimed($op) ? State::Queued : State::Checking, default => State::UnderReview };
     }
-    /** The header carries the request state. Keep the next check or retry as a time beside its reason. */
-    public static function notice(array $notice, State $state, ?Action $action): Row
+    /** The head owns the state. A scheduled check may need only its date and the check button.
+     * @param ?array{string,int} $due */
+    public static function notice(string|Htmlable|null $line, ?array $due, ?Action $action): Row
     {
-        if (isset($notice['next_check'], $notice['check_label'])) {
-            $next = Fact::date((int) $notice['next_check'], Reader::Staff);
-            return Row::noticeText('request', Value::fact(Fact::entered($notice['title']), $notice['check_label'], $next), $action);
-        }
-        $at = $notice['next_check'] ?? $notice['answer_after'] ?? $notice['next_try'] ?? null;
-        $label = isset($notice['next_try']) ? 'Next try' : $notice['title'];
-        if (isset($notice['next_check']) && !isset($notice['instruction'])) {
-            return Row::noticeText('request',Value::fact(Fact::date((int)$at,Reader::Staff,$label)),$action);
-        }
-        $line = self::sentence($notice['instruction'] ?? $notice['title']);
-        if (isset($notice['body'])) { $line = trim($line.' '.self::sentence($notice['body'])); }
-        if ($notice['tone']!=='danger' && ($reason=Fact::entered($line))) {
-            return Row::noticeText('request', $at===null ? Value::fact($reason) : Value::fact($reason,$label,Fact::date((int)$at,Reader::Staff)), $action);
-        }
-        if ($notice['tone']==='danger') { $state=$notice['title']===DomainDecisions::UNREADABLE ? State::CouldntRead : State::Failed; }
-        return Row::notice('request', Value::state($state, Reader::Staff, $line), $action);
+        [$label,$at]=$due??[null,null];
+        $when=$at===null?null:Fact::date($at,Reader::Staff,$line===null?$label:null);
+        $value=$line===null?Value::fact($when):Value::fact(Fact::entered(self::sentence($line)),$label,$when);
+        return Row::noticeText('request',$value,$action);
     }
     /** A text fact with its line, or the state its cause gives when it has no value. */
     public static function text(?string $value, ?string $sub = null, ?string $cause = null): Value

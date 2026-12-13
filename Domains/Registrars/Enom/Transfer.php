@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 use Paymenter\Extensions\Servers\Domains\Contracts\TransferProtocol;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AdmittedOperation, Disposition, DriverResult, Evidence, RequestContext, ResultReason, SendState, TransferStatus};
-use Paymenter\Extensions\Servers\Domains\Services\ContactDetails;
+use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, RegistryInputs};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{RegistrationCommand, ResponseParser};
 final class Transfer extends TransferProtocol
 {
@@ -19,6 +19,8 @@ final class Transfer extends TransferProtocol
         $parts = explode('.', $op->query->name, 2);
         $parameters = ['OrderType' => 'Autoverification', 'DomainCount' => 1, 'SLD1' => $parts[0], 'TLD1' => $parts[1],
             'AuthInfo1' => $payload['epp'], 'PreConfig' => 0, 'Lock' => 1, 'Renew' => 0, 'UseCreditCard' => 'no'];
+        $registry = RegistryInputs::validate('enom', $parts[1], $payload['registry_schema'], $payload['registry'], 'transfer');
+        if ($registry) { $parameters += ['UseContacts' => 0] + $registry; }
         $fields = ['first_name' => 'FirstName', 'last_name' => 'LastName', 'organization_name' => 'OrganizationName',
             'address1' => 'Address1', 'address2' => 'Address2', 'city' => 'City', 'state_province' => 'StateProvince',
             'postal_code' => 'PostalCode', 'country' => 'Country', 'email_address' => 'EmailAddress', 'phone' => 'Phone'];

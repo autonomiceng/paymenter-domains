@@ -121,7 +121,7 @@ $cases = [
             DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);
         }
         $waiting=$held(placeholderComFixtureName('truth-queued-placeholder.com'));$waiting->update(['state'=>'queued','safe_code'=>null]);Auth::setUser($staff);
-        Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ListOperations::class)->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Support\ListNote::clause(RequestFacts::notice($waiting->fresh())['title']));
+        Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ListOperations::class)->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Support\ListNote::clause(RequestFacts::reason($waiting->fresh())));
         DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
     },
     'balance release' => static function ($writer, $lowEngine, $registrar) use ($new, $open, $run, $clock, $advance, $claims, $account, $binding, $observation, $reconcile): void {

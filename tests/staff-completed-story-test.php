@@ -32,7 +32,7 @@ fixturePurchaseAttempt($done, $clock->now(), \Paymenter\Extensions\Servers\Domai
     'corrections' => ['contacts' => ['state' => 'authorization_required', 'readback_required' => true]],
 ]));
 $force($done,['state'=>'succeeded','safe_code'=>'registration_correction_required']);
-$open($done)->assertSee('Completed')->assertSee('Still to fix: contact details')->assertSee('Open domain')->assertDontSee('Not sent');
+$open($done)->assertSee('Completed')->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Support\Labels::corrections($done->fresh()))->assertSee('Open domain')->assertDontSee('Not sent');
 $force($done,['state'=>'pending','safe_code'=>'registration_evidence_required']);
 $open($done)->assertDontSee('Not sent');
 // The registrar accepted it, then the account changed before the purchase finished.
