@@ -559,11 +559,12 @@ final class RequestFacts
                 'link'=>$payment?'invoice':'domain','action'=>$payment?'refund':null];
         }
         if (ContactProfileHold::awaitingReadback($op) && RequestReads::account($op)['account']?->processing_enabled) {
-            $next=AcquisitionResult::continuation($op)?->dueAt;
-            $reason='Registration waits for NameSilo to confirm the contact.';
-            $notice=['tone'=>'warning','action'=>'release','payment_action'=>'refund'];
-            if ($next!==null) { return $notice+['title'=>'Next check','next_check'=>$next,'body'=>$reason]; }
-            return $notice+['title'=>$reason,'fallback'=>'Ask staff with order access to check the contact or refund the order.'];
+            $retry=AcquisitionResult::continuation($op);
+            $next=$retry?->lane===AcquisitionLane::ContactWait?$retry->dueAt:null;
+            $reason=$next===null&&!OperationActions::relevant('release',$op)
+                ? 'Ask staff to recheck the unconfirmed NameSilo contact or refund the order.'
+                : 'Registration waits for NameSilo to confirm the contact.';
+            return ['title'=>$reason,'tone'=>'warning','action'=>'release','payment_action'=>'refund','next_check'=>$next,'check_label'=>'Next check'];
         }
         if ($op->state==='held') {
             $reason=$facts['reason']??null;

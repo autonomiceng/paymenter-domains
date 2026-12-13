@@ -25,6 +25,10 @@ final class RequestRows
      * @param array{title:string,body?:?string,tone:string} $notice */
     public static function notice(array $notice, State $state, ?Action $action): Row
     {
+        if (isset($notice['next_check'], $notice['check_label'])) {
+            $next = Fact::date((int) $notice['next_check'], Reader::Staff);
+            return Row::noticeText('request', Value::fact(Fact::entered($notice['title']), $notice['check_label'], $next), $action);
+        }
         if (isset($notice['next_check'])) {
             $next = Fact::date((int) $notice['next_check'], Reader::Staff, $notice['title']);
             return Row::noticeText('request', Value::fact($next, self::sentence($notice['body'] ?? null)), $action);
