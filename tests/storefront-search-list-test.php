@@ -9,7 +9,7 @@ require __DIR__.'/Support/storefront-catalogue.php';
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\StorefrontController;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
-use Paymenter\Extensions\Servers\Domains\Models\Account;
+use Paymenter\Extensions\Servers\Domains\Models\{Account, SalesPolicy};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client, Driver};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, Environment as WireEnvironment, RegistrarRequest,
     RequestContext as WireContext, TransportResponse};
@@ -56,6 +56,11 @@ foreach (['net' => 1, 'org' => 2] as $ending => $index) {
 $wire->calls = []; $wire->reply['unavailable'] = [['domain' => 'unasked.test']];
 same(['available', 'error', 'error', 'error'], array_column($search($names), 'status'), 'An unattributable row leaves the group unchecked');
 same(1, count($wire->calls), 'Still one call');
+// OTE lists taken registration names as strings, without prices or premium flags.
+activeFixtureSeller($fixturePorts, 'com', (int) SalesPolicy::where('tld', 'com')->value('revision'), $seller->serverId, true, false);
+$wire->reply = ['unavailable' => ['example.com', 'example.net']];
+$rows = $search([['domain' => 'example.com'], ['domain' => 'example.net', 'tile' => 1]]);
+same(['taken', 'taken'], array_column($rows, 'status'), 'A registered .com and its suggested alternative are taken');
 // The per-minute search limit has room for 5 of 12 names: the first 5 in page order are checked, the rest refused.
 $limit = 'domains.search.ip:'.hash('sha256', '192.0.2.41');
 Illuminate\Support\Facades\RateLimiter::clear($limit); Illuminate\Support\Facades\RateLimiter::increment($limit, 60, 25);

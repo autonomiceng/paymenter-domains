@@ -133,6 +133,10 @@ final class ResponseParser
             }
             $kept = [];
             foreach (array_is_list($records) ? $records : [$records] as $record) {
+                // OTE lists multiple taken names as strings. Keep the same identity and duplicate checks.
+                if ($list && $request->command === 'checkRegisterAvailability' && $field === 'unavailable' && is_string($record)) {
+                    $record = ['domain' => $record];
+                }
                 $domain = $record['domain'] ?? null;
                 if (is_string($domain)) { $domain = strtolower($domain); }
                 if (!is_string($domain) || !in_array($domain, $requested, true) || isset($seen[$domain])) {
