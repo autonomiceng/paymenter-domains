@@ -27,7 +27,7 @@ final class DomainPage
     /** The page notice while reads are stopped. When it shows, the rows need not repeat it. */
     public const READ_HELD = 'We can’t read this domain’s details right now.';
     public static function readHeldSaid(?array $notice): bool
-    { return ($notice['text'] ?? null) === self::READ_HELD; }
+    { return $notice['readHeld'] ?? false; }
     public static function checkHeld(OwnedDomain $d): bool
     { return collect($d->management)->contains(fn ($section) => $section['recordCheckHeld'] ?? false); }
     /** Held or unconfirmed work without a scheduled status check needs review instead of a completion estimate. */
@@ -43,6 +43,9 @@ final class DomainPage
         $order = $d->order['state'] ?? null; $word = ($d->order['kind'] ?? null) === 'transfer' ? 'transfer' : 'registration';
         $renewalCheck=$d->renewNow['check']??$d->renewalInvoice['check']??null;
         $nameservers = self::nameserverNotice($d, $contact);
+        $changeReason = is_int($d->changesRefused)
+            ? 'Changes are on hold until we finish checking an earlier request.'
+            : (self::HELD[$d->changesRefused] ?? null);
         $notice = match (true) {
             // A nameserver step restores service, so it stays with its action and the renewal check is said beside it.
             $renewalCheck!==null && $nameservers!==null => [...$nameservers, 'text' => $nameservers['text'].' '.($renewalCheck['brief'] ?? $renewalCheck['body']).($d->changesUnavailable && $d->changesRefused===RuntimeIneligible::PROCESSING_DISABLED ? ' '.self::PAUSED : '')],
@@ -70,13 +73,15 @@ final class DomainPage
             // A complimentary order has nothing paid, so it says what it is, as its receipt does.
             $order === 'paid' && in_array($d->order['next'] ?? null, [null, 'setup_optional'], true) => self::ours((($d->order['complimentary'] ?? false) ? 'Complimentary. ' : 'Paid. ').self::finishing($word), $contact),
             // An Off switch is why changes stop, so its own notice below wins over a stopped read, which the rows already say.
-            self::checkHeld($d) && !($d->changesUnavailable && $d->changesRefused === DomainManagement::SWITCH_OFF) => self::ours(self::READ_HELD, $contact),
+            ($d->recordNotice || self::checkHeld($d)) && !($d->changesUnavailable && $d->changesRefused === DomainManagement::SWITCH_OFF) => [
+                'tone' => $d->recordNotice ? 'bad' : 'info',
+                'text' => ($d->recordNotice ?? self::READ_HELD).($d->changesUnavailable && $changeReason ? ' '.$changeReason : ''),
+                'action' => $contact, 'readHeld' => true],
             $d->statusReason === DomainStatus::LATE => ['tone' => 'bad', 'text' => 'This domain has expired. '.DomainStatus::LATE.'.', 'action' => $contact],
             $d->dnsCorrection => $nameservers,
             self::initialRead($d) => ['tone'=>'info','text'=>self::INITIAL_READ,'action'=>null],
             $d->changesUnavailable && $d->changesRefused === DomainManagement::SWITCH_OFF => ['tone' => 'info', 'text' => 'Changes are on hold: DNS, nameservers and contacts are Off. Contact us to turn them on.', 'action' => $contact],
-            $d->changesUnavailable && is_int($d->changesRefused) => ['tone' => 'info', 'text' => 'Changes are on hold until we finish checking an earlier request.', 'action' => $contact],
-            $d->changesUnavailable => self::ours(self::HELD[$d->changesRefused] ?? 'Changes to this domain are paused while we check it with the registrar.', $contact),
+            $d->changesUnavailable => self::ours($changeReason ?? 'Changes to this domain are paused while we check it with the registrar.', $contact),
             default => null,
         };
         // Funding describes the issued order even when setup or a registrar check supplies its next step.

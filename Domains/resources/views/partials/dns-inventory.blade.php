@@ -7,7 +7,7 @@ $readOnly=static fn(array $record)=>$record['type']==='CAA' || (isset($section['
 $mixed=count(array_filter($inventory,$readOnly))>0 && count(array_filter($inventory,$readOnly))<count($inventory);
 @endphp
 @if ($inventory)
-@if ($section['caa_at'] ?? null)<p class="domains-hint">Last confirmed CAA: @include('domains::partials.moment', ['at'=>$section['caa_at'], 'dateOnly' => true]). These are historical records.</p>@endif
+@if ($section['caa_at'] ?? null)<p class="domains-hint">@unless ($recordFamilies['caa_shared'] ?? false)Last confirmed CAA: @include('domains::partials.moment', ['at'=>$section['caa_at'], 'dateOnly' => true]). @endunless The CAA records are historical.</p>@endif
 <div class="domains-tablewrap" tabindex="0" role="region" aria-label="DNS records"><table class="domains-tbl domains-dns-inventory"><thead><tr><th>Host</th><th>Type</th><th>Value</th>@if ($reportsTtl)<th>TTL</th>@endif</tr></thead><tbody>
 {{-- Editable rows are the form above; in a mixed list only a read-only row says so, under its value (no Access column). --}}
 @foreach ($inventory as $record)

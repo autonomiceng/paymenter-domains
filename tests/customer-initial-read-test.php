@@ -5,7 +5,7 @@ require __DIR__.'/native-app.php';
 require __DIR__.'/Support/storefront.php';
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\{RecordFamilies,OwnedDomain,DomainPage};
-use Paymenter\Extensions\Servers\Domains\Services\{ObservationProjection,RegistrationDns};
+use Paymenter\Extensions\Servers\Domains\Services\{ObservationProjection,RegistrationDns,RuntimeIneligible};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
 Paymenter\Extensions\Servers\Domains\Services\FoundationSchema::install();
@@ -26,7 +26,8 @@ $families=static function(array $facts,string $case,bool $checking):void {
     foreach($facts['rows'] as $family){
         $html=view('domains::partials.record-family-status',compact('family'))->render();
         same($checking,str_contains($html,'Checking'),$case.': '.$family['kind'].' Checking');
-        same(!$checking,str_contains($html,DomainPage::NOT_READ),$case.': '.$family['kind'].' Not read');
+        $word=($family['read_failed']??false)?\Paymenter\Extensions\Servers\Domains\Presentation\State::CouldntRead->label():DomainPage::NOT_READ;
+        if (!$checking&&!isset($family['confirmed'])) { expect(str_contains(html_entity_decode($html,ENT_QUOTES),$word),$case.': '.$family['kind'].' unread state'); }
     }
 };
 $work([]);
@@ -55,6 +56,12 @@ foreach(['no queued read'=>[null,false],'running read'=>[['due_at'=>$now->getTim
     $work($row);$facts=RecordFamilies::read($d,$now);
     same($checking,$facts['initial_read_pending'],$case.' sets the first-read promise');
     same($checking,(DomainPage::notice(RecordFamilies::owner($page,$facts))['text']??null)===DomainPage::INITIAL_READ,$case.' sets the first-read notice');
+    if($case==='overdue read'){
+        $off=new OwnedDomain(...[...get_object_vars($page),'changesUnavailable'=>true,'changesRefused'=>RuntimeIneligible::PROCESSING_DISABLED]);
+        $customer=storefrontDom(view('domains::show',['domain'=>RecordFamilies::owner($off,$facts),'recordFamilies'=>$facts,'summary'=>null])->render());
+        $notice=$customer->query('//*[@data-piece="notice"]')->item(0)?->textContent??'';
+        expect(str_contains($notice,$facts['read_cause'])&&substr_count($notice,DomainPage::PAUSED)===1,'An overdue read keeps the reason Orders have paused changes');
+    }
     $families($facts,ucfirst($case),$checking);
 }
 // Paused records may mean Orders off or record checks not set up: customers get the plain not-read note, staff the account reason.

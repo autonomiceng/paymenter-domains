@@ -90,11 +90,12 @@ foreach(['immediate','suspended']as$mutation){
 require_once __DIR__.'/Support/storefront.php';require dirname(__DIR__).'/Domains/routes/owned.php';app('router')->getRoutes()->refreshNameLookups();
 $ownerPresenter=new Paymenter\Extensions\Servers\Domains\Services\OwnedDomains($clock,new Paymenter\Extensions\Servers\Domains\Services\OwnerPorts);
 same('Off',$ownerPresenter->present($compDomain->fresh(),false)->renewal,'Owned stop is Off on customer page');
-ServiceCancellation::create(['service_id'=>$d->service_id,'type'=>'end_of_period','reason'=>'Customer renewal display control']);same('Off',$ownerPresenter->present($d->fresh(),false)->renewal,'Native future cancellation is Off on customer page');
 Auth::login($staff);Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();$fact=fn(Paymenter\Extensions\Servers\Domains\Models\Domain $x,string $label)=>array_values(array_intersect_key(DomainDecisions::for($x->fresh())[$label],['value'=>1,'sub'=>1]));
+[, $paymentDetails]=$fact($d,'Renewal');
+ServiceCancellation::create(['service_id'=>$d->service_id,'type'=>'end_of_period','reason'=>'Customer renewal display control']);same('Off',$ownerPresenter->present($d->fresh(),false)->renewal,'Native future cancellation is Off on customer page');
 same(['Off','Cancels at period end'],$fact($d,'Renewal'),'Staff facts reflect native customer stop');expect(!isset(DomainDecisions::for($d->fresh())['Next invoice']),'Period-end cancellation reads as one state');
 $review->run($staff,$d->id,'resume',$ticket($d,'resume'),'Resume customer display control');same('On',$ownerPresenter->present($d->fresh(),false)->renewal,'Resume is On on customer page');
-[$resumed,$paid]=$fact($d,'Renewal');same('On',$resumed,'Staff facts reflect resumed state');expect(str_starts_with((string)$paid,'Paid by '),'A resumed renewal says how it is paid');same(['Off','Service cancellation pending'],$fact($pending->domain,'Renewal'),'Staff facts retain intent review');
+same(['On',$paymentDetails],$fact($d,'Renewal'),'Resume restores the payment details for staff');same(['Off','Service cancellation pending'],$fact($pending->domain,'Renewal'),'Staff facts retain intent review');
 Illuminate\Support\Facades\DB::table('domains_domains')->where('id',$pending->domain_id)->update(['status'=>'cancelled']);expect(!isset(DomainDecisions::for($pending->domain->fresh())['Renewal']),'Auto-renew does not apply once the domain is cancelled');Illuminate\Support\Facades\DB::table('domains_domains')->where('id',$pending->domain_id)->update(['status'=>'registration_pending']);
 // Real owned action modals and refusal/success copy, with no sensitive model form fill.
 Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();

@@ -8,6 +8,7 @@ require __DIR__.'/Support/owner-pages.php';
 require __DIR__.'/Support/staff-panel.php';
 \Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();
 use Illuminate\Http\Request;
+use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
 use Paymenter\Extensions\Servers\Domains\Services\{ManagementReadRecovery,ObservationProjection,OwnedDomains,OwnerPorts};
@@ -196,7 +197,7 @@ same($recoverable->id,$rows['nameservers']['id']??null,'Exhausted holds cannot h
 expect($rows['nameservers']['pending'],'The older held change remains pending');
 expect(count($hydrated)<=21,'A status poll hydrates at most three candidates per management action, independent of held history');
 echo 'Status poll hydrated '.count($hydrated)." operation candidates.\n";
-// The current DNS fact and its recovery helper are independent of an older completed change.
+// A failed read keeps the last confirmed DNS and the saved change, with recovery on the read notice.
 [$dnsDomain,$dnsDriver]=$holding(placeholderComFixtureName('pending-dns-fact-placeholder.com'));
 $dnsDomain->server->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
 $state->srv=[['service'=>'sip','protocol'=>'tcp','priority'=>0,'weight'=>5,'port'=>443,'target'=>'sip.example.com.']];
@@ -206,19 +207,21 @@ $inventory=static fn()=>['dns'=>['state'=>'complete','records'=>$state->dns],'sr
 $dnsOp=$submit($dnsDomain,$dnsDriver,'dns',['records'=>[['name'=>'@','type'=>'TXT','address'=>'saved record','mx_pref'=>10]],
     'preimage_digest'=>\Paymenter\Extensions\Servers\Domains\Services\ManagementPayload::digest([])]);
 same('succeeded',$management->run($dnsOp->id,$dnsDriver)->state,'DNS change completes before the later failed sync');
+$confirmedAt=$clock->now()->getTimestamp();
 $clock->instant=$clock->now()->modify('+1 minute');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
 \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::failPrimary($dnsDomain->fresh(),$clock->now());
 $dnsPage=Livewire\Livewire::actingAs($actor)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$dnsDomain->id]);
-$missing=(string)panelRowText($dnsPage->html(),'DNS records');
-expect(str_contains($missing,'Not read')&&str_contains($missing,'Use Sync now to read them.'),'Unread DNS keeps the current recovery instruction after a saved change');
-expect(str_contains($missing,'Saved.'),'The saved request remains a separate progress line under unread DNS');
+$confirmed=(string)panelRowText($dnsPage->html(),'DNS records');
+expect(str_contains($confirmed,'1 record')&&str_contains($confirmed,StaffTime::at($confirmedAt)),'DNS keeps its confirmed record and time after a failed read');
+expect(str_contains($confirmed,'Saved.'),'The saved request remains separate from the failed read');
+$notice=storefrontDom($dnsPage->html())->query('//*[@data-piece="notice"]//button[contains(@*[name()="wire:click"],"sync_now")]');
+same(1,$notice->length,'Staff can retry the failed read from its notice');
 same('Saved.',ManagementProgress::for($dnsDomain->fresh())['dns']['text'],'Failed sync does not rewrite the completed request');
 $dnsPage->assertSee('DNS records')->assertSee('Saved.');
 // Advance the engine and UI clocks before recording the recovered observation.
 $readAt=$clock->now()->modify('+1 minute');$clock->instant=$readAt;Carbon\Carbon::setTestNow($readAt);Carbon\CarbonImmutable::setTestNow($readAt);
 \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::save($dnsDomain->fresh(),$inventory(),$readAt);
 $dnsPage->call('pollManagement');$available=(string)panelRowText($dnsPage->html(),'DNS records');
-expect(str_contains($available,'1 record')&&str_contains($available,'1 SRV')
-    &&str_contains($available,'As of')&&str_contains($available,\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at($readAt->getTimestamp())),'Available DNS keeps its as-of time and SRV count beside management status');
-$dnsPage->assertSee('DNS records')->assertSee('Saved.');
+expect(str_contains($available,'1 record')&&str_contains($available,'1 SRV')&&str_contains($available,'Saved.'),'Recovered DNS retains both counts and the saved change');
+$dnsPage->assertSee(StaffTime::at($readAt->getTimestamp()));
 echo "Management pending controls, duplicate requests, local status and immediate start passed.\n";$nativeSuccessful=true;

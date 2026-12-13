@@ -5,7 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Services\{DepartureChecks,ObservationProjection};
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationRecords,ReadProjection};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value;
 /** No inferred completeness or edit grants. Last-good evidence remains historical after a failed read. */
 final class RecordFamilies
 {
@@ -15,8 +16,7 @@ final class RecordFamilies
         foreach($facts['rows'] as $family){$key=$family['kind'];
             $section=$management[$key]??['label'=>$family['label'],'actions'=>[],'url'=>null,'family_only'=>true];
             $section['family']=$family;
-            // Missing inventory must not revoke controls already granted by the native management projection.
-            // A legacy snapshot never read the settings families, so it cannot revoke their controls either.
+            // Missing inventory and legacy reads without settings cannot revoke controls granted by management.
             if(!$facts['current_read']||($facts['settings'][$key]['expectation']??null)==='unknown'){$management[$key]=$section;continue;}
             if($family['state']!=='complete'){
                 $allowed=$key!=='glue'?[]:($family['state']==='partial'&&RegistrarRegistry::namedGlue($facts['registrar_key']??'')
@@ -28,8 +28,7 @@ final class RecordFamilies
                 $section['fixed']=[...array_values(array_filter($section['fixed']??[],fn($r)=>($r['type']??null)!=='CAA')),...array_map(fn($r)=>['name'=>$r['name'],'type'=>'CAA','address'=>$r['value'],'ttl'=>$r['ttl']],$facts['caa'])];}
             $management[$key]=$section;
         }
-        // storedFlag() already requires current identity proof, including a confirmed management readback.
-        return new OwnedDomain(...[...get_object_vars($page),'management'=>$management]);
+        return new OwnedDomain(...[...get_object_vars($page),'management'=>$management,'recordNotice'=>$facts['notice']?$facts['read_cause'].$facts['customer_scope']:null]);
     }
     public static function dnsInventory(array $section): array
     {
@@ -40,10 +39,47 @@ final class RecordFamilies
         return $records;
     }
 
+    /** A single renderer for the two panels. A missing proof never borrows the time of the failed attempt. */
+    public static function value(array $row, Reader $reader): Value
+    {
+        $state=$row['state']; $kind=$row['kind']??null;
+        $note=($row[$reader===Reader::Staff?'staff':'customer']??'')?:null;
+        if ($state==='unsupported') { return Value::state(State::NotSupported,$reader,$note); }
+        if ($row['read_failed']??false) {
+            $proof=$row['confirmed']??null;
+            $refusal=$kind==='ds'?$note:null;
+            if (!$proof) { return Value::state(State::CouldntRead,$reader,$refusal); }
+            $at=isset($proof['at'])?Fact::date(strtotime($proof['at']),$reader):null; $v=$proof['value'];
+            if ($kind==='glue') {
+                $groups=[]; $items=[]; $dates=[];
+                foreach ($v as $host=>$entry) { $groups[$entry['at']][]=$reader===Reader::Staff?$host.' '.$entry['ip']:$host; }
+                if (!$v&&$proof['removed']) { $groups[$proof['removed']]=['0 records']; }
+                foreach ($groups as $when=>$lines) {
+                    array_push($items,...$lines);
+                    $dates[end($lines)]=Fact::date(strtotime($when),$reader,$when===$proof['at']?'Last full list':'Last confirmed');
+                }
+                $list=isset($groups[$proof['at']])?null:$at;
+                return Value::fact(Fact::lines($items?:['0 records'],$dates),$list?'Last full list':null,$list);
+            }
+            if ($kind==='ds'||is_bool($v)) { return Value::plain($v?Plain::On:Plain::Off,trim($refusal.' Last confirmed'),$at); }
+            $items=match($kind) {
+                'nameservers','contacts'=>array_values($v),
+                default=>[count($v).' '.($kind==='flags'?'setting':'record').(count($v)===1?'':'s')],
+            };
+            return Value::fact(Fact::lines($items),'Last confirmed',$at);
+        }
+        if ($state==='complete') { return Value::fact(Fact::names([$row['counted']])); }
+        $word=match(true){
+            ($row['limited']??false)=>$reader===Reader::Staff?State::Ok:State::NotSupported,
+            ($row['read_checking']??false)||($row['initial_read_pending']??false)=>State::Checking,
+            $state==='partial'&&$reader===Reader::Staff=>State::NeedsReview,default=>State::NotReadYet,
+        };
+        return Value::state($word,$reader,$note);
+    }
     public static function read(Domain $d,\DateTimeImmutable $now): array
     {
         $readable=true;
-        try{$status=ObservationProjection::recordStatus($d,$now);$hold=$d->observation['record_hold']['reason']??null;
+        try{$status=ObservationProjection::recordStatus($d,$now);$status=ReadProjection::failure($d,$status)+$status;$hold=$status['hold_reason'];
             $currentRead=$status['at']!==null&&($d->observation['record_failure']['identity']??null)!==ObservationRecords::identity($d);}
         catch(\Illuminate\Contracts\Encryption\DecryptException){$readable=false;$empty=clone $d;$empty->observation=[];$status=ObservationProjection::recordStatus($empty,$now);$hold=null;$currentRead=false;}
         // A definite absence is the departure check's finding, said on its own rows. The records keep their last read, so DNS stays usable.
@@ -70,53 +106,41 @@ final class RecordFamilies
                 $status['families']['dns']=[...$status['families']['dns'],'records'=>$dns['facts']['records'],'state'=>'complete','at'=>$dns['at']];
             }
         }
-        // Only queued, on-time read work can promise the first read; without it each family is Missing.
-        $initial=$readable&&!$cancelled&&$d->status==='active'&&$status['last_complete_at']===null&&!$hold&&!$status['read_code']&&!$status['read_stopped']&&!$status['records_paused']
+        $initial=$readable&&!$cancelled&&$d->status==='active'&&$status['last_complete_at']===null&&!$hold&&empty($status['primary'])&&!$status['read_code']&&!$status['read_stopped']&&!$status['records_paused']
             &&$status['next_read']!==null&&!$status['read_overdue'];
-        // A failed, stopped or overdue read is a problem staff fix (Missing, red). A read that has not happened yet is neutral (Not read).
-        // While suspected, the read retry state belongs to the departure check; only a record family hold is a records failure.
-        $failed=(bool)((!$absence&&(($status['read_code']??null)||($status['read_stopped']??false)||($status['read_overdue']??false)))||($status['failed_family']??null));
         $stopped=$status['read_stopped']||$status['resume'];
-        // Outside nameservers: one line on the DNS records row says where DNS, SRV and DS records live.
-        $outside=!$stopped&&$status['families']['dns']['expectation']==='unsupported';
+        $failed=!$absence&&!$notYet&&!$cancelled&&($stopped||$status['read_code']||$status['failed_family']||!empty($status['primary']));
+        $status['notice']=$failed?State::Failed:(!$absence&&!$notYet&&!$cancelled&&$status['read_overdue']?State::OutOfDate:null);
+        $confirmed=$failed&&$readable?ReadProjection::confirmed($d,$now):[];
+        $status['switches']=array_intersect_key($confirmed,array_flip(['locked','privacy','auto_renew']));
+        $outside=$status['families']['dns']['expectation']==='unsupported';
         $rows=[];$caa=[];$caaAt=null;
         foreach(['settings'=>['nameservers'=>'Nameservers','contacts'=>'Contacts','flags'=>'Domain settings'],'families'=>['dns'=>'DNS records','srv'=>'SRV records','ds'=>'DS records','glue'=>'Glue records']] as $group=>$labels){
             foreach($labels as $kind=>$label){$f=$status[$group][$kind];$state=$f['expectation']==='unsupported'?'unsupported':$f['state'];
                 $count=count($f['records']??($f['facts']['nameservers']??$f['facts']['contacts']??$f['facts']??[]));
                 if($kind==='flags'){$count=count(array_filter($f['facts']??[],static fn($value)=>$value!==null));}
                 $unit=match($kind){'nameservers'=>'nameservers','contacts'=>'contacts','flags'=>'settings',default=>'records'};if($count===1){$unit=rtrim($unit,'s');}
-                $roles=$kind==='contacts'?array_values(array_intersect(['registrant','admin','tech','billing'],array_keys($f['facts']['contacts']??$f['facts']??[]))):[];
-                $returned=$roles?implode(', ',array_map('ucfirst',$roles)).' returned; some contacts did not. ':$count.' '.$unit.' returned; some did not. ';
-                $checked=$count.' '.$unit.' checked.';
-                // A stopped read won't refresh anything; the page notice names Resume sync.
-                $next=($status['read_stopped']??false)?'':($kind==='contacts'?'Refresh contacts before editing.':($kind==='nameservers'?'Refresh nameservers before editing.':'Sync this domain before editing.'));
+                $counted=$count.' '.$unit;
                 $limit=match(true){$kind==='dns'&&$outside=>'Get DNS, SRV and DS records from your DNS host.',$kind==='srv'&&!$outside=>'We can’t verify SRV priority.',default=>''};
                 $rows[]=['read_stopped'=>$stopped,...array_intersect_key($status,array_flip(['next_read','read_checking','read_cause','records_paused'])),'initial_read_pending'=>$initial,'read_failed'=>$failed,'count'=>$count,'kind'=>$kind,'label'=>$label,'state'=>$state,'value'=>ucfirst($state),'at'=>$f['at'],'last_good_at'=>$f['last_good_at'],
-                    'customer'=>match($state){'complete'=>$checked,'partial'=>$count.' '.$unit.' read. We’re checking the rest. Editing will return when the check finishes.','unsupported'=>$stopped?'These records cannot be read here.':($kind==='srv'&&$limit?$limit.' Ask support for changes.':$limit),default=>'We’re checking these records.'},
-                    'staff'=>match($state){'complete'=>$checked,'partial'=>$returned.$next.' Valid siblings are retained; whole-list editing stays blocked.','unsupported'=>$stopped?'No supported read contract. This is not an empty record list.':$limit,default=>'No current complete read. Sync this domain.'}];
+                    'confirmed'=>$confirmed[$kind]??null,'counted'=>$counted,
+                    'customer'=>$kind==='srv'&&$limit?$limit.' Ask support for changes.':$limit,
+                    'staff'=>$limit];
                 $index=array_key_last($rows);
-                if($cancelled){$rows[$index]['value']='Not applicable';$rows[$index]['staff']=$rows[$index]['customer']='Registration cancelled; no registrar records to check';}
-                elseif($kind==='glue'&&RegistrarRegistry::namedGlue($d->registrar_key)&&$state==='partial'){
-                    $known=count($f['candidates']??[]);$failedGlue=(bool)($f['read_failed']??false);
-                    $found=$count.' glue '.($count===1?'record':'records');
-                    $explanation=$failedGlue?"Our last check of the known hosts didn't finish, so the saved records are kept. This registrar can't list every glue record."
-                        :"This registrar can't list every glue record, ".($known?'so we check the '.$known.' '.($known===1?'host':'hosts').' we know about and found '.$found.'.':'and we know of no hosts to check.');
-                    $rows[$index]['staff']=$explanation.' You can change glue records one at a time, but not replace the whole list.';
-                    // A finished check of the known hosts is all this registrar allows, so staff have nothing to review.
-                    $rows[$index]['limited']=!$failedGlue;
-                    // Enom checks named hosts only: the row lists the ones we know, and support handles one not shown. Customers never see the registrar name.
-                    $rows[$index]['customer']=$failedGlue
-                        ? 'Our last check of the known hosts didn’t finish.'
-                        : 'The registrar can’t list every glue record.';
-                    $rows[$index]['support']=true;
+                if($cancelled){$rows[$index]['value']='Not applicable';}
+                if($kind==='glue'){
+                    $rows[$index]['hosts']=array_keys($f['records']??[]);
+                    if(RegistrarRegistry::namedGlue($d->registrar_key)&&$state==='partial'&&empty($f['read_failed'])){
+                        $rows[$index]['limited']=$rows[$index]['support']=true;
+                        $rows[$index]['staff']=$rows[$index]['customer']='The registrar can’t list every glue record.';
+                    }
                 }
-                // A full list shows its hosts, so only an empty one needs words.
-                elseif($kind==='glue'&&$state==='complete'){$rows[$index]['customer']=$count?'':'No glue records.';}
-                if($kind==='glue'){$rows[$index]['hosts']=array_keys($f['records']??[]);}
                 if($kind==='dns'){
                     $records=$f['records']??[];
                     if($records&&$state==='unknown'){$caaAt=$f['at'];}
                     if(!$records&&$state!=='complete'){$records=$f['last_good']['records']??[];$caaAt=$f['last_good_at'];}
+                    if(!$currentRead&&isset($confirmed['dns'])){$records=$confirmed['dns']['value'];$caaAt=$confirmed['dns']['at'];}
+                    $status['caa_shared']=$state!=='unsupported'&&$caaAt&&$caaAt===($confirmed['dns']['at']??null)&&$records===$confirmed['dns']['value'];
                     foreach($records as $record){
                         if(($record['type']??null)!=='CAA'){continue;}
                         $caa[]=['name'=>$record['name']??'@','type'=>'CAA','value'=>$record['address']??'','ttl'=>$record['ttl']??null];
@@ -124,8 +148,12 @@ final class RecordFamilies
                 }
             }
         }
+        $missing=array_column(array_filter($rows,fn($row)=>$row['kind']===$status['failed_family']||(!in_array($row['state'],['complete','unsupported'],true)&&empty($row['limited']))),'kind');
+        $ownership=array_intersect($missing,['flags','contacts']);
+        $status['staff_scope']=$failed?' This affects Registrar records'.(!$missing||in_array('flags',$missing,true)?' and Registration.':'.'):'';
+        $status['customer_scope']=match(true){!$failed=>'',!$missing||($ownership&&array_diff($missing,$ownership))=>' This affects both DNS and Ownership and transfer.',
+            $ownership!==[]=>' This affects Ownership and transfer.',default=>' This affects DNS.'};
         if($cancelled){$status['stale']=false;}
-        // A due read that has not started waits its turn in the account's read queue: staff read that, not a past time as the next read.
         return [...$status,'read_failed'=>$failed,'read_queued'=>$status['next_read']!==null&&$status['next_read']<=$now->getTimestamp(),'initial_read_pending'=>$initial,'registrar_key'=>$d->registrar_key,'cancelled_without_records'=>$cancelled,'not_at_registrar'=>$notYet,'current_read'=>$currentRead,'rows'=>$rows,'caa'=>$caa,'caa_at'=>$caaAt,'staff_hold'=>match($hold){'budget_exhausted','call_cap'=>'Account call limit reached.','caa_unsupported'=>'CAA records cannot be read from Enom here. Manage DNS at Enom.',default=>null}];
     }
 }

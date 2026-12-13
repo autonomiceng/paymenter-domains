@@ -76,6 +76,7 @@ Livewire::actingAs($metadataViewer)->test(ViewDomain::class,['record'=>$pending-
 // Resume sync waits for the registration, so a stopped sync links the open registration request that the status line does not name.
 $operation->update(['state'=>'queued','safe_code'=>null]);
 $pending->update(['observation'=>[]]);ObservationRecords::hold($pending->fresh(),'records_unavailable',new DateTimeImmutable());
-Livewire::actingAs($metadataViewer)->test(ViewDomain::class,['record'=>$pending->id])
-    ->assertSee('Registrar records can sync after registration is confirmed.')->assertSee('Check request #'.$request->id);
+$blockedPage=Livewire::actingAs($metadataViewer)->test(ViewDomain::class,['record'=>$pending->id])
+    ->assertSee('Registrar records can sync after registration is confirmed.');
+$checkLink($blockedPage->html());
 echo "Pending registration staff evidence passed.\n"; $nativeSuccessful=true;

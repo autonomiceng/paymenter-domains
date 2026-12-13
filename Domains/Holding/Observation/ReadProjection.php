@@ -1,0 +1,89 @@
+<?php
+// MIT, Copyright (c) 2026 Autonomic Engineering.
+declare(strict_types=1);
+namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
+use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Paymenter\Extensions\Servers\Domains\Services\{ObservationProjection,OwnedDomains};
+/** Display evidence only. A failed primary lookup can coexist with an earlier or later incomplete discovery. */
+final class ReadProjection
+{
+    public static function failure(Domain $d, array $job): array
+    {
+        $failure=$d->observation['record_failure']??null;
+        if (($failure['identity']??null)!==ObservationRecords::identity($d)) { $failure=null; }
+        $hold=ObservationRecords::held($d)?$d->observation['record_hold']:null;
+        $time=static fn($at)=>is_int($at)?$at:strtotime($at??'');
+        if ($failure && (!$hold || $time($failure['at']??null)>=$time($hold['at']??null))) { $hold=null; }
+        $reason=$hold['reason']??null; $family=$hold['family']??($reason==='glue_unavailable'?'glue':null);
+        $current=$hold??$failure; $primary=$failure!==null&&$hold===null;
+        $code=$current['code']??$job['read_code'];
+        $when=max($time($job['read_failed_at']??null),$time($current['at']??null));
+        $cause=match(true) {
+            $job['read_code']&&!in_array($job['read_code'],['records_incomplete','read_failed','read_deadline','read_no_evidence','read_exception'],true)=>$job['read_cause'],
+            $family!==null=>'The check stopped at '.self::family($family).'.',
+            $code==='read_deadline'=>'The registrar read timed out.',
+            $code==='read_failed'||$primary=>'The registrar read failed.',
+            $hold!==null=>'The registrar read didn’t finish.',
+            default=>$job['read_cause']??null,
+        };
+        return ['read_failed_at'=>$when?gmdate(DATE_ATOM,$when):null,'failed_family'=>$family,'read_cause'=>$cause,'hold_reason'=>$reason,'primary'=>$primary];
+    }
+    public static function family(string $kind): string
+    {
+        if (in_array($kind,['nameservers','contacts'],true)) { return $kind; }
+        return match($kind) { 'srv'=>'SRV records','ds'=>'DNSSEC records','glue'=>'glue records',
+            'flags'=>'lock, auto-renew and privacy settings','dns'=>'DNS records',default=>'the domain records' };
+    }
+    /** The proof for each value travels with its time. A partial discovery advances only the facts it returned. */
+    public static function confirmed(Domain $d, \DateTimeImmutable $now): array
+    {
+        $batch=ObservationRecords::current($d,$now); $proof=[];
+        $keep=static function(string $kind, mixed $value, ?string $at, ?int $sequence=null) use (&$proof): void {
+            if ($value===null||!$at||!strtotime($at)) { return; }
+            $old=$proof[$kind]??null;
+            if ($old && ($sequence!==null&&isset($old['sequence'])?$sequence<=$old['sequence']:strtotime($at)<strtotime($old['at']))) { return; }
+            $proof[$kind]=compact('value','at','sequence');
+        };
+        $owner=static fn(array $facts)=>OwnedDomains::owner($facts['contacts']??[]);
+        foreach ([...($batch['families']??[]),...($batch['settings']??[])] as $kind=>$row) {
+            $complete=($row['state']??null)==='complete';
+            $good=$complete?$row:($row['last_good']??[]);
+            $at=$good['at']??($complete?$batch['at']:null); $facts=$good['facts']??[];
+            $value=match($kind) {
+                'nameservers'=>($facts['nameservers']??[])?:null,'contacts'=>$owner($facts),
+                'flags'=>array_filter($facts,'is_bool')?:null, default=>$good['records']??null,
+            };
+            $keep($kind,$value,$at,$complete?$batch['sequence']:null);
+            if ($kind==='contacts'&&!$complete) { $keep($kind,$owner($row['facts']??[]),$row['at']??$batch['at']); }
+            if ($kind==='flags') { foreach ([$good,$row] as $source) {
+                foreach (array_filter($source['facts']??[],'is_bool') as $key=>$flag) { $keep($key,$flag,$source['at']??$batch['at']); }
+            } }
+        }
+        $ns=ObservationProjection::nameservers($d);
+        if ($ns?->state==='observed') { $keep('nameservers',$ns->nameservers,$ns->at); }
+        $snapshot=$d->observation['facts']??[];
+        if (ObservationProjection::matches($d,$snapshot)) {
+            foreach (['auto_renew','locked','privacy'] as $key) { $keep($key,$snapshot[$key]??null,$snapshot['at']??null); }
+        }
+        foreach (['lock'=>'locked','privacy'=>'privacy'] as $section=>$key) {
+            $saved=$d->observation['sections'][$section]??[];
+            if (!ObservationProjection::matches($d,$saved)) { continue; }
+            $facts=$saved['facts']??[];
+            $keep($key,$key==='locked'?($facts['locked']??null):($facts['privacy']['enabled']??$facts['enabled']??null),$saved['at']??null);
+        }
+        $list=$proof['glue']??null; $hosts=array_map(fn($ip)=>['ip'=>$ip,'at'=>$list['at']],$list['value']??[]);
+        foreach (ObservationProjection::confirmedReads($d,display:true)[0] as ['op'=>$op,'read'=>$read]) {
+            if (($read['confirmed']??true)!==true) { continue; }
+            $facts=$read['facts']; $at=$read['at']; $seq=$read['sequence']??null;
+            $kind=match($op->action) { 'ds_add','ds_delete'=>'ds', 'glue_add','glue_delete','glue_update'=>'glue',default=>$op->action };
+            if ($kind==='contacts'&&in_array($op->payload['role']??null,['registrant','all'],true)) { $keep($kind,$owner($facts),$at,$seq); }
+            if (in_array($kind,['dns','srv','ds'],true)) { $keep($kind,$facts['sequence_preimage']['records']??$facts['records']??null,$at,$seq); }
+            if ($kind==='auto_renew_off') { $keep('auto_renew',$facts['auto_renew']??null,$at,$seq); }
+            if ($kind==='glue'&&isset($facts['host'])&&(isset($list['sequence'],$seq)?$seq>$list['sequence']:strtotime($at)>=strtotime($list['at']??''))) {
+                if (isset($facts['ip'])) { $hosts[$facts['host']]=['ip'=>$facts['ip'],'at'=>$at]; } else { unset($hosts[$facts['host']]); $removed=$at; }
+            }
+        }
+        if ($hosts||$list) { $proof['glue']=['value'=>$hosts,'at'=>$list['at']??null,'removed'=>$removed??null]; }
+        return $proof;
+    }
+}

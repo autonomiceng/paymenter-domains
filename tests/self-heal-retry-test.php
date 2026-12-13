@@ -3,6 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/Support/owner-records.php';
 use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Presentation\State;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,DomainObservation,ObservationSchema,ReadDeferred};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
@@ -16,26 +17,21 @@ $familyViews=static function()use(&$d,$clock,$page):array {
  $facts=\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d->fresh(),$clock->now());
  return ['staff'=>view('domains::partials.record-families',['recordFamilies'=>$facts,'staff'=>true])->render(),'customer'=>$page()];
 };
-$assertFamily=static function(string $label,?int $queued=null,?string $cause=null,string $kind='dns',bool $stopped=false)use($familyViews):void {
+$assertFamily=static function(?State $expected,?int $queued=null,string $kind='dns')use($familyViews,$clock,&$d):void {
+ $status=\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d->fresh(),$clock->now());
  foreach($familyViews() as $surface=>$html){
   $dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="utf-8" ?>'.$html);$xp=new DOMXPath($dom);
-  $nodes=$xp->query('//span[@data-record-family="'.$kind.'"]');expect($nodes->length>0,$surface.' renders the '.$kind.' family');
-  // Customers see no mark for a complete read; the row says how many records it found. An unread record is calm for
-  // customers: Not read, with one note above the rows.
-  $shown=$surface==='customer'&&$label==='Complete'?'':($surface==='customer'&&$label==='Missing'?\Paymenter\Extensions\Servers\Domains\Presentation\State::NotReadYet->label():$label);
-  foreach($nodes as $node){same($shown,trim($node->textContent),$surface.' family label');
-   if($label==='Complete'&&$shown!==$label){same(1,$xp->query('./following-sibling::span[contains(@class,"domains-row__v") and normalize-space(.)="0 records"]',$node->parentNode)->length,'Customer complete family shows its record count');}
-   same($label==='Missing'&&$surface==='staff'?1:0,$xp->query('.//svg',$node)->length,$surface.' warning icon only for staff Missing');
-   $row=$node->parentNode;
-   // ui-r15 R3: the queued read and the cause are said once above the rows, not on each row. Before the first read
-   // customers see that we are checking with the registrar; staff see the queued time.
-   if($queued!==null){expect(($surface==='customer'?substr_count($html,e(\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::INITIAL_READ))===1:$xp->query('//time[@datetime="'.gmdate(DATE_ATOM,$queued).'"]')->length>0)&&$xp->query('.//time',$row)->length===0,$surface.' shows the queued read once, above the rows');}
-   // Once the read stopped, the staff records head keeps the count, the cause in words and the time, said once.
-   if($cause!==null&&$stopped&&$surface==='staff'){expect(substr_count($dom->textContent,'Stopped after 5 attempts. '.$cause)===1&&substr_count($dom->textContent,$cause)===1,'staff records head says the stopped count and cause once');}
-   elseif($cause!==null&&$stopped&&$surface==='customer'){same(1,substr_count($dom->textContent,\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::READ_HELD),'The customer stopped-read notice is said once');expect(!str_contains($dom->textContent,$cause),'Customer notice does not repeat the staff failure cause');}
-   elseif($cause!==null&&$surface==='customer'){same(1,substr_count($dom->textContent,\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::NOT_READ_NOTE),'Customers get one plain not-read note');expect(!str_contains($dom->textContent,$cause),'Customer note does not repeat the read cause');}
-   elseif($cause!==null){expect(str_contains($dom->textContent,$cause)&&!str_contains($row->textContent,$cause),$surface.' shows safe cause once, above the rows');}
+  $node=$xp->query('//*[@data-record-family="'.$kind.'"]')->item(0);
+  expect($node!==null,$surface.' renders the '.$kind.' family');
+  if($queued!==null){
+   same($expected->label(),trim($node->textContent),$surface.' checks the first read');
+   expect($surface==='customer'?substr_count($html,e(\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::INITIAL_READ))===1:$xp->query('//time[@datetime="'.gmdate(DATE_ATOM,$queued).'"]')->length>0,$surface.' shows one queued read');
+  }elseif($expected===null){
+   expect(preg_match('/^0\b/',trim($node->textContent))===1&&$xp->query('.//time',$node)->length===1,$surface.' keeps the dated complete '.$kind.' count');
+  }else{
+   same($expected->label(),trim($node->textContent),$surface.' unread state');
   }
+  if($surface==='customer'&&$queued===null){same(1,substr_count($dom->textContent,$status['read_cause']),'One cause above the unread rows');}
  }
 };
 // Discover creates a due-now row. Yield at the existing catalogue seam before claiming any work.
@@ -43,19 +39,19 @@ $queued=$clock->now()->getTimestamp();
 try {
  $worker->turn($queue,$guard,static function()use($d,$clock,$queued,$assertFamily):void {
   same($queued,(int)HoldingObservationWork::current($d->fresh())->sole()->due_at,'Discover schedules the first read now');
-  $clock->instant=$clock->now()->modify('+5 seconds');$assertFamily('Checking',$queued);
+  $clock->instant=$clock->now()->modify('+5 seconds');$assertFamily(State::Checking,$queued);
   throw new ReadDeferred('Synthetic catalogue capacity yield before claim.');
  });
 } catch(ReadDeferred) {}
-$clock->instant=$clock->now()->setTimestamp($queued+20*60);$assertFamily('Checking',$queued); // A normal discovery batch queues up to 25 one-minute account turns.
+$clock->instant=$clock->now()->setTimestamp($queued+20*60);$assertFamily(State::Checking,$queued); // A normal discovery batch queues up to 25 one-minute account turns.
 $current=HoldingObservationWork::current($d->fresh());$current->update(['due_at'=>0,'claim'=>str_repeat('w',32),'lease_until'=>$clock->now()->getTimestamp()+300]);
-$assertFamily('Checking',0); // An active worker lease is still an in-progress read, even after its due time.
+$assertFamily(State::Checking,0); // An active worker lease is still an in-progress read, even after its due time.
 $current->update(['due_at'=>$queued,'claim'=>null,'lease_until'=>0]);
-$clock->instant=$clock->now()->setTimestamp($queued+31*60);$assertFamily('Missing',cause:'The scheduled registrar read is overdue.');
+$clock->instant=$clock->now()->setTimestamp($queued+31*60);$assertFamily(State::NotReadYet);
 $observation->during=static fn()=>throw new DomainException('Registrar read failed.');
 same('read_failed',$worker->turn($queue,$guard),'Transient primary failure is retained');
 expect(!HoldingObservationWork::stopped($d->fresh()),'First transient failure schedules an automatic retry');
-$assertFamily('Missing',cause:'The registrar read failed.');
+$assertFamily(State::CouldntRead);
 $q=HoldingObservationWork::current($d->fresh());$job=(clone $q)->sole();same(60,$job->due_at-$clock->now()->getTimestamp(),'First retry uses bounded backoff');
 same('idle',$worker->turn($queue,$guard),'No retry before due time');
 $clock->instant=$clock->now()->modify('+60 seconds');same('refreshed',$worker->turn($queue,$guard),'Transient recovery needs no staff action');
@@ -66,7 +62,10 @@ for($try=1;$try<=5;$try++){
  same('read_failed',$worker->turn($queue,$guard),'Family failure keeps its safe code');$job=(clone $q)->sole();same($try,(int)$job->tries,'Failure count is durable');
  if($try<5){expect(!HoldingObservationWork::stopped($d->fresh()),'Retry remains active before exhaustion');$clock->instant=$clock->now()->setTimestamp((int)$job->due_at);}
 }
-expect(HoldingObservationWork::stopped($d->fresh()),'Five failures stop with their exact cause');$assertFamily('Missing',cause:'The registrar read failed.',kind:'srv',stopped:true);same('The registrar read failed.',\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::status($d->fresh())['read_cause'],'The page notice names the exact cause');$assertFamily('Complete');$calls=count($state->calls);$clock->instant=$clock->now()->modify('+2 days');
+expect(HoldingObservationWork::stopped($d->fresh()),'Five failures stop with their exact cause');
+$assertFamily(State::CouldntRead,kind:'srv');$assertFamily(null);
+same('srv',\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d->fresh(),$clock->now())['failed_family'],'Exhaustion identifies the failed family');
+$calls=count($state->calls);$clock->instant=$clock->now()->modify('+2 days');
 same('idle',$worker->turn($queue,$guard),'Exhausted current work stays stopped');same($calls,count($state->calls),'Exhaustion does not loop');
 // Legacy stopped work has no retry receipt. A repaired, verified account gets one recovery only.
 $p=$d->fresh()->observation;unset($p['read_retry']);$d->fresh()->update(['observation'=>$p]);$q->update(['safe_code'=>'configuration_unverified','tries'=>5]);$state->fault='';

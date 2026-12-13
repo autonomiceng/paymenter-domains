@@ -83,8 +83,13 @@ same(false,isset($f['Glue records']),'No staff glue row without records');
 $beforeGlue=$active->fresh()->observation;$glueHost='ns1.'.$active->domain;
 ObservationRecords::save($active->fresh(),['glue'=>['state'=>'partial','records'=>[$glueHost=>'8.8.8.8']]],new DateTimeImmutable('2026-10-20T15:05:00+00:00'));
 same([[$glueHost.' 8.8.8.8'],null,'2026-10-20T15:05:00+00:00'],[$value($active,'Glue records'),$sub($active,'Glue records'),DomainDecisions::for($active->fresh())['Glue records']['asOf']??null],'Staff glue includes host, address and read time');
-$gluePage=strip_tags(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertSee('Glue records')->assertSee($glueHost)->assertSee('8.8.8.8')->html());
-expect(str_contains($gluePage,'As of Oct 20, 2026')&&!str_contains($gluePage,'2026-10-20T15:05'),'Read times follow the date rule');
+// Only an independent confirmation needs its own timestamp beside the host.
+$hostAt=new DateTimeImmutable('2026-10-21T13:20:00+00:00');
+\Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords::prepared($active->fresh(),['glue'=>['host'=>$glueHost,'ip'=>'8.8.8.8']],$hostAt);
+$gluePage=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertSee('Glue records')->assertSee($glueHost)->assertSee('8.8.8.8')->html();
+$dom=new DOMDocument;@$dom->loadHTML($gluePage);
+$times=(new DOMXPath($dom))->query('//*[@data-piece="row"][starts-with(normalize-space(.),"Glue records")]//time');
+same([$hostAt->getTimestamp()],array_map(fn($t)=>strtotime($t->getAttribute('datetime')),iterator_to_array($times)),'Glue keeps the later host confirmation in a localizable time');
 // One record projection serves DNS, glue rows, timestamps and drift; lock/privacy retain their own reads.
 $glueDnsSetting=App\Models\Server::findOrFail($active->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
 DB::flushQueryLog();DB::enableQueryLog();DomainDecisions::for($active->fresh());$recordQueries=DB::getQueryLog();DB::disableQueryLog();
@@ -100,7 +105,6 @@ same(['Synthetic registrar','Enom, Test, orders paused'],[$f['Registrar']['value
 DB::table('domains_accounts')->where('server_id',$active->server_id)->update(['processing_enabled'=>true]);$f=DomainDecisions::for($active);
 same(['Synthetic registrar','Enom, Test'],[$f['Registrar']['value'],$f['Registrar']['sub']],'Registrar account name and registrar sub-line');
 same(['Yes','On','Off'],[$f['In registrar account']['value'],$f['Transfer lock']['value'],$f['Registrar auto-renew']['value']],'Synced registrar facts');
-same('Off on purpose. Example Hosting renews the domain after the invoice is paid, so you are never charged by the registrar directly.',$f['Registrar auto-renew']['sub'],'Registrar auto-renew says why it is off');
 same([null,'Fills in by itself within a day'],[$f['Last sync']['value'],$f['Last sync']['sub']],'Never synced is Missing with its cause');
 // Core sync cannot populate on-demand DNS inventory; staff needs the record-read action in either state.
 $dnsSetting=App\Models\Server::findOrFail($active->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
@@ -202,15 +206,15 @@ expect(!isset($f['Auto-renew']),'Auto-renew and renewal invoices are one row');
 same(today()->addDays(120-21)->format('M j, Y'),$f['Next invoice']['value'],'Next invoice from the billing calendar');
 expect(!isset($f['Open invoice']),'Open invoice hidden when none');
 same("The registrar's own auto-renew. Keep it off: Example Hosting renews after the customer pays.",DomainDecisions::help()['Registrar auto-renew'],'Registrar auto-renew help');
-// "Off on purpose" belongs only on a registrar auto-renew that was seen off. On gets the keep-it-off help; not yet read gets neither.
+// Only a confirmed Off explains how we renew after payment.
 $autoRenew=$active->fresh()->observation;
 foreach (['off'=>[false,'Off',true],'on'=>[true,'On',false],'unknown'=>[null,null,false]] as $case=>[$seen,$shown,$off]) {
     $saved=$autoRenew;if ($seen===null) { unset($saved['facts']['auto_renew']); } else { $saved['facts']['auto_renew']=$seen; }
     $active->fresh()->update(['observation'=>$saved]);$fact=DomainDecisions::for($active->fresh())['Registrar auto-renew'];
     same($shown,$fact['value'],'Registrar auto-renew reflects the last observed setting: '.$case);
-    expect(str_starts_with((string)$fact['sub'],'Off on purpose')===$off,'Off on purpose only when seen off: '.$case);
+    same($off,$fact['sub']===$f['Registrar auto-renew']['sub'],'Renewal explanation only when seen off: '.$case);
     $page=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id]);
-    $off?$page->assertSee('Off on purpose'):$page->assertDontSee('Off on purpose');
+    $off?$page->assertSee($fact['sub']):$page->assertDontSee($f['Registrar auto-renew']['sub']);
 }
 $active->fresh()->update(['observation'=>$autoRenew]);
 DB::table('domains_domains')->where('id',$active->id)->update(['provider_expires_at'=>null]);
@@ -244,7 +248,7 @@ $renewalRow=static function(string $html):array{$doc=new DOMDocument();@$doc->lo
     return [1,'Auto-renew '.$t($x->query('.//*[contains(@class,"domains-panel-row-v")]',$rows->item(0))->item(0)),array_values(array_filter(array_map($t,iterator_to_array($x->query('.//button',$rows->item(0)))),fn(string $b)=>in_array($b,HoldingActions::LABELS,true)))];};
 $on=$renewalRow(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertSuccessful()->html());
 same([1,[]],[$on[0],$on[2]],'One Renewal row, with no Stop or Resume for a viewer');
-expect(str_starts_with($on[1],'Auto-renew On Paid by '),'The On row says how the renewal is paid: '.$on[1]);
+same('Auto-renew On '.$sub($active,'Renewal'),$on[1],'The On row shows the renewal payment details');
 DB::table('domains_domains')->where('id',$active->id)->update(['renewal_policy'=>encrypt(json_encode([...$policy,'renewals_stopped'=>true]),false)]);
 same([1,'Auto-renew Off Stopped by staff',[]],$renewalRow(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertSuccessful()->html()),'The Renewal row says Off, Stopped by staff');
 DB::table('domains_domains')->where('id',$active->id)->update(['renewal_policy'=>encrypt(json_encode($policy),false)]);
@@ -289,7 +293,7 @@ Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable($active->doma
 $synced=Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable($active->domain)->instance();
 same(State::NeedsReview->label(),$synced->getTable()->getColumn('status')->record($synced->getTableRecords()->firstWhere('id',$active->id))->getState(),'A stopped sync asks staff to look');
 same('success',DomainDecisions::listTone(['tone'=>'success'],null),'A healthy row stays green in the list');same('danger',DomainDecisions::listTone(['tone'=>'danger'],'failed'),'A stopped sync never softens a worse status');
-Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$active->id])->assertSee('The registrar read stopped.')->assertSee('Resume sync')->assertSee('Read stopped')->assertSee('Stopped after 5 attempts.')->assertDontSee('Cause: read_unavailable.');
+Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$active->id])->assertSee('The registrar read stopped.')->assertSee('Resume sync')->assertDontSee('Read stopped')->assertSee('Stopped after 5 attempts.')->assertDontSee('Cause: read_unavailable.');
 Auth::setUser($staff);$stoppedHead=DomainNotices::head($active->fresh(),DomainDecisions::status($active->fresh()));
 same('warning',$stoppedHead['tone'],'Active over a stopped sync turns amber');
 expect(str_contains((string)$stoppedHead['step'],'The registrar read stopped. Use Resume sync below.')&&!str_contains((string)$stoppedHead['step'],'data-domains-tone'),'The state is the one mark');
@@ -298,6 +302,19 @@ Auth::setUser($viewer);expect(str_contains((string)DomainNotices::head($active->
 Auth::setUser($staff);
 $request=static fn(string $key,string $state,string $code,array $more=[])=>$active->operations()->create(['server_id'=>$active->server_id,'registrar_key'=>$active->registrar_key,'account_fingerprint'=>$active->account_fingerprint,
     'service_id'=>$active->service_id,'authority_generation'=>$active->authority_generation,'operation_key'=>$key,'action'=>'contacts','state'=>$state,'safe_code'=>$code,...MoneyFacts::blank(),'cost'=>[],...$more]);
+// A queued renewal that has not been sent needs funding, but does not block changes during a stopped read.
+$renewal=$request('renewal-funds-ui','queued','registrar_balance_insufficient_or_unknown',['action'=>'renew','term'=>1]);
+ObligationAlerts::record($active->fresh(),'renewal_funds',$timestamp,(int)$renewal->id);
+$fundsPage=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->html();
+$fundsNotice=panelNoticesText($fundsPage);
+$fundsCause=DomainDecisions::alertCause('renewal_funds');
+$fundsUrl=DomainNotices::requestUrl(['request'=>$renewal->id]);
+same([false,true,1,1],[str_contains($fundsNotice,'Changes are on hold'),str_contains($fundsNotice,$fundsCause),
+    substr_count(html_entity_decode(strip_tags($fundsPage),ENT_QUOTES),$fundsCause),count(array_keys(panelNoticeLinks($fundsPage),$fundsUrl,true))],
+    'A stopped read keeps one renewal funds reason and its request link without claiming a change hold');
+DB::table('domains_obligation_alerts')->where('operation_id',$renewal->id)->delete();
+DB::table('domains_operations')->where('id',$renewal->id)->delete();
+Auth::setUser($staff);
 $headOf=static fn(?int $held=null)=>(string)DomainNotices::head($active->fresh(),DomainDecisions::status($active->fresh()),$held)['step'];
 $done=$request('done-ui','succeeded','readback_confirmed');
 expect(!str_contains($headOf(),'Check request'),'A finished request is no step for staff');
@@ -355,10 +372,11 @@ foreach(['cancelled','registration_rejected','transfer_rejected'] as $endedStatu
     expect(!str_contains((string)$ds['sub'],'Sync this domain.'),'An ended domain without queued reads has no DS sync instruction: '.$endedStatus);
 }
 foreach(['history_limit'=>'Missing: saved record history needs a fresh read. Use Sync now to refresh DNS records.','ownership_drift'=>'Sync stopped: domain is not in the registrar account.',
-    'glue_unavailable'=>"Couldn't read glue records. Other domain facts were saved.",
-    'records_unavailable'=>"Sync stopped: couldn't read DNS records.",'unmapped_reason_code'=>'Sync stopped: DNS record check failed.'] as $reason=>$title){
+    'glue_unavailable'=>null,'records_unavailable'=>null,'unmapped_reason_code'=>null] as $reason=>$title){
     ObservationRecords::hold($active->fresh(),$reason,new DateTimeImmutable('2026-10-18T12:00:00Z'));
-    same($title,DomainNotices::notice($active->fresh())['title'],'Record hold notice '.$reason);
+    $shown=DomainNotices::notice($active->fresh());
+    if ($title!==null) { same($title,$shown['title'],'Directed recovery for '.$reason); }
+    else { expect($shown['resume']&&!str_contains($shown['title'],$reason),'Safe recovery for '.$reason); }
     same($reason==='ownership_drift'?'No':'Yes',$value($active,'In registrar account'),'In registrar account follows the hold');
 }
 $p=$active->fresh()->observation;unset($p['record_hold']);$active->fresh()->update(['observation'=>$p]);
@@ -472,7 +490,7 @@ same(['Oct 20, 2026, 3:05 PM UTC',null],[$value($active,'Last sync'),$sub($activ
 $work=DB::table('domains_observation_work')->insertGetId(['server_id'=>$active->server_id,'account_fingerprint'=>$active->account_fingerprint,
     'domain_id'=>$active->id,'generation'=>$active->authority_generation,'due_at'=>0,'safe_code'=>'read_unavailable','tries'=>1]);
 same(null,$sub($active,'Last sync'),'The stopped row leaves the cause to the page notice');
-Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertSee('The registrar read stopped.')->assertSee('Ask staff who can resume sync.')->assertSee('Read stopped');
+Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertSee('The registrar read stopped.')->assertSee('Ask staff who can resume sync.')->assertDontSee('Read stopped');
 DB::table('domains_observation_work')->where('id',$work)->delete();
 Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertSeeInOrder(['Service',\Paymenter\Extensions\Servers\Domains\Presentation\State::CouldntRead->label(),'Customer, order or service missing'])->assertSee('Unpaid renewal invoice cancelled');
 // held requests and unreadable data need staff even without saved alert rows.
@@ -489,7 +507,7 @@ $nameservers=static function()use($viewer,$unreadDomain):array{
     $html=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$unreadDomain->id])->html();
     $row=preg_match('/>\s*Nameservers\s*</',$html,$at,PREG_OFFSET_CAPTURE)?substr($html,$at[0][1],2500):'';
     preg_match('/Not read yet|Couldn&#039;t read|Couldn\'t read/',$row,$m);
-    return [isset($m[0])?html_entity_decode($m[0],ENT_QUOTES):null,str_contains($row,'data-domains-tone="err"'),str_contains($html,'Registrar read failed'),str_contains($html,'Registrar records are out of date'),$row];
+    return [isset($m[0])?html_entity_decode($m[0],ENT_QUOTES):null,str_contains($row,'data-domains-tone="err"'),str_contains(strip_tags($html),State::Failed->label()),str_contains(strip_tags($html),State::OutOfDate->label()),$row];
 };
 [$state,$red,$failedTitle,$lateTitle,$row]=$nameservers();
 expect([$state,$red,$failedTitle,$lateTitle]===['Not read yet',false,false,false],'Before any read, Nameservers is a neutral Not read with no read notice: '.json_encode([$state,$red,$failedTitle,$lateTitle]).' '.preg_replace('/\s+/',' ',$row));

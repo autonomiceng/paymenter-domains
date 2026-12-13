@@ -43,7 +43,8 @@ trait TldSalesPage
         $out=[];
         foreach(SettingsActions::make((int)$this->getRecord()->server_id,(int)$this->getRecord()->id,$this->reviewStamp) as $action){
             $label=self::LABELS[$action->getName()]??null;
-            $out[$action->getName()]=$label?$action->label($label)->modalHeading($label):$action;
+            $out[$action->getName()]=$label?$action->label($label)->modalHeading($label)
+                ->stickyModalFooter()->modalFooterActionsAlignment(\Filament\Support\Enums\Alignment::End):$action;
         }
         return $out;
     }

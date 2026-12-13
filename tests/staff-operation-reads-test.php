@@ -159,8 +159,8 @@ expect(!ObservationRecords::held($check->domain->fresh()),'Domain recovery clear
 same(2,(int)DB::table('domains_observation_work')->where('id',$stopped)->value('resumes'),'Stopped record hold resumes its current job');
 // Sync now reads outside a job row and can set a hold, so with no row its own button is the way back, and a complete read clears the hold.
 DB::table('domains_observation_work')->where('id',$stopped)->delete();ObservationRecords::hold($check->domain->fresh(),'records_unavailable',$clock->now());
-$noRow=Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$check->domain_id])->assertActionHidden('resume_observation')->assertSee('Use Sync now.')->assertDontSee('Use Resume sync');
-$noRow->assertActionVisible('sync_now');
+$noRow=Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$check->domain_id])->assertActionHidden('resume_observation');
+$noRow->assertActionEnabled('sync_now');
 // Any domain can stop syncing. One with no request resumes on its own page, through the same writer, audited in its history.
 [$solo]=$prepare(placeholderComFixtureName('staff-solo-placeholder.com'));$run($solo,'recheck');$soloDomain=$solo->domain->fresh();
 DB::table('domains_observation_work')->where('domain_id',$soloDomain->id)->delete();$removeFixtureRequest($solo->id);
@@ -173,7 +173,7 @@ foreach([99,100] as $rows){
     same($rows===99,$domainResume($soloDomain),'Scheduled resume respects domain audit capacity');
 }
 $seedAudit($soloDomain->fresh(),'renewal_policy',$savedPolicy);
-$soloPage=Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$soloDomain->id])->assertActionVisible('resume_observation')->assertSee('Use Sync now.');
+$soloPage=Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$soloDomain->id])->assertActionVisible('resume_observation')->assertActionEnabled('sync_now');
 same(5,(int)DB::table('domains_observation_work')->where('id',$soloWork)->value('tries'),'Viewing stopped work preserves its exhausted retry budget');
 commerceReject(fn()=>app(ObservationWork::class)->resume($soloWork,'staff_review',new StaffSyncReview((int)$staff->id,(int)$soloDomain->id,'stale',StaffOperationReview::ACTIONS['resume_observation'],$clock)));
 commerceReject(fn()=>app(ObservationWork::class)->resume($soloWork,'staff_review',new StaffSyncReview((int)$staff->id+1,(int)$soloDomain->id,StaffSyncReview::stamp($soloDomain->fresh()),StaffOperationReview::ACTIONS['resume_observation'],$clock)));

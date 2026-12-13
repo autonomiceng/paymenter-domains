@@ -36,7 +36,17 @@
 <x-domains::customer.head :title="$domain->name" :demo="$domain->demo" :test="$domain->testEnvironment" :crumbs="[['Domains', route('domains.domains.index')], [$domain->name, null]]" :state="$state" />
 @if ($domain->departureSuspected)<p class="domains-hint">Didn't move this domain? @include('domains::partials.contact-support')</p>@endif
 @include('domains::partials.notices', ['fieldKeys'=>['nameservers','contact','dns','srv','ds','glue']])
-@if ($notice)<x-domains::customer.notice :tone="$notice['tone']" :action="$notice['action']">{{ $notice['text'] }}</x-domains::customer.notice>@endif
+@if ($notice)<x-domains::customer.notice :tone="$notice['tone']" :action="$notice['action']">{{ $notice['text'] }}
+@if (($notice['readHeld'] ?? false) && ($recordFamilies ?? null))
+@php
+    $day = static fn ($at) => $at ? \Paymenter\Extensions\Servers\Domains\Presentation\Fact::date($at, \Paymenter\Extensions\Servers\Domains\Presentation\Reader::Customer) : null;
+    $failure = $day(strtotime($recordFamilies['read_failed_at'] ?? ''));
+    $next = $day($recordFamilies['read_queued'] ? null : $recordFamilies['next_read']);
+@endphp
+@if ($failure)<span class="domains-sub">Last failure{{ $failure == $next ? ' and next check' : '' }} @include('domains::components.panel.fact',['fact'=>$failure])</span>@endif
+@if ($next && $next != $failure)<span class="domains-sub">Next check @include('domains::components.panel.fact',['fact'=>$next])</span>@endif
+@endif
+</x-domains::customer.notice>@endif
 <x-domains::customer.split>
 {{-- Renewal leads the settings section, as in the approved customer layout. --}}
 @include('domains::partials.owner-renew')
@@ -80,7 +90,7 @@
 @if ($loop->first)
 @if (($recordFamilies ?? null) && $recordFamilies['stale'] && !($recordFamilies['initial_read_pending'] ?? false) && !$readHeld && !$unreadRows)<p class="domains-hint">Waiting for a registrar update.</p>@endif
 @if (($recordFamilies ?? null) && !$readHeld)@include('domains::partials.record-read-note', ['recordFamilies' => $recordFamilies])@endif
-@if ($readAt)<p class="domains-hint">Checked @include('domains::partials.moment', ['at' => $readAt, 'dateOnly' => true, 'suffix' => '.'])</p>@endif
+@if ($readAt && !$readHeld)<p class="domains-hint">Checked @include('domains::partials.moment', ['at' => $readAt, 'dateOnly' => true, 'suffix' => '.'])</p>@endif
 @endif
 </x-slot:head>
 @if ($title === 'Ownership and transfer' && ($transferHeld = collect($domain->management)->first(fn($section) => isset($section['transferHeld']))))

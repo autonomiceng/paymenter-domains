@@ -9,6 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\SellerAvailabilit
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,SalesPolicy,Tld};
+use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Reader};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,SiteDnsDefault};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferPublication,OfferReader};
 /** Registrar-choice wording lives here so the TLD page and dialog use the same causes. */
@@ -74,17 +75,16 @@ final class TldRegistrar
             $queued=$state==='queued'&&(isset($status['due_at'])||!empty($status['remaining']));
             $failure=$status['failure']??null;
             $applying=!empty($status['remaining'])&&isset($status['succeeded_at']);
-            $completed=$state==='ready'&&isset($status['succeeded_at']);
+            $updated=$failure===null&&!$applying&&$state==='ready'&&isset($status['succeeded_at'])?Fact::date((int)$status['succeeded_at'],Reader::Staff):null;
             $reason=match(true){
                 $failure!==null=>$choice['reason'].' Price sync failed. '.rtrim(TldFacts::syncCause($failure),'.').'.',
                 $applying=>$choice['reason'].' Saving the latest prices.',
                 $state==='running'=>$choice['reason'].' Price sync is running for this account.',
                 $queued=>$choice['reason'].' Price sync queued.',
-                $completed=>$choice['reason'].' Prices updated '.\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at((int)$status['succeeded_at']).'.',
                 default=>$choice['reason'],
             };
             $url=self::canRecheck($id,$status)?RegistrarFacts::accountUrl($id):null;
-            $out[$id]=['label'=>$choice['label'],'reason'=>$reason,'url'=>$url];
+            $out[$id]=['label'=>$choice['label'],'reason'=>$reason,'updated'=>$updated,'url'=>$url];
         }
         return $out;
     }
@@ -113,6 +113,7 @@ final class TldRegistrar
             $reason=$price['reason']??$choice['reason'];
             if($reason===null){continue;}
             $line='<strong>'.e($choice['label']).'</strong><br>'.e($reason);
+            if(isset($price['updated'])){$line.=' Prices updated '.view('domains::components.panel.fact',['fact'=>$price['updated']])->render().'.';}
             if(($url=$price['url']??null)!==null){
                 $line.=' '.Blade::render('<x-filament::link :href="$url" size="sm">{{ $label }}</x-filament::link>',['url'=>$url,'label'=>'Open '.$choice['label']]);
             }
