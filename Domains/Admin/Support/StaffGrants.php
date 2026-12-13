@@ -11,11 +11,13 @@ final readonly class StaffGrants
     private function __construct(public bool $costs, public bool $metadata, public bool $policy, public bool $approveCosts) {}
     private static function viewer(): ?User
     {return ($user=Auth::user()) instanceof User ? User::with('role')->find($user->getKey()) : null;}
-    /** Native invoice actions can be available without Domains access. */
-    public static function step(string $action,string ...$rights): string
+    /** Require each right. A list gives alternatives for one requirement, such as the two ways to save prices. */
+    public static function step(string $action,string|array ...$rights): string
     {
         $viewer=self::viewer();
-        foreach($rights as $right){if(!$viewer?->hasPermission($right)){return 'Ask staff who can '.lcfirst($action);}}
+        foreach($rights as $right){
+            if(!$viewer||!array_filter((array)$right,$viewer->hasPermission(...))){return 'Ask staff who can '.lcfirst($action);}
+        }
         return $action;
     }
     public static function current(): self

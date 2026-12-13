@@ -57,7 +57,7 @@ final class PricingEditorNotice
     public static function priceStep(): string
     {
         return StaffGrants::step('Open this TLD in TLDs & pricing, use Edit prices and save.',Staff::VIEW,Staff::POLICY,
-            StaffSettingsReview::permission('publish'),StaffSettingsReview::permission('override'));
+            StaffSettingsReview::permission('publish'),[StaffSettingsReview::permission('override'),StaffSettingsReview::permission('remove_override')]);
     }
     public static function render(mixed $record): string
     {
