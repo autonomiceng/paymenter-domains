@@ -2,21 +2,20 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\SellerAvailability;
 
-use App\Models\Server;
+use App\Models\{Server, Setting};
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CatalogueFreshness};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
+use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\CanonicalName, Dispatch\Offers};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
-use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferReader, OfferTerms};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferPublication, OfferReader, OfferTerms, SellerAvailability};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionOffers, CardFee, PricingRules, SiteDnsDefault};
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\{StaffSettingsReview as Review, StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferPublication;
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 
 /** A normalized selection. Both the preview and the locked writer rebuild its local evidence. */
 final readonly class SalesSetupDraft
@@ -100,10 +99,12 @@ final readonly class SalesSetupDraft
         $accounts = Account::whereIn('server_id', $groups->pluck('server_id')->push($this->serverId))->get()->keyBy('server_id');
         $servers = Server::whereIn('id', $accounts->keys())->get()->keyBy('id');
         $freshness = CatalogueFreshness::forAccounts($accounts->keys()->all(), omitInvalid: true);
-        $bindings = $accountErrors = $credentials = [];
+        $endings = Setting::where('settingable_type', $server->getMorphClass())->whereIn('settingable_id', $accounts->keys())
+            ->where('key', TransferPrecheck::ENDINGS_KEY)->get()->keyBy('settingable_id');
+        $bindings = $accountErrors = [];
         foreach ($accounts as $id => $a) {
             try {
-                $bindings[$id] = AccountBindings::binding($a);
+                $b = $bindings[$id] = AccountBindings::binding($a);
             } catch (\DomainException|\InvalidArgumentException|\TypeError|\ValueError|\Illuminate\Contracts\Encryption\DecryptException) {
                 $accountErrors[$id] = self::IDENTITY_UNREADABLE;
                 continue;
@@ -112,11 +113,9 @@ final readonly class SalesSetupDraft
                 $accountErrors[$id] = self::FRESHNESS_UNREADABLE;
                 continue;
             }
-            $b = $bindings[$id];
             $credential = null;
             try {
                 $credential = $this->bindings->offerCredentialRevision($b);
-                $credentials[$id] = $credential;
                 $this->bindings->requireOfferAccount($b, $servers[$id], $a);
                 $ready = true;
             } catch (\DomainException) { $ready = false; }
@@ -124,6 +123,7 @@ final readonly class SalesSetupDraft
                 $readiness[$id][$action] = $ready && ($this->feature)($b, $action);
             }
             $evidence[] = [$id, $b->fingerprint, $credential, $readiness[$id], $freshness[$id]->hours];
+            $readiness[$id]['transfer_endings'] = $endings->get($id)?->value;
         }
         $binding = $bindings[$this->serverId] ?? null;
         $dns = [];
@@ -347,6 +347,10 @@ final readonly class SalesSetupDraft
                             }
                         }
                     }
+                }
+                if ($action === 'transfer' && $reason === null
+                    && !Offers::transferEnding($q->binding->registrarKey, $s->feed->tld(), $ready['transfer_endings'])) {
+                    $reason = 'staff_term_stopped';
                 }
                 $terms[$key] = ['retail' => $retail, 'available' => $reason === null, 'reason' => $reason];
             }
