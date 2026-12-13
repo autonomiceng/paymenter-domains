@@ -204,7 +204,7 @@ final class RegistrarFacts
         $account=Account::where('server_id',$server)->first(['account_fingerprint','offer_feed_succeeded_at']);if(!$account){return null;}
         $key=['server_id'=>$server,'account_fingerprint'=>$account->account_fingerprint];
         // Worker turns also run when there is no registrar read. Only completed price reads belong here.
-        $at=Price::where($key)->max('observed_at');$price=$at?\Carbon\CarbonImmutable::parse($at)->getTimestamp():0;
+        $at=Price::where($key)->max('observed_at');$price=$at?\Carbon\CarbonImmutable::parse($at, 'UTC')->getTimestamp():0;
         $feed=(int)$account->offer_feed_succeeded_at;
         return max($price,$feed)?:null;
     }

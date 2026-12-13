@@ -33,7 +33,7 @@ named below; read them for exact types. History of how the model got here lives 
 | `domains_operation_attempts` | | `claimed_at`, `claim_until`, `released_at`, `sealed_at`, `dispatch_until`, `grant_consumed_at`, `read_until` (UTC) | | |
 | `domains_operation_evidence` | | `observed_at`, `recorded_at` (UTC) | | |
 | `domains_tlds`, `domains_sales_policies`, `domains_dns_templates` | | | `created_at`, `updated_at` | |
-| `domains_prices` | | `observed_at` (UTC) | `fresh_until` (UTC), `created_at`, `updated_at` | |
+| `domains_prices` | | `observed_at`, `fresh_until` (UTC) | `created_at`, `updated_at` | |
 | `domains_read_budgets` | `window_at`, `next_api_at`, `daily_due_at`, `manual_due_at` | | | |
 | `domains_observation_work` | `due_at`, `lease_until` | | | |
 | `domains_runtime_turns` | `due_at`, `finished_at` | | | |
@@ -46,12 +46,12 @@ named below; read them for exact types. History of how the model got here lives 
 - UTC `dateTime`: attempt and evidence times are written by `OperationAttempts::at`, event times by `Audit`. They
   hold UTC wall time, so no session time zone converts them.
 - App time zone `dateTime`: `NativeCancellation` and `NativeUserDeletion` insert `now()`.
-- `domains_prices`: `CurrentCost::values` writes both `observed_at` and `fresh_until` as UTC `Y-m-d H:i:s`, and
-  `CurrentCost::read` reads both as UTC, although `fresh_until` is a `timestamp` column.
-- Every other `timestamp` is an Eloquent model time in the app time zone (`RenewalRepeatWait` compares
+- `domains_prices`: `CurrentCost` and the `Price` model read and write both price times as UTC.
+- Every `timestamp` is an Eloquent model time in the app time zone (`RenewalRepeatWait` compares
   `completed_at` in that zone).
 - `date` columns hold a registry calendar date with no time.
 
+Keep the app and database session time zones at UTC from installation through every restore.
 New time columns use Unix seconds for schedules and leases and a UTC `dateTime` for recorded instants.
 
 ## Tables
