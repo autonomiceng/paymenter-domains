@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAdmissionOutcome, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
-/** A paid order held at its contact step with nothing sent goes back to the queue by itself, through the same checks as
+/** A paid order held before purchase at its contact step goes back to the queue by itself, through the same checks as
  * staff Release. Orders off resumes whenever Orders are on; other causes get a few spaced tries. Then the hold stays for
  * staff, with Cancel and refund. Nothing here cancels or refunds. */
 final class ContactStepRetries
@@ -16,7 +16,8 @@ final class ContactStepRetries
     public const WAITS=[900,14400,43200];
     public static function candidate(Operation $op): bool
     {
-        return $op->state==='held'&&in_array($op->safe_code,ContactProfileHold::HOLDS,true)&&ContactProfileHold::unsent($op,retry:true);
+        return $op->state==='held'&&in_array($op->safe_code,ContactProfileHold::HOLDS,true)
+            && (ContactProfileHold::unsent($op,retry:true) || ContactProfileHold::awaitingReadback($op));
     }
     /** Automatic tries spent on causes other than Orders off. */
     public static function tries(Operation $op): int
@@ -35,7 +36,7 @@ final class ContactStepRetries
             $wait === null ? null : $now->getTimestamp() + $wait);
         return true;
     }
-    /** Orders off is the only thing this order waits for: nothing was sent, the contact step can run again, and Orders are
+    /** Orders off is the only thing this order waits for: the contact step can run again, and Orders are
      * off for its account. Pages say Orders paused for it, and the tick holds it as Orders off. $ordersOn: a page's own read. */
     public static function waitsForOrders(Operation $op,?bool $ordersOn=null): bool
     {
@@ -68,7 +69,7 @@ final class ContactStepRetries
         $history=$op->policy['staff_actions']??[];
         if(!is_array($history)||!array_is_list($history)||count($history)>=99){return null;}
         $history[]=['action'=>'release','phase'=>'completed','operation_key'=>$op->operation_key,'generation'=>$op->authority_generation,
-            'actor_id'=>null,'actor_name'=>'System','automatic'=>true,'reason'=>'Nothing was sent, so it retried by itself.',
+            'actor_id'=>null,'actor_name'=>'System','automatic'=>true,'reason'=>'The order was not sent, so it retried automatically.',
             'at'=>$now->format(DATE_ATOM),'before'=>['state'=>'held','reason'=>$from],'after'=>['state'=>'queued','reason'=>null]];
         return [...($op->policy??[]),'staff_actions'=>$history];
     }

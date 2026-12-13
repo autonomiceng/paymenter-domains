@@ -12,7 +12,7 @@ use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\{Auth,Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\{Models\Domain, Models\Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence, ObservationWork, OperationFailure, OperationRefused, RefundProof};
+use Paymenter\Extensions\Servers\Domains\Services\{ContactProfileHold, ManagementEvidence, ObservationWork, OperationFailure, OperationRefused, RefundProof};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperations, StaffOperationWrites};
@@ -44,6 +44,7 @@ final class OperationActions
             // Releasing a contact hold copies the account details in, so the button says that.
             $contactRecovery=$name==='release'&&$op->safe_code==='contact_details_required';
             if($contactRecovery){$label='Use updated account details';}
+            if($name==='release'&&ContactProfileHold::awaitingReadback($op)){$label='Check now';}
             $confirmDomain=$name==='release'&&$op->safe_code==='new_account_review_required';
             if($confirmDomain){$label='Confirm '.$op->domain->domain;}
             $complimentaryClosure=$name==='credit'&&$op->funding_basis==='complimentary';
@@ -229,7 +230,8 @@ final class OperationActions
     {
         $order=in_array($op->action,['register','transfer'],true);
         return ($order?'Cancels this order and its service':'Cancels this unsent request').', then refunds what is left of the payment.'
-            .($order?' Nothing was sent to '.PaidUncertainty::registrar($op).', so there is no registrar cost.':'');
+            .(ContactProfileHold::awaitingReadback($op)?' NameSilo received the contact but never received the registration.':
+                ($order?' Nothing was sent to '.PaidUncertainty::registrar($op).', so there is no registrar cost.':''));
     }
     /** Cancel and refund commits the cancel before any money moves. When the refund then fails, say both facts and the
      * retry, which reuses the same refund. Null when the cancel did not commit or the refund has finished. */

@@ -111,7 +111,7 @@ class ViewOperation extends RecordDetailPage
     protected function actions(): array
     {
         Staff::requireView(); $op=$this->getRecord();
-        [, $notice]=$this->review($op); $more=array_diff(self::MORE,[$notice['action']??null]);
+        [, $notice]=$this->review($op); $more=array_diff(self::MORE,[$notice['action']??null,$notice['payment_action']??null]);
         $actions=array_filter($this->operationActions(),fn(Action $a)=>in_array($a->getName(),$more,true));
         return [ActionGroup::make(array_values($actions))->label('More')->button()->color('gray')];
     }
@@ -197,7 +197,11 @@ class ViewOperation extends RecordDetailPage
                 $replyActs=array_values(array_filter([$answers?Sheet::button($answer):$check,$fail,$copy]));
                 $review[]=$replyActs===[]?$row:$row->actions(...$replyActs);
             }
-            if (array_key_exists('invoice',$facts)) { $payment[]=self::linked(Row::make('Invoice',RequestRows::invoice($facts['invoice'],$facts['invoice_state']??null,$facts['invoice_sub'])),'Open invoice',$invoiceUrl); }
+            if (array_key_exists('invoice',$facts)) {
+                $refund=isset($notice['payment_action'])?$this->getAction($notice['payment_action'],false):null;
+                $payment[]=self::linked(Row::make('Invoice',RequestRows::invoice($facts['invoice'],$facts['invoice_state']??null,$facts['invoice_sub'])),
+                    'Open invoice',$invoiceUrl,$refund?->isVisible()?Sheet::button($refund,'danger'):null);
+            }
             if (in_array($op->action,['register','transfer'],true) && ($order=$domain?->service?->order) && (int) $order->user_id===(int) $customer?->id && OrderResource::canEdit($order)) {
                 $payment[]=self::linked(Row::make('Order',RequestRows::text('Order #'.$order->id)),'Open order',Facts::url(fn()=>OrderResource::getUrl('edit',['record'=>$order])));
             }
@@ -289,6 +293,9 @@ class ViewOperation extends RecordDetailPage
         };
     }
     /** A row whose value names a record gets the link to it. */
-    private static function linked(Row $row, string $label, ?string $url): Row
-    { return $url===null?$row:$row->actions(Sheet::link('open_'.substr(md5($label.$row->getKey(false)),0,8),$label,$url)); }
+    private static function linked(Row $row, string $label, ?string $url, ?Action $extra=null): Row
+    {
+        $link=$url===null?null:Sheet::link('open_'.substr(md5($label.$row->getKey(false)),0,8),$label,$url);
+        return $row->actions(...array_filter([$link,$extra]));
+    }
 }

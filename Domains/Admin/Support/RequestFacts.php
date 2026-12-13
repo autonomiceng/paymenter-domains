@@ -184,7 +184,7 @@ final class RequestFacts
                 // A request never sent has no cost to miss. A renewal's saved cap is a spending limit, not a cost.
                 $unsent=$actual===null&&($untouched&&StaffReviewHistory::startedAt($op)===null&&$op->provider_order_id===null&&!array_key_exists('dispatch_attempted_at',$p)
                     &&in_array($op->state,['waiting','queued','held'],true)
-                    ||($op->state==='queued'||$op->state==='held'&&in_array($op->safe_code,ContactProfileHold::HOLDS,true))&&ContactProfileHold::unsent($op));
+                    ||($op->state==='queued'||$op->state==='held'&&in_array($op->safe_code,ContactProfileHold::HOLDS,true))&&(ContactProfileHold::unsent($op)||ContactProfileHold::awaitingReadback($op)));
                 if ($unsent) {
                     $actual='Not charged yet';
                     if ($op->action==='renew'&&($p['renewal']['cost_cap']['currency']??null)==='USD'&&($m=$exact($p['renewal']['cost_cap']['amount']??null,'USD'))) { $quote='Spending limit '.$m; }
@@ -558,6 +558,13 @@ final class RequestFacts
                 'body'=>$payment?null:'Restore the original order details, or review cancellation on the domain page.',
                 'link'=>$payment?'invoice':'domain','action'=>$payment?'refund':null];
         }
+        if (ContactProfileHold::awaitingReadback($op) && RequestReads::account($op)['account']?->processing_enabled) {
+            $next=AcquisitionResult::continuation($op)?->dueAt;
+            $reason='Registration waits for NameSilo to confirm the contact.';
+            $notice=['tone'=>'warning','action'=>'release','payment_action'=>'refund'];
+            if ($next!==null) { return $notice+['title'=>'Next check','next_check'=>$next,'body'=>$reason]; }
+            return $notice+['title'=>$reason,'fallback'=>'Ask staff with order access to check the contact or refund the order.'];
+        }
         if ($op->state==='held') {
             $reason=$facts['reason']??null;
             // One release check serves every sentence and the button below.
@@ -750,6 +757,9 @@ final class RequestFacts
         $cost=$op->safe_code===\Paymenter\Extensions\Servers\Domains\Services\ContactProfileHold::CODE&&StaffGrants::current()->costs&&is_numeric($op->cost['estimated']??null)
             ?MoneyDisplay::exact((string)$op->cost['estimated'], (string)($op->cost['currency']??'USD')):null;
         $cost=$cost===null?'':' '.$registrar.' charges about '.$cost.' from the registrar balance.';
+        if (ContactProfileHold::awaitingReadback($op)) {
+            return ['Check contact now?','Check now',"If the contact matches, we send the {$kind} to NameSilo.{$cost} Once sent, it can't be taken back."];
+        }
         if ($account?->processing_enabled) { return ['Send to '.$registrar.' now?','Release and send',"Queues the {$kind} to send to {$registrar}, usually within a few minutes.{$cost} Once sent, it can't be taken back."]; }
         return ['Release hold?','Release hold','The '.$kind.' waits in the queue and goes to '.$registrar.' once Orders is on for this registrar account.'];
     }

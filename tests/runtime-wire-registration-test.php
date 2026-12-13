@@ -109,6 +109,9 @@ same(2,$limit->calls,'One contact creation consumes capacity and its readback is
 same('held',$profile->state,'Created contact awaiting readback holds');
 same([['contactAdd']],$profileCalls,'Readback capacity refusal follows one contact creation');
 $limit->allowed=100;Illuminate\Support\Facades\Cache::flush();$blockMoney=true;
+$clock->instant=$clock->now()->modify('+15 minutes');
+expect(\Paymenter\Extensions\Servers\Domains\Services\ContactStepRetries::readmit($profile->id,$clock),'The scheduled check admits the saved profile');
+$profile->refresh();
 $profile=$runRegistration($profile);
 same(['held','invoice_unpaid',[['contactAdd'],['contactList',['contact_id'=>'101']]]],[$profile->state,$profile->safe_code,$profileCalls],
     'NameSilo readback money refusal retains the created contact and holds payment');
