@@ -4,18 +4,14 @@
 @php
     $facts = $result['facts'] ?? null;
     $years = (int) $result['term'];
-    $renewal = $facts ? MoneyDisplay::charge($facts->renewal) : ($result['renew'] ?? null);
+    $renewal = MoneyDisplay::perYear($facts ? MoneyDisplay::charge($facts->renewal) : ($result['renew'] ?? null));
     $transfer = $result['status'] === 'transferable' || ($result['action'] ?? null) === 'transfer';
     $quote = static function (int $years) use ($facts, $renewal, $transfer, $result): array {
         $term = $facts?->term($years);
+        $prefix = isset($term['firstYear']) ? MoneyDisplay::charge($term['firstYear']).' first year, then ' : 'Renews at ';
         return [
             'total' => $term ? MoneyDisplay::charge($term['total']) : $result['price'],
-            'renewal' => match (true) {
-                !$renewal => '',
-                $transfer => $renewal.'/yr',
-                isset($term['firstYear']) => MoneyDisplay::charge($term['firstYear']).' first year, then '.$renewal.'/yr',
-                default => 'Renews at '.$renewal.'/yr',
-            },
+            'renewal' => $transfer || !$renewal ? $renewal : $prefix.$renewal,
         ];
     };
     $shown = $quote($years);

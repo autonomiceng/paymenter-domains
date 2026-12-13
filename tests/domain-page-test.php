@@ -241,7 +241,7 @@ same(['Mar 1, 2027',['Renew now']],$split($dom,'Expires'),'Expires date, with Re
 same(0,$dom->query('//section[@id="renewal"]//div[contains(@class,"domains-panel__b")]/a[.="Renew now"]')->length,'Renew now is not loose under the card');
 same('0',$dom->query('//form[@id="form-auto-renew"]//input[@name="enabled"]')->item(0)?->getAttribute('value'),'Enabled renewal action requests turning it off');
 
-same('$14.99/yr',$card($dom,'Renewal price'),'Renewal price');
+same('$14.99 / year',$card($dom,'Renewal price'),'Renewal price');
 same(1,$dom->query('//section[@id="renewal"]//a[@data-dialog-open][.="Renew now"]')->length,'Renew now button');
 // Four months before expiry Renew now is a secondary button, not the page's main action.
 same('domains-btn domains-btn--secondary domains-btn--sm',$dom->query('//section[@id="renewal"]//a[@data-dialog-open][.="Renew now"]')->item(0)?->getAttribute('class'),'Renew now stays secondary until renewal is near');

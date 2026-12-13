@@ -29,7 +29,7 @@
             <span class="domains-tile__name"><span>{{ $result['sld'] }}</span><wbr><span class="domains-tld">.{{ $result['tld'] }}</span>
                 @if ($test)<span id="{{ $id }}-test">{{ \Paymenter\Extensions\Servers\Domains\Support\DemoData::label(false, true) }}</span>@endif</span>
             <span class="domains-tile__price" id="{{ $id }}-price"><strong>{{ MoneyDisplay::charge($facts->totals[$term]) }}</strong>
-                <small>{{ $term > 1 ? TermChoice::years($term).', renews' : 'Renews' }} at {{ MoneyDisplay::charge($facts->renewal) }}/yr</small></span>
+                <small>{{ $term > 1 ? TermChoice::years($term).', renews' : 'Renews' }} at {{ MoneyDisplay::perYear(MoneyDisplay::charge($facts->renewal)) }}</small></span>
         </button>
     </form>
 @endif

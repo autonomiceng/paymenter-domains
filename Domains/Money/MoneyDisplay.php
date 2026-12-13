@@ -17,6 +17,9 @@ final class MoneyDisplay
         return self::exact($decimal, $currency) ?? throw new \InvalidArgumentException('Enter a valid monetary amount.');
     }
 
+    public static function perYear(?string $price): ?string
+    { return $price === null ? null : $price.' / year'; }
+
     public static function exact(?string $amount, string $currency = 'USD', bool $code = false): ?string
     {
         if ($amount === null || !preg_match('/^[A-Z]{3}$/D', $currency) || !preg_match('/^([+-]?)(\d{1,18})(?:\.(\d{1,8}))?$/D', $amount, $parts)) { return null; }

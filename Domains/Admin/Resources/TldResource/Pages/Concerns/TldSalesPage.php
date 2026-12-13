@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Head;
-use Paymenter\Extensions\Servers\Domains\Presentation\{Reader,State};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\Reader, Presentation\State};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 /** What both TLD tabs share: the sales actions, the head and the tab bar. The Overview and History pages each keep their own body. */
 trait TldSalesPage
@@ -229,7 +229,7 @@ trait TldSalesPage
         $rows=[];
         foreach([...$actions,'renew'] as $action){
             $retail=$prices->first(fn($p)=>$p['action']===$action&&$p['term']===1)['retail']??null;
-            if($retail!==null){$rows[]=ucfirst($action).' '.$retail.($action==='transfer'?'':' a year');}
+            if($retail!==null){$rows[]=ucfirst($action).' '.($action==='transfer'?$retail:MoneyDisplay::perYear($retail));}
         }
         return $rows?' Prices: '.implode(', ',$rows).'.':'';
     }
