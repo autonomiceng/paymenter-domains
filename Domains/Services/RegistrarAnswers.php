@@ -162,34 +162,15 @@ final class RegistrarAnswers
             &&in_array($reply['disposition']??null,['accepted','accepted_with_discrepancy'],true)
             &&$a->readProof()===null&&!RenewalCompletion::capturedChargeHeld($op);
     }
-    public static function acquisitionProof(Operation $op): bool
-    {
-        if ($op->action !== 'register') { return false; }
-        $facts = PurchaseFinalAnswer::attempt($op);
-        return $facts ? PurchaseFinalAnswer::contradictsFinality($op, $op->domain, $facts)
-            : $op->acquisitionAttemptFacts() !== null;
-    }
-
     /** A check of this renewal attempt saw a matching charge or a later expiry, or the domain already shows one. Not processed is then refused. */
-    public static function renewalProof(Operation $op,Domain $d): bool
+    public static function renewalProof(Operation $op,Domain $d,?RenewalAttempt $attempt=null): bool
     {
         // The attempt's before-expiry for a renewal is its base expiry (ReconciliationEvidence::attempt).
         $before=$op->base_expires_at?->format('Y-m-d');
-        $attempt=RenewalAttempt::of($op);
+        $attempt??=RenewalAttempt::of($op);
         return $before===null||isset($op->cost['actual'])||$attempt->readProof()!==null||$op->confirmed_expires_at!==null||RenewalCompletion::capturedChargeHeld($op)
             ||$attempt->observed()
             ||($d->provider_expires_at!==null&&$d->provider_expires_at->format('Y-m-d')>$before);
-    }
-    /** The original reply recorded an acceptance or a sent reply. A renewal reads both through its attempt reader. */
-    private static function replied(Operation $op): bool
-    {
-        if ($op->action !== 'renew') {
-            $attempt = $op->acquisitionAttempt();
-            return isset($attempt?->decision()['evidence']['registration'])
-                || ($attempt?->reply()['evidence']['execution']['send_state'] ?? null) === 'sent';
-        }
-        $attempt=RenewalAttempt::of($op);
-        return $attempt->acceptance()!==null||($attempt->reply()['send_state']??null)==='sent';
     }
     /** The fresh domain and expiry replies must agree on the account and complete in time. */
     private static function requireUnrenewed(AttemptEvidence $attempt, Clock $clock, \DateTimeImmutable $deadline, RenewalProof $proof): void
@@ -212,6 +193,38 @@ final class RegistrarAnswers
         if ($refusal !== null) {
             throw new \DomainException('The registrar could not confirm the domain’s expiry just now, so this can’t be recorded as not processed yet. Try again later.');
         }
+    }
+
+    /** Possible results and their required evidence, before staff permissions. The writer passes its locked attempt. */
+    public static function results(Operation $op, ?AttemptFacts $facts, bool $correction, ?RenewalAttempt $renewal = null): array
+    {
+        if ((!$facts && $op->action !== 'renew') || !self::readable($op)) { return []; }
+        $transfer = $op->action === 'transfer';
+        $namesilo = $op->registrar_key === 'namesilo';
+        $results = $transfer || $correction ? [] : ['accepted'=>['confirmed'=>'you processed this request',
+            'order_reference'=>'order number', ...($namesilo ? ['processed_at'=>'processing time with its UTC offset'] : []), 'evidence'=>'']];
+        if ($results && ($match = $op->provider_order_id ?? self::capturedReference($op)) !== null) { $results['accepted']['match'] = $match; }
+        if ($op->action === 'renew') {
+            $renewal ??= RenewalAttempt::of($op);
+            if ((!self::stoppedOrder($op) && ($op->provider_order_id !== null || $renewal->acceptance() !== null || ($renewal->reply()['send_state'] ?? null) === 'sent'))
+                || self::renewalProof($op, $op->domain, $renewal)) { return $results; }
+        } elseif (PurchaseFinalAnswer::contradictsFinality($op, $op->domain, $facts, DB::transactionLevel() > 0)
+            || (!$transfer && (isset($op->cost['actual']) || ($op->acquisitionAttempt()?->reply()['evidence']['execution']['send_state'] ?? null) === 'sent'))) { return $results; }
+        $fields = $transfer ? [...TransferRejections::REFERENCES[$op->registrar_key], ...TransferRejections::AMOUNTS,
+            TransferRejections::FINAL=>'the rejection is final and this transfer cannot complete later'] : [];
+        if ($transfer && ($match = TransferRejections::reference($op, $facts->purchaseEvidence)) !== null) { $fields['match'] = $match; }
+        if ($results) { $results['accepted']['confirmed'] = 'whether '.$results['accepted']['confirmed']; }
+        $final = $transfer ? '' : 'this request did not '.($op->action === 'renew' ? 'renew' : 'register').' the domain, incurred no charge and cannot complete later';
+        if ($facts?->purchaseEvidence->conflict) { $fields['all_orders_reviewed'] = 'you checked all matching orders'; }
+        if (!$transfer || !isset($fields['all_orders_reviewed'])) { $fields['confirmed'] = $final; }
+        $fields['evidence'] = '';
+        if ($facts && PurchaseFinalAnswer::needsExplanation($op, $facts, $correction)) {
+            $cite = PurchaseFinalAnswer::billingReferenceToCite($op, $facts);
+            $fields['case_reference'] = 'case number';
+            $fields['evidence'] = ($correction ? 'an updated explanation' : 'an explanation').' of the earlier checks'.($cite ? ' citing order '.$cite : '');
+        }
+        $results[$transfer ? 'transfer_rejected' : 'not_processed'] = $fields;
+        return $results;
     }
 
     public static function record(StaffSettingsReview $review,array $input,\DateTimeImmutable $now): void
@@ -286,28 +299,29 @@ final class RegistrarAnswers
         if(!$prior&&!self::readFirst($op,$attempt,$now)){throw new \DomainException('Use Check status to read this attempt first, then record the registrar’s answer.');}
         $reference=trim((string)($input['order_reference']??''));
         if ($attempt->executionFacts?->capturedUnknown() && ($outcome !== 'accepted' || $reference !== $attempt->providerReference)) { throw new \DomainException('Use the exact saved registrar order number and its accepted outcome.'); }
-        $transfer=$op->action==='transfer';$credit=$unproven&&$outcome==='not_processed';
-        // The case number is optional.
+        $credit=$unproven&&$outcome==='not_processed';
+        $required = is_string($outcome) ? self::results($op, $facts, $prior !== null)[$outcome] ?? [] : [];
+        if (!$required && $outcome === 'not_processed' && $op->action !== 'transfer') {
+            throw new \DomainException($op->action === 'renew' && self::renewalProof($op, $d) ? self::POSITIVE_PROOF
+                : 'This answer conflicts with the saved registrar result. Ask the registrar to check it.');
+        }
         $case=trim((string)($input['case_reference']??''))===''?null:ManagementPayload::text($input['case_reference'],128);
         $evidence=ManagementPayload::text($input['evidence']??null,2000);
-        if(($input['confirmed']??false)!==true||!in_array($outcome,$transfer?['transfer_rejected']:['accepted','not_processed'],true)
-            ||($outcome!=='not_processed'?!preg_match('/^[1-9][0-9]{0,19}$/D',$reference):$reference!=='')){
+        if (($input['confirmed']??false)!==true || ($op->action==='transfer' ? !isset($required[TransferRejections::FINAL]) : !$required)
+            ||(isset($required['order_reference'])?!preg_match('/^[1-9][0-9]{0,19}$/D',$reference):$reference!=='')){
             throw new \DomainException('Record the registrar’s final answer for this account and attempt.');}
-        if(!$unproven&&$outcome==='not_processed'&&($op->provider_order_id!==null||self::replied($op)||isset($op->cost['actual']))){throw new \DomainException('This answer conflicts with the saved registrar result. Ask the registrar to check it.');}
         if($op->provider_order_id!==null&&!$credit&&$reference!==$op->provider_order_id){throw new \DomainException('Registrar order number differs from the saved result.');}
         $answer=['identity'=>self::identity($op),'operation_key'=>$op->operation_key,'fingerprint'=>$op->account_fingerprint,
             'generation'=>$op->authority_generation,'actor_id'=>$review->actorId,'at'=>$now->format(DATE_ATOM),
             'outcome'=>$outcome,'order_reference'=>$reference?:null,'case_reference'=>$case,'evidence'=>$evidence,...($credit?['unproven_order'=>$op->provider_order_id]:[])];
-        if($op->registrar_key==='namesilo'){
-            $answer['account']=self::account($op);
-            if($outcome==='accepted'){
-                try{$date=self::processedAt((string) ($input['processed_at'] ?? ''));}
-                catch(\Exception){throw new \DomainException('Record the exact order processing time with its UTC offset, confirmed by the registrar.');}
-                if(new \DateTimeImmutable($date->value)<$attempt->windowStart||new \DateTimeImmutable($date->value)>$attempt->windowEnd){throw new \DomainException('The order processing time differs from this attempt.');}
-                $answer['processed_at']=$date->value;
-            }
+        if($op->registrar_key==='namesilo'){$answer['account']=self::account($op);}
+        if(isset($required['processed_at'])){
+            try{$date=self::processedAt((string) ($input['processed_at'] ?? ''));}
+            catch(\Exception){throw new \DomainException('Record the exact order processing time with its UTC offset, confirmed by the registrar.');}
+            if(new \DateTimeImmutable($date->value)<$attempt->windowStart||new \DateTimeImmutable($date->value)>$attempt->windowEnd){throw new \DomainException('The order processing time differs from this attempt.');}
+            $answer['processed_at']=$date->value;
         }
-        if($transfer){$answer=[...$answer,...TransferRejections::evidence($op,$l,$input,$money)];}
+        if($op->action==='transfer'){$answer=[...$answer,...TransferRejections::evidence($op,$l,$input,$required,$money)];}
         if($outcome==='not_processed'){
             if(!self::canRecordNotProcessed($l['staff'])){throw new \DomainException('Refund permission required.');}
             if($op->funding_basis==='complimentary'){ComplimentaryInvoices::require($op,$l);}else{RefundPayment::requireSent($op,$l);}

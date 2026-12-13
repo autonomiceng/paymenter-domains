@@ -13,8 +13,9 @@ use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, Complimentar
 final class TransferRejections
 {
     public const FINAL='final_confirmed';
+    public const REFERENCES=['enom'=>['order_reference'=>'transfer number'],
+        'namesilo'=>['order_reference'=>'order number','transfer_status'=>'exact final transfer status']];
     public const AMOUNTS=['charge'=>'final charge','registrar_refund'=>'settled refund'];
-    public const PROOF=[self::FINAL=>'final rejection',...self::AMOUNTS];
     public const CODE='transfer_fee_absorbed';
     private static ?array $feeCorrection = null;
     public static function eligible(Operation $op, ?array $money = null): bool
@@ -33,7 +34,7 @@ final class TransferRejections
             &&!$op->returnMarked()&&$op->closeAuthority()===null&&!array_key_exists('actual',$op->cost??[]);
     }
     /** Caller holds the staff, account, holding and invoice locks used by RegistrarAnswers. */
-    public static function evidence(Operation $op,array $l,array $input,?array $money=null): array
+    public static function evidence(Operation $op,array $l,array $input,array $required,?array $money=null): array
     {
         $d=$l['domain'];
         if(!self::eligible($op,$money)||!$l['staff']->hasPermission('admin.domains.manage')||!$l['staff']->hasPermission('admin.invoices.update')){
@@ -44,9 +45,9 @@ final class TransferRejections
             throw new \DomainException('Transfer records disagree. Ask the registrar to check this request.');}
         $attempt=ReconciliationEvidence::attempt($op,$d,AccountBindings::binding($l['account']));
         if(($input[self::FINAL]??false)!==true
-            ||($op->registrar_key==='enom'?($attempt->transferReference===null||($input['order_reference']??null)!==$attempt->transferReference)
+            ||(!isset($required['transfer_status'])?($attempt->transferReference===null||($input['order_reference']??null)!==$attempt->transferReference)
                 :TransferState::read($input['transfer_status']??null)!==TransferStatus::Rejected)||($input['outcome']??null)!=='transfer_rejected'){
-            throw new \DomainException('Ask the registrar to confirm this exact transfer is finally rejected and cannot complete later.');}
+            throw new \DomainException('Ask the registrar to confirm '.$required[self::FINAL].'.');}
         // Explicit settled amounts only, including zero. Missing, pending or over-precise money stays with staff.
         $amounts=[];
         foreach(array_keys(self::AMOUNTS) as $key){
@@ -57,7 +58,12 @@ final class TransferRejections
         if($amounts['registrar_refund']>$amounts['charge']){throw new \DomainException('Registrar refund exceeds the charge. Ask the registrar to check it.');}
         if($op->funding_basis==='complimentary'){ComplimentaryInvoices::require($op,$l);}else{RefundPayment::requireSent($op,$l);}
         return ['charge'=>PricingRule::decimal($amounts['charge']),'registrar_refund'=>PricingRule::decimal($amounts['registrar_refund']),
-            'absorbed_fee'=>PricingRule::decimal($amounts['charge']-$amounts['registrar_refund']),'currency'=>'USD','final_confirmed'=>true,...($op->registrar_key==='namesilo'?['transfer_status'=>$input['transfer_status']]:[])];
+            'absorbed_fee'=>PricingRule::decimal($amounts['charge']-$amounts['registrar_refund']),'currency'=>'USD',self::FINAL=>true,...(isset($required['transfer_status'])?['transfer_status'=>$input['transfer_status']]:[])];
+    }
+    public static function reference(Operation $op, PurchaseEvidence $evidence): ?string
+    {
+        return $op->registrar_key === 'enom' ? $op->acquisitionAttempt()?->reply()['evidence']['evidence']['transferReference'] ?? null
+            : $evidence->order['reference'] ?? null;
     }
     public static function matchesAccounting(Operation $op, PurchaseEvidence $evidence, array $answer): bool
     {
@@ -66,10 +72,8 @@ final class TransferRejections
         if (($answer['final_confirmed'] ?? null) !== true || ($answer['currency'] ?? null) !== 'USD'
             || !is_string($reference) || !preg_match('/^[1-9][0-9]{0,19}$/D', $reference)
             || ($answer['billing_reference'] ?? null) !== ($order['reference'] ?? null)
-            || ($op->registrar_key === 'enom'
-                ? $reference !== ($op->acquisitionAttempt()?->reply()['evidence']['evidence']['transferReference'] ?? null)
-                : TransferState::read($answer['transfer_status'] ?? null) !== TransferStatus::Rejected
-                    || ($order && $reference !== $order['reference']))) { return false; }
+            || (($op->registrar_key === 'enom' || $order) && $reference !== self::reference($op, $evidence))
+            || ($op->registrar_key !== 'enom' && TransferState::read($answer['transfer_status'] ?? null) !== TransferStatus::Rejected)) { return false; }
         try {
             $charge = PricingRule::units($answer['charge'] ?? '', 2);
             $refund = PricingRule::units($answer['registrar_refund'] ?? '', 2);
