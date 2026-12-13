@@ -270,6 +270,23 @@ $saved['records']['families']['glue']['read_failed']=true;
 unset($saved['records']['families']['glue']['checked']);
 $known->observation=$saved;
 $same(null,collect(RecordFamilies::read($known,$now)['rows'])->firstWhere('kind','glue')['confirmed'],'A failed host check cannot confirm retained addresses');
+// A later check of one Enom host cannot advance the date of its sibling.
+$limited=Domain::create([...fixtureAccount(2,'enom','synthetic-limited-glue'),'domain'=>'limited-placeholder.com','sld'=>'limited-placeholder','tld'=>'com',
+    'user_id'=>302,'service_id'=>403,'status'=>'active','authority_generation'=>1]);
+$first='ns1.'.$limited->domain;$second='ns2.'.$limited->domain;
+ObservationRecords::save($limited,['glue'=>['state'=>'partial','records'=>[$first=>'8.8.8.8',$second=>'1.1.1.1'],
+    'candidates'=>[$first,$second],'checked'=>[$first,$second]]],new DateTimeImmutable($glueAt));
+\Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords::prepared($limited,['glue'=>['host'=>$second,'ip'=>'8.8.4.4']],new DateTimeImmutable($hostEdit['at']));
+$status=RecordFamilies::read($limited->fresh(),$now);
+$owner=RecordFamilies::owner($requested,$status);
+$staff=storefrontDom(Livewire\Livewire::actingAs($actor)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$limited->id])->html());
+$customer=storefrontDom(view('domains::show',['domain'=>$owner,'recordFamilies'=>$status,'summary'=>null,'keys'=>['glue_add'=>str_repeat('a',64)]])->render());
+foreach(['staff'=>$staff,'customer'=>$customer] as $reader=>$dom){
+    $row=$dom->query($dom===$staff?'//*[@data-piece="row"][starts-with(normalize-space(.),"Glue records")]':'//li[@id="glue"]')->item(0);
+    $checkHost($dom,$row,$reader,$first,'8.8.8.8',$glueAt);
+    $checkHost($dom,$row,$reader,$second,'8.8.4.4',$hostEdit['at']);
+    $same(2,$dom->query('.//time',$row)->length,$reader.' shows only the two host confirmations');
+}
 $staffPage(staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]))->assertActionHidden('sync_now');
 expect($failures===[],implode("; ",$failures));
 $nativeSuccessful=true;echo "Demo C record-family UI passed.\n";

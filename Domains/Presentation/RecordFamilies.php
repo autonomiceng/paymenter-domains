@@ -70,7 +70,14 @@ final class RecordFamilies
             return Value::fact(Fact::lines($items),'Last confirmed',$at);
         }
         if ($state==='complete') { return Value::fact(Fact::names([$row['counted']])); }
-        if ($row['limited']??false) { return Value::fact(Fact::lines($row['hosts']?:[$row['counted']]),$note); }
+        if ($row['limited']??false) {
+            $items=$dates=[];
+            foreach ($row['known_glue'] as $host=>$ip) {
+                $items[]=$line=$reader===Reader::Staff?$host.' '.$ip:$host;
+                if ($when=$row['confirmed']['value'][$host]['at']??null) { $dates[$line]=Fact::date(strtotime($when),$reader,'Last confirmed'); }
+            }
+            return Value::fact(Fact::lines($items?:[$row['counted']],$dates),$note);
+        }
         $word=match(true){
             ($row['read_checking']??false)||($row['initial_read_pending']??false)=>State::Checking,
             $state==='partial'&&$reader===Reader::Staff=>State::NeedsReview,default=>State::NotReadYet,
@@ -102,7 +109,7 @@ final class RecordFamilies
         $notYet=$readable&&!$cancelled&&in_array($d->status,['registration_pending','transfer_pending'],true)&&empty($d->observation['records'])
             &&$status['at']===null&&$status['last_complete_at']===null&&($d->status==='registration_pending'||!$status['read_code']&&!$status['read_stopped'])?($d->status==='transfer_pending'?'transfer':'registration'):null;
         // Reuse the editor's identity-checked, sequence-ordered readback projection.
-        if($currentRead){$sections=ObservationProjection::sections($d);$dns=$sections['dns']??null;
+        if($currentRead){$sections=ObservationProjection::sections($d,$reads);$dns=$sections['dns']??null;
             if(isset($dns['facts']['records'],$dns['at'])&&$dns['at']>=($status['families']['dns']['at']??'')){
                 $status['families']['dns']=[...$status['families']['dns'],'records'=>$dns['facts']['records'],'state'=>'complete','at'=>$dns['at']];
             }
@@ -119,24 +126,22 @@ final class RecordFamilies
         foreach(['settings'=>['nameservers'=>'Nameservers','contacts'=>'Contacts','flags'=>'Domain settings'],'families'=>['dns'=>'DNS records','srv'=>'SRV records','ds'=>'DS records','glue'=>'Glue records']] as $group=>$labels){
             foreach($labels as $kind=>$label){$f=$status[$group][$kind];$state=$f['expectation']==='unsupported'?'unsupported':$f['state'];
                 $limited=$kind==='glue'&&$state==='partial'&&empty($f['read_failed'])&&RegistrarRegistry::namedGlue($d->registrar_key);
-                if($limited&&isset($sections['glue_at'])){$f['records']=$sections['known_glue'];$f['at']=$sections['glue_at'];}
+                if($limited){$f['records']=$sections['known_glue']??$f['records'];}
                 $count=count($f['records']??($f['facts']['nameservers']??$f['facts']['contacts']??$f['facts']??[]));
                 if($kind==='flags'){$count=count(array_filter($f['facts']??[],static fn($value)=>$value!==null));}
                 $unit=match($kind){'nameservers'=>'nameservers','contacts'=>'contacts','flags'=>'settings',default=>'records'};if($count===1){$unit=rtrim($unit,'s');}
                 $counted=$count.' '.$unit;
-                $limit=match(true){$kind==='dns'&&$outside=>'Get DNS, SRV and DS records from your DNS host.',$kind==='srv'&&!$outside=>'We can’t verify SRV priority.',default=>''};
+                $limit=match(true){$limited=>'The registrar can’t list every glue record.',$kind==='dns'&&$outside=>'Get DNS, SRV and DS records from your DNS host.',$kind==='srv'&&!$outside=>'We can’t verify SRV priority.',default=>''};
                 $rows[]=['read_stopped'=>$stopped,...array_intersect_key($status,array_flip(['next_read','read_checking','read_cause','records_paused'])),'initial_read_pending'=>$initial,'read_failed'=>$failed,'count'=>$count,'kind'=>$kind,'label'=>$label,'state'=>$state,'value'=>ucfirst($state),'at'=>$f['at'],'last_good_at'=>$f['last_good_at'],
                     'confirmed'=>$confirmed[$kind]??null,'counted'=>$counted,
                     'customer'=>$kind==='srv'&&$limit?$limit.' Ask support for changes.':$limit,
                     'staff'=>$limit];
                 $index=array_key_last($rows);
                 if($cancelled){$rows[$index]['value']='Not applicable';}
-                if($kind==='glue'){
-                    $rows[$index]['hosts']=array_keys($f['records']??[]);
-                    if($limited){
-                        $rows[$index]['limited']=true;
-                        $rows[$index]['staff']=$rows[$index]['customer']='The registrar can’t list every glue record.';
-                    }
+                if($kind==='glue'){ $rows[$index]['hosts']=array_keys($f['records']??[]); }
+                if($limited){
+                    $rows[$index]+=['limited'=>true,'known_glue'=>$f['records']];
+                    if(!$failed){$rows[$index]['confirmed']=ReadProjection::confirmed($d,$now,$reads)['glue']??null;}
                 }
                 if($kind==='dns'){
                     $records=$f['records']??[];

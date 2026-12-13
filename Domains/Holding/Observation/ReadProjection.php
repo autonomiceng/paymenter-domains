@@ -36,7 +36,7 @@ final class ReadProjection
             'flags'=>'lock, auto-renew and privacy settings','dns'=>'DNS records',default=>'the domain records' };
     }
     /** The proof for each value travels with its time. A partial discovery advances only the facts it returned. */
-    public static function confirmed(Domain $d, \DateTimeImmutable $now): array
+    public static function confirmed(Domain $d, \DateTimeImmutable $now, ?array $reads=null): array
     {
         $batch=ObservationRecords::current($d,$now); $proof=[];
         $keep=static function(string $kind, mixed $value, ?string $at, ?int $sequence=null) use (&$proof): void {
@@ -76,7 +76,7 @@ final class ReadProjection
         $glue=$batch['families']['glue']??[];
         $checked=($glue['state']??null)==='partial'&&RegistrarRegistry::namedGlue($d->registrar_key)?array_flip($glue['checked']??[]):[];
         foreach (array_intersect_key($glue['records']??[],$checked) as $host=>$ip) { $hosts[$host]=['ip'=>$ip,'at'=>$glue['at']??$batch['at']]; }
-        foreach (ObservationProjection::confirmedReads($d,display:true)[0] as ['op'=>$op,'read'=>$read]) {
+        foreach ($reads??ObservationProjection::confirmedReads($d,display:true)[0] as ['op'=>$op,'read'=>$read]) {
             if (($read['confirmed']??true)!==true) { continue; }
             $facts=$read['facts']; $at=$read['at']; $seq=$read['sequence']??null;
             $kind=match($op->action) { 'ds_add','ds_delete'=>'ds', 'glue_add','glue_delete','glue_update'=>'glue',default=>$op->action };

@@ -86,7 +86,7 @@ final class ObservationProjection
         if ($facts?->nameservers) { $p['sections']['nameservers']=self::section($d,['operation_key'=>'observation','at'=>$now->format(DATE_ATOM),'facts'=>['nameservers'=>$facts->nameservers->nameservers]])+['sequence'=>$p['management_sequence']??0]; }
         $d->update(['observation'=>$p,'last_synced_at'=>$now]);
     }
-    public static function sections(Domain $d): array
+    public static function sections(Domain $d, ?array &$reads=null): array
     {
         $sections=[]; $glue=[]; $inventory=ObservationRecords::current($d);
         $snapshot=$d->observation['sections']['nameservers']??null;
