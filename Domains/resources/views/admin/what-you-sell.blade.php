@@ -9,13 +9,10 @@
         /* One group needs no second header row. Filament would print it above a single Register. */
         .domains-sell-table .fi-ta-table-head-groups-row:not(:has(.fi-ta-header-group-cell ~ .fi-ta-header-group-cell)){display:none}
         .domains-sell-table .fi-ta-table td,.domains-sell-table .fi-ta-table th{white-space:nowrap}
-        /* Status's next step and a word in a money cell (Left out, No cost yet) break onto a second line before the table outgrows its box. Prices have no spaces, so they never break. */
-        .domains-sell-table .fi-ta-table td.domains-sell-status .fi-ta-text-description{white-space:normal;min-width:9rem;max-width:15rem}
-        .domains-sell-table .fi-ta-table :is(td.domains-sell-register,td.domains-sell-renew,td.domains-sell-transfer) .fi-ta-text-item{white-space:normal}
-        /* The column is a fixed 9rem, so the table can't squeeze ordinary names to a few letters; only the longest TLDs wrap, so Status stays in view at 1440. */
-        .domains-sell-table .fi-ta-table td.domains-sell-pin .fi-ta-text-item{white-space:normal;overflow-wrap:anywhere;width:9rem;min-width:9rem;max-width:9rem}
         .domains-sell-table .fi-ta-table>thead>tr,.dark .domains-sell-table .fi-ta-table>thead>tr{background:none}
         .fi-header-subheading .domains-help-beside{margin-inline:0 .875rem}
+        .domains-sell-table th .domains-help-beside{display:inline-flex;align-items:center;gap:3px;padding:0;vertical-align:middle}
+        .domains-sell-table th .domains-help-beside>.fi-icon-btn.domains-help{margin-inline:0}
         /* Filament also uses the header label inside the Columns checkbox. Only the header has help. */
         .domains-sell-table .fi-ta-col-manager-label .domains-help-beside{padding:0}.domains-sell-table .fi-ta-col-manager-label .domains-help{display:none}
         /* With more than one group on, cells are 12px apart as in the mock, so every group fits a 1440 screen. The rules below keep the 20px edge. */

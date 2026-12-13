@@ -8,6 +8,7 @@ use Illuminate\Support\Str;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\{Models\OfferRow, Models\Tld, Money\MoneyDisplay};
+use Paymenter\Extensions\Servers\Domains\Presentation\{Missing,Reader,State};
 use Paymenter\Extensions\Servers\Domains\Services\{EndingChoices,PriceList};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 /** The rows What you sell shows and what each one says. One request only: a page reads an account once, not per cell. */
@@ -116,7 +117,13 @@ final class SellTable
         }
         $action=in_array('register',$facts['intent']['stops']??[],true)?'transfer':'register';
         $step=$this->nextStep($row,$action);
-        return ['label'=>$step['state']==='checking'?'Checking':$s['label'],'tone'=>$s['tone'],'next'=>$step['next']?:$s['reason'],'open'=>$step['open']];
+        $state=$step['state']==='checking'?self::checking():$s;
+        return ['label'=>$state['label'],'tone'=>$state['tone'],'next'=>$step['next']?:$s['reason'],'open'=>$step['open']];
+    }
+    /** Both the Status and money columns use the staff state and its Filament colour. */
+    private static function checking(): array
+    {
+        return ['label'=>State::Checking->label(),'tone'=>array_flip(StatusMark::TONES)[State::Checking->tone(Reader::Staff)->value]];
     }
     /** Sale state for the rows on screen, read once. Null when no prices are saved for it yet. */
 
@@ -224,7 +231,7 @@ final class SellTable
     {
         if(!$this->grants()->costs){return self::cellOf(null);}
         $saved=$this->savedRow($row);
-        if(isset($saved['cause'])){return self::cellOf('Left out','gray',"Its pricing can't be read. See the alert above.");}
+        if(isset($saved['cause'])){return self::marked('Left out','gray',"Its pricing can't be read. See the alert above.");}
         $sold=$this->sold($row,$action);
         $step=$field!=='profit'&&$sold!=='off'&&($saved['prices'][$action][$field]??null)===null?$this->nextStep($row,$action):[];
         if($field==='cost'&&($saved['prices'][$action]['cost']??null)===null&&$this->retainedRenewal($row,$action)
@@ -242,11 +249,14 @@ final class SellTable
             $text = $field === 'cost' ? (MoneyDisplay::exact($value) ?? $value) : MoneyDisplay::charge($value);
             return $field === 'profit' ? self::cellOf($text, $loss === null ? null : 'danger', $loss) : self::cellOf($text);
         }
-        if($sold==='off'||($saved['status']??null)===PriceList::TRANSFERS_OFF){return self::cellOf('Off','gray');}
+        if($sold==='off'||($saved['status']??null)===PriceList::TRANSFERS_OFF){return self::marked('Off','gray');}
         if($field==='profit'){return self::cellOf(null);}
-        if(($step['state']??null)==='off'){return [...self::cellOf('Off','gray'),...$step];}
-        if(($step['state']??null)==='checking'){return [...self::cellOf('Checking','gray'),...$step];}
-        return [...self::missing($step['next']?:'Open Edit prices on the TLD page.'),...$step];
+        if(($step['state']??null)==='off'){return [...self::marked('Off','gray'),...$step];}
+        if(($step['state']??null)==='checking'){
+            $state=self::checking();
+            return [...self::marked($state['label'],$state['tone']),...$step];
+        }
+        return [...self::marked(Missing::LABEL,Missing::COLOR,$step['next']?:'Open Edit prices on the TLD page.'),...$step];
     }
     private function nextStep(OfferRow $row,string $action): array
     {
@@ -278,7 +288,7 @@ final class SellTable
 
     /** Display amounts include the dollar sign. The CSV keeps bare amounts. */
     private static function cellOf(?string $text,?string $tone=null,?string $hint=null): array {return ['text'=>$text,'tone'=>$tone,'hint'=>$hint,'mark'=>false];}
-    private static function missing(string $step): array {return ['text'=>'Missing','tone'=>'danger','hint'=>$step,'mark'=>true];}
+    private static function marked(string $text,string $tone,?string $hint=null): array {return ['text'=>$text,'tone'=>$tone,'hint'=>$hint,'mark'=>true];}
     private static function loss(bool $below,bool $loses): ?string {return $below?'This price is below registrar cost.':($loses?'This price loses money after the card fee.':null);}
     public static function key(OfferRow $row): string {return $row->server_id.':'.$row->tld;}
 }

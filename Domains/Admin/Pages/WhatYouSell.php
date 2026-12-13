@@ -370,6 +370,8 @@ class WhatYouSell extends Page implements HasTable
                     ->footer($all&&!$readerFailed?$button('Show this account',TldResource::getUrl('index',$scope)):null);
             }
         }
+        // Account notices are available before Filament boots the table. Row notices need its columns and records.
+        if(!isset($this->table)){return $schema->components($components);}
         $saved=$this->savedPrices();
         foreach($saved['warnings'] as $warning){
             $one=$warning['cause']==='custom_rule'&&count($warning['tlds'])===1?collect($saved['skipped'])->first(fn($row)=>$row['server_id']===$warning['server_id']&&$row['tld']===$warning['tlds'][0]):null;
@@ -447,7 +449,7 @@ class WhatYouSell extends Page implements HasTable
         $visible=$this->getTable()->getVisibleColumns();
         $rows=$this->getTableRecords()->items();
         foreach($rows as $row){
-            $cells=['status'=>$this->reads()->status($row)];
+            $cells=isset($visible['status'])?['status'=>$this->reads()->status($row)]:[];
             foreach(array_keys(PriceList::ACTIONS) as $action){
                 foreach(['price','cost'] as $field){
                     $column=$action.'_'.$field;
@@ -461,9 +463,11 @@ class WhatYouSell extends Page implements HasTable
         $mixed=count(array_unique(array_column($rows,'server_id')))>1;
         foreach($groups as $group){
             [$column,$cell,$server]=reset($group);
-            if(count($group)===1){$unique[array_key_first($group)][$column]=$cell['next'];continue;}
             $label=$cell['label']??$cell['text'];
-            $notices[]=Html::make(StatusMark::line($label==='Checking'?'info':$cell['tone'],($mixed?$this->accounts()[$server].': ':'').$label,'sell-'.$server.'-'.$column,$cell['next']));
+            // Keep a check that covers the whole page above the table even when a search leaves one row.
+            $pageCheck=$label===State::Checking->label()&&count($group)===count($rows);
+            if(count($group)===1&&!$pageCheck){$unique[array_key_first($group)][$column]=$cell['next'];continue;}
+            $notices[]=Html::make(StatusMark::line($cell['tone'],($mixed?$this->accounts()[$server].': ':'').$label,'sell-'.$server.'-'.$column,$cell['next']));
         }
         return $this->reasons=compact('unique','notices');
     }
@@ -477,7 +481,10 @@ class WhatYouSell extends Page implements HasTable
             ->description(fn(OfferRow $record)=>$this->reasons()['unique'][SellTable::key($record)][$action.'_'.$field]??null)
             ->url(fn(OfferRow $record)=>match($cell($record,$field)['open']??null){'tld'=>TldResource::getUrl('view',['record'=>$this->reads()->tldId($record)]),'account'=>RegistrarAccount::getUrl(['account'=>$record->server_id]),default=>null})
             ->state(fn(OfferRow $record)=>$cell($record,$field)['text'])->color(fn(OfferRow $record)=>$cell($record,$field)['tone'])->tooltip(fn(OfferRow $record)=>$cell($record,$field)['hint'])
-            ->badge(fn(OfferRow $record)=>$cell($record,$field)['mark'])->extraAttributes(fn(OfferRow $record)=>$cell($record,$field)['mark']?['data-domains-tone'=>'err']:[]);
+            ->badge(fn(OfferRow $record)=>$cell($record,$field)['mark'])->extraAttributes(function(OfferRow $record)use($cell,$field,$action){
+                $value=$cell($record,$field);
+                return $value['mark']?StatusMark::attributes($value['tone'],'sell-'.SellTable::key($record).'-'.$action.'-'.$field):[];
+            });
         return ColumnGroup::make(PriceList::ACTIONS[$action],[
             $column('cost',$action==='register'?fn()=>$this->years().'-year cost':'Cost')->sortable(fn()=>$action==='register'&&$this->years()===1),
             $column('price',fn()=>HelpHint::beside('Price','The saved customer price for the selected term. It can differ from the current rule.','About Price'))->translateLabel(false),

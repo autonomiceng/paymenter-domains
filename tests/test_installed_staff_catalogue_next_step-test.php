@@ -65,7 +65,7 @@ DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>null])
 $nativePrice('register',null);
 [$table,$row]=nextTable();$cell=$table->cell($row,'register','price');
 same('Checking',$cell['text'],'Missing facts queue their own read rather than asking staff to sync');
-same('gray',$cell['tone'],'Automatic work is a waiting state');
+same(['info',true],[$cell['tone'],$cell['mark']],'Automatic work has the in-progress mark');
 same($nextCheck($now->getTimestamp()),$html($cell['next']),'Waiting shows when the queued check is due');
 same('queued',$work->status($binding,'com')['state'],'The existing lazy-facts queue receives the hint');
 $queued=DB::table('domains_accounts')->where('server_id',$binding->serverId)->value('offer_work');
@@ -127,7 +127,7 @@ try {
 $reset();$clearPrice();
 $facts=OfferState::decode($original['catalogue_facts']);$facts['terms']['register']=[];
 DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>OfferState::json($facts)]);
-[$table,$row]=nextTable();$cell=$table->cell($row,'register','price');same('Off',$cell['text'],'A term the registrar does not offer is Off');same('Not offered by this registrar for this term.',$cell['next'],'Off explains the registrar limitation');
+[$table,$row]=nextTable();$cell=$table->cell($row,'register','price');same('Off',$cell['text'],'A term the registrar does not offer is Off');expect(filled($cell['next'])&&$cell['open']===null,'An unsupported registrar term gives its reason without an edit action');
 
 } catch (Throwable $error) {$failures[]='Case 7: '.$error->getMessage();}
 try {
