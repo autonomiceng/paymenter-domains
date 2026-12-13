@@ -4,14 +4,27 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Console;
 
 use App\Models\Server;
+use Paymenter\Extensions\Servers\Domains\Models\Account;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories;
+use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TestSetup;
 
-/** Reviewed staff choices for an Enom TEST demo. Reads the account feed and each named ending's facts once. */
+/** Reviewed staff choices for a TEST demo. Reads the account feed and each named ending's facts once. */
 final class TestPrepare extends TestCommand
 {
     protected $signature = 'domains:test-prepare {server : Domains server id} {endings* : Endings to sell as ending:longest-years, for example com:10}
         {--staff= : Email of the staff user the reviews record}';
-    protected $description = 'Prepare the Enom TEST catalogue, renewal settings and processing on a demo or local site';
+    protected $description = 'Prepare the TEST catalogue, renewal settings and processing on a demo or local site';
+
+    public static function nameSiloAccount(Server $server): ?Account
+    {
+        $account = Account::where('server_id', $server->id)->where('registrar_key', 'namesilo')->first();
+        if ($account && !RegistrarFactories::runtimeAvailable(AccountBindings::binding($account))) {
+            throw new TestRefused('the NameSilo TEST catalogue is unavailable',
+                'enable the local TEST catalogue and upgrade any balance-only enrollment with domains:test-enroll --upgrade');
+        }
+        return $account;
+    }
 
     protected function work(Server $server): int
     {
@@ -22,9 +35,11 @@ final class TestPrepare extends TestCommand
             }
             $endings[$m[1]] = (int) $m[2];
         }
-        $this->step = 'preparing the Enom TEST catalogue';
-        (new TestSetup($this->enomAccount($server), $this->staff()))->prepare($endings);
-        $this->line('Enom TEST catalogue prepared: '.implode(', ', array_keys($endings)).'. Processing is on and every offer resolves to this seller.');
+        $account = self::nameSiloAccount($server) ?? $this->enomAccount($server);
+        $name = $account->registrar_key === 'namesilo' ? 'NameSilo' : 'Enom';
+        $this->step = 'preparing the '.$name.' TEST catalogue';
+        (new TestSetup($account, $this->staff()))->prepare($endings);
+        $this->line($name.' TEST catalogue prepared: '.implode(', ', array_keys($endings)).'. Processing is on and every offer resolves to this seller.');
         return self::SUCCESS;
     }
 }

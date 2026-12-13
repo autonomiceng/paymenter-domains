@@ -7,7 +7,7 @@ use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CatalogueActivation, OfferScheduler};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TestSetup;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, Offers, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, PriceCatalogue, Storefront};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
@@ -25,7 +25,7 @@ final class TestReadiness extends TestCommand
 
     protected function work(Server $server): int
     {
-        $account = $this->enomAccount($server);
+        $account = TestPrepare::nameSiloAccount($server) ?? $this->enomAccount($server);
         $binding = AccountBindings::binding($account);
         $facts = ['server_id' => (int) $server->id, 'registrar' => $binding->registrarKey, 'environment' => $binding->environment->value,
             'account_fingerprint' => $binding->fingerprint];
@@ -40,18 +40,21 @@ final class TestReadiness extends TestCommand
         CatalogueActivation::active($generation);
         $feed = $scheduler->status($binding);
         $facts += ['catalogue_generation' => $generation, 'credential_revision' => app(AccountBindings::class)->offerCredentialRevision($binding),
-            'feed' => ['state' => $feed['state'], 'succeeded_at' => $feed['succeeded_at'] ?? null], 'refresh_units' => $setup->refreshUnits()];
+            'feed' => ['state' => $feed['state'], 'succeeded_at' => $feed['succeeded_at'] ?? null], 'refresh_units' => $binding->registrarKey === 'namesilo' ? 1 : $setup->refreshUnits()];
         $billing = RenewalBillingSettings::read((int) $server->id);
         $blocker = StaffSettingsWrites::processingBlocker($account);
         $check('processing', (bool) $account->processing_enabled, 'run domains:test-prepare');
         $check('runtime', $blocker === null, (string) $blocker);
         $settings = RegistrarRegistry::settings($binding);
-        $check('registration', $settings->purchaseEnabled('registration'), 'turn on TEST registration and the Enom catalogue in the site config');
+        $nameSilo = $binding->registrarKey === 'namesilo';
+        $check('registration', Offers::salesFeature($binding, 'register', true),
+            'turn on TEST registration and the '.($nameSilo ? 'NameSilo' : 'Enom').' catalogue in the site config');
         $check('renewal_review', $settings->purchaseAccepted('renewal'), 'run domains:test-prepare');
         $check('management_review', $settings->managementAccepted(), 'run domains:test-prepare');
         $check('dns_tools', Accounts::dnsToolsOn((int) $server->id), 'run domains:test-prepare');
         $check('owner_renewals', $billing['manual'] && !$billing['scheduled'], 'run domains:test-prepare');
-        $check('feed', $feed['state'] === 'ready', 'run domains:test-refresh');
+        $refresh = $nameSilo ? 'sync NameSilo prices in the staff panel' : 'run domains:test-refresh';
+        $check('feed', $feed['state'] === 'ready', $refresh);
         $now = app(Clock::class)->now();
         $endings = [];
         foreach ($setup->selected() as $ending) {
@@ -63,7 +66,7 @@ final class TestReadiness extends TestCommand
             } catch (\DomainException) { $seller = false; }
             $endings[] = ['ending' => $ending, 'facts' => $scheduler->status($binding, $ending)['state'],
                 'price_fresh_until' => $until?->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z')];
-            $check('offer:'.$ending, $seller && $until !== null && $until > $now, 'run domains:test-refresh');
+            $check('offer:'.$ending, $seller && $until !== null && $until > $now, $refresh);
         }
         $check('sold_endings', $endings !== [], 'run domains:test-prepare with the endings to sell');
         return $this->finish($facts + ['endings' => $endings, 'checks' => $checks]);
