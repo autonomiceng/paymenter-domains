@@ -68,7 +68,7 @@ final class RequestHoldReasons
         if(in_array($kind,['unsupported','outcome','unknown'],true)){$blocked=ucfirst($step).'.';}
         if(ComplimentaryCosts::awaitingApproval($op)){
             [$owner,$step,$link,$label]=['Staff with domain cost and funding access','approve the registrar cost on the domain page','domain',null];
-            $blocked='Approve the registrar cost on the domain page first.';
+            $blocked='Registrar cost needs approval on the domain page.';
         }
         if($kind==='profile'){
             $blocked=ContactProfileHold::releaseBlocked($op);
