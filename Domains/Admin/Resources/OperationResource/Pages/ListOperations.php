@@ -9,7 +9,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\{Labels, OperationQueries
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{Column, Filter, RecordListPage};
-use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
+use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Reader, State};
 /** Registrars > Registrar requests, a List page: every request with its status, note and registrar account. */
 class ListOperations extends RecordListPage
@@ -36,7 +37,9 @@ class ListOperations extends RecordListPage
     }
     protected function query(): Builder
     {
-        return OperationResource::getEloquentQuery()->afterQuery(static function ($rows): void {
+        $test=Account::select('id')->where('environment','test')->whereColumn('domains_accounts.server_id','domains_operations.server_id')
+            ->whereColumn('domains_accounts.registrar_key','domains_operations.registrar_key')->whereColumn('domains_accounts.account_fingerprint','domains_operations.account_fingerprint');
+        return OperationResource::getEloquentQuery()->addSelect(['test_account'=>$test])->afterQuery(static function ($rows): void {
             Operation::loadAcquisitionAttempts($rows);
         });
     }
@@ -45,7 +48,8 @@ class ListOperations extends RecordListPage
     {
         $servers = \App\Models\Server::pluck('name', 'id')->all();
         return [
-            Column::text('id', 'Request', fn (Operation $o): string => 'Request #'.$o->id)->sortable()->demo(),
+            Column::value('id', 'Request', fn (Operation $o): Value => Value::fact(Fact::names(['Request #'.$o->id]))
+                ->tagged(DemoData::label(OperationResource::demo($o), (bool)$o->test_account, inline: true)))->sortable(),
             // Status sits beside the request number so a 390px phone shows both before the table scrolls.
             Column::value('state', 'Status', fn (Operation $o): Value => Value::state(RequestFacts::state($this->status($o)), Reader::Staff, null, 'request-'.$o->id)),
             Column::domain('domain.domain', 'Domain', false)->searchable(),

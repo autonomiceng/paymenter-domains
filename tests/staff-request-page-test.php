@@ -63,6 +63,9 @@ $list=Livewire::actingAs($viewer)->test(ListOperations::class)->assertSuccessful
     ->assertSee('Request #'.$heldOp->id)
     ->assertSee('Under review')->assertSee('Old registrar needs approval')->assertSee('Registrar account')->assertSee('Note')->assertSeeHtml('placeholder="Search domain"')
     ->assertDontSee('Awaiting reconciliation')->assertDontSee('Requests appear when');
+$tableDoc=new DOMDocument();@$tableDoc->loadHTML($list->html());
+$cells=(new DOMXPath($tableDoc))->query('//tbody/tr/td[contains(., "Request #") and .//*[normalize-space(text())="Test"]]');
+same(3,$cells->length,'All three test requests identify the test environment beside the request number');
 same([],array_values($list->instance()->getBreadcrumbs()),'The list has no crumb tail, as the other tab lists');
 // Staff can turn on Created and Registrar account in Columns.
 staffTableStandard($list,'Search domain',['domain.domain','state','note']);staffRowsStandard($list,['created_at','server_id']);
