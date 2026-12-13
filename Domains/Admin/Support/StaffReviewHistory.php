@@ -59,7 +59,7 @@ final class StaffReviewHistory
             $signature=$sameCheck?[$check,$row['event'],$row['sub'],$row['by']]:null;
             if($sameCheck&&$signature===$lastCheck){continue;}
             $lastCheck=$signature;
-            $rows[]=$sameCheck?[...$row,'read'=>$entry['check']['at']??null]:$row;
+            $rows[]=$sameCheck||isset($entry['management_check'])?[...$row,'read'=>$entry['check']['at']??($date?:null)?->getTimestamp()]:$row;
         }
         return $rows;
     }

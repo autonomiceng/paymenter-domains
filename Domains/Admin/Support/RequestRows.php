@@ -20,32 +20,25 @@ final class RequestRows
         return State::tryFrom(strtolower(str_replace(' ', '_', $status['label'])))
             ?? match ($status['label']) { 'In progress' => Operations::unclaimed($op) ? State::Queued : State::Checking, default => State::UnderReview };
     }
-    /** The sheet's first row: the notice's cause and next step, with its one action. A cause staff must act on reads the
-     * request's word when that word already asks staff to act, else Needs review; a page that can't be read reads Couldn't read.
-     * @param array{title:string,body?:?string,tone:string} $notice */
+    /** The header carries the request state. Keep the next check or retry as a time beside its reason. */
     public static function notice(array $notice, State $state, ?Action $action): Row
     {
         if (isset($notice['next_check'], $notice['check_label'])) {
             $next = Fact::date((int) $notice['next_check'], Reader::Staff);
             return Row::noticeText('request', Value::fact(Fact::entered($notice['title']), $notice['check_label'], $next), $action);
         }
-        if (isset($notice['next_check'])) {
-            $next = Fact::date((int) $notice['next_check'], Reader::Staff, $notice['title']);
-            return Row::noticeText('request', Value::fact($next, self::sentence($notice['body'] ?? null)), $action);
+        $at = $notice['next_check'] ?? $notice['answer_after'] ?? $notice['next_try'] ?? null;
+        $label = isset($notice['next_try']) ? 'Next try' : $notice['title'];
+        if (isset($notice['next_check']) && !isset($notice['instruction'])) {
+            return Row::noticeText('request',Value::fact(Fact::date((int)$at,Reader::Staff,$label)),$action);
         }
-        $word = match ($notice['tone']) {
-            'danger' => $notice['title'] === DomainDecisions::UNREADABLE ? State::CouldntRead : State::Failed,
-            'warning' => $state->tone(Reader::Staff) === \Paymenter\Extensions\Servers\Domains\Presentation\Tone::Attention ? $state : State::NeedsReview,
-            default => $state,
-        };
-        // Each part is made a sentence on its own, so a typed body never reaches the page as markup; a timed retry stays a time.
-        $try = $notice['next_try'] ?? null;
-        $line = self::sentence(implode(' ', array_filter([self::sentence($notice['title']), self::sentence($notice['body'] ?? null), $try === null ? null : 'Next try'])));
-        if ($word === $state && $try === null && ($reason = Fact::entered($line)) !== null) {
-            return Row::noticeText('request', Value::fact($reason), $action);
+        $line = self::sentence($notice['instruction'] ?? $notice['title']);
+        if (isset($notice['body'])) { $line = trim($line.' '.self::sentence($notice['body'])); }
+        if ($notice['tone']!=='danger' && ($reason=Fact::entered($line))) {
+            return Row::noticeText('request', $at===null ? Value::fact($reason) : Value::fact($reason,$label,Fact::date((int)$at,Reader::Staff)), $action);
         }
-        $value = Value::state($word, Reader::Staff, $line, null, $try === null ? null : Fact::date((int) $try, Reader::Staff));
-        return Row::notice('request', $value, $action);
+        if ($notice['tone']==='danger') { $state=$notice['title']===DomainDecisions::UNREADABLE ? State::CouldntRead : State::Failed; }
+        return Row::notice('request', Value::state($state, Reader::Staff, $line), $action);
     }
     /** The request's reason, when no notice gives one: the head shows the word, so the reason opens the sheet. */
     public static function reason(string $reason): Row

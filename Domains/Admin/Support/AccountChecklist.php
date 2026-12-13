@@ -65,7 +65,7 @@ final class AccountChecklist
                 $switch===null=>[...self::unavailable($label,$help),'cause'=>'Restore the API connection first.'],
                 !$switch['available']=>self::unavailable($label,self::siteOff($a)),
                 default=>self::writeSwitch($a,$label,$key,$switch['on'],$help)};
-            $rows[]=$key==='management'&&$switch!==null?[...$row,'cause'=>self::managementPause($a)??'Approved for this account.','help'=>$help]:$row;
+            $rows[]=$key==='management'&&$switch!==null?[...$row,'cause'=>($pause=self::managementPause($a))?ucfirst($pause[0]).'. '.ucfirst($pause[1]).'.':'Approved for this account.','help'=>$help]:$row;
         }
         if ($a->registrar_key === 'enom') {
             $on=Accounts::dnsToolsOn((int)$a->server_id);
@@ -114,12 +114,12 @@ final class AccountChecklist
         return $row;
     }
     /** Why DNS, nameservers and contacts changes are paused, first closure first: site or account setup, Live approval, then consent. A saved On can outlive all three. Null only when approved; a failed read is never approval. */
-    public static function managementPause(Account $a): ?string
+    public static function managementPause(Account $a): ?array
     {
         try{$b=AccountBindings::binding($a);$settings=RegistrarRegistry::settings($b);
-            return match(true){$settings->managementAccepted()=>null,!$settings->managementEnabled()=>'Changes are paused by site or account setup. Ask your site admin to check setup.',
-                $a->environment==='live'&&!EnomLiveActivation::current($b)=>'Live setup approval is not current. Ask staff who approve Live spending to review setup.',
-                default=>'Changes are paused. Ask staff who manage registrar settings to review management approval.'};}catch(\Throwable){return 'Management readiness could not be read. Ask your site admin to check setup.';}
+            return match(true){$settings->managementAccepted()=>null,!$settings->managementEnabled()=>['changes are paused by site or account setup','ask your site admin to check setup'],
+                $a->environment==='live'&&!EnomLiveActivation::current($b)=>['Live setup approval is not current','ask staff who approve Live spending to review setup'],
+                default=>['changes are paused','ask staff who manage registrar settings to review management approval']};}catch(\Throwable){return ['management readiness could not be read','ask your site admin to check setup'];}
     }
     private static function billingHelp(int $server,string $help): string
     {

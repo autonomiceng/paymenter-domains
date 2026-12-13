@@ -11,20 +11,20 @@ final class ManagementCheck
     public const CONFIRMED='Registrar checked';
     public const UNCONFIRMED='Still unconfirmed';
     /** A status read can't recover an email acceptance the send's own reply never saved. */
-    public const EMAIL="We can't tell if the auth code email was sent. Ask the customer if it arrived.";
-    /** @return ?array{title:string,at:string,detail:string,body:string,confirmed:bool} Null for other requests or before any read. */
+    public const EMAIL="We can’t confirm the auth code email was sent, so ask the customer if it arrived.";
+    /** @return ?array{title:string,at:int,detail:string,body:string,confirmed:bool} Null for other requests or before any read. */
     public static function words(Operation $op): ?array
     {
         try{
             if(!isset($op->policy['management'])){return null;}
             $read=ManagementReadRecovery::latest($op);
             if(!is_string($read['at']??null)){return null;}
-            $at='Checked '.StaffTime::at((new \DateTimeImmutable($read['at']))->getTimestamp()).'.';
+            $at=(new \DateTimeImmutable($read['at']))->getTimestamp();
         }catch(\Throwable){return null;}
         $email=$op->action==='auth_code_email';
         $confirmed=$op->state==='succeeded';$failed=$op->state==='rejected';$lost=$email&&($op->managementAttempt()?->ack['email_accepted']??null)!==true;
         $detail=match(true){$confirmed=>$email?'The registrar accepted the auth code email request.':'The change is confirmed.',$failed=>Labels::operationReason($op)??RequestStatus::REFUSED.' The customer can try again.',$lost=>self::EMAIL,
-            default=>'The registrar does not show this change yet. Automatic checks continue.'};
-        return ['title'=>$confirmed?self::CONFIRMED:($failed?RequestStatus::SET['failed'][0]:self::UNCONFIRMED),'at'=>$at,'detail'=>$detail,'body'=>$at.' '.$detail,'confirmed'=>$confirmed];
+            default=>'The registrar does not show this change yet.'};
+        return ['title'=>$confirmed?self::CONFIRMED:($failed?RequestStatus::SET['failed'][0]:self::UNCONFIRMED),'at'=>$at,'detail'=>$detail,'body'=>'Checked '.StaffTime::at($at).'. '.$detail,'confirmed'=>$confirmed];
     }
 }

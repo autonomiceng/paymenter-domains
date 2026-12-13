@@ -203,41 +203,36 @@ final class RegistrarCheck
     private const STILL = 'The result is still unconfirmed.';
     private static function checkedNext(array $check): string
     { return isset($check['next_at']) ? 'The next check is at '.self::at((int) $check['next_at']).'.' : 'Contact support to review the original order.'; }
-    private static function answerWords(array $check): array
-    {
-        $step = self::answerStep($check);
-        return ['title'=>self::answerRegistrar($check).' has not answered yet','body'=>$step['title'].' '.$step['body']];
-    }
-    private static function answerStep(array $check): array
-    {
-        $registrar = self::answerRegistrar($check);
-        // Once the wait is over the button is live, so the line says so instead of naming a past time.
-        $after=self::answerReady($check)?' now':' after '.self::answerAfter($check);
-        return ['title'=>'Ask '.$registrar.' to check this attempt.','body'=>trim(self::found($check).' You can record '.$registrar.'’s answer'.$after.'.')];
-    }
     private static function answerReady(array $check): bool
     { return (int)($check['answer_after']??0)<=app(Clock::class)->now()->getTimestamp(); }
-    private static function found(array $check): string
-    { return ($check['facts']['owned']??null)===true?'The domain was found in this registrar account. The original charge is still unconfirmed.':''; }
-    private static function answerRegistrar(array $check): string { return ($check['registrar'] ?? null) === 'Enom' ? 'Enom' : 'NameSilo'; }
-    /** The staff request notice, next step first. Staff History already says the result is unconfirmed, so this doesn't. Null with no check. */
+    private static function answerWords(array $check, bool $notice = false): array
+    {
+        $who = ($check['registrar'] ?? null) === 'Enom' ? 'Enom' : 'NameSilo';
+        $found = ($check['facts']['owned']??null)===true?'The domain was found in this registrar account. The original charge is still unconfirmed.':'';
+        $ready = self::answerReady($check);
+        if (!$notice) {
+            $wait = $ready ? '' : ' You can record '.$who.'’s answer after '.self::at((int)$check['answer_after']).'.';
+            return ['title'=>$who.' has not answered yet','body'=>trim('Ask '.$who.' to check this attempt. '.$found).$wait];
+        }
+        $what=$found?'the unconfirmed charge for the domain found in this account':'this unconfirmed order';
+        $ask='Ask '.$who.' to check '.$what;
+        if (!$ready) { return ['title'=>'Record answer after','instruction'=>$ask.'.','answer_after'=>$check['answer_after']]; }
+        return ['title'=>$ask.'.','primary'=>'enom_answer','last_check'=>$check['at']??null,
+            'fallback'=>'Ask staff to record '.$who.'’s answer about '.$what.'.'];
+    }
     public static function step(Operation $op): ?array
     {
         $check = self::status($op);
         if ($check === null) { return null; }
-        if (($check['outcome'] ?? null) === 'awaiting_answer') {
-            $step = self::answerStep($check);
-            if (!self::answerReady($check)) { return $step; }
-            // Once the answer can be entered the notice says why first, then the step its main button starts.
-            $registrar = self::answerRegistrar($check);
-            $last = isset($check['at']) ? 'Last checked '.self::at((int) $check['at']).'.' : null;
-            return ['title'=>$registrar.' didn’t confirm this order.','body'=>implode(' ',array_filter([$last,self::found($check),'Open a ticket with '.$registrar.' support, then record their answer.'])),'answer'=>true];
+        $outcome = $check['outcome'] ?? null;
+        if ($outcome === 'awaiting_answer') { return self::answerWords($check, true); }
+        if ($outcome === 'deferred' && ($check['reason']??null)!=='scheduled') {
+            $cause=($check['reason']??null)==='send_guard'?'our sending settings paused this check':'we reached our check limit';
+            if (isset($check['next_at'])) { return ['title'=>'Next check','instruction'=>ucfirst($cause).'.','next_check'=>$check['next_at']]; }
+            return ['title'=>ucfirst($cause).'.','fallback'=>'Ask staff to check status because '.$cause.'.'];
         }
-        $words = self::words($check, $op->state === 'succeeded');
-        return ['title' => $words['title'].'.', 'body' => ($check['outcome'] ?? null) === 'checked' && $op->state !== 'succeeded' ? self::checkedNext($check) : $words['body']];
+        return ['title'=>$outcome==='checked'?self::STILL:self::words($check)['title'].'.','fallback'=>'Ask staff to check status with the registrar for this unconfirmed request.'];
     }
-    private static function answerAfter(array $check): string
-    { return self::at((int)($check['answer_after'] ?? 0)); }
     /** The one date format these lines use, the staff pages' own: Nov 4, 2026, 1:53 PM PST. */
     private static function at(int $at): string
     { return \Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at($at); }

@@ -131,12 +131,11 @@ class ViewOperation extends RecordDetailPage
     {
         $op=$this->getRecord(); $grants=Staff::requireView(); [$facts,$notice]=$this->review($op);
         $review=[]; $request=[]; $payment=[];
-        $state=RequestRows::state($status=RequestFacts::status($op,true,$op->domain),$op);
+        $state=RequestRows::state($status=RequestFacts::status($op,true,$op->domain,paidShown:($facts['invoice_state']??null)==='Paid'),$op);
         $answer=$this->getAction('enom_answer',false); $answers=(bool)$answer?->isVisible();
-        $who=$op->registrar_key==='namesilo'?'NameSilo':'Enom';
-        $notice??=$answers?['title'=>$who.' didn’t confirm this order.','body'=>'Open a ticket with '.$who.' support, then record their answer.','tone'=>'warning']:null;
+        $notice??=$answers?['title'=>'Ask '.PaidUncertainty::registrar($op).' support to check this unconfirmed order.','tone'=>'warning']:null;
         // Support needs the request's facts for the ticket, so whoever can record the answer can copy them.
-        $copy=$answers&&($notice['copy']??true)?SupportDetails::action($op)->label('Copy details')->extraAttributes(['aria-label'=>SupportDetails::LABEL],merge:true):null;
+        $copy=$answers?SupportDetails::action($op)->label('Copy details')->extraAttributes(['aria-label'=>SupportDetails::LABEL],merge:true):null;
         $fail=$this->getAction('mark_failed',false); $fail=$fail?->isVisible()?Sheet::button($fail):null;
         $link=$notice['link']??null;
         $action=isset($notice['action'])?$this->getAction($notice['action'],false):null;
@@ -144,13 +143,12 @@ class ViewOperation extends RecordDetailPage
         $delayed=$transferChecks && RequestFacts::delayedTransfer($op);
         $waiting=$transferChecks && in_array($notice['action']??null,['recheck','resume_reads'],true) && ($transferChecks['manual_queued'] || $transferChecks['checking']
             || ($delayed && ($notice['action']??null)==='recheck' && $transferChecks['next_at']!==null && !$transferChecks['due']));
-        $visible=$action?->isVisible();
-        if (!$visible && isset($notice['fallback'])) { $notice['body']=$notice['fallback']; }
-        $lead=!$waiting && $visible?Sheet::button($action,$notice['action']==='refund'?'danger':'gray'):null;
+        $lead=!$waiting && $action?->isVisible()?Sheet::button($action,$notice['action']==='refund'?'danger':'gray'):null;
         $check=null;
         if ($answers && !$delayed && (($notice['primary']??null)==='enom_answer' || !$lead)) {
             $answers=false; $check=$lead; $lead=Sheet::button($answer);
         }
+        if (isset($notice['fallback']) && !$waiting && !$lead && !$copy) { $notice['title']=$notice['fallback']; }
         if ($notice && (!$transferChecks || !$delayed && $notice['tone']!=='info')) { $review[]=RequestRows::notice($notice,$state,$lead); }
         if ($transferChecks) { $review=self::transferReview($op,$transferChecks,$lead,$review); }
         elseif (!$notice && $state===State::AwaitingPayment && $op->safe_code===null && ($due=Fact::day(RenewalCycles::early($op)))) {
@@ -169,7 +167,6 @@ class ViewOperation extends RecordDetailPage
             ? Facts::url(fn () => UserResource::getUrl('edit', ['record' => $customer])) : null;
         $domainUrl=$domain?Facts::url(fn()=>DomainResource::getUrl('view',['record'=>$op->domain_id])):null;
         $accountUrl=$link==='registrars'?Facts::url(fn()=>RegistrarFacts::accountUrl((int)$op->server_id,RequestFacts::SWITCH_LINKS[$notice['link_label']??'Open account']??null)):Facts::url(fn()=>RegistrarFacts::accountUrl((int)$op->server_id));
-        $invoiceUrl=$op->invoice_id?Facts::invoiceUrl((int)$op->invoice_id):null;
         $domainValue = RequestRows::text($domain?->domain, cause: 'Domain not found.');
         if ($domain !== null) {
             try {
@@ -200,7 +197,7 @@ class ViewOperation extends RecordDetailPage
             if (array_key_exists('invoice',$facts)) {
                 $refund=isset($notice['payment_action'])?$this->getAction($notice['payment_action'],false):null;
                 $payment[]=self::linked(Row::make('Invoice',RequestRows::invoice($facts['invoice'],$facts['invoice_state']??null,$facts['invoice_sub'])),
-                    'Open invoice',$invoiceUrl,$refund?->isVisible()?Sheet::button($refund,'danger'):null);
+                    'Open invoice',$op->invoice_id?Facts::invoiceUrl((int)$op->invoice_id):null,$refund?->isVisible()?Sheet::button($refund,'danger'):null);
             }
             if (in_array($op->action,['register','transfer'],true) && ($order=$domain?->service?->order) && (int) $order->user_id===(int) $customer?->id && OrderResource::canEdit($order)) {
                 $payment[]=self::linked(Row::make('Order',RequestRows::text('Order #'.$order->id)),'Open order',Facts::url(fn()=>OrderResource::getUrl('edit',['record'=>$order])));
@@ -241,15 +238,12 @@ class ViewOperation extends RecordDetailPage
     }
     private static function transferReview(Operation $op,array $checks,?Action $action,array $review): array
     {
-        $who=PaidUncertainty::registrar($op);
         if ($review && $checks['last_at']!==null) { $checks['last_result']=null; }
         $plan = $review ? null : match (true) {
             $checks['checking'] => $checks['customer_action'],
             $checks['manual_queued'] => trim('A manual check is queued. '.$checks['customer_action']),
             $checks['customer_action'] !== null => $checks['customer_action'],
-            $checks['next_reason'] === null => null,
-            $action === null => 'Contact '.$who.' to confirm the result.',
-            default => 'Contact '.$who.' if this check can’t confirm the result.',
+            default => $checks['next_reason'] && !$action ? 'Contact '.PaidUncertainty::registrar($op).' to confirm the result.' : null,
         };
         if ($plan!==null) { $review[]=Row::noticeText('request',RequestRows::text($plan),$action); }
         $last=$checks['last_at']===null
