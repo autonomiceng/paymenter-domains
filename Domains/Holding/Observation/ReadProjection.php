@@ -12,12 +12,12 @@ final class ReadProjection
         $failure=$d->observation['record_failure']??null;
         if (($failure['identity']??null)!==ObservationRecords::identity($d)) { $failure=null; }
         $hold=ObservationRecords::held($d)?$d->observation['record_hold']:null;
-        if ($failure && (!$hold || strtotime($failure['at']??'')>=strtotime($hold['at']??''))) { $hold=null; }
+        $time=static fn($at)=>is_int($at)?$at:strtotime($at??'');
+        if ($failure && (!$hold || $time($failure['at']??null)>=$time($hold['at']??null))) { $hold=null; }
         $reason=$hold['reason']??null; $family=$hold['family']??($reason==='glue_unavailable'?'glue':null);
         $current=$hold??$failure; $primary=$failure!==null&&$hold===null;
         $code=$current['code']??$job['read_code'];
-        $when=$job['read_failed_at']??null;
-        if (strtotime($current['at']??'')>strtotime($when??'')) { $when=$current['at']; }
+        $when=max($time($job['read_failed_at']??null),$time($current['at']??null));
         $cause=match(true) {
             $job['read_code']&&!in_array($job['read_code'],['records_incomplete','read_failed','read_deadline','read_no_evidence','read_exception'],true)=>$job['read_cause'],
             $family!==null=>'The check stopped at '.self::family($family).'.',
@@ -26,7 +26,7 @@ final class ReadProjection
             $hold!==null=>'The registrar read didn’t finish.',
             default=>$job['read_cause']??null,
         };
-        return ['read_failed_at'=>$when,'failed_family'=>$family,'read_cause'=>$cause,'hold_reason'=>$reason,'primary'=>$primary];
+        return ['read_failed_at'=>$when?gmdate(DATE_ATOM,$when):null,'failed_family'=>$family,'read_cause'=>$cause,'hold_reason'=>$reason,'primary'=>$primary];
     }
     public static function family(string $kind): string
     {
