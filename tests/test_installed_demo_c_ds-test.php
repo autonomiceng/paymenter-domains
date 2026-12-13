@@ -13,7 +13,7 @@ $check=static function(bool $ok,string $message)use(&$failures):void{if(!$ok){$f
 $same=static function($expected,$actual,string $message)use($check):void{$check($expected===$actual,$message);};
 (new Paymenter\Extensions\Servers\Domains\Services\Installation)->install();
 storefrontViews();require dirname(__DIR__).'/Domains/routes/owned.php';app('router')->getRoutes()->refreshNameLookups();
-$d=new Domain(['id'=>1,'domain'=>'orbit-example.com','status'=>'active','registrar_key'=>'namesilo','authority_generation'=>1,'account_fingerprint'=>str_repeat('a',64),'observation'=>[]]);
+$d=new Domain(['id'=>1,'domain'=>'orbit-placeholder.com','status'=>'active','registrar_key'=>'namesilo','authority_generation'=>1,'account_fingerprint'=>str_repeat('a',64),'observation'=>[]]);
 $check(DsState::off($d),'Empty deployment map holds NameSilo DS Off');
 $base=new OwnedDomain(name:$d->domain,status:'Active',tone:'ok',expiry:'2027-11-20',renewal:'On',renewalPrice:'$14.00',actions:['show'=>'/domains/1'],progress:[],setup:[],transfer:[],management:[],testEnvironment:false);
 $page=DsState::owner($base,$d,true);$html=view('domains::partials.owner-management',['domain'=>$page,'caps'=>['ds']])->render();
