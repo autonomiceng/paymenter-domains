@@ -63,8 +63,8 @@
                                 @include('domains::partials.result', ['tile' => true])
                             @endforeach
                         </ul>
-                        <p class="domains-register-failed domains-small" data-register-failed hidden><span data-register-failed-count></span>
-                            <button type="button" class="domains-btn domains-btn--secondary" data-register-retry>Retry</button></p>
+                        <div role="status"><p class="domains-register-failed domains-small" data-register-failed hidden><span data-register-failed-count></span>
+                            <button type="button" class="domains-btn domains-btn--secondary" data-register-retry>Retry</button></p></div>
                     @endif
                 </div>
                 <div data-register-none hidden>
