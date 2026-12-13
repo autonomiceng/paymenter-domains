@@ -11,7 +11,7 @@ final class TldNames
         usort($names,static fn(string $a,string $b):int=>($popular[$a]??3)<=>($popular[$b]??3) ?: strcmp($a,$b));
         $shown=array_map(static fn(string $name):string=>'.'.$name,array_slice($names,0,3));
         // ".com, .net and .org" or ".com, .net, .org and 596 more": the count, or the last name, follows "and".
-        $last=count($names)>3?(count($names)-3).' more':array_pop($shown);
+        $last=count($names)>3?(count($names)-3).' more':(array_pop($shown)??'');
         return $shown===[]?$last:implode(', ',$shown).' and '.$last;
     }
 }

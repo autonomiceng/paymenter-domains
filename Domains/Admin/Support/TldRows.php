@@ -2,43 +2,44 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
-use Filament\Actions\Action;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row, Trace, Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Section;
-use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Plain, Reader, State, StaffTime};
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource;
+use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Plain, Reader, State};
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 /** What the TLD page's sections say about prices: one section per registrar account that offers the TLD, and the
  * Activity trace. Facts come from TldFacts; this only places them. */
 final class TldRows
 {
-    private const COST_HELP = 'Each price shows its registrar cost under it. Registrations and transfers below cost are held. Renewals are billed.';
+    private const COST_HELP = 'Registrations and transfers below cost are held. Renewals are billed.';
     /** Every account's Registration row carries the same cost help, so each section reads alone. @param list<array> $accounts TldFacts::accounts() @return list<Section> */
     public static function accounts(array $accounts, bool $costs): array
     {
-        $staff = Reader::Staff;
-        return array_map(function (array $a) use ($staff, $costs): Section {
+        return array_map(function (array $a) use ($costs): Section {
             $fix = $a['fix'] === null ? null : Sheet::link('fix_'.md5($a['name']), $a['fix']['label'], $a['fix']['url']);
             $pricing = Row::make('Pricing', Value::fact(Fact::entered($a['pricing']) ?? Fact::count(0), $a['note'] === '' ? null : $a['note']));
-            $registration = Row::make('Registration', self::price($a['register'], $staff));
-            $rows = [$fix === null ? $pricing : $pricing->actions($fix), $costs ? $registration->help(self::COST_HELP) : $registration, Row::make('Renewal', self::price($a['renew'], $staff)),
-                Row::make('Transfer', $a['transfer'] === null ? Value::plain(Plain::Off) : self::price($a['transfer'], $staff)), Row::make('Domains', Value::fact(Fact::count($a['holders'])))];
-            $section = Section::make($a['name'].($a['demo'] ? ' (demo data)' : ''), $rows, $a['seller'] ? 'New orders go to this account.' : null, 'account-'.md5($a['name']));
+            $registration = self::price('Registration', $a['register']);
+            $rows = [$fix === null ? $pricing : $pricing->actions($fix), $costs ? $registration->help(self::COST_HELP) : $registration, self::price('Renewal', $a['renew']),
+                self::price('Transfer', $a['transfer']), Row::make('Domains', Value::fact(Fact::count($a['holders'])))];
+            $section = Section::make($a['name'].($a['demo'] ? ' (demo data)' : ''), $rows, key: 'account-'.md5($a['name']));
             return $a['url'] === null ? $section : $section->link(Sheet::link('open_'.md5($a['name']), 'Open account', $a['url']));
         }, $accounts);
     }
-    /** A money text with its cost under it, or the state that says why there is no price. A price under its cost reads
-     * Below cost, amber, with the price and cost in its sentence. @param array{value:string,money:bool,cost:?string,costMoney:bool,below?:bool} $p */
-    private static function price(array $p, Reader $staff): Value
+    /** An unsold term can still have a registrar cost. Never present it as the retail price. */
+    private static function price(string $label, ?array $p): Row
     {
+        if ($p === null) { return Row::make($label, Value::plain(Plain::Off)); }
         $value = $p['value'];
-        if ($value === Missing::LABEL) { return Value::state(State::NotSet, $staff); }
-        if ($value === 'Not for sale') { return Value::state(State::NotForSale, $staff); }
-        if (!$p['money']) { return Value::state(State::NotSupported, $staff, rtrim($value, '.').'.'); }
-        $money = Fact::moneyText($value);
         $cost = $p['cost'] === null ? null : ($p['costMoney'] ? 'Cost '.$p['cost'].'.' : 'Cost missing.');
-        return ($p['below'] ?? false) ? Value::state(State::BelowCost, $staff, trim($money->text.'. '.($cost ?? ''))) : Value::fact($money, $cost);
+        if ($value === 'Not for sale') {
+            return $p['costMoney'] ? Row::make($label.' cost', Value::fact(Fact::moneyText($p['cost']))) : Row::make($label.' price', Value::plain(Plain::None));
+        }
+        return Row::make($label, match (true) {
+            $value === Missing::LABEL => Value::state(State::NotSet, Reader::Staff, $p['costMoney'] ? $cost : null),
+            !$p['money'] => Value::state(State::NotSupported, Reader::Staff, rtrim($value, '.').'.'),
+            $p['below'] => Value::state(State::BelowCost, Reader::Staff, trim($value.'. '.$cost)),
+            default => Value::fact(Fact::moneyText($value), $cost),
+        });
     }
     /** The rail: the newest changes, with the History tab holding the rest. */
     public static function activity(Tld $t): Section
@@ -52,6 +53,6 @@ final class TldRows
             $reason = trim((string) ($r['reason'] ?? ''));
             $trace->step((string) $r['change'], null, $at, (string) $r['by'], $reason === '' || Fact::isWord($reason) ? null : $reason);
         }
-        return Section::make('Activity', [$trace])->link(Sheet::link('view_history', 'View all '.count($rows), TldResource::getUrl('history', ['record' => $t])));
+        return Section::make('Activity', [$trace]);
     }
 }
