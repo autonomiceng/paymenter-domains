@@ -2,12 +2,11 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Pages;
-use App\Models\Server;
 use Filament\Actions\{Action,BulkAction};
 use Filament\Forms\Components\{Radio,Select,TagsInput,TextInput,Toggle};
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
-use Filament\Schemas\{Schema,Components\Callout,Components\EmbeddedTable};
+use Filament\Schemas\{Schema,Components\Callout,Components\EmbeddedTable,Components\Html};
 use Filament\Tables\Columns\{ColumnGroup,TextColumn};
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
@@ -23,7 +22,6 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\SetUpSales;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row,Value};
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Reader,State};
-use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,OfferRow};
@@ -195,7 +193,7 @@ class WhatYouSell extends Page implements HasTable
     }
     private function reload(): void
     {
-        $this->reads=null;
+        $this->reads=$this->reasons=null;
         // All accounts only reads: its table shows the same rows without saving them.
         $this->reviewStamp=$this->account?\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::stamp($this->account):'';
         $this->flushCachedTableRecords();
@@ -401,7 +399,7 @@ class WhatYouSell extends Page implements HasTable
             $components[]=Sheet::single([Sheet::section($heading,$rows)]);
 
         }
-        return $schema->components([...$components,EmbeddedTable::make()]);
+        return $schema->components([...$components,...$this->reasons()['notices'],EmbeddedTable::make()]);
     }
     private function emptyHeading(): string
     {
@@ -441,7 +439,35 @@ class WhatYouSell extends Page implements HasTable
         if($this->emptyHeading()==='No TLDs are for sale.'){return 'Clear filters to see every TLD.';}
         return $this->readerNeedsAttention()?'No prices have been read from this account.':'Prices appear after the first update.';
     }
-    private static function sameText(mixed $a,mixed $b): bool {return $a!==null&&$b!==null&&(string)$a===(string)$b;}
+    private ?array $reasons=null;
+    /** Say each reason once per account. Within a row prefer Status, then Price, then Cost if Price is hidden. */
+    private function reasons(): array
+    {
+        if($this->reasons!==null){return $this->reasons;}
+        $unique=$groups=$notices=[];
+        $visible=$this->getTable()->getVisibleColumns();
+        $rows=$this->getTableRecords()->items();
+        foreach($rows as $row){
+            $cells=['status'=>$this->reads()->status($row)];
+            foreach(array_keys(PriceList::ACTIONS) as $action){
+                foreach(['price','cost'] as $field){
+                    $column=$action.'_'.$field;
+                    if(isset($visible[$column])){$cells[$column]=$this->reads()->cell($row,$action,$field);}
+                }
+            }
+            foreach($cells as $column=>$cell){
+                if(!empty($cell['next'])){$groups[$row->server_id.':'.$cell['next']][SellTable::key($row)]??=[$column,$cell,$row->server_id];}
+            }
+        }
+        $mixed=count(array_unique(array_column($rows,'server_id')))>1;
+        foreach($groups as $group){
+            [$column,$cell,$server]=reset($group);
+            if(count($group)===1){$unique[array_key_first($group)][$column]=$cell['next'];continue;}
+            $label=$cell['label']??$cell['text'];
+            $notices[]=Html::make(StatusMark::line($label==='Checking'?'info':$cell['tone'],($mixed?$this->accounts()[$server].': ':'').$label,'sell-'.$server.'-'.$column,$cell['next']));
+        }
+        return $this->reasons=compact('unique','notices');
+    }
     /** A search or filter is why rows are gone, so the way back is to clear it, not to read prices again. */
     private function narrowed(): bool {return $this->otherNarrowing()||$this->switchedOn('for_sale');}
     /** Cost, Price and Profit for one sale. Renew and Transfer start off so the page stays one screen wide. */
@@ -449,12 +475,7 @@ class WhatYouSell extends Page implements HasTable
     {
         $cell=fn(OfferRow $record,string $field)=>$this->reads()->cell($record,$action,$field);
         $column=fn(string $field,string|\Closure $label)=>TextColumn::make($action.'_'.$field)->label($label)->alignEnd()->extraHeaderAttributes(['class'=>'domains-sell-'.$action])->extraCellAttributes(['class'=>'domains-sell-'.$action])->visible(fn()=>$this->canSeeCosts())->toggleable(isToggledHiddenByDefault:$action!=='register')
-            ->description(function(OfferRow $record)use($cell,$field,$action){
-                $next=$cell($record,$field)['next']??null;
-                if($next===null||self::sameText($next,$this->reads()->status($record)['next']??null)){return null;}
-                // Keep the reason with Price unless staff hid that column.
-                return $field==='cost'&&isset($this->getTable()->getVisibleColumns()[$action.'_price'])&&self::sameText($next,$cell($record,'price')['next']??null)?null:$next;
-            })
+            ->description(fn(OfferRow $record)=>$this->reasons()['unique'][SellTable::key($record)][$action.'_'.$field]??null)
             ->url(fn(OfferRow $record)=>match($cell($record,$field)['open']??null){'tld'=>TldResource::getUrl('view',['record'=>$this->reads()->tldId($record)]),'account'=>RegistrarAccount::getUrl(['account'=>$record->server_id]),default=>null})
             ->state(fn(OfferRow $record)=>$cell($record,$field)['text'])->color(fn(OfferRow $record)=>$cell($record,$field)['tone'])->tooltip(fn(OfferRow $record)=>$cell($record,$field)['hint'])
             ->badge(fn(OfferRow $record)=>$cell($record,$field)['mark'])->extraAttributes(fn(OfferRow $record)=>$cell($record,$field)['mark']?['data-domains-tone'=>'err']:[]);
@@ -483,8 +504,8 @@ class WhatYouSell extends Page implements HasTable
             Select::make('longest')->label('Longest term')->inlineLabel()->required()->selectablePlaceholder(false)->default(self::KEEP)
                 ->options($keep($longest===null?null:$longest.' '.($longest===1?'year':'years'))+array_map(fn(int $y)=>$y.' '.($y===1?'year':'years'),array_combine($years,$years))),
             Select::make('transfer')->label('Transfers')->inlineLabel()->required()->selectablePlaceholder(false)->default(self::KEEP)->options($keep($transfer===null?null:($transfer?'On':'Off'))+['on'=>'On','off'=>'Off']),
-            ...($tld!==null?[\Filament\Schemas\Components\Html::make(fn()=>view('domains::admin.term-prices',['prices'=>\Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::termPrices($tld),'refresh'=>\Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts::snapshot($tld)['refresh']??[]]))]:[]),
-            ...($readiness?[\Filament\Schemas\Components\Html::make(fn()=>view('domains::admin.term-readiness',['readiness'=>$readiness]))]:[]),
+            ...($tld!==null?[Html::make(fn()=>view('domains::admin.term-prices',['prices'=>\Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::termPrices($tld),'refresh'=>\Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts::snapshot($tld)['refresh']??[]]))]:[]),
+            ...($readiness?[Html::make(fn()=>view('domains::admin.term-readiness',['readiness'=>$readiness]))]:[]),
         ];
     }
     private function detailUrl(OfferRow $record): ?string
@@ -566,7 +587,7 @@ class WhatYouSell extends Page implements HasTable
                 TextColumn::make('status')->label('Status')->extraHeaderAttributes(['class'=>'domains-sell-status'])->extraCellAttributes(['class'=>'domains-sell-status'])->badge()->state(fn(OfferRow $record)=>$this->reads()->status($record)['label'])
                     ->color(fn(OfferRow $record)=>$this->reads()->status($record)['tone'])->extraAttributes(fn(OfferRow $record)=>StatusMark::attributes($this->reads()->status($record)['tone'],'sell-'.$record->server_id.'-'.$record->tld))
                     // Recovery is visible for every tone, including staff who cannot edit.
-                    ->description(fn(OfferRow $record)=>$this->reads()->status($record)['next']??null)
+                    ->description(fn(OfferRow $record)=>$this->reasons()['unique'][SellTable::key($record)]['status']??null)
                     ->tooltip(fn(OfferRow $record)=>$this->canEdit()?$this->reads()->blocked($record):null)
                     ->url(fn(OfferRow $record)=>match($this->reads()->status($record)['open']??null){'tld'=>TldResource::getUrl('view',['record'=>$this->reads()->tldId($record)]),'account'=>RegistrarAccount::getUrl(['account'=>$record->server_id]),default=>null}),
                 ...array_map(fn(string $action)=>$this->moneyGroup($action),array_keys(PriceList::ACTIONS)),

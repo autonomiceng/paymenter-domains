@@ -21,10 +21,11 @@
 .domains-note{min-width:14rem;max-width:24rem;overflow-wrap:anywhere}
 .domains-narrow{max-width:12rem}
 .domains-price-notices{display:grid;gap:.5rem;margin-block-end:.75rem;white-space:normal;overflow-wrap:anywhere}
-/* Keep price notes readable without pushing the last column off the table. */
-.domains-sell-table :is(.domains-sell-register,.domains-sell-renew,.domains-sell-transfer) .fi-ta-text-description{white-space:normal;min-width:8rem}
+.domains-sell-table .fi-ta-table td:is(.domains-sell-register,.domains-sell-renew,.domains-sell-transfer) .fi-ta-text-has-descriptions{display:flex;flex-direction:row;align-items:center;justify-content:end;gap:6px;padding-block-end:9px}
+.domains-sell-table :is(.domains-sell-register,.domains-sell-renew,.domains-sell-transfer) .fi-ta-text-description{white-space:normal;font-size:13px;width:max-content;max-width:16rem}
 .domains-sell-table .domains-demo-tag{margin-inline-start:.375rem;padding:1px 4px;border-radius:.25rem;font-size:.75rem}
-.domains-sell-table .fi-ta-table:has(.domains-sell-register .fi-ta-text-description) :is(th.fi-ta-header-cell,td .fi-ta-text){padding-inline:12px}
+.domains-sell-table .fi-ta-table:has(.domains-sell-register .fi-ta-text-description) :is(th.fi-ta-header-cell,td .fi-ta-text){padding-inline:6px}
+.domains-sell-table .fi-ta-table:has(.domains-sell-register .fi-ta-text-description) td.domains-sell-pin .fi-ta-text-item{width:auto;min-width:7rem}
 .domains-price-preview table{width:100%;font-variant-numeric:tabular-nums}
 .domains-price-preview table :is(th,td){text-align:end;white-space:nowrap;padding:.375rem .5rem}
 .domains-price-preview table th:first-child{text-align:start}
