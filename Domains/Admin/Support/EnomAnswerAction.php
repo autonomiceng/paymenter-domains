@@ -88,7 +88,11 @@ final class EnomAnswerAction
                     // One confirmation. On a transfer it also states the result and amounts are final, which the writer requires.
                     Checkbox::make($conflict ? 'all_orders_reviewed' : 'confirmed')->label(fn($get)=>$registrar.' support '
                         .($conflict && $get('outcome') !== 'accepted' ? 'checked all matching orders, explained the conflict and ' : '')
-                        .($transfer?'confirmed the rejection, charge and refund are final.':'confirmed this result is final.'))->accepted()->required(),
+                        .match(true) {
+                            $transfer => 'confirmed the rejection, charge and refund are final.',
+                            $op->action==='register' && $get('outcome')==='not_processed' => 'confirmed this request cannot complete later.',
+                            default => 'confirmed this result is final.',
+                        })->accepted()->required(),
                 ]),
             ])->action(function(array $data)use($server,$registrar,$transfer,$conflict):void{
                 try{

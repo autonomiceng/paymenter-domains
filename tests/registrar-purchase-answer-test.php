@@ -94,6 +94,15 @@ foreach(['accepted','not_processed','missing_ledger','expired_read','inherited_r
     same('listOrders',$wireState->calls[0]??null,'One status check read the order history');expect(!in_array('registerDomain',$wireState->calls,true),'A status check never sends');
     expect(RegistrarCheck::attempted($op),'The status check is saved for this attempt');
     same(null,($op->acquisitionAttempt()?->attempt() ?? [])['reconciliation']??null,'An empty order history settles nothing');
+    if ($scenario === 'not_processed') {
+        $action = EnomAnswerAction::make($op, Review::stamp($op->server_id, null));
+        $fields = $action->getSchema(Schema::make(new class extends Livewire\Component implements Filament\Schemas\Contracts\HasSchemas {
+            use Filament\Schemas\Concerns\InteractsWithSchemas;
+            public string $outcome = 'not_processed';
+        }))->getFlatFields(withHidden: true);
+        expect($fields['confirmed']->isRequired() && str_contains($fields['confirmed']->getLabel(), 'this request cannot complete later'),
+            'A negative registration answer requires support to rule out later completion of this request');
+    }
     if ($scenario === 'missing_ledger') {
         // A saved check stays on a request whose attempt ledger is missing.
         restoreAcquisitionFixture($op->getRawOriginal());
