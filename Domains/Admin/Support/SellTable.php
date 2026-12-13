@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\{Models\OfferRow, Models\Tld, Money\MoneyDisplay};
@@ -19,6 +19,7 @@ final class SellTable
     private array $steps=[];
     private ?array $saleFacts=null;
     private array $rowTlds=[];
+    private array $productSlugs=[];
     private ?array $savedRead=null;
     private ?array $savedRows=null;
     private ?array $hiddenWarnings=null;
@@ -226,7 +227,6 @@ final class SellTable
         return 'Up to '.$years.' '.($years===1?'year':'years').($longest===null?', default':'');
     }
     /** One money cell. A saved price wins, even one a failed publish left on an old rule: its loss stays red and Below cost reads this same price.
-     * Register at 1 year shows the live cost and an estimate only when nothing is saved.
      * @return array{text:?string,tone:?string,hint:?string,mark:bool} */
     public function cell(OfferRow $row,string $action,string $field): array
     {
@@ -235,6 +235,7 @@ final class SellTable
         if(isset($saved['cause'])){return self::marked('Left out','gray',"Its pricing can't be read. See the alert above.");}
         $sold=$this->sold($row,$action);
         $step=$field!=='profit'&&$sold!=='off'&&($saved['prices'][$action][$field]??null)===null?$this->nextStep($row,$action):[];
+        if($field==='price'&&$action!=='renew'&&$step&&$step['state']!=='off'&&!$this->canPublishPrice($row,$action)){return self::cellOf(null);}
         if($field==='cost'&&($saved['prices'][$action]['cost']??null)===null&&$this->retainedRenewal($row,$action)
             &&self::progress($step)===null&&($step['open']??null)!=='account'){
             $step=['state'=>'missing','next'=>'No current registrar cost for annual renewal.','open'=>null];
@@ -242,6 +243,15 @@ final class SellTable
         return $this->savedCell($saved['prices'][$action]??null,$field,$sold,$step);
     }
 
+    /** Projection creates products only for the chosen seller, but still updates an earlier seller's products. */
+    private function canPublishPrice(OfferRow $row,string $action): bool
+    {
+        $key=self::key($row);$facts=$this->facts()[$key];
+        if($facts['seller']===(int)$row->server_id||($facts['offers'][$action.':'.$this->years]->decision->reason??null)!=='seller_changed'){return true;}
+        $this->productSlugs[$action]??=DB::table('products')->whereIn('slug',
+            array_map(static fn(Tld $t)=>NativeCatalogue::slug($t,$action),$this->rowTlds))->pluck('slug','slug')->all();
+        return isset($this->productSlugs[$action][NativeCatalogue::slug($this->rowTlds[$key],$action)]);
+    }
     /** Saved prices win: a price stays on screen even if its term has stopped selling. */
     private function savedCell(?array $saved,string $field,string $sold,array $step): array
     {

@@ -10,7 +10,7 @@ require __DIR__.'/Support/offer-commerce.php';
 use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{SellTable,Sheet};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState,StaffCatalogue};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{FeedObserved,OfferState,Revision,StaffCatalogue};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
 use Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget;
@@ -451,5 +451,28 @@ if($canRead){same($now->getTimestamp(),$work->status($binding)['due_at'],'Expire
 else{same('account',$step['open'],'Unreadable accounts retain the setup repair');same(null,$work->status($binding)['due_at'],'Unreadable accounts do not queue reads');}
 } catch(Throwable $error){$failures[]='Expired annual refusal '.$action.': '.$error->getMessage();}
 }}
+// The same feed can price a selected seller, but cannot create a product for an unassigned TLD.
+try {
+    $reset();
+    $queue->update(['catalogue_defaults'=>OfferState::json([...OfferState::decode($defaults),'defaultSell'=>true]),
+        'offer_work'=>OfferState::json(['feed_due'=>$retry])]);
+    $cost=OfferState::cost(OfferState::decode(costEvidence($priceRows->first(fn($p)=>$p->action==='register'&&(int)$p->term===1))));
+    $ports->apply(new FeedObserved($binding,'net',[$cost]),new Revision(0,0,0));
+    $sales=\Livewire\Livewire::actingAs($actor)->withQueryParams(['account'=>$binding->serverId])
+        ->test(NextStepStaffPage::class,['allTlds'=>true])->assertCountTableRecords(2);
+    $table=$sales->instance()->getTable();
+    $net=$sales->instance()->getTableRecords()->firstWhere('tld','net');
+    $cell=static fn(string $field)=>$table->getColumn('register_'.$field)->record($net)->getState();
+    $feed='[data-domains-record="sell-feed-'.$binding->serverId.'"]';
+    $doc=\Dom\HTMLDocument::createFromString($sales->html(),LIBXML_NOERROR);
+    same(['$6.00',null,null,0],[$cell('cost'),$cell('price'),$cell('profit'),$doc->querySelectorAll($feed)->length],
+        'An unassigned TLD keeps its cost without a retail price, profit or account wait');
+    $clearPrice();
+    $sales->filterTable('for_sale',true)->assertCountTableRecords(1);
+    $doc=\Dom\HTMLDocument::createFromString($sales->html(),LIBXML_NOERROR);
+    same('Checking',trim($doc->querySelector('[data-domains-record="sell-'.$binding->serverId.':com-register-price"]')?->textContent??''),
+        'The selected seller still waits for the same feed to fill its registration price');
+    same(1,$doc->querySelectorAll($feed)->length,'The real wait names the account once');
+} catch (Throwable $error) {$failures[]='Unsold price: '.$error->getMessage();}
 expect($failures===[],implode("\n",$failures));
 $nativeSuccessful=true;echo "Staff catalogue next steps: ok\n";
