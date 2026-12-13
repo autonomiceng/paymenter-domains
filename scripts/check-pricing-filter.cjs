@@ -41,7 +41,7 @@ async function main() {
                 cases.push({ width, query, visible: expected, count: displayedCount });
             }
             await page.getByRole('button', { name: 'Show all', exact: true }).click(); await waitCount(599);
-            assert.deepEqual(counts(await count.textContent()), [599, 599]);
+            assert.deepEqual(counts(await count.textContent()), [599]);
             await input.fill('org'); await waitCount(1);
             await input.fill(''); await waitCount(599);
             const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
