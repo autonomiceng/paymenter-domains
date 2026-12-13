@@ -216,7 +216,7 @@ final class RequestFacts
                 $last=end($observations);
                 $latest=$exact($last['proof']['charge']['amount']??null,$last['proof']['charge']['currency']??null);
                 $read=$latest===null?'Latest check inconclusive':($latest===$out['cost']?'Same amount on recheck':'Latest check '.$latest);
-                $out['cost_sub']=implode(' · ',array_filter([$out['cost_sub']??null,$read]));
+                $out['cost_sub']=isset($out['cost_sub'])?$out['cost_sub'].(str_ends_with($out['cost_sub'],'.')?' '.$read:', '.lcfirst($read)).'.':$read.'.';
             }
             if ($grants->metadata && $op->action==='transfer') {
                 $payload=$op->payload??[];

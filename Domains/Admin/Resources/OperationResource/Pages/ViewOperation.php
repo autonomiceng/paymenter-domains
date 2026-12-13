@@ -245,7 +245,7 @@ class ViewOperation extends RecordDetailPage
             $checks['checking'] => $checks['customer_action'],
             $checks['manual_queued'] => trim('A manual check is queued. '.$checks['customer_action']),
             $checks['customer_action'] !== null => $checks['customer_action'],
-            $action !== null => $checks['next_reason'] ?? 'Transfer is taking too long.',
+            $action !== null => $checks['next_reason'],
             default => $checks['next_reason'] ? rtrim($checks['next_reason'],'.').', so ask '.PaidUncertainty::registrar($op).' for the result.' : null,
         };
         if ($plan!==null) { $review[]=Row::noticeText('request',RequestRows::text($plan),$action); }
@@ -258,7 +258,8 @@ class ViewOperation extends RecordDetailPage
             $checks['next_at'] !== null => Value::fact(Fact::date($checks['next_at'], Reader::Staff)),
             default => RequestRows::text('None scheduled'),
         };
-        return [...$review,Row::make('Last check',$last),Row::make('Next check',$next)];
+        $nextRow=Row::make('Next check',$next);
+        return [...$review,Row::make('Last check',$last),!$review && $plan===null && $action ? $nextRow->actions($action) : $nextRow];
     }
     /** A renewal's attempt facts, read once by each part of the page that shows them: sections, rail and answer.
      * Null when the record no longer decrypts, so each part reads it again under its own unreadable-data boundary. */
