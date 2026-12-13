@@ -103,17 +103,17 @@ final class SellTable
     public function rule(int $server): array { return $this->rules[$server]??=$this->source()->rule($server); }
     /** Why this row can't be saved, or null when it can. */
     public function blocked(OfferRow $row): ?string { return EndingChoices::hidden($row->tld)?OfferTerms::HIDDEN:null; }
-    /** @return array{label:string,tone:string,next?:string,open?:?string} */
+    /** @return array{label:string,tone:string,next?:string|\Illuminate\Support\HtmlString,open?:?string,sellerChoice?:bool} */
     public function status(OfferRow $row): array
     {
         $facts=$this->facts()[self::key($row)]??[];
         if(!($facts['acquisition']['register']??false)&&($facts['acquisition']['transfer']??false)){return ['label'=>'Renewals and transfers only','tone'=>'gray'];}
         $s=$facts['sales']??['label'=>'Not for sale','tone'=>'gray','reason'=>TldFacts::NEEDS_SYNC];
         if($s['reason']===null){return ['label'=>$s['label'],'tone'=>$s['tone']];}
-        if(!$this->grants()->costs){return ['label'=>$s['label'],'tone'=>$s['tone'],'next'=>$s['reason'],'open'=>null];}
-        // A price or terms update cannot choose a seller. Show the same seller decision as the detail page.
-        if(!$this->queueRecovery&&($s['reason']===TldFacts::NO_SELLER&&($facts['seller']??null)===null||str_starts_with($s['reason'],TldFacts::OTHER_SELLER.' '))){
-            return ['label'=>$s['label'],'tone'=>$s['tone'],'next'=>$s['reason'],'open'=>'tld'];
+        // The record explains the seller choice. Price and terms updates cannot change it.
+        $sellerChoice=$s['reason']===TldFacts::NO_SELLER&&($facts['seller']??null)===null||str_starts_with($s['reason'],TldFacts::OTHER_SELLER.' ');
+        if(!$this->grants()->costs||!$this->queueRecovery&&$sellerChoice){
+            return ['label'=>$s['label'],'tone'=>$s['tone'],'next'=>$s['reason'],'sellerChoice'=>$sellerChoice,'open'=>$this->grants()->costs?'tld':null];
         }
         $action=in_array('register',$facts['intent']['stops']??[],true)?'transfer':'register';
         $step=$this->nextStep($row,$action);

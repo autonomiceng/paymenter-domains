@@ -400,7 +400,7 @@ class WhatYouSell extends Page implements HasTable
             $components[]=Sheet::single([Sheet::section($heading,$rows)]);
 
         }
-        return $schema->components([...$components,...$this->reasons()['notices'],EmbeddedTable::make()]);
+        return $schema->components([...$components,EmbeddedTable::make()]);
     }
     private function emptyHeading(): string
     {
@@ -441,39 +441,26 @@ class WhatYouSell extends Page implements HasTable
         return $this->readerNeedsAttention()?'No prices have been read from this account.':'Prices appear after the first update.';
     }
     private ?array $reasons=null;
-    /** Share reasons across the visible TLDs. Within a row prefer Status, then Price, then Cost. */
+    /** Show each step once per row, preferring Status, then visible prices, then costs. */
     private function reasons(): array
     {
         if($this->reasons!==null){return $this->reasons;}
-        $unique=$groups=$states=$notices=[];
-        $visible=$this->getTable()->getVisibleColumns();
-        $rows=$this->getTableRecords()->items();
-        foreach($rows as $row){
-            $cells=isset($visible['status'])?['status'=>$this->reads()->status($row)]:[];
-            foreach(array_keys(PriceList::ACTIONS) as $action){
-                foreach(['price','cost'] as $field){
+        $unique=[];$visible=$this->getTable()->getVisibleColumns();
+        foreach($this->getTableRecords()->items() as $row){
+            $seen=[];$cells=isset($visible['status'])?['status'=>$this->reads()->status($row)]:[];
+            foreach(['price','cost'] as $field){
+                foreach(array_keys(PriceList::ACTIONS) as $action){
                     $column=$action.'_'.$field;
                     if(isset($visible[$column])){$cells[$column]=$this->reads()->cell($row,$action,$field);}
                 }
             }
             foreach($cells as $column=>$cell){
-                if(empty($cell['next'])){continue;}
-                $groups[(string)$cell['next']][SellTable::key($row)]??=[$column,$cell,$row->server_id];
-                $states[$cell['label']??$cell['text']][$row->server_id]=true;
+                if(empty($cell['next'])||!empty($cell['sellerChoice'])||isset($seen[(string)$cell['next']])){continue;}
+                $seen[(string)$cell['next']]=true;
+                $unique[SellTable::key($row)][$column]=$cell['next'];
             }
         }
-        foreach($groups as $group){
-            [$column,$cell]=reset($group);
-            $label=$cell['label']??$cell['text'];
-            $check=$label===State::Checking->label();
-            if(count($group)===1&&!$check){$unique[array_key_first($group)][$column]=$cell['next'];continue;}
-            // Price checks belong to accounts. Other reasons need names only to distinguish the same state elsewhere.
-            $servers=array_flip(array_column($group,2));
-            $names=$check||array_diff_key($states[$label],$servers)?implode(', ',array_intersect_key($this->accounts(),$servers)):'';
-            $heading=$check?$names.': '.$label:$label.' ('.count($group).' TLDs on this page'.($names===''?'':', '.$names).')';
-            $notices[]=Html::make(StatusMark::line($cell['tone'],$heading,'sell-'.array_key_first($group).'-'.$column,$cell['next']));
-        }
-        return $this->reasons=compact('unique','notices');
+        return $this->reasons=$unique;
     }
     /** A search or filter is why rows are gone, so the way back is to clear it, not to read prices again. */
     private function narrowed(): bool {return $this->otherNarrowing()||$this->switchedOn('for_sale');}
@@ -482,7 +469,7 @@ class WhatYouSell extends Page implements HasTable
     {
         $cell=fn(OfferRow $record,string $field)=>$this->reads()->cell($record,$action,$field);
         $column=fn(string $field,string|\Closure $label)=>TextColumn::make($action.'_'.$field)->label($label)->alignEnd()->extraHeaderAttributes(['class'=>'domains-sell-'.$action])->extraCellAttributes(['class'=>'domains-sell-'.$action])->visible(fn()=>$this->canSeeCosts())->toggleable(isToggledHiddenByDefault:$action!=='register')
-            ->description(fn(OfferRow $record)=>$this->reasons()['unique'][SellTable::key($record)][$action.'_'.$field]??null)
+            ->description(fn(OfferRow $record)=>$this->reasons()[SellTable::key($record)][$action.'_'.$field]??null)
             ->url(fn(OfferRow $record)=>match($cell($record,$field)['open']??null){'tld'=>TldResource::getUrl('view',['record'=>$this->reads()->tldId($record)]),'account'=>RegistrarAccount::getUrl(['account'=>$record->server_id]),default=>null})
             ->state(fn(OfferRow $record)=>$cell($record,$field)['text'])->color(fn(OfferRow $record)=>$cell($record,$field)['tone'])->tooltip(fn(OfferRow $record)=>$cell($record,$field)['hint'])
             ->badge(fn(OfferRow $record)=>$cell($record,$field)['mark'])->extraAttributes(function(OfferRow $record)use($cell,$field,$action){
@@ -597,7 +584,7 @@ class WhatYouSell extends Page implements HasTable
                 TextColumn::make('status')->label('Status')->extraHeaderAttributes(['class'=>'domains-sell-status'])->extraCellAttributes(['class'=>'domains-sell-status'])->badge()->state(fn(OfferRow $record)=>$this->reads()->status($record)['label'])
                     ->color(fn(OfferRow $record)=>$this->reads()->status($record)['tone'])->extraAttributes(fn(OfferRow $record)=>StatusMark::attributes($this->reads()->status($record)['tone'],'sell-'.$record->server_id.'-'.$record->tld))
                     // Recovery is visible for every tone, including staff who cannot edit.
-                    ->description(fn(OfferRow $record)=>$this->reasons()['unique'][SellTable::key($record)]['status']??null)
+                    ->description(fn(OfferRow $record)=>$this->reasons()[SellTable::key($record)]['status']??null)
                     ->tooltip(fn(OfferRow $record)=>$this->canEdit()?$this->reads()->blocked($record):null)
                     ->url(fn(OfferRow $record)=>match($this->reads()->status($record)['open']??null){'tld'=>TldResource::getUrl('view',['record'=>$this->reads()->tldId($record)]),'account'=>RegistrarAccount::getUrl(['account'=>$record->server_id]),default=>null}),
                 ...array_map(fn(string $action)=>$this->moneyGroup($action),array_keys(PriceList::ACTIONS)),
