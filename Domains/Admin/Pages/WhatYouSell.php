@@ -487,8 +487,8 @@ class WhatYouSell extends Page implements HasTable
             });
         return ColumnGroup::make(PriceList::ACTIONS[$action],[
             $column('cost',$action==='register'?fn()=>$this->years().'-year cost':'Cost')->sortable(fn()=>$action==='register'&&$this->years()===1),
-            $column('price',fn()=>HelpHint::beside('Price','The saved customer price for the selected term. It can differ from the current rule.','About Price'))->translateLabel(false),
-            $column('profit',fn()=>HelpHint::beside('Profit','Estimated profit is the saved price minus registrar cost and the card fee. The fixed fee applies once per payment.','About Profit'))->translateLabel(false),
+            $column('price','Price')->headerTooltip('The saved customer price for the selected term. It can differ from the current rule.'),
+            $column('profit','Profit')->headerTooltip('Estimated profit is the saved price minus registrar cost and the card fee. The fixed fee applies once per payment.'),
         ])->alignCenter();
     }
     /** Bulk edit's fields. With one TLD they say what that TLD has now, since this is also how a single row is edited. */

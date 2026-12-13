@@ -1,5 +1,6 @@
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. Staff page layout that holds without a skin. Unlayered, so it sits over Filament; a skin's own rules on these classes are more specific. --}}
 <style>
+.tippy-box[data-theme~="domains-help"]:not([data-theme~="light"]){--tooltip-bg:var(--panel-card-2)}
 /* Filament reverses end-aligned footers. Keep the configured Cancel-first DOM and keyboard order visible. */
 .domains-dialog .fi-modal-footer:is(.fi-align-end,.fi-align-right) .fi-modal-footer-actions{flex-direction:row;justify-content:flex-end}
 /* Phones: dialog buttons stack full width with the saving action on top; Cancel stays first for keyboards. */

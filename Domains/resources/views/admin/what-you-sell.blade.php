@@ -13,8 +13,6 @@
         .fi-header-subheading .domains-help-beside{margin-inline:0 .875rem}
         .domains-sell-table th .domains-help-beside{display:inline-flex;align-items:center;gap:3px;padding:0;vertical-align:middle}
         .domains-sell-table th .domains-help-beside>.fi-icon-btn.domains-help{margin-inline:0}
-        /* Filament also uses the header label inside the Columns checkbox. Only the header has help. */
-        .domains-sell-table .fi-ta-col-manager-label .domains-help-beside{padding:0}.domains-sell-table .fi-ta-col-manager-label .domains-help{display:none}
         /* With more than one group on, cells are 12px apart as in the mock, so every group fits a 1440 screen. The rules below keep the 20px edge. */
         .domains-sell-table :where(.fi-ta-table:has(.fi-ta-header-group-cell ~ .fi-ta-header-group-cell)) :is(th.fi-ta-header-cell,td .fi-ta-text){padding-inline:12px}
         /* One edge with or without ticks: a text cell's own padding makes it, so the head and a tick box line up with it. */
