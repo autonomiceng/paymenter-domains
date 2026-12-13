@@ -792,9 +792,9 @@ final class RequestFacts
         $again=ManagementEvidence::recoverable($op); $account=RequestReads::account($op)['account'];
         $pause=match(true){$account===null=>'No matching registrar account. Ask your site admin to check the account and domain.',!$account->processing_enabled=>'Orders are off for this account. Ask staff who manage Orders to review it.',default=>AccountChecklist::managementPause($account)};
         if ($pause!==null) {
-            return ['title'=>RequestStatus::UNSENT,'body'=>$pause.' '.($again?'Retries are automatic when the request is ready.':'Automatic retries have ended. Ask domain staff to review any change still needed.'),'tone'=>'warning',...($account?['link'=>'registrars']:[])];
+            return ['title'=>RequestStatus::UNSENT,'body'=>$pause.' '.($again?RequestStatus::AUTOMATIC_RETRY:'Automatic retries have ended. Ask domain staff to review any change still needed.'),'tone'=>'warning',...($account?['link'=>'registrars']:[])];
         }
-        return $again?['title'=>RequestStatus::UNSENT,'body'=>'Retries are automatic when the request is ready.','tone'=>'info']
+        return $again?['title'=>RequestStatus::UNSENT,'body'=>RequestStatus::AUTOMATIC_RETRY,'tone'=>'info']
             :['title'=>RequestStatus::UNSENT,'body'=>'We won\'t try again. If the change is still needed, make it again on the domain page.','tone'=>'warning','link'=>'domain'];
     }
 }

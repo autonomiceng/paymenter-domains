@@ -24,7 +24,10 @@ $restoreSeed=nativeRegistrarCheckpoint($clock,$wire,$ms);
 $rows=$form();$rows[0]['address']='192.0.2.5';$rows[1]['address']='v=spf1 a -all';$rows[]=['name'=>'mail','type'=>'A','address'=>'192.0.2.6','mx_pref'=>'','_source'=>''];$post($rows);$op=$latest();
 $steps=$d->operations()->where('action','dns')->where('id','<=',$op->id)->orderByDesc('id')->limit(3)->get()->reverse()->values();
 Cache::flush();$management->run($op->id,$driver);same('succeeded',$steps[0]->fresh()->state,'The first change is confirmed');$wire->fault='missing';
-for($round=0;$round<8&&$steps[1]->fresh()->state!=='rejected';$round++){$clock->instant=$clock->now()->modify('+16 minutes');Cache::flush();$management->run($op->id,$driver);}
+for($round=0;$round<8&&$steps[1]->fresh()->state!=='rejected';$round++){
+    $clock->instant=$clock->now()->modify('+16 minutes');Cache::flush();$management->run($op->id,$driver);
+    if ($round === 0) { expect((new OwnedDomainController($owners))->status($request(),$d->id)->getData(true)['dns']['pending'], 'A recoverable DNS step keeps the editor pending during automatic retries'); }
+}
 same(['rejected','management_preparation_failed','queued'],[$steps[1]->fresh()->state,$steps[1]->fresh()->safe_code,$op->fresh()->state],'The middle change stops after five unsent tries');
 $wire->fault='';\App\Models\Server::findOrFail($d->server_id)->settings()->create(['key'=>'synthetic_revision','value'=>'changed']);Cache::flush();
 $want='Request #'.$op->id.': 1 of 3 changes verified. The remaining changes were not sent. Save again to retry.';

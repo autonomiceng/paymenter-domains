@@ -164,7 +164,9 @@ final class ManagementProgress
             if ($blocked && ($blocked->state==='uncertain' || $blocked->state==='held' || $blocked->state==='rejected'
                 || $working && $row['slow'])) {
                 $unsent=ManagementEvidence::idle($blocked);
-                return [...$row,'pending'=>!$unsent,'text'=>$prefix.($unsent?'The remaining changes were not sent. Save again to retry.':'The result is not confirmed. Contact support before making more changes.'),'tone'=>'warning'];
+                $retry = $plan['configuration'] === $configuration && ManagementEvidence::recoverable($blocked);
+                $next = $retry ? RequestStatus::AUTOMATIC_RETRY : 'Save again to retry.';
+                return [...$row,'pending'=>!$unsent || $retry,'text'=>$prefix.($unsent?'The remaining changes were not sent. '.$next:'The result is not confirmed. Contact support before making more changes.'),'tone'=>'warning'];
             }
             return [...$row,'text'=>$prefix.'Saving the remaining changes.'];
         }

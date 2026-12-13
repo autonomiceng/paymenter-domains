@@ -21,6 +21,7 @@ final class RequestStatus
     public const UNCONFIRMED = 'Registrar has not confirmed the result';
     /** ManagementEvidence::outcome reads these. Customers and staff read the same sentence. */
     public const UNSENT = 'Not sent. Nothing changed at the registrar.';
+    public const AUTOMATIC_RETRY = 'Retries are automatic when the request is ready.';
     public const NOT_MADE = 'We couldn’t make this change.';
     /** Operation state => [status key, default reason line]. A state a domain also has takes its key from DomainStatus::STATES,
      * so a held request reads Under review, as its domain does, for every request kind. */
