@@ -83,8 +83,13 @@ same(false,isset($f['Glue records']),'No staff glue row without records');
 $beforeGlue=$active->fresh()->observation;$glueHost='ns1.'.$active->domain;
 ObservationRecords::save($active->fresh(),['glue'=>['state'=>'partial','records'=>[$glueHost=>'8.8.8.8']]],new DateTimeImmutable('2026-10-20T15:05:00+00:00'));
 same([[$glueHost.' 8.8.8.8'],null,'2026-10-20T15:05:00+00:00'],[$value($active,'Glue records'),$sub($active,'Glue records'),DomainDecisions::for($active->fresh())['Glue records']['asOf']??null],'Staff glue includes host, address and read time');
-$gluePage=strip_tags(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertSee('Glue records')->assertSee($glueHost)->assertSee('8.8.8.8')->html());
-expect(str_contains($gluePage,'As of Oct 20, 2026')&&!str_contains($gluePage,'2026-10-20T15:05'),'Read times follow the date rule');
+// Only an independent confirmation needs its own timestamp beside the host.
+$hostAt=new DateTimeImmutable('2026-10-21T13:20:00+00:00');
+\Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords::prepared($active->fresh(),['glue'=>['host'=>$glueHost,'ip'=>'8.8.8.8']],$hostAt);
+$gluePage=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertSee('Glue records')->assertSee($glueHost)->assertSee('8.8.8.8')->html();
+$dom=new DOMDocument;@$dom->loadHTML($gluePage);
+$times=(new DOMXPath($dom))->query('//*[@data-piece="row"][starts-with(normalize-space(.),"Glue records")]//time');
+same([$hostAt->getTimestamp()],array_map(fn($t)=>strtotime($t->getAttribute('datetime')),iterator_to_array($times)),'Glue keeps the later host confirmation in a localizable time');
 // One record projection serves DNS, glue rows, timestamps and drift; lock/privacy retain their own reads.
 $glueDnsSetting=App\Models\Server::findOrFail($active->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
 DB::flushQueryLog();DB::enableQueryLog();DomainDecisions::for($active->fresh());$recordQueries=DB::getQueryLog();DB::disableQueryLog();
