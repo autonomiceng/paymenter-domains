@@ -24,7 +24,7 @@ final class AccountReadBudget implements ReadLimiter
     {
         if($calls<($until===null?1:0)||$calls>60){throw new \InvalidArgumentException('Invalid read group.');}
         OperationClaims::outside();
-        $token=DB::transaction(function () use ($binding,$origin,$calls,$until): ?string {
+        $claim = function () use ($binding,$origin,$calls,$until): ?string {
             $a=Account::where('server_id',$binding->serverId)->lockForUpdate()->firstOrFail();
             $binding->requireMatch(AccountBindings::binding($a));
             $now=self::micros($this->clock->now()); $q=DB::table('domains_read_budgets');
@@ -59,7 +59,15 @@ final class AccountReadBudget implements ReadLimiter
             $values=['account_fingerprint'=>$binding->fingerprint,'window_at'=>$window,'used'=>$used+$calls,'leases'=>json_encode($leases,JSON_THROW_ON_ERROR),
                 'next_api_at'=>!$shared && $interactive?$now+1000000:($row->next_api_at??0)];
             $q->updateOrInsert(['server_id'=>$binding->serverId],$values); return $token;
-        });
+        };
+        try { $token = DB::transaction($claim); }
+        catch (ReadDeferred $e) {
+            $delay = $e->retryAfterMicros;
+            if ($delay === null || $delay >= 1_000_000) { throw $e; }
+            // Only NameSilo interactive pacing supplies a delay. Recheck all limits once after releasing the locks.
+            usleep($delay);
+            $token = DB::transaction($claim);
+        }
         // Thrown after commit, so a waiting search keeps its marker.
         if ($token===null) { throw new ReadDeferred(self::UNAVAILABLE); }
         return $token;

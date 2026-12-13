@@ -9,7 +9,9 @@ require_once __DIR__.'/Support/management-attempts.php';
 $legacyTransferExchange=$exchange;$exchange=static fn($o,$cmd,$p,$t)=>$legacyTransferExchange(str_replace('https://www.namesilo.com','https://ote.namesilo.com',$o),$cmd,$p,$t);
 $legacyManagementExchange=$managementExchange;$managementExchange=static fn($o,$cmd,$p,$t)=>$legacyManagementExchange(str_replace('https://www.namesilo.com','https://ote.namesilo.com',$o),$cmd,$p,$t);
 use Illuminate\Support\Facades\{Cache,DB};
-use Paymenter\Extensions\Servers\Domains\Data\{RequestOrigin,Support};
+use Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter;
+use Paymenter\Extensions\Servers\Domains\Data\{RequestOrigin,Support,SystemClock};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,Runtime};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Management,Dns};
 $wire=(object)['records'=>[],'writes'=>[],'fault'=>'','next'=>0,'lists'=>0];
 $dnsExchange=static function($origin,$cmd,$p,$timeout)use($wire,$managementExchange):string {
@@ -37,7 +39,20 @@ $a=['name'=>'@','type'=>'A','address'=>'192.0.2.1','mx_pref'=>10,'record_id'=>'o
 $caa=['name'=>'@','type'=>'CAA','address'=>'0:issue:ca.example.com','mx_pref'=>10,'record_id'=>'opaque','ttl'=>600];
 $setup=static function($label,array $rows)use($holding,&$binding,$wire,$dnsExchange){[$d]=$holding($label);\App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>true]);$wire->records=$rows;$wire->writes=[];$wire->fault='';return [$d,new Management($binding,$dnsExchange)];};
 [$d,$driver]=$setup('dns-durable',[$a,$caa]);$want=array_replace($a,['address'=>'192.0.2.2']);$add=['name'=>'verify','type'=>'TXT','address'=>'  "synthetic"  ','mx_pref'=>10,'ttl'=>7207];
-$op=$submit($d,$driver,'dns',['records'=>[$want,$add]]);same([],$wire->writes,'One save reads inventory but sends no mutation');
+// The ownership read returns in 200 ms. The same save must wait for the inventory slot.
+require __DIR__.'/Support/checkout-refresh-time.php';
+$pace = new SystemClock(static fn () => $GLOBALS['checkout_fake_tick']);
+app()->instance(Runtime::class, new Runtime);
+app()->instance(ReadLimiter::class, new AccountReadBudget($pace));
+$ms->during = static function ($command): void {
+    same('getDomainInfo', $command, 'The save checks ownership first');
+    $GLOBALS['checkout_fake_tick'] += 200_000_000;
+};
+$op = $pace->withinExecution(fn () => $submit($d,$driver,'dns',['records'=>[$want,$add]]));
+app()->offsetUnset(Runtime::class);
+same(1_000_000_000, $GLOBALS['checkout_fake_tick'], 'The save waits only for the rest of the interval');
+same(1, $wire->lists, 'The save reads the inventory once');
+same([],$wire->writes,'One save reads inventory but sends no mutation');
 $children=$d->operations()->where('action','dns')->orderBy('id')->get();same(2,$children->count(),'Update and add have separate durable grants');
 $wire->fault='lost';$management->run($op->id,$driver);same(['dnsUpdateRecord'],$wire->writes,'Lost update is sent only once');
 $wire->fault='';$ms->route='apibatch';$driver=new Management($binding,$dnsExchange);$management->run($op->id,$driver);
