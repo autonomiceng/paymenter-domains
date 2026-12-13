@@ -103,7 +103,7 @@ final class SellTable
     public function rule(int $server): array { return $this->rules[$server]??=$this->source()->rule($server); }
     /** Why this row can't be saved, or null when it can. */
     public function blocked(OfferRow $row): ?string { return EndingChoices::hidden($row->tld)?OfferTerms::HIDDEN:null; }
-    /** @return array{label:string,tone:string,next?:string|\Illuminate\Support\HtmlString,open?:?string,sellerChoice?:bool} */
+    /** @return array{label:string,tone:string,next?:string|\Illuminate\Support\HtmlString,open?:?string,sellerChoice?:bool,feedWait?:bool,accountFailure?:bool,state?:string} */
     public function status(OfferRow $row): array
     {
         $facts=$this->facts()[self::key($row)]??[];
@@ -118,7 +118,7 @@ final class SellTable
         $action=in_array('register',$facts['intent']['stops']??[],true)?'transfer':'register';
         $step=$this->nextStep($row,$action);
         $state=$step['state']==='checking'?self::checking():$s;
-        return ['label'=>$state['label'],'tone'=>$state['tone'],'next'=>$step['next']?:$s['reason'],'open'=>$step['open']];
+        return ['label'=>$state['label'],'tone'=>$state['tone'],'next'=>$step['next']?:$s['reason']]+$step;
     }
     /** Both the Status and money columns use the staff state and its Filament colour. */
     private static function checking(): array

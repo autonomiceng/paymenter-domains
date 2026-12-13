@@ -111,22 +111,22 @@ final class NextSteps
                     return self::missing('The registrar lists no '.$years.'-year '.$name.' cost. Prices updated '.$at.'.',null);
                 }
                 if(!$queueRecovery){
-                    if(!empty($status['failure'])){return self::missing(TldFacts::syncCause($status['failure']).'.','account');}
+                    if(!empty($status['failure'])){return self::missing(TldFacts::syncCause($status['failure']).'.','account')+['accountFailure'=>true];}
                     return isset($status['due_at'])||in_array($status['state'],['queued','running','retrying'],true)
-                        ?self::waiting($status,$now):self::missing('No current registrar cost for this term.');
+                        ?self::waiting($status,$now,feedWait:true):self::missing('No current registrar cost for this term.');
                 }
                 if(!isset($once['synced'][$server])){$this->work->sync($b,RequestOrigin::Background);$once['synced'][$server]=$this->work->status($b);}
-                return self::waiting($once['synced'][$server],$now);
+                return self::waiting($once['synced'][$server],$now,feedWait:true);
             }
         }
         return null;
     }
     private static function step(string $state,string|HtmlString $next,?string $open=null): array { return compact('state','next','open'); }
     private static function missing(string $next,?string $open='tld'): array { return self::step('missing',$next,$open); }
-    private static function waiting(array $s,\DateTimeImmutable $now): array
+    private static function waiting(array $s,\DateTimeImmutable $now,bool $feedWait=false): array
     {
-        return !empty($s['local_failure'])?self::missing('Last registrar read failed. See the registrar account.','account'):
-            self::step('checking',isset($s['due_at'])&&$s['due_at']>=$now->getTimestamp()&&empty($s['remaining'])?self::nextCheck((int)$s['due_at']):'Registrar check queued.');
+        return !empty($s['local_failure'])?self::missing('Last registrar read failed. See the registrar account.','account')+['accountFailure'=>true]:
+            self::step('checking',isset($s['due_at'])&&$s['due_at']>=$now->getTimestamp()&&empty($s['remaining'])?self::nextCheck((int)$s['due_at']):'Registrar check queued.')+($feedWait?['feedWait'=>true]:[]);
     }
     /** The next step for a registrar requirement checkout can't meet: name it and its fix. */
     private static function unsupportedNext(Tld $t,?Facts $facts=null): string

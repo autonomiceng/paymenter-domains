@@ -247,6 +247,29 @@ try {
     $transferPrice($sales->instance());
     same($now->getTimestamp(),$work->status($binding)['due_at'],'Account-specific For sale still queues recovery for its missing transfer price');
 } catch (Throwable $error) {$failures[]='Catalogue read scope: '.$error->getMessage();}
+// A terms retry and the price feed can be due at the same instant on the same account.
+$other=null;
+try {
+    $reset();$clearPrice();
+    $other=$t->fresh()->replicate();$other->tld='net';$other->save();
+    DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>null]);
+    $queue->update(['offer_work'=>OfferState::json(['facts'=>['com'=>['due_at'=>$retry,'tries'=>2,'failure'=>'read_failed']],'feed_due'=>$retry])]);
+    $syncs=0;$countSyncs=true;
+    $sales=\Livewire\Livewire::actingAs($actor)->withQueryParams([])->test(NextStepStaffPage::class,['allTlds'=>true]);
+    $countSyncs=false;
+    same(0,$syncs,'Opening All TLDs leaves both queued reads alone');
+    $doc=\Dom\HTMLDocument::createFromString($sales->html(),LIBXML_NOERROR);
+    $time='time[datetime="'.gmdate('c',$retry).'"]';
+    foreach([$t,$other] as $ending){
+        $url=\Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource::getUrl('view',['record'=>$ending->id]);
+        $link=$doc->querySelector('tbody td.domains-sell-pin a[href="'.$url.'"]');
+        same('.'.$ending->tld,trim($link?->textContent??''),'The ending links to its own record');
+        $row=$link->closest('tr');
+        same($ending===$t?1:0,$row->querySelectorAll($time)->length,'Only the terms retry belongs on the row for .'.$ending->tld);
+    }
+    same(1,$doc->querySelectorAll('.domains-head-line '.$time)->length,'The feed time appears once above the table');
+} catch (Throwable $error) {$failures[]='Queued reads: '.$error->getMessage();}
+finally {$countSyncs=false;$other?->delete();}
 // Review probe A/B: an unreadable saved rule is a staff edit, never automatic recovery.
 foreach([false,true] as $pending){
 try {

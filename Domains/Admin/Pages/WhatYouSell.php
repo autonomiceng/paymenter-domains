@@ -368,6 +368,8 @@ class WhatYouSell extends Page implements HasTable
                     ->description(new HtmlString(e($cause).(!isset($progress['succeeded_at'])?'No prices have been read yet.':Sheet::moment((int)$progress['succeeded_at'],'Prices updated')->toHtml().'.')
                         .(isset($progress['due_at'])?' '.Sheet::moment((int)$progress['due_at'],'Next update')->toHtml().'.':'')))
                     ->footer($all&&!$readerFailed?$button('Show this account',TldResource::getUrl('index',$scope)):null);
+            }elseif(!$readerFailed&&isset($this->table)&&($feed=$this->reasons()['feeds'][$server]??null)){
+                $components[]=Html::make(StatusMark::line($feed['tone'],$name.' prices: '.State::Checking->label(),'sell-feed-'.$server,$feed['next']));
             }
         }
         // Account notices are available before Filament boots the table. Row notices need its columns and records.
@@ -445,7 +447,7 @@ class WhatYouSell extends Page implements HasTable
     private function reasons(): array
     {
         if($this->reasons!==null){return $this->reasons;}
-        $unique=[];$visible=$this->getTable()->getVisibleColumns();
+        $unique=$feeds=[];$visible=$this->getTable()->getVisibleColumns();
         foreach($this->getTableRecords()->items() as $row){
             $seen=[];$cells=isset($visible['status'])?['status'=>$this->reads()->status($row)]:[];
             foreach(['price','cost'] as $field){
@@ -455,12 +457,14 @@ class WhatYouSell extends Page implements HasTable
                 }
             }
             foreach($cells as $column=>$cell){
-                if(empty($cell['next'])||!empty($cell['sellerChoice'])||isset($seen[(string)$cell['next']])){continue;}
+                if(empty($cell['next'])||!empty($cell['sellerChoice'])||!empty($cell['accountFailure'])){continue;}
+                if(!empty($cell['feedWait'])){$feeds[$row->server_id]??=$cell;continue;}
+                if(isset($seen[(string)$cell['next']])){continue;}
                 $seen[(string)$cell['next']]=true;
                 $unique[SellTable::key($row)][$column]=$cell['next'];
             }
         }
-        return $this->reasons=$unique;
+        return $this->reasons=compact('unique','feeds');
     }
     /** A search or filter is why rows are gone, so the way back is to clear it, not to read prices again. */
     private function narrowed(): bool {return $this->otherNarrowing()||$this->switchedOn('for_sale');}
@@ -469,7 +473,7 @@ class WhatYouSell extends Page implements HasTable
     {
         $cell=fn(OfferRow $record,string $field)=>$this->reads()->cell($record,$action,$field);
         $column=fn(string $field,string|\Closure $label)=>TextColumn::make($action.'_'.$field)->label($label)->alignEnd()->extraHeaderAttributes(['class'=>'domains-sell-'.$action])->extraCellAttributes(['class'=>'domains-sell-'.$action])->visible(fn()=>$this->canSeeCosts())->toggleable(isToggledHiddenByDefault:$action!=='register')
-            ->description(fn(OfferRow $record)=>$this->reasons()[SellTable::key($record)][$action.'_'.$field]??null)
+            ->description(fn(OfferRow $record)=>$this->reasons()['unique'][SellTable::key($record)][$action.'_'.$field]??null)
             ->url(fn(OfferRow $record)=>match($cell($record,$field)['open']??null){'tld'=>TldResource::getUrl('view',['record'=>$this->reads()->tldId($record)]),'account'=>RegistrarAccount::getUrl(['account'=>$record->server_id]),default=>null})
             ->state(fn(OfferRow $record)=>$cell($record,$field)['text'])->color(fn(OfferRow $record)=>$cell($record,$field)['tone'])->tooltip(fn(OfferRow $record)=>$cell($record,$field)['hint'])
             ->badge(fn(OfferRow $record)=>$cell($record,$field)['mark'])->extraAttributes(function(OfferRow $record)use($cell,$field,$action){
@@ -584,7 +588,7 @@ class WhatYouSell extends Page implements HasTable
                 TextColumn::make('status')->label('Status')->extraHeaderAttributes(['class'=>'domains-sell-status'])->extraCellAttributes(['class'=>'domains-sell-status'])->badge()->state(fn(OfferRow $record)=>$this->reads()->status($record)['label'])
                     ->color(fn(OfferRow $record)=>$this->reads()->status($record)['tone'])->extraAttributes(fn(OfferRow $record)=>StatusMark::attributes($this->reads()->status($record)['tone'],'sell-'.$record->server_id.'-'.$record->tld))
                     // Recovery is visible for every tone, including staff who cannot edit.
-                    ->description(fn(OfferRow $record)=>$this->reasons()[SellTable::key($record)]['status']??null)
+                    ->description(fn(OfferRow $record)=>$this->reasons()['unique'][SellTable::key($record)]['status']??null)
                     ->tooltip(fn(OfferRow $record)=>$this->canEdit()?$this->reads()->blocked($record):null)
                     ->url(fn(OfferRow $record)=>match($this->reads()->status($record)['open']??null){'tld'=>TldResource::getUrl('view',['record'=>$this->reads()->tldId($record)]),'account'=>RegistrarAccount::getUrl(['account'=>$record->server_id]),default=>null}),
                 ...array_map(fn(string $action)=>$this->moneyGroup($action),array_keys(PriceList::ACTIONS)),
