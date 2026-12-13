@@ -117,7 +117,7 @@ final class DomainNotices
         }
         if (!DomainDecisions::ended($d)) {
             $hold=DomainDecisions::hold($d,$records);
-            if ($hold||($records['notice']??null)) {
+            if ($hold||(($records['notice']??null)&&DomainDecisions::registered($d))) {
                 if (($waits=ObservationWork::resumeBlocked($d))!==null) { return $withPayment(['title'=>$waits,'tone'=>'info','resume'=>true]); }
                 $sync=DomainDecisions::syncNow($d)&&empty($hold['directed']);
                 $restart=!$sync&&($hold['stopped']??false)&&empty($hold['directed']);

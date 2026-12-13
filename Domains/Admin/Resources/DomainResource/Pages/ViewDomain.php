@@ -256,7 +256,7 @@ class ViewDomain extends RecordDetailPage
             return DepartedPage::sections($d,$r,$customer,$facts['Service']['url']??null,$alerts,$this->accountHolds($d));
         }
         $read=$this->familyState();
-        if ($late&&in_array($facts['Last sync']['value']??null,[null,'Read stopped'],true)) { unset($facts['Last sync']); }
+        if ($readNotice&&in_array($facts['Last sync']['value']??null,[null,'Read stopped'],true)) { unset($facts['Last sync']); }
         if (!DomainDecisions::ended($d)&&!$read['last_complete_at']&&!$read['read_failed']&&!$read['cancelled_without_records']) {
             foreach (self::READ_FACTS as $label) {
                 if (!isset($facts[$label])||$facts[$label]['value']!==null) { continue; }
@@ -499,10 +499,8 @@ class ViewDomain extends RecordDetailPage
         if ($fact===null||$family['read_failed']||($family['state']==='unsupported'&&!isset($fact['progress']))) {
             // A TLD that takes no DS changes says so under the neutral label; outside nameservers are not the reason.
             $refusal=$family['kind']==='ds'?\Paymenter\Extensions\Servers\Domains\Presentation\DsState::refusal($this->getRecord()):null;
-            $row=Row::make($family['label'],DomainRows::family($refusal===null?$family:[...$family,'staff'=>$refusal]))->key('fact_'.md5($family['label']));
-            if ($side) { $row->actions(...$side); }
-            $progress??=$fact['progress']??null;
-            return $progress===null?$row:DomainRows::progress($row,$progress);
+            $value=DomainRows::family($refusal===null?$family:[...$family,'staff'=>$refusal]);
+            return $this->row($family['label'],['value'=>$value,'progress'=>$progress??$fact['progress']??null],$side);
         }
         if ($family['label']==='DS records'&&is_string($fact['value'])&&$fact['value']!==\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ) { $fact['value']='DNSSEC: '.$fact['value']; }
         if ($family['kind']==='dns'&&$family['state']==='complete') { $fact['asOf']=$family['at']; }

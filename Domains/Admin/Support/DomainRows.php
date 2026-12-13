@@ -37,6 +37,7 @@ final class DomainRows
     {
         if (isset($fact['confirmed'])) { return self::family(['kind'=>'switch','state'=>'complete','read_failed'=>true,'confirmed'=>$fact['confirmed']]); }
         $v = $fact['value'];
+        if ($v instanceof Value) { return $v; }
         // A complete read that found nothing saved here is a setting to add, not a failed read.
         if ($v === null && ($fact['read'] ?? null) === 'complete') { return Value::state(State::NotSet, Reader::Staff, $sub); }
         if ($v === null) { return Value::state($sub !== null && Missing::needsNothing($sub) ? State::NotReadYet : State::CouldntRead, Reader::Staff, $sub); }
