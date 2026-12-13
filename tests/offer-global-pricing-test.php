@@ -142,6 +142,9 @@ foreach([$binding,$second] as $b){
 }
 $result=$save('41.00');same([],$result['failed'],'Global pricing honors the saved 72-hour policy');
 same('$47.00',$storefront->offer('com','register',1)['price'],'Fresh-under-policy costs publish into native offers');
+DB::table('domains_prices')->where(['server_id' => $binding->serverId, 'tld' => 'com', 'action' => 'register', 'term' => 3])
+    ->update(['cost_enabled' => false, 'wholesale' => null, 'observed_at' => $now->modify('-4 days'), 'fresh_until' => $now->modify('-3 days')]);
+same([], $save('41.50')['failed'], 'An expired withdrawal cannot block Default pricing for the remaining terms');
 foreach([$binding,$second] as $b){App\Models\Server::findOrFail($b->serverId)->settings()->where('key',\Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness::KEY)->update(['value'=>'24']);}
 $result=$save('42.00');expect(count($result['failed'])>=2,'Shorter account policy rejects the same old observations');
 same($calls,$reads->calls,'Account freshness uses retained prices without provider I/O');
