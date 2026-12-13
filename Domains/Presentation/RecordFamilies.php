@@ -133,7 +133,7 @@ final class RecordFamilies
                 if($kind==='glue'){
                     $rows[$index]['hosts']=array_keys($f['records']??[]);
                     if($limited){
-                        $rows[$index]['limited']=$rows[$index]['support']=true;
+                        $rows[$index]['limited']=true;
                         $rows[$index]['staff']=$rows[$index]['customer']='The registrar can’t list every glue record.';
                     }
                 }
