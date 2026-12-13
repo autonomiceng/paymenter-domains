@@ -94,9 +94,6 @@ final class SalesSetupReview
         if (self::firstSale($row['prices']) !== null) {
             return State::ForSale;
         }
-        if (($row['facts_state'] ?? null) === 'waiting_for_evidence') {
-            return State::NotForSale;
-        }
         foreach (array_diff_key($row['prices'], ['renew:1' => true]) as $price) {
             if (in_array($price['reason'], ['unknown_facts', 'stale_facts'], true)) {
                 return State::Checking;

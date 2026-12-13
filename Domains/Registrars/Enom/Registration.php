@@ -36,7 +36,7 @@ final class Registration extends RegistrationProtocol
                 $diagnostic = RegistrarReply::capture($code, $message);
             });
         if ($purchase->status === 'rejected') { return new DriverResult($op->binding, Disposition::Rejected, SendState::Sent, ResultReason::ProvenRejected,
-            new Evidence(registrarReply:$diagnostic,registrationRefusal:RegistrationRefusal::enom($op,$purchase->value('purchase_refusal'))),rejectionBasis:RejectionBasis::ProviderProof); }
+            new Evidence(registrarReply:$diagnostic,registrationRefusal:RegistrationRefusal::fromReply($op,$purchase->value('purchase_refusal'))),rejectionBasis:RejectionBasis::ProviderProof); }
         if ($purchase->status !== 'success') { return new DriverResult($op->binding, Disposition::Unknown, SendState::PossiblySent, ResultReason::Unresolved,
             new Evidence(registrarReply:$diagnostic)); }
         $reference = $purchase->value('orderid');

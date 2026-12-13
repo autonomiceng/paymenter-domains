@@ -35,7 +35,7 @@ final class TldRegistrar
             $row=$rows[$account->server_id]??null;
             $prices=SellerAvailability::state($account,$row);
             $off=!$server->enabled||$server->extension!=='Domains';
-            $facts=self::facts($account,$row,$clock);
+            $facts=self::facts($account,$row);
             $unsupported=self::termsReason($account,$row,$facts,$clock->now(),$register,$transfer);
             $priceIssue=!$off&&$unsupported===null&&$prices!==SellerAvailability::READY;
             $reason=match(true){
@@ -121,10 +121,10 @@ final class TldRegistrar
         return new HtmlString(implode('<br><br>',$lines));
     }
 
-    private static function facts(Account $account,?Tld $row,Clock $clock): ?Facts
+    private static function facts(Account $account,?Tld $row): ?Facts
     {
         if($row===null||$row->account_fingerprint!==$account->account_fingerprint||$row->registrar_key!==$account->registrar_key){return null;}
-        try{return OfferState::acquisitionFacts(AccountBindings::binding($account),$row,$clock);}catch(\Exception){return null;}
+        try{return OfferState::facts($row->catalogue_facts);}catch(\Exception){return null;}
     }
     /** Known terms must fit the proposed sale. The writer can record intent while independent terms are pending. */
     private static function termsReason(Account $account,?Tld $row,?Facts $facts,\DateTimeImmutable $now,bool $register,bool $transfer): ?string
@@ -161,7 +161,7 @@ final class TldRegistrar
         if($error->getMessage()===OfferTerms::WIDENING_REQUIRED&&$account!==null){
             $row=Tld::where('server_id',$account->server_id)->where('tld',$ending)->first();
             $clock=app(Clock::class);
-            $terms=self::termsReason($account,$row,self::facts($account,$row,$clock),$clock->now(),
+            $terms=self::termsReason($account,$row,self::facts($account,$row),$clock->now(),
                 (bool)($data['register']??false),(bool)($data['transfer']??false));
         }
         return match($error->getMessage()){

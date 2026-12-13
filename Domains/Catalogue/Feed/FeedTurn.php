@@ -20,7 +20,7 @@ final class FeedTurn
     public function __construct(private readonly Writer $writer, private readonly Clock $clock,
         private readonly AccountReadBudget $minute, private readonly \Closure $feed, private readonly \Closure $allowance,
         private readonly FeedQueue $queue, private readonly \Closure $soldFacts, private readonly ?\Closure $credentials = null,
-        private readonly ?int $generation = null, private readonly ?\Closure $factsEvidence = null) {}
+        private readonly ?int $generation = null) {}
 
     public function run(int $server): string
     {
@@ -73,9 +73,8 @@ final class FeedTurn
             $work['credential_revision'] = $credential; $work['catalogue_generation'] = $this->generation;
         }
         $this->republish($writer, $b, $guard, $touched);
-        // Republication can wake retained facts when reviewed authority changes.
+        // Republication may have queued facts for newly selected endings.
         $work['facts'] = $job->factsRead = OfferState::decode(DB::table('domains_accounts')->where('server_id', $b->serverId)->value('offer_work'))['facts'] ?? [];
-        $this->checkFactsEvidence($b, $credential, $work);
         $t = $this->nextFacts($work);
         if (!empty($work['pending'])) {
             if ($t) { $this->facts($writer, $b, $t, $work, $guard, $touched); }
@@ -176,34 +175,11 @@ final class FeedTurn
         $work['facts'][$tld] = [...$state, 'due_at' => $due];
     }
 
-    /** Some terms require independent local evidence before a provider lookup can confirm the ending. */
-    private function checkFactsEvidence(AccountBinding $binding, ?string $revision, array &$work): void
-    {
-        if (!$this->factsEvidence || $revision === null || empty($work['facts'])) { return; }
-        // A failed terms lookup must still let already-fetched prices drain under the normal writer fence.
-        try { $check = ($this->factsEvidence)($binding, $revision); }
-        catch (\Throwable) { $check = static fn (): bool => false; }
-        if ($check === null) { return; }
-
-        foreach ($work['facts'] as $tld => $state) {
-            if(!FairDueScan::room()){break;}
-            try { $ready = $check((string) $tld); }
-            catch (\Throwable) { $ready = false; }
-            if (!$ready) {
-                $work['facts'][$tld] = [...$state, 'waiting_for_evidence' => true,
-                    'failure' => 'catalogue_evidence_missing', 'due_at' => null];
-            } elseif (!empty($state['waiting_for_evidence'])) {
-                unset($state['waiting_for_evidence'], $state['failure'], $state['tries']);
-                $work['facts'][$tld] = [...$state, 'due_at' => $this->at()];
-            }
-        }
-    }
-
     private function nextFacts(array $work): ?string
     {
         $ending = null; $due = PHP_INT_MAX;
         foreach ($work['facts'] ?? [] as $tld => $state) {
-            if (!empty($state['unsupported']) || !empty($state['waiting_for_evidence'])) { continue; }
+            if (!empty($state['unsupported'])) { continue; }
             if ($state['due_at'] <= $this->at() && ($state['due_at'] < $due || $state['due_at'] === $due && strcmp($tld, $ending ?? '') < 0)) {
                 $ending = $tld; $due = $state['due_at'];
             }
@@ -229,8 +205,15 @@ final class FeedTurn
     {
         for ($i = 0; $i < OfferWork::BATCH && !empty($work['pending']) && FairDueScan::room(); $i++) {
             $row = OfferState::pendingRow($work['pending'][0]);
-            $writer->apply(new FeedObserved($b, $row['tld'], array_map(OfferState::cost(...), $row['costs'])), $this->revision($b, $row['tld']));
-            $touched[$row['tld']] = true;
+            $tld = $row['tld'];
+            $command = new FeedObserved($b, $tld, array_map(OfferState::cost(...), $row['costs']));
+            $writer->apply($command, $this->revision($b, $tld));
+            // A daily price list that also supplies facts satisfies any outstanding per-ending request.
+            if (isset($work['facts'][$tld]) && ($facts = $command->priceFacts())) {
+                $work['facts'][$tld] = ['sold_only' => $work['facts'][$tld]['sold_only'] ?? false,
+                    'succeeded_at' => $this->at(), 'due_at' => $facts->freshUntil->getTimestamp()];
+            }
+            $touched[$tld] = true;
             array_shift($work['pending']);
         }
     }

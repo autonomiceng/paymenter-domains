@@ -11,7 +11,6 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\{Sheet,TldFacts};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,PricingRule};
 
 /** The staff next step for one TLD action and term. Recovery only hints the existing read queue. */
@@ -35,8 +34,7 @@ final class NextSteps
         if($reason==='publication_pending'&&$this->work){return $this->publication($binding,$server,$once,$queueRecovery,$now);}
         try{$facts=OfferState::facts($t->catalogue_facts);}catch(\Throwable){return self::missing('Check saved settings on .'.$t->tld.'.');}
         $human=null;
-        if(!$facts||!$facts->fresh($now)||Offers::hasLocalFactEvidence($t->registrar_key)
-            &&!Offers::acquisitionFactsAccepted($binding(),$t->tld,$facts,$this->clock)){
+        if(!$facts||!$facts->fresh($now)){
             [$step,$human]=$this->terms($t,$binding,$readable,$server,$once,$queueRecovery,$now);
             if($step!==null){return $step;}
         }
@@ -87,7 +85,6 @@ final class NextSteps
         if(!$this->work||!$readable($b=$binding())){return [self::missing('Check account setup on Registrar account.','account'),null];}
         if($queueRecovery){$this->work->requestFacts($b,$t->tld);}
         $status=$once['terms'][$server][$t->tld]??=$this->work->status($b,$t->tld);
-        if($status['state']==='waiting_for_evidence'){return [self::missing(TldFacts::TERMS_EVIDENCE_MISSING.'.'),null];}
         if(!$queueRecovery&&$status['state']==='unknown'){return [null,self::missing('Registrar terms not read yet.')];}
         if($status['state']==='unsupported'){return [null,self::missing('Ask the registrar to confirm terms for .'.$t->tld.'.',null)];}
         return [self::waiting($status,$now),null];

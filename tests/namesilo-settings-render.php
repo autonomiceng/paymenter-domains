@@ -10,7 +10,6 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarAccount,RegistrarHistory,RegistrarSetup};
 use Paymenter\Extensions\Servers\Domains\Services\{BalanceReads,AccountBindings};
 $out=$argv[1]??'';expect(is_dir($out)&&is_writable($out),'Output directory required');
-$next['facts']=['com'=>$proof];config(['domains.namesilo_test.accounts'=>[$account->stable_identity=>$next]]);
 $scheduler->sync($binding);$scheduler->tick(1);
 $account=$account->fresh();$server->update(['name'=>'Synthetic NameSilo TEST']);
 BalanceReads::record(AccountBindings::binding($account),new Paymenter\Extensions\Servers\Domains\Data\Money('9876.54','USD'),$clock->now(),'manual');

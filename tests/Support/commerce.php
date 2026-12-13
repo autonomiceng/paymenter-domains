@@ -77,6 +77,7 @@ function seedCommerceCatalogue(AccountBindings $bindings, ?\Paymenter\Extensions
         $server = Server::withoutEvents(static fn () => Server::create(['name' => 'Synthetic', 'type' => 'server', 'extension' => 'Domains', 'enabled' => true]));
         $review=null;
         if($key==='namesilo'){
+            if ($environment === Environment::Test) { config(['domains.namesilo_account.environment'=>'test']); }
             // Use the real local enrollment/review with a synthetic authenticator; no provider routing is installed.
             $role=App\Models\Role::create(['name'=>'Synthetic account reviewer','permissions'=>array_keys(\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::permissions())]);
             $actor=App\Models\User::create(['first_name'=>'Synthetic','last_name'=>'Reviewer','email'=>'fixture-enrollment@example.test','password'=>'synthetic-password','role_id'=>$role->id]);
@@ -99,7 +100,7 @@ function seedCommerceCatalogue(AccountBindings $bindings, ?\Paymenter\Extensions
                 $costs[]=new \Paymenter\Extensions\Servers\Domains\Catalogue\Cost($a,$n,true,\Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::units($cost)*$n,4),\Paymenter\Extensions\Servers\Domains\Data\CostUnit::TermTotal,'synthetic',$now,$now->modify('+1 day'));
             }
             $ports->apply(new \Paymenter\Extensions\Servers\Domains\Catalogue\FeedObserved($binding,$ending,$costs),$rev());
-            $ports->apply(new \Paymenter\Extensions\Servers\Domains\Catalogue\FactsObserved($binding,$ending,fixtureNameSiloFacts($binding,$ending,new \Paymenter\Extensions\Servers\Domains\Catalogue\Facts(['register'=>$terms,'renew'=>[1],'transfer'=>[1]],[],true,false,false,'synthetic',$now,$now->modify('+1 day')))),$rev());
+            $ports->apply(new \Paymenter\Extensions\Servers\Domains\Catalogue\FactsObserved($binding,$ending,new \Paymenter\Extensions\Servers\Domains\Catalogue\Facts(['register'=>$terms,'renew'=>[1],'transfer'=>[1]],[],true,false,false,'synthetic',$now,$now->modify('+1 day'))),$rev());
             $ports->apply(\Paymenter\Extensions\Servers\Domains\Catalogue\Edit::override($binding,$ending,new \Paymenter\Extensions\Servers\Domains\Catalogue\Intent(sell:true,longest:max($terms),transfers:true)),$rev());
             $ports->apply(\Paymenter\Extensions\Servers\Domains\Catalogue\Edit::seller($binding,$ending,['register','transfer']),$rev());
             $tlds[]=$tld->fresh();continue;
@@ -129,8 +130,8 @@ function activeCommerceFacts(DateTimeImmutable $now,DateTimeImmutable $until,?\P
     foreach(Tld::all() as $t){
         $terms=$t->registrar_key==='enom'?[1,3]:[1];
         Illuminate\Support\Facades\DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>
-            \Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::encodeFacts(fixtureNameSiloFacts(AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$t->server_id)->sole()),$t->tld,new \Paymenter\Extensions\Servers\Domains\Catalogue\Facts(
-                ['register'=>$terms,'renew'=>[1],'transfer'=>[1]],[],true,false,false,'synthetic',$now,$until)))]);
+            \Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::encodeFacts(new \Paymenter\Extensions\Servers\Domains\Catalogue\Facts(
+                ['register'=>$terms,'renew'=>[1],'transfer'=>[1]],[],true,false,false,'synthetic',$now,$until))]);
         if($ports!==null){
             // Independent scenarios rewind this synthetic clock; discard only observations from its future.
             foreach(\Paymenter\Extensions\Servers\Domains\Models\Price::where('server_id',$t->server_id)->where('tld',$t->tld)->get() as $p){

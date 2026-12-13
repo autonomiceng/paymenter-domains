@@ -53,16 +53,16 @@ foreach(['contact_profile','contacts'] as $i=>$action){
             'product_id'=>$product->id,'annual_plan_id'=>$plan->id,'name'=>$name,'action'=>'register']]]);
     $driver=new Management($binding,$exchange);$input=['role'=>'all','contact'=>$contact];
     // Each independent case starts with current facts; association has a real durable successful profile.
-    $facts=fixtureNameSiloFacts($binding,'com',new Facts(['register'=>[1],'renew'=>[1],'transfer'=>[1]],
-        [],true,false,false,'synthetic',$now,$now->modify('+1 day')));
+    $facts=new Facts(['register'=>[1],'renew'=>[1],'transfer'=>[1]],
+        [],true,false,false,'synthetic',$now,$now->modify('+1 day'));
     DB::table('domains_tlds')->where('id',$tld->id)->update(['catalogue_facts'=>OfferState::encodeFacts($facts)]);
     if($action==='contacts'){
         $stage=$management->request($user,$d->id,'contact_profile',$input,hash('sha256','stage-'.$i),$driver);
         same('succeeded',$management->run($stage->id,$driver)->state,'Current evidence permits staging');
         Cache::flush();$wire->calls=[];
     }
-    $facts=fixtureNameSiloFacts($binding,'com',new Facts(['register'=>[1],'renew'=>[1],'transfer'=>[1]],
-        [],true,false,false,'synthetic',$now->modify('-1 second'),$now->modify('+1 second')));
+    $facts=new Facts(['register'=>[1],'renew'=>[1],'transfer'=>[1]],
+        [],true,false,false,'synthetic',$now->modify('-1 second'),$now->modify('+1 second'));
     DB::table('domains_tlds')->where('id',$tld->id)->update(['catalogue_facts'=>OfferState::encodeFacts($facts)]);
     $op=$management->request($user,$d->id,$action,$input,hash('sha256','expire-'.$i),$driver);
     $wire->during=static function($command)use($clock,$now):void{

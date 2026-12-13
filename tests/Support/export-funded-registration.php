@@ -13,7 +13,6 @@ $export = static function (string $path, bool $funded) use ($tlds, $reads): void
         'reads' => $reads->calls,
         'config' => [
             'domains.namesilo_account.environment' => config('domains.namesilo_account.environment'),
-            'domains.namesilo_test.accounts' => config('domains.namesilo_test.accounts'),
         ],
     ]);
 };

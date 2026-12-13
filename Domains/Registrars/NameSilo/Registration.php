@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrationProtocol;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AdmittedOperation, DispatchReadiness, Query, DateEvidence, Discrepancy, Disposition, DomainSnapshot, DriverResult, Evidence, ExpiryPrecision, Money, NameserverEvidence, RegistrationEvidence, RequestContext, ResultReason, SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AdmittedOperation, DispatchReadiness, Query, DateEvidence, Discrepancy, Disposition, DomainSnapshot, DriverResult, Evidence, ExpiryPrecision, Money, NameserverEvidence, RegistrationEvidence, RegistrationRefusal, RejectionBasis, RequestContext, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Outcome, PurchaseMapping, RegistrarRequest, ResponseParser};
 use Paymenter\Extensions\Servers\Domains\Services\{OperationClaims, RegistrationProfiles};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -35,6 +35,11 @@ final class Registration extends RegistrationProtocol
         $parser = new ResponseParser;
         $submittedAt = $ctx->now();
         $purchase = $parser->parse($this->request($op, $ctx, $origin, $mapping->command, $mapping->parameters()), $mapping, '');
+        if ($purchase->outcome === Outcome::Rejected) {
+            $proof = RegistrationRefusal::fromReply($op, ['code' => $purchase->code]);
+            return new DriverResult($op->binding, Disposition::Rejected, SendState::Sent, ResultReason::ProvenRejected,
+                new Evidence(registrationRefusal: $proof), rejectionBasis: RejectionBasis::ProviderProof);
+        }
         if (!in_array($purchase->outcome, [Outcome::Success, Outcome::Fallback], true)) {
             return new DriverResult($op->binding, Disposition::Unknown, SendState::PossiblySent, ResultReason::Unresolved);
         }

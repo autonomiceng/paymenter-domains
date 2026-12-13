@@ -6,7 +6,6 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\CurrentCost;
 
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CostUnit};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Services\{EndingChoices, PricingRule};
 
 /** Persistence codec. Facts have one independent age; normalized costs never carry fact proofs. */
@@ -125,6 +124,8 @@ final class OfferState
     {
         if ($json === null) { return null; }
         $v = self::decode($json);
+        // Retired TEST configuration cannot authorize sales before the first price sync.
+        if ($v['source'] === 'namesilo_test_protocol') { return null; }
         // Unreadable optional evidence is dropped, never a reason to lose the ordinary facts.
         $expansion = array_filter(array_intersect_key($v, ['term_evidence' => 1, 'renewal_families' => 1]), 'is_array');
         return new Facts($v['terms'], $v['registryFields'], $v['renewalSafe'], $v['requiresNameservers'],
@@ -137,19 +138,10 @@ final class OfferState
         try { return self::facts($json); } catch (\Throwable) { return null; }
     }
 
-    /** Facts a worker or sale can rely on now: unexpired, read under the current reviewed authority and,
-     * on NameSilo TEST, backed by accepted local evidence. */
+    /** Enom term approvals must still match the current deployment. */
     public static function readyFacts(AccountBinding $binding, string $tld, ?Facts $facts, Clock $clock): bool
     {
-        return $facts !== null && $facts->fresh($clock->now()) && TermSupport::currentFacts($binding, $tld, $facts)
-            && Offers::acquisitionFactsAccepted($binding, $tld, $facts, $clock);
-    }
-
-    /** Ordinary acquisition terms use the account's accepted observation. Longer renewal approvals are separate. */
-    public static function acquisitionFacts(AccountBinding $binding, object $tld, Clock $clock): ?Facts
-    {
-        $facts = self::facts($tld->catalogue_facts);
-        return Offers::acquisitionFactsAccepted($binding, $tld->tld, $facts, $clock) ? $facts : null;
+        return $facts !== null && $facts->fresh($clock->now()) && TermSupport::currentFacts($binding, $tld, $facts);
     }
 
     /** Optional expansion evidence is read separately; this does not change current supported terms. */
@@ -236,7 +228,7 @@ final class OfferState
             && $policy->registrar_key === $binding->registrarKey && $policy->account_fingerprint === $binding->fingerprint;
         $actions = [];
         foreach (['register', 'transfer'] as $action) { if ($policy?->{$action.'_enabled'}) { $actions[] = $action; } }
-        $facts = self::acquisitionFacts($binding, $tld, app(Clock::class));
+        $facts = self::facts($tld->catalogue_facts);
         return new Snapshot(new FeedObserved($binding, $tld->tld, $costs), $facts, new Intent(...$intent),
             $revision, $publishing ? $revision : $published, $retail, $selected ? $binding : null, $actions,
             $ready, hidden: EndingChoices::hidden($tld->tld),

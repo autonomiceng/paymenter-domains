@@ -11,33 +11,10 @@ from Live. `domains.namesilo_test.daily_call_cap` and `daily_spend_limit_usd` de
 these are local OTE limits, not provider limits. Boolean `catalogue`, `registration`, `transfer`, `renewal` and
 `management` fields in that configuration can independently withdraw features (default true in explicit TEST mode).
 
-The retained catalogue imports costs with one `getPrices` per account. Prices do not prove registry requirements,
-renewal safety or supported terms. Until independently dated TEST protocol evidence is configured, public sales
-stay unavailable. The evidence input is `domains.namesilo_test.accounts[stable_identity]`:
-
-```php
-[
-    'fingerprint' => '<current binding fingerprint>',
-    'credential_revision' => '<current local enrollment revision>',
-    'facts' => [
-        'com' => [
-            'terms' => ['register' => [1], 'renew' => [1], 'transfer' => [1]],
-            'registry_fields' => [],
-            'renewal_safe' => true,
-            'requires_nameservers' => false,
-            'auto_renew_only' => false,
-            'observed_at' => '<actual observation date in DATE_ATOM format>',
-            'fresh_until' => '<evidence expiry in DATE_ATOM format>',
-        ],
-    ],
-]
-```
-
-Use actual retained evidence dates, never the price-sync time. A cold facts check validates that evidence and
-uses one bounded `getPrices` read to confirm the ending is still listed. It preserves the original observation
-and expiry. Unknown, expired, future or nonannual facts refuse. Rotation requires the new local credential
-revision; it cannot reuse prior sale-readiness authority. Staff intent, selected seller, current costs, annual
-renewal support, native publication and locked checkout checks still decide each sale.
+A single account `getPrices` read supplies [prices and supported terms](design/offer-feeds.md)
+in TEST and Live. Select a seller and a default nameserver template before taking registrations.
+The catalogue keeps registry-specific endings closed until their required details can be collected.
+Credential checks, renewal support, staff intent, publication and locked checkout still apply.
 
 NameSilo's `registerDomain` reply has no order number, so a registration completes only when one matching order
 appears in NameSilo's order history. TEST accounts read that history with built-in values measured on OTE: order

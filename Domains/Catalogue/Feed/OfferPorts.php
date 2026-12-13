@@ -20,8 +20,7 @@ final class OfferPorts
     public function worker(Writer $writer): OfferWork
     {
         return new OfferWork($writer, $this->clock, new AccountReadBudget($this->clock, 25, 25), $this->feed(...),
-            $this->allowance(...), $this->revision(...), $this->generation, $this->current,
-            fn (AccountBinding $binding, string $revision): ?\Closure => Offers::testFactChecks($binding, $revision, $this->clock));
+            $this->allowance(...), $this->revision(...), $this->generation, $this->current);
     }
     public function feed(AccountBinding $binding): PricedFeed
     {

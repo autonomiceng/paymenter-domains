@@ -95,10 +95,7 @@ foreach (array_slice($locked, 0, 2) as $i => $q) {
     same([['column' => $i === 0 ? 'id' : 'server_id', 'direction' => 'asc']], $q['orders'], 'Account locks use stable ascending order');
 }
 $accountReads = array_values(array_filter($grammar->selects, static fn ($q) => $q['table'] === 'domains_accounts' && $q['lock'] === null));
-expect($accountReads !== [], 'Current NameSilo TEST facts revalidate the already locked account without a new lock');
-foreach ($accountReads as $q) {
-    same([$n->serverId], $q['bindings'], 'Plain validation reads stay within the acquired account prefix');
-}
+same([], $accountReads, 'Both registrars use the already locked account prefix');
 same(0, $reads->calls, 'No provider factory or callback is entered by batch loading');
 $nativeSuccessful = true;
 echo "Offer batch loading: ok\n";

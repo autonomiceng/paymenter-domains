@@ -3,18 +3,19 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
 use App\Models\Server;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Facts, PricedFeed};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\PriceSource;
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Cost, Facts, PricedFeed};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\{Enom, NameSilo};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CatalogueShare,
-    LiveReservations, LocalAccountEnrollment, NameSiloFeatureSettings};
+    EnomLiveActivation, LiveReservations, LocalAccountEnrollment, NameSiloFeatureSettings};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRegistration, EnomTestSendLimit};
 
-/** Catalogue reads by registrar: the offer feed, our send share and allowance, sales feature gates and TEST facts.
+/** Catalogue reads by registrar: the offer feed, our send share and allowance, sales feature gates.
  * Callers keep the credential revision fence and their own refusal handling. */
 final class Offers
 {
@@ -50,8 +51,7 @@ final class Offers
             $current();
             return $bindings->offerCredentials($binding, $revision);
         });
-        return new NameSilo\OfferFeed(new NameSilo\Driver(new NameSilo\Client($binding, $credentials['api_key'], $transport), clock: $clock),
-            facts: $binding->environment === Environment::Test ? fn(string $tld) => NameSilo\TestCatalogueFacts::read($binding, $revision, $tld, $clock) : null);
+        return new NameSilo\OfferFeed(new NameSilo\Driver(new NameSilo\Client($binding, $credentials['api_key'], $transport), clock: $clock));
     }
 
     /** The scope that books one catalogue read group against our send share for this account. */
@@ -136,7 +136,9 @@ final class Offers
             if (in_array($feature, ['renewal', 'transfer'], true)) {
                 return $setup ? NameSiloFeatureSettings::enabled($binding, $feature) : NameSiloFeatureSettings::accepted($binding, $feature);
             }
-            return NameSilo\TestRuntime::enabled($binding, $feature);
+            if ($binding->environment === Environment::Test) { return NameSilo\TestRuntime::enabled($binding, $feature); }
+            return NameSiloFeatureSettings::enabled($binding, $feature ?? 'catalogue')
+                && ($setup || $feature === null || EnomLiveActivation::registrationAccepted($binding));
         }
         return $binding->registrarKey === 'enom' && match ($action) {
             'register' => $setup ? EnomTestRegistration::enabled($binding) : EnomTestRegistration::sellable($binding),
@@ -146,21 +148,12 @@ final class Offers
         };
     }
 
-    public static function hasLocalFactEvidence(string $registrar): bool { return $registrar === 'namesilo'; }
-
-    private static function testFacts(AccountBinding $binding): bool
-    { return self::hasLocalFactEvidence($binding->registrarKey) && $binding->environment === Environment::Test; }
-
-    /** The evidence check an offer worker runs after reading NameSilo TEST facts; null elsewhere. */
-    public static function testFactChecks(AccountBinding $binding, string $revision, Clock $clock): ?\Closure
-    { return self::testFacts($binding) ? NameSilo\TestCatalogueFacts::checks($binding, $revision, $clock) : null; }
-
-    /** TEST NameSilo evidence is an extra gate; callers still check ordinary freshness. */
-    public static function acquisitionFactsAccepted(AccountBinding $binding, string $tld, ?Facts $facts, Clock $clock): bool
-    { return !self::testFacts($binding) || NameSilo\TestCatalogueFacts::current($binding, $tld, $facts, $clock); }
-
-    public static function canRestoreFacts(AccountBinding $binding, string $tld, Facts $facts, Clock $clock): bool
-    { return self::testFacts($binding) && NameSilo\TestCatalogueFacts::current($binding, $tld, $facts, $clock); }
+    /** NameSilo's list sets the observation age for prices and facts together. */
+    public static function priceFacts(AccountBinding $binding, string $tld, ?Cost $registration): ?Facts
+    {
+        return $binding->registrarKey === 'namesilo' && $registration?->source === PriceSource::NameSiloAnnual->value
+            ? NameSilo\OfferFeed::metadata($tld, $registration->observedAt, $registration->freshUntil, $registration->enabled) : null;
+    }
 
     public static function transferKeepsNameservers(string $registrar): bool { return $registrar === 'enom'; }
     public static function transferCustomNameservers(string $registrar): bool { return $registrar === 'namesilo'; }
@@ -173,8 +166,4 @@ final class Offers
             && (is_string($saved) ? in_array($tld, array_map('trim', explode(',', $saved)), true)
                 : ($registrar === 'namesilo' || $serverId === null || in_array($tld, EnomTestTransfer::endings($serverId), true)));
     }
-
-    /** True only when NameSilo TEST facts for this ending still wait for accepted local evidence. */
-    public static function testFactsWaiting(AccountBinding $binding, string $revision, string $tld, Clock $clock): bool
-    { return self::testFacts($binding) && NameSilo\TestCatalogueFacts::hasEvidence($binding, $revision, $tld, $clock) === false; }
 }

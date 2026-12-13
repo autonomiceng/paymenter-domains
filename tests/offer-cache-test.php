@@ -72,8 +72,8 @@ foreach (['disabled', 'credential'] as $failure) {
 $nameSilo = $tlds[1];
 $nsBinding = AccountBindings::binding(Account::where('server_id', $nameSilo->server_id)->sole());
 $nsQuery = new Query($nsBinding, ['com'], 'register');
-$facts = fixtureNameSiloFacts($nsBinding, 'com', new Facts(['register' => [1], 'renew' => [1], 'transfer' => [1]],
-    [], true, false, false, 'synthetic', $clock->now(), $now->modify('+1 day')));
+$facts = new Facts(['register' => [1], 'renew' => [1], 'transfer' => [1]],
+    [], true, false, false, 'synthetic', $clock->now(), $now->modify('+1 day'));
 $ports->apply(new FactsObserved($nsBinding, 'com', $facts), offerCommerceAsStaff(fn () => $ports->readOffers($nsQuery, Context::Staff)[0]->revision));
 require_once __DIR__.'/Support/installed-module-routing.php';
 installedFixtureRenewalReviews();

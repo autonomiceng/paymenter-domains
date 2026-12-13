@@ -9,13 +9,9 @@ require_once __DIR__.'/Support/fixture-checkpoint.php';
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
 use Paymenter\Extensions\Servers\Domains\Services\{ObservationSchema, PricingRule, RefundProof};
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ListOperations;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\NavigationCount;
 $createOperation=$new;
 $new=static function(string $name,bool $paid=true,bool $setup=true,string $action='register',int $term=1)use($createOperation){
     return $createOperation(reservedFixtureName($name),$paid,$setup,$action,$term);
@@ -129,34 +125,11 @@ same('Not registered',$expires['value']??null,'Rejected registration has a final
 same(null,\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::nextInvoice($page,null,null),'Rejected registration predicts no future renewal invoice');
 $refunds=new \Paymenter\Extensions\Servers\Domains\Services\Refunds($clock);
 $account = Account::where('server_id', $result->server_id)->sole();
-$restoreRefusal = nativeFixtureCheckpoint();
 $observe = fixtureCandidates('refund')[$account->server_id] ?? [];
 $retry = $refunds->retryPending($result->id - 1, 1);
-$restoreRefusal();
-$direct = $refunds->creditRejected($result->id);
-$restoreRefusal();
-$deferred = $refunds->creditRetired($account);
-same([false, 0, null, [], true], [in_array($result->id, $observe, true), $retry, $direct, $deferred, $money === $nativeMoney()],
-    'Observation selection, refund retry, direct recovery and closed-order scan leave a sent refusal for staff');
-$staff = commerceUser();
-$role = App\Models\Role::create(['name'=>'Return refused purchases','permissions'=>['admin.domains.view','admin.domains.manage','admin.domains.operations.credit','admin.invoices.update']]);
-$staff->update(['role_id'=>$role->id]);
-require_once __DIR__.'/Support/staff-panel.php';
-staffPanel();
-$needsStaff = static function () use ($staff, $result): array {
-    NavigationCount::forget('requests');
-    $list = Livewire\Livewire::actingAs($staff)->test(ListOperations::class)
-        ->filterTable('status', OperationResource::NEEDS_STAFF);
-    $list->set('tableDeferredFilters', $list->get('tableFilters'))->call('applyTableFilters');
-    return [$list->instance()->getTableRecords()->pluck('id')->contains($result->id), (int) OperationResource::getNavigationBadge()];
-};
-[$listed, $count] = $needsStaff();
-$result->refresh(); $domain = $result->domain;
-$ticket = StaffOperationReview::ticket($staff->id, $domain->id, $result->id, 'credit', StaffOperationReview::stamp($result, $domain), $clock);
-(new StaffOperations($clock))->run($staff, $domain->id, $result->id, 'credit', $ticket, 'Return the confirmed Enom refusal');
-same(PricingRule::minor($result->amount), MoneyFacts::returnOf($result->fresh())['minor'] ?? null, 'Staff Credit returns the paid line');
-[$listedAfter, $countAfter] = $needsStaff();
-same([true, false, 1], [$listed, $listedAfter, $count - $countAfter], 'The needs-action list and badge include the sent refusal until Staff Credit returns it');
+same([true, 1], [in_array($result->id, $observe, true), $retry], 'Observation selection and the refund retry return a proven refusal with no staff step');
+same(PricingRule::minor($result->amount), MoneyFacts::returnOf($result->fresh())['minor'] ?? null, 'The refund retry returns the paid line');
+same(false, RefundCandidates::waitsForStaff($result->fresh()), 'A proven refusal never waits for Staff Credit');
 same($creditBefore+\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($result->amount),
     \Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)App\Models\Credit::sum('amount')),'One exact native account credit');
 $after=$nativeMoney(); $history=$after;

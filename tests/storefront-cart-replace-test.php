@@ -94,13 +94,9 @@ same($store->offer('com', 'register', 3)['price'], \Paymenter\Extensions\Servers
 expect($three['firstYear'] !== null && $three['firstYear'] !== $three['laterYears'], 'A first year priced apart from renewal is split');
 same($three['total'], $three['firstYear'] + 2 * $three['laterYears'], 'The split adds up to the offered total');
 same([4, $facts->renewal], [$three['renewsFrom'], $three['laterYears']], 'Renewals start in year 4 at the yearly renewal price');
-$split = $refreshed->evaluate('string(//*[@data-register-split])');
 $renewal = $refreshed->evaluate('string(//*[@data-register-renewal])');
-$money = static fn (int $cents): string => \Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge(PricingRule::decimal($cents));
-preg_match_all('/\$[0-9]+\.[0-9]{2}/', $split, $splitAmounts);
-preg_match('/(\$[0-9]+\.[0-9]{2}).*\byear\s+(\d+)/', $renewal, $renewalFacts);
-same([$money($three['firstYear']), $money($three['laterYears'])], $splitAmounts[0], 'Rendered quote distinguishes the first year from later years');
-same([$money($facts->renewal), (string) $three['renewsFrom']], array_slice($renewalFacts, 1), 'Rendered quote states the renewal amount and start year');
+preg_match_all('/\$[0-9]+\.[0-9]{2}/', $renewal, $amounts);
+same(['$9.00', '$12.00'], $amounts[0], 'The quote shows the first year and the annual rate once each');
 $sent = json_decode(json_encode($facts, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
 same(['USD', [1, 3]], [$sent['currency'], array_column($sent['terms'], 'years')], 'The projection exposes the currency and only the years on sale');
 same($three, $sent['terms'][1], 'The term total and its split are exposed as integers');
@@ -111,13 +107,15 @@ $pricing = $controller->pricing($request('/domains/pricing', method: 'GET'))->ge
 same([1, 3], collect($pricing)->firstWhere('tld', 'com')['terms'], 'The price list offers the same years');
 same([1, 3], $store->checkoutPlans($line->product)->map(static fn ($plan) => (int) $plan->billing_period)->all(), 'A cart line offers the same years');
 
-// Change on Review names the current line, with a way back and a new search that keeps it.
-$html = $controller->search($request('/domains/register', ['name' => $first, 'replace' => (string) $line->id], 'GET'))->render();
-$dom = storefrontDom($html);
-expect(str_contains($dom->evaluate('string(//*[@data-domains-replacing])'), $first), 'The replacement names the current line');
-expect($dom->query('//*[@data-domains-replacing]//a[@href="'.route('cart').'"]')->length > 0, 'The replacement can return to the cart');
-same(1, $dom->query('//form[@role="search"]//input[@type="hidden"][@name="replace"][@value="'.$line->id.'"]')->length, 'A new search stays in replace mode');
-same((string) $line->id, $dom->query('//*[@data-domains-results]')->item(0)?->getAttribute('data-replace'), 'Checks carry the line being replaced');
+// Change keeps the original cart line identifiable even after searching for another name.
+foreach ([$first, $second] as $name) {
+    $html = $controller->search($request('/domains/register', ['name' => $name, 'replace' => (string) $line->id], 'GET'))->render();
+    $dom = storefrontDom($html);
+    same(1, substr_count($dom->evaluate('string(//body)'), $first), 'The replacement names the current line once');
+    same(1, $dom->query('//*[@data-domains-replacing]//a[@href="'.route('cart').'"]')->length, 'One link returns to the cart');
+    same(1, $dom->query('//form[@role="search"]//input[@type="hidden"][@name="replace"][@value="'.$line->id.'"]')->length, 'A new search stays in replace mode');
+    same((string) $line->id, $dom->query('//*[@data-domains-results]')->item(0)?->getAttribute('data-replace'), 'Checks carry the line being replaced');
+}
 foreach (['999999', 'x', ''] as $bogus) {
     $html = $controller->search($request('/domains/register', ['name' => $first, 'replace' => $bogus], 'GET'))->render();
     expect(!str_contains($html, 'data-domains-replacing') && !str_contains($html, 'name="replace"'), 'Unknown line is plain search: '.$bogus);

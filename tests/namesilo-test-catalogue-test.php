@@ -46,6 +46,7 @@ function curl_exec($h): bool {
     }
     $reply=match($command){
         'getPrices'=>['code'=>300,'com'=>$GLOBALS['nsCatalogueRow']??['registration'=>'10.00','renew'=>'12.00','transfer'=>'11.00'],
+            'ai'=>['registration'=>'80.00','renew'=>'80.00','transfer'=>'80.00'],
             'net'=>['registration'=>'13.00','renew'=>'14.00','transfer'=>'15.00']],
         'getAccountBalance'=>['code'=>300,'balance'=>'123.45'],
         'checkRegisterAvailability'=>['code'=>300,'available'=>[['domain'=>$p['domains'],'price'=>'10.00','premium'=>0,'duration'=>1]]],
@@ -68,112 +69,39 @@ $writes->run($review('test_renewal'),['accept'=>true,'verified'=>true]);
 $ports=CallerPorts::routed();$scheduler=OfferScheduler::routed();$storefront=app(Storefront::class);
 $offerPorts=new OfferPorts($bindings,$clock);same(25,$offerPorts->allowance($binding,RequestOrigin::Background),'NameSilo TEST shares catalogue headroom');
 $scheduler->sync($binding);$scheduler->tick(1);
-same(['getPrices'],$GLOBALS['nsCatalogueCalls'],'One installed account feed discovers both TLDs');
-same(2,Tld::where('server_id',$binding->serverId)->count(),'Both priced suffixes are retained');
+same(['getPrices'],$GLOBALS['nsCatalogueCalls'],'One installed account feed discovers all TLDs');
+same(3,Tld::where('server_id',$binding->serverId)->count(),'All priced suffixes are retained');
 $revision=static fn()=>$ports->readOffers(new Query($binding,['com'],'register'),Context::Staff)[0]->revision;
+$template = DB::transaction(fn () => DnsTemplate::create(['name'=>'Synthetic purchase nameservers','enabled'=>true,
+    'nameservers'=>['ns1.provider.example','ns2.provider.example'], 'edited_by'=>$staff->id, 'reason'=>'Review default nameservers']));
+siteDnsFixture($template->id);
 $ports->apply(Edit::override($binding,'com',new Intent(sell:true,longest:1,transfers:true)),$revision());
 $ports->apply(Edit::seller($binding,'com',['register','transfer']),$revision());
-same([],$storefront->endings(),'Account prices alone cannot authorize a sale');
-$scheduler->requestFacts($binding,'com');$scheduler->tick(1);
-$waiting=$scheduler->status($binding,'com');
-same('waiting_for_evidence',$waiting['state'],'Unverified OTE terms wait for local evidence');
-same(null,$waiting['due_at'],'A provider retry cannot supply the independent evidence');
-same(['getPrices'],$GLOBALS['nsCatalogueCalls'],'Missing evidence does not start another price read');
-$waitingAt=$clock->now();$clock->instant=$waitingAt->modify('+6 hours +1 second');
-$scheduler->tick(1);
-same($waiting,$scheduler->status($binding,'com'),'Waiting remains stable beyond the longest retry interval');
-same(['getPrices'],$GLOBALS['nsCatalogueCalls'],'Waiting does not use provider capacity');
-$clock->instant=$waitingAt;
-$proof=['terms'=>['register'=>[1],'renew'=>[1],'transfer'=>[1]],'registry_fields'=>[],
-    'renewal_safe'=>true,'requires_nameservers'=>false,'auto_renew_only'=>false,
-    'observed_at'=>$now->format(DATE_ATOM),'fresh_until'=>$now->modify('+1 day')->format(DATE_ATOM)];
-// Native routing is needed to prove stored protocol equality and same-date refresh recovery.
-$proof['term_evidence']=['format'=>1,'entries'=>[]];
-$proof['renewal_families']=['format'=>1,'entries'=>[]];
-$evidence=['fingerprint'=>$binding->fingerprint,'credential_revision'=>$bindings->credentialRevision($binding),'facts'=>['com'=>$proof]];
-config(['domains.namesilo_test.accounts'=>[$account->stable_identity=>$evidence]]);
+same('ready',$scheduler->status($binding,'com')['state'],'Price sync supplies the current terms');
 $refuses=static function(callable $work):void {try{$work();}catch(\Throwable){return;}throw new \RuntimeException('Expected refusal.');};
-foreach([
-    ['facts.com.terms.register',[1,2]],
-    ['facts.com.terms',['register'=>[1],'renew'=>[1]]],
-    ['facts.com.terms',['register'=>[1],'renew'=>[1],'transfer'=>[1],'delete'=>[]]],
-    ['facts.com.terms',['register'=>[1],'renew'=>[1],'delete'=>[1]]],['facts.com.observed_at',$now->modify('+1 hour')->format(DATE_ATOM)],
-    ['facts.com.fresh_until',$now->format(DATE_ATOM)],['facts.com.registry_fields',null],
-    ['credential_revision','wrong-revision'],['fingerprint','wrong-binding'],
-] as [$key,$value]){
-    $broken=$evidence;\Illuminate\Support\Arr::set($broken,$key,$value);
-    config(['domains.namesilo_test.accounts'=>[$account->stable_identity=>$broken]]);
-    $refuses(fn()=>TestCatalogueFacts::read($binding,$evidence['credential_revision'],'com',$clock));
-}
-// Deployment configuration is a keyed map: insertion order carries no action authority.
-foreach([
-    ['register','renew','transfer'],['register','transfer','renew'],['renew','register','transfer'],
-    ['renew','transfer','register'],['transfer','register','renew'],['transfer','renew','register'],
-] as $actions){
-    $reordered=$evidence;$reordered['facts']['com']['terms']=array_fill_keys($actions,[1]);
-    config(['domains.namesilo_test.accounts'=>[$account->stable_identity=>$reordered]]);
-    $facts=TestCatalogueFacts::read($binding,$evidence['credential_revision'],'com',$clock);
-    foreach(['register','renew','transfer'] as $action){same([1],$facts->terms[$action],'TEST term keys accept any insertion order');}
-}
-config(['domains.namesilo_test.accounts'=>[$account->stable_identity=>$evidence]]);
-
-$scheduler->tick(1);
-$after=$scheduler->status($binding,'com');
-same('ready',$after['state'],'The worker resumes automatically when current evidence is added');
-same(['getPrices','getPrices'],$GLOBALS['nsCatalogueCalls'],'Recovery confirms the saved suffix in the account feed once');
-$storedFacts=static fn()=>\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::facts(Tld::where('server_id',$binding->serverId)->where('tld','com')->sole()->catalogue_facts);
-same($proof['term_evidence'],$storedFacts()->expansion['term_evidence']??null,'Facts writer preserves TEST expansion evidence');
-expect(TestCatalogueFacts::current($binding,'com',$storedFacts(),$clock),'Stored expansion passes current TEST protocol equality');
-// A changed annual feed reconstructs facts as well; optional evidence must survive it.
-$cost=new \Paymenter\Extensions\Servers\Domains\Catalogue\Cost('renew',1,true,'12.0000',\Paymenter\Extensions\Servers\Domains\Data\CostUnit::TermTotal,
-    'namesilo_account_annual',$clock->now(),$clock->now()->modify('+1 day'));
-$ports->apply(new \Paymenter\Extensions\Servers\Domains\Catalogue\FeedObserved($binding,'com',[$cost]),$revision());
-expect(TestCatalogueFacts::current($binding,'com',$storedFacts(),$clock),'Changed price feed preserves expansion and protocol acceptance');
-// Reproduce a row stripped by the previous writer, retaining the protocol's immutable observation date.
-$stripped=json_decode(Tld::where('server_id',$binding->serverId)->where('tld','com')->sole()->catalogue_facts,true);
-unset($stripped['term_evidence'],$stripped['renewal_families']);
-DB::table('domains_tlds')->where('server_id',$binding->serverId)->where('tld','com')->update(['catalogue_facts'=>json_encode($stripped)]);
-expect(!TestCatalogueFacts::current($binding,'com',$storedFacts(),$clock),'Previously stripped facts fail current protocol equality');
-$scheduler->requestFacts($binding,'com');$scheduler->tick(1);
-expect(TestCatalogueFacts::current($binding,'com',$storedFacts(),$clock),'Established refresh repairs stripped facts with the same observation date');
 $offer=$storefront->offer('com','register',1);
 same(['$13.00','$15.60'],[$offer['price'],$offer['renew']],'Installed public route prices annual registration and retained renewal');
 expect($storefront->hasTransferOffers(),'NameSilo annual transfers follow the same seller and price gates');
-$readiness=OfferReadiness::routed()->review($account->fresh(),['registration'=>true,'transfer'=>true]);
+$readiness=OfferReadiness::routed()->review($account->fresh(),['registration'=>true,'transfer'=>true,'renewal'=>true]);
 same(null,$readiness['missing'],'Neutral activation readiness accepts supported NameSilo prices');
 $capabilities=Capabilities::routed();
-same([1],$capabilities->requireOrder($binding,'com','register',1),'Current TEST evidence admits orders');
-expect($capabilities->requireRenewal($binding,'com')->renewalSafe,'Current TEST evidence admits renewals');
-same(['com'],$capabilities->endings($binding),'Current TEST evidence lists the supported ending');
+same([1],$capabilities->requireOrder($binding,'com','register',1,nameservers:$template->nameservers),'The installed writer admits annual registration');
+expect($capabilities->requireRenewal($binding,'com')->renewalSafe,'The price list admits annual renewal');
+$refuses(fn()=>$capabilities->requireOrder($binding,'com','register',1));
+same(['com','net'],$capabilities->endings($binding,'renew'),'The account list supplies annual renewals only where supported');
 $saleFailures=[];
 $saleRefuses=static function(callable $work,string $label)use(&$saleFailures):void {
     try{$work();}catch(\DomainException){return;}$saleFailures[]=$label;
 };
-$capabilityRefuses=static function(string $label)use($capabilities,$binding,$saleRefuses,&$saleFailures):void {
-    foreach(['register','transfer'] as $action){$saleRefuses(fn()=>$capabilities->requireOrder($binding,'com',$action,1),$label.' refuses '.$action);}
-    $saleRefuses(fn()=>$capabilities->requireRenewal($binding,'com'),$label.' refuses renewal');
-    if($capabilities->endings($binding)!==[]){$saleFailures[]=$label.' excludes unsupported endings';}
-};
-$expired=$evidence;$expired['facts']['com']['fresh_until']=$clock->now()->format(DATE_ATOM);
-config(['domains.namesilo_test.accounts'=>[$account->stable_identity=>$expired]]);
-$capabilityRefuses('Expired TEST evidence with a fresh stored observation');
-config(['domains.namesilo_test.accounts'=>[$account->stable_identity=>$evidence]]);
-$before=count($GLOBALS['nsCatalogueCalls']);
-$saved=Tld::where('server_id',$binding->serverId)->where('tld','com')->sole()->catalogue_facts;
-$withdrawn=$evidence;unset($withdrawn['facts']['com']);
-config(['domains.namesilo_test.accounts'=>[$account->stable_identity=>$withdrawn]]);
-$refuses(fn()=>TestCatalogueFacts::read($binding,$evidence['credential_revision'],'com',$clock));
-$capabilityRefuses('Withdrawn TEST evidence');
-$saleRefuses(fn()=>$storefront->offer('com','register',1),'Withdrawn TLD evidence must refuse public offers');
-$saleRefuses(fn()=>DB::transaction(fn()=>CallerRouting::resolve(AcquisitionOffers::class)->admit([$offer['selection']])),
-    'Withdrawn TLD evidence must refuse locked admission');
-same($before,count($GLOBALS['nsCatalogueCalls']),'Withdrawn TLD evidence refusal never sends');
-same($saved,Tld::where('server_id',$binding->serverId)->where('tld','com')->sole()->catalogue_facts,
-    'Withdrawing evidence preserves the original cached observation');
-config(['domains.namesilo_test.accounts'=>[$account->stable_identity=>$evidence]]);
 $before=count($GLOBALS['nsCatalogueCalls']);
 $locked=DB::transaction(fn()=>CallerRouting::resolve(AcquisitionOffers::class)->admit([$offer['selection']]));
 same('13.00',$locked[0]['snapshot']->retail,'Locked seller admission uses the same exact annual retail');
+$preview=$ports->loadBatch([new Query($binding,['com'],'register',1)],Context::Staff)[0][0];
+same(null,$preview->afterPublishing(['register:1'=>'13.00','renew:1'=>'15.60'],$clock->now()),
+    'A staff price preview keeps the selected site nameservers');
+$read=$ports->loadBatch([new Query($binding,['com'],'register',1)],Context::Public)[0][0];
+expect($read->forOrder($read->pricingInputs(),['register:1'=>$locked[0]['snapshot']->retail],$clock->now())->decision->available,
+    'Rechecking an order price keeps the site nameservers required by NameSilo');
 same($before,count($GLOBALS['nsCatalogueCalls']),'Local readiness and locked sale admission never send');
 $checklist=\Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::setup($account->fresh(),['label'=>'Connected','reason'=>null]);
 $rows=array_column($checklist,null,'label');
@@ -187,17 +115,14 @@ try {
 } finally { DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>$processing]); }
 same('On',$rows['Transfers (Experimental)']['value'],'Checklist accepts installed TEST transfer gate');
 $summary=\Paymenter\Extensions\Servers\Domains\Services\EnomLiveActivation::summary($account->fresh(),['registration'=>true,'renewal'=>true,'management'=>true,'transfer'=>true]);
-same([1,1,1],array_values($summary['counts']),'Shared activation summary reads each retained NS16 action');
-same(1,$summary['tlds'],'Shared activation summary counts the offered TLD once');
+same([1,1,2],array_values($summary['counts']),'Shared activation summary reads each retained NS16 action');
+same(2,$summary['tlds'],'Renewals include both annual endings');
 same('Cost + 30%',$rows['Customer pays']['value'],'Shared pricing summary uses the current default rule');
 same('Used by 1 TLD',$rows['Customer pays']['cause'],'Shared pricing summary counts retained catalogue defaults');
 same('.com',$rows['What you sell']['value'],'Checklist uses the current installed NS16 TLD selection');
 expect(!str_contains(json_encode($offer,JSON_THROW_ON_ERROR),'experimental'),'Customer offer carries no staff Experimental label');
 app(Runtime::class)->boot();
 Queue::fake([RunOperation::class]);
-$template = DB::transaction(fn () => DnsTemplate::create(['name'=>'Synthetic purchase nameservers','enabled'=>true,
-    'nameservers'=>['ns1.provider.example','ns2.provider.example'], 'edited_by'=>$staff->id, 'reason'=>'Review default nameservers']));
-siteDnsFixture($template->id);
 $user=commerceUser();
 foreach (['address'=>'1 Synthetic Street','city'=>'Seattle','state'=>'WA','zip'=>'98101','country'=>'US','phone'=>'(206) 555-0100'] as $key=>$value) {
     $user->properties()->create(['key'=>$key,'name'=>$key,'value'=>$value]);
@@ -286,7 +211,6 @@ $applyFeed=static function()use($offerPorts,$binding,$feedContext,$ports,$revisi
         if($command->tld()==='com'){$ports->apply($command,$revision());}
     }
 };
-$saved=Tld::where('server_id',$binding->serverId)->where('tld','com')->sole()->catalogue_facts;
 $GLOBALS['nsCatalogueRow']=['registration'=>'10.00','renew'=>'broken','transfer'=>'11.00'];
 $applyFeed();
 foreach(['register','renew','transfer'] as $action){
@@ -298,8 +222,8 @@ $saleRefuses(fn()=>$storefront->offer('com','transfer',1),'Unusable price row re
 $saleRefuses(fn()=>$offerPorts->feed($binding)->facts('com',$feedContext()),'Unusable price row refuses a cold facts refresh');
 if($capabilities->cost($binding,'com')!==null){$saleFailures[]='Unusable price row removes the holder renewal estimate';}
 same('15.60',$capabilities->holder($binding,'com')->retail,'Unusable price row preserves retained holder retail');
-$retracted=json_decode($saved,true);$retracted['terms']['renew']=[];$retracted['terms']['transfer']=[];
-same(json_encode($retracted),Tld::where('server_id',$binding->serverId)->where('tld','com')->sole()->catalogue_facts,'Price retraction removes annual support without redating facts or losing evidence');
+$retracted=json_decode(Tld::where('server_id',$binding->serverId)->where('tld','com')->sole()->catalogue_facts,true);
+same(['register'=>[],'renew'=>[],'transfer'=>[]],$retracted['terms'],'Price retraction withdraws every action and term');
 unset($GLOBALS['nsCatalogueRow']);$applyFeed();
 same('$13.00',$storefront->offer('com','register',1)['price'],'A usable row restores registration');
 same('12.0000',$capabilities->cost($binding,'com')->total,'A usable row restores the holder cost estimate');
@@ -307,33 +231,19 @@ $before=count($GLOBALS['nsCatalogueCalls']);auth()->login($staff);
 config(['domains.namesilo_test.registration'=>false]);
 $refuses(fn()=>DB::transaction(fn()=>CallerRouting::resolve(AcquisitionOffers::class)->admit([$offer['selection']])));
 config(['domains.namesilo_test.registration'=>true]);
-$refuses(fn()=>$storefront->offer('com','register',2));$refuses(fn()=>$storefront->offer('net','register',1));
-$saved=Tld::where('server_id',$binding->serverId)->where('tld','com')->sole()->catalogue_facts;
-$clock->instant=$now->modify('+1 day +1 second');
+$refuses(fn()=>$storefront->offer('com','register',2));
+$refuses(fn()=>$storefront->offer('com','transfer',2));
+$refuses(fn()=>$storefront->offer('net','register',1));
+$clock->instant=$clock->now()->modify('+2 days +1 second');
 $refuses(fn()=>$storefront->offer('com','register',1));
-$ctx=new RequestContext($binding,RequestOrigin::Background,$clock->now()->modify('+120 seconds'),new RequestBudget(2),$clock);
-$refuses(fn()=>$offerPorts->feed($binding)->facts('com',$ctx));
-same($saved,Tld::where('server_id',$binding->serverId)->where('tld','com')->sole()->catalogue_facts,'Expired protocol evidence cannot be redated by prices');
-same($before,count($GLOBALS['nsCatalogueCalls']),'Withdrawal, unsupported terms and stale evidence never send');
-$clock->instant=$now;
+same($before,count($GLOBALS['nsCatalogueCalls']),'Unsupported terms and stale prices never send');
+$applyFeed();
+same('$13.00',$storefront->offer('com','register',1)['price'],'A new account feed refreshes the terms');
+$before=count($GLOBALS['nsCatalogueCalls']);
 $writes->run($review('configure'),['registrar'=>'namesilo','environment'=>'test','credentials'=>['api_key'=>'synthetic-next-key']]);
-$refuses(fn()=>TestCatalogueFacts::read($binding,$evidence['credential_revision'],'com',$clock));
 $refuses(fn()=>DB::transaction(fn()=>CallerRouting::resolve(AcquisitionOffers::class)->admit([$offer['selection']])));
 same($before,count($GLOBALS['nsCatalogueCalls']),'Rotated-key sale refusal performs no provider work');
-$next=['fingerprint'=>$binding->fingerprint,'credential_revision'=>$bindings->credentialRevision($binding),'facts'=>[]];
-config(['domains.namesilo_test.accounts'=>[$account->stable_identity=>$next]]);
 $writes->run($review('processing'),['enabled'=>true,'confirmed'=>true]);
-$refuses(fn()=>TestCatalogueFacts::read($binding,$next['credential_revision'],'com',$clock));
-$capabilityRefuses('Replacement credentials without current TLD evidence');
-$rotatedSelection=$offer['selection'];
-$saleRefuses(static function()use($storefront,&$rotatedSelection):void {
-    $rotatedSelection=$storefront->offer('com','register',1)['selection'];
-},'Replacement credential header without TLD facts must refuse public offers');
-$saleRefuses(fn()=>DB::transaction(fn()=>CallerRouting::resolve(AcquisitionOffers::class)->admit([$rotatedSelection])),
-    'Replacement credential header without TLD facts must refuse locked admission');
-same($before,count($GLOBALS['nsCatalogueCalls']),'Replacement evidence refusal performs no provider work');
-same($saved,Tld::where('server_id',$binding->serverId)->where('tld','com')->sole()->catalogue_facts,
-    'Rotation and replacement evidence preserve the original cached observation');
 foreach($saleFailures as $failure){fwrite(STDERR,$failure.PHP_EOL);}
-same([],$saleFailures,'Current TLD evidence is required by public and locked sales');
+same([],$saleFailures,'Unusable prices close public and locked sales');
 $nativeSuccessful=true;

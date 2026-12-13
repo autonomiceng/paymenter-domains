@@ -63,7 +63,7 @@ $cases['money-readmission'] = static function () use ($new,$engine,$claims,$writ
     $bill->adjustmentNotes()->create(['type'=>'credit','amount'=>'-2.00','status'=>'active','description'=>'Order discount']);
     App\Helpers\ExtensionHelper::addPayment($bill->fresh(),null,$bill->fresh()->total);
     $writer->during=static fn()=>new DriverResult($writer->last->binding,Disposition::Rejected,SendState::Sent,ResultReason::ProvenRejected,
-        new Evidence(registrationRefusal:RegistrationRefusal::enom($writer->last,['err_count'=>1,'rrp_code'=>'541','text'=>'Validation error. Failed to create order.','order_id'=>null,'done'=>true])),rejectionBasis:RejectionBasis::ProviderProof);
+        new Evidence(registrationRefusal:RegistrationRefusal::fromReply($writer->last,['err_count'=>1,'rrp_code'=>'541','text'=>'Validation error. Failed to create order.','order_id'=>null,'done'=>true])),rejectionBasis:RejectionBasis::ProviderProof);
     $credit=fn()=>PricingRule::minor((string)$user->credits()->sum('amount'));$before=[$writer->calls,$credit()];
     $result=$engine->execute($op->id);$writer->during=null;
     if($result->state==='rejected'){

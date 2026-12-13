@@ -6,7 +6,6 @@ namespace Paymenter\Extensions\Servers\Domains\Catalogue\Publication;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Edit, Facts, Intent, OfferState};
-use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
 use Paymenter\Extensions\Servers\Domains\Services\{EndingChoices, RegistryInputs, SiteDnsDefault};
 
@@ -49,7 +48,7 @@ final class OfferTerms
         // An override keeps the current seller's registration flag. Unbound edits retain their registration check.
         $register = $sellerEdit ? in_array('register', $edit->actions, true)
             : $sell && (!$selected || (bool) $policy->register_enabled);
-        $facts = $sellerEdit ? OfferState::acquisitionFacts($edit->binding(), $t, app(Clock::class)) : OfferState::facts($t->catalogue_facts);
+        $facts = OfferState::facts($t->catalogue_facts);
         $registrar = $edit->binding()->registrarKey;
         return self::termsBlock($facts, $registrar, $t->tld, $register, $longest, $transfer, $now, SiteDnsDefault::serves($registrar)) === null
             ? null : self::WIDENING_REQUIRED;

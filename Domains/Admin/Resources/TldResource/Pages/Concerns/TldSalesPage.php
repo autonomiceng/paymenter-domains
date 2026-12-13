@@ -138,7 +138,6 @@ trait TldSalesPage
         if($this->fix()==='seller'&&$reason!==TldFacts::NO_SELLER&&!TldFacts::canChangeSeller()){
             return rtrim($reason,'.').'. '.TldFacts::ASK_SELLER;
         }
-        if($reason===TldFacts::TERMS_EVIDENCE_MISSING){return $reason.'.';}
         if(TldFacts::needsNameservers($reason)){return rtrim($reason,'.').'. '.TldFacts::fixText($reason);}
         if(($this->snap()['selected']??false)&&!\Paymenter\Extensions\Servers\Domains\Admin\Support\TldTerms::read($this->getRecord())&&!str_contains($reason,'registrar terms')){
             return ($reason===''?'':rtrim($reason,'.').'. ').(\Paymenter\Extensions\Servers\Domains\Admin\Support\TldTerms::stale($this->getRecord())

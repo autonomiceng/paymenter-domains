@@ -97,7 +97,7 @@ foreach (['enom', 'namesilo'] as $registrar) {
     same($annual, $tld->catalogue_retained_annual_retail, $registrar.': retained annual retail comes from renew:1 only');
     // Native writer mutations reconstruct and store facts on both metadata and bulk-price refreshes.
     // Real SQLite rows are needed to exercise the second path's independent stored-price read.
-    $mutation = new OfferMutation($clock, new PriceWriter);
+    $mutation = new OfferMutation(new PriceWriter);
     $target = clone $tld; $target->catalogue_facts = null;
     $command = new \Paymenter\Extensions\Servers\Domains\Catalogue\FactsObserved($binding, 'com', $facts);
     same(true, $mutation->apply($command, $target, $prices, $now), $registrar.': metadata refresh changes facts');

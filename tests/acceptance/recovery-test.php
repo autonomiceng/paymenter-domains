@@ -16,16 +16,14 @@ $scenario('A name taken after checkout cannot be purchased', static function () 
 });
 
 $scenario('A registrar rejection returns the paid order as credit without resending', static function () use (
-    $order, $pay, $tick, $registrar, $outcome, $staffRecord, $action
+    $order, $pay, $tick, $registrar, $outcome
 ): void {
     [, $invoice, , $name] = $order('registrar-rejected-placeholder');
     $registrar->outcomes[$name] = 'rejected';
     $pay($invoice);
     $tick();
-    $staffRecord($name)->callAction($action('credit'), data: ['reason' => 'Return the payment for the confirmed registrar refusal.'])
-        ->assertHasNoActionErrors();
     $tick();
-    same(['cancelled', 'paid', 13.0, 1, 0, 0, null], $outcome($name), 'Definite refusal restores the paid value once');
+    same(['cancelled', 'paid', 13.0, 1, 0, 0, null], $outcome($name), 'Definite refusal restores the paid value once with no staff step');
 });
 
 $scenario('A lost registration reply is resolved by status without a second purchase', static function () use (

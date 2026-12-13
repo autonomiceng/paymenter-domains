@@ -6,9 +6,9 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferReader;
 
 use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, LocalAccountEnrollment};
 
 /** Explicit, dormant composition; never container-resolved by a production caller.
  * authorize owns staff permission/holding ownership/command scope. featureReady must use existing
@@ -63,8 +63,14 @@ final class CallerPorts
         $checked = [];
         $ready = function (AccountBinding $b, Server $server, Account $account, Query $q) use (&$checked): bool {
             if (!array_key_exists($b->serverId, $checked)) {
-                try { $this->issuedInvoice ? $this->bindings->requireOfferReadiness($b, $server, $account) : $this->bindings->requireOfferAccount($b, $server, $account); $checked[$b->serverId] = true; }
-                catch (\DomainException) { $checked[$b->serverId] = false; }
+                try {
+                    $this->issuedInvoice ? $this->bindings->requireOfferReadiness($b, $server, $account) : $this->bindings->requireOfferAccount($b, $server, $account);
+                    // A legacy TEST identity can sell only after local enrollment. Check its upgrade once for all actions.
+                    if ($b->registrarKey === 'namesilo' && $b->environment === Environment::Test && !LocalAccountEnrollment::enrolled($account)) {
+                        $this->bindings->credentialRevision($b);
+                    }
+                    $checked[$b->serverId] = true;
+                } catch (\DomainException) { $checked[$b->serverId] = false; }
             }
             return $checked[$b->serverId] && ($this->featureReady)($b, $q->action) === true;
         };

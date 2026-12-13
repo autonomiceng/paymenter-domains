@@ -79,13 +79,11 @@ $commands->run($reviewSeller(), ['seller'=>$t->server_id, 'register'=>false, 'tr
 same(true, $ports->readOffers(new Query($binding,['com'],'transfer'),Context::Staff)[0]->available, 'Only the supported transfer goes on sale');
 same(false, $ports->readOffers(new Query($binding,['com'],'register'),Context::Staff)[0]->available, 'Registration stays off');
 
-// A fresh NameSilo TEST row that no longer matches the accepted protocol cannot supply a binding denial or a sale.
+// A current NameSilo price row without registration cannot be selected for new orders.
 $siloFacts = OfferState::decode($other->fresh()->catalogue_facts);
 $siloFacts['terms']['register'] = [];
 DB::table('domains_tlds')->where('id', $other->id)->update(['catalogue_facts'=>OfferState::json($siloFacts)]);
-same(false, TldRegistrar::choices($t->id, true, false)[$other->server_id]['disabled'], 'Superseded TEST evidence allows pending intent');
-$commands->run($reviewSeller(), ['seller'=>$other->server_id, 'register'=>true, 'transfer'=>false]);
-$siloBinding = AccountBindings::binding(Account::where('server_id',$other->server_id)->sole());
-same('unknown_facts', $ports->readOffers(new Query($siloBinding,['com'],'register'),Context::Staff)[0]->reason, 'Pending TEST intent grants no sale');
+same(true, TldRegistrar::choices($t->id, true, false)[$other->server_id]['disabled'], 'Missing registration terms prevent a sale');
+commerceReject(fn () => $commands->run($reviewSeller(), ['seller'=>$other->server_id, 'register'=>true, 'transfer'=>false]));
 same(0,$reads->calls,'Changing registrar makes no provider calls');
 echo "TLD registrar sales passed.\n";$nativeSuccessful=true;

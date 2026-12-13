@@ -71,6 +71,9 @@ final class OfferReadiness
                                 $observation=$row->observation();
                                 if(!$observation?->enabled||!$observation->fresh($this->clock->now())){throw new \DomainException('Current cost missing.');}
                                 if($action==='renew'){
+                                    // A listed two-year minimum must not block activation for annual endings.
+                                    $facts=OfferState::savedFacts($t->catalogue_facts);
+                                    if($facts?->source==='namesilo_get_prices'&&$facts->fresh($this->clock->now())&&!$facts->supports('renew',1)){continue;}
                                     $this->capabilities->requireRenewal($b,$t->tld,$lock?$t:null);
                                     $retail=OfferState::money($t->catalogue_retained_annual_retail,2);
                                     if($retail===null||PricingRule::minor($retail)<=0){throw new \DomainException('Annual retail missing.');}

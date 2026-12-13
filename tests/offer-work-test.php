@@ -182,23 +182,21 @@ same($clock->now()->getTimestamp() + 120, $worker->status($b)['due_at'], 'Unsent
 $allowance = 1; $worker->sync($n); $worker->accountTurn($n->serverId);
 same(1, $nsWire->calls, 'NameSilo can read while Enom waits');
 $worker->requestFacts($n, 'com'); $worker->accountTurn($b->serverId); $worker->accountTurn($n->serverId);
-same(1, $nsWire->calls, 'Unknown NameSilo facts never create a per-TLD price read');
-$unsupported = $worker->status($n, 'com');
-same('unsupported', $unsupported['state'], 'A zero-reader adapter reports unsupported facts instead of retrying');
-same(null, $unsupported['due_at'], 'Unsupported facts have no automatic retry deadline');
-expect(!isset($unsupported['tried_at']) && !isset($unsupported['succeeded_at']) && !isset($unsupported['failed_at']), 'Unsupported facts invent no attempt, success or failure');
-same(null, Tld::where('server_id', $n->serverId)->where('tld', 'com')->value('catalogue_facts'), 'Unsupported facts remain unknown on the offer');
+same(1, $nsWire->calls, 'Fresh NameSilo facts never create a per-TLD price read');
+$siloStatus = $worker->status($n, 'com');
+same('ready', $siloStatus['state'], 'NameSilo facts are ready from the account feed');
+expect(!isset($siloStatus['tried_at']) && !isset($siloStatus['succeeded_at']) && !isset($siloStatus['failed_at']), 'Price facts require no separate request');
 $worker->requestFacts($n, 'com');
 $allowance = 25; $clock->time = $clock->time->modify('+121 seconds'); $worker->accountTurn($b->serverId); $worker->accountTurn($n->serverId); $worker->accountTurn($b->serverId); $worker->accountTurn($n->serverId);
 same($before + 5, count($wire->calls), 'Deferred unsent work resumes with one feed, without a new staff action');
-same($unsupported, $worker->status($n, 'com'), 'Repeated hints and later turns do not retry unsupported facts');
+same($siloStatus, $worker->status($n, 'com'), 'Repeated hints leave current facts alone');
 
 // Success age expires independently. Only lazily requested suffixes get cold reads.
 $clock->time = $clock->time->modify('+31 days');
 $costBytes = DB::table('domains_prices')->where('server_id', $b->serverId)->where('tld', 'com')->orderBy('id')->get()->toJson();
 $before = count($wire->calls); $worker->accountTurn($b->serverId); $worker->accountTurn($n->serverId);
 same(2, count($wire->calls) - $before, 'Expired requested facts use two reads before the next due account feed');
-same($unsupported, $worker->status($n, 'com'), 'Unsupported facts stay terminal beyond the maximum retry backoff');
+same('ready', $worker->status($n, 'com')['state'], 'Expired NameSilo facts refresh from the account list');
 same($costBytes, DB::table('domains_prices')->where('server_id', $b->serverId)->where('tld', 'com')->orderBy('id')->get()->toJson(), 'Fact renewal cannot freshen costs');
 $worker->accountTurn($b->serverId); $worker->accountTurn($n->serverId); $worker->accountTurn($b->serverId); $worker->accountTurn($n->serverId); $worker->accountTurn($b->serverId); $worker->accountTurn($n->serverId);
 $before = count($wire->calls); $worker->accountTurn($b->serverId); $worker->accountTurn($n->serverId);
@@ -297,21 +295,9 @@ $credential = 'synthetic-revision-two'; $clock->time = $clock->time->modify('+61
 $before = count($wire->calls); $worker->accountTurn($b->serverId); $worker->accountTurn($n->serverId);
 same(5, count($wire->calls) - $before, 'Rotation discards the old buffer and fetches current account evidence before publishing more offers');
 same(38, $worker->status($b)['remaining'], 'The replacement feed has its own complete bounded buffer');
-$accountEvidenceUnreadable = true;
-$failingFactsWorker = new OfferWork($writer, $clock, new AccountReadBudget($clock, 25), $factory, static fn () => 25,
-    $credentialPort, factsEvidence: static function () use (&$accountEvidenceUnreadable): Closure {
-        if ($accountEvidenceUnreadable) { throw new DomainException('Account evidence unavailable.'); }
-        return static fn () => throw new DomainException('Ending evidence unavailable.');
-    });
-$failingFactsWorker->requestFacts($b, 'suffixad');
-$before = count($wire->calls);
-$failingFactsWorker->accountTurn($b->serverId);
-same(13, $worker->status($b)['remaining'], 'An unreadable evidence account must still apply its next price batch');
-$accountEvidenceUnreadable = false;
-$failingFactsWorker->accountTurn($b->serverId);
-same(0, $worker->status($b)['remaining'], 'An unreadable ending must still finish its retained price batch');
-same('waiting_for_evidence', $worker->status($b, 'suffixad')['state'], 'Unreadable terms remain held');
-same($before, count($wire->calls), 'The retained buffer drains without any provider reads');
+$worker->accountTurn($b->serverId);
+$worker->accountTurn($b->serverId);
+same(0, $worker->status($b)['remaining'], 'The replacement buffer drains');
 $clock->time = $clock->time->modify('+61 seconds'); $worker->sync($b);
 $oldRevision = $read()->revision; $lastGood = $worker->status($b)['succeeded_at'];
 $wire->during = static function ($command) use (&$credential): void {
@@ -373,20 +359,19 @@ same(2, count($wire->calls) - $before, 'Sold-set facts expire independently and 
 DB::table('domains_tlds')->where('server_id',$n->serverId)->where('tld','com')->update(['catalogue_intent'=>json_encode(['sell'=>true]),'catalogue_facts'=>null]);
 DB::table('domains_sales_policies')->where('tld','com')->update(['server_id'=>$n->serverId,'registrar_key'=>$n->registrarKey,'account_fingerprint'=>$n->fingerprint,'register_enabled'=>true]);
 $future=$clock->now()->getTimestamp()+86400;
-DB::table('domains_accounts')->where('server_id',$n->serverId)->update(['offer_work'=>json_encode(['facts'=>['com'=>['sold_only'=>true,'due_at'=>$future]]]),'offer_claim'=>null,'offer_lease'=>0]);
+DB::table('domains_accounts')->where('server_id',$n->serverId)->update(['offer_work'=>json_encode(['credential_revision'=>$credential,'facts'=>['com'=>['sold_only'=>true,'due_at'=>$future]]]),'offer_claim'=>null,'offer_lease'=>0]);
+$nsBefore=$nsWire->calls;
 $worker->accountTurn($n->serverId);
-same($clock->now()->getTimestamp(),$worker->status($n,'com')['due_at'],'Worker save preserves an earlier facts hint created during republication');
-$worker->accountTurn($n->serverId);
-same('unsupported',$worker->status($n,'com')['state'],'The promoted hint reaches the existing unsupported-reader path');
-// A first hint for fresh TEST facts checks the saved evidence once while it holds the queue lock.
-$fresh=fixtureNameSiloFacts($n,'com',new \Paymenter\Extensions\Servers\Domains\Catalogue\Facts(['register'=>[1],'renew'=>[1],'transfer'=>[1]],[],true,false,false,'synthetic',$clock->now(),$clock->now()->modify('+1 day')));
+same($nsBefore+1,$nsWire->calls,'Republication promotes a missing observation for immediate refresh');
+same('ready',$worker->status($n,'com')['state'],'A cold NameSilo refresh uses getPrices');
+$oldDeadline=$worker->status($n,'com')['due_at'];
+$clock->time=$clock->time->modify('+61 seconds');
+$worker->sync($n);$worker->accountTurn($n->serverId);
+expect($worker->status($n,'com')['due_at']>$oldDeadline,'Price sync postpones a redundant per-ending request');
+$fresh=new \Paymenter\Extensions\Servers\Domains\Catalogue\Facts(['register'=>[1],'renew'=>[1],'transfer'=>[1]],[],true,false,false,'synthetic',$clock->now(),$clock->now()->modify('+1 day'));
 DB::table('domains_tlds')->where('server_id',$n->serverId)->where('tld','com')->update(['catalogue_facts'=>\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::encodeFacts($fresh)]);
 DB::table('domains_accounts')->where('server_id',$n->serverId)->update(['offer_work'=>'{}','offer_claim'=>null,'offer_lease'=>0]);
-$evidenceReads=0;DB::listen(static function($query)use(&$evidenceReads):void{if(in_array(\Paymenter\Extensions\Servers\Domains\Services\LocalAccountEnrollment::KEY,$query->bindings,true)){$evidenceReads++;}});
-expect(\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\TestCatalogueFacts::current($n,'com',$fresh,$clock),'The fresh TEST facts match their saved evidence');
-$oneCheck=$evidenceReads;$evidenceReads=0;
 $worker->requestFacts($n,'com');
-same($oneCheck,$evidenceReads,'A first hint for fresh TEST facts reads the saved evidence once');
 same($fresh->freshUntil->getTimestamp(),$worker->status($n,'com')['due_at'],'A first hint for fresh TEST facts waits for their expiry');
 // Republication creates the entry after the claim; a second hint promotes it while the feed reads.
 DB::table('domains_accounts')->where('server_id',$n->serverId)->update(['offer_work'=>'{}','offer_claim'=>null,'offer_lease'=>0]);

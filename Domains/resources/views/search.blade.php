@@ -5,24 +5,23 @@
     $hasSteps = view()->exists('components.steps');
     $listed = auth()->check() && \Paymenter\Extensions\Servers\Domains\Http\DomainList::reachable() && \Illuminate\Support\Facades\Route::has('domains.domains.index');
     $title = $replace ? 'Replace domain' : 'Register a domain';
-    $crumbs = $hasSteps ? [] : ($replace ? [['Cart', route('cart')], [$title, null]] : ($listed ? [['Domains', route('domains.domains.index')], [$title, null]] : []));
+    $crumbs = $replace ? [['Cart', route('cart')], [$title, null]] : (!$hasSteps && $listed ? [['Domains', route('domains.domains.index')], [$title, null]] : []);
 @endphp
 <div class="container mt-14 mb-10">
 <div class="domains domains-registration">
     @include('domains::partials.styles')
     @include('domains::partials.test-banner', ['test' => $testEnvironment])
-    {{-- The store head (partials/store-head) with All prices on the title line. --}}
     <div class="domains-store-head domains-register-head" @if ($replace) data-domains-replacing @endif>
         @if ($hasSteps)<x-dynamic-component component="steps" :at="$replace ? 2 : 1" />@endif
         <x-domains::customer.head :title="$title" :crumbs="$crumbs">
             @if ($endings)
-                <x-slot:actions><a class="domains-a domains-tap domains-bare" href="{{ route('domains.domains.pricing') }}">All prices</a></x-slot:actions>
+                <x-slot:actions><a class="domains-a domains-tap" href="{{ route('domains.domains.pricing') }}">All prices</a></x-slot:actions>
             @endif
         </x-domains::customer.head>
-        @if ($replace)
-            @if ($replace['name'])<p class="domains-lede">In your cart now: <bdi class="domains-mono">{{ $replace['name'] }}</bdi></p>@endif
-            <a class="domains-a domains-tap domains-bare" href="{{ route('cart') }}">Back to cart</a>
-        @elseif (!$hasSteps && \Illuminate\Support\Facades\Route::has('domains.domains.transfer') && ($transfersOffered ?? collect($endings)->contains(fn ($row) => $row['transfer'] !== null)))
+        @if (($replace['name'] ?? null) && $replace['name'] !== ($results[0]['domain'] ?? null))
+            @php($cartEnding = collect($endings)->firstWhere('tld', \Illuminate\Support\Str::after($replace['name'], '.')))
+            <p class="domains-lede">In your cart: <bdi class="domains-mono">{{ $replace['name'] }}</bdi>{{ \Paymenter\Extensions\Servers\Domains\Support\DemoData::label(false, $cartEnding['testEnvironment'] ?? false) }}</p>
+        @elseif (!$replace && !$hasSteps && \Illuminate\Support\Facades\Route::has('domains.domains.transfer') && ($transfersOffered ?? collect($endings)->contains(fn ($row) => $row['transfer'] !== null)))
             @include('domains::partials.acquire-tabs', ['current' => 'register'])
         @endif
     </div>

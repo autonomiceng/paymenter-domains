@@ -45,7 +45,6 @@ $revision = static function ($binding) use ($reader): Revision {
 };
 app()->instance(Clock::class,$clock);
 $apply = static function($command)use($writer,$revision){
-    if($command instanceof FactsObserved){$command=new FactsObserved($command->binding(),$command->tld(),fixtureNameSiloFacts($command->binding(),$command->tld(),$command->facts));}
     return $writer->apply($command,$revision($command->binding()));
 };
 $facts = static fn ($time, array $terms = [1, 3]) => new Facts(['register' => $terms, 'renew' => [1], 'transfer' => [1]],

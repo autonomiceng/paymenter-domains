@@ -19,6 +19,6 @@ $facts=fixtureOfferFacts($binding)->endings;$facts[$d->tld]['registry_fields']=[
 fixtureObserveOfferFacts($fixturePorts,$fixtureClock,$binding,$facts);
 $observed=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::facts($tlds[1]->fresh()->catalogue_facts);
 same([['name'=>'unaccepted']],$observed->registryFields,'The active provider facts contain the newly unsupported schema');
-expect($observed->fresh($clock->now())&&\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\TestCatalogueFacts::current($binding,$d->tld,$observed,$clock),'Fresh exact TEST protocol evidence isolates the registry-schema refusal');
+expect($observed->fresh($clock->now()),'Current catalogue metadata isolates the registry-schema refusal');
 same('held',$management->run($op->id,$driver)->state,'Unaccepted registry schema refuses profile creation'); same([],$writes(),'Registry gate emits no write');
 $nativeSuccessful=true; echo "management-namesilo-contact-refusals-test.php passed\n";

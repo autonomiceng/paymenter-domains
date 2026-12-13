@@ -46,10 +46,12 @@ final class RefundCandidates
             ->whereIn('action', self::PURCHASES)->whereIn('safe_code', self::STAFF_CREDIT_CODES);
     }
 
-    /** Stale answers still wait for staff. A recorded return has its own recovery path. */
+    /** Stale answers still wait for staff. A recorded return has its own recovery path. A sealed registration refusal
+     * returns automatically after the locked writer verifies it again. */
     public static function waitsForStaff(Operation $op): bool
     {
         if ($op->state !== 'rejected' || $op->funding_basis !== 'paid_invoice' || !in_array($op->action, self::PURCHASES, true)
+            || ($op->action === 'register' && $op->safe_code === RegistrationRefusals::CODE)
             || !in_array($op->safe_code, self::STAFF_CREDIT_CODES, true)) { return false; }
         try {
             return !self::staffClosed($op) && !$op->returnMarked()

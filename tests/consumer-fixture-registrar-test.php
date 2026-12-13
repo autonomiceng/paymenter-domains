@@ -72,7 +72,7 @@ app()->offsetUnset(Paymenter\Extensions\Servers\Domains\Services\AccountBindings
 config(['domains.namesilo_account.environment'=>'test']);
 same(0,$artisan::call('domains:test-facts',['server'=>$local->id]),'Saved-work reads the declared composition');
 $facts=json_decode(trim($artisan::output()),true,16,JSON_THROW_ON_ERROR);
-same(['https://ote.namesilo.com','matched','namesilo_test_facts_missing'],[$facts['account']['endpoint'],$facts['configuration'],$facts['account']['configuration']],'Missing facts refuse independently from matching local credentials');
+same(['https://ote.namesilo.com','matched','matched'],[$facts['account']['endpoint'],$facts['configuration'],$facts['account']['configuration']],'Local credentials match without separate ending settings');
 app(RegistrarRegistry::class)->registerBoundReader(Fixtures::binding($local->id),$driver);
 same(0,$artisan::call('domains:test-facts',['server'=>$local->id]),'Saved-work reads overridden composition');
 $facts=json_decode(trim($artisan::output()),true,16,JSON_THROW_ON_ERROR);

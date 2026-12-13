@@ -13,8 +13,8 @@ use Illuminate\Support\Facades\DB;
 $unpublished=static function(Tld $prototype,string $name)use($clock):Tld {
     $t=$prototype->replicate();$t->tld=$name;$t->catalogue_published_revision=null;
     $b=AccountBindings::binding(Account::where('server_id',$t->server_id)->sole());
-    $t->catalogue_facts=OfferState::encodeFacts(fixtureNameSiloFacts($b,$name,new Facts(
-        ['register'=>$b->registrarKey==='enom'?[1,3]:[1],'renew'=>[1],'transfer'=>[1]],[],true,false,false,'synthetic',$clock->now(),$clock->now()->modify('+1 day'))));
+    $t->catalogue_facts=OfferState::encodeFacts(new Facts(
+        ['register'=>$b->registrarKey==='enom'?[1,3]:[1],'renew'=>[1],'transfer'=>[1]],[],true,false,false,'synthetic',$clock->now(),$clock->now()->modify('+1 day')));
     $t->save();
     foreach(Price::where('server_id',$prototype->server_id)->where('tld',$prototype->tld)->get() as $price){$copy=$price->replicate();$copy->tld=$name;$copy->save();}
     $policy=SalesPolicy::where('tld',$prototype->tld)->sole()->replicate();$policy->tld=$name;

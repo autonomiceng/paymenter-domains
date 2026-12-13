@@ -13,8 +13,7 @@ explicit non-USD; absent currency retains the existing Enom USD protocol convent
 
 Missing/malformed prices or flags produce no cost observation. Explicit false produces disabled,
 never a free price. Failed bucket/list reads return no commands. A listed unpriced suffix supplies
-an empty discovery command; it cannot erase costs or refresh facts. NameSilo uses one account
-`getPrices` without the retail flag. A quarantined row is an empty observation, annual-only.
+an empty discovery command; it cannot erase costs or refresh facts.
 
 The annual bulk row proves one renewal/transfer year only when its reseller amount is positive
 and that action is enabled. No missing/zero amount grants a term. Enom `facts()` combines a
@@ -22,14 +21,27 @@ completed bulk read with the two metadata reads when available; the writer also 
 bulk rows with later metadata, so separate worker turns and restarts behave identically. Cost
 observations retain the annual proof's source and original dates. Metadata keeps its independent
 30-day age, registration terms and unknown registry fields. Bulk prices never prove extra fields,
-nameserver requirements or auto-renew-only safety. NameSilo already has annual protocol terms;
-its independently bound TEST protocol gate stays required, and unverified facts stay closed.
+nameserver requirements or auto-renew-only safety.
+
+NameSilo TEST and Live use one account [getPrices](https://www.namesilo.com/api-reference/pages?uid=account/get-prices)
+read without the retail flag. A positive registration, renewal and transfer price supplies annual
+terms with the same observation and expiry as the prices. An unusable row withdraws all three
+costs and terms. A cold check reads the list again and requires a usable row.
+
+[NameSilo contact requirements](https://www.namesilo.com/api-reference/pages?uid=contact/contact-add)
+keep .us, .ca and .eu closed until the registry fields can be collected. Registrations always
+send [nameservers](https://www.namesilo.com/api-reference/pages?uid=domains/register-domain).
+NameSilo documents [manual renewal](https://www.namesilo.com/support/v2/articles/domain-manager/renewing-domains)
+and lists no automatic-only exception in that guidance. The two-year minimum for .ai
+[registration](https://www.namesilo.com/tld/ai) and
+[renewal](https://www.namesilo.com/blog/en/domain-names/what-happens-to-io-domains-the-chagos-agreement-and-your-options)
+keeps it out of annual sales and renewal offers.
 
 The registrar account Overview shows “Prices stay current for”, in hours (default 48, range
 24–168), using the neighbouring account row and Edit dialog. The setting uses the existing
 configure permission, actor-bound revision ticket and encrypted audit. No environment override
 exists. `Data/CatalogueFreshness` reads the setting; feeds and normalized bulk-price checks apply
-the same policy to the original observation time. Metadata retains its independent lifetime.
+the same policy to the original observation time. Enom metadata retains its independent lifetime.
 The account feed remains daily, leaving room for one missed run at the default age.
 Staff can record selling intent while metadata is unknown or expired; the offer stays closed.
 Selected, enabled staff sales request facts after a staff edit and when the bounded account

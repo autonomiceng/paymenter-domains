@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryP
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, ComplimentaryInvoices, ContactRecovery,
     FreshTransaction, FundsWaits, InvoiceMoney, MoneyDecisions, MoneyOutcome,
-    OperationClaims, OperationFailure, OperationRefused, PayCheck, PricingRule, PrivacyRetirement, RefundProof, RegistrarAnswers};
+    OperationClaims, OperationFailure, OperationRefused, PayCheck, PricingRule, PrivacyRetirement, RefundProof, RegistrarAnswers, RegistrationRefusals};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
@@ -149,9 +149,10 @@ trait CreditsRejectedRequests
             if(ReceiptReturns::remainingLine($op,$priorMoney)===0||$priorMoney['returnable']===0){$money=$priorMoney;$release=true;$review?->record($l);return null;}
         }
         RefundProof::requireReturnable($op, $l['domain'], $sentReason);
-        $staffRequired = $sentReason !== null && $op->funding_basis === 'paid_invoice'
+        $staffRequired = $sentReason !== null && $sentReason !== RegistrationRefusals::CODE && $op->funding_basis === 'paid_invoice'
             && in_array($op->action, ['register', 'transfer'], true);
-        // Existing receipt plans resume above. A registrar answer alone never starts a paid purchase return.
+        // Existing receipt plans resume above. A verified registration refusal returns the payment; any other registrar answer
+        // needs Staff Credit before a paid purchase return.
         if ($staffRequired && !$review && !$existing) { return null; }
         $approved = $op->closeAuthority(true);
         if ($approved !== null && (array_keys($approved) !== ['actor_id', 'reason', 'operation_key', 'generation']

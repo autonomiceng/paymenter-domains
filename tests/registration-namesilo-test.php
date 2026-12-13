@@ -5,6 +5,8 @@ require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/Support/namesilo-registration-base.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Services\{PricingRule, Refunds};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\ProfileAttempt;
 // One paid, still unsent NameSilo TEST order is bought before the checkpoint; each case sends it through the fixed
 // OTE batch route with one synthetic reply mode for profile proof, purchase, readback and follow-up. The reset
@@ -19,6 +21,24 @@ $nameSiloModes = ['300', '301', '302', 'amount', 'badns', 'mismatch',
 $paid = $nsNew(placeholderComFixtureName('ns-registration-placeholder.com'));
 StoredWait::paidUnclaimed($paid)->check('The shared order is paid and has no attempt yet');same(null,$paid->acquisitionAttempt()?->attempt(),'The shared order is paid and has no attempt yet');
 $paid = $paid->id;
+$cases['refused'] = static function () use ($pin, $registration, $makeEngine, $binding, $exchange, $runRegistration, $paid, $clock, $user): void {
+    $pin();
+    $makeEngine($binding, static function ($origin, $command, $parameters, $timeout) use ($registration, $exchange): string {
+        if ($command !== 'registerDomain') { return $exchange($origin, $command, $parameters, $timeout); }
+        $registration->calls[] = $command;
+        return json_encode(['request' => ['operation' => $command], 'reply' => ['code' => 263, 'detail' => 'Invalid years']], JSON_THROW_ON_ERROR);
+    });
+    $credit = static fn () => PricingRule::minor((string) App\Models\Credit::where('user_id', $user->id)->sum('amount'));
+    $before = $credit();
+    $result = $runRegistration(Operation::findOrFail($paid));
+    same('rejected', $result->state, 'A refused term is final for this registration');
+    $refunds = new Refunds($clock);
+    $refunds->retryPending();
+    $refunds->retryPending();
+    same($before + PricingRule::minor($result->amount), $credit(), 'Automatic recovery returns the paid line exactly once');
+    same(false, RefundCandidates::waitsForStaff($result->refresh()), 'A proven refusal never waits for Staff Credit');
+    same(['contactAdd', 'contactList', 'registerDomain'], $registration->calls, 'No registration replay or follow-up after refusal');
+};
 foreach ($nameSiloModes as $mode) {
     $cases[$mode] = static function () use ($mode, $pin, $registration, $makeEngine, $binding, $exchange, $runRegistration, $paid, $assertRetained, $ownerNameservers, $clock, $user, &$engine, &$profiles): void {
         $pin();

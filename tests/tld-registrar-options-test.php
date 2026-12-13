@@ -103,7 +103,7 @@ foreach([new DomainException('Unrecognized private seller detail'),new RuntimeEx
         expect(!str_contains($text,'private'),'Unknown seller refusal hides its private text');
     }
 }
-// The alternate must offer the selected actions in its credential-bound TEST protocol terms.
+// The alternate must offer the selected actions in its current terms.
 $renameSilo('net','abc');
 $savedSilo=$silo->fresh();
 $account=Account::where('server_id',$silo->server_id)->sole();
@@ -112,11 +112,10 @@ DB::table('domains_accounts')->where('id',$account->id)->update(['catalogue_defa
 DB::table('domains_tlds')->where('id',$silo->id)->update(['catalogue_intent'=>OfferState::json([
     ...OfferState::decode($savedSilo->catalogue_intent),'sell'=>null,'longest'=>null,
 ])]);
-$protocol=config('domains.namesilo_test.accounts');
 $binding=AccountBindings::binding($account);
 $terms=static function(array $register)use($binding,$silo,$now):void{
-    $facts=fixtureNameSiloFacts($binding,'abc',new Facts(['register'=>$register,'renew'=>[1],'transfer'=>[]],
-        [],true,false,false,'synthetic',$now,$now->modify('+1 day')));
+    $facts=new Facts(['register'=>$register,'renew'=>[1],'transfer'=>[]],
+        [],true,false,false,'synthetic',$now,$now->modify('+1 day'));
     DB::table('domains_tlds')->where('id',$silo->id)->update(['catalogue_facts'=>OfferState::encodeFacts($facts)]);
 };
 $option=static function($page)use($silo):bool{
@@ -134,7 +133,6 @@ $registrationOnly=$picker($open($actor));
 expect($option($registrationOnly),'A registration-only registrar cannot take the proposed transfers');
 $registrationOnly->set('mountedActions.0.data.transfer',false);
 expect(!$option($registrationOnly),'Turning off transfers makes the one-year registration path selectable');
-config(['domains.namesilo_test.accounts'=>$protocol]);
 DB::table('domains_accounts')->where('id',$account->id)->update(['catalogue_defaults'=>$siloDefaults]);
 DB::table('domains_tlds')->where('id',$silo->id)->update([
     'catalogue_facts'=>$savedSilo->catalogue_facts,'catalogue_intent'=>$savedSilo->catalogue_intent,

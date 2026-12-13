@@ -286,6 +286,7 @@
             const template = document.createElement('template'); template.innerHTML = data.html.trim();
             const next = template.content.firstElementChild;
             if (!registration) next.classList.toggle('is-first', row.classList.contains('is-first'));
+            else if (data.status === 'in_cart') next.querySelector('.domains-result__name').replaceWith(row.querySelector('.domains-result__name'));
             row.replaceWith(next);
             if (registration && !selectedOrder) selectOrder(next.querySelector('[data-register-order]'));
         };
@@ -343,9 +344,6 @@
                 const quote = select.selectedOptions[0].dataset;
                 select.form.elements.namedItem('quoted_total').value = quote.cents;
                 row.querySelector('[data-register-total]').textContent = quote.total;
-                const split = row.querySelector('[data-register-split]');
-                split.textContent = quote.split;
-                split.hidden = !quote.split;
                 row.querySelector('[data-register-renewal]').textContent = quote.renewal;
                 selectOrder(select.form.querySelector('[data-register-order]'));
             });

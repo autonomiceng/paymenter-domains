@@ -2,11 +2,7 @@
 // Adapted from Enom 444f31c TldResource price preview; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
-use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
-use Illuminate\Support\HtmlString;
-use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Price,SalesPolicy,Tld};
-use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 /** Saved facts only. No reader factory, credentials or provider calls. */
 final class TldFacts
@@ -21,7 +17,6 @@ final class TldFacts
     public const UNREADABLE_SETTINGS="Saved TLD settings can't be read, so Edit prices can't fix them. Ask your site admin to restore them from a backup.";
     public const TERMS_CHECKING='Set to sell; checking registrar terms';
     public const TERMS_FAILED="Set to sell; couldn't read registrar terms";
-    public const TERMS_EVIDENCE_MISSING='Verified NameSilo test terms are missing for this ending';
     /** Registrations here need annual renewals on the same account, and its Renewals switch is off. */
     public const RENEWALS_OFF='Renewals are off for this account';
     /** Why a TLD is not for sale when no term has current prices. */

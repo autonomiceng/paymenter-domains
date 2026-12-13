@@ -3,6 +3,8 @@
 declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
 use Paymenter\Extensions\Servers\Domains\Catalogue\PricedFeed;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\FeedRun;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CatalogueFreshness, Environment, RequestBudget, RequestContext, RequestOrigin};
@@ -171,11 +173,22 @@ foreach ([Environment::Test, Environment::Live] as $environment) {
         same(null, $cost->total, 'Quarantined cost is unknown, never zero');
     }
     same([$environment === Environment::Test ? WireEnvironment::Sandbox : WireEnvironment::Live, WireContext::Background, 'getPrices', []], end($nameSiloWire->calls), 'Bound environment, batch origin, and no retail flag');
-    $refuses(fn () => $feed->facts('com', $context($binding)));
-    same($before + 1, count($nameSiloWire->calls), 'Unverified NameSilo metadata cannot be fabricated from prices');
+    $facts = $feed->facts('com', $context($binding))->facts;
+    same(['register' => [1], 'renew' => [1], 'transfer' => [1]], $facts->terms, 'Same offered terms on both accounts');
+    same(true, $facts->requiresNameservers, 'NameSilo registrations send nameservers');
+    foreach (['us', 'ca', 'eu'] as $ending) {
+        $nameSiloWire->rows[$ending] = $nameSiloWire->rows['com'];
+        $restricted = $feed->facts($ending, $context($binding))->facts;
+        expect($restricted->registryFields !== [], 'The account price cannot supply registry details');
+        same(TldFacts::UNSUPPORTED[0], OfferTerms::unsupportedCause($restricted, 'namesilo', $ending), 'Staff see the registry details refusal');
+    }
+    $nameSiloWire->rows['ai'] = $nameSiloWire->rows['com'];
+    $ai = $feed->facts('ai', $context($binding))->facts;
+    same([[], []], [$ai->terms['register'], $ai->terms['renew']], 'The two-year minimum rules out annual .ai registration and renewal');
+    $before = count($nameSiloWire->calls);
     $bad = new AccountBinding('namesilo', 4, $environment, 'other-account');
     $refuses(fn () => $feed->prices($context($bad, 1)));
-    same($before + 1, count($nameSiloWire->calls), 'Cross-account NameSilo read sends nothing');
+    same($before, count($nameSiloWire->calls), 'Cross-account NameSilo read sends nothing');
 }
 same(172800, (new CatalogueFreshness)->maxAge(), 'Default price freshness covers two daily intervals');
 putenv('DOMAINS_PRICE_FRESHNESS_SECONDS=86400');
