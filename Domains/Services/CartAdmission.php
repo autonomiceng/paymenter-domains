@@ -255,7 +255,7 @@ class CartAdmission
             $mapping = $this->native->mapping($item->product, $item->plan);
             if (!$mapping) { continue; }
             $lines[$item->id] = ['tld'=>$this->catalogue()->contactTld($mapping['tld']),
-                'action'=>$mapping['action'], 'name'=>$mapping['tld']->tld === 'us' ? $this->name($item, $mapping) : null];
+                'action'=>$mapping['action'], 'name'=>$this->name($item, $mapping)];
         }
         return $lines;
     }

@@ -8,6 +8,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 final class RegistryInputs
 {
     public const UNSUPPORTED='Registry details are not supported for this ending.';
+    private const HTTPS = ['app','boo','channel','dad','day','dev','eat','esq','fly','foo','here',
+        'ing','meme','mov','new','nexus','page','phd','prof','rsvp','zip'];
     private const ENOM = ['category'=>'us_nexus','purpose'=>'us_purpose','country'=>'global_cc_us'];
     private const CATEGORY = ['C11'=>'US citizen', 'C12'=>'US permanent resident', 'C21'=>'US organization',
         'C31'=>'Regular lawful activity in the US', 'C32'=>'Office or other facility in the US'];
@@ -25,6 +27,26 @@ final class RegistryInputs
         return array_filter($lines, static fn ($line) => self::needsUsDetails($line['tld']->tld, $line['action']));
     }
 
+    public static function httpsLines(array $lines): array
+    {
+        return array_filter($lines, static fn ($line) => in_array($line['tld']->tld, self::HTTPS, true));
+    }
+
+    /** Enom may list one acknowledgement. Use its exact affirmative option, never a guessed value. */
+    public static function httpsAttributes(string $registrar, string $tld, array $schema): ?array
+    {
+        if (!$schema) { return []; }
+        $field = $schema[0] ?? [];
+        if ($registrar !== 'enom' || !in_array($tld, self::HTTPS, true) || count($schema) !== 1
+            || ($field['name'] ?? null) !== $tld.'_agree' || ($field['child'] ?? true) || ($field['text'] ?? true)
+            || !is_array($field['options'] ?? null) || count($field['options']) !== 1) { return null; }
+        $option = $field['options'][0] ?? [];
+        $value = $option['value'] ?? null;
+        return is_string($value) && ($option['requires'] ?? null) === []
+            && in_array(strtolower($value), ['yes','true','1','agree','i agree'], true)
+            ? [$field['name']=>$value] : null;
+    }
+
     public static function supported(string $registrar, string $tld, mixed $schema, string $action = 'register'): bool
     {
         if (!Offers::supportsSales($registrar) || !is_array($schema)) { return false; }
@@ -40,8 +62,9 @@ final class RegistryInputs
             }
             return true;
         }
+        if ($schema) { return self::httpsAttributes($registrar, $tld, $schema) !== null; }
         $parts = explode('.', $tld);
-        return $schema === [] && !in_array(end($parts), ['us','ca','eu'], true);
+        return !in_array(end($parts), ['us','ca','eu'], true);
     }
 
     /** Both checkout and the frozen request use only known options the registrar offers. */
@@ -86,8 +109,10 @@ final class RegistryInputs
             }
             $input = array_map(static fn ($wire) => $values[$wire] ?? null, self::ENOM);
             $expected = self::usAttributes($registrar, $schema, $input);
-            if ($expected === $values) { return $expected; }
-        } elseif ($values === []) { return []; }
+        } else {
+            $expected = self::httpsAttributes($registrar, $tld, $schema);
+        }
+        if ($values === $expected) { return $expected; }
         throw new \DomainException(self::UNSUPPORTED);
     }
 
