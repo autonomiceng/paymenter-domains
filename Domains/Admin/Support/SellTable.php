@@ -110,10 +110,10 @@ final class SellTable
         if(!($facts['acquisition']['register']??false)&&($facts['acquisition']['transfer']??false)){return ['label'=>'Renewals and transfers only','tone'=>'gray'];}
         $s=$facts['sales']??['label'=>'Not for sale','tone'=>'gray','reason'=>TldFacts::NEEDS_SYNC];
         if($s['reason']===null){return ['label'=>$s['label'],'tone'=>$s['tone']];}
-        // The record explains the seller choice. Price and terms updates cannot change it.
+        // The linked record explains the seller choice, and price or terms updates cannot change it. Unlinked rows keep the reason.
         $sellerChoice=$s['reason']===TldFacts::NO_SELLER&&($facts['seller']??null)===null||str_starts_with($s['reason'],TldFacts::OTHER_SELLER.' ');
         if(!$this->grants()->costs||!$this->queueRecovery&&$sellerChoice){
-            return ['label'=>$s['label'],'tone'=>$s['tone'],'next'=>$s['reason'],'sellerChoice'=>$sellerChoice,'open'=>$this->grants()->costs?'tld':null];
+            return ['label'=>$s['label'],'tone'=>$s['tone'],'next'=>$s['reason'],'sellerChoice'=>$sellerChoice&&$this->grants()->costs,'open'=>$this->grants()->costs?'tld':null];
         }
         $action=in_array('register',$facts['intent']['stops']??[],true)?'transfer':'register';
         $step=$this->nextStep($row,$action);
