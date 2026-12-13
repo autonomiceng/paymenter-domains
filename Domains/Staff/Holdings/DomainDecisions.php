@@ -122,14 +122,14 @@ final class DomainDecisions
             $f['Nameservers']=Facts::row($nameservers,sub:$nameservers?null:$unread,demo:$nameservers&&$account&&DemoData::is($account));
             try { $sections=ObservationProjection::sections($d); $records=OwnerRecords::forDomain($d,$sections); }
             catch (\Illuminate\Contracts\Encryption\DecryptException) { $sections=$records=[]; }
-            if ($d->registrar_key==='enom'&&Accounts::dnsToolsEnabled($d->server?->settings()->where('key',SettingsInventory::DNS_TOOLS)->value('value'))) {
-                $count=isset($records['dns'])?count($records['dns']):null;
-                $f['DNS records']=Facts::row($count===null?(ObservationRecords::limitNotice($d)===null?Missing::NOT_READ:null):$count.' '.($count===1?'record':'records'),sub:$count===null?(ObservationRecords::limitNotice($d)??(Staff::can('admin.domains.manage')?'Use Sync now to read them.':null)):(empty($records['srv'])?null:count($records['srv']).' SRV '.(count($records['srv'])===1?'record':'records').'.'));
-                if ($count!==null) { $f['DNS records']['asOf']=$sections['dns']['at']??null; }
-            }
-            if ($d->registrar_key==='namesilo') {
-                $count=isset($records['dns'])?count($records['dns'])+count($records['dns_fixed']):null;
-                if ($count!==null) { $f['DNS records']=Facts::row($count.' '.($count===1?'record':'records'),sub:'As of '.($sections['dns']['at']??'')); }
+            $enomDns=$d->registrar_key==='enom'&&Accounts::dnsToolsEnabled($d->server?->settings()->where('key',SettingsInventory::DNS_TOOLS)->value('value'));
+            if (($enomDns||$d->registrar_key==='namesilo')&&isset($records['dns'])) {
+                $count=count($records['dns'])+($enomDns?0:count($records['dns_fixed']));
+                $srv=$enomDns?count($records['srv']??[]):0;
+                $f['DNS records']=[...Facts::row($count.' '.($count===1?'record':'records'),sub:$srv?$srv.' SRV '.($srv===1?'record':'records').'.':null),'asOf'=>$sections['dns']['at']??null];
+            } elseif ($enomDns) {
+                $limit=ObservationRecords::limitNotice($d);
+                $f['DNS records']=Facts::row($limit===null?Missing::NOT_READ:null,sub:$limit??(Staff::can('admin.domains.manage')?'Use Sync now to read them.':null));
             }
             $glue=$records['glue']??[];
             if ($glue) {
