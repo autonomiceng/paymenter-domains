@@ -3,9 +3,10 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 
+use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Outcome, RegistrarResult, ReplyState};
 
-/** Pure, dormant DS parsing. Recognized wire formats do not establish registry support. */
+/** Recognized DS wire formats do not establish registry support. */
 final class Ds
 {
     /** SHA-1, SHA-256, SHA-384 wire lengths (RFCs 4034, 4509, 6605). Unknown formats refuse. */
@@ -34,12 +35,13 @@ final class Ds
         return (int) $value;
     }
 
-    /** Shared tuple fields, server-side only. Only an explicit JSON list can be complete. */
-    public static function inventory(#[\SensitiveParameter] string $body): array
+    /** Null means the batch route lacks this read. Change planning and proof still require explicit lists. */
+    public static function inventory(#[\SensitiveParameter] string $body, ?RequestOrigin $observation = null): ?array
     {
         $unknown = ['state' => 'unknown', 'records' => []];
         try {
-            $reply = self::reply($body, 'dnsSecListRecords');
+            $reply = self::reply($body, 'dnsSecListRecords', $observation);
+            if ($reply === null) { return null; }
             $rows = $reply['ds_record'] ?? null;
             if (!is_array($rows)) { return $unknown; }
             $complete = !array_diff(array_keys($reply), ['code', 'detail', 'ds_record']) && count($rows) <= 50;
@@ -141,18 +143,24 @@ final class Ds
         }
     }
 
-    private static function reply(#[\SensitiveParameter] string $body, string $operation): array
+    private static function reply(#[\SensitiveParameter] string $body, string $operation, ?RequestOrigin $observation = null): ?array
     {
         if (strlen($body) > 1048576) { throw new \DomainException; }
         self::uniqueKeys($body);
         $data = json_decode($body, false, 24, JSON_THROW_ON_ERROR);
         if (!$data instanceof \stdClass || !($data->request ?? null) instanceof \stdClass
-            || ($data->request->operation ?? null) !== $operation || !($data->reply ?? null) instanceof \stdClass
+            || !property_exists($data->request, 'operation') || !($data->reply ?? null) instanceof \stdClass
             || array_diff(array_keys((array) $data), ['request', 'reply'])
             || array_diff(array_keys((array) $data->request), ['operation', 'ip'])
-            || !in_array($data->reply->code ?? null, [300, '300'], true) || !is_string($data->reply->detail ?? null)) {
-            throw new \DomainException;
+            || !is_string($data->reply->detail ?? null)) { throw new \DomainException; }
+        $reply = (array) $data->reply;
+        $code = $reply['code'] ?? null;
+        if ($observation === RequestOrigin::Background && $data->request->operation === null
+            && is_string($data->request->ip ?? null) && in_array($code, [107, '107'], true) && count($reply) === 2) { return null; }
+        if ($data->request->operation !== $operation || !in_array($code, [300, '300'], true)) { throw new \DomainException; }
+        if ($observation !== null && count($reply) === 2 && $reply['detail'] === 'You have not created any DS records for this domain yet.') {
+            $reply['ds_record'] = [];
         }
-        return (array) $data->reply;
+        return $reply;
     }
 }

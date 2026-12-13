@@ -6,10 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,ManagementRequest,
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadRefusal;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails,ManagementPayload,ReadFailure};
-/** Named reads only. DNS records and DS records are read only when $records is on, as the runtimes and management readback
- * do, and the domain uses NameSilo's nameservers; otherwise they are reported as not applicable, so a domain on outside
- * nameservers still reads nameservers, flags, glue and contacts and is never held for them.
- * Reading DS records grants no DS change: that stays on the reviewed registry facts. */
+/** Read DNS and DS on NameSilo nameservers only. DS changes still require reviewed registry facts. */
 final class ObservationReader extends Management
 {
     public function __construct(AccountBinding $binding, #[\SensitiveParameter] \Closure $exchange, private readonly bool $records = false)
@@ -42,13 +39,14 @@ final class ObservationReader extends Management
             if ($records) {
                 $out['dns']=Dns::inventory($this->read($r,$c,'dnsListRecords',['domain'=>$r->name]),$r->name);
                 if ($out['dns']['state']!=='complete') { throw new \DomainException('DNS incomplete.'); }
-                // Only an explicit list is complete; a missing collection stays unknown, never empty.
-                $family='ds';$out['ds']=Ds::inventory($this->read($r,$c,'dnsSecListRecords',['domain'=>$r->name]));
-                if ($out['ds']['state']!=='complete') { throw new \DomainException('DS incomplete.'); }
+                $family='ds';$ds=Ds::inventory($this->read($r,$c,'dnsSecListRecords',['domain'=>$r->name]),$c->origin);
+                $out['ds']=$ds??$out['ds'];
+                if ($ds===null) { $out['not_applicable']=['ds']; }
+                elseif ($ds['state']!=='complete') { throw new \DomainException('DS incomplete.'); }
             }
             $family='glue';
             try {
-                $reply=$this->reply(Glue::preserveAddresses($this->read($r,$c,'listRegisteredNameServers',['domain'=>$r->name])),'listRegisteredNameServers');
+                $reply=self::reply(Glue::preserveAddresses($this->read($r,$c,'listRegisteredNameServers',['domain'=>$r->name])),'listRegisteredNameServers');
                 // NameSilo omits hosts on a successful empty list. Management reads still require an explicit list.
                 $out['glue']=['state'=>'complete','records'=>array_key_exists('hosts',$reply)?Glue::records($reply,$r->name):[]];
             } catch (ReadRefusal $e) { throw $e; }
@@ -60,7 +58,7 @@ final class ObservationReader extends Management
                 if (is_int($id)) { $id=(string)$id; }
                 if (!is_string($id)||!preg_match('/^[1-9][0-9]{0,19}$/D',$id)) { continue; }
                 if (!isset($cache[$id])) {
-                    $reply=$this->reply($this->read($r,$c,'contactList',['contact_id'=>$id]),'contactList');
+                    $reply=self::reply($this->read($r,$c,'contactList',['contact_id'=>$id]),'contactList');
                     $cache[$id]=$this->contact($reply,$id);
                 }
                 $contacts[$role]=$cache[$id];
@@ -76,12 +74,6 @@ final class ObservationReader extends Management
         } catch (ReadRefusal $e) { throw $e; }
         catch (\Throwable $e) { $out['failure_code']??=ReadFailure::code($e);$out['failed_family']??=$family; }
         return $out;
-    }
-    private function reply(string $body,string $command): array
-    {
-        $data=json_decode($body,true,24,JSON_THROW_ON_ERROR|JSON_BIGINT_AS_STRING);$p=$data['reply']??null;
-        if (($data['request']['operation']??null)!==$command||!is_array($p)||!in_array($p['code']??null,[300,'300'],true)||!is_string($p['detail']??null)) { throw new \DomainException('Observation reply unavailable.'); }
-        return $p;
     }
     private function contact(array $reply,string $id): array
     {
