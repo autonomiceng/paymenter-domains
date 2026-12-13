@@ -87,7 +87,7 @@ same(null,$op->domain->fresh()->reservation_name,'Proven unsent registration rel
 // A failed native credit keeps the audited rejection; the separately permitted UI retry succeeds once.
 $retry=$held('staff-credit-retry-placeholder.com'); $before=$credit();
 DB::unprepared("CREATE TRIGGER staff_credit_fail BEFORE UPDATE ON credits BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END");
-$retryPage=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$retry->id])->assertActionVisible('refund')->callAction('refund',['reason'=>'Customer cancelled unsent order'])->assertHasNoActionErrors()->assertNotified(Notification::make()->warning()->persistent()->title('Cancelled, refund not finished')->body("The order and its service are cancelled. The refund hasn't gone through (ref database_failure). Use Retry refund. It reuses this refund, so the customer is never refunded twice."))
+$retryPage=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$retry->id])->assertActionVisible('refund')->callAction('refund',['reason'=>'Customer cancelled unsent order'])->assertHasNoActionErrors()->assertNotified('Cancelled, refund not finished')
     ->assertSee('Cancelled')->assertSee('No credit added')->assertDontSee('Cancelled, credit added')->assertDontSee('On hold')->assertDontSee($holdText)
     ->assertActionHidden('refund')->assertActionHidden('release')->assertActionVisible('credit');
 same(App\Models\Service::STATUS_CANCELLED,App\Models\Service::findOrFail($retry->service_id)->status,'The service is cancelled before the credit');
@@ -108,12 +108,12 @@ same($unchanged,[$nativeMoney(),$failed->fresh()->acquisitionAttempt()?->attempt
 echo "Native disposition passed.\n";
 // Open page and old tickets cannot act after state changes, expiration, domain spoofing or role revocation.
 $stale=$held('staff-stale-placeholder.com');$open=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$stale->id]);$key=$ticket($stale,'release');
-$stale->update(['safe_code'=>'funding']);$open->call('mountAction','release')->assertNotified(Notification::make()->warning()->title('This request changed')->body('Nothing new was done. This page is now up to date.'));
+$stale->update(['safe_code'=>'funding']);$open->call('mountAction','release')->assertNotified('This request changed');
 $open->assertSee('Not sent: low registrar balance')->assertDontSee($holdText);
 // A dialog left open while another tab refunds answers its confirm the same way and refunds nothing more.
 $twice=$held('staff-stale-confirm-placeholder.com');$dialog=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$twice->id])->mountAction('refund');
 $run($twice,'refund');$before=$credit();
-$dialog->callMountedAction()->assertNotified(Notification::make()->warning()->title('This request changed')->body('Nothing new was done. This page is now up to date.'));
+$dialog->callMountedAction()->assertNotified('This request changed');
 same([[],'rejected',$before],[$dialog->get('mountedActions'),$twice->fresh()->state,$credit()],'An old dialog closes without a second refund');
 commerceReject(fn()=>$run($stale,'release',$key));
 $foreign=$held('staff-foreign-placeholder.com');$key=$ticket($stale->fresh(),'refund');

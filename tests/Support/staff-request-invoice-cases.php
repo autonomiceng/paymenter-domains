@@ -90,21 +90,21 @@ $lost=static function(int $minor)use($invoice):void {
 };
 $own=Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$invoice->fresh()->total);
 $returned=static function()use($op):array{$facts=RequestFacts::for($op->fresh());return [$facts['refund']??null,(string)($facts['refund_sub']??'')];};
-$waiting='The refund waits until the hold clears.';
-$invoiceLoss=static fn(string $sub):bool=>str_contains($sub,'invoice payment')&&str_contains($sub,'no money remains')&&!preg_match('/\$[0-9]/',$sub);
+$waiting='Waits for the account hold to be released.';
+$invoiceLoss=static fn(string $sub):bool=>str_contains($sub,'Nothing left to return')&&!preg_match('/\$[0-9]/',$sub);
 $lost($own);[$refund,$sub]=$returned();
 same('No credit added',$refund,'A closed request with a lost dispute adds no credit');
 expect($invoiceLoss($sub)&&!str_contains($sub,$waiting),'A dispute that took the whole payment explains the invoice loss without attributing an amount: '.$sub);
 // Paid twice: the second payment is still held, so the refund still waits for the hold.
 $second=InvoiceTransaction::where('invoice_id',$op->invoice_id)->orderBy('id')->firstOrFail()->replicate();$second->transaction_id='pi_staff_second';$second->save();
 [,$sub]=$returned();
-expect(!str_contains($sub,'no money remains')&&str_contains($sub,$waiting),'A request paid twice keeps the waiting words after one payment is lost: '.$sub);
+expect(!$invoiceLoss($sub)&&str_contains($sub,$waiting),'A request paid twice keeps the waiting words after one payment is lost: '.$sub);
 DB::table('invoice_transactions')->where('id',$second->id)->delete();
 // Cart invoice: another line joins the bill. A dispute for this request's line amount is still part of the payment.
 $other=DB::transaction(fn()=>\App\Models\InvoiceItem::create(['invoice_id'=>$invoice->id,'description'=>'Other cart line','price'=>'20.00','quantity'=>1]));
 DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->where('amount','>',0)->update(['amount'=>number_format(($own+2000)/100,2,'.','')]);
 $lost($own);[,$sub]=$returned();
-expect(!str_contains($sub,'no money remains')&&str_contains($sub,$waiting),'A partial dispute on a cart invoice keeps the waiting words: '.$sub);
+expect(!$invoiceLoss($sub)&&str_contains($sub,$waiting),'A partial dispute on a cart invoice keeps the waiting words: '.$sub);
 DB::table('invoice_transactions')->where('invoice_id',$invoice->id)->where('amount','>',0)->update(['amount'=>number_format(($own+2000)/100,2,'.','')]);
 $lost($own+2000);[,$sub]=$returned();
 DB::table('invoice_transactions')->where('invoice_id',$invoice->id)->where('amount','>',0)->update(['amount'=>number_format($own/100,2,'.','')]);

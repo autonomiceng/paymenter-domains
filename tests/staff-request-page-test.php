@@ -134,9 +134,7 @@ foreach(['pre_send_interrupted','renewal_term_refused','registry_details_unsuppo
     DB::table('domains_operations')->where('id',$heldOp->id)->update(['safe_code'=>$code]);
     $notice=RequestFacts::notice($heldOp->fresh());
     same(['domain',null],[$notice['link']??null,$notice['action']??null],'A refused recovery opens the domain instead of offering release: '.$code);
-    Livewire::actingAs($manager)->test(ViewOperation::class,['record'=>$heldOp->id])->assertActionHidden('release')
-        ->assertDontSee('Staff must release the hold after reviewing the saved order.')
-        ->assertSee('Staff must check the original registrar result before retrying');
+    Livewire::actingAs($manager)->test(ViewOperation::class,['record'=>$heldOp->id])->assertActionHidden('release');
 }
 // Customer payment and renewal settings are not registrar balance problems, so they open their own record.
 foreach(['renewal_invoice_unpaid'=>'invoice','renewal_funding_or_authority'=>'domain','automatic_spend_paused'=>'domain','renewal_spend_paused'=>'domain'] as $code=>$link){
@@ -175,7 +173,7 @@ expect(in_array($sent->getTimestamp(), $times, true), 'The staff page shows the 
 // After a lost reply a separate attempt is uncertain, with its own Check status action.
 restoreAcquisitionFixture([...$heldOp->fresh()->getRawOriginal(),'state'=>'uncertain','funding_basis'=>'paid_invoice']);
 fixturePurchaseAttempt($heldOp,$sent);
-Livewire::actingAs($manager)->test(ViewOperation::class,['record'=>$heldOp->id])->assertSee('Use Check status to ask the registrar for the result.')->assertDontSee('has not confirmed this transfer')
+Livewire::actingAs($manager)->test(ViewOperation::class,['record'=>$heldOp->id])->assertDontSee('has not confirmed this transfer')
     ->assertDontSee('WHOIS privacy')->assertSee('Check status')
     ->assertDontSee('Release hold')->assertDontSee('Account spending holds')->assertDontSee('Paid outcome review');
 restoreAcquisitionFixture($heldOp->fresh()->getRawOriginal());

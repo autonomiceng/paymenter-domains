@@ -43,7 +43,7 @@ $refuse=static function($op,string $name,string $code,string $message)use(&$logs
     return $key;
 };
 $evidence=$held('staff-provider-evidence-placeholder.com');$evidence->domain->update(['provider_domain_id'=>'synthetic-private-id']);
-$refuse($evidence,'refund','acquisition_provider_evidence',"The registrar may have received this request.");
+$refuse($evidence,'refund','acquisition_provider_evidence',Paymenter\Extensions\Servers\Domains\Services\OperationFailure::ProviderEvidence->message());
 $line=$held('staff-no-paid-line-placeholder.com');DB::table('domains_operations')->where('id',$line->id)->update(['funding_basis'=>'offline_demo']);$line->refresh();
 $refuse($line,'release','no_eligible_paid_line',"This request has no paid invoice.");
 $missing=$held('staff-missing-invoice-placeholder.com');DB::table('domains_operations')->where('id',$missing->id)->update(['invoice_id'=>999999,'state'=>'uncertain']);$missing->refresh();

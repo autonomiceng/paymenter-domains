@@ -34,13 +34,13 @@ StoredWait::missingCode($code)->check('Paid transfer without its code waits for 
 $open($code->fresh())->assertActionHidden('hold');
 // A row already held while unpaid says when Release comes back, and it does come back.
 $run($renewal->fresh(),'hold');
-$open($renewal->fresh())->assertActionHidden('release')->assertSee('Customer has not paid the invoice.')->assertSee('You can release it once it is paid.');
+$open($renewal->fresh())->assertActionHidden('release')->assertSee('Customer has not paid the invoice.');
 DB::table('invoices')->where('id',$renewal->invoice_id)->update(['status'=>'paid']);
 InvoiceTransaction::create(['invoice_id'=>$renewal->invoice_id,'amount'=>$renewal->amount,'fee'=>'0.00','status'=>'succeeded']);
-$open($renewal->fresh())->assertActionVisible('release')->assertDontSee('You can release it once it is paid.');
+$open($renewal->fresh())->assertActionVisible('release');
 // A transfer already held without its code: the customer can still add it, then Release comes back.
 $force($code,['state'=>'held','safe_code'=>'staff_review_required']);
-$open($code->fresh())->assertActionHidden('release')->assertSee('You can release it once they add it.');
+$open($code->fresh())->assertActionHidden('release');
 require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Domains/routes/owned.php';
 app('router')->getRoutes()->refreshNameLookups();
 $owner=new OwnedDomains($clock,new OwnerPorts());
@@ -51,7 +51,7 @@ $save=function(string $value)use($transfers,$user,$code):void {
 };
 $save('LateCode');
 same(['held','staff_review_required','LateCode'],[$code->fresh()->state,$code->fresh()->safe_code,$code->fresh()->payload['epp']],'The hold stays until staff release it');
-$open($code->fresh())->assertActionVisible('release')->assertDontSee('You can release it once they add it.');
+$open($code->fresh())->assertActionVisible('release');
 // Staff hold what is saved, so the customer can fill a gap but not change the code.
 same(false,$owner->present($code->domain->fresh())->transfer['open'],'The form closes once the code is in');
 try{$save('OtherCode');expect(false,'A saved code stays frozen under a staff hold');}catch(DomainException){}

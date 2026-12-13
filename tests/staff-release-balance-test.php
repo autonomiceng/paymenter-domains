@@ -133,8 +133,8 @@ $cases = [
         $before=$writer->calls;$result=$lowEngine->execute($low->id);
         same(['held','registrar_balance_insufficient',false],[$result->state,$result->safe_code,$result->acquisitionAttempt()->sealed()],'Low funds holds before the seal');
         same($before,$writer->calls,'Low funds cannot send');
-        $open($result)->assertSee('Not sent: registrar balance is too low. Add funds.')->assertSee('It will send automatically once funds are available.')->assertActionHidden('release')->assertDontSee('Check balance');
-        expect(str_contains(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($result->domain->fresh())['step']??'','It will send automatically once funds are available.'),'Domain list shares automatic retry words');
+        $open($result)->assertSee(BalanceRetries::MESSAGE)->assertActionHidden('release')->assertDontSee('Check balance');
+        expect(str_contains(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($result->domain->fresh())['step']??'',BalanceRetries::MESSAGE),'Domain list shares automatic retry words');
         commerceReject(fn()=>$run($result,'release'));
         same('held',$result->fresh()->state,'A stale staff action cannot bypass automatic backoff');
         $originalClaim=$result->acquisitionAttempt()->claimKey();$registrar->funds='100.00';
@@ -262,7 +262,7 @@ $cases = [
             same($before,$writer->calls,'Changed proof sends nothing');
             if($fault!=='missing_claim'){same($saved,$changed->acquisitionAttempt()->claimFunding(),'Review never replaces original funding proof');}
             Auth::setUser($staff);$notice=RequestFacts::notice($changed);expect(!str_contains(json_encode($notice),'automatically'),'Review never promises an automatic send');
-            $open($changed)->assertActionHidden('release')->assertActionVisible('refund')->assertDontSee('It will send automatically');
+            $open($changed)->assertActionHidden('release')->assertActionVisible('refund')->assertDontSee(BalanceRetries::MESSAGE);
             if($fault==='missing_claim'){
                 same('invoice',$notice['link'],'Payment review opens the invoice');
                 $refunds=app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class);$balanceBefore=$credit();

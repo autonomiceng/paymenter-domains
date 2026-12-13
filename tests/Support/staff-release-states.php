@@ -81,7 +81,7 @@ foreach(['ready','unpaid','registry','contacts','cancel','status','mixed-invoice
     same($financialFacts,array_intersect_key($facts,$financialKeys),'Held request preserves financial facts: '.$kind.':'.$fault);
     same(Labels::requestStatus($row)['reason'],$facts['reason'],'Hold keeps its saved reason');
     if(str_starts_with($fault,'contact-')&&$fault!=='contact-recovery'){
-        $cause=match($fault){'contact-peer'=>"The customer can't update details on this request. Contact them.",'contact-limit'=>'The customer tried too many times. Contact them.','contact-cutoff'=>'Saved transfer details need a check. Open Details below.',default=>'The order or product changed after purchase. Check the order.'};
+        $cause=match($fault){'contact-peer'=>"The customer can't update details on this request. Contact them.",'contact-limit'=>'The customer tried too many times. Contact them.','contact-cutoff'=>'Saved transfer details need a check.',default=>'The order or product changed after purchase. Check the order.'};
         same($cause,$notice['body']??null,'Notice names contact recovery refusal: '.$fault);
         Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$row->id])->assertActionHidden('release')->assertSee($cause)->assertSee($financialFacts['invoice'])->assertDontSee('Ask your site admin to check the encryption key.');
     }

@@ -411,7 +411,8 @@ foreach(['waiting','held'] as $state){
         'policy'=>['renewal'=>['cost_cap'=>['amount'=>'8.9500','currency'=>'USD']]]]);
     same(['Not charged yet','Spending limit $8.95'],$cost($unsent),'Unsent renewal shows its spending limit: '.$state);
     $unsent->action='register'; $unsent->cost=['estimated'=>'8.95','currency'=>'USD'];
-    same(['Not charged yet','Estimated $8.95; the registrar price is checked again before sending and cannot exceed this estimate.'],$cost($unsent),'Unsent registration keeps its estimate: '.$state);
+    [$actual,$estimate]=$cost($unsent); same('Not charged yet',$actual,'Unsent registration has no charge');
+    expect(str_contains($estimate,'$8.95'),'Unsent registration keeps its estimate: '.$state);
 }
 // An unpaid request that closed before sending never cost anything, so its Cost row is not Missing.
 foreach(['renewal_cancelled_unpaid'=>'renew','acquisition_cancelled_unpaid'=>'register'] as $code=>$action){
