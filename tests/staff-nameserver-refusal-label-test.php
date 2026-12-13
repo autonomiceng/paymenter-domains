@@ -53,6 +53,8 @@ foreach(['register'=>'acquisition_definitely_unsent','nameservers'=>'management_
     if ($action==='register') {
         expect(in_array(RequestStatus::UNCONFIRMED, array_column(StaffReviewHistory::timeline($current, []), 'event'), true), 'History records the unconfirmed registration');
     }
-    Livewire\Livewire::actingAs($actor)->test(ViewOperation::class,['record'=>$id])->assertSee($action==='nameservers'?$unknown:RequestStatus::UNCONFIRMED);
+    $notice=RequestFacts::notice($current);
+    Livewire\Livewire::actingAs($actor)->test(ViewOperation::class,['record'=>$id])
+        ->assertActionHidden('recheck')->assertSeeText($notice['fallback']);
 }
 $nativeSuccessful=true;echo "Staff nameserver refusal label gives one consistent next step.\n";

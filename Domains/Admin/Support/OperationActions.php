@@ -210,6 +210,11 @@ final class OperationActions
         $deadline=$op->action==='transfer'?TransferInputs::deadline($op,$now):null;
         return $deadline!==null && $now>=$deadline;
     }
+    public static function statusAction(Operation $op): ?string
+    {
+        $action=(!self::readLimit($op)||!in_array($op->action,['register','transfer','renew'],true))?'recheck':'resume_reads';
+        return ($action==='recheck'||$op->action!=='renew'||self::relevant($action,$op))&&StaffOperationReview::historyAvailable($op,$action)?$action:null;
+    }
     /** Status reads stopped by a limit or a captured financial hold; Check status uses the audited resume. */
     public static function readLimit(Operation $op): bool
     {

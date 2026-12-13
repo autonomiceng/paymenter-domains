@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{ContactRecovery, RegistryInpu
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\{TransferPolling,TransferRejections};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundCandidates};
-use Paymenter\Extensions\Servers\Domains\{Staff\Access\Staff, Staff\Requests\StaffOperationReview, Holding\Identity\HoldingIdentitySource, Holding\Identity\HoldingNativeIdentity, Money\MoneyDisplay, Money\Returns\ReturnOutcome, Presentation\Missing, Presentation\RequestStatus, Presentation\State, Registrars\Enom\Accounts\EnomTestRegistration};
+use Paymenter\Extensions\Servers\Domains\{Staff\Access\Staff, Holding\Identity\HoldingIdentitySource, Holding\Identity\HoldingNativeIdentity, Money\MoneyDisplay, Money\Returns\ReturnOutcome, Presentation\Missing, Presentation\RequestStatus, Presentation\State, Registrars\Enom\Accounts\EnomTestRegistration};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionContinuation, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, Operations};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, ComplimentaryCosts, ContactProfileHold, ContactStepRetries, ManagementEvidence, RegistrarCheck, RegistrationDns, WriteHeld};
@@ -285,10 +285,8 @@ final class RequestFacts
     /** The closed state word for a request's status. In progress is work waiting on the registrar, so it reads Checking. @param array{label:string} $status */
     public static function state(array $status): \Paymenter\Extensions\Servers\Domains\Presentation\State
     {
-        return match($status['label']){
-            'In progress'=>State::Checking,
-            default=>State::tryFrom(strtolower(str_replace(' ','_',$status['label'])))??State::NeedsReview,
-        };
+        if ($status['label']==='In progress') { return State::Checking; }
+        return State::tryFrom(strtolower(str_replace(' ','_',$status['label']))) ?? State::NeedsReview;
     }
     private const CONTACT_WAIT='Registration waits for NameSilo to confirm the contact.';
     private static function contactReadback(Operation $op): ?AcquisitionContinuation
@@ -449,11 +447,6 @@ final class RequestFacts
                 && RegistrationDns::corrections($op,$reconciliation['observed_corrections']??[])===['nameservers'] && $op->domain!==null;
         }catch(\Exception){return false;}
     }
-    private static function statusAction(Operation $op): ?string
-    {
-        $action=(!OperationActions::readLimit($op)||!in_array($op->action,['register','transfer','renew'],true))?'recheck':'resume_reads';
-        return ($action==='recheck'||$op->action!=='renew'||OperationActions::relevant($action,$op))&&StaffOperationReview::historyAvailable($op,$action)?$action:null;
-    }
     /** The one request notice: the most urgent cause, a short next step and the action that fixes it, or null. */
     public static function notice(Operation $op, ?array $facts = null): ?array
     {
@@ -485,7 +478,7 @@ final class RequestFacts
                 return ['tone'=>'warning','title'=>'Spending is paused, so ask Enom to verify the higher renewal charge now that the order is outside its history window.'];
             }
             return ['tone'=>'warning','title'=>'Spending is paused because '.$cause.($recover?' and Enom’s reply was lost.':'.'),
-                'action'=>$approve?'approve_charge':($recover?HistoryRecovery::NAME:self::statusAction($op)),
+                'action'=>$approve?'approve_charge':($recover?HistoryRecovery::NAME:OperationActions::statusAction($op)),
                 'fallback'=>'Ask the registrar to check the order because '.$cause.' and spending is paused.'];
         }
         $correction=\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::correction($op);
@@ -528,37 +521,7 @@ final class RequestFacts
             if (!$notice['body'] && $notice['tone']==='warning' && ($notice['contact']??true)) { $notice['fallback']=rtrim($notice['title'],'.').', so contact '.PaidUncertainty::registrar($op).' support.'; }
             return $notice;
         }
-        $stand=isset($facts['outcome'])?self::answerState($op):null;
-        if ($stand==='checking') {
-            $check=$op->policy['status_check'];
-            return ['title'=>'Next check with '.PaidUncertainty::registrar($op),'next_check'=>$check['next_at'],'last_check'=>$check['read_at']??null,
-                'instruction'=>$facts['auto_renew']??PaidUncertainty::holdSummary($op),'tone'=>'info','action'=>self::statusAction($op)];
-        }
-        if (isset($facts['auto_renew']) && (!isset($facts['outcome']) || RegistrarCheck::stopped($op))) {
-            $sent=isset($facts['outcome']);
-            return ['title'=>$sent?'Checks stopped, so turn off auto-renew at NameSilo.':$facts['auto_renew'],'tone'=>'warning','link'=>'domain',
-                'action'=>$sent?self::statusAction($op):(OperationActions::relevant('release',$op)?'release':null),
-                'fallback'=>$sent?'Checks stopped, so ask staff to check status once auto-renew is off at NameSilo.':'Ask staff to release the hold once auto-renew is off at NameSilo.'];
-        }
-        if ($stand==='unclear') {
-            $who=PaidUncertainty::registrar($op); $kind=$op->action==='renew'?'renewal':'registration';
-            return ['title'=>'Checks stopped without a result, so ask '.$who.' whether it processed this '.$kind.'.','tone'=>'warning','primary'=>'enom_answer',
-                'fallback'=>'Checks stopped without a result, so ask staff to record '.$who.'’s answer about this '.$kind.'.'];
-        }
-        if (isset($facts['outcome'])) {
-            $step=RegistrarCheck::step($op);
-            $recover=HistoryRecovery::offered($op);
-            $notice=['tone'=>'warning','action'=>$recover?HistoryRecovery::NAME:self::statusAction($op)];
-            if (!$step && $recover) { return $notice+['title'=>HistoryRecovery::CAUSE]; }
-            if (HistoryRecovery::tooOld($op)&&!in_array(RegistrarCheck::status($op)['outcome']??null,['awaiting_answer','not_checked','deferred'],true)) {
-                return $notice+['title'=>HistoryRecovery::TOO_OLD];
-            }
-            if ($step) { return $notice+$step; }
-            if ($check=ManagementCheck::words($op)) { return $notice+['title'=>$check['detail'],'last_check'=>$check['at']]; }
-            $said=StaffReviewHistory::startedAt($op)&&StaffReviewHistory::sendEvent($op)===RequestStatus::UNCONFIRMED;
-            return $notice+['title'=>PaidUncertainty::holdSummary($op)??($said?'Registrar check pending.':$facts['outcome']),
-                'fallback'=>'Ask staff to check status with '.PaidUncertainty::registrar($op).' for this unconfirmed request.'];
-        }
+        if (isset($facts['outcome']) || isset($facts['auto_renew'])) { return PaidUncertainty::notice($op,$facts); }
         if ($op->state==='queued' && ($ready=self::readyMessage($op))!==null) {
             $ordersLink=!ManagementEvidence::retryable($op)||!RequestReads::account($op)['account']?->processing_enabled;
             return ['title'=>$ready,'tone'=>'warning',...($ordersLink?['link'=>'registrars','link_label'=>self::ORDERS_SWITCH]:[])];

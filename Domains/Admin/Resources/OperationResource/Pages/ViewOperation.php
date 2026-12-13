@@ -153,7 +153,9 @@ class ViewOperation extends RecordDetailPage
         if ($transferChecks) { $review=self::transferReview($op,$transferChecks,$lead,$review); }
         elseif (!$notice && $state===State::AwaitingPayment && $op->safe_code===null && ($due=Fact::day(RenewalCycles::early($op)))) {
             $review[]=Row::make('Due',Value::fact($due));
-        } elseif (!$notice && ($reason=RequestRows::sentence($status['reason']))!==null) { $review[]=RequestRows::reason($reason); }
+        } elseif (!$notice && ($reason=RequestRows::sentence($status['reason']))!==null) {
+            $review[]=Row::noticeText('request',RequestRows::text($reason));
+        }
         $history=StaffReviewHistory::rows($op,$grants);
         // History shows a staff check with its time, so Last check gives the latest read only when History does not (P-WRD-2).
         if (isset($notice['last_check'])&&!in_array((int)$notice['last_check'],array_column($history??[],'read'),true)) {

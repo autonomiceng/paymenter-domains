@@ -40,9 +40,6 @@ final class RequestRows
         if ($notice['tone']==='danger') { $state=$notice['title']===DomainDecisions::UNREADABLE ? State::CouldntRead : State::Failed; }
         return Row::notice('request', Value::state($state, Reader::Staff, $line), $action);
     }
-    /** The request's reason, when no notice gives one: the head shows the word, so the reason opens the sheet. */
-    public static function reason(string $reason): Row
-    { return Row::noticeText('request', self::text($reason)); }
     /** A text fact with its line, or the state its cause gives when it has no value. */
     public static function text(?string $value, ?string $sub = null, ?string $cause = null): Value
     {

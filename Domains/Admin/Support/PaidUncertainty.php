@@ -4,8 +4,8 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
-use Paymenter\Extensions\Servers\Domains\Services\AccountSpendingHolds;
-use Paymenter\Extensions\Servers\Domains\Presentation\{PrivacyVisibility, State};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountSpendingHolds, RegistrarCheck};
+use Paymenter\Extensions\Servers\Domains\Presentation\{PrivacyVisibility, RequestStatus, State};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
@@ -20,6 +20,39 @@ final class PaidUncertainty
         if ($op->funding_basis!=='paid_invoice' || (!in_array($op->state,['pending','uncertain'],true) && Operations::worker($op)===null
             && !in_array($op->safe_code,['transfer_provider_rejected','transfer_needs_action','management_provider_refused'],true))) { return null; }
         return self::title($op);
+    }
+    public static function notice(Operation $op, array $facts): array
+    {
+        $stand=isset($facts['outcome'])?RequestFacts::answerState($op):null;
+        if ($stand==='checking') {
+            $check=$op->policy['status_check'];
+            return ['title'=>'Next check with '.self::registrar($op),'next_check'=>$check['next_at'],'last_check'=>$check['read_at']??null,
+                'instruction'=>$facts['auto_renew']??self::holdSummary($op),'tone'=>'info','action'=>OperationActions::statusAction($op)];
+        }
+        if (isset($facts['auto_renew']) && (!isset($facts['outcome']) || RegistrarCheck::stopped($op))) {
+            $sent=isset($facts['outcome']);
+            return ['title'=>$sent?'Checks stopped, so turn off auto-renew at NameSilo.':$facts['auto_renew'],'tone'=>'warning','link'=>'domain',
+                'action'=>$sent?OperationActions::statusAction($op):(OperationActions::relevant('release',$op)?'release':null),
+                'fallback'=>$sent?'Checks stopped, so ask staff to check status once auto-renew is off at NameSilo.':'Ask staff to release the hold once auto-renew is off at NameSilo.'];
+        }
+        if ($stand==='unclear') {
+            $who=self::registrar($op); $kind=$op->action==='renew'?'renewal':'registration';
+            return ['title'=>'Checks stopped without a result, so ask '.$who.' whether it processed this '.$kind.'.','tone'=>'warning','primary'=>'enom_answer',
+                'fallback'=>'Checks stopped without a result, so ask staff to record '.$who.'’s answer about this '.$kind.'.'];
+        }
+        $step=RegistrarCheck::step($op);
+        $recover=HistoryRecovery::offered($op);
+        $notice=['tone'=>'warning','action'=>$recover?HistoryRecovery::NAME:OperationActions::statusAction($op)];
+        if ($recover && isset($step['answer_after'])) { return $notice+['instruction'=>HistoryRecovery::CAUSE]+$step; }
+        if (!$step && $recover) { return $notice+['title'=>HistoryRecovery::CAUSE]; }
+        if (HistoryRecovery::tooOld($op)&&!in_array(RegistrarCheck::status($op)['outcome']??null,['awaiting_answer','not_checked','deferred'],true)) {
+            return $notice+['title'=>HistoryRecovery::TOO_OLD];
+        }
+        if ($step) { return $notice+$step; }
+        if ($check=ManagementCheck::words($op)) { return $notice+['title'=>$check['detail'],'last_check'=>$check['at']]; }
+        $said=StaffReviewHistory::startedAt($op)&&StaffReviewHistory::sendEvent($op)===RequestStatus::UNCONFIRMED;
+        return $notice+['title'=>self::holdSummary($op)??($said?'Registrar check pending.':$facts['outcome']),
+            'fallback'=>'Ask staff to check status with '.self::registrar($op).' for this unconfirmed request.'];
     }
     /** The notice line for the account-wide spending hold. The hold stops only paid management orders (WHOIS privacy), never
      * registrations, renewals or transfers, so the line says that once. Its time is the account hold's: the oldest request holding it.
