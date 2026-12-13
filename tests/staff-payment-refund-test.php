@@ -1,0 +1,166 @@
+<?php
+// MIT, Copyright (c) 2026 Autonomic Engineering.
+declare(strict_types=1);
+$fixtureReadyRegistration = true;
+require __DIR__.'/Support/staff-operation-fixture.php';
+require __DIR__.'/Support/money-receipt.php';
+
+use App\Models\{Gateway, Invoice, InvoiceTransaction};
+use Illuminate\Support\Facades\{Auth, DB};
+use Paymenter\Extensions\Servers\Domains\Audit\Audit;
+use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundCandidates, StaffRefund};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
+use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, PricingRule, Refunds};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
+
+class StaffCard extends MoneyReceiptGateway
+{
+    public static bool $wrongAmount = false;
+    public static int $requests = 0;
+    public function receiptPostingFacts(Invoice $invoice,bool $locked=false): array
+    {
+        $facts=parent::receiptPostingFacts($invoice,$locked);
+        foreach ($facts['receipts'] as &$r) {
+            $r['refundable_minor']=$r['hold']?0:$r['gross']-$r['actual'];
+            $r['refund_refusal']=null;
+        }
+        return $facts;
+    }
+    public function refundPayment(Invoice $invoice,int $paymentId,string $key,int $minor,string $reason): array
+    {
+        self::$requests++;
+        $intent=$invoice->transactions()->findOrFail($paymentId)->transaction_id;
+        return $this->allocateReceiptReturn($invoice,$intent,$key,$minor+(int)self::$wrongAmount);
+    }
+}
+class_alias(StaffCard::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
+$card=Gateway::create(['extension'=>'AeStripe','name'=>'Offline card','type'=>'gateway','enabled'=>true]);
+StaffCard::$lost=false;
+$rights=[...$all,'admin.invoices.view','admin.invoice_transactions.update',Staff::COSTS,StaffHoldingReview::permission('stop')];
+$grant=fn(array $permissions)=>$staff->role->update(['permissions'=>$permissions]);
+$grant($rights);
+$refused=static function(Closure $call):void {
+    try { $call(); } catch (StaffReviewRefused) { return; }
+    throw new RuntimeException('Unexpected refund authority');
+};
+$cardFor=static function(Invoice $bill)use($card,$staff):InvoiceTransaction {
+    $row=$bill->transactions()->sole();
+    DB::table('invoice_transactions')->where('id',$row->id)->update(['gateway_id'=>$card->id,'transaction_id'=>'synthetic_staff_'.$bill->id]);
+    Auth::setUser($staff);
+    return $row->fresh();
+};
+$review=fn($row)=>StaffRefund::quote($staff,$row->invoice_id,$row->id,'staff:'.Illuminate\Support\Str::uuid());
+$decide=fn($row,$q,$lines)=>StaffRefund::decide($staff,$row->invoice_id,$row->id,$q['ticket'],$lines,'Customer requested a partial refund');
+$refunds=app(Refunds::class);
+$noRetry=static function(Operation $op)use($refunds,$run,$refused):void {
+    $op->refresh();
+    same([false,false,false],[RefundCandidates::matches($op),RefundCandidates::automatic($op),ReceiptReturns::retryableLine($op)],'No automatic or staff retry candidate');
+    $before=[StaffCard::$requests,StaffCard::$sends,nativeFinancialSnapshot($op)];
+    $refunds->retryPending($op->id-1,1);
+    $refunds->creditRejected($op->id);
+    $refused(fn()=>$run($op,'credit'));
+    same($before,[StaffCard::$requests,StaffCard::$sends,nativeFinancialSnapshot($op->fresh())],'No waiver, payout or credit after retry');
+};
+
+// Two orders and hosting share the original payment. A prior local credit consumes that card even though AE has no row for it.
+$cart=commerceCart($user);
+commerceAdd($cart,$product,placeholderComFixtureName('staff-peer-placeholder.com'),3);
+commerceAdd($cart,$product,placeholderComFixtureName('staff-selected-placeholder.com'));
+commerceCheckout($user,$cart)->assertHasNoErrors();
+$peer=Domain::where('domain','staff-peer-placeholder.com')->sole()->operations()->sole();
+$selected=Domain::where('domain','staff-selected-placeholder.com')->sole()->operations()->sole();
+$bill=Invoice::findOrFail($selected->invoice_id);
+$hosting=DB::transaction(fn()=>$bill->items()->create(['quantity'=>1,'description'=>'Hosting','price'=>PricingRule::decimal(10000-PricingRule::minor($bill->total))]));
+App\Helpers\ExtensionHelper::addPayment($bill->fresh(),null,'100.00');
+$row=$cardFor($bill);
+$peer->update(['state'=>'rejected']);
+MoneyFacts::retain($peer,MoneyFacts::credit(MoneyFacts::creditOf($peer),[$row->id=>1500]));
+$id=$selected->invoice_item_id;
+$split=[$id=>300,$hosting->id=>700];
+$money=InvoiceMoney::project($bill->id);
+same([10000,8500,0,0],[$money['T'],$money['held'],$money['returnable'],InvoiceMoney::heldFor($money,$row->id)['card']],'Debt consumes the entire automatic budget');
+$before=static fn()=>[nativeFinancialSnapshot($selected->fresh()),$selected->fresh()->getRawOriginal(),$selected->domain->fresh()->getRawOriginal(),
+    $selected->domain->service->fresh()->status,OperationAttempts::moneyDecisions([$peer->id,$selected->id]),DB::table(Audit::TABLE)->count(),StaffCard::$sends];
+$original=$before();
+$q=$review($row);
+same([8500,null,'close_unsent','none'],[$q['refundable_minor'],$q['lines'][$id]['cost'],$q['lines'][$id]['effect'],$q['lines'][$hosting->id]['effect']],'Only saved charges are shown and unsent work will close');
+same($original,$before(),'Review changes neither request nor payment');
+$grant(array_diff($rights,[Staff::COSTS]));
+$refused(fn()=>$review($row));
+$refused(fn()=>$decide($row,$q,$split));
+$withoutStop=array_diff($rights,[StaffHoldingReview::permission('stop')]);
+$grant($withoutStop);
+$restricted=$review($row)['lines'];
+same(['wait',true,0,null,true],[$restricted[$id]['effect'],$restricted[$id]['refusal']!==null,$restricted[$id]['suggested_minor'],
+    $restricted[$hosting->id]['refusal'],$restricted[$hosting->id]['suggested_minor']>0],'Missing stop permission disables only the line that would change auto-renew');
+$refused(fn()=>$decide($row,$q,$split));
+$grant($rights);
+StaffCard::$wrongAmount=true;
+$refused(fn()=>$decide($row,$q,$split));
+same(1,StaffCard::$requests,'Only the authorized decision reached reservation');
+same($original,$before(),'Bad gateway proof rolls back closure, service, preference, evidence, audit and reservation');
+StaffCard::$wrongAmount=false;
+$result=$decide($row,$q,$split);
+same([1000,[$id],[$id],1],[$result['amount_minor'],$result['closed_item_ids'],$result['auto_renew_off_item_ids'],StaffCard::$sends],'One summed reservation closes the whole selected request');
+same(['rejected','cancelled',false,true],[$selected->fresh()->state,$selected->domain->service->fresh()->status,
+    $selected->domain->fresh()->renewal_policy['owner_auto_renew'],$peer->domain->fresh()->renewal_policy['owner_auto_renew']??true],'Other domain keeps its renewal preference');
+same($staff->id,DB::table(Audit::TABLE)->where('kind','owner_auto_renew')->value('actor_id'),'Real staff actor changed auto-renew');
+$after=$before();
+same($result,$decide($row,$q,$split),'Same review replays the original result');
+$refused(fn()=>$decide($row,$q,[$id=>400,$hosting->id=>600]));
+same([$after,2],[$before(),StaffCard::$requests],'Replay and changed split never call the gateway again');
+$grant($withoutStop);
+$next=$review($row);
+same(null,$next['lines'][$id]['refusal'],'A domain already off needs no stop permission');
+$grant($rights);
+same([7500,300,700,10000,0],[$next['refundable_minor'],$next['lines'][$id]['returned_minor'],$next['lines'][$hosting->id]['returned_minor'],
+    PricingRule::minor($bill->fresh()->total),$bill->adjustmentNotes()->count()],'The prior local credit and each staff share count once while the debt remains');
+$noRetry($selected);
+
+// A queued registration still looks unsent on the request row after its worker takes the claim.
+$claimed=$new(placeholderComFixtureName('staff-claimed-placeholder.com'));
+$payment=$cardFor($claimed->invoice);
+$beforeClaim=$review($payment);
+expect($claims->claim($claimed->id)!==null,'Worker claimed the unsubmitted request');
+same(['queued','wait'],[$claimed->fresh()->state,$review($payment)['lines'][$claimed->invoice_item_id]['effect']],'A claim on the attempt blocks a queued request');
+$refused(fn()=>$decide($payment,$beforeClaim,[$claimed->invoice_item_id=>200]));
+
+// The same paid renewal must wait after send and can be kept once confirmed.
+[$op,$domain,$binding,$invoice]=$makeRenewal(placeholderComFixtureName('staff-renew-placeholder.com'));
+$payment=$cardFor($invoice);
+$line=$op->invoice_item_id;
+$old=$review($payment);
+$unsent=$old['lines'][$line];
+same(['wait',0,true],[$unsent['effect'],$unsent['suggested_minor'],str_contains($unsent['refusal']??'','Cancel and refund')],'An unsent renewal requires cancellation through the request');
+$refused(fn()=>$decide($payment,$old,[$line=>200]));
+[$renew,$wire,$completion]=$compose($binding);
+same('pending',$renew->run($op->id,$wire)->state,'Registrar has accepted the request');
+same('wait',$review($payment)['lines'][$line]['effect'],'An unconfirmed term cannot be refunded');
+$refused(fn()=>$decide($payment,$old,[$line=>200]));
+$state->expiry='2028-10-18'; $state->charge='8.00';
+$done=$completion->run($op->id);
+same('succeeded',$done->state,'The actual renewal charge and term were confirmed');
+$refused(fn()=>$decide($payment,$old,[$line=>200]));
+$keep=$review($payment);
+same(['keep',$done->cost['actual']],[$keep['lines'][$line]['effect'],$keep['lines'][$line]['cost']],'Show the confirmed renewal charge');
+$decide($payment,$keep,[$line=>200]);
+$policy=RenewalStop::read($domain->fresh());
+same([true,false,'2028-10-18'],[RenewalStop::ownerOff($policy),RenewalStop::blocked($policy),$domain->fresh()->provider_expires_at->format('Y-m-d')],'Keep current term and permit manual renewal');
+DB::transaction(fn()=>$invoice->adjustmentNotes()->create(['type'=>'credit','amount'=>'-2.00','description'=>'Separate adjustment','status'=>App\Enums\AdjustmentNoteStatus::Active]));
+same($keep['lines'][$line]['share_minor']-200,$review($payment)['lines'][$line]['remaining_minor'],'The later note does not deduct the same refund again');
+
+// A separate, unpaid renewal cannot spend the completed registration's payment.
+[$pending,$domain,,$unpaid]=$makeRenewal(placeholderComFixtureName('staff-unpaid-placeholder.com'),false);
+$purchase=$domain->operations()->where('action','register')->sole();
+$payment=$cardFor($purchase->invoice);
+$untouched=fn()=>[$pending->fresh()->getRawOriginal(),$unpaid->fresh()->getRawOriginal(),$unpaid->adjustmentNotes()->count(),$unpaid->transactions()->count()];
+$before=$untouched();
+$quote=$review($payment);
+same('keep',$quote['lines'][$purchase->invoice_item_id]['effect'],'An unpaid renewal permits refunding the completed term');
+$decide($payment,$quote,[$purchase->invoice_item_id=>200]);
+same($before,$untouched(),'The unpaid request and invoice stay intact');
+$nativeSuccessful=true;

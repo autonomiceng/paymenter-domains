@@ -128,6 +128,7 @@ final class ReceiptReturns
     public static function retryableLine(Operation $op): bool
     {
         try{
+            if(RefundCandidates::staffClosed($op)){return false;}
             if($op->return_to===null){return true;}
             $money=InvoiceMoney::project((int)$op->invoice_id);
             if(!$op->returnDecided()){return !self::plans($op,$money);}
