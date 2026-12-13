@@ -108,7 +108,9 @@ foreach (['/domains', '/domains/register', '/domains/pricing'] as $url) {
     if ($url === '/domains') { same(false, $view->getData()['transfersOffered'], 'No transfer link after all TLD transfers are turned off'); }
     else {
         same(599, count($view->getData()[$url === '/domains/register' ? 'endings' : 'rows']), 'Every offered registration remains visible');
-        expect(str_contains($html, 'scaleaa') && str_contains($html, 'scalexa'), 'Real Blade renders the first and last catalogue rows');
+        expect(str_contains($html, 'scaleaa'), 'Both views render the first price');
+        if ($url === '/domains/pricing') { expect(str_contains($html, 'scalexa'), 'All prices includes the last catalogue row'); }
+        else { expect(str_contains($html, route('domains.domains.pricing')), 'The registration preview links to the full catalogue'); }
     }
 }
 same($before, $reads->calls, 'All three page GETs make zero registrar calls');

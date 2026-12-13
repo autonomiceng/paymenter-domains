@@ -69,7 +69,7 @@
                     </tbody>
                 </table>
             </div>
-            <p id="domains-price-empty" role="status" class="domains-panel__b" hidden>No TLDs match your filter.</p>
+            <div id="domains-price-empty" class="domains-panel__b domains-price-filter" hidden><span role="status">No results</span><button class="domains-btn domains-btn--secondary" type="button">Clear filters</button></div>
         </section>
         @include('domains::partials.price-filter')
     @endif

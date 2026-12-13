@@ -396,7 +396,9 @@
 @media (max-width: 640px) { .domains .domains-tap { display: inline-flex; align-items: center; min-height: 44px; } }
 @media (max-width: 719px) {
     .domains .domains-pricelist.domains-stackable tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .domains .domains-pricelist.domains-stackable tbody th { display: block; padding: 0; border: 0; grid-column: 1 / -1; }
+    .domains .domains-pricelist:not(:has(tbody tr:not([hidden]))) thead { position: static; clip: auto; display: block; width: auto; height: auto; }
+    .domains .domains-pricelist.domains-stackable thead th { padding: 0; border: 0; text-align: left; }
+    .domains .domains-pricelist.domains-stackable th:first-child { display: block; padding: 0; border: 0; grid-column: 1 / -1; }
     .domains .domains-pricelist.domains-stackable td[data-label]::before { display: block; }
 }
 
