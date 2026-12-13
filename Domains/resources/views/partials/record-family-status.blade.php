@@ -8,6 +8,6 @@
     {{ \Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::value($family, $reader) }}
 @endif
 </span>
-@if (empty($family['read_failed']) && $family['state'] !== 'unknown' && $family['at'] && strtotime($family['at']) !== strtotime($readAt ?? ''))
+@if (empty($family['read_failed']) && empty($family['limited']) && $family['state'] !== 'unknown' && $family['at'] && strtotime($family['at']) !== strtotime($readAt ?? ''))
 <span class="domains-sub">Checked @include('domains::partials.moment',['at'=>$family['at'], 'dateOnly'=>!$staff])</span>
 @endif

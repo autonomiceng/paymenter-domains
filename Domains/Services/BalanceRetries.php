@@ -18,8 +18,7 @@ final class BalanceRetries
     public const LEGACY_CODE='write_acceptance_required';
     public const REVIEW_CODES=['balance_retry_funding_changed','balance_retry_authority_changed','balance_retry_setup_changed'];
     public const CODES=[...self::INITIAL_CODES,...self::REVIEW_CODES,'write_rate_limited','processing'];
-    public const MESSAGE='Not sent: registrar balance too low. Add funds.';
-    public const READ_STOPPED="It won't retry by itself. Release to try again, or cancel and refund.";
+    public const MESSAGE='The registrar balance is too low to send this order, so add funds.';
     /** Work needing locked admission or diagnosis, even if its current proof can no longer authorize sending. */
     public static function pending(Operation $op): bool
     {
@@ -67,7 +66,7 @@ final class BalanceRetries
         // One durable alert and one native inbox receipt for this hold, regardless of retry count.
         if(Schema::hasTable('domains_obligation_alerts')){ObligationAlerts::record($op->domain,'operation_review',$now->getTimestamp(),(int)$op->id);}
         $key=($stopped?'read-hold:':'balance-hold:').$op->operation_key.':'.$op->authority_generation.':'.$retry->record['held_at'];
-        // The request page carries the next step (MESSAGE or READ_STOPPED) and its actions.
+        // The request page carries the next step and its actions.
         $line=\Paymenter\Extensions\Servers\Domains\Admin\Support\Labels::action($op->action).' of '.$op->domain->domain.($stopped?' stopped retrying.':' is waiting for registrar funds.');
         $id=(int)$op->id;
         DB::afterCommit(static fn()=>\Paymenter\Extensions\Servers\Domains\Admin\Support\StaffAlert::send(

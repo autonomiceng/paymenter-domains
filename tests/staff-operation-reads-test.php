@@ -95,13 +95,13 @@ same($original,array_diff_key($captured->fresh()->acquisitionAttempt()?->attempt
 [$deferred]=$prepare(placeholderComFixtureName('staff-deferred-placeholder.com'),'captured');
 $observation->fault='send_guard';
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$deferred->id])->callAction('recheck')
-    ->assertNotified('Check delayed')->assertSee('Check delayed')->assertSee('Our sending settings paused this check.')->assertSee('The next check is at')->assertSee('UTC')->assertDontSee('Status checked');
+    ->assertNotified('Check delayed')->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at($deferred->fresh()->policy['status_check']['next_at']))->assertDontSee('Status checked');
 same('deferred',$deferred->fresh()->policy['status_check']['outcome'],'Guard refusal is saved as deferred, never checked');
 expect($deferred->fresh()->policy['status_check']['next_at']>$clock->now()->getTimestamp(),'Deferred read has an automatic next due time');
 // A lost reply retains its staff answer boundary and cannot claim a completed read.
 [$uncheckable]=$prepare(placeholderComFixtureName('staff-no-reply-placeholder.com'),'null');
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$uncheckable->id])->callAction('recheck')
-    ->assertNotified('Enom has not answered yet')->assertSee('Ask Enom to check this attempt.')->assertSee('You can record Enom’s answer after Oct 19, 2026, 12:00 PM UTC.')->assertDontSee('Status checked');
+    ->assertNotified('Enom has not answered yet')->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at($uncheckable->fresh()->policy['status_check']['answer_after']))->assertDontSee('Status checked');
 same('awaiting_answer',$uncheckable->fresh()->policy['status_check']['outcome'],'Lost reply retains the registrar answer state');
 same((new \DateTimeImmutable(($uncheckable->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']))->modify('+24 hours')->getTimestamp(),$uncheckable->fresh()->policy['status_check']['answer_after'],'Staff answer waits 24 hours from this dispatch');
 expect(in_array(ReadCommand::Info,$observation->calls,true),'A lost Enom reply still reads the domain before staff ask for a case');
@@ -344,7 +344,7 @@ $reconcile->run($lost->id); $lost->refresh();
 same(['owned'=>true,'expiry'=>'2027-10-18','expiry_precision'=>'date','charge_confirmed'=>false],$lost->policy['status_check']['facts'],'Domain facts are kept without inventing an original charge');
 same('awaiting_answer',$lost->policy['status_check']['outcome'],'Unknown original charge still needs the registrar answer');
 same(1,$lost->policy['reconciliation']['polls'],'A completed read of a lost reply counts toward the read limit');
-Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$lost->id])->assertActionVisible('enom_answer')->assertSee('The original charge is still unconfirmed.');
+Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$lost->id])->assertActionVisible('enom_answer')->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Support\SupportDetails::LABEL);
 // While an automatic check is scheduled the system can still read the result, so the page sends no one to the registrar's support yet.
 $readPolicy=$lost->fresh()->policy;
 $lost->fresh()->update(['policy'=>[...$readPolicy,'status_check'=>[...$readPolicy['status_check'],'outcome'=>'checked','next_at'=>$clock->now()->getTimestamp()+3600]]]);

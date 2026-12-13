@@ -5,9 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionAuthority, AcquisitionDispatch, AcquisitionRetryProof, OperationAttempts, Operations, ProfileAttempt};
-/** A paid NameSilo order held at its contact step with nothing sent: the purchase was never sealed and the order's own
- * contact creation is still waiting or proved unsent. Callers hold the operation locks; the contact step is read under them. */
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionAuthority, AcquisitionDispatch, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, OperationAttempts, Operations, ProfileAttempt};
+/** Contact creation and purchase have separate grants. A saved contact can be read again, never recreated. */
 final class ContactProfileHold
 {
     public const CODE='contact_profile_proof_required';
@@ -34,6 +33,12 @@ final class ContactProfileHold
         try{$matches=ProfileAttempt::load((int)$op->id)?->payloadDigest===OperationClaims::payloadDigest($op);}catch(\DomainException){$matches=false;}
         return $matches?self::RETRY_ENDED:self::RETRY_BLOCKED;
     }
+    private static function registrationHold(Operation $op): bool
+    {
+        return $op->state === 'held' && $op->safe_code === self::CODE && $op->action === 'register' && $op->funding_basis === 'paid_invoice';
+    }
+    public static function awaitingReadback(Operation $op): bool
+    { return self::registrationHold($op) && self::savedForRecovery($op, DB::transactionLevel() > 0) !== null; }
     public static function forReadmission(Operation $op, \DateTimeImmutable $now, bool $lock = false): ?ProfileAttempt
     {
         if (!Operations::replaceable(OperationAttempts::purchaseSend($op), $now)) { return null; }
@@ -41,6 +46,9 @@ final class ContactProfileHold
             || AcquisitionRetryProof::moneyRelease($op,$now))) { return null; }
         if ($op->state === 'held' && $op->safe_code === 'registrar_read_failed'
             && ($op->policy['read_retries'] ?? 0) >= BalanceRetries::READ_LIMIT) { return null; }
+        // Older holds have no schedule. Once a check is scheduled, only its admission or staff may restart it.
+        if (self::registrationHold($op) && (AcquisitionResult::continuation($op, $lock)?->lane === AcquisitionLane::ContactWait
+                || ContactStepRetries::exhausted($op))) { return null; }
         return self::savedForRecovery($op, $lock);
     }
 
@@ -70,7 +78,7 @@ final class ContactProfileHold
             $cleared = $forReturn && $op->action === 'transfer' && $op->state === 'rejected'
                 && ($op->policy['code_cleared'] ?? null) === true;
             if (!self::bound($row, $op, checkPayload: !$forReturn || $saved, cleared: $cleared)) { return false; }
-            return ($saved && $op->safe_code !== self::CODE)
+            return ($saved && ($op->safe_code !== self::CODE || self::awaitingReadback($op)))
                 || (self::unsentContact($row) && ($forReturn || !$row->dispatched()));
         } catch (\Illuminate\Database\QueryException|\Illuminate\Contracts\Encryption\DecryptException|\JsonException|\DomainException) { return false; }
     }

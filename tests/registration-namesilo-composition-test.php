@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{Action, AdmittedOperation, Driver
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\ProfileAttempt;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, PurchaseSendState};
-use Paymenter\Extensions\Servers\Domains\Services\ContactProfileHold;
+use Paymenter\Extensions\Servers\Domains\Services\{ContactProfileHold, ContactStepRetries, RuntimeDispatch};
 use Paymenter\Extensions\Servers\Domains\Services\DomainSummaries;
 $makeEngine($binding,$exchange);
 $attacker = new class extends RegistrationTransport {
@@ -37,7 +37,12 @@ same(null, $result->acquisitionAttempt()?->attempt(), 'Missing desired servers c
 same($op->safe_code, $result->safe_code, 'No unrecoverable hold is invented before owner setup');
 same($before, $registration->calls, 'No profile or purchase without desired servers');
 
-$registration->mode = 'wrongcontact';
+// NameSilo acknowledges creation before the new profile appears in the targeted listing.
+$makeEngine($binding, static function ($origin, $command, $params, $timeout) use ($exchange): string {
+    $body = $exchange($origin, $command, $params, $timeout);
+    return $command === 'contactList' && $params !== []
+        ? '{"request":{"operation":"contactList"},"reply":{"code":300,"contact":[]}}' : $body;
+});
 $registration->calls = [];
 $op = $nsNew(placeholderComFixtureName('profile-composition-recovery-placeholder.com'));
 $held = $runRegistration($op)->fresh();
@@ -48,7 +53,10 @@ same(null, $held->acquisitionAttempt()?->reply(), 'No purchase reply is invented
 same(['contactAdd', 'contactList'], $registration->calls, 'Contact refusal reaches no purchase');
 same('created', ProfileAttempt::load($held->id)->state(), 'Contact ledger retains the received create reply');
 
-$registration->mode = '300';
+$dispatch = new RuntimeDispatch($clock);
+same(null, $dispatch->route($held, false), 'A scheduled contact read waits for its due time');
+$clock->instant = $clock->now()->modify('+'.ContactStepRetries::WAITS[0].' seconds');
+same('acquisition', $dispatch->route($held, false)[2] ?? null, 'The due check queues the original order');
 $makeEngine($binding, $exchange);
 $result = $engine->execute($held->id);
 $assertRetained($result, []);

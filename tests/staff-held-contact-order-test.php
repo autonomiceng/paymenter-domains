@@ -1,6 +1,5 @@
 <?php
-// A paid NameSilo order held at its contact step with nothing sent: staff Release sends it once; Cancel and refund
-// cancels the order and its service, then refunds once. Both are refused once anything went to NameSilo.
+// A paid NameSilo order held at its contact step before purchase. A saved profile can be checked again.
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
@@ -12,8 +11,10 @@ require_once __DIR__.'/Support/fixture-checkpoint.php';
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\{Auth,Cache,DB};
 use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{OperationActions,RequestFacts};
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\{ListOperations,ViewOperation};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{NavigationCount,OperationActions,RequestFacts,RequestRows};
+use Paymenter\Extensions\Servers\Domains\Presentation\State;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Money,SendState};
@@ -39,11 +40,14 @@ $changed='This request changed. Reload the page and try again.';$original='This 
 
 // The order's own contact grant, as the installed runtime gives it: a local cap refusal stops before any send.
 $grants=new OfflineProfileReservation($binding);
-$sent=(object)['contactAdd'=>0,'registerDomain'=>0,'readFails'=>false];
+$sent=(object)['contactAdd'=>0,'registerDomain'=>0,'unlisted'=>false,'reads'=>[]];
 $wire=static function($origin,$command,$parameters,$timeout)use($exchange,$sent,$grants):string {
     if($command==='contactAdd'){$grants->consumed=true;$sent->contactAdd++;}
     if($command==='registerDomain'){$sent->registerDomain++;}
-    if($command==='contactList'&&$parameters!==[]&&$sent->readFails){throw new RuntimeException('Synthetic readback loss');}
+    if($command==='contactList'&&$parameters!==[]&&$sent->unlisted){
+        $sent->reads[]=$parameters;
+        return '{"request":{"operation":"contactList"},"reply":{"code":300,"contact":[]}}';
+    }
     return $exchange($origin,$command,$parameters,$timeout);
 };
 $compose=static function()use($binding,$claims,$clock,$grants,$wire,$freshBindings,&$engine):DomainOperations {
@@ -283,21 +287,54 @@ same($auditAfter,$op->fresh()->policy['staff_actions'],'The refused duplicate re
 same($sends+1,MoneyReceiptGateway::$sends,'Never a second refund');
 echo "A failed refund keeps the cancel and retries once.\n";
 
-// Once the contact step may have reached NameSilo, both actions are refused.
+// A known ID that never appears in contactList leaves the purchase unsent and the payment under staff control.
+$staffCount=static function():int {
+    NavigationCount::forget('requests');
+    return (int)OperationResource::getNavigationBadge();
+};
+$otherRequests=$staffCount();
+$filtered=static function(string $key)use($staff){
+    $list=Livewire::actingAs($staff)->test(ListOperations::class)->filterTable('status',[$key]);
+    return $list->set('tableDeferredFilters',$list->get('tableFilters'))->call('applyTableFilters');
+};
 $op=$nsNew(placeholderComFixtureName('held-contact-sent-placeholder.com'));
 $op->update(['payload'=>$op->payload+['nameservers'=>['ns1.provider.example','ns2.provider.example'],'privacy'=>false]]);
-$sent->readFails=true;$before=$sent->contactAdd;$held=$execute($op);$sent->readFails=false;$clock->instant=$clock->now()->modify('+60 seconds');Auth::login($staff);
-same(['held','contact_profile_proof_required'],[$held->state,$held->safe_code],'A contact step that sent holds the order');
-same([$before+1,'created'],[$sent->contactAdd,ProfileAttempt::load($op->id)->state()],'The contact reached NameSilo');
-$held=$held->fresh();$money=[$nativeMoney(),$serviceStatus($held),MoneyReceiptGateway::$sends];
-expect(!HeldRelease::offered($held,$clock->now())&&!OperationActions::relevant('refund',$held),'Neither action is offered after a contact send');
-try{$run($held,'refund');throw new LogicException('Cancel and refund must be refused after a contact send');}
-catch(Paymenter\Extensions\Servers\Domains\Services\OperationRefused $error){same(Paymenter\Extensions\Servers\Domains\Services\OperationFailure::ProviderEvidence,$error->reason,'Refusal identifies registrar evidence');}
-$refused(fn()=>$run($held->fresh(),'release'),'Release is refused after a contact send',$original);
-same(['held','contact_profile_proof_required'],[$held->fresh()->state,$held->fresh()->safe_code],'The hold is kept');
-same($money,[$nativeMoney(),$serviceStatus($held),MoneyReceiptGateway::$sends],'No money moves and the service is unchanged');
-same($before+1,$sent->contactAdd,'Nothing more is sent');
-echo "Both actions are refused once anything reached NameSilo.\n";
+$viaGateway($op,'receipt_held_contact_unlisted');
+$sent->unlisted=true;$before=[$sent->contactAdd,$sent->registerDomain,MoneyReceiptGateway::$sends];
+$held=$execute($op)->fresh();Auth::login($staff);
+$profile=ProfileAttempt::load($op->id);
+same(['held',ContactProfileHold::CODE,'created',true],[$held->state,$held->safe_code,$profile->state(),$profile->dispatched()],'Only contact creation reached NameSilo');
+$restricted=staffUser([Staff::VIEW]);
+$page=fn($actor)=>Livewire::actingAs($actor)->test(ViewOperation::class,['record'=>$op->id]);
+$page($restricted)->assertActionHidden('release')->assertActionHidden('refund');
+$page($staff)->assertActionVisible('release')->assertActionVisible('refund');
+$filtered('in_progress')->assertCanSeeTableRecords([$held]);
+$filtered('under_review')->assertCanNotSeeTableRecords([$held]);
+same($otherRequests,$staffCount(),'Automatic contact checks leave the staff count unchanged');
+foreach(ContactStepRetries::WAITS as $wait){
+    same(State::Checking,RequestRows::state(RequestFacts::status($held),$held),'A scheduled contact check waits on the registrar');
+    $notice=RequestFacts::notice($held);
+    same($clock->now()->getTimestamp(),$notice['last_check']??null,'Staff see the last contact check');
+    same($clock->now()->getTimestamp()+$wait,$notice['next_check']??null,'Staff see the next scheduled contact check');
+    $clock->instant=$clock->now()->modify('+'.$wait.' seconds');
+    expect(ContactStepRetries::readmit($op->id,$clock),'A due check queues the order');
+    $held=$execute($op->fresh())->fresh();
+}
+same(null,(new Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch($clock))->route($held,false),'The scheduler stops after the last check');
+same(null,MoneyFacts::authorization($held),'Automatic contact checks never authorize refunds');
+same(State::UnderReview,RequestRows::state(RequestFacts::status($held),$held),'Staff decide once automatic checks stop');
+$filtered('in_progress')->assertCanNotSeeTableRecords([$held]);
+$filtered('under_review')->assertCanSeeTableRecords([$held]);
+same($otherRequests+1,$staffCount(),'The stopped contact check adds one request to the staff count');
+$page($staff)->assertActionVisible('release')->assertActionHasLabel('release','Check now')->assertActionVisible('refund')->callAction('release')->assertHasNoActionErrors();
+same('queued',$op->fresh()->state,'Check now queues a fresh check');
+$held=$execute($op->fresh())->fresh();
+same(array_fill(0,2+count(ContactStepRetries::WAITS),['contact_id'=>$profile->providerId]),$sent->reads,'Every check reads the same contact');
+$page($staff)->callAction('refund',['reason'=>'Customer cancelled the order'])->assertHasNoActionErrors();
+same(['rejected','original_payment',$before[0]+1,$before[1],$before[2]+1],
+    [$op->fresh()->state,MoneyFacts::returnOf($op->fresh())['to']??null,$sent->contactAdd,$sent->registerDomain,MoneyReceiptGateway::$sends],
+    'Only staff cancellation returns the payment once, with one contact creation and no purchase');
+$sent->unlisted=false;
 
 // The saved contact step is bound to the original payload, so changed details cannot be released with it.
 $op=$resetHeld();

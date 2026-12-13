@@ -21,7 +21,7 @@ final class HistoryRecovery
 {
     public const NAME='history_recovery';
     public const CAUSE='Enom’s reply was lost.';
-    public const TOO_OLD='Enom’s reply was lost and this is too old to check in its order history. Ask Enom if this renewal went through.';
+    public const TOO_OLD='Ask Enom whether the renewal went through because its reply was lost and its order history no longer covers it.';
     private const REASON='Turned on from the held request.';
     /** Fixture values from the synthetic TEST renewal scenario (tests/Support/enom-test-renewal.php), not measured from Enom, so Live never gets this action. */
     private const TIMEZONE='America/Los_Angeles',LAG=60,RETENTION=86400;

@@ -4,29 +4,42 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Filament\Actions\Action;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\{Operations\Authority\AcquisitionAttempt, Operations\Authority\OperationAttempts, Operations\Authority\StepKey, Presentation\StaffTime};
+use Paymenter\Extensions\Servers\Domains\{Operations\Authority\AcquisitionAttempt, Operations\Authority\PurchaseFinalAnswer, Operations\Authority\OperationAttempts, Operations\Authority\StepKey, Presentation\StaffTime};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
 use Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers;
+use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections;
 /** The facts registrar support needs to find one request, as plain text for a support ticket. It reads only; nothing is sent. */
 final class SupportDetails
 {
     public const LABEL='Copy details for support';
+    public static function questions(Operation $op): array
+    {
+        $facts = PurchaseFinalAnswer::attempt($op);
+        $results = RegistrarAnswers::results($op, $facts, RegistrarAnswers::correction($op, $facts));
+        $questions = [];
+        foreach ($results as $result => $fields) {
+            $review = isset($fields['all_orders_reviewed']) ? $fields['all_orders_reviewed'].' and ' : '';
+            $reference = ($fields['order_reference'] ?? '').(isset($fields['match']) ? ' '.$fields['match'] : '');
+            $questions[$result] = match ($result) {
+                'accepted' => 'Please confirm '.$fields['confirmed'].(isset($fields['match']) ? ' under ' : (isset($results['not_processed']) ? '. If so, give the ' : ' and give the '))
+                    .$reference.(isset($fields['processed_at']) ? ' and '.$fields['processed_at'] : '').'.',
+                'not_processed' => (isset($results['accepted']) ? 'If not, confirm' : 'Please confirm').' that '.$review.$fields['confirmed'].'.',
+                'transfer_rejected' => (isset($fields['match']) ? 'Please confirm ' : 'Please give the ').$reference.(isset($fields['transfer_status']) ? ' and '.$fields['transfer_status'] : '')
+                    .'. Confirm '.$review.$fields[TransferRejections::FINAL].'. State the '.$fields['charge'].' and '.$fields['registrar_refund'].' in USD, including zero for either.',
+            }.(isset($fields['case_reference']) ? ' Include the '.$fields['case_reference'].' and '.$fields['evidence'].'.' : '');
+        }
+        return $questions;
+    }
     public static function text(Operation $op): string
     {
         $account=RequestReads::account($op);
         $at=self::requestTime($op);
-        $sent=$at===null?null:StaffTime::utc($at);
-        $order=$op->provider_order_id??($op->action==='transfer'?(RegistrarAnswers::readable($op)?$op->acquisitionAttempt()?->reply()['evidence']['evidence']['transferReference']??null:null):RegistrarAnswers::capturedReference($op));
-        $ask=$op->action==='transfer'?'Please confirm the final status of this transfer and any charge or refund on our account.'
-            :'Please confirm whether this request created an order or charged our account.';
-        $lines=[$ask,'',
+        return implode("\n",[implode(' ',self::questions($op)),'',
             'Account: '.($account['value']??'Not found').($account['sub']!==null&&$account['value']!==null?' ('.$account['sub'].')':''),
             'Domain: '.($op->domain?->domain??'Not found'),
             'Action: '.Labels::action($op->action),
-            'Request time (UTC): '.($sent??'Not recorded'),
-            'Our reference: Request #'.$op->id,
-            ...(is_string($order)&&$order!==''?['Order number: '.$order]:[])];
-        return implode("\n",$lines);
+            'Request time (UTC): '.($at===null?'Not recorded':StaffTime::utc($at)),
+            'Our reference: Request #'.$op->id]);
     }
     /** When the request went to the registrar, in UTC, or null when it was not recorded or cannot be read.
      * A renewal's send time is its sealed attempt row; other actions keep it in the retained record. */

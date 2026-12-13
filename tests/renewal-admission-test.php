@@ -14,7 +14,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenew
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAdmission, RenewalDecision};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts;
 [$original, $binding] = $prepare(placeholderComFixtureName('renew-held-placeholder.com'));
 same('succeeded', $reconcile->run($original->id)->state, 'Prior completion uses real reconciliation');
 $domain = $original->domain()->firstOrFail();
@@ -133,7 +134,15 @@ $clock->instant = new DateTimeImmutable('2027-10-18T11:59:59Z'); same(RenewalSta
 same('2027-10-18T12:00:00+00:00', $check()->validUntil?->format(DATE_ATOM), 'Ordinary validity never crosses expiry');
 $state->duringCommand = ReadCommand::Renewal;
 $state->during = static fn () => $clock->instant = new DateTimeImmutable('2027-10-18T12:00:01Z');
-same(RenewalCode::Changed, $check()->code, 'Annual ordinary read crossing expiry cannot bypass grace');
+$expired = $check()->code;
+same(RenewalCode::Changed, $expired, 'Annual ordinary read crossing expiry cannot bypass grace');
+$retry = RenewalDecision::hold($expired->value, retry:true, hasPayment:false);
+$queued = (new Operation)->forceFill(['action'=>'renew','domain_id'=>$domain->id,'server_id'=>$binding->serverId,
+    'registrar_key'=>'enom','account_fingerprint'=>$binding->fingerprint,'state'=>$retry['state'],'safe_code'=>$retry['safe_code'],
+    'policy'=>['renewal_execution'=>$retry['renewal_execution']]]);
+$notice = RequestFacts::notice($queued, []);
+same(['info',null,null], [$notice['tone']??null,$notice['link']??null,$notice['action']??null],
+    'An unfinished renewal check is waiting for a retry without staff intervention');
 $state->duringCommand = null;
 $clock->instant = new DateTimeImmutable('2027-10-18T12:00:00Z');
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.renewal'=>true]);

@@ -332,7 +332,8 @@ Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->call
 $fresh=$op->fresh();same([$reads+1,$observed+1,null],[count($fresh->policy['captured_charge_reads']),count($fresh->policy['captured_charge_observations']),collect($fresh->policy['captured_charge_observations'])->last()['proof']],'The audited read after expiry is retained as unavailable');
 same($calls,count($state->calls),'Expired history makes no registrar read');$calls=count($state->calls);$completion->run($op->id);same([$calls,$observed+1],[count($state->calls),count($op->fresh()->policy['captured_charge_observations'])],'The used read is not taken again');
 $notice=\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($op->fresh());
-same(null,$notice['action'],'Expired history offers no read that cannot settle the charge');expect(str_contains($notice['body'],'Ask Enom if this renewal went through.'),'Expired history names the next step');
+same(null,$notice['action']??null,'Expired history offers no read that cannot settle the charge');
+Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->assertSeeText($notice['title']);
 same([$rawProof,'uncertain',true],[[renewalRecord($fresh),$fresh->getRawOriginal('cost')],$fresh->state,$d->fresh()->renewal_policy['automatic_spend_paused']],'Expired history keeps the frozen proof, cost, hold and spending pause');
 same($writes,$state->writes,'Expired history sends nothing');DB::transaction(fn()=>HistoryAcceptances::revokeLocked($b,Action::Renew));$clock->instant=$clockBefore;
 };

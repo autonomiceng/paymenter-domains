@@ -506,7 +506,7 @@ class ViewDomain extends RecordDetailPage
         if ($family['label']==='DS records'&&is_string($fact['value'])&&$fact['value']!==\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ) { $fact['value']='DNSSEC: '.$fact['value']; }
         if ($family['kind']==='dns'&&$family['state']==='complete') { $fact['asOf']=$family['at']; }
         if (($fact['asOf']??null)===$this->familyState()['at']) { unset($fact['asOf']); }
-        if ($family['limited']??false) { return $this->row($family['label'],[...$fact,'sub'=>$family['staff']],$side); }
+        if ($family['limited']??false) { return $this->row($family['label'],[...$fact,'value'=>DomainRows::family($family)],$side); }
         $row=$this->row($family['label'],$family['state']==='complete'?[...$fact,'read'=>'complete']:$fact,$side);
         if (!in_array($family['state'],['complete','unknown'],true)&&!isset($fact['progress'])&&!in_array($fact['tone']??null,['danger','warning'],true)) { $row->result(DomainRows::family($family)); }
         return $row;
@@ -515,8 +515,8 @@ class ViewDomain extends RecordDetailPage
     private function side(string $label, array $fact, array $edits, ?Action $review): array
     {
         if ($label==='Renewal') {
-            // On a row that says Off, Stop shows only when the row says what it still stops.
-            $buttons=array_filter(['stop','resume'],fn(string $name)=>(($this->cachedActions[$name]??null)?->isVisible()??false)&&($name!=='stop'||$fact['value']!=='Off'||str_contains((string)$fact['sub'],'blocks both')));
+            // Only the customer's own Off leaves manual renewal to block.
+            $buttons=array_filter(['stop','resume'],fn(string $name)=>(($this->cachedActions[$name]??null)?->isVisible()??false)&&($name!=='stop'||$fact['value']!=='Off'||($fact['ownerOff']??false)));
             return [...array_map(fn(string $name)=>$this->cachedActions[$name],array_values($buttons)),...($review?[$review]:[])];
         }
         if ($label==='Open alerts') { return $review?[$review]:[]; }

@@ -35,8 +35,8 @@ final class RequestHoldReasons
     ];
     // Owner, next step, destination, link label. Causes remain the closed vocabulary in Labels::reason.
     private const FIXES=[
-        'staff'=>['Staff','release the hold after reviewing the saved order',null,null],
-        'new_account'=>['Staff','review the customer’s payments, then confirm this domain or cancel and refund it',null,null],
+        'staff'=>['Staff','review the saved order',null,null],
+        'new_account'=>['Staff','review the customer’s payments',null,null],
         'orders'=>['Staff','turn Orders on for this registrar account','registrars','Go to Orders switch'],
         'balance'=>['Staff','add funds to the registrar account','registrars','Go to balance'],
         'feature'=>['The site administrator','enable this request type in the registrar account settings','registrars','Go to System checks'],
@@ -47,7 +47,7 @@ final class RequestHoldReasons
         'domain'=>['Staff','review the saved order and domain settings','domain',null],
         'price'=>['Staff','retry the cost check once the registrar supplies a current price','registrars','Open account'],
         'increase'=>['Staff','review the spending limit on the domain before retrying','domain',null],
-        'read'=>['Staff','retry the registrar check after its automatic retries finish',null,null],
+        'read'=>['Staff','check the registrar account',null,null],
         'limit'=>['The site administrator','check the request limit for this registrar account before retrying','registrars','Open account'],
         'membership'=>['Staff','confirm the domain is in the assigned registrar account','registrars','Open account'],
         'renewal'=>['Staff','check the domain at the registrar before retrying','domain',null],
@@ -73,7 +73,7 @@ final class RequestHoldReasons
         if($kind==='profile'){
             $blocked=ContactProfileHold::releaseBlocked($op);
             if($blocked===null&&ContactProfileHold::unsent($op,retry:true)){
-                [$owner,$step,$link,$label]=['Staff','release the hold to retry this order with its saved contact details',null,null];
+                [$owner,$step,$link,$label]=['Staff','check the saved contact details',null,null];
             }
         }
         // Release would only hold again while Orders are off; the order goes out by itself once they are on (ContactStepRetries).
@@ -81,7 +81,7 @@ final class RequestHoldReasons
             $kind='orders';[$owner,$step,$link,$label]=self::FIXES['orders'];$blocked=self::ORDERS_FIRST;
         }
         if($kind==='orders'&&$account?->processing_enabled){
-            [$owner,$step,$link,$label]=['Staff','release the hold to retry the saved order',null,null];
+            [$owner,$step,$link,$label]=['Staff','review the saved order',null,null];
         }
         if($kind==='feature'&&$account){
             $feature=match($op->action){'register'=>'registration','transfer'=>'transfer','renew'=>'renewal',default=>'management'};

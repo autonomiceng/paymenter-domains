@@ -16,7 +16,7 @@ $same=static function($expected,$actual,string $message)use($check):void{$check(
 (new Paymenter\Extensions\Servers\Domains\Services\Installation)->install();
 storefrontViews();require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Domains/routes/owned.php';app('router')->getRoutes()->refreshNameLookups();
 $now=new DateTimeImmutable('2026-11-05T12:00:00+00:00');
-$d=new Domain(['id'=>1,'domain'=>'orbit-example.com','registrar_key'=>'namesilo','server_id'=>1,'authority_generation'=>1,'account_fingerprint'=>str_repeat('a',64),'observation'=>[]]);
+$d=new Domain(['id'=>1,'domain'=>'orbit-placeholder.com','registrar_key'=>'namesilo','server_id'=>1,'authority_generation'=>1,'account_fingerprint'=>str_repeat('a',64),'observation'=>[]]);
 $record=['identity'=>ObservationRecords::identity($d),'at'=>'2026-11-04T09:00:00+00:00','sequence'=>0,'format'=>1,'capability_revision'=>'namesilo-records-1',
     'expected_families'=>['dns'=>'supported','srv'=>'unsupported','ds'=>'supported','glue'=>'supported'],
     'families'=>['dns'=>['state'=>'complete','records'=>[['name'=>'@','type'=>'CAA','address'=>'0:issue:ca.example','mx_pref'=>10,'record_id'=>'123','ttl'=>3600]]],
@@ -128,17 +128,18 @@ $stoppedTimes=storefrontDom($stoppedHtml)->query('//p[starts-with(normalize-spac
 same([[$stoppedAt,true]],array_map(fn($n)=>[$n->getAttribute('datetime'),trim($n->textContent)!==''],iterator_to_array($stoppedTimes)),'The stopped read shows its retained failure time');
 expect($failures===[],implode("; ",$failures));
 // Enom partial glue is a bounded known-host check, not a promise of enumeration.
-$enom=clone $d;$enom->registrar_key='enom';$r=$record;$r['capability_revision']='enom-records-1';$r['identity']=ObservationRecords::identity($enom);$r['families']['glue']['candidates']=['ns1.orbit-example.com','ns2.orbit-example.com'];$enom->observation=['records'=>$r];
+$enom=clone $d;$enom->registrar_key='enom';$r=$record;$r['capability_revision']='enom-records-1';$r['identity']=ObservationRecords::identity($enom);$r['families']['glue']['candidates']=['ns1.orbit-placeholder.com','ns2.orbit-placeholder.com'];$enom->observation=['records'=>$r];
 $g=array_column(RecordFamilies::read($enom,$now)['rows'],null,'kind')['glue'];
 same(['2026-11-04T09:00:00+00:00',true],[$g['at'],$g['limited']],'Checked time shown; a finished known-host check needs no review');
 foreach([Reader::Staff,Reader::Customer] as $reader){
     $value=RecordFamilies::value($g,$reader);
-    same([$g['counted'],$g['customer']],[$value->fact?->text,$value->sub],'Both readers see the known count and its limit, excluding unconfirmed candidates');
+    same($g['customer'],$value->sub,'Both readers see the limit on the registrar check');
+    expect($value->fact!==null&&$value->fact->text!==$g['counted'],'An empty partial check must differ from a complete count');
 }
-$known=clone $enom;$r['families']['glue']['records']=['ns1.orbit-example.com'=>'8.8.8.8'];$known->observation=['records'=>$r];
+$known=clone $enom;$r['families']['glue']['records']=['ns1.orbit-placeholder.com'=>'8.8.8.8'];$known->observation=['records'=>$r];
 $knownPage=RecordFamilies::owner($owned,RecordFamilies::read($known,$now));
 $glueRow=storefrontDom(view('domains::partials.owner-management',['domain'=>$knownPage,'caps'=>['glue']])->render())->query('//li[@id="glue"]')->item(0)->textContent;
-same([1,0],[substr_count($glueRow,'ns1.orbit-example.com'),substr_count($glueRow,'ns2.orbit-example.com')],'Show each confirmed host once and omit unchecked candidates');
+same([1,0],[substr_count($glueRow,'ns1.orbit-placeholder.com'),substr_count($glueRow,'ns2.orbit-placeholder.com')],'Show each confirmed host once and omit unchecked candidates');
 $safe=$existing;$safe['glue']['actions']=['glue_add'=>'/add','glue_update'=>'/update','glue_delete'=>'/delete','glue'=>'/replace'];
 $projected=RecordFamilies::owner(new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($owned),'management'=>$safe]),RecordFamilies::read($enom,$now));
 same(['glue_add','glue_update','glue_delete'],array_keys($projected->management['glue']['actions']),'Partial glue preserves individual controls and blocks whole-list replacement');
@@ -178,13 +179,13 @@ $cancelled->observation=['records'=>$r];
 expect(RecordFamilies::read($cancelled,$now)['at']!==null,'Cancellation preserves real historical inventory');
 require_once __DIR__.'/Support/staff-panel.php';require_once __DIR__.'/Support/accounts.php';
 staffPanel();storefrontViews();$binding=fixtureAccount(1,'namesilo','synthetic-stopped-records');
-$staffDomain=Domain::create([...$binding,'domain'=>'orbit-example.com','sld'=>'orbit-example','tld'=>'com','user_id'=>302,'service_id'=>402,'status'=>'active','authority_generation'=>1]);
+$staffDomain=Domain::create([...$binding,'domain'=>'orbit-placeholder.com','sld'=>'orbit-placeholder','tld'=>'com','user_id'=>302,'service_id'=>402,'status'=>'active','authority_generation'=>1]);
 $record['identity']=ObservationRecords::identity($staffDomain);
 $record['settings']['nameservers']['last_good']=['at'=>$record['at'],'facts'=>$record['settings']['nameservers']['facts']];
 $record['settings']['contacts']['last_good']=['at'=>$glueAt,'facts'=>['contacts'=>['registrant'=>['first_name'=>'Confirmed','last_name'=>'Registrant','email_address'=>'confirmed@example.net']]]];
-$record['families']['glue']=['state'=>'complete','at'=>$glueAt,'records'=>['ns.orbit-example.com'=>'192.0.2.20','ns2.orbit-example.com'=>'192.0.2.21']];
+$record['families']['glue']=['state'=>'complete','at'=>$glueAt,'records'=>['ns.orbit-placeholder.com'=>'192.0.2.20','ns2.orbit-placeholder.com'=>'192.0.2.21']];
 $hostEdit=['identity'=>$record['identity'],'action'=>'glue_update','operation_key'=>'change-glue','sequence'=>2,'confirmed'=>true,
-    'at'=>'2026-11-05T11:35:00+00:00','facts'=>['host'=>'ns2.orbit-example.com','ip'=>'192.0.2.99']];
+    'at'=>'2026-11-05T11:35:00+00:00','facts'=>['host'=>'ns2.orbit-placeholder.com','ip'=>'192.0.2.99']];
 $servers=['ns3.example.net','ns4.example.net'];
 $edit=\Paymenter\Extensions\Servers\Domains\Services\ObservationProjection::section($staffDomain,['operation_key'=>'change-delegation','at'=>$dnsAt,'facts'=>['nameservers'=>$servers]]);
 $staffDomain->update(['observation'=>['records'=>$record,'management_sequence'=>2,'sections'=>['nameservers'=>$edit],'record_reads'=>[$hostEdit]]]);
@@ -195,6 +196,13 @@ $work->insert(['server_id'=>1,'account_fingerprint'=>$staffDomain->account_finge
 $management=['nameservers'=>['label'=>'Nameservers','current'=>$servers,'actions'=>[],'recordCheckHeld'=>true],
     'contacts'=>['label'=>'Contacts','actions'=>[]],'glue'=>['label'=>'Glue records','records'=>[],'actions'=>['glue_add'=>'/add'],'url'=>'/add']];
 $requested=new \Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($owned),'management'=>$management,'owner'=>['name'=>'Requested Owner','email'=>'requested@example.net']]);
+$checkHost=static function(DOMXPath $dom,DOMNode $row,string $reader,string $host,string $ip,string $when)use($check,$same):void{
+    $entry=$dom->query('.//li[contains(., "'.$host.'")]',$row)->item(0);
+    $staff=$reader==='staff';
+    $check($entry&&str_contains($entry->textContent,$ip)===$staff,$reader.' address for '.$host);
+    $date=$entry?$dom->query('.//time',$entry)->item(0)?->getAttribute('datetime'):null;
+    $same($staff?strtotime($when):substr($when,0,10),$staff&&$date?strtotime($date):$date,$reader.' confirmation for '.$host);
+};
 foreach(['edit'=>'read_failed','held'=>'read_deadline'] as $case=>$code){
     if($case==='held'){
         $saved=$staffDomain->observation;
@@ -223,15 +231,12 @@ foreach(['edit'=>'read_failed','held'=>'read_deadline'] as $case=>$code){
         $same(1,$notices->length,$case.' one '.$reader.' notice');
         $cause=$notices->item(0)?->textContent??'';
         $check(str_contains($cause,$causeExpected)&&!str_contains($cause,'DNSSEC'),$case.' '.$reader.' sees the current primary failure');
-        foreach(['nameservers'=>['Nameservers',$servers[0],$dnsAt],'contacts'=>['Contacts','Confirmed Registrant',$glueAt],'glue'=>['Glue records','ns.orbit-example.com',$glueAt]] as $kind=>[$label,$value,$at]){
+        foreach(['nameservers'=>['Nameservers',$servers[0],$dnsAt],'contacts'=>['Contacts','Confirmed Registrant',$glueAt],'glue'=>['Glue records','ns.orbit-placeholder.com',$glueAt]] as $kind=>[$label,$value,$at]){
             $row=$dom->query($dom===$staff?'//*[@data-piece="row"][starts-with(normalize-space(.),"'.$label.'")]':'//li[@id="'.$kind.'"]')->item(0);
             $check($row&&str_contains($row->textContent,$value)&&!str_contains($row->textContent,'Requested Owner')&&!str_contains($row->textContent,'ns1.example.net'),$case.' '.$reader.' confirmed '.$kind);
             if($kind==='glue'){
-                foreach(['ns.orbit-example.com'=>['192.0.2.20',$at],$hostEdit['facts']['host']=>[$hostEdit['facts']['ip'],$hostEdit['at']]] as $host=>[$ip,$when]){
-                    $entry=$dom->query('.//li[contains(., "'.$host.'")]',$row)->item(0);
-                    $check($entry&&str_contains($entry->textContent,$ip)===($dom===$staff),$case.' '.$reader.' address for '.$host);
-                    $date=$entry?$dom->query('.//time',$entry)->item(0)?->getAttribute('datetime'):null;
-                    $same($dom===$staff?strtotime($when):substr($when,0,10),$dom===$staff&&$date?strtotime($date):$date,$case.' '.$reader.' confirmation for '.$host);
+                foreach(['ns.orbit-placeholder.com'=>['192.0.2.20',$at],$hostEdit['facts']['host']=>[$hostEdit['facts']['ip'],$hostEdit['at']]] as $host=>[$ip,$when]){
+                    $checkHost($dom,$row,$reader,$host,$ip,$when);
                 }
                 $check(!str_contains($row->textContent,'192.0.2.21'),$case.' old IP was replaced');
                 continue;
@@ -243,6 +248,45 @@ foreach(['edit'=>'read_failed','held'=>'read_deadline'] as $case=>$code){
     $same(1,$customer->query('//*[@data-piece="notice"]//a')->length,'One customer recovery link');
     $same(1,$staff->query('//button[contains(@*[name()="wire:click"],"sync_now")]')->length,'One staff recovery action');
     $same(1,$staff->query('//*[@data-piece="notice"]//button[contains(@*[name()="wire:click"],"sync_now")]')->length,'Sync acts on the stopped notice');
+}
+// Enom had budget for two checks. It rotated the unchecked host to the front and retained its old IP.
+$saved=$known->observation;
+$saved['record_failure']=['identity'=>ObservationRecords::identity($known),'at'=>$now->format(DATE_ATOM),'code'=>'read_failed'];
+$hosts=['ns1.orbit-placeholder.com'=>'192.0.2.20','ns2.orbit-placeholder.com'=>'192.0.2.21'];
+$unchecked='ns3.orbit-placeholder.com';
+$saved['records']['families']['glue']=['state'=>'partial','at'=>$glueAt,'records'=>[$unchecked=>'192.0.2.22']+$hosts,
+    'candidates'=>[$unchecked,...array_keys($hosts)],'checked'=>array_keys($hosts)];
+$known->observation=$saved;
+$owner=RecordFamilies::owner($requested,RecordFamilies::read($known,$now));
+$family=$owner->management['glue']['family'];
+$same(array_keys($hosts),array_keys($family['confirmed']['value']??[]),'A limited read confirms only the hosts within its budget');
+$same(null,$family['confirmed']['at']??null,'Named checks cannot confirm a full list');
+$staff=storefrontDom(\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainRows::family($family)->toHtml());
+$customer=storefrontDom(view('domains::partials.owner-management',['domain'=>$owner,'caps'=>['glue']])->render());
+foreach($hosts as $host=>$ip){
+    $checkHost($staff,$staff->document,'staff',$host,$ip,$glueAt);
+    $checkHost($customer,$customer->query('//li[@id="glue"]')->item(0),'customer',$host,$ip,$glueAt);
+}
+$saved['records']['families']['glue']['read_failed']=true;
+unset($saved['records']['families']['glue']['checked']);
+$known->observation=$saved;
+$same(null,collect(RecordFamilies::read($known,$now)['rows'])->firstWhere('kind','glue')['confirmed'],'A failed host check cannot confirm retained addresses');
+// A later check of one Enom host cannot advance the date of its sibling.
+$limited=Domain::create([...fixtureAccount(2,'enom','synthetic-limited-glue'),'domain'=>'limited-placeholder.com','sld'=>'limited-placeholder','tld'=>'com',
+    'user_id'=>302,'service_id'=>403,'status'=>'active','authority_generation'=>1]);
+$first='ns1.'.$limited->domain;$second='ns2.'.$limited->domain;
+ObservationRecords::save($limited,['glue'=>['state'=>'partial','records'=>[$first=>'8.8.8.8',$second=>'1.1.1.1'],
+    'candidates'=>[$first,$second],'checked'=>[$first,$second]]],new DateTimeImmutable($glueAt));
+\Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords::prepared($limited,['glue'=>['host'=>$second,'ip'=>'8.8.4.4']],new DateTimeImmutable($hostEdit['at']));
+$status=RecordFamilies::read($limited->fresh(),$now);
+$owner=RecordFamilies::owner($requested,$status);
+$staff=storefrontDom(Livewire\Livewire::actingAs($actor)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$limited->id])->html());
+$customer=storefrontDom(view('domains::show',['domain'=>$owner,'recordFamilies'=>$status,'summary'=>null,'keys'=>['glue_add'=>str_repeat('a',64)]])->render());
+foreach(['staff'=>$staff,'customer'=>$customer] as $reader=>$dom){
+    $row=$dom->query($dom===$staff?'//*[@data-piece="row"][starts-with(normalize-space(.),"Glue records")]':'//li[@id="glue"]')->item(0);
+    $checkHost($dom,$row,$reader,$first,'8.8.8.8',$glueAt);
+    $checkHost($dom,$row,$reader,$second,'8.8.4.4',$hostEdit['at']);
+    $same(2,$dom->query('.//time',$row)->length,$reader.' shows only the two host confirmations');
 }
 $staffPage(staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]))->assertActionHidden('sync_now');
 expect($failures===[],implode("; ",$failures));

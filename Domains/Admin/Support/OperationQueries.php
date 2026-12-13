@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
+use Paymenter\Extensions\Servers\Domains\Services\ContactProfileHold;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 final class OperationQueries
 {
@@ -29,6 +30,7 @@ final class OperationQueries
         (clone $q)->reorder()->withAcquisitionStep()->where(fn($q)=>$q
             ->where(fn($q)=>$q->where('action','transfer')->whereIn('state',['pending','uncertain','held']))
             ->orWhere(fn($q)=>$q->whereIn('action',['register','renew'])->where('state','uncertain'))
+            ->orWhere(fn($q)=>$q->where('action','register')->where('state','held')->where('safe_code',ContactProfileHold::CODE))
             ->orWhere(RefundCandidates::staffCandidates(...)))
             ->chunkById(200,function($rows)use(&$automatic,&$delayed,&$staff):void{
                 Operation::loadAcquisitionAttempts($rows);

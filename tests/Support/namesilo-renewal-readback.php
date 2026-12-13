@@ -37,13 +37,15 @@ foreach(['on','missing','invalid','outage','late'] as $case){
     same(1,$writes,'Readback hold never retries purchase or changes provider settings');
 }
 Illuminate\Support\Facades\Auth::login(staffUser(['admin.domains.view']));
-$guidance='Turn off auto-renew at NameSilo, then check status.';
+$guidance=RequestFacts::for($held)['auto_renew']??null;
 $notice=RequestFacts::notice($held);
-same([$guidance,'recheck'],[RequestFacts::for($held)['auto_renew']??null,$notice['action']??null],'Staff notice names removal and a fresh check');
-expect(str_contains($notice['body']??'',$guidance),'Notice body carries the auto-renew instruction');
-$limit=clone $held;$policy=$limit->policy;$policy['renewal_execution']['reason']='poll_limit_reached';$policy['renewal_polls']=5;$limit->policy=$policy;
+same('recheck',$notice['action']??null,'Staff notice names removal and a fresh check');
+expect($guidance && ($notice['next_check']??null)===$held->policy['status_check']['next_at'] && !isset($notice['fallback']),'A scheduled check keeps its time without a manual handoff');
+$limit=clone $held;$policy=$limit->policy;$policy['renewal_execution']['reason']='poll_limit_reached';$policy['renewal_polls']=5;unset($policy['status_check']['next_at']);$limit->policy=$policy;
 $notice=RequestFacts::notice($limit);
-expect(str_contains($notice['body']??'',$guidance)&&($notice['action']??null)==='resume_reads','Auto-renew instruction survives an exhausted read budget');
+same('resume_reads',$notice['action']??null,'Staff can restart stopped checks');
+same(\Paymenter\Extensions\Servers\Domains\Presentation\State::NeedsReview,RequestFacts::state(RequestFacts::status($limit)),
+    'A sent renewal waiting on staff after checks stop has one review state');
 // The held sealed renewal's automatic correction is its own request, linked to the renewal, and turns auto-renew off once.
 $autoRenew='Yes';$managementCalls=[];$money=static fn(array $snapshot)=>array_diff_key($snapshot,['domain'=>true,'operation_count'=>true]);
 // The safe code alone triggers this correction, so an unreadable reply cannot stop it.

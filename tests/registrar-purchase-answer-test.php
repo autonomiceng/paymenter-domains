@@ -9,7 +9,7 @@ require __DIR__.'/Support/WireLimit.php';
 use App\Models\Credit;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\{Auth, Crypt, DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{EnomAnswerAction, RequestFacts};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{EnomAnswerAction, RequestFacts, SupportDetails};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,ExecutionRecord,HistoryAcceptance};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
@@ -36,6 +36,18 @@ $review=static fn($op)=>new Review($staff->id,$op->server_id,null,'enom_answer',
 $input=static fn($op,$outcome)=>['operation_id'=>$op->id,'attempt_hash'=>RegistrarAnswers::reviewIdentity($op),'outcome'=>$outcome,
     'order_reference'=>$outcome==='accepted'?'9001':'','processed_at'=>'2026-10-18T05:00:01-07:00',
     'case_reference'=>'synthetic-purchase-case','evidence'=>'Registrar confirmed the account, domain, sealed attempt, exact order number and processing time with UTC offset.','confirmed'=>true];
+$checkResults = static function ($op, array $expected) use ($staff): void {
+    $viewer = Auth::user();
+    Auth::setUser($staff);
+    $action = EnomAnswerAction::make($op, Review::stamp($op->server_id, null));
+    $outcomes = $action->getSchema(Schema::make(new class extends Livewire\Component implements Filament\Schemas\Contracts\HasSchemas {
+        use Filament\Schemas\Concerns\InteractsWithSchemas;
+    }))->getFlatFields(withHidden: true)['outcome']->getOptions();
+    if ($viewer !== null) { Auth::setUser($viewer); }
+    $writer = RegistrarAnswers::results($op, PurchaseFinalAnswer::attempt($op), false);
+    same([$expected, $expected, $expected], [array_keys($outcomes), array_keys(SupportDetails::questions($op)), array_keys($writer)],
+        'The form, copied questions and writer agree on the possible results for the saved attempt');
+};
 $wireState=(object)['name'=>'','calls'=>[],'fault'=>'','orders'=>[],'during'=>null];
 $wire=new class($wireState) implements DeadlineTransport {
     public function __construct(private $s){}
@@ -95,13 +107,44 @@ foreach(['accepted','not_processed','missing_ledger','expired_read','inherited_r
     expect(RegistrarCheck::attempted($op),'The status check is saved for this attempt');
     same(null,($op->acquisitionAttempt()?->attempt() ?? [])['reconciliation']??null,'An empty order history settles nothing');
     if ($scenario === 'not_processed') {
-        $action = EnomAnswerAction::make($op, Review::stamp($op->server_id, null));
-        $fields = $action->getSchema(Schema::make(new class extends Livewire\Component implements Filament\Schemas\Contracts\HasSchemas {
-            use Filament\Schemas\Concerns\InteractsWithSchemas;
-            public string $outcome = 'not_processed';
-        }))->getFlatFields(withHidden: true);
-        expect($fields['confirmed']->isRequired() && str_contains($fields['confirmed']->getLabel(), 'this request cannot complete later'),
-            'A negative registration answer requires support to rule out later completion of this request');
+        $checkResults($op, ['accepted', 'not_processed']);
+        foreach (['register', 'renew'] as $action) {
+            foreach (['namesilo', 'enom'] as $registrar) {
+                $request = clone $op;
+                $request->action = $action;
+                if ($action === 'renew') { $request->base_expires_at = $clock->now(); }
+                $request->registrar_key = $registrar;
+                $question = explode("\n\n", SupportDetails::text($request))[0];
+                $results = RegistrarAnswers::results($request, PurchaseFinalAnswer::attempt($request), false);
+                foreach (['accepted', 'not_processed'] as $result) {
+                    $required = $results[$result];
+                    $component = new class extends Livewire\Component implements Filament\Schemas\Contracts\HasSchemas {
+                        use Filament\Schemas\Concerns\InteractsWithSchemas;
+                        public string $outcome;
+                    };
+                    $component->outcome = $result;
+                    $fields = EnomAnswerAction::make($request, Review::stamp($op->server_id, null))->getSchema(Schema::make($component))->getFlatFields();
+                    if ($action === 'register' && $result === 'not_processed') {
+                        expect($fields['confirmed']->isRequired() && str_contains($fields['confirmed']->getLabel(), $required['confirmed']),
+                            'A negative registration answer requires support to rule out later completion of this request');
+                    }
+                    $keys = array_keys(array_filter($fields, fn ($field) => $field->isRequired() && !$field instanceof Filament\Forms\Components\Hidden && $field->getName() !== 'outcome'));
+                    sort($keys);
+                    $expected = ['confirmed', 'evidence'];
+                    if ($result === 'accepted') {
+                        $expected[] = 'order_reference';
+                        if ($registrar === 'namesilo') { $expected[] = 'processed_at'; }
+                    }
+                    same($expected, $keys, "$registrar $action $result form evidence");
+                    $keys = array_keys($required);
+                    sort($keys);
+                    same($expected, $keys, "$registrar $action $result writer evidence");
+                    foreach (array_filter($required) as $field => $fact) {
+                        expect(str_contains($question, $fact), "Copied $registrar $action $result question covers $field");
+                    }
+                }
+            }
+        }
     }
     if ($scenario === 'missing_ledger') {
         // A saved check stays on a request whose attempt ledger is missing.
@@ -440,9 +483,10 @@ $chargeSends = $registration->calls;
 $chargeCases = [];
 foreach (['credited', 'incomplete', 'overlap', 'status-change', 'read-limit', 'partial-list', 'partial-detail'] as $scenario) {
     $chargeCases['charge-'.$scenario] = static function () use (
-        $scenario, $chargeOperationId, $wireState, $reconcile, $clock, $settings, $review, $input, $staffCredit, $registration, $chargeSends
+        $checkResults, $scenario, $chargeOperationId, $wireState, $reconcile, $clock, $settings, $review, $input, $staffCredit, $registration, $chargeSends
     ): void {
         $op = Operation::findOrFail($chargeOperationId);
+        $open = RegistrarAnswers::results($op, PurchaseFinalAnswer::attempt($op), false)['accepted']['confirmed'];
         $failures = [];
         $complete = in_array($scenario, ['overlap', 'status-change'], true);
         $partial = in_array($scenario, ['partial-list','partial-detail'], true);
@@ -485,11 +529,13 @@ foreach (['credited', 'incomplete', 'overlap', 'status-change', 'read-limit', 'p
         if (OperationAttempts::evidence((int) $op->id, $sealed->token->attemptId, 'settlement') !== null) {
             $failures[] = 'Charge alone settled the registration: '.$scenario;
         }
-        $action = EnomAnswerAction::make($result, Review::stamp($op->server_id, null));
-        $outcomes = $action->getSchema(Schema::make(new class extends Livewire\Component implements Filament\Schemas\Contracts\HasSchemas {
-            use Filament\Schemas\Concerns\InteractsWithSchemas;
-        }))->getFlatFields(withHidden: true)['outcome']->getOptions();
-        if (array_keys($outcomes) !== ['accepted']) { $failures[] = 'Staff offered a negative answer: '.$scenario; }
+        $checkResults($result, ['accepted']);
+        $required = RegistrarAnswers::results($result, $sealed, false)['accepted'];
+        $question = SupportDetails::questions($result)['accepted'];
+        expect(!str_contains($question, $open), 'A charge rules out the open question about whether the registrar processed the request');
+        foreach (['order_reference', 'processed_at'] as $key) {
+            expect(str_contains($question, $required[$key]), 'A processed answer requires '.$key);
+        }
         $deny = fn () => $settings->run($review($result), $input($result, 'not_processed'), $clock->now());
         if ($partial) {
             $before = nativeFinancialSnapshot($result);

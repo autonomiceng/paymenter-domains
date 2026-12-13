@@ -19,7 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 /** Owned holding actions only; native service controls remain upstream. */
 final class HoldingActions
 {
-    /** The same words as the customer's Auto-renew row. */
+    /** Default actions while Auto-renew is on or staff have stopped it. */
     public const LABELS=['stop'=>'Turn off','resume'=>'Turn on'];
     private const DONE=['stop'=>'Auto-renew turned off','resume'=>'Auto-renew turned on'];
     private const CHANGED='This domain changed. Reload the page and try again.';
@@ -39,18 +39,21 @@ final class HoldingActions
         try{$l=HoldingLocks::take($d,advisory:true);$stamp=StaffHoldingReview::stamp($l);$stopped=RenewalStop::blocked($l);}catch(\Exception){return [];}
         $out=[];
         foreach(StaffHoldingReview::ACTIONS as$name=>$unused){
-            $label=self::LABELS[$name];
+            $block=$name==='stop'&&!$stopped&&RenewalStop::ownerOff($l);
+            $label=$block?'Block renewals':self::LABELS[$name];
+            $confirm=$block?$label:$label.' auto-renew';
             $out[]=Action::make($name)->label($label)->color('gray')->modalSubmitAction(fn(Action $action)=>$name==='stop'?$action->color('danger'):$action)
                 ->visible(fn()=>Staff::can(StaffHoldingReview::permission($name))&&($name==='stop'?!$stopped&&DomainDecisions::registered($d):$stopped))
-                ->requiresConfirmation()->modalHeading($name==='stop'?'Turn off auto-renew?':'Turn on auto-renew?')->modalDescription(self::description($name))->modalSubmitActionLabel($label.' auto-renew')->modalWidth('lg')
+                ->requiresConfirmation()->modalHeading($confirm.'?')->modalSubmitActionLabel($confirm)
+                ->modalDescription(self::description($name,$block))->modalWidth('lg')
                 ->schema([Hidden::make('review_key')->default(fn()=>StaffHoldingReview::ticket((int)Auth::id(),(int)$d->id,$name,$stamp,app(Clock::class))),
                     Textarea::make('reason')->label('Reason')->required()->minLength(5)->maxLength(500)->rows(3)
                         ->rules(['regex:'.StaffReason::SINGLE_LINE])->validationMessages(['regex'=>'Use one line.'])])
-                ->action(function(array $data,$livewire)use($d,$name):void {
+                ->action(function(array $data,$livewire)use($d,$name,$block):void {
                     try{
                         $actor=Auth::user();if(!$actor instanceof \App\Models\User){throw new \DomainException(StaffSettingsReview::STAFF_REQUIRED);}
                         app(StaffHoldingReview::class)->run($actor,(int)$d->id,$name,(string)($data['review_key']??''),trim((string)($data['reason']??'')));
-                        Notification::make()->success()->title(self::DONE[$name])->send();
+                        Notification::make()->success()->title($block?'Renewals blocked':self::DONE[$name])->send();
                         $livewire->redirect(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource::getUrl('view',['record'=>$d->id]));
                     }catch(\Throwable $error){
                         $message=$error instanceof \DomainException?(self::FAILURES[$error->getMessage()]??null):null;
@@ -62,10 +65,11 @@ final class HoldingActions
         }
         return $out;
     }
-    public static function description(string $action): string
+    public static function description(string $action,bool $block=false): string
     {
         return match($action){
-            'stop'=>'Stops new renewal invoices. Invoices already sent stay payable, and renewal requests already created may still run.',
+            'stop'=>($block?'The customer won’t be able to renew manually or turn auto-renew back on.':'Stops new renewal invoices.')
+                .' Invoices already sent stay payable, and renewal requests already created may still run.',
             'resume'=>'Restarts renewal invoices and removes any pending service cancellation.',
         };
     }

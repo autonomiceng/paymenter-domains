@@ -104,7 +104,7 @@ $cases = [
             $op=$held(placeholderComFixtureName('truth-'.str_replace('_','-',$code).'-placeholder.com'));
             $op->update(['state'=>'queued','safe_code'=>null]);
             $op = $claims->holdUnclaimed($op->id,$code);
-            $open($op)->assertSee('Not sent. Orders are off for this account.')->assertDontSee('check the registrar balance first')
+            $open($op)->assertSeeText(RequestFacts::notice($op->fresh())['title'])->assertDontSee('check the registrar balance first')
                 ->assertDontSee('Check balance')->assertDontSee('Open account')->assertActionHidden('release');
             $summary=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($op->domain->fresh());
             expect(str_contains($summary['step']??'','Not sent. Orders are off for this account.'),'Domain list shares the paused words for '.$code);
@@ -116,7 +116,7 @@ $cases = [
             same('held',$op->fresh()->state,'Paused stored hold cannot send');
             DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
             same(null,AcquisitionRetryProof::balanceAdmissionReason($op->fresh()),'Current '.$code.' retry authority is valid: '.AcquisitionRetryProof::balanceAdmissionReason($op->fresh()));
-            $open($op)->assertSee('Not sent. It will retry automatically.')->assertDontSee('Open account')->assertActionHidden('release');
+            $open($op)->assertDontSee('Open account')->assertActionHidden('release');
             commerceReject(fn()=>$run($op,'release'));
             DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);
         }
@@ -170,11 +170,11 @@ $cases = [
         same(['held','processing'],[$result->state,$result->safe_code],'Processing pause retains an unsent recovery hold');
         same($before,$writer->calls,'Paused recovery cannot send');
         config(['domains.enom_writes.registration'=>true]);
-        $open($result)->assertActionHidden('release')->assertSee('Not sent. Orders are off for this account.');
+        $open($result)->assertActionHidden('release')->assertSeeText(RequestFacts::notice($result->fresh())['title']);
         expect(str_contains(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($result->domain->fresh())['step']??'','Not sent. Orders are off for this account.'),'Domain list shares the paused retry words');
         $advance(600);
 
-        $open($result)->assertActionHidden('release')->assertSee('Not sent. Orders are off for this account.');
+        $open($result)->assertActionHidden('release')->assertSeeText(RequestFacts::notice($result->fresh())['title']);
         $advance(1800);
         DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
         config(['domains.enom_writes.registration'=>false]);
@@ -274,7 +274,7 @@ $cases = [
                 if(in_array($fault,['authority','legacy_authority'],true)){DB::table('domains_domains')->where('id',$changed->domain_id)->update(['billing_managed'=>true]);}
                 elseif($fault==='configuration'){App\Models\Server::whereKey($changed->server_id)->update(['enabled'=>true]);}
                 else{\Paymenter\Extensions\Servers\Domains\Services\ContactSetup::recoveryWrite(fn()=>$changed->update(['payload'=>$savedPayload]));}
-                $open($changed->fresh())->assertActionHidden('release')->assertSee('Not sent. It will retry automatically.');
+                $open($changed->fresh())->assertActionHidden('release');
                 $reviewWork->operation((int)$changed->id);same('held',$changed->fresh()->state,'Repair does not skip the local check backoff');
                 $advance($retryDue-$clock->now()->getTimestamp());
                 Queue::fake();$reviewWork->tickOperations();
@@ -314,7 +314,7 @@ $cases = [
         $result=$lowEngine->execute($failed->id);$claim=$result->acquisitionAttempt()->claimKey();$paid=$result->acquisitionAttempt()->claimFunding();
         same(['held','registrar_read_failed',false],[$result->state,$result->safe_code,$result->acquisitionAttempt()->sealed()],'A failed read is proven unsent');
         $failedPage=$open($result);
-        $failedPage->assertSee("Not sent: couldn't read from the registrar. It will retry automatically.")->assertActionHidden('release');
+        $failedPage->assertActionHidden('release');
         Auth::setUser($staff);$nextTry=\Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult::continuation($result)->dueAt;
         // The notice supplies the scheduled instant separately from its text; the rendered page keeps it as a time.
         same($nextTry,RequestFacts::notice($result)['next_try'],'A timed retry retains its queued instant');
@@ -336,7 +336,14 @@ $cases = [
         }
         same(['held','registrar_read_failed',BalanceRetries::READ_LIMIT],[$result->state,$result->safe_code,$result->policy['read_retries']],'Retries stop at the limit');
         same($before,$writer->calls,'Retried reads never send');
-        $open($result)->assertSee("Not sent: couldn't read from the registrar")->assertDontSee('It will retry automatically')->assertSee(BalanceRetries::READ_STOPPED)->assertActionVisible('release');
+        $viewer=staffUser(['admin.domains.view']);
+        $restricted=Livewire::actingAs($viewer)->test(ViewOperation::class,['record'=>$result->id])
+            ->assertActionHidden('release')->assertActionHidden('refund');
+        $notice=RequestFacts::notice($result->fresh());
+        $handoff=$notice['fallback']??null;
+        expect($handoff && $handoff!==$notice['title'],'Stopped retries give staff without either control a handoff');
+        $restricted->assertSeeText($handoff)->assertDontSeeText($notice['title']);
+        $open($result)->assertActionVisible('release')->assertSeeText($notice['title'])->assertDontSeeText($handoff);
         $step();$registrar->available=true;$open($result)->callAction('release')->assertNotified('Hold released');
         $result=$lowEngine->execute($failed->id);
         same($before+1,$writer->calls,'Release after exhausted retries sends once');

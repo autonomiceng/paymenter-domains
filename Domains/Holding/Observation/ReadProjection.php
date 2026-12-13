@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Services\{ObservationProjection,OwnedDomains};
 /** Display evidence only. A failed primary lookup can coexist with an earlier or later incomplete discovery. */
 final class ReadProjection
@@ -35,7 +36,7 @@ final class ReadProjection
             'flags'=>'lock, auto-renew and privacy settings','dns'=>'DNS records',default=>'the domain records' };
     }
     /** The proof for each value travels with its time. A partial discovery advances only the facts it returned. */
-    public static function confirmed(Domain $d, \DateTimeImmutable $now): array
+    public static function confirmed(Domain $d, \DateTimeImmutable $now, ?array $reads=null): array
     {
         $batch=ObservationRecords::current($d,$now); $proof=[];
         $keep=static function(string $kind, mixed $value, ?string $at, ?int $sequence=null) use (&$proof): void {
@@ -72,14 +73,19 @@ final class ReadProjection
             $keep($key,$key==='locked'?($facts['locked']??null):($facts['privacy']['enabled']??$facts['enabled']??null),$saved['at']??null);
         }
         $list=$proof['glue']??null; $hosts=array_map(fn($ip)=>['ip'=>$ip,'at'=>$list['at']],$list['value']??[]);
-        foreach (ObservationProjection::confirmedReads($d,display:true)[0] as ['op'=>$op,'read'=>$read]) {
+        $glue=$batch['families']['glue']??[];
+        $checked=($glue['state']??null)==='partial'&&RegistrarRegistry::namedGlue($d->registrar_key)?array_flip($glue['checked']??[]):[];
+        foreach (array_intersect_key($glue['records']??[],$checked) as $host=>$ip) { $hosts[$host]=['ip'=>$ip,'at'=>$glue['at']??$batch['at']]; }
+        foreach ($reads??ObservationProjection::confirmedReads($d,display:true)[0] as ['op'=>$op,'read'=>$read]) {
             if (($read['confirmed']??true)!==true) { continue; }
             $facts=$read['facts']; $at=$read['at']; $seq=$read['sequence']??null;
             $kind=match($op->action) { 'ds_add','ds_delete'=>'ds', 'glue_add','glue_delete','glue_update'=>'glue',default=>$op->action };
             if ($kind==='contacts'&&in_array($op->payload['role']??null,['registrant','all'],true)) { $keep($kind,$owner($facts),$at,$seq); }
             if (in_array($kind,['dns','srv','ds'],true)) { $keep($kind,$facts['sequence_preimage']['records']??$facts['records']??null,$at,$seq); }
             if ($kind==='auto_renew_off') { $keep('auto_renew',$facts['auto_renew']??null,$at,$seq); }
-            if ($kind==='glue'&&isset($facts['host'])&&(isset($list['sequence'],$seq)?$seq>$list['sequence']:strtotime($at)>=strtotime($list['at']??''))) {
+            if ($kind==='glue'&&isset($facts['host'])) {
+                $prior=isset($checked[$facts['host']])?$batch:$list;
+                if (isset($prior['sequence'],$seq)?$seq<=$prior['sequence']:strtotime($at)<strtotime($prior['at']??'')) { continue; }
                 if (isset($facts['ip'])) { $hosts[$facts['host']]=['ip'=>$facts['ip'],'at'=>$at]; } else { unset($hosts[$facts['host']]); $removed=$at; }
             }
         }

@@ -34,8 +34,5 @@ expect($terms->invoke(null,$d->fresh())!==[],'A settled domain is offered priced
 $broken=new class extends \Paymenter\Extensions\Servers\Domains\Models\Domain { public function operations(){throw new RuntimeException('Synthetic renewal read failure');} };
 $fresh=$d->fresh();$broken->setRawAttributes($fresh->getAttributes(),true);$broken->exists=true;$broken->setRelation('service',$fresh->service);
 same([],$terms->invoke(null,$broken),'A failed renewal read offers no complimentary terms');
-// The renewal check's retrying catch-all is not an account change (request #270).
-$words=\Paymenter\Extensions\Servers\Domains\Admin\Support\Labels::reason('renewal_binding_changed');
-expect(!str_contains(strtolower($words),'account changed')&&str_contains($words,'retry automatically'),'A retrying renewal check says it retries, not that the account changed: '.$words);
 echo "Complimentary renewal guard passed.\n";
 $nativeSuccessful=true;

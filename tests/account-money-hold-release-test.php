@@ -7,7 +7,8 @@ require __DIR__.'/Support/money-receipt.php';
 use App\Models\{Audit,Gateway,Invoice,InvoiceTransaction,Setting,User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Admin\CustomerPage\CustomerAccountHold;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\AccountMoneyHoldActions;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{AccountMoneyHoldActions,RequestFacts};
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountMoneyHolds,InvoiceMoney,PricingRule};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
@@ -89,6 +90,14 @@ $engine->execute($newOrder->id);
 same(['held','new_account_review_required',$before],[$newOrder->fresh()->state,$newOrder->fresh()->safe_code,$writer->calls],
     'A new account cannot send an over-limit order before a staff confirmation');
 $held=$newOrder->fresh();
+$viewer=staffUser(['admin.domains.view']);
+$restricted=Livewire\Livewire::actingAs($viewer)->test(ViewOperation::class,['record'=>$held->id])
+    ->assertActionHidden('release')->assertActionHidden('refund');
+$notice=RequestFacts::notice($held->fresh());
+$handoff=$notice['fallback']??null;
+expect($handoff && $handoff!==$notice['title'],'New account confirmation gives staff without either control a handoff');
+$restricted->assertSeeText($handoff)->assertDontSeeText($notice['title']);
+Livewire\Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$held->id])->assertActionVisible('release')->assertSeeText($notice['title'])->assertDontSeeText($handoff);
 $ticket=fn()=>StaffOperationReview::ticket($staff->id,$held->domain_id,$held->id,'release',StaffOperationReview::stamp($held->fresh(),$held->domain->fresh()),$clock);
 $confirm=fn()=> (new StaffOperations($clock))->run($staff,$held->domain_id,$held->id,'release',$ticket(),'Confirm order');
 LostHoldGateway::$accountRows[$user->id]=[$second];
