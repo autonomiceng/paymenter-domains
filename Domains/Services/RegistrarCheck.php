@@ -102,10 +102,11 @@ final class RegistrarCheck
                 && ($outcome !== 'awaiting_answer' || self::readBeforeAnswer($op->registrar_key))) {
                 $next = $this->continued && $outcome === 'checked' ? $now + 60 : $this->next($now);
             }
+            $exchanged = ($this->context?->exchanges() ?? 0) > 0;
             self::saveResult($op, ['outcome' => $outcome, 'at' => $now,
                 'next_at' => $next, 'reason' => $this->adoptionRefused ? self::ADOPTION_REFUSED : $this->deferred, 'attempt_identity' => $this->identity,
-                'read_attempted' => ($this->context?->exchanges() ?? 0) > 0 || self::attempted($op), 'facts' => $this->facts,
-                ...($this->answer ?? [])]);
+                'read_attempted' => $exchanged || self::attempted($op), 'facts' => $this->facts,
+                ...($this->answer ?? [])], [], $exchanged);
             return $op;
         });
     }
@@ -140,10 +141,10 @@ final class RegistrarCheck
             ['status_check_order' => self::nextOrder($op)]);
     }
 
-    private static function saveResult(Operation $op, array $result, array $changes = []): void
+    private static function saveResult(Operation $op, array $result, array $changes = [], bool $exchanged = false): void
     {
-        // The latest finished read outlives a booking, deferral or restart, so Last check keeps its time until the next read.
-        $read=in_array($result['outcome'],['checked','unavailable'],true)?$result['at']:($op->policy['status_check']['read_at']??null);
+        // Last check is the latest exchange with the registrar; a booking, deferral, refusal before sending or restart keeps it.
+        $read=$exchanged?$result['at']:($op->policy['status_check']['read_at']??null);
         Operations::apply($op, OperationEvent::Note, ['policy' => [...($op->policy ?? []), ...$changes, 'status_check' => [...$result,'read_at'=>$read]]]);
     }
     /** A lost reply that no accepted order history covers or will cover after the listing delay. */

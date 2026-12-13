@@ -50,9 +50,10 @@ final class EnomAnswerAction
         $outcomes = static fn()=>isset($options['not_processed'])&&!Answers::canRecordNotProcessed(\App\Models\User::with('role')->find(Auth::id()))
             ? array_diff_key($options,['not_processed'=>true]) : $options;
         return Action::make('enom_answer')->label(self::button($op))->modalHeading(self::label($op))->color('gray')
-            // While an automatic check is scheduled the system can still read the result itself, so staff wait for it before asking support.
+            // While an automatic check is scheduled the system can still read the result itself, so staff wait for it before asking
+            // support, unless the last check could not reach the registrar.
             ->visible(fn()=>Staff::can(Staff::POLICY)&&Staff::can(Review::permission('enom_answer'))&&Answers::ready($op,app(Clock::class)->now())
-                &&!\Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::scheduled($op)&&($identity??Answers::reviewIdentity($op))!==''&&$outcomes()!==[])
+                &&(!\Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::scheduled($op)||($op->policy['status_check']['outcome']??null)==='unavailable')&&($identity??Answers::reviewIdentity($op))!==''&&$outcomes()!==[])
             ->modalDescription('Record what '.$registrar.' support found for Request #'.$id.'. Saving sends nothing to '.$registrar.'.')
             ->modalSubmitActionLabel('Record answer')->schema([
                 Hidden::make('review_key')->default(fn()=>Review::ticket((int)Auth::id(),$server,null,'enom_answer',$stamp)),

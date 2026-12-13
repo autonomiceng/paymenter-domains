@@ -693,6 +693,7 @@
 .domains .domains-rows > .domains-row > .domains-row__full { grid-column: 1 / -1; margin-top: .5rem; }
 .domains .domains-tablewrap:has(.domains-dns-inventory) { container-type: inline-size; }
 .domains .domains-dns-inventory :is(th, td) { padding: .5rem .75rem; text-align: left; overflow-wrap: normal; }
+.domains .domains-dns-inventory td.domains-cell-wide { overflow-wrap: anywhere; } /* A value with no dot or colon (a DKIM key) wraps instead of widening the table. */
 @container (width < 36rem) {
     .domains .domains-dns-inventory :is(th, td) { padding-inline: .375rem; }
 }
