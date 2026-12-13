@@ -125,8 +125,12 @@ final class NextSteps
     private static function missing(string $next,?string $open='tld'): array { return self::step('missing',$next,$open); }
     private static function waiting(array $s,\DateTimeImmutable $now,bool $feedWait=false): array
     {
-        return !empty($s['local_failure'])?self::missing('Last registrar read failed. See the registrar account.','account')+['accountFailure'=>true]:
-            self::step('checking',isset($s['due_at'])&&$s['due_at']>=$now->getTimestamp()&&empty($s['remaining'])?self::nextCheck((int)$s['due_at']):'Registrar check queued.')+($feedWait?['feedWait'=>true]:[]);
+        if(!empty($s['local_failure'])){return self::missing('Last registrar read failed. See the registrar account.','account')+['accountFailure'=>true];}
+        if($feedWait&&isset($s['succeeded_at'])&&!empty($s['remaining'])){
+            return self::step('running','Applying saved prices.')+['feedWait'=>true];
+        }
+        $scheduled=isset($s['due_at'])&&$s['due_at']>=$now->getTimestamp()&&empty($s['remaining']);
+        return self::step('checking',$scheduled?self::nextCheck((int)$s['due_at']):'Registrar check queued.')+($feedWait?['feedWait'=>true]:[]);
     }
     /** The next step for a registrar requirement checkout can't meet: name it and its fix. */
     private static function unsupportedNext(Tld $t,?Facts $facts=null): string

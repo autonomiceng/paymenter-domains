@@ -270,6 +270,21 @@ try {
     same(1,$doc->querySelectorAll('.domains-head-line '.$time)->length,'The feed time appears once above the table');
 } catch (Throwable $error) {$failures[]='Queued reads: '.$error->getMessage();}
 finally {$countSyncs=false;$other?->delete();}
+// Between worker turns the registrar has answered, but the saved prices have not all been applied.
+try {
+    $reset();$clearPrice();
+    $cost=OfferState::decode(costEvidence($priceRows->first(fn($p)=>$p->action==='register'&&(int)$p->term===1)));
+    $pending=OfferState::json(['tld'=>'com','costs'=>[$cost]]);
+    $queue->update(['offer_feed_succeeded_at'=>$now->getTimestamp(),
+        'offer_work'=>OfferState::json(['pending'=>[$pending],'feed_due'=>$now->getTimestamp()+86400])]);
+    $sales=\Livewire\Livewire::actingAs($actor)->withQueryParams(['account'=>$binding->serverId])
+        ->test(NextStepStaffPage::class,['allTlds'=>true])->assertCountTableRecords(1);
+    $doc=\Dom\HTMLDocument::createFromString($sales->html(),LIBXML_NOERROR);
+    $line=trim(preg_replace('~\s+~',' ',$doc->querySelector('.domains-head-line')?->textContent??''));
+    $price=trim($doc->querySelector('[data-domains-record="sell-'.$binding->serverId.':com-register-price"]')?->textContent??'');
+    expect(str_contains($line,'Running')&&!str_contains($line,'Registrar check queued.'),'Expected local price application, got '.$line);
+    same('Running',$price,'The missing price waits on the same local work');
+} catch (Throwable $error) {$failures[]='Applying prices: '.$error->getMessage();}
 // Review probe A/B: an unreadable saved rule is a staff edit, never automatic recovery.
 foreach([false,true] as $pending){
 try {
