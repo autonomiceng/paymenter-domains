@@ -137,7 +137,8 @@ reviewed staff writers in the name of `--staff=<email>`.
   a NameSilo OTE key. Repeating either with the same credentials changes nothing.
 - `domains:test-prepare <server> com:10 ...` reads the account feed and each named ending's facts once, then turns on
   DNS tools, the TEST renewal and management reviews, owner renewal requests and processing, and sells each named
-  ending with no seller yet.
+  ending with no seller yet. With `--first-free` it sells only the first named ending that no other account has as its
+  seller, paused sales included, and prints which one.
 - `domains:test-refresh <server>` reads the account feed and each sold ending's facts once; a failed, deferred or
   busy read refuses and is not retried.
 - `domains:test-readiness <server> [--json]` reports saved facts and one check per setup step without registrar

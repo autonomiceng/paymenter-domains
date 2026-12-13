@@ -6,11 +6,12 @@ declare(strict_types=1);
 // their staff review, and readiness reads saved facts for the endings the catalogue sells without registrar reads.
 require __DIR__.'/Support/current-catalogue.php';
 use App\Models\{Role, Server, User};
-use Illuminate\Support\Facades\{Artisan, DB};
+use Illuminate\Support\Facades\{Artisan, DB, Schema};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Edit, Intent, Query};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, Context, Edit, Intent, Query};
 use Paymenter\Extensions\Servers\Domains\Console\{TestConfigure, TestEnroll, TestPrepare, TestProof, TestReadiness};
-use Paymenter\Extensions\Servers\Domains\Models\Account;
+use Paymenter\Extensions\Servers\Domains\Models\{Account, DnsTemplate};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{RegistrarFactories, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
@@ -115,4 +116,68 @@ $ports->apply(Edit::override($binding, 'com', new Intent(sell: true, longest: 3,
     $ports->readOffers(new Query($binding, ['com'], 'register'), Context::Staff)[0]->revision);
 [$code, $facts] = $readiness();
 same([1, []], [$code, $facts['endings']], 'Readiness does not count an ending the catalogue no longer sells');
+
+// Reboot the registrar bindings on the same database, as a retained OTE deployment does.
+require __DIR__.'/Support/namesilo-enrollment-wire.php';
+$GLOBALS['enrollmentCalls'] = 0;
+$boot = static function (bool $legacy): void {
+    config(['domains.namesilo_sandbox_enrollment.enabled' => $legacy, 'domains.namesilo_account.environment' => $legacy ? null : 'test']);
+    RegistrarFactories::bootstrap($registry = new RegistrarRegistry);
+    app()->instance(RegistrarRegistry::class, $registry);
+    app()->instance(AccountBindings::class, new AccountBindings($registry));
+    app()->forgetInstance(StaffSettingsWrites::class);
+    CallerRouting::reset();
+};
+$boot(true);
+$enroll = ['server' => (string) $fresh->id, '--staff' => $staff->email];
+$key = '{"api_key":"synthetic-ote-key"}';
+[$code, $out] = $run(TestEnroll::class, $enroll, $key);
+same(0, $code, 'Ordinary enrollment creates a legacy account: '.$out);
+$ote = Account::where('server_id', $fresh->id)->sole();
+$upgrade = $enroll + ['--upgrade' => true];
+$before = $state();
+same(1, $run(TestEnroll::class, $upgrade, $key)[0], 'Upgrade requires the local TEST runtime');
+$boot(false);
+same(1, $quiet($run(TestEnroll::class, $upgrade, '{"api_key":"pasted-private-text"}'), 'Different key')[0], 'Upgrade refuses key rotation');
+same($before, $state(), 'Refused upgrades leave the account and reviews untouched');
+same(1, $GLOBALS['enrollmentCalls'], 'Refusals do not authenticate');
+[$code, $out] = $run(TestEnroll::class, $upgrade, $key);
+same(0, $code, 'Upgrade authenticates the retained key: '.$out);
+$upgraded = $ote->fresh();
+same([$ote->stable_identity, $ote->account_fingerprint, false, 'matched', 2],
+    [$upgraded->stable_identity, $upgraded->account_fingerprint, (bool) $upgraded->processing_enabled,
+        app(AccountBindings::class)->configurationStatus($fresh->id), $GLOBALS['enrollmentCalls']],
+    'One authentication keeps the original binding, verifies the local marker and leaves Orders off');
+$before = $state();
+same(0, $run(TestEnroll::class, $upgrade, $key)[0], 'A matched upgrade succeeds again');
+same([$before, 2], [$state(), $GLOBALS['enrollmentCalls']], 'A matched upgrade makes no writes or requests');
+
+// The upgraded account must prepare and sell its own ending, with no Enom registration switch.
+require __DIR__.'/Support/namesilo-write-wire.php';
+require_once __DIR__.'/Support/site-dns-default.php';
+$GLOBALS['nsPhysical'] = [];
+$GLOBALS['nsReply'] = static fn (string $command) => json_encode(['request' => ['operation' => $command],
+    'reply' => ['code' => 300, 'detail' => 'success', 'net' => ['registration' => '10.00', 'renew' => '12.00', 'transfer' => '11.00']]]);
+config(['cache.default' => 'database', 'session.driver' => 'database', 'queue.default' => 'database',
+    'queue.connections.database.driver' => 'database', 'queue.connections.database.retry_after' => 900]);
+Schema::create('cache_locks', static function ($t): void { $t->string('key')->primary(); $t->string('owner'); $t->integer('expiration'); });
+Schema::create('cache', static function ($t): void { $t->string('key')->primary(); $t->mediumText('value'); $t->integer('expiration'); });
+$template = DB::transaction(fn () => DnsTemplate::create(['name' => 'Synthetic TEST', 'enabled' => true, 'edited_by' => $staff->id,
+    'nameservers' => ['ns1.provider.example', 'ns2.provider.example'], 'reason' => 'Review default nameservers']));
+siteDnsFixture($template->id);
+$before = $state();
+$refuses($run(TestPrepare::class, $enroll + ['endings' => ['com:1'], '--first-free' => true]), 'every ending given already has another seller',
+    'name an ending no other account sells', 'First free with only the Enom-sold .com');
+[$code, $out] = $run(TestPrepare::class, $enroll + ['endings' => ['com:1', 'net:1'], '--first-free' => true]);
+same(0, $code, 'Prepare the upgraded NameSilo catalogue: '.$out);
+expect(str_contains($out, 'catalogue prepared: net.'), 'First free skips .com, which Enom sells, and names the ending it sold: '.trim($out));
+$check = $enroll + ['--json' => true];
+[$code, $out] = $run(TestReadiness::class, $check);
+same(0, $code, 'NameSilo purchase readiness with the installed TEST runtime: '.$out);
+$facts = json_decode($out, true, flags: JSON_THROW_ON_ERROR);
+same(['namesilo', $ote->account_fingerprint, ['net']], [$facts['registrar'], $facts['account_fingerprint'], array_column($facts['endings'], 'ending')],
+    'Readiness names the same account and its sold ending');
+config(['domains.namesilo_test.catalogue' => false]);
+same(1, $run(TestReadiness::class, $check)[0], 'A previously prepared account is unavailable without its TEST runtime');
+same(['getPrices'], $GLOBALS['nsPhysical'], 'Only preparation reads the account feed');
 $nativeSuccessful = true;

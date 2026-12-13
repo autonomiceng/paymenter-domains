@@ -38,7 +38,10 @@ abstract class TestConsole extends \Illuminate\Console\Command
             $this->writeRefusal($refused->getMessage());
         } catch (\DomainException|\InvalidArgumentException $refused) {
             // Domains refusals are fixed text without credentials or provider replies.
-            $this->writeRefusal('Refused while '.$this->step.': '.rtrim($refused->getMessage(), '.').'. Fix: resolve that, then run the command again.');
+            // A refused key fails again on a plain retry; name what to check, as the account page does.
+            $fix = $refused->getMessage() === \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator::REFUSED
+                ? 'check the key, its account type and any IP limit set on it, then run the command again' : 'resolve that, then run the command again';
+            $this->writeRefusal('Refused while '.$this->step.': '.rtrim($refused->getMessage(), '.').'. Fix: '.$fix.'.');
         } catch (\Throwable $error) {
             report($error);
             $this->writeRefusal('Refused while '.$this->step.': unexpected error, recorded in the application log. Fix: read the log entry, then run the command again.');
