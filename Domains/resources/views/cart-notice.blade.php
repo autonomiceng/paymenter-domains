@@ -32,10 +32,10 @@
     <p>{{ $endings->join(', ', ' and ') }} {{ $endings->count() === 1 ? 'is' : 'are' }} secure by default (HSTS preload).</p>
     <p>Browsers load each site only over HTTPS with a valid certificate.</p>
     @if ($endings->contains('.new'))
-        <p><a class="domains-a" target="_blank" rel="noopener noreferrer" href="https://www.registry.google/policies/registration/new/">.new <x-ri-external-link-line class="domains-i" aria-hidden="true" /></a> is for starting an action or creating something online. Each .new domain must take visitors directly into that flow within 100 days of registration.</p>
+        <p>.new is for starting an action or creating something online. Each .new domain must take visitors directly into that flow within 100 days of registration, and the registry may terminate one used otherwise. <a class="domains-a" target="_blank" rel="noopener noreferrer" href="https://www.registry.google/policies/registration/new/">Full .new rules and enforcement<x-ri-external-link-line class="domains-i" aria-hidden="true" /></a></p>
     @endif
     @if ($endings->contains('.channel'))
-        <p><a class="domains-a" target="_blank" rel="noopener noreferrer" href="https://www.registry.google/policies/registration/channel/">.channel <x-ri-external-link-line class="domains-i" aria-hidden="true" /></a> is only for creators and publishers, to host or redirect to storefronts for digital and physical products and to build an audience for monetization.</p>
+        <p>.channel is only for creators and publishers, to host or redirect to storefronts for digital and physical products and to build an audience for monetization. <a class="domains-a" target="_blank" rel="noopener noreferrer" href="https://www.registry.google/policies/registration/channel/">Full .channel rules<x-ri-external-link-line class="domains-i" aria-hidden="true" /></a></p>
     @endif
     <a class="domains-a" href="https://web.dev/articles/enable-https" target="_blank" rel="noopener noreferrer">Set up HTTPS
         <x-ri-external-link-line class="domains-i" aria-hidden="true" />

@@ -192,7 +192,7 @@
 .domains .domains-notice--cart p { margin-top: .125rem; }
 @media (max-width: 40rem) { .domains .domains-notice--cart { padding: .75rem .875rem .75rem .75rem; } }
 .domains .domains-https.domains-notice { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 .75rem; border-top: 0; border-bottom: 1px solid var(--e-line); }
-.domains .domains-https p { grid-column: 1 / -1; font-size: .84375rem; line-height: 1.1875rem; }
+.domains .domains-https p { grid-column: 1 / -1; font-size: .84375rem; line-height: 1.1875rem; } .domains .domains-https p .domains-i { display: inline; vertical-align: -.1875em; margin-left: .125rem; }
 .domains .domains-https > a { grid-area: 1 / 2; justify-self: start; display: inline-flex; align-items: center; gap: .25rem; min-height: 1.5rem; font-weight: 500; }
 .domains .domains-https > a:not(:hover) { text-decoration: none; }
 @media (max-width: 639px), (pointer: coarse) { .domains .domains-https > a { grid-area: auto / 1; min-height: 2.75rem; } }
