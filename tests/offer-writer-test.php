@@ -212,6 +212,12 @@ same(false, $read($b)->available, 'Fee-only change also fences old publications'
 $apply(Edit::republish($b, 'com'));
 expect(PricingRule::units($read($b)->retail, 2) > PricingRule::units($feePrice, 2), 'Local fee fan-out changes retail without provider reads');
 $apply(new FactsObserved($n, 'com', $facts($clock->time, [1])));
+$savedFacts = $namesilo->fresh()->catalogue_facts;
+$pendingAt = $clock->time->modify('-1 minute');
+$apply(new FeedObserved($n, 'com', [new Cost('register', 1, true, '7.2500', CostUnit::Annual,
+    'namesilo_account_annual', $pendingAt, $pendingAt->modify('+1 day'))]));
+same(['7.2500', $savedFacts], [$read($n, Context::Staff)->staffCost, $namesilo->fresh()->catalogue_facts],
+    'A pending NameSilo price updates the cost without replacing newer facts or their expiry');
 $apply(Edit::override($n, 'com', new Intent(sell: true, transfers: true)));
 $beforeSwitch = $revision($b);
 $otherCart = commerceCart($owner); commerceAdd($otherCart, $registration, 'example.com');
