@@ -97,7 +97,7 @@ $registerPrice='$'.\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\Nativ
 expect(str_contains($sellerModal,State::ForSale->label())&&str_contains($sellerModal,$registerPrice),'Change registrar previews the available one-year charge');
 foreach(['For sale','Change registrar','More','Sales','Registrar for new orders','Existing domains stay with their registrar','Terms','1 to 3 years',
     'Price sync','Last updated','Oct 18, 2026','No update scheduled. Check Site setup on the Registrar account page, and the background worker.',
-    'Edit prices','Pricing','Registration','Renewal','Transfer','Default pricing','New orders','History'] as $see){$page->assertSee($see);}
+    'Edit prices','Pricing','Registration','Renewal','Transfer','Default pricing','History'] as $see){$page->assertSee($see);}
 // Current fixture publication leaves real history; separately arrange an empty retained window.
 expect(TldFacts::history((int)$enom->server_id,(int)$enom->id)!==[],'Published fixture has catalogue history');
 // Staff can inspect history and open the same record's existing sales actions.
@@ -118,7 +118,6 @@ try{
 $plain=$text($page->html());
 expect(!str_contains($plain,'grace')&&!str_contains($plain,'Redemption'),'The TLD page asks staff nothing about grace or redemption');
 expect(str_contains($plain,'OFFLINE DEMO NameSilo (synthetic) (demo data)'),'Prices: the demo account is marked as demo data');
-same(1,substr_count($plain,'New orders go to this account.'),'Prices: only the account for new orders is marked');
 $accountLinks=static fn(string $html,int $server):int=>substr_count($html,'href="'.e(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::getUrl(['account'=>$server])).'"');
 same(1,$accountLinks($page->html(),(int)$enom->server_id),'The account section opens the account for new orders');
 $page->assertDontSee('Last good prices')->assertDontSee('Sync failed')->assertDontSee('Valid until');$clean($page->html(),'TLD page synced');
@@ -172,7 +171,7 @@ foreach([[Staff::VIEW],[Staff::VIEW,Staff::POLICY],[Staff::VIEW,Review::permissi
     $reader=staffUser($rights);Auth::setUser($reader);
     $canChange=in_array(Staff::POLICY,$rights,true)&&in_array(Review::permission('seller'),$rights,true);
     $missing=Livewire::actingAs($reader)->test(ViewTld::class,['record'=>$silo->id])->assertSuccessful();
-    if($canChange){$missing->assertActionVisible('seller')->assertSee(ViewTld::CHOOSE_SELLER_HEAD);}
+    if($canChange){$missing->assertActionVisible('seller');}
     else{$missing->assertActionHidden('seller')->assertDontSee(ViewTld::CHOOSE_SELLER)->assertSee('Ask staff who can change the registrar.');}
 }
 DB::table('domains_sales_policies')->where('tld','com')->update(['server_id'=>$enom->server_id]);
@@ -207,10 +206,8 @@ DB::table('domains_accounts')->where('server_id',$enom->server_id)->update(['off
 
 // No registrar for new orders.
 DB::table('domains_sales_policies')->where('tld','com')->update(['server_id'=>null]);
-$page=Livewire::actingAs($u)->test(ViewTld::class,['record'=>$enom->id])->assertSuccessful()->assertSee(TldFacts::NO_SELLER)->assertSee('Choose registrar');
+$page=Livewire::actingAs($u)->test(ViewTld::class,['record'=>$enom->id])->assertSuccessful()->assertActionVisible('seller');
 expect(str_contains($text($page->html()),'Registrar for new orders Not set'),'No registrar for new orders is Not set');
-same(1,substr_count($text($page->html()),TldFacts::NO_SELLER),'The head says why once');
-expect(str_contains($text($page->html()),'Registrar for new orders Not set Use Choose registrar above.'),'The Not set row says what to do, not the notice reason again');
 same(1,$accountLinks($page->html(),(int)$enom->server_id),'The account section still opens the account');
 $clean($page->html(),'TLD page no registrar');
 same(['label'=>'Not for sale','tone'=>'gray','reason'=>TldFacts::NO_SELLER],TldFacts::snapshot($enom->fresh())['sales'],'No registrar for new orders is not for sale');

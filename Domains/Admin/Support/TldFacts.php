@@ -123,13 +123,13 @@ final class TldFacts
     }
     /** One entry per registrar account that offers this TLD: the facts the page's price sections show. Each price is
      * {value, money, cost, costMoney}: a money text, or a word that explains why there is none. Transfer is null while transfers are off.
-     * @return list<array{name:string,url:?string,demo:bool,seller:bool,pricing:string,holders:int,note:string,fix:?array{label:string,url:string},register:array,renew:array,transfer:?array}> */
+     * @return list<array{name:string,url:?string,demo:bool,pricing:string,holders:int,note:string,fix:?array{label:string,url:string},register:array,renew:array,transfer:?array}> */
     public static function accounts(Tld $t, StaffGrants $grants): array
     {
         $rows=self::bound(Tld::query()->where('tld',$t->tld))->with('server:id,name')->orderBy('server_id')->get();
         if($rows->isEmpty()){return [];}
         $facts=self::page($rows,$grants);$out=[];
-        $said=($facts[$t->id]['sales']['reason']??null);
+        $said=$facts[$t->id]['sales']['reason']??null;
         foreach($rows as $row){
             $fact=$facts[$row->id];$prices=$fact['prices'];$own=(int)$row->id===(int)$t->id;$causes=[];$gap=false;
             $first=static fn(string $action)=>collect($prices)->where('action',$action)->sortBy('term')->first();
@@ -139,7 +139,6 @@ final class TldFacts
                 $gap=$gap||($state['value']!==null&&in_array($state['value'],[\Paymenter\Extensions\Servers\Domains\Presentation\Missing::LABEL,'Not for sale'],true));
                 return $state;
             };
-            // Below cost marks the price itself (amber), so the account note does not repeat it.
             $both=static function(string $action)use($price,$first,$grants):array{
                 $retail=$price($action);$cost=$grants->costs?$price($action,'cost'):null;
                 return ['value'=>(string)$retail['value'],'money'=>$retail['money'],'cost'=>$cost['value']??null,'costMoney'=>$cost['money']??false,'below'=>self::costNote($first($action))!==null];
@@ -147,9 +146,7 @@ final class TldFacts
             $transfers=!in_array('transfer',$fact['intent']['stops']??[],true)&&($fact['intent']['transfers']??$fact['intent']['defaultTransfers']??false);
             $transfer=$first('transfer');$off=!($fact['unreadable']??false)&&!($fact['invalid_rule']??false)&&!$transfers&&($transfer['retail']??null)===null;
             $register=$both('register');$renew=$both('renew');$transfer=$off?null:$both('transfer');
-            // Said in the page head: no registrar selected, or this TLD's own reason.
-            if(($fact['seller']??null)===null&&$said!==self::NO_SELLER){$causes[]=self::NO_SELLER;}
-            $causes=array_values(array_filter(array_unique($causes),fn(string $c)=>$c!==self::BELOW_COST&&!($c===self::NO_SELLER&&$said===self::NO_SELLER)&&!($own&&$c===$said)));
+            $causes=array_diff(array_unique($causes),[self::BELOW_COST,self::NO_SELLER],$own?[$said]:[]);
             $note=implode(' ',array_map(fn(string $c)=>rtrim($c,'.').'.',$causes));
             // Another account's refresh is not on this page yet. The page's own account shows it in Price sync.
             if($gap&&!$own&&!($fact['invalid_rule']??false)){$note=trim($note.' '.self::refreshText($fact['refresh']??[]));}
@@ -159,13 +156,11 @@ final class TldFacts
                     $url=match($kind){'default'=>\Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell::salesUrl(),'account_defaults'=>\Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell::salesUrl(['account'=>(int)$row->server_id]),default=>\Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource::getUrl('view',['record'=>$row])};
                     $fix=['label'=>$label,'url'=>$url];}catch(\Throwable){}
             }
-            $out[]=['name'=>(string)$row->server?->name,'url'=>RegistrarFacts::accountUrl((int)$row->server_id),'demo'=>(bool)$fact['demo'],'seller'=>$fact['seller']===(int)$row->server_id,
+            $out[]=['name'=>(string)$row->server?->name,'url'=>RegistrarFacts::accountUrl((int)$row->server_id),'demo'=>(bool)$fact['demo'],
                 'pricing'=>(string)$fact['pricing'],'holders'=>(int)$fact['holders'],'note'=>$note,'fix'=>$fix,'register'=>$register,'renew'=>$renew,'transfer'=>$transfer];
         }
         return $out;
     }
-
-    /** Saving What you sell records how orders are sent. Older saves catch up with one save, only where orders are offered. */
 
     /** The one fix for each reason a TLD with a saved price is not for sale. */
     public const FIXES=['Cost out of date'=>'See the next refresh on this TLD.','Cost missing'=>'The registrar price feed must supply the exact cost.','Prices not published'=>'Open Edit prices and save.','Below cost'=>'Raise the price in Edit prices.','Price missing'=>'Open Edit prices and save.','Prices need checking'=>'Check the registrar account and the last refresh failure.',self::RENEWALS_OFF=>'Turn on Renewals on the registrar account page.',self::NO_SELLER=>'Open the TLD and use Choose registrar.'];

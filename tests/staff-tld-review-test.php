@@ -33,10 +33,8 @@ $own=TldFacts::accounts($t->fresh(),Staff::requireView())[0];
 $check(($own['transfer']['value']??null)==='Missing','Disabled transfer cannot hide an invalid price as Off');
 $broken=Livewire\Livewire::actingAs($actor)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewTld::class,['record'=>$t->id]);
 $check(str_contains(strip_tags(TldFacts::snapshot($t->fresh())['sales']['reason']),'Edit prices')&&str_contains($broken->html(),'Edit prices'),'The page retains the invalid-rule repair beside the shared state');
-// A broken own pricing rule must not hide the independent no-registrar cause in the real account table.
+// Missing registrar guidance on the detail page is covered by staff-invalid-tld-detail-test.php.
 DB::table('domains_sales_policies')->where('tld',$t->tld)->update(['server_id'=>null]);
-$accountNote=TldFacts::accounts($t->fresh(),Staff::requireView())[0]['note'];
-$check(str_contains($accountNote,TldFacts::NO_SELLER),'Invalid own pricing keeps the independent missing registrar reason');
 $reader=staffUser([Staff::VIEW]);Auth::setUser($reader);
 $notes=Livewire\Livewire::actingAs($reader)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ListTlds::class);
 $column=$notes->instance()->getTable()->getColumn('note')->record($tlds[1]);

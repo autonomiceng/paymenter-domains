@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailPage,Section};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Reader,State,StaffTime};
+use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Reader,State};
 /** A TLD on one registrar account: what it sells and for how much, with the Activity rail. The head actions, sales
  * words and tab bar are shared with the History tab (Concerns\TldSalesPage). */
 class ViewTld extends RecordDetailPage
@@ -19,7 +19,6 @@ class ViewTld extends RecordDetailPage
     protected static string $resource=TldResource::class;
     protected static ?SubNavigationPosition $subNavigationPosition=SubNavigationPosition::Top;
     public const CHOOSE_SELLER='Use More → Change registrar.';
-    public const CHOOSE_SELLER_HEAD='Use Choose registrar above.';
     protected function actions(): array
     {
         return [
@@ -29,14 +28,16 @@ class ViewTld extends RecordDetailPage
             ...$this->tldActions(),
         ];
     }
-    /** The sales state and its reason, then price sync; the rail holds the newest changes. */
     protected function sections(): array
     {
         $grants=Staff::requireView();$t=$this->getRecord();$staff=Reader::Staff;$snapshot=$this->snap();
         $sellerId=$snapshot['seller']??null;$seller=$sellerId===null?null:Account::where('server_id',$sellerId)->first();
-        $reason=$this->saleReason();
-        $choose=$this->registrarBlocked()?null:($this->settings()['seller']->isVisible()?($this->headFix()==='seller'?self::CHOOSE_SELLER_HEAD:self::CHOOSE_SELLER):'Ask staff who can change the registrar.');
-        $sales=[...($reason===null?[]:[Row::notice('sales',Value::state($this->saleState(),$staff,$reason))]),
+        $reason=$snapshot['sales']['reason']===TldFacts::NO_SELLER?null:$this->saleReason();
+        $choose=match(true){
+            $seller!==null,$this->headFix()==='seller'=>null,
+            $this->registrarBlocked()=>TldRegistrar::none($t->tld),
+            default=>$this->settings()['seller']->isVisible()?self::CHOOSE_SELLER:TldFacts::ASK_SELLER};
+        $sales=[...($reason===null?[]:[Row::noticeText('sales',Value::fact(Fact::entered($reason)))]),
             Row::make('Registrar for new orders',$seller?Value::fact(Fact::entered((string)\App\Models\Server::whereKey($sellerId)->value('name'))??Fact::count((int)$sellerId),'Existing domains stay with their registrar.'):Value::state(State::NotSet,$staff,$choose)),
             Row::make('Terms',$snapshot['unreadable']?Value::state(State::CouldntRead,$staff,"Saved settings can't be read."):Value::fact(Fact::entered(TldFacts::terms($t))))];
         if($this->registrarBlocked()){
@@ -47,9 +48,10 @@ class ViewTld extends RecordDetailPage
             }
         }
         $refresh=$snapshot['refresh']??[];
-        $next=isset($refresh['due_at'])?'Next update '.StaffTime::at((int)$refresh['due_at']).'.':'No update scheduled. Check Site setup on the Registrar account page, and the background worker.';
-        $sync=[Row::make('Last updated',isset($refresh['succeeded_at'])?Value::fact(Fact::date((int)$refresh['succeeded_at'],$staff),$next):Value::state(State::NotReadYet,$staff,$next))
+        $schedule=isset($refresh['due_at'])?null:'No update scheduled. Check Site setup on the Registrar account page, and the background worker.';
+        $sync=[Row::make('Last updated',isset($refresh['succeeded_at'])?Value::fact(Fact::date((int)$refresh['succeeded_at'],$staff),$schedule):Value::state(State::NotReadYet,$staff,$schedule))
             ->actions(Sheet::button($this->syncPricesAction()->label('Sync prices')))];
+        if(isset($refresh['due_at'])){$sync[]=Row::make('Next update',Value::fact(Fact::date((int)$refresh['due_at'],$staff)));}
         if($failure=TldFacts::syncFailure((int)$t->server_id)){
             $failed=Value::state(State::Failed,$staff,(string)$failure['cause']);
             $sync[]=Row::make('Last refresh failure',isset($failure['timestamp'])?$failed->when((int)$failure['timestamp']):$failed);
