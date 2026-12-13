@@ -231,7 +231,7 @@
 .domains .domains-contact-summary address { display: grid; font-style: normal; overflow-wrap: anywhere; }
 .domains .domains-contact-summary button { flex: none; font-weight: 500; }
 @media (pointer: fine) and (min-width: 640px) { .domains .domains-contact-summary button { min-height: 1.5rem; } }
-.domains .domains-contact-actions { justify-content: flex-start; margin-top: 1rem; }
+.domains .domains-contact-actions { justify-content: flex-end; margin-top: 1rem; }
 @media (max-width: 639px) { .domains .domains-contact-actions .domains-btn { min-height: 2.75rem; } }
 .domains .domains-fields { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .domains .domains-fields .domains-span { grid-column: 1 / -1; }
@@ -308,7 +308,6 @@
 }
 
 /* Search */
-.domains .domains-searchbar, .domains .domains-endings, .domains .domains-head--search, .domains .domains-acquire-tabs { max-width: 42rem; }
 .domains .domains-acquire-tabs { margin: 1.25rem 0 1.5rem; }
 .domains .domains-term-rows .domains-term-select { width: auto; max-width: 100%; }
 .domains .domains-searchbar { display: flex; align-items: stretch; gap: .25rem; padding: .25rem; border: 1px solid hsl(var(--color-control, var(--color-neutral))); border-radius: .5rem;
@@ -391,7 +390,7 @@
 }
 /* Fine print reads as one measure, never the full sheet width. */
 .domains .domains-fine { max-width: 64ch; }
-.domains .domains-store-head { margin-bottom: 1.5rem; }
+.domains .domains-store-head { margin-block: 0 1.5rem; }
 .domains .domains-store-head .domains-head--page { margin-bottom: 0; }
 .domains .domains-store-head .domains-acquire-tabs { margin-top: 1.25rem; }
 @media (max-width: 640px) { .domains .domains-tap { display: inline-flex; align-items: center; min-height: 44px; } }

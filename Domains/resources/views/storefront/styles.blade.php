@@ -1,8 +1,7 @@
-.domains.domains-registration :is(.domains-acquire-tabs, .domains-searchbar, .domains-endings) { max-width: none; }
-.domains .domains-price-search .domains-searchbar { max-width: 45rem; }
 .domains.domains-registration .domains-head-main { align-items: center; }
-.domains.domains-registration .domains-head-actions { margin-inline-start: auto; }
-.domains.domains-registration .domains-head-actions > a:not(:hover) { text-decoration: none; }
+@media (max-width: 639px) {
+    .domains.domains-registration .domains-head-main { align-items: flex-start; flex-direction: column; gap: 0; }
+}
 .domains .domains-price-filter { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
 .domains .domains-price-filter .domains-input { width: min(18rem, 100%); }
 .domains.domains-registration [data-register-results], .domains.domains-registration [data-register-none] { margin-top: 1.5rem; }

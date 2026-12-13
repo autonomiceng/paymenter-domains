@@ -1,4 +1,4 @@
-@component('layouts.app', ['title' => 'Domain prices', 'sidebar' => !$guest, 'spa' => false, 'description' => 'First-year, renewal and transfer prices for every domain ending we sell.'])
+@component('layouts.app', ['title' => 'Domain prices', 'sidebar' => !$guest, 'spa' => false, 'description' => 'First-year, renewal and transfer prices for every TLD we sell.'])
 @php
     $termRange = static function (array $terms): string {
         if (!$terms) { return 'Not offered'; }
@@ -27,7 +27,7 @@
     @if (!$rows)
         <div class="domains-notice domains-notice--warn" role="status"><x-ri-information-fill aria-hidden="true" /><div>Domain prices aren’t available right now. Please check back later.</div></div>
     @else
-        <form method="GET" action="{{ route('domains.domains.search') }}" role="search" class="domains-price-search">
+        <form method="GET" action="{{ route('domains.domains.search') }}" role="search">
             <div class="domains-searchbar">
                 <label for="domains-price-name" class="domains-sr">Domain name</label>
                 <input id="domains-price-name" name="name" type="text" placeholder="Search for a name" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="253" required>
@@ -35,11 +35,10 @@
             </div>
         </form>
 
-
         <section class="domains-panel" aria-labelledby="domains-prices-heading">
-            <h2 id="domains-prices-heading" class="domains-sr">Prices by domain ending</h2>
+            <h2 id="domains-prices-heading" class="domains-sr">Prices by TLD</h2>
             <div id="domains-price-tools" hidden class="domains-panel__b">
-                <label for="domains-price-filter" class="domains-label">Filter by domain ending</label>
+                <label for="domains-price-filter" class="domains-label">Filter by TLD</label>
                 <div class="domains-price-filter">
                     <input id="domains-price-filter" class="domains-input" type="search" placeholder="e.g. .com" autocomplete="off" spellcheck="false" aria-controls="domains-price-rows">
                     <p id="domains-price-count" role="status" aria-live="polite"></p>
@@ -50,7 +49,7 @@
                 <table class="domains-tbl domains-stackable domains-pricelist">
                     <thead>
                         <tr>
-                            <th scope="col">Domain ending</th>
+                            <th scope="col">TLD</th>
                             <th scope="col" class="domains-end">First year</th>
                             <th scope="col" class="domains-end">Renewal</th>
                             <th scope="col" @class(['domains-end' => !$transferHasState])>Transfer</th>
@@ -70,7 +69,7 @@
                     </tbody>
                 </table>
             </div>
-            <p id="domains-price-empty" role="status" class="domains-panel__b" hidden>No domain endings match your filter.</p>
+            <p id="domains-price-empty" role="status" class="domains-panel__b" hidden>No TLDs match your filter.</p>
         </section>
         @include('domains::partials.price-filter')
     @endif

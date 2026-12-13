@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
-use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\{Models\OfferRow, Models\Tld, Money\MoneyDisplay};
 use Paymenter\Extensions\Servers\Domains\Services\{EndingChoices,PriceList};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
@@ -145,6 +145,7 @@ final class SellTable
     }
     public function holders(OfferRow $row): int {return $this->facts()[self::key($row)]['holders']??0;}
     public function isDemo(OfferRow $row): bool {return $this->facts()[self::key($row)]['demo']??false;}
+    public function isTest(OfferRow $row): bool {return ($this->bindings[$row->server_id]->environment??null)===Environment::Test;}
     public function renewal(OfferRow $row): ?string
     {
         $fact=$this->facts()[self::key($row)]??null;
@@ -276,7 +277,7 @@ final class SellTable
             &&\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($retained)>0;
     }
 
-    /** "$10.99": the page names its currency once, so a cell shows only the amount. The CSV keeps bare amounts. */
+    /** Display amounts include the dollar sign. The CSV keeps bare amounts. */
     private static function cellOf(?string $text,?string $tone=null,?string $hint=null): array {return ['text'=>$text,'tone'=>$tone,'hint'=>$hint,'mark'=>false];}
     private static function missing(string $step): array {return ['text'=>'Missing','tone'=>'danger','hint'=>$step,'mark'=>true];}
     private static function loss(bool $below,bool $loses): ?string {return $below?'This price is below registrar cost.':($loses?'This price loses money after the card fee.':null);}

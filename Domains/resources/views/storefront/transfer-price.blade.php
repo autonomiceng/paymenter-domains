@@ -8,5 +8,5 @@
         By request
     @endif
 @else
-    <span data-not-for-sale><span aria-hidden="true">—</span><span class="domains-sr">Not offered</span></span>
+    <div data-not-for-sale>{{ \Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value::state(\Paymenter\Extensions\Servers\Domains\Presentation\State::NotForSale, \Paymenter\Extensions\Servers\Domains\Presentation\Reader::Customer) }}</div>
 @endif

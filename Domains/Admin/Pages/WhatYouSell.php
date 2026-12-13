@@ -13,7 +13,6 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\{Filter,SelectFilter};
 use Filament\Tables\Table;
-use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\{Auth,Blade,Log};
 use Illuminate\Support\HtmlString;
@@ -286,8 +285,8 @@ class WhatYouSell extends Page implements HasTable
     {
         $count=$records->count();if($count<2){return null;}
         if($count>self::MOST){return self::tooMany($count);}
-        $names=$records->take(5)->map(fn(OfferRow $record)=>'.'.$record->tld)->all();
-        return 'Saves these '.$count.' TLDs: '.implode(', ',$names).($count>5?' and '.($count-5).' more.':'.');
+        $names=$records->map(fn(OfferRow $record)=>'.'.$record->tld)->all();
+        return 'Saves these '.$count.' TLDs: '.self::names($names).'.';
     }
     /** Filament puts Save first in a form dialog; these read Cancel, then Save. */
     private static function cancelFirst(): \Closure
@@ -296,7 +295,7 @@ class WhatYouSell extends Page implements HasTable
     {
         $bindings=$this->bindings();
         if($bindings===[]){return [];}
-        $all=fn()=>$this->account===self::ALL;$blocked=fn()=>$all()?['aria-disabled'=>'true']:[];
+        $all=fn()=>$this->account===self::ALL;$blocked=fn()=>$all()?['aria-disabled'=>'true','aria-description'=>'Choose one account to edit.']:[];
         $sync=$all()
             ?array_map(fn(int $server)=>SettingsActions::syncAll($server,true),array_keys($bindings))
             :[Action::make('sync_now')->label('Sync prices')->color('gray')->visible(fn()=>$this->canSync())->action(fn()=>$this->syncNow())];
@@ -304,7 +303,7 @@ class WhatYouSell extends Page implements HasTable
             ...$sync,
             SettingsActions::defaultPricing(),
             SettingsActions::newAccountLimits(),
-            Action::make('rule')->label('Default for new TLDs')->color('gray')->visible(fn()=>$this->mayEdit()&&($all()||$this->binding()!==null))->disabled($all)->extraAttributes($blocked)->modalSubmitActionLabel('Save terms')->modalFooterActions(self::cancelFirst())
+            Action::make('rule')->label('Default for new TLDs')->color('gray')->visible(fn()=>$this->mayEdit()&&($all()||$this->binding()!==null))->disabled($all)->tooltip(fn()=>$blocked()['aria-description']??null)->extraAttributes($blocked)->modalSubmitActionLabel('Save terms')->modalFooterActions(self::cancelFirst())
                 // A saved default that can't be read opens empty, and the readable ones stay; saving replaces them whole.
                 ->fillForm(function():array {try{$rule=$this->catalogue()->ruleFields((int)$this->account);}catch(\DomainException){return [];}return [...$rule,...(isset($rule['mode'])?['sell_new'=>$rule['mode']==='only'?'no':'yes']:[])];})->schema(fn()=>[
                     Radio::make('sell_new')->label('Sell new TLDs')->required()->inline()->options(['yes'=>'Yes','no'=>'No'])
@@ -338,11 +337,6 @@ class WhatYouSell extends Page implements HasTable
         $csv=app(PriceList::class)->csv($years,$this->show()??'all',$this->account===self::ALL?null:$this->account,$offers);
         return response()->streamDownload(static function()use($csv):void{echo $csv;},'domain-prices-'.$years.'-'.($years===1?'year':'years').'.csv',['Content-Type'=>'text/csv; charset=UTF-8']);
     }
-    /** All accounts has no one rule to sum, so it says why the buttons are off. One account needs no head line: the table shows what is for sale. */
-    public function getSubheading(): Htmlable|string|null
-    {
-        return $this->account===self::ALL&&$this->mayEdit()?'Choose one account to edit.':null;
-    }
     /** The saved read the panel and the left-out warning show. Empty for staff without costs. */
     public function savedPrices(): array {return $this->reads()->saved();}
     public function explanations(): array {return $this->savedPrices()['explanations'];}
@@ -364,8 +358,7 @@ class WhatYouSell extends Page implements HasTable
             $readerFailed=$this->readerNeedsAttention($binding);
             if($readerFailed){
                 $components[]=Offers::balanceOnly($server)
-                    ?Callout::make($name.' does not supply prices')->warning()->columnSpanFull()
-                        ->description('It uses the old balance-only TEST connection.')
+                    ?Callout::make($name.' only reports the balance on this Test connection')->warning()->columnSpanFull()
                     :Callout::make("Can't read prices from ".$name)->warning()->columnSpanFull()
                         ->description($this->readerReason($server))
                         ->footer($button('Open registrar account',RegistrarAccount::getUrl(['account'=>$server])));
@@ -456,8 +449,12 @@ class WhatYouSell extends Page implements HasTable
     {
         $cell=fn(OfferRow $record,string $field)=>$this->reads()->cell($record,$action,$field);
         $column=fn(string $field,string|\Closure $label)=>TextColumn::make($action.'_'.$field)->label($label)->alignEnd()->extraHeaderAttributes(['class'=>'domains-sell-'.$action])->extraCellAttributes(['class'=>'domains-sell-'.$action])->visible(fn()=>$this->canSeeCosts())->toggleable(isToggledHiddenByDefault:$action!=='register')
-            // Status already gives the row's reason; a missing amount adds a line only when its own reason differs.
-            ->description(fn(OfferRow $record)=>self::sameText($cell($record,$field)['next']??null,$this->reads()->status($record)['next']??null)?null:($cell($record,$field)['next']??null))
+            ->description(function(OfferRow $record)use($cell,$field,$action){
+                $next=$cell($record,$field)['next']??null;
+                if($next===null||self::sameText($next,$this->reads()->status($record)['next']??null)){return null;}
+                // Keep the reason with Price unless staff hid that column.
+                return $field==='cost'&&isset($this->getTable()->getVisibleColumns()[$action.'_price'])&&self::sameText($next,$cell($record,'price')['next']??null)?null:$next;
+            })
             ->url(fn(OfferRow $record)=>match($cell($record,$field)['open']??null){'tld'=>TldResource::getUrl('view',['record'=>$this->reads()->tldId($record)]),'account'=>RegistrarAccount::getUrl(['account'=>$record->server_id]),default=>null})
             ->state(fn(OfferRow $record)=>$cell($record,$field)['text'])->color(fn(OfferRow $record)=>$cell($record,$field)['tone'])->tooltip(fn(OfferRow $record)=>$cell($record,$field)['hint'])
             ->badge(fn(OfferRow $record)=>$cell($record,$field)['mark'])->extraAttributes(fn(OfferRow $record)=>$cell($record,$field)['mark']?['data-domains-tone'=>'err']:[]);
@@ -576,7 +573,7 @@ class WhatYouSell extends Page implements HasTable
                 TextColumn::make('renewal')->label('Renewal price')->visible(fn()=>!$this->canSeeCosts())->alignEnd()
                     ->state(fn(OfferRow $record)=>$this->reads()->renewal($record)),
                 TextColumn::make('account_name')->label('Registrar account')->state(fn(OfferRow $record)=>$this->accounts()[(int)$record->server_id]??null)
-                    ->suffix(fn(OfferRow $record)=>$this->reads()->isDemo($record)?DemoData::tag(inline:true):null),
+                    ->suffix(fn(OfferRow $record)=>DemoData::label($this->reads()->isDemo($record),$this->reads()->isTest($record),inline:true)),
                 TextColumn::make('holders')->label('Domains')->alignEnd()->state(fn(OfferRow $record)=>Fact::count($this->reads()->holders($record))->text),
                 TextColumn::make('terms')->label('Terms')->toggleable(isToggledHiddenByDefault:true)->state(fn(OfferRow $record)=>$this->reads()->terms($record)),
                 TextColumn::make('pricing')->label('Pricing')->visible($costs)->toggleable(isToggledHiddenByDefault:true)->state(fn(OfferRow $record)=>$this->reads()->pricing($record)),
