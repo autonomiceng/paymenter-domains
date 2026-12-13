@@ -632,9 +632,6 @@ final class RequestFacts
     }
     private static function transferFix(array $read): string
     { return ($read['transfer_privacy_blocked']??false)===true ? rtrim(self::OLD_REGISTRAR_FIX,'.').' and turn off WHOIS privacy there.' : self::OLD_REGISTRAR_FIX; }
-    /** What release sends, in the words staff see. */
-    public static function sendWords(Operation $op, Account $account): string
-    { return ($account->environment==='live'?'':'test ').($op->action==='transfer'?'transfer':'purchase'); }
     /** The invoice's current state in a word. A refund or dispute after payment has its own Payment row. */
     private static function invoiceState(Operation $op, ?\App\Models\Invoice $invoice, ?array $reversals, ?array $money): ?string
     {
@@ -725,31 +722,6 @@ final class RequestFacts
         $why=$op->returnTo()==='account_credit'&&!\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::creditOnly($op)?'Original payment couldn’t be refunded.':null;
         return [$value,$why];
     }
-    public static function releaseConfirmation(Operation $op, ?Account $account, ?string $sends, bool $contactRecovery): array
-    {
-        if ($op->safe_code==='new_account_review_required') {
-            $label='Confirm '.$op->domain->domain;
-            return [$label.'?',$label,'Queues this domain to send to '.PaidUncertainty::registrar($op).' when ready.'];
-        }
-        if ($sends!==null) { return ['Send to Enom now?','Release and send',"Sends the {$sends} to Enom within a few minutes. This can't be taken back."]; }
-        $registrar=PaidUncertainty::registrar($op);
-        $kind=$account&&in_array($op->action,['register','transfer','renew'],true)?self::queueWords($op,$account):'request';
-        // Contact recovery queues a registration, but a transfer stays held for its own release review (ContactRecovery).
-        if ($contactRecovery) { return ['Use updated account details?','Use updated account details',$op->action==='transfer'
-            ?"Copies the customer's current account details into this request. The transfer stays on hold for a separate release review. If the auth code deadline has passed, it cannot be released."
-            :"Copies the customer's current account details into this request and releases the hold. The {$kind} then goes to {$registrar}."]; }
-        if ($account&&ComplimentaryCosts::awaitingApproval($op)) { return ['Release hold?','Release hold','Retries the price check. The '.$kind.' holds again while the registrar cost is above the usual.']; }
-        if (ContactProfileHold::awaitingReadback($op)) { return ['Check contact now?','Check now','A match resumes registration checks.']; }
-        // A paid order held at its contact step goes as the customer's order; say what the registrar charges.
-        $cost=$op->safe_code===\Paymenter\Extensions\Servers\Domains\Services\ContactProfileHold::CODE&&StaffGrants::current()->costs&&is_numeric($op->cost['estimated']??null)
-            ?MoneyDisplay::exact((string)$op->cost['estimated'], (string)($op->cost['currency']??'USD')):null;
-        $cost=$cost===null?'':' '.$registrar.' charges about '.$cost.' from the registrar balance.';
-        if ($account?->processing_enabled) { return ['Send to '.$registrar.' now?','Release and send',"Queues the {$kind} to send to {$registrar}, usually within a few minutes.{$cost} Once sent, it can't be taken back."]; }
-        return ['Release hold?','Release hold','The '.$kind.' waits in the queue and goes to '.$registrar.' once Orders is on for this registrar account.'];
-    }
-    /** What release queues: the request type, marked test on a test account. */
-    private static function queueWords(Operation $op, Account $account): string
-    { return ($account->environment==='live'?'':'test ').['register'=>'registration','transfer'=>'transfer','renew'=>'renewal'][$op->action]; }
     /** What the saved request lacks, now that the account has it. */
     private static function contactReady(Operation $op): string
     {

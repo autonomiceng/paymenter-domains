@@ -11,7 +11,7 @@ use Filament\Forms\Components\{Hidden,Textarea};
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\{Auth,Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\{Models\Domain, Models\Operation};
+use Paymenter\Extensions\Servers\Domains\{Models\Account, Models\Domain, Models\Operation, Money\MoneyDisplay, Services\ComplimentaryCosts};
 use Paymenter\Extensions\Servers\Domains\Services\{ContactProfileHold, ManagementEvidence, ObservationWork, OperationFailure, OperationRefused, RefundProof};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
@@ -62,11 +62,11 @@ final class OperationActions
             }
             $account=$name==='release'&&!$contactRecovery&&$op->state==='held'?RequestReads::account($op)['account']:null;
             // A held complimentary cost comes back on release, so release sends nothing until the cost is approved.
-            $sends=!$confirmDomain&&EnomTestRegistration::releaseSends($op,$account)&&!\Paymenter\Extensions\Servers\Domains\Services\ComplimentaryCosts::awaitingApproval($op)?RequestFacts::sendWords($op,$account):null;
+            $sends=!$confirmDomain&&EnomTestRegistration::releaseSends($op,$account)&&!ComplimentaryCosts::awaitingApproval($op)?self::sendWords($op,$account):null;
             // Every release starts paid work again, so each one asks first and says what it starts.
             if($name==='release'){
                 $action->disabled(fn()=>RequestHoldReasons::releaseBlocked($op)!==null)->tooltip(fn()=>RequestHoldReasons::releaseBlocked($op));
-                [$heading,$submit,$description]=RequestFacts::releaseConfirmation($op,$account,$sends,$contactRecovery);
+                [$heading,$submit,$description]=self::releaseConfirmation($op,$account,$sends,$contactRecovery);
                 $action->requiresConfirmation()->modalIcon($readback?'heroicon-o-magnifying-glass':null)->modalHeading($heading)->modalSubmitActionLabel($submit)->modalWidth('lg')->modalDescription($description);
             }
             if(in_array($name,[...self::REASON,'release'],true)){
@@ -101,6 +101,34 @@ final class OperationActions
         }
         return $out;
     }
+    /** What release sends, in the words staff see. */
+    private static function sendWords(Operation $op, Account $account): string
+    { return ($account->environment==='live'?'':'test ').($op->action==='transfer'?'transfer':'purchase'); }
+    public static function releaseConfirmation(Operation $op, ?Account $account, ?string $sends, bool $contactRecovery): array
+    {
+        if ($op->safe_code==='new_account_review_required') {
+            $label='Confirm '.$op->domain->domain;
+            return [$label.'?',$label,'Queues this domain to send to '.PaidUncertainty::registrar($op).' when ready.'];
+        }
+        if ($sends!==null) { return ['Send to Enom now?','Release and send',"Sends the {$sends} to Enom within a few minutes. This can't be taken back."]; }
+        $registrar=PaidUncertainty::registrar($op);
+        $kind=$account&&in_array($op->action,['register','transfer','renew'],true)?self::queueWords($op,$account):'request';
+        // Contact recovery queues a registration, but a transfer stays held for its own release review (ContactRecovery).
+        if ($contactRecovery) { return ['Use updated account details?','Use updated account details',$op->action==='transfer'
+            ?"Copies the customer's current account details into this request. The transfer stays on hold for a separate release review. If the auth code deadline has passed, it cannot be released."
+            :"Copies the customer's current account details into this request and releases the hold. The {$kind} then goes to {$registrar}."]; }
+        if ($account&&ComplimentaryCosts::awaitingApproval($op)) { return ['Release hold?','Release hold','Retries the price check. The '.$kind.' holds again while the registrar cost is above the usual.']; }
+        if (ContactProfileHold::awaitingReadback($op)) { return ['Check contact now?','Check now','A match resumes registration checks.']; }
+        // A paid order held at its contact step goes as the customer's order; say what the registrar charges.
+        $cost=$op->safe_code===ContactProfileHold::CODE&&StaffGrants::current()->costs&&is_numeric($op->cost['estimated']??null)
+            ?MoneyDisplay::exact((string)$op->cost['estimated'], (string)($op->cost['currency']??'USD')):null;
+        $cost=$cost===null?'':' '.$registrar.' charges about '.$cost.' from the registrar balance.';
+        if ($account?->processing_enabled) { return ['Send to '.$registrar.' now?','Release and send',"Queues the {$kind} to send to {$registrar}, usually within a few minutes.{$cost} Once sent, it can't be taken back."]; }
+        return ['Release hold?','Release hold','The '.$kind.' waits in the queue and goes to '.$registrar.' once Orders is on for this registrar account.'];
+    }
+    /** What release queues: the request type, marked test on a test account. */
+    private static function queueWords(Operation $op, Account $account): string
+    { return ($account->environment==='live'?'':'test ').['register'=>'registration','transfer'=>'transfer','renew'=>'renewal'][$op->action]; }
     public const FAILED="Couldn't update request";
     /** An old click: says what already happened. The page reloads after it. */
     public static function stale(string $action,Operation $op): Notification

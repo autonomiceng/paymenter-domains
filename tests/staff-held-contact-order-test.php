@@ -192,7 +192,7 @@ $entries=array_map(fn($r)=>[preg_replace('/-\d+(-\d+)?$/','',(string)$r['__key']
 same([['engine_hold','System'],['first-hold','System'],['release','System']],$entries,'Domain history has both system holds and the automatic release by the system: '.json_encode($entries));
 DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
 Auth::login($costStaff);
-[$heading,$submit,$words]=RequestFacts::releaseConfirmation($op,$account,null,false);
+[$heading,$submit,$words]=OperationActions::releaseConfirmation($op,$account,null,false);
 same(['Send to NameSilo now?','Release and send'],[$heading,$submit],'Release asks before it sends');
 expect(str_contains($words,'NameSilo charges about '.\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::exact($op->cost['estimated']).' from the registrar balance.'),'Release says what NameSilo charges');
 $release=static fn()=>collect(OperationActions::make($op->fresh(),'held-contact-confirm'))->first(fn($a)=>$a->getName()==='release');
