@@ -47,7 +47,8 @@ final class RecordFamilies
         if ($state==='unsupported') { return Value::state(State::NotSupported,$reader,$note); }
         if ($row['read_failed']??false) {
             $proof=$row['confirmed']??null;
-            if (!$proof) { return Value::state(State::CouldntRead,$reader); }
+            $refusal=$kind==='ds'?$note:null;
+            if (!$proof) { return Value::state(State::CouldntRead,$reader,$refusal); }
             $at=isset($proof['at'])?Fact::date(strtotime($proof['at']),$reader):null; $v=$proof['value'];
             if ($kind==='glue') {
                 $groups=[]; $items=[]; $dates=[];
@@ -60,7 +61,7 @@ final class RecordFamilies
                 $list=isset($groups[$proof['at']])?null:$at;
                 return Value::fact(Fact::lines($items?:['0 records'],$dates),$list?'Last full list':null,$list);
             }
-            if ($kind==='ds'||is_bool($v)) { return Value::plain($v?Plain::On:Plain::Off,'Last confirmed',$at); }
+            if ($kind==='ds'||is_bool($v)) { return Value::plain($v?Plain::On:Plain::Off,trim($refusal.' Last confirmed'),$at); }
             $items=match($kind) {
                 'nameservers','contacts'=>array_values($v),
                 default=>[count($v).' '.($kind==='flags'?'setting':'record').(count($v)===1?'':'s')],

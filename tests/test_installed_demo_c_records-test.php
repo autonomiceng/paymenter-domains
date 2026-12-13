@@ -189,6 +189,9 @@ $management=['nameservers'=>['label'=>'Nameservers','current'=>$servers,'actions
 $requested=new \Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($owned),'management'=>$management,'owner'=>['name'=>'Requested Owner','email'=>'requested@example.net']]);
 foreach(['edit'=>'read_failed','held'=>'read_deadline'] as $case=>$code){
     if($case==='held'){
+        $saved=$staffDomain->observation;
+        $saved['records']['families']['ds']['last_good']=['at'=>$glueAt,'records'=>[]];
+        $staffDomain->update(['observation'=>$saved]);
         ObservationRecords::hold($staffDomain,'records_unavailable',$now->modify('-1 minute'),'read_failed','ds');
         $partial=RecordFamilies::read($staffDomain->fresh(),$now);
         $same(['ds',false],[$partial['failed_family'],$partial['current_read']],'A later DS hold names DS while the earlier primary failure still blocks editing');
@@ -203,6 +206,10 @@ foreach(['edit'=>'read_failed','held'=>'read_deadline'] as $case=>$code){
     $same([],$owner->management['dns']['actions'],'Historical DNS grants no edits');
     $customer=storefrontDom(view('domains::show',['domain'=>$owner,'recordFamilies'=>$status,'summary'=>null,'keys'=>['glue_add'=>str_repeat('a',64)]])->render());
     $staff=storefrontDom($staffPage($actor)->assertActionEnabled('sync_now')->html());
+    $ds=$staff->query('//*[@data-piece="row"][starts-with(normalize-space(.),"DS records")]')->item(0);
+    $refusal=DsState::refusal($staffDomain);
+    $check($ds&&$refusal&&substr_count($ds->textContent,$refusal)===1,$case.' failed read keeps the staff DS policy refusal');
+    $same($case==='held'?1:0,$staff->query('.//time',$ds)->length,'Only the previously confirmed DS inventory has a date');
     foreach(['staff'=>$staff,'customer'=>$customer] as $reader=>$dom){
         $notices=$dom->query('//*[@data-piece="notice"]');
         $same(1,$notices->length,$case.' one '.$reader.' notice');
