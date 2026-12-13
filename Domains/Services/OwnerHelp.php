@@ -19,16 +19,8 @@ final class OwnerHelp
         'transfer-code'=>'Also called an EPP code. Treat it like a password.',
         'privacy'=>'Some registries require the owner’s details to stay public.',
         'contacts'=>'The owner holds the domain. The other contacts handle admin, tech and billing.',
-        'auto-renew'=>'We send a renewal invoice before this domain expires. With Auto Pay on, we charge your saved payment method for it.',
+        'auto-renew'=>'With Auto Pay on, we charge your saved payment method.',
     ];
-    /** Shared staff/customer explanation; the extension uses the site's configured company name. */
-    public static function summary(string $anchor): string
-    {
-        $company=\Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company();
-        $text=self::SUMMARIES[$anchor];
-        // Plain string work: a company name is text, never a pattern replacement.
-        return $company!==''&&str_starts_with($text,'We send ')?$company.' sends '.substr($text,8):$text;
-    }
     public static function path(): string
     {
         return dirname(__DIR__).'/resources/help/owner-help.md';
