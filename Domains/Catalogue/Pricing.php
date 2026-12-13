@@ -41,7 +41,7 @@ final class Pricing
                 continue;
             }
             $cost = CurrentCost::read($price);
-            if ($cost === null || !$freshness->cost($cost)->fresh($now)) { return false; }
+            if ($cost === null || ($cost->enabled && !$freshness->cost($cost)->fresh($now))) { return false; }
             if ($cost->enabled) { unset($required[$cost->key()]); }
             $checked = true;
         }

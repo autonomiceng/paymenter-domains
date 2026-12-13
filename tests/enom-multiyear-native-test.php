@@ -37,6 +37,13 @@ $decision = $admission->check($request);
 same(true, $decision->allowed(), 'Paid Enom TEST two-year debt admitted');
 same('14.0000', $decision->cost->amount, 'Pre-send quote uses the selected renewal bracket');
 Cache::flush(); [$engine, $writer] = $compose($b);
+$state->fail = \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand::ProductPrice;
+$writes = $state->writes;
+$retry = $engine->run($op->id, $writer);
+same(['queued', 'renewal_reads_unavailable', $writes], [$retry->state, $retry->safe_code, $state->writes],
+    'A temporary bracket read failure leaves the paid renewal queued without sending');
+$state->fail = null;
+Cache::flush();
 same('pending', $engine->run($op->id, $writer)->state, 'Paid two-year renewal sends at the unchanged bracket');
 same(2, $state->lastWrite[1]['NumYears'], 'Extend sends two years');
 config(['domains.enom_identity.environment' => null]);

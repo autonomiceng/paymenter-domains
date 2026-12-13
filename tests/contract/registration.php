@@ -4,9 +4,9 @@ declare(strict_types=1);
 use OteContract\GuardedTransport;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEvidence, Environment, ExecutionRecord, Query, RequestBudget, RequestContext, RequestOrigin, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client, Driver, Registration, Writer};
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client, Driver, Registration};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\RegistrarRequest;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainOperations, OperationClaims, RegistrationProfiles, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainOperations, OperationClaims, RegistrationBridge, RegistrationProfiles, WriteAcceptance, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
 
 // Native funding/account identity/catalogue policy are synthetic and disposable. No real account
@@ -90,7 +90,7 @@ $profiles = offlineRegistrationProfiles($binding, $claims, $clock, $exchange,
 $acceptance = new WriteAcceptance($binding, true, true, 25, $profiles,catalogue: $GLOBALS['caps']??null);
 $preflight = new RegistrationPreflight($freshBindings, $features, $acceptance, $profiles);
 $protocol = new Registration($binding, $profiles, $exchange);
-$bridge = new Writer($binding, $features, $acceptance, static function () use (&$engine) { return $engine; }, $protocol);
+$bridge = new RegistrationBridge($binding, $features, $acceptance, static function () use (&$engine) { return $engine; }, $protocol);
 $engine = new DomainOperations($claims, $preflight, $bridge, $clock);
 $started = new DateTimeImmutable('now', new DateTimeZone('UTC'));
 $wire->check('stage', 'production_registration');

@@ -3,7 +3,7 @@
 NameSilo may return a successful price list in which one ending's row is unusable. `Registrars/NameSilo/Api/ResponseParser`
 reads each row on its own and turns an unusable row into an explicit null; it never becomes a zero or a confirmed
 no-price quote. `Registrars/NameSilo/OfferFeed` needs all three prices (registration, renewal, transfer): one unusable
-field quarantines the whole ending, and the feed records every annual cost of that ending as unknown. Other endings
+field quarantines the whole ending, and the feed records every term cost of that ending as unknown. Other endings
 keep refreshing. Two replies are still refused whole, so no ending refreshes: one with an ending key that is not a
 valid name, and one in which no row is usable (`ResponseParser::prices`).
 

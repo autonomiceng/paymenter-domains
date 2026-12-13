@@ -2,7 +2,7 @@
 
 Base: `3959a5583d6d0cb0d34a513f11084a5b2b197892`. Readers and dormant seams only;
 no SQL migration, producers, backfill, account activation or transport changes.
-Old annual renewal/transfer acceptance and existing registration terms stay unchanged.
+For the current catalogue rules see [offer feeds](offer-feeds.md).
 
 ## Frozen interfaces
 
@@ -33,19 +33,7 @@ Old annual renewal/transfer acceptance and existing registration terms stay unch
 `Data/ReviewedFacts` accepts envelopes `['format'=>1,'entries'=>array]`. Missing, malformed or
 unknown formats return no entries. Each proof has nonempty `source`, `version`, strict ISO
 `reviewed_at`/`valid_until` instants and is current only for `reviewed_at <= now < valid_until`.
-These readers check shape and validity; T/D still approve named source/rule versions and identity.
-
-`Catalogue/ExpansionFacts::{term,family}` reads decoded `catalogue_facts`.
-`OfferState::{termEvidence,familyEvidence}` reads the same optional siblings from stored JSON,
-returning null on absent/invalid evidence without altering the ordinary facts codec or evaluator:
-
-- `term_evidence`: envelope entries keyed by register/renew, then integer year 1–10.
-  A proof contains `terms` (distinct integer years), `price_unit` (`term_total` or `annual`),
-  and a nonempty `rule`. The requested year must be explicitly included. Transfer has no expansion.
-- `renewal_families`: envelope entries keyed by ordinary/grace. In addition to the above,
-  require nonempty `states`, `expiry_precision` (date/instant), integer `horizon_years` (1–10)
-  and `safe_boundary`. Grace additionally requires `restoration_disabled=true`.
-  Price/rule references alone do not supply exact prices or renewal authorization.
+The DS policy also checks the source, rule version and identity.
 
 `Services/RecordInventory::read` is called by `ObservationRecords::current` after the unchanged
 identity check. All three metadata keys must be absent (legacy) or present together:
@@ -67,7 +55,6 @@ D owns longest-suffix selection, tuple rules, policy version freezing and exact 
 
 | Lane | Owns and consumes | Must not edit |
 | --- | --- | --- |
-| T / NS17 | `Catalogue/{Facts,OfferState,ExpansionFacts,Capabilities,Evaluator}`, provider Driver/OfferFeed; named renewal/billing services; term tests | Shared protocol/runtime, schema/manifests, D/O/X services, staff/UI |
 | D / NS14 | NameSilo `DsFacts`, DS helpers/policy/config, DsMapping, new DsManagement; DS tests | ManagementProtocol, Management/DnsManagement, runtime factories, schema/manifests, O observation services |
 | O / NS15 | RecordInventory, ObservationRecords/projections/record services, provider ObservationReader helpers and observation/CAA tests | ManagementProtocol, provider Management/DnsManagement, runtime factories, D DS helpers, schema/manifests |
 | X / B9 | LiveActivation/EnomLiveActivation, Enom ActivationEvidence, LiveActivationAction, transfer tests | Shared protocol/runtime, catalogue/DS/observation services, AccountChecklist and other UI |

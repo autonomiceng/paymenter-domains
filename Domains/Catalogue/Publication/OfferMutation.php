@@ -52,13 +52,14 @@ final class OfferMutation
     {
         $changed = $this->prices->observe($command, $target, $prices, $now);
         if (!$changed) { return false; }
+        $facts = OfferState::savedFacts($target->catalogue_facts);
         $metadata = $command->priceFacts();
         if ($metadata !== null) {
+            if ($facts && $facts->observedAt > $metadata->observedAt) { return true; }
             $target->catalogue_facts = OfferState::encodeFacts($metadata);
             return true;
         }
         if ($target->catalogue_facts === null) { return true; }
-        $facts = OfferState::savedFacts($target->catalogue_facts);
         if ($facts === null) {
             // Publish with missing facts until the facts worker can replace the unreadable observation.
             $target->catalogue_facts = null;

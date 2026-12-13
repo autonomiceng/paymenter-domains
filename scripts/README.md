@@ -11,6 +11,19 @@
 See [verification](../docs/testing.md) for native dependency selection, checksum provenance and
 coverage limits. Package tests are not native installation acceptance.
 
+## PHP class references
+
+Run the same check as CI with the [native fixture](../docs/testing.md#offline-native-fixture) and an AE Stripe
+checkout containing the commit pinned in `scripts/native.py`:
+
+```sh
+PAYMENTER_TEST_APP=/path/to/paymenter-1.6.1 DOMAINS_TEST_AE=/path/to/paymenter-stripe python3 scripts/test.py --only tests/test_class_references.py
+```
+
+The check resolves imports and static class names in Domains and test PHP, including compiled Blade views.
+It does not infer names from strings or variables. The optional cart screenshot helper gets BecoAdmin from
+the supplied local theme.
+
 ## Hosted Ubuntu PHP suites
 
 On GitHub-hosted Ubuntu 24.04, run `bin_dir=$(bash scripts/hosted-php-userns.sh)` before
