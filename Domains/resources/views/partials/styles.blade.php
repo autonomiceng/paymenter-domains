@@ -692,12 +692,12 @@
 .domains .domains-row__v { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
 .domains .domains-rows > .domains-row > .domains-row__full { grid-column: 1 / -1; margin-top: .5rem; }
 .domains .domains-dns-inventory :is(th, td) { padding: .5rem .75rem; text-align: left; }
-.domains .domains-dns-inventory td { overflow-wrap: anywhere; }
 .domains .domains-tablewrap:has(.domains-dns-inventory):focus-visible { outline: 2px solid var(--e-accent); outline-offset: 2px; }
 .domains .domains-disclosure > summary { padding: .5rem 1.5rem; min-height: 2.75rem; border-top: 1px solid var(--e-line); cursor: pointer; }
 .domains .domains-disclosure > summary .domains-sub { margin-inline-start: 1rem; }
 @media (max-width: 639px) {
-    .domains .domains-dns-inventory :is(th, td) { padding-inline: .375rem; }
+    .domains .domains-tablewrap:has(.domains-dns-inventory) { margin-inline: -.75rem; }
+    .domains .domains-dns-inventory :is(th, td) { padding-inline: .25rem; overflow-wrap: normal; }
     .domains .domains-disclosure > summary { padding-inline: 1rem; }
 }
 .domains .domains-row__a { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .75rem; font-size: .8125rem; font-weight: 500; }
