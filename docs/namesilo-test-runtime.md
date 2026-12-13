@@ -6,7 +6,8 @@ requirements still apply. This installs the shared acquisition, reconciliation, 
 ports without a provider call. Orders starts Off; turning it Off preserves readers and reconciliation.
 
 For an existing OTE enrollment, disable legacy sandbox enrollment before boot and run
-`domains:test-enroll <server> --staff=<email> --upgrade` with the same `{"api_key":"..."}` on stdin. Orders stay off.
+`domains:test-enroll <server> --staff=<email> --upgrade` with the same `{"api_key":"..."}` on stdin. The first upgrade
+leaves Orders off; a repeat on a matched account changes nothing, so Orders keep their current setting.
 
 TEST uses only `https://ote.namesilo.com`, named API commands, current credential revisions, and the same
 pre-seal reservation controls as the existing admitted NameSilo transport. TEST call/spend counters are separate

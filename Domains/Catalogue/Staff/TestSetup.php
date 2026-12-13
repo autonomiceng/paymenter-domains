@@ -141,8 +141,11 @@ final class TestSetup
                 $succeeded = $status['succeeded_at'] ?? 0;
                 if ($ending !== null || $reuse || ($succeeded >= $started && $succeeded !== $previous)) { return; }
                 // A ready feed can keep an earlier success after a deferral; the same second cannot prove a new read.
-                throw new \DomainException('The account feed read was deferred or refused, so no new read is recorded. Check the '.$this->label().' send count'
-                    .' on the registrar page: at the daily limit, sends already made stay counted and you run again after it resets; otherwise run again');
+                // Only Enom's registrar page shows a TEST send count; NameSilo's cap lives in the site config.
+                $count = $this->binding->registrarKey === 'namesilo' ? 'the NameSilo TEST daily call cap (domains.namesilo_test.daily_call_cap in the site config)'
+                    : 'the Enom TEST send count on the registrar page';
+                throw new \DomainException('The account feed read was deferred or refused, so no new read is recorded. Check '.$count
+                    .': at the daily limit, sends already made stay counted and you run again after it resets; otherwise run again');
             }
             if (in_array($status['state'], ['retrying', 'unsupported', 'running'], true) || $work->accountTurn($this->server) === 'busy') {
                 throw new \DomainException('The catalogue read for '.($ending === null ? 'the account feed' : '.'.$ending)
