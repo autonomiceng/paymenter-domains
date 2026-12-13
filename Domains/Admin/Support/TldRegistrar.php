@@ -9,6 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\SellerAvailabilit
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,SalesPolicy,Tld};
+use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Reader};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,SiteDnsDefault};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferPublication,OfferReader};
 /** Registrar-choice wording lives here so the TLD page and dialog use the same causes. */
@@ -63,7 +64,7 @@ final class TldRegistrar
     {return 'No '.($other?'other ':'').'connected registrar can be selected for .'.$ending.' right now.';}
 
     /** Status comes from the account feed, even when the account has no local row for this TLD. */
-    public static function priceRecovery(array $choices): array
+    public static function priceRecovery(array $choices, bool $dialog=false): array
     {
         $catalogue=StaffCatalogue::routed();
         $out=[];
@@ -74,13 +75,14 @@ final class TldRegistrar
             $queued=$state==='queued'&&(isset($status['due_at'])||!empty($status['remaining']));
             $failure=$status['failure']??null;
             $applying=!empty($status['remaining'])&&isset($status['succeeded_at']);
-            $completed=$state==='ready'&&isset($status['succeeded_at']);
+            $updated=$state==='ready'&&isset($status['succeeded_at'])?Fact::date((int)$status['succeeded_at'],Reader::Staff,'Prices updated'):null;
             $reason=match(true){
                 $failure!==null=>$choice['reason'].' Price sync failed. '.rtrim(TldFacts::syncCause($failure),'.').'.',
                 $applying=>$choice['reason'].' Saving the latest prices.',
                 $state==='running'=>$choice['reason'].' Price sync is running for this account.',
                 $queued=>$choice['reason'].' Price sync queued.',
-                $completed=>$choice['reason'].' Prices updated '.\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at((int)$status['succeeded_at']).'.',
+                $updated!==null&&$dialog=>new HtmlString(e($choice['reason']).' '.view('domains::components.panel.fact',['fact'=>$updated])->render()),
+                $updated!==null=>$choice['reason'].' '.$updated->label.' '.$updated->text.'.',
                 default=>$choice['reason'],
             };
             $url=self::canRecheck($id,$status)?RegistrarFacts::accountUrl($id):null;
@@ -106,7 +108,7 @@ final class TldRegistrar
     /** Explain exceptions outside the native select, so they stay visible when it opens. */
     public static function choiceSummary(array $choices, string $ending): HtmlString
     {
-        $prices=self::priceRecovery($choices);
+        $prices=self::priceRecovery($choices,dialog:true);
         $lines=self::selectable($choices)?[]:[e(self::none($ending))];
         foreach($choices as $id=>$choice){
             $price=$prices[$id]??null;
