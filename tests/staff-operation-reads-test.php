@@ -44,6 +44,19 @@ $seedAudit=static function($model,string $field,array $policy):void{
 try{
 // Native re-check calls the existing read-only reconciliation engine; actual proof alone can complete.
 [$check]=$prepare(placeholderComFixtureName('staff-recheck-placeholder.com'));$calls=count($observation->calls);
+$pendingPolicy=$check->policy;
+$next=$clock->now()->modify('+7 minutes');
+$last=$clock->now()->modify('-2 minutes')->getTimestamp();
+foreach (['deferred','unavailable','checked'] as $outcome) {
+    $result=['outcome'=>$outcome,'reason'=>$outcome==='deferred'?'scheduled':null,'at'=>$last,'next_at'=>$next->getTimestamp()];
+    $check->update(['policy'=>[...$pendingPolicy,'status_check'=>$result]]);
+    $pending=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$check->id])->assertSee('Checking')->assertDontSee('Needs review')->assertActionVisible('recheck');
+    $document=new DOMDocument(); @$document->loadHTML($pending->html());
+    $times=array_map(static fn(DOMAttr $time)=>strtotime($time->value),iterator_to_array((new DOMXPath($document))->query('//time/@datetime')));
+    same(1,count(array_keys($times,$next->getTimestamp(),true)),'Staff see the scheduled check instant once after '.$outcome);
+    same($outcome==='deferred'?0:1,count(array_keys($times,$last,true)),'Only a real check has a last check time: '.$outcome);
+}
+$check->update(['policy'=>$pendingPolicy]);
 $checkedPage=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$check->id])->callAction('recheck')->assertNotified('Registrar checked')
     ->assertSee('Completed')->assertSee('Registrar checked')->assertDontSee('has not confirmed')->assertDontSee('More')->assertActionHidden('recheck');
 same('succeeded',$check->fresh()->state,'Reconciliation engine verifies actual charge and expiry');expect(count($observation->calls)>$calls,'Only explicit action reads');
@@ -93,7 +106,7 @@ expect(in_array(ReadCommand::Info,$observation->calls,true),'A lost Enom reply s
 [$transportFailure]=$prepare(placeholderComFixtureName('staff-failed-read-placeholder.com'),'captured');
 $observation->fault='transport';
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$transportFailure->id])->callAction('recheck')
-    ->assertNotified('Cannot check registrar')->assertSee('Support can check the original order.');
+    ->assertNotified('Cannot check registrar')->assertDontSee('Needs review')->assertActionVisible('recheck');
 [$lastPoll]=$prepare(placeholderComFixtureName('staff-last-read-placeholder.com'),'captured');
 $policy=$lastPoll->policy;$policy['reconciliation']['polls']=4;$lastPoll->update(['policy'=>$policy]);$observation->fault='wrong-charge';
 $reconcile->run($lastPoll->id);

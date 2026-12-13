@@ -32,11 +32,8 @@ class ViewOperation extends RecordDetailPage
         Staff::requireView(); $op=$this->getRecord();
         $domain=$op->domain;
         try { $test=$domain!==null&&DomainDecisions::test($domain); } catch (DecryptException) { $test=false; }
-        $head=Head::make('Request #'.$op->id,Reader::Staff)->tag(OperationResource::demo($op),$test)
+        return Head::make('Request #'.$op->id,Reader::Staff)->tag(OperationResource::demo($op),$test)
             ->state(RequestRows::state(RequestFacts::status($op,true,$op->domain),$op),'request-'.$op->id);
-        if (($name=Fact::host($domain?->domain))!==null) { $head->fact(Labels::action($op->action).' of',$name); }
-        if (($sent=self::sentAt($op,self::renewal($op)))!==null) { $head->fact('Sent',Fact::date($sent,Reader::Staff)); }
-        return $head;
     }
     public function getBreadcrumbs(): array { return [$this->getResourceUrl()=>'Registrar requests',$this->getTitle()]; }
     #[\Livewire\Attributes\Locked]
@@ -155,6 +152,7 @@ class ViewOperation extends RecordDetailPage
             $review=self::transferReview($op,$transferChecks,$lead);
         } elseif ($notice) { $review[]=RequestRows::notice($notice,$state,$lead); }
         elseif ($status['reason']!==null&&($reason=RequestRows::sentence($status['reason']))!==null) { $review[]=RequestRows::reason($reason); }
+        if (isset($notice['last_check'])) { $review[]=Row::make('Last check',Value::fact(Fact::date((int)$notice['last_check'],Reader::Staff))); }
         $account=RequestReads::account($op);
         $domain = $op->domain;
         $customer = Staff::can('admin.users.view') ? $domain?->user : null;
@@ -186,11 +184,9 @@ class ViewOperation extends RecordDetailPage
         if ($history===null) { $request[]=Row::make('Created',RequestRows::time($op->created_at,Missing::NO_TIME)); }
         // A renewal waiting out Enom's repeat refusal goes at a fixed time; the notice says why, this row says when.
         if (($goes=\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait::until($op))!==null) { $review[]=Row::make('Goes to registrar',RequestRows::time($goes,Missing::NO_TIME)); }
-        // Sent to registrar is hidden while the request has not been sent. An unsure send is History's to say, once.
-        if (($sent=self::sentAt($op,$renewal))!==null) { $request[]=Row::make(StaffReviewHistory::SENT,RequestRows::time($sent,Missing::NO_TIME)); }
         if (!($facts['unreadable']??false)) {
             $reply=$facts['registrar_reply']??$facts['send_failure']??null;
-            if ($reply!==null||$answers||$check!==null||$copy!==null||$fail!==null||RequestFacts::answerState($op)!==null) {
+            if ($reply!==null||$answers||$check!==null||$copy!==null||$fail!==null||RequestFacts::answerState($op)==='unclear') {
                 $row=Row::make('Registrar reply',$reply === null ? self::noReply($op) : RequestRows::text($reply));
                 // The notice holds one action (P-NTC-5), so copying the ticket details sits here, on the registrar's reply.
                 $replyActs=array_values(array_filter([$answers?Sheet::button($answer):$check,$fail,$copy]));
@@ -229,7 +225,7 @@ class ViewOperation extends RecordDetailPage
             }
         } elseif ($check!==null) { $review[]=Row::make('Registrar reply',RequestRows::text(null,cause:DomainDecisions::UNREADABLE))->actions($check); }
         return [
-            ...($review===[]?[]:[Section::make($transferChecks!==null?'Registrar checks':'Review',$review)]),
+            ...($review===[]?[]:[Section::make($transferChecks!==null||isset($notice['next_check'])?'Registrar checks':'Review',$review)]),
             Section::make('Request',$request),
             ...($payment===[]?[]:[Section::make('Payment',$payment)]),
         ];
@@ -266,12 +262,7 @@ class ViewOperation extends RecordDetailPage
             Row::make('Next check',$next),
         ];
     }
-    private static function sentAt(Operation $op, ?RenewalAttempt $renewal): ?\DateTimeImmutable
-    {
-        return (StaffReviewHistory::startedAt($op) || in_array($op->state,['pending','uncertain','succeeded'],true))
-            && StaffReviewHistory::sendEvent($op,$renewal)===StaffReviewHistory::SENT ? StaffReviewHistory::sentAt($op,$renewal) : null;
-    }
-    /** A renewal's attempt facts, read once by each part of the page that shows them: head, sections, rail and answer.
+    /** A renewal's attempt facts, read once by each part of the page that shows them: sections, rail and answer.
      * Null when the record no longer decrypts, so each part reads it again under its own unreadable-data boundary. */
     private static function renewal(Operation $op): ?RenewalAttempt
     {
@@ -287,14 +278,13 @@ class ViewOperation extends RecordDetailPage
         if ($steps===[]) { return [Section::make('History',[],'No history yet.')]; }
         return [Section::make('History',[RequestRows::trace($steps)])];
     }
-    /** Registrar reply before the registrar answered: none needed yet while a check is scheduled, then what the stopped checks found. */
+    /** What the stopped checks found before staff record the registrar's answer. */
     private static function noReply(Operation $op): Value
     {
         $check=\Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::status($op)??[];
         $last=isset($check['at'])?\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at((int)$check['at']):null;
         $history=$op->registrar_key==='enom'?'Enom’s order history':'the registrar';
         return match (RequestFacts::answerState($op)) {
-            'checking'=>RequestRows::text('None yet','Needed only if checks stop without a clear answer.'),
             'unclear'=>RequestRows::text('No clear answer',trim(($n=(int)($op->action==='renew'?($op->policy['renewal_polls']??0):($op->policy['reconciliation']['polls']??0)))>0
                 ?$n.' '.($n===1?'check':'checks').' of '.$history.'.':'').($last?' Last read '.$last.'.':'')),
             default=>Value::state(State::NotReadYet,Reader::Staff,'Waiting for the registrar\'s answer.'),
