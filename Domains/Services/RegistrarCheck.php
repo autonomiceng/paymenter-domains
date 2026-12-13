@@ -231,7 +231,7 @@ final class RegistrarCheck
             if (isset($check['next_at'])) { return ['title'=>ucfirst($cause).'.','next_check'=>$check['next_at']]; }
             return ['title'=>ucfirst($cause).'.','fallback'=>'Ask staff to check status because '.$cause.'.'];
         }
-        return ['title'=>$outcome==='checked'?self::STILL:self::words($check)['title'].'.','fallback'=>'Ask staff to check status with the registrar for this unconfirmed request.'];
+        return ['title'=>match($outcome){'not_checked'=>null,'checked'=>self::STILL,default=>self::words($check)['title'].'.'},'fallback'=>'Ask staff to check status with the registrar for this unconfirmed request.'];
     }
     /** The one date format these lines use, the staff pages' own: Nov 4, 2026, 1:53 PM PST. */
     private static function at(int $at): string

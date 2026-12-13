@@ -6,7 +6,7 @@ use App\Admin\Resources\{OrderResource, UserResource};
 use Filament\Actions\{Action, ActionGroup};
 use Illuminate\Contracts\Encryption\DecryptException;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource, OperationResource};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{EnomAnswerAction, Facts, HistoryRecovery, Labels, OperationActions, PaidUncertainty, RegistrarFacts, RequestFacts, RequestRows, Sheet, StaffReviewHistory, SupportDetails};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{EnomAnswerAction, Facts, HistoryRecovery, Labels, ListNote, OperationActions, PaidUncertainty, RegistrarFacts, RequestFacts, RequestRows, Sheet, StaffReviewHistory, SupportDetails};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Row, Value};
@@ -245,20 +245,10 @@ class ViewOperation extends RecordDetailPage
             isset($notice['next_try'])=>['Next try',$notice['next_try']],
             default=>null,
         };
-        if ($last!==null) {
-            // A staff read keeps its actor and time in History, with its outcome beside the control or in History.
-            foreach (array_reverse($this->history??[],true) as $i=>$event) {
-                if (($event['read']??null)!==$last) { continue; }
-                if (isset($notice['management']) && !$handoff) { $this->history[$i]['event']='Status check'; }
-                $last=null;
-                break;
-            }
-            if ($last!==null && $handoff && isset($notice['management'])) { $result=$notice['title']; }
-        }
         if (isset($notice['transfer'])) {
             $cause=$checks['checking']||$checks['manual_queued']?null:($checks['next_reason']??$line);
             $line=$checks['customer_action']??($cause && !$lead?rtrim($cause,'.').', so ask domain staff to check with '.PaidUncertainty::registrar($op).'.':$cause);
-        } elseif (isset($notice['unconfirmed']) && (isset($checks['next_at']) || $lead && in_array(RequestStatus::UNCONFIRMED,array_column($this->history??[],'event'),true))) {
+        } elseif (isset($notice['unconfirmed'],$checks['next_at'])) {
             $line=null;
         } elseif (!$notice) {
             if ($lead) { $line='Ask '.PaidUncertainty::registrar($op).' support to check this unconfirmed order.'; }
@@ -269,6 +259,15 @@ class ViewOperation extends RecordDetailPage
         if ($checks && !$due && !$checks['checking'] && $checks['next_at']!==null && ($lead || $checks['due'] || $checks['manual_queued'])) {
             $due=[$checks['manual_queued']?'Manual check':'Next check',$checks['next_at']];
         }
+        // Compare the whole reason, never a handoff or a step that follows it. Keep the schedule independently.
+        $cause=isset($notice['unconfirmed'])?RequestStatus::UNCONFIRMED:rtrim($line??'','.');
+        foreach (array_reverse($this->history??[],true) as $i=>$event) {
+            if (!$handoff && ($cause===$event['event'] || $event['by']==='System' && $cause===ListNote::clause($event['sub']))) { $line=null; }
+            if ($last===null || ($event['read']??null)!==$last) { continue; }
+            if (isset($notice['management']) && !$handoff) { $this->history[$i]['event']='Status check'; }
+            $last=null;
+        }
+        if ($last!==null && $handoff && isset($notice['management'])) { $result=$notice['title']; }
         if ($line!==null || $due!==null) { $review[]=RequestRows::notice($line,$due,$lead); }
         if ($last!==null) { $review[]=Row::make('Last check',Value::fact(Fact::date($last,Reader::Staff),$result)); }
         elseif ($checks && $checks['last_at']===null) {
