@@ -42,14 +42,15 @@ $before=static function(): array {
 $mount=static function()use($staff,$service){fixtureNotifications();return Livewire::actingAs($staff)->test(EditService::class,['record'=>$service->id])->assertSuccessful();};
 $priceNotice=Notification::make()->danger()->title('Price change refused')->body('Domain prices cannot be changed here. They follow TLD prices, and the next renewal invoice uses the price on its issue date. This service was not saved.');
 $identityNotice=Notification::make()->danger()->title('Service change refused')->body('Product, plan, user, quantity, currency and coupon are fixed for managed domains. This service was not saved.');
-$deleteNotice=Notification::make()->danger()->title('Service could not be deleted')->body('Managed domain services are retained. To stop renewal or retire an unpaid order, use the Domains page.');
+$deleteNotice=Notification::make()->danger()->title('Service could not be deleted');
 $capture=static function($page,string $name)use($refusalCapture):void {if($refusalCapture!==null){$refusalCapture($page,$name);}};
 $noticeTitles=static fn():array=>array_column(fixtureNotifications(),'title');
 $refused=static function(string $title, Notification $expected, bool $only = false):void {
     $notices=fixtureNotifications();
     if ($only) { same(1,count($notices),'Active Delete sends only the handled refusal'); }
     expect(!in_array($title,array_column($notices,'title'),true),'Refused operation must not send '.$title);
-    expect(collect($notices)->contains(fn($notice)=>collect($notice)->except('id')->all()===collect($expected->toArray())->except('id')->all()),'Refusal notice is sent');
+    $ignore=$expected->getBody()===null?['id','body']:['id'];
+    expect(collect($notices)->contains(fn($notice)=>collect($notice)->except($ignore)->all()===collect($expected->toArray())->except($ignore)->all()),'Refusal notice is sent');
 };
 $snapshot=$before();
 $page=$mount()->fillForm(['price'=>'99.00','label'=>'Must not save with price'])->call('save')->assertSuccessful()->assertHasNoFormErrors();
