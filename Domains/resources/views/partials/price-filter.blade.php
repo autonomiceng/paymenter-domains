@@ -13,7 +13,7 @@
             if (!row.hidden) shown++;
         });
         part('count').hidden = !shown;
-        part('count').textContent = `${shown} of ${rows.length} TLDs${query ? ` (${shown} matching)` : ''}`;
+        part('count').textContent = `${shown} of ${rows.length} TLDs`;
         empty.hidden = shown > 0;
         all.hidden = Boolean(query) || rows.length <= limit;
     }
