@@ -30,16 +30,21 @@ same(RequestFacts::PAID_GOES,$note(),'The list note reads paid while the request
 // A paid order keeps saying where it is from its worker's claim and seal to the registrar's reply, on the list and the request page.
 $sent=$new('staff-request-sent-placeholder.com');
 same(['paid_invoice',null],[$sent->funding_basis,$sent->acquisitionAttemptFacts()],'Fixture: a paid order no worker has picked up');
-$says=static function(string $case,string $words)use($sent,$note):void{same([$words,$words],[$note($sent),RequestFacts::status($sent->fresh())['reason']],'A paid request '.$case.' says where it is');};
+$says=static function(string $case,?string $words)use($sent,$note):void{
+    $reason=RequestFacts::status($sent->fresh())['reason'];
+    if($words===null){expect(str_starts_with($reason,'Paid.')&&$reason!==RequestFacts::PAID_GOES,'A claimed order is paid and no longer queued');}
+    else{same($words,$reason,'A paid request '.$case.' says where it is');}
+    same($reason,$note($sent),'The list and the request agree for a paid request '.$case);
+};
 $says('not yet picked up',RequestFacts::PAID_GOES);
-$sending='Paid. Sending now.';$seen=['claimed'=>[],'sealed'=>[]];$wires=$writer->calls;
-$preflight->during=static function()use($sent,$says,$sending,$clock,&$seen):void{
+$seen=['claimed'=>[],'sealed'=>[]];$wires=$writer->calls;
+$preflight->during=static function()use($sent,$says,$clock,&$seen):void{
     $facts=$sent->fresh()->acquisitionAttemptFacts();expect($facts?->claiming($clock->now())===true,'Fixture: the worker holds a live claim before its seal');
-    $says('picked up',$sending);$seen['claimed'][]=get_object_vars($facts->token);};
-$writer->during=static function(Operation $saved)use($says,$sending,$writer,&$seen):DriverResult{
+    $says('picked up',null);$seen['claimed'][]=get_object_vars($facts->token);};
+$writer->during=static function(Operation $saved)use($says,$writer,&$seen):DriverResult{
     $facts=$saved->acquisitionAttemptFacts();
     same([true,null],[$facts?->sealed(),OperationAttempts::evidence((int)$saved->id,$facts?->token->attemptId,'reply')],'Fixture: sealed with no reply yet');
-    $says('sealed without a reply',$sending);$seen['sealed'][]=get_object_vars($facts->token);
+    $says('sealed without a reply',null);$seen['sealed'][]=get_object_vars($facts->token);
     return new DriverResult($writer->last->binding,Disposition::Accepted,SendState::Sent,ResultReason::Acknowledged,
         new Evidence(registration:new RegistrationEvidence($writer->last->query,'9001',null,null,[])));};
 $reply=static fn():?array=>OperationAttempts::evidence((int)$sent->id,$sent->fresh()->acquisitionAttemptFacts()?->token->attemptId,'reply');

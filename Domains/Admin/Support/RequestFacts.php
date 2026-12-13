@@ -488,7 +488,7 @@ final class RequestFacts
                 $recover=>HistoryRecovery::CAUSE,
                 $tooOld=>HistoryRecovery::TOO_OLD,
                 $status===null=>'Ask the registrar to check the original order.',
-                default=>'Check the original order at the registrar.',
+                default=>'Check the status of the original order.',
             };
             return ['title'=>'The registrar charged more than the quote.','body'=>$step.' Spending stays paused.',
                 'tone'=>'warning','action'=>$tooOld?null:($approve?'approve_charge':($recover?HistoryRecovery::NAME:$status))];
@@ -579,15 +579,17 @@ final class RequestFacts
                 if(!$account->processing_enabled){$recovery['link']='registrars';}
             }
             if(in_array($op->safe_code,BalanceRetries::READ_CODES,true)&&!$balancePending&&$releasable){$body??=BalanceRetries::READ_STOPPED;}
-            if($legacy=BalanceRetries::legacyHold($op)){$fix=null;$recovery['link']=null;}
+            $legacy=BalanceRetries::legacyHold($op);
+            if($legacy){$fix=null;$recovery['link']=null;}
             // The approval reason already gives the amounts and the next step for this reader.
             $approval=$open&&ComplimentaryCosts::awaitingApproval($op);
             $automatic=$releasable&&$open&&$op->safe_code==='processing'&&$account?->processing_enabled&&(AcquisitionRetryProof::ordersOffReturns($op)||ContactStepRetries::candidate($op));
-            if(!$balancePending&&!$approval&&!in_array($op->safe_code,WriteHeld::FINAL_REFUSALS,true)){
+            $final=in_array($op->safe_code,WriteHeld::FINAL_REFUSALS,true);
+            if(!$balancePending&&!$approval&&!$final){
                 if($recovery['blocked']!==null){$body=$recovery['blocked'];}
                 elseif(!$automatic&&!$legacy){$body??=$recovery['body'];}
             }
-            return ['title'=>rtrim($reason??Labels::reason(null),'.').'.','body'=>$body,'tone'=>'warning','action'=>in_array($op->safe_code,WriteHeld::FINAL_REFUSALS,true)&&OperationActions::relevant('refund',$op)?'refund':($releasable?'release':null),
+            return ['title'=>rtrim($reason??Labels::reason(null),'.').'.','body'=>$body,'tone'=>'warning','action'=>$final&&OperationActions::relevant('refund',$op)?'refund':($releasable?'release':null),
                 'link'=>$approval?'domain':$recovery['link'],'link_label'=>$fix,'next_try'=>self::nextTry($op)];
         }
         return null;
@@ -602,7 +604,7 @@ final class RequestFacts
         $now = app(Clock::class)->now()->getTimestamp();
         $schedule = TransferPolling::schedule($op, $now);
         $result = match ($schedule['last_result']) {
-            'pending' => 'Transfer pending.',
+            'pending' => self::AUTO_TRANSFER,
             'needs_action' => 'Old registrar needs an update.',
             'completed' => 'Transfer reported complete.',
             'rejected' => 'Transfer reported rejected.',
@@ -764,14 +766,13 @@ final class RequestFacts
     /** What the saved request lacks, now that the account has it. */
     private static function contactReady(Operation $op): string
     {
-        $saved='';
         try { \Paymenter\Extensions\Servers\Domains\Services\ContactDetails::validate($op->registrar_key,$op->payload['contacts']??null); }
         catch (\Paymenter\Extensions\Servers\Domains\Services\ContactValidation $error) {
             $roles=$error->roles(); $names=['registrant'=>'owner','admin'=>'admin','tech'=>'tech','auxbilling'=>'billing'];
             $who=count($roles)===count(\Paymenter\Extensions\Servers\Domains\Services\ContactDetails::ROLES) ? 'all four contacts' : 'the '.implode(', ',array_map(fn($role)=>$names[$role]??$role,$roles)).' contact'.(count($roles)>1?'s':'');
-            $saved='This request is missing '.implode(', ',$error->labels()).($roles?' for '.$who:'').'. The customer account has the details now.';
+            return 'This request is missing '.implode(', ',$error->labels()).($roles?' for '.$who:'').'. The customer account has the details now.';
         }
-        return $saved;
+        return '';
     }
     /** A change that never reached the registrar. It retries by itself while it can, so staff see only the first pause: no matching account, Orders off, then management. */
     private static function unsent(Operation $op): array
