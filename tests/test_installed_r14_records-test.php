@@ -30,7 +30,7 @@ foreach(['Nameservers','DNS records'] as $label){
 // A successful read with no saved contact is a different state from a failed lookup.
 DB::table('domains_observation_work')->where('domain_id',$d->id)->update(['safe_code'=>'refreshed','tries'=>0]);
 $known=['state'=>'complete','records'=>[]];
-$d->update(['observation'=>['records'=>['identity'=>ObservationRecords::identity($d->fresh()),'at'=>$now->format(DATE_ATOM),'sequence'=>0,'format'=>1,'capability_revision'=>$d->registrar_key.'-records-1',
+$d->update(['last_synced_at'=>$now,'observation'=>['records'=>['identity'=>ObservationRecords::identity($d->fresh()),'at'=>$now->format(DATE_ATOM),'sequence'=>0,'format'=>1,'capability_revision'=>$d->registrar_key.'-records-1',
     'expected_families'=>array_fill_keys(['dns','srv','ds','glue'],'supported'),'families'=>array_fill_keys(['dns','srv','ds','glue'],$known),
     'settings'=>['nameservers'=>['state'=>'complete','facts'=>['nameservers'=>['ns1.example.net','ns2.example.net']]],'contacts'=>['state'=>'complete','facts'=>[]],'flags'=>['state'=>'complete','facts'=>[]]]]]]);
 $contactsFamily=array_column(RecordFamilies::read($d->fresh(),$now)['rows'],null,'kind')['contacts'];$contactsFact=DomainDecisions::for($d->fresh())['Contacts'];

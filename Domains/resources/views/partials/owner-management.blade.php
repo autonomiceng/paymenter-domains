@@ -22,8 +22,8 @@
     $label = $cap === 'auth_code_email' ? 'Email auth code' : ($section['label'] ?? 'Nameservers');
     $state = $section['state'] ?? null;
     // Stopped reads need our team, so they promise no time. When the page notice says so, with the one Contact support, the rows stay quiet.
+    $waits = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::checkHeld($domain) ? (\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::readHeldSaid($notice ?? null) ? null : \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::TEAM_CHECK) : $fills('within a day');
     $dsRefusal = $section['off'] ?? false;
-    $dsRefusal = ($section['off'] ?? false) && empty($section['family']['read_stopped']);
     $familyLabel = !$dsRefusal && isset($section['family']) && !($section['family_only'] ?? false) && !($cap === 'nameservers' && !($section['current'] ?? []) && ($section['family']['state'] ?? null) === 'unknown');
     // The family status beside the label says Missing, Checking or Partial. A full read shows no status, so the value says what was found.
     $familyState = $familyLabel ? ($section['family']['state'] ?? null) : null;
