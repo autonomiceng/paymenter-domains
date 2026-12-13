@@ -44,9 +44,9 @@ Account auto-replenishment remains a separate operator setting.
   explicit wire flag, on/missing/invalid/outage/late holds, unchanged sealed attempt and
   native finance, rendered staff guidance, stale-guidance clearing, subsequent
   read-confirmed completion, repeated annual cycles and no replay.
-- `test_installed_package_namesilo.py`: native ZIP upload/extraction/install in
-  separate disposable apps; both scenarios use the installed runtime autoloader,
-  with reflection checks for the changed registry/protocol/renewal classes.
+- The native test `tests/registration-namesilo-nexus-test.php` covers `.us` registration through checkout.
+- `test_installed_package_namesilo.py` runs only renewal after native ZIP installation.
+  Reflection checks confirm the registry, protocol and renewal classes load from the installed extension.
 
 Mutation checks exercise validation, frozen-state protection, publication/privacy,
 independent setup/preflight/protocol threading, renewal wire flag, completion gate,
