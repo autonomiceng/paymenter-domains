@@ -69,8 +69,8 @@ final class RecordFamilies
             return Value::fact(Fact::lines($items),'Last confirmed',$at);
         }
         if ($state==='complete') { return Value::fact(Fact::names([$row['counted']])); }
+        if ($row['limited']??false) { return Value::fact(Fact::lines($row['hosts']?:[$row['counted']]),$note); }
         $word=match(true){
-            ($row['limited']??false)=>$reader===Reader::Staff?State::Ok:State::NotSupported,
             ($row['read_checking']??false)||($row['initial_read_pending']??false)=>State::Checking,
             $state==='partial'&&$reader===Reader::Staff=>State::NeedsReview,default=>State::NotReadYet,
         };
@@ -101,7 +101,7 @@ final class RecordFamilies
         $notYet=$readable&&!$cancelled&&in_array($d->status,['registration_pending','transfer_pending'],true)&&empty($d->observation['records'])
             &&$status['at']===null&&$status['last_complete_at']===null&&($d->status==='registration_pending'||!$status['read_code']&&!$status['read_stopped'])?($d->status==='transfer_pending'?'transfer':'registration'):null;
         // Reuse the editor's identity-checked, sequence-ordered readback projection.
-        if($currentRead){$dns=ObservationProjection::sections($d)['dns']??null;
+        if($currentRead){$sections=ObservationProjection::sections($d);$dns=$sections['dns']??null;
             if(isset($dns['facts']['records'],$dns['at'])&&$dns['at']>=($status['families']['dns']['at']??'')){
                 $status['families']['dns']=[...$status['families']['dns'],'records'=>$dns['facts']['records'],'state'=>'complete','at'=>$dns['at']];
             }
@@ -117,6 +117,8 @@ final class RecordFamilies
         $rows=[];$caa=[];$caaAt=null;
         foreach(['settings'=>['nameservers'=>'Nameservers','contacts'=>'Contacts','flags'=>'Domain settings'],'families'=>['dns'=>'DNS records','srv'=>'SRV records','ds'=>'DS records','glue'=>'Glue records']] as $group=>$labels){
             foreach($labels as $kind=>$label){$f=$status[$group][$kind];$state=$f['expectation']==='unsupported'?'unsupported':$f['state'];
+                $limited=$kind==='glue'&&$state==='partial'&&empty($f['read_failed'])&&RegistrarRegistry::namedGlue($d->registrar_key);
+                if($limited&&isset($sections['glue_at'])){$f['records']=$sections['known_glue'];$f['at']=$sections['glue_at'];}
                 $count=count($f['records']??($f['facts']['nameservers']??$f['facts']['contacts']??$f['facts']??[]));
                 if($kind==='flags'){$count=count(array_filter($f['facts']??[],static fn($value)=>$value!==null));}
                 $unit=match($kind){'nameservers'=>'nameservers','contacts'=>'contacts','flags'=>'settings',default=>'records'};if($count===1){$unit=rtrim($unit,'s');}
@@ -130,8 +132,8 @@ final class RecordFamilies
                 if($cancelled){$rows[$index]['value']='Not applicable';}
                 if($kind==='glue'){
                     $rows[$index]['hosts']=array_keys($f['records']??[]);
-                    if(RegistrarRegistry::namedGlue($d->registrar_key)&&$state==='partial'&&empty($f['read_failed'])){
-                        $rows[$index]['limited']=$rows[$index]['support']=true;
+                    if($limited){
+                        $rows[$index]['limited']=true;
                         $rows[$index]['staff']=$rows[$index]['customer']='The registrar can’t list every glue record.';
                     }
                 }

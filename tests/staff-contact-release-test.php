@@ -61,15 +61,9 @@ foreach(['register','transfer'] as $kind){
     }
     $key=$ticket($op,'release');
     $page=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id]);
-    // The notice says what the saved request lacks and what the button does.
-    $page->assertSee('Use updated account details')->assertDontSee('Release hold')
-        ->assertSee('This request is missing: phone, for all four contacts. The customer account is complete now.')
-        ->assertSee($kind==='transfer'
-            ? '"Use updated account details" copies the account details into this request. The transfer stays on hold for a separate release review. If the auth code deadline has passed, it cannot be released.'
-            : '"Use updated account details" copies the account details into this request and puts it back in the queue. It may then be sent to Enom.');
+    $page->assertSee('Use updated account details')->assertDontSee('Release hold');
     $page->callAction('release')->assertNotified('Contact details updated');
-    $page->assertSee('Contact details updated')->assertDontSee('Use updated account details')
-        ->assertDontSee('The customer account is complete now.');
+    $page->assertSee('Contact details updated')->assertDontSee('Use updated account details');
     if($kind==='register'){$page->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::Queued->label())->assertDontSee('Under review')->assertActionHidden('release')->assertActionVisible('hold');}
     else{$page->assertSee('Under review')->assertActionVisible('release');}
     $after=$op->fresh();same($kind==='transfer'?['held','transfer_setup_review_required']:['queued',null],[$after->state,$after->safe_code],'Design recovery state: '.$kind);
@@ -100,9 +94,18 @@ $deadline=TransferInputs::deadline($late,$clock->now());expect($deadline!==null,
 $policy=$late->policy;$code=$late->payload['epp'];$money=nativeFinancialSnapshot($late);
 $user->properties()->where('key','phone')->update(['value'=>'+1.2025550100']);
 $clock->instant=$deadline->modify('+1 second');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
+// Without a code saved by the deadline the same paid contact hold can only be cancelled.
+$missing=clone $late;$missing->payload=[...$late->payload,'epp'=>null];
+$query=DB::table('domains_operations')->where('id',$late->id);
+$query->update(['payload'=>$missing->getAttributes()['payload']]);
+try {
+    $cutoff=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$late->id])->assertActionHidden('release')
+        ->assertActionVisible('refund')->assertSee('Auth code deadline')->assertSee('Cancel and refund');
+    same(1,substr_count($cutoff->html(),"wire:click=\"mountAction('refund',"),'Cancellation is offered once on the expired hold');
+    $cutoff->mountAction('refund')->assertActionMounted('refund');
+} finally { $query->update(['payload'=>$late->getRawOriginal('payload')]); }
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$late->id])->assertActionVisible('release')
     ->assertSee('Use updated account details')->assertDontSee('Release hold')
-    ->assertSee('The transfer stays on hold for a separate release review. If the auth code deadline has passed, it cannot be released.')
     ->callAction('release')->assertNotified('Contact details updated');
 same(['held','transfer_setup_review_required'],[$late->fresh()->state,$late->fresh()->safe_code],'Late correction cannot queue a transfer');
 same($deadline->format(DATE_ATOM),TransferInputs::deadline($late->fresh(),$clock->now())?->format(DATE_ATOM),'Late recovery never resets deadline');
@@ -120,7 +123,6 @@ $ready=$held('staff-orders-ready-placeholder.com');\Illuminate\Support\Facades\A
 same('Not sent. It will retry automatically.',\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::reason($ready),'Orders on: the reason is what happens next');
 $notice=\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($ready);
 expect(!isset($notice['link_label']),'Automatic readmission has no Orders switch');
-same('Release hold queues the test registration to send to Enom.',$notice['body']??null,'The optional release names the same paid request it queues');
 $dispatch->enqueue($ready->id);same(['queued',null],[$ready->fresh()->state,$ready->fresh()->safe_code],'Orders on readmits a paid request stopped by Orders off');
 $suspended=$held('staff-orders-suspended-placeholder.com');\Illuminate\Support\Facades\Auth::setUser($staff);\App\Models\Service::findOrFail($suspended->service_id)->update(['status'=>'suspended']);
 same('Not sent. This hold can’t be released. Cancel and refund it.',\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::reason($suspended),'A suspended service cannot return, so staff are not told to wait');

@@ -40,7 +40,7 @@ final class ComplimentaryCosts
     /** The red notice on the domain page. need() is its first two sentences, the request reason everywhere else. */
     public static function message(Operation $op,bool $canApprove=false):?string
     {
-        $need=self::need($op,$canApprove);
+        $need=self::need($op,$canApprove,onDomain:true);
         return $need===null?null:$need.' Nothing is charged until approval.';
     }
     /** Release hold only retries a held cost: without an approval the same registrar cost holds it again. */
@@ -54,10 +54,10 @@ final class ComplimentaryCosts
         catch (\Exception) { return false; }
     }
     /** What is wrong and the one next step, for a held complimentary request whose registrar cost is above the usual. */
-    public static function need(Operation $op,bool $canApprove=false):?string
+    public static function need(Operation $op,bool $canApprove=false,bool $onDomain=false):?string
     {
         $review=$op->policy['complimentary_cost_review']??null;
-        $next=$canApprove?'Use Approve registrar cost to continue.':'Ask staff with domain cost, management and funding permissions to approve this cost.';
+        $next=$canApprove?($onDomain?'Use Approve registrar cost to continue.':'Approve it on the domain page.'):'Ask staff with domain cost, management and funding permissions to approve this cost.';
         return self::awaitingApproval($op)?'Needs approval: registrar cost '.MoneyDisplay::exact((string)$review['amount']).' is above the usual '.MoneyDisplay::exact((string)$review['usual']).'. '.$next:null;
     }
     /** A held cost review whose amount is still above the effective cap: an earlier approval of at least this amount already

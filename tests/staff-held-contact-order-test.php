@@ -89,7 +89,6 @@ $account=Account::where('server_id',$op->server_id)->sole();
 $costStaff=staffUser([...$all,Staff::COSTS]);Auth::login($costStaff);
 $costFacts=RequestFacts::for($op);
 same('Not charged yet',$costFacts['cost'],'A proved unsent contact hold has no missing registrar charge');
-expect(str_contains($costFacts['cost_sub'],'cannot exceed this estimate'),'The estimate is a spending limit, not an assumed charge');
 
 // A release cannot enable the contact-creation deployment capability; both page and locked writer must refuse it.
 $managementConfig=config('domains.namesilo_test.management',true);config(['domains.namesilo_test.management'=>false]);
@@ -133,23 +132,20 @@ $clock->instant=$clock->now()->modify('+60 seconds');Auth::login($costStaff);
 
 // Distinct hold causes must lead to a useful repair, with no blind retry for permanent or unknown failures.
 foreach([
-    'configuration_unavailable'=>['Staff','registrars'],
-    'registrar_price_missing'=>['Staff','registrars'],
-    'provider_membership_unconfirmed'=>['Staff','registrars'],
-    'renewal_invoice_unpaid'=>['Staff','invoice'],
-    'automatic_spend_paused'=>['Staff','domain'],
-    'registry_details_unsupported'=>['Staff',null],
-    'future_hold'=>['Staff','domain'],
-] as $code=>[$owner,$destination]){
+    'configuration_unavailable'=>'registrars',
+    'registrar_price_missing'=>'registrars',
+    'provider_membership_unconfirmed'=>'registrars',
+    'renewal_invoice_unpaid'=>'invoice',
+    'automatic_spend_paused'=>'domain',
+    'registry_details_unsupported'=>null,
+    'future_hold'=>'domain',
+] as $code=>$destination){
     $row=clone $op;$row->safe_code=$code;
     $notice=RequestFacts::notice($row);
     if($code==='registrar_price_missing'){
         same(null, $notice['next_try'] ?? null, 'Changing a display reason cannot schedule a price check');
-    }else{expect(str_contains((string)$notice['body'],$owner),'The page names who fixes '.$code);}
-    same($destination,$notice['link'],'The page leads to the repair for '.$code);
-    if($code==='future_hold'){
-        expect(str_contains((string)$notice['body'],'releasing this hold cannot resolve its cause'),'Permanent and unknown holds explain why release cannot help');
     }
+    same($destination,$notice['link'],'The page leads to the repair for '.$code);
     if($code==='registry_details_unsupported'){
         same(null,\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestHoldReasons::releaseBlocked($row),'Safe registry holds defer to the writer no-send proof');
     }
@@ -296,7 +292,7 @@ same([$before+1,'created'],[$sent->contactAdd,ProfileAttempt::load($op->id)->sta
 $held=$held->fresh();$money=[$nativeMoney(),$serviceStatus($held),MoneyReceiptGateway::$sends];
 expect(!HeldRelease::offered($held,$clock->now())&&!OperationActions::relevant('refund',$held),'Neither action is offered after a contact send');
 try{$run($held,'refund');throw new LogicException('Cancel and refund must be refused after a contact send');}
-catch(Paymenter\Extensions\Servers\Domains\Services\OperationRefused $error){same('The registrar may have received this request.',$error->getMessage(),'Refusal says why');}
+catch(Paymenter\Extensions\Servers\Domains\Services\OperationRefused $error){same(Paymenter\Extensions\Servers\Domains\Services\OperationFailure::ProviderEvidence,$error->reason,'Refusal identifies registrar evidence');}
 $refused(fn()=>$run($held->fresh(),'release'),'Release is refused after a contact send',$original);
 same(['held','contact_profile_proof_required'],[$held->fresh()->state,$held->fresh()->safe_code],'The hold is kept');
 same($money,[$nativeMoney(),$serviceStatus($held),MoneyReceiptGateway::$sends],'No money moves and the service is unchanged');

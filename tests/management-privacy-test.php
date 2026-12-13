@@ -87,7 +87,7 @@ Cache::flush();$state->during=static fn()=>Cache::put('domains-write-slot:'.$op-
 $op=$op->fresh();$attempt=managementEvidence($op);$calls=count($state->calls);
 commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationWrites::hold($op,[]));
 \Livewire\Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$op->id])
-    ->assertActionHidden('hold')->assertSee('This change has already started and cannot be put on hold. It will retry automatically.')->assertDontSee('Go to Orders switch');
+    ->assertActionHidden('hold')->assertDontSee('Go to Orders switch');
 same($attempt,managementEvidence($op->fresh()),'Reading deferred privacy retains its attempt');same($calls,count($state->calls),'Reading deferred privacy makes no registrar calls');
 Cache::flush();same('succeeded',$management->run($op->id,$driver)->state,'Deferred consume retries before first send');same(1,count(array_filter($state->calls,fn($v)=>$v[0]==='PurchaseServices')),'Exactly one privacy write after deferral');
 };

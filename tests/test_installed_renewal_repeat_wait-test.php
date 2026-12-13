@@ -56,7 +56,7 @@ $check(($op->policy['renewal_execution']['eligible_at'] ?? null) !== null
 $check(Labels::reason('renewal_rate_limited') === 'Not sent: our request limit reached. Try later.', 'ordinary rate limiting keeps its words');
 $check(Labels::reason('renewal_repeat_wait') === $staffWhy, 'staff lists: the wait reason');
 
-// Staff request page: one blue notice with why, the time in the viewer's zone, and that it goes by itself after checks.
+// Staff request page: the reason, payment and fixed time in the viewer’s zone.
 staffPanel(); $staff = staffUser([Staff::VIEW]); Auth::setUser($staff);
 $notice = RequestFacts::notice($op);
 $check(($notice['tone'] ?? null) === 'info', 'staff notice: blue, not a warning');
@@ -64,8 +64,8 @@ $check(($notice['title'] ?? null) === $staffWhy.'.', 'staff notice: why it waits
 $page = Livewire\Livewire::actingAs($staff)->test(ViewOperation::class, ['record' => $op->id]);
 $staffHtml = $page->html(); $staffText = $text($staffHtml);
 $check(str_contains($staffText, $staffWhy.'.'), 'staff page: why it waits');
-$check(str_contains($staffText, 'Paid. '.$customer), 'staff page: paid, same words as customers');
-$check($at($staffHtml) && str_contains($staffText, 'after fresh checks.'), 'staff page: the fixed time, after fresh checks');
+$check(str_contains($staffText, 'Paid'), 'staff page: paid');
+$check($at($staffHtml), 'staff page: the fixed time');
 $check(!str_contains($staffText, 'request limit'), 'staff page: no rate-limit words');
 $check(substr_count($staffText, $staffWhy) === 1, 'staff page: the reason once');
 

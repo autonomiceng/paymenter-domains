@@ -13,6 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Row, Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailPage, Section};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Reader, State};
@@ -24,9 +25,8 @@ use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 class ViewOperation extends RecordDetailPage
 {
     protected static string $resource=OperationResource::class;
-    /** Actions in the More menu; Check status and Release hold sit in the notice. */
+    /** The notice takes priority over More. */
     private const MORE=['approve_charge','hold','disposition','refund','credit','replacement'];
-    /** The title and the request's own word. Its reason opens the sheet. */
     protected function head(): Head
     {
         Staff::requireView(); $op=$this->getRecord();
@@ -98,23 +98,29 @@ class ViewOperation extends RecordDetailPage
         // Writers load their own locked models. Rebuild every snapshot, including after a caught partial failure.
         RequestReads::renew(); $this->stamp($this->getRecord()->refresh());
         unset($this->cachedSchemas['content']);
-        $this->cachedActions=[]; $this->cachedHeaderActions=[];
+        $this->review=null; $this->cachedActions=[]; $this->cachedHeaderActions=[];
         $this->cacheInteractsWithHeaderActions();
         $this->forceRender();
+    }
+    /** The same projection places the action in the sheet or in More. Rebuilt after each action. */
+    private ?array $review=null;
+    private function review(Operation $op): array
+    {
+        return $this->review??=[$facts=RequestFacts::for($op,renewal:self::renewal($op)),RequestFacts::notice($op,$facts)];
     }
     protected function actions(): array
     {
         Staff::requireView(); $op=$this->getRecord();
-        $more=array_values(array_filter($this->operationActions(),fn(Action $a)=>in_array($a->getName(),self::MORE,true)));
-        return [ActionGroup::make($more)->label('More')->button()->color('gray')
-            ->visible(fn()=>(bool)array_filter(self::MORE,fn($name)=>Staff::can(StaffOperationReview::permission($name))&&OperationActions::relevant($name,$op)))];
+        [, $notice]=$this->review($op); $more=array_diff(self::MORE,[$notice['action']??null]);
+        $actions=array_filter($this->operationActions(),fn(Action $a)=>in_array($a->getName(),$more,true));
+        return [ActionGroup::make(array_values($actions))->label('More')->button()->color('gray')];
     }
-    /** Check status and Release hold sit in the notice and are mounted as page actions. */
+    public function refundAction(): Action { return $this->pageAction('refund'); }
+    public function approve_chargeAction(): Action { return $this->pageAction('approve_charge'); }
     public function recheckAction(): Action { return $this->pageAction('recheck'); }
     public function resume_readsAction(): Action { return $this->pageAction('resume_reads'); }
     public function releaseAction(): Action { return $this->pageAction('release'); }
     public function history_recoveryAction(): Action { return HistoryRecovery::action($this->getRecord()); }
-    /** Sits on the one request that can't settle itself. */
     public function enom_answerAction(): Action { return EnomAnswerAction::make($op=$this->getRecord(),$this->answerStamp,self::renewal($op),$this->answerIdentity); }
     /** A free change's final result, on the reply row where a paid one records the registrar support answer. */
     public function mark_failedAction(): Action { return $this->pageAction('mark_failed'); }
@@ -123,35 +129,33 @@ class ViewOperation extends RecordDetailPage
     private function operationActions(): array { return OperationActions::make($this->getRecord(),$this->reviewStamp); }
     protected function sections(): array
     {
-        $op=$this->getRecord(); $grants=Staff::requireView(); $renewal=self::renewal($op); $facts=RequestFacts::for($op,$grants,renewal:$renewal);
+        $op=$this->getRecord(); $grants=Staff::requireView(); [$facts,$notice]=$this->review($op);
         $review=[]; $request=[]; $payment=[];
         $state=RequestRows::state($status=RequestFacts::status($op,true,$op->domain),$op);
-        // Nothing else on the page says why this request has stopped moving.
         $answer=$this->getAction('enom_answer',false); $answers=(bool)$answer?->isVisible();
         $who=$op->registrar_key==='namesilo'?'NameSilo':'Enom';
-        $notice=RequestFacts::notice($op,$facts)??($answers?['title'=>$who.' didn’t confirm this order.','body'=>'Open a ticket with '.$who.' support, then record their answer.','tone'=>'warning']:null);
+        $notice??=$answers?['title'=>$who.' didn’t confirm this order.','body'=>'Open a ticket with '.$who.' support, then record their answer.','tone'=>'warning']:null;
         // Support needs the request's facts for the ticket, so whoever can record the answer can copy them.
         $copy=$answers&&($notice['copy']??true)?SupportDetails::action($op)->label('Copy details')->extraAttributes(['aria-label'=>SupportDetails::LABEL],merge:true):null;
         $fail=$this->getAction('mark_failed',false); $fail=$fail?->isVisible()?Sheet::button($fail):null;
-        // The notice keeps its own action; staff who may close the change also learn when to use the button on Registrar reply.
-        if ($notice!==null&&$fail!==null) { $notice['body']=trim(($notice['body']??'').' If you know the change didn’t happen, use '.$fail->getLabel().'.'); }
-        // The notice's link moves to the row it names; the notice keeps the one action that retries, and the registrar's answer
-        // sits on Registrar reply when the notice already has its action.
-        $link=$notice===null?null:($notice['link']??null);
-        $action=isset($notice['action'])?$this->getAction($notice['action'],false):null; $acts=(bool)$action?->isVisible();
-        $transferChecks=($notice['transfer_checks']??false)?RequestFacts::transferChecks($op):null;
-        if ($transferChecks !== null && ($transferChecks['manual_queued'] || $transferChecks['checking']
-            || ($notice['action'] === 'recheck' && $transferChecks['next_at'] !== null && !$transferChecks['due']))) {
-            $acts = false;
-        }
-        $lead=$notice===null?null:($answers&&$transferChecks===null&&(($notice['primary']??null)==='enom_answer'||!$acts)?$answer:($acts?Sheet::button($action,$notice['action']==='refund'?'danger':'gray'):null));
-        // When the answer leads, the notice's own action (Check status, a read before a manual answer) sits on Registrar reply.
+        $link=$notice['link']??null;
+        $action=isset($notice['action'])?$this->getAction($notice['action'],false):null;
+        $transferChecks=($facts['unreadable']??false)?null:RequestFacts::transferChecks($op);
+        $delayed=$transferChecks && RequestFacts::delayedTransfer($op);
+        $waiting=$transferChecks && in_array($notice['action']??null,['recheck','resume_reads'],true) && ($transferChecks['manual_queued'] || $transferChecks['checking']
+            || ($delayed && ($notice['action']??null)==='recheck' && $transferChecks['next_at']!==null && !$transferChecks['due']));
+        $visible=$action?->isVisible();
+        if (!$visible && isset($notice['fallback'])) { $notice['body']=$notice['fallback']; }
+        $lead=!$waiting && $visible?Sheet::button($action,$notice['action']==='refund'?'danger':'gray'):null;
         $check=null;
-        if ($lead===$answer&&$answer!==null) { $answers=false; $lead=Sheet::button($answer); $check=$acts&&$notice['action']!=='refund'?Sheet::button($action):null; }
-        if ($transferChecks!==null) {
-            $review=self::transferReview($op,$transferChecks,$lead);
-        } elseif ($notice) { $review[]=RequestRows::notice($notice,$state,$lead); }
-        elseif ($status['reason']!==null&&($reason=RequestRows::sentence($status['reason']))!==null) { $review[]=RequestRows::reason($reason); }
+        if ($answers && !$delayed && (($notice['primary']??null)==='enom_answer' || !$lead)) {
+            $answers=false; $check=$lead; $lead=Sheet::button($answer);
+        }
+        if ($notice && (!$transferChecks || !$delayed && $notice['tone']!=='info')) { $review[]=RequestRows::notice($notice,$state,$lead); }
+        if ($transferChecks) { $review=self::transferReview($op,$transferChecks,$lead,$review); }
+        elseif (!$notice && $state===State::AwaitingPayment && $op->safe_code===null && ($due=Fact::day(RenewalCycles::early($op)))) {
+            $review[]=Row::make('Due',Value::fact($due));
+        } elseif (!$notice && ($reason=RequestRows::sentence($status['reason']))!==null) { $review[]=RequestRows::reason($reason); }
         $history=StaffReviewHistory::rows($op,$grants);
         // History shows a staff check with its time, so Last check gives the latest read only when History does not (P-WRD-2).
         if (isset($notice['last_check'])&&!in_array((int)$notice['last_check'],array_column($history??[],'read'),true)) {
@@ -170,9 +174,7 @@ class ViewOperation extends RecordDetailPage
         if ($domain !== null) {
             try {
                 $tag = DemoData::label(DemoData::is($domain), DomainDecisions::test($domain), inline: true);
-                if ($tag->toHtml() !== '') {
-                    $domainValue = $domainValue->tagged($tag);
-                }
+                if ($tag->toHtml() !== '') { $domainValue = $domainValue->tagged($tag); }
             } catch (DecryptException) {
                 // An unreadable snapshot cannot establish whether this is an offline fixture.
             }
@@ -207,7 +209,7 @@ class ViewOperation extends RecordDetailPage
                 $hold=$facts['payment_reversed']['hold']??null; $holdUrl=null;
                 if (($hold['state']??null)==='open') {
                     $bill=$hold['bill_invoice_id'];
-                    $words=rtrim((string)$words).' The customer’s account is on hold.'.($bill?' '.Facts::invoiceName($bill).' is unpaid.':'').' Use Release hold on the domain page.';
+                    $words=rtrim((string)$words).' Customer’s account on hold.'.($bill?' '.Facts::invoiceName($bill).' is unpaid.':'');
                     $holdUrl=Facts::url(fn()=>DomainResource::getUrl('view',['record'=>$domain->id]).'#'.\Paymenter\Extensions\Servers\Domains\Admin\Support\AccountMoneyHoldActions::ANCHOR);
                 }
                 $paymentRow=Row::make('Payment',$words===null?RequestRows::text(null,cause:'Could not read refunds and disputes. Check the invoice payments.')
@@ -222,7 +224,7 @@ class ViewOperation extends RecordDetailPage
                     ?$row->actions(Sheet::link('email_customer','Email customer','mailto:'.$email)):$row;
             }
             if ($grants->costs && array_key_exists('refund',$facts)) {
-                $fix=isset($facts['refund_fix'])?$this->getAction($facts['refund_fix'],false):null;
+                $fix=isset($facts['refund_fix'])&&$facts['refund_fix']!==($notice['action']??null)?$this->getAction($facts['refund_fix'],false):null;
                 $row=Row::make($facts['refund_label']??'Credit',RequestRows::text($facts['refund'],$facts['refund_sub']??null));
                 $payment[]=$fix?->isVisible()?$row->actions(Sheet::button($fix)):$row;
             }
@@ -233,37 +235,30 @@ class ViewOperation extends RecordDetailPage
             ...($payment===[]?[]:[Section::make('Payment',$payment)]),
         ];
     }
-    private static function transferReview(Operation $op,array $checks,?Action $action): array
+    private static function transferReview(Operation $op,array $checks,?Action $action,array $review): array
     {
         $who=PaidUncertainty::registrar($op);
-        $customerAction = $checks['customer_action'];
-        $plan = match (true) {
-            $checks['checking'] => 'A registrar check is in progress.',
-            $checks['manual_queued'] => 'A manual check is queued.',
-            $customerAction !== null => $customerAction,
-            $checks['next_reason'] !== null && $action === null => 'Contact '.$who.' to confirm the result.',
-            $checks['next_reason'] !== null => 'If the check cannot confirm the result, contact '.$who.'.',
-            default => 'The system will check with '.$who.' again.',
+        if ($review && $checks['last_at']!==null) { $checks['last_result']=null; }
+        $plan = $review ? null : match (true) {
+            $checks['checking'] => $checks['customer_action'],
+            $checks['manual_queued'] => trim('A manual check is queued. '.$checks['customer_action']),
+            $checks['customer_action'] !== null => $checks['customer_action'],
+            $checks['next_reason'] === null => null,
+            $action === null => 'Contact '.$who.' to confirm the result.',
+            default => 'Contact '.$who.' if this check can’t confirm the result.',
         };
-        $guard = $action === null ? null : ($action->getName() === 'resume_reads'
-            ? 'Check now queues a status check for the original transfer.'
-            : 'Check now reads the status of the original transfer.');
-        $detail = $checks['checking'] || $checks['manual_queued'] ? $customerAction : $guard;
+        if ($plan!==null) { $review[]=Row::noticeText('request',RequestRows::text($plan),$action); }
         $last=$checks['last_at']===null
-            ? ($checks['last_result']===null ? Value::state(State::NotReadYet,Reader::Staff,'No transfer result is recorded.') : RequestRows::text($checks['last_result']))
+            ? ($checks['last_result']===null ? Value::state(State::NotReadYet,Reader::Staff) : RequestRows::text($checks['last_result']))
             : Value::fact(Fact::date($checks['last_at'],Reader::Staff),$checks['last_result']);
         $next = match (true) {
             $checks['checking'] => Value::state(State::Checking, Reader::Staff),
-            $checks['due'] => Value::stateAt(State::Delayed, Reader::Staff, 'Due since',
-                Fact::date($checks['next_at'], Reader::Staff)),
+            $checks['due'] => Value::state(State::Delayed, Reader::Staff)->when($checks['next_at']),
             $checks['next_at'] !== null => Value::fact(Fact::date($checks['next_at'], Reader::Staff)),
             default => RequestRows::text('None scheduled', $checks['next_reason']),
         };
-        return [
-            Row::noticeText('request',RequestRows::text($plan,$detail),$action),
-            Row::make('Last check',$last),
-            Row::make('Next check',$next),
-        ];
+        $nextRow = Row::make('Next check',$next);
+        return [...$review,Row::make('Last check',$last),!$review && $action ? $nextRow->actions($action) : $nextRow];
     }
     /** A renewal's attempt facts, read once by each part of the page that shows them: sections, rail and answer.
      * Null when the record no longer decrypts, so each part reads it again under its own unreadable-data boundary. */
@@ -290,7 +285,7 @@ class ViewOperation extends RecordDetailPage
         return match (RequestFacts::answerState($op)) {
             'unclear'=>RequestRows::text('No clear answer',trim(($n=(int)($op->action==='renew'?($op->policy['renewal_polls']??0):($op->policy['reconciliation']['polls']??0)))>0
                 ?$n.' '.($n===1?'check':'checks').' of '.$history.'.':'').($last?' Last read '.$last.'.':'')),
-            default=>Value::state(State::NotReadYet,Reader::Staff,'Waiting for the registrar\'s answer.'),
+            default=>Value::state(State::NotReadYet,Reader::Staff),
         };
     }
     /** A row whose value names a record gets the link to it. */

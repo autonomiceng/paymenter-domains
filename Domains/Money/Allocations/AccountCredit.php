@@ -50,7 +50,7 @@ final class AccountCredit
             throw new OperationRefused(OperationFailure::PaymentReview,'Credit account or payment shares changed. Review the invoice and credit history before retrying.');
         }
         $key=InvoiceMoney::creditKey($op->id,$p->increment,$credit->id,$split);
-        if ($l['transactions']->where('invoice_id',$target)->contains('transaction_id',$key)) { throw new OperationRefused(OperationFailure::PaymentReview,'This credit transfer already exists. Review the retained return before retrying.'); }
+        if ($l['transactions']->where('invoice_id',$target)->contains('transaction_id',$key)) { throw new OperationRefused(OperationFailure::PaymentReview,'This credit transfer already exists. Check the invoice payments and credit history.'); }
         $row = new InvoiceTransaction(['invoice_id'=>$target,'transaction_id'=>$key,'amount'=>PricingRule::decimal($p->minor),
             'status'=>InvoiceTransactionStatus::Succeeded,'is_credit_transaction'=>true,'fee'=>'0.00']);
         self::$transfer=[$row,[$row->invoice_id,$key,$row->amount,$row->status,true,null]];

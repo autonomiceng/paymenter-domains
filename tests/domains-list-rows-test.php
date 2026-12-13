@@ -45,9 +45,9 @@ DB::table('services')->where('id',$d->service_id)->update(['price'=>'41.23']);
 [$list,$before]=$render();same(1,$list->query('//tbody/tr')->length,'One row');
 $normalPrice=\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge(HolderPricing::shown($d->fresh(),$d->service->fresh(),$clock->now()));
 expect($normalPrice!=='$41.23','Fixture: successful current renewal quote differs from saved price');
-expect(str_contains($norm($list->query('//tbody/tr')->item(0)),$normalPrice.'/yr'),'The normal row displays its current quote');
+expect(str_contains($norm($list->query('//tbody/tr')->item(0)),$normalPrice.' / year'),'The normal row displays its current quote');
 [$missing]=$withoutQuote();
-expect(str_contains($norm($missing->query('//tbody/tr')->item(0)),'$41.23/yr'),'That same row falls back to its saved price');
+expect(str_contains($norm($missing->query('//tbody/tr')->item(0)),'$41.23 / year'),'That same row falls back to its saved price');
 [, $fallbackBefore]=$withoutQuote();
 $clone=function(string $table,int $id,array $changes):int{$row=(array)DB::table($table)->where('id',$id)->first();unset($row['id']);return (int)DB::table($table)->insertGetId([...$row,...$changes]);};
 $savedPrices=[$d->domain=>'$41.23'];
@@ -64,7 +64,7 @@ same($before,$after,'No queries per additional row');
 [$fallback,$fallbackAfter]=$withoutQuote();
 same($fallbackBefore,$fallbackAfter,'No queries per additional row when the renewal quote is missing');
 same(9,$fallback->query('//tbody/tr')->length,'Nine rows without a renewal quote');
-foreach($fallback->query('//tbody/tr') as $row){$name=$norm($fallback->query('td[1]/a',$row)->item(0));same(true,str_contains($norm($row),$savedPrices[$name].'/yr'),'Missing quote keeps the saved price for '.$name);}
+foreach($fallback->query('//tbody/tr') as $row){$name=$norm($fallback->query('td[1]/a',$row)->item(0));same(true,str_contains($norm($row),$savedPrices[$name].' / year'),'Missing quote keeps the saved price for '.$name);}
 // Distinct endings still share this user's advisory tax selection within the summary batch.
 $originalTld=DB::table('domains_tlds')->where('server_id',$d->server_id)->where('tld','com')->first();
 foreach(['net','org'] as $i=>$ending){

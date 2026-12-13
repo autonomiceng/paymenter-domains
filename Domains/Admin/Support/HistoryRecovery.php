@@ -20,7 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 final class HistoryRecovery
 {
     public const NAME='history_recovery';
-    public const CAUSE='Enom’s reply was lost. Its order history can show if this renewal went through.';
+    public const CAUSE='Enom’s reply was lost.';
     public const TOO_OLD='Enom’s reply was lost and this is too old to check in its order history. Ask Enom if this renewal went through.';
     private const REASON='Turned on from the held request.';
     /** Fixture values from the synthetic TEST renewal scenario (tests/Support/enom-test-renewal.php), not measured from Enom, so Live never gets this action. */

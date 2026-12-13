@@ -43,7 +43,6 @@ trait CreditsRejectedRequests
                     $next=match($e->getMessage()){
                         UnpaidAcquisitionProof::NOT_RETIRABLE,UnpaidAcquisitionProof::UNPROVEN=>' Review the order and registrar request before retrying.',
                         UnpaidAcquisitionProof::PAYMENT_SEEN=>' Check the invoice and pending payments before retrying.',
-                        OperationFailure::PROVIDER_EVIDENCE=>' Review its outcome before retrying.',
                         default=>null,
                     };
                     if($next!==null){throw new OperationRefused($e->reason,$e->getMessage().$next,$e);}

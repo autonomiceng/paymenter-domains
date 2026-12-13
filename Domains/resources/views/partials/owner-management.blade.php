@@ -1,3 +1,4 @@
+@use('Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay')
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. Settings rows for $caps (customer.settings-row): label with help, current value as a State or On/Off, one action. Editors open in a dialog; risky toggles confirm in one. --}}
 @php $show = $domain->actions['show']; $initial = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::initialRead($domain); @endphp
 @php $fills = \Paymenter\Extensions\Servers\Domains\Presentation\Missing::fills(...); $value = \Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value::class; $st = \Paymenter\Extensions\Servers\Domains\Presentation\State::class; $plain = \Paymenter\Extensions\Servers\Domains\Presentation\Plain::class; $customer = \Paymenter\Extensions\Servers\Domains\Presentation\Reader::Customer; @endphp
@@ -24,7 +25,7 @@
     // Stopped reads need our team, so they promise no time. When the page notice says so, with the one Contact support, the rows stay quiet.
     $waits = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::checkHeld($domain) ? (\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::readHeldSaid($notice ?? null) ? null : \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::TEAM_CHECK) : $fills('within a day');
     $dsRefusal = $section['off'] ?? false;
-    $familyLabel = !$dsRefusal && isset($section['family']) && !($section['family_only'] ?? false) && !($cap === 'nameservers' && !($section['current'] ?? []) && ($section['family']['state'] ?? null) === 'unknown');
+    $familyLabel = !$dsRefusal && isset($section['family']) && empty($section['family']['limited']) && !($section['family_only'] ?? false) && !($cap === 'nameservers' && !($section['current'] ?? []) && ($section['family']['state'] ?? null) === 'unknown');
     // The family status beside the label says Missing, Checking or Partial. A full read shows no status, so the value says what was found.
     $familyState = $familyLabel ? ($section['family']['state'] ?? null) : null;
     // While the demo registrar is paused, synced values are unknown: nothing to do until it resumes.
@@ -34,7 +35,8 @@
     $checking = $initial && (match ($cap) { 'nameservers' => !($section['current'] ?? []), 'glue', 'ds' => $records === null, 'lock', 'privacy' => $state === null, 'contacts' => !$domain->owner, default => false }
         || ($familyState === 'unknown' && (($section['family']['initial_read_pending'] ?? false) || ($section['family']['read_checking'] ?? false))));
     if ($cap === 'privacy' && $section !== null) {
-        $labels = ['privacy_enable' => 'Turn on', 'privacy_disable' => 'Turn off', 'privacy_purchase' => $section['free'] ? 'Turn on' : 'Add for '.$section['price'].'/yr', 'privacy_renew' => 'Renew for '.$section['price'].'/yr'];
+        $annual = MoneyDisplay::perYear($section['price']);
+        $labels = ['privacy_enable' => 'Turn on', 'privacy_disable' => 'Turn off', 'privacy_purchase' => $section['free'] ? 'Turn on' : 'Add for '.$annual, 'privacy_renew' => 'Renew for '.$annual];
         $pick = static fn (array $keys) => array_intersect_key($section['actions'], array_flip(array_slice(array_values(array_filter($keys, fn ($key) => isset($section['actions'][$key]))), 0, 1)));
         $privacyActions = match (true) {
             $state === true => $pick(['privacy_disable', 'privacy_renew']),
@@ -42,20 +44,20 @@
             default => $section['actions'],
         };
     }
-    $display = !$paused && !$departurePaused && ($section['family']['read_failed'] ?? false) ? $section['family'] : null;
+    $display = !$paused && !$departurePaused && (!empty($section['family']['read_failed']) || !empty($section['family']['limited'])) ? $section['family'] : null;
     if (!$paused && !$departurePaused && ($recordFamilies['read_failed'] ?? false) && in_array($cap,['lock','privacy'],true)) {
         $display = ['kind'=>$cap,'state'=>'unknown','read_failed'=>true,'confirmed'=>$recordFamilies['switches'][$cap==='lock'?'locked':$cap]??null];
     }
 @endphp
 @continue($section === null && !($cap === 'nameservers' && $domain->syncPaused))
 <x-domains::customer.settings-row :id="$cap" :label="$label" :help="array_key_exists($cap, \Paymenter\Extensions\Servers\Domains\Services\OwnerHelp::SECTIONS)" :help-note="$inventory && !$reportsTtl ? 'The registrar doesn’t report TTLs for these records.' : null" :pending="$section['progress']['pending'] ?? false">
-<x-slot:status>@if (!$display && $familyLabel && !$departurePaused)@include('domains::partials.record-family-status',['family'=>$section['family'],'support'=>'Not shown here?'])@endif
+<x-slot:status>@if (!$display && $familyLabel && !$departurePaused)@include('domains::partials.record-family-status',['family'=>$section['family']])@endif
 @if (!$departurePaused && ($section['progress'] ?? null) && !$section['progress']['pending'])<span @class(['domains-sub', 'domains-tone-text-bad' => ($section['progress']['tone'] ?? null) === 'bad']) role="status">{{ $section['progress']['text'] }}@if ($section['progress']['support'] ?? false)@include('domains::partials.contact-support', ['before' => ' '])@endif</span>@endif</x-slot:status>
 @if ($departurePaused)
 <span class="domains-row__v">@if ($cap === 'nameservers')@include('domains::partials.nameserver-list', ['servers' => $section['current'] ?? []])@elseif ($cap === 'contacts'){{ $domain->owner['name'] ?? 'Not read yet' }}@if ($domain->owner)<span class="domains-sub">{{ $domain->owner['email'] }}</span>@endif @elseif ($cap === 'auth_code_email')Goes to your {{ $section['recipient'] }}<span class="domains-sub">Never shown here.</span>@else{{ $pausedState === null ? $value::state($st::NotReadYet, $customer) : $value::plain($pausedState ? $plain::On : $plain::Off) }}@endif<span class="domains-sub" id="departure-{{ $cap }}-pause">Paused while we check this domain.</span></span>
 <span class="domains-row__a"><button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" aria-disabled="true" aria-describedby="departure-{{ $cap }}-pause">{{ match($cap) { 'lock' => $state === true ? 'Turn off' : 'Turn on', 'auth_code_email' => 'Email code', 'ds' => 'Add DS record', default => 'Edit' } }}</button></span>
 @elseif (!$display && ($section['family_only'] ?? false) && !($section['off'] ?? false) && !($section['progress']['pending'] ?? false))
-<span class="domains-row__v">@if ($cap === 'glue')@if ($section['family']['hosts'] ?? [])@include('domains::partials.nameserver-list', ['servers' => $section['family']['hosts']])@elseif (($section['family']['state'] ?? null) === 'partial' && !($section['family']['limited'] ?? false))<span class="domains-muted">No glue records known here</span>@endif @endif @include('domains::partials.record-family-status',['family'=>$section['family'],'support'=>'','asValue'=>true])</span>
+<span class="domains-row__v">@if ($cap === 'glue' && empty($section['family']['limited']))@if ($section['family']['hosts'] ?? [])@include('domains::partials.nameserver-list', ['servers' => $section['family']['hosts']])@elseif (($section['family']['state'] ?? null) === 'partial')<span class="domains-muted">No glue records known here</span>@endif @endif @include('domains::partials.record-family-status',['family'=>$section['family'],'asValue'=>true])</span>
 @elseif ($section['progress']['pending'] ?? false)
 <span class="domains-row__v">
 @if ($cap==='ds' && isset($section['progress']['state']))<strong data-ds-state>{{ $section['progress']['state'] }}</strong>@endif

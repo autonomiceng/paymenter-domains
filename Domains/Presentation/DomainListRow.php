@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
-use Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts;
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Services\ComplimentaryAccounts};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
 /** Cells of the client Domains list, derived from the registration summary. */
 final class DomainListRow
@@ -60,7 +60,7 @@ final class DomainListRow
         $complimentary = $s->renewalPrice === ComplimentaryAccounts::LABEL;
         // Complimentary is said once per row: a pending complimentary order's Expires already says it.
         $price = !$s->renewalInvoiceMissing && $s->renewalPrice && !($complimentary && str_starts_with(self::expires($s)['cause'] ?? '', 'Complimentary. '))
-            ? $s->renewalPrice.($complimentary ? '' : '/yr') : null;
+            ? ($complimentary ? $s->renewalPrice : MoneyDisplay::perYear($s->renewalPrice)) : null;
         // Under review is blue, as on the domain page: the check is ours.
         return ['value' => $s->renewalOffShown()?'Off':'On', 'note' => $s->renewalInvoiceCancelled?DomainPage::INVOICE['cancelled']:($s->renewalInvoicePaid ? DomainPage::PAID_LABEL.' '.strtolower(DomainPage::INVOICE['paid']).($s->renewalGoesAt ? '. '.RenewalRepeatWait::GOES : '') : ($s->renewalInvoiceReview ? 'Next invoice: '.DomainPage::INVOICE['review'] : $price)),
             'noteState' => $s->renewalInvoiceReview ? ['label' => DomainPage::INVOICE['review'], 'tone' => 'info'] : null,

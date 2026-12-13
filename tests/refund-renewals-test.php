@@ -453,7 +453,7 @@ same($before,$nativeMoney(),'Reading a reversal never debits or returns money');
 MoneyFacts::retainQuietly($reversed,'original_payment'); // A destination its credit rows do not back.
 require_once __DIR__.'/Support/staff-panel.php';staffPanel();ReplacementReceiptGateway::$fail=true;
 \Livewire\Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$reversed->id])
-    ->assertSee('Do not return it again.')->assertSee('Missing.');
+    ->assertSee('Don’t refund it again')->assertSee('Couldn’t read refunds');
 $role->update(['permissions'=>['admin.domains.view']]);
 \Livewire\Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$reversed->id])->assertDontSee('Credit');
 ReplacementReceiptGateway::$fail=false;

@@ -12,6 +12,9 @@ use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, Complimentar
 /** One finally failed transfer, with an audited account-specific answer. Never a no-send proof or retry authority. */
 final class TransferRejections
 {
+    public const FINAL='final_confirmed';
+    public const AMOUNTS=['charge'=>'final charge','registrar_refund'=>'settled refund'];
+    public const PROOF=[self::FINAL=>'final rejection',...self::AMOUNTS];
     public const CODE='transfer_fee_absorbed';
     private static ?array $feeCorrection = null;
     public static function eligible(Operation $op, ?array $money = null): bool
@@ -40,13 +43,13 @@ final class TransferRejections
             ||$l['operations']->contains(fn($other)=>$other->id!==$op->id&&!OperationTerminalProof::safe($other,$d))){
             throw new \DomainException('Transfer records disagree. Ask the registrar to check this request.');}
         $attempt=ReconciliationEvidence::attempt($op,$d,AccountBindings::binding($l['account']));
-        if(($input['final_confirmed']??false)!==true
+        if(($input[self::FINAL]??false)!==true
             ||($op->registrar_key==='enom'?($attempt->transferReference===null||($input['order_reference']??null)!==$attempt->transferReference)
                 :TransferState::read($input['transfer_status']??null)!==TransferStatus::Rejected)||($input['outcome']??null)!=='transfer_rejected'){
             throw new \DomainException('Ask the registrar to confirm this exact transfer is finally rejected and cannot complete later.');}
         // Explicit settled amounts only, including zero. Missing, pending or over-precise money stays with staff.
         $amounts=[];
-        foreach(['charge','registrar_refund'] as $key){
+        foreach(array_keys(self::AMOUNTS) as $key){
             if(!is_string($input[$key]??null)){throw new \DomainException('Record the registrar’s final USD charge and settled refund, including zero.');}
             try{$amounts[$key]=PricingRule::units($input[$key],2);}
             catch(\InvalidArgumentException){throw new \DomainException('Record final USD amounts in dollars and cents. If the registrar cannot confirm them, leave this request open.');}

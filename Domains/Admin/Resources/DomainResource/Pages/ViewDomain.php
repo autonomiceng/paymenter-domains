@@ -506,6 +506,7 @@ class ViewDomain extends RecordDetailPage
         if ($family['label']==='DS records'&&is_string($fact['value'])&&$fact['value']!==\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ) { $fact['value']='DNSSEC: '.$fact['value']; }
         if ($family['kind']==='dns'&&$family['state']==='complete') { $fact['asOf']=$family['at']; }
         if (($fact['asOf']??null)===$this->familyState()['at']) { unset($fact['asOf']); }
+        if ($family['limited']??false) { return $this->row($family['label'],[...$fact,'sub'=>$family['staff']],$side); }
         $row=$this->row($family['label'],$family['state']==='complete'?[...$fact,'read'=>'complete']:$fact,$side);
         if (!in_array($family['state'],['complete','unknown'],true)&&!isset($fact['progress'])&&!in_array($fact['tone']??null,['danger','warning'],true)) { $row->result(DomainRows::family($family)); }
         return $row;
@@ -589,7 +590,7 @@ class ViewDomain extends RecordDetailPage
                     \Filament\Schemas\Components\Html::make(fn(\Filament\Schemas\Components\Utilities\Get $get)=>view('domains::admin.renewal-facts',['facts'=>[
                         'New expiry'=>['value'=>isset($term($get)['expiry'])?StaffTime::day(\Carbon\CarbonImmutable::parse($term($get)['expiry'])):'Missing','sub'=>'Up to '.($options['max_years']??0).(($options['max_years']??0)===1?' added year fits before ':' added years fit before ').(isset($options['horizon'])?StaffTime::day(\Carbon\CarbonImmutable::parse($options['horizon'])):'the registration horizon').'.'],
                         'Total'=>['value'=>MoneyDisplay::charge('0.00'),'sub'=>isset($term($get)['cost'])?($company!==''?$company.' covers':'We cover').' the '.MoneyDisplay::exact((string)$term($get)['cost']).' registrar renewal cost.':'No current registrar renewal cost.'],
-                        'Next annual renewal'=>['value'=>$annual===null?'Missing':(MoneyDisplay::charge($annual).'/yr'),'sub'=>'Renewal invoices stay annual. Renewal prices may change.'],
+                        'Next annual renewal'=>['value'=>$annual===null?'Missing':MoneyDisplay::perYear(MoneyDisplay::charge($annual)),'sub'=>'Renewal invoices stay annual. Renewal prices may change.'],
                     ]]))];
             })->action(function(array $data)use($d):void {
                 try {

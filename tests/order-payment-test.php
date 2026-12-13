@@ -133,8 +133,8 @@ same([true,'Fills in by itself when the registration finishes'],[($e=DomainPage:
 same('Complimentary. We’re finishing the registration.',DomainListRow::expires($summary($comp))['cause'],'The list row says registration is finishing');
 $priced=static fn(array $order,string $price)=>new DomainSummary(...[...get_object_vars($summary($order)),'renewalPrice'=>$price]);
 same(null,DomainListRow::renewal($priced($comp,Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::LABEL))['note'],'A pending complimentary row says Complimentary once');
-same(['Complimentary','Complimentary'],[Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::LABEL,DomainListRow::renewal($priced(['state'=>'active'],Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::LABEL))['note']],'The list price says Complimentary in plain words, with no /yr');
-same('$10.99/yr',DomainListRow::renewal($priced(['state'=>'active'],'$10.99'))['note'],'A paid price keeps /yr');
+same(['Complimentary','Complimentary'],[Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::LABEL,DomainListRow::renewal($priced(['state'=>'active'],Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::LABEL))['note']],'Complimentary has no billing period');
+same('$10.99 / year',DomainListRow::renewal($priced(['state'=>'active'],'$10.99'))['note'],'The paid renewal shows its annual rate');
 same(['label'=>'Contact support','url'=>'/tickets/create'],$notice['action'],'Paid notice says how to reach us');
 // Work that is ours reads blue; amber is for a step the customer owns. The Off switch is the reason we give first.
 $held=static fn(int|string|null $refused)=>new OwnedDomain('held.example','Active','good',null,'',null,['show'=>'/domains/1'],[],[],[],['contacts'=>['recordCheckHeld'=>true]],false,changesUnavailable:$refused!==null,changesRefused:$refused);

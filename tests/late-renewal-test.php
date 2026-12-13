@@ -33,7 +33,7 @@ $live=new AccountBinding($b->registrarKey,$b->serverId,Environment::Live,$b->fin
 require __DIR__.'/Support/storefront.php';require __DIR__.'/../Domains/routes/owned.php';storefrontViews();
 $preview=new \Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain($d->domain,'Expired','warning','2027-10-18','On','$10.00',['show'=>'/domains/1'],[],[],[],[],true,renewNow:['url'=>'/domains/1/renew','terms'=>[1],'late'=>true]);
 $html=view('domains::partials.owner-renew',['domain'=>$preview,'support'=>'/support','keys'=>['renew'=>str_repeat('a',64)]])->render();
-expect(str_contains($html,'Late renewal')&&str_contains($html,EnomLateRenewal::HELP),'Customer sees the shared Late renewal helper');expect(!str_contains($html,'$10.00/yr'),'Late quote does not promise regular price');
+expect(str_contains($html,'Late renewal')&&str_contains($html,EnomLateRenewal::HELP),'Customer sees the shared Late renewal helper');expect(!str_contains($html,'$10.00 / year'),'Late quote does not promise regular price');
 $state->price='12.00';
 foreach([['deleteDay',''],['deleteDay','0'],['deleteDay','unknown'],['reactivate','False'],['lateTld','net'],['expiry','10/18/2027'],['expired','RGP']] as [$key,$bad]){
     $saved=$state->$key??null;$state->$key=$bad;Cache::flush();commerceReject(fn()=>$lateBilling->invoice($d->id,$user,1));

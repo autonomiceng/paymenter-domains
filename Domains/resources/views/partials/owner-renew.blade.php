@@ -46,7 +46,7 @@
 @endif
 @endif
 @if (!$scheduledInvoice && $domain->renewalPrice && !($domain->renewNow['late'] ?? false) && $domain->renewal === 'On' && !$domain->setupPending)
-<x-domains::customer.row label="Renewal price"><span class="domains-card__v">{{ $domain->renewalPrice }}{{ $domain->renewalPrice === \Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::LABEL ? '' : '/yr' }}</span></x-domains::customer.row>
+<x-domains::customer.row label="Renewal price"><span class="domains-card__v">{{ $complimentary ? $domain->renewalPrice : MoneyDisplay::perYear($domain->renewalPrice) }}</span></x-domains::customer.row>
 @endif
 @if ($invoice && (!$scheduledInvoice || isset($summary->renewalDueAt)))
 <x-domains::customer.row :label="$invoice['label'] ?? 'Next invoice'">@if ($invoice['notIssued'] ?? false)<x-domains::customer.unread :value="\Paymenter\Extensions\Servers\Domains\Presentation\CustomerValues::notIssued($invoice['cause'])" :fix="$invoice['fix'] ?? null" />@elseif ($invoice['missing'] ?? false)<x-domains::customer.unread :cause="$invoice['cause'] ?? null" :fix="$invoice['fix'] ?? null" />@elseif (isset($invoice['tone']))@if ($invoiceState = \Paymenter\Extensions\Servers\Domains\Presentation\CustomerValues::step($invoice['value'])){{ \Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value::state($invoiceState, \Paymenter\Extensions\Servers\Domains\Presentation\Reader::Customer) }}@else @include('domains::partials.status-pill', ['pill' => ['label' => $invoice['value'], 'tone' => $invoice['tone']]])@endif @if (isset($invoice['note']))<span class="domains-sub">{{ $invoice['note'] }}</span>@endif @else<span class="domains-card__v">{{ $invoice['value'] }}</span>@if (isset($invoice['note']) && !isset($invoice['at'])) <span class="domains-sub">{{ $invoice['note'] }}</span>@endif @isset($invoice['at']) <span class="domains-sub">{{ $invoice['note'] }} @include('domains::partials.moment', ['at' => $invoice['at']]).</span>@endisset @isset($invoice['action']) <span class="domains-row__a domains-card__a"><a class="domains-a" href="{{ $invoice['action']['url'] }}">{{ $invoice['action']['label'] }}</a></span>@endisset @endif</x-domains::customer.row>
@@ -61,8 +61,9 @@
     $breakdown = static function (?array $line): string {
         if (!isset($line['first_year'], $line['renewal']) || $line['years'] < 2) { return ''; }
         $remaining = $line['years'] - 1;
-        return MoneyDisplay::charge($line['first_year']).' for the first added year + '.MoneyDisplay::charge($line['renewal']).
-            ($remaining === 1 ? ' for the next year.' : '/yr for the next '.$remaining.' years.');
+        $renewal = MoneyDisplay::charge($line['renewal']);
+        return MoneyDisplay::charge($line['first_year']).' for the first added year + '.
+            ($remaining === 1 ? $renewal.' for the next year.' : MoneyDisplay::perYear($renewal).' for the next '.$remaining.' years.');
     };
     $expiryText = static fn (?array $line) => isset($line['expiry']) ? StaffTime::day($line['expiry']) : 'Confirmed after renewal';
     $totalText = static fn (?array $line) => $complimentary ? MoneyDisplay::charge('0.00') : (isset($line['total']) ? MoneyDisplay::charge($line['total']) : 'Shown on the invoice');
@@ -87,7 +88,7 @@
 <p>{{ \Paymenter\Extensions\Servers\Domains\Presentation\TermChoice::years((int) $line['years']) }}: {{ $totalText($line) }}, new expiry {{ $expiryText($line) }} @if ($detail = $breakdown($line))<span class="domains-sub">{{ $detail }}</span>@endif</p>
 @endforeach
 </dd></div></noscript>@endif
-@if (isset($renewalChoices['next_annual']))<div><dt>Next annual renewal</dt><dd>{{ MoneyDisplay::charge($renewalChoices['next_annual']) }}/yr<span class="domains-sub">Renewal prices may change.</span></dd></div>@endif
+@if (isset($renewalChoices['next_annual']))<div><dt>Next annual renewal</dt><dd>{{ MoneyDisplay::perYear(MoneyDisplay::charge($renewalChoices['next_annual'])) }}<span class="domains-sub">Renewal prices may change.</span></dd></div>@endif
 </dl>
 @if ($domain->renewNow['repeat_at'] ?? null)<p class="domains-hint" role="note" data-renewal-repeat>{{ \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait::NEXT }} @include('domains::partials.moment', ['at' => $domain->renewNow['repeat_at']]). The invoice is due now.</p>@endif
 @if ($domain->renewNow['late'] ?? false)<p class="domains-hint">Late renewal @include('domains::partials.help', ['id' => 'late-renewal', 'label' => 'Late renewal', 'helpText' => \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::HELP])</p>@endif

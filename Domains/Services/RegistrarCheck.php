@@ -7,7 +7,7 @@ use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence,Evidence,RequestContext};
-use Paymenter\Extensions\Servers\Domains\{Models\Account, Models\Domain, Models\Operation, Presentation\StaffTime};
+use Paymenter\Extensions\Servers\Domains\{Models\Account, Models\Domain, Models\Operation, Presentation\Reader, Presentation\StaffTime};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, PurchaseReadOutcome, ReadToken, Operations, OperationEvent};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalCompletion};
@@ -181,7 +181,7 @@ final class RegistrarCheck
     }
 
     /** Plain words used everywhere this result appears. No provider payload enters the policy or UI. */
-    public static function words(?array $check, bool $completed = false): array
+    public static function words(?array $check, bool $completed = false, Reader $reader = Reader::Staff): array
     {
         if (($check['reason'] ?? null) === self::ADOPTION_REFUSED) {
             return ['title' => 'Paymenter could not verify the saved attempt', 'body' => null];
@@ -189,14 +189,14 @@ final class RegistrarCheck
         $next = isset($check['next_at']) ? self::at((int) $check['next_at']) : null;
         return match ($check['outcome'] ?? null) {
             'awaiting_answer' => self::answerWords($check),
-            'checked' => ['title' => 'Registrar checked', 'body' => $completed ? 'The request is complete. Open the domain for its details.'
+            'checked' => ['title' => 'Registrar checked', 'body' => $completed ? ($reader === Reader::Staff ? null : 'The request is complete. Open the domain for its details.')
                 : self::STILL.' '.self::checkedNext($check)],
             'deferred' => ($check['reason'] ?? null) === 'scheduled'
                 ? ['title' => $next ? 'Check scheduled' : 'Checks stopped', 'body' => self::checkedNext($check)]
                 : ['title' => 'Check delayed', 'body' => (($check['reason'] ?? null) === 'send_guard' ? 'Our sending settings paused this check.' : 'Our check limit was reached.')
                 .($next ? ' The next check is at '.$next.'.' : ' Contact support to restart checks.')],
-            'not_checked' => ['title'=>'Registrar check pending','body'=>'Use Check status to check the original attempt.'],
-            'scheduled' => ['title' => 'Status checks restarted', 'body' => 'The system will check again on its next turn.'],
+            'not_checked' => ['title'=>'Registrar check pending','body'=>$reader === Reader::Staff ? null : 'Use Check status to check the original attempt.'],
+            'scheduled' => ['title' => 'Status checks restarted', 'body' => null],
             default => ['title' => 'Cannot check registrar', 'body' => $next ? self::checkedNext($check) : 'We could not get an answer from the registrar. Support can check the original order.'],
         };
     }
@@ -318,7 +318,7 @@ final class RegistrarCheck
         }
         // Once the usual wait is over, the line never names that past day as a deadline still to come.
         if (($check['outcome'] ?? null) === 'awaiting_answer' && self::answerReady($check)) { return self::lateForCustomer($op); }
-        if (($check['outcome'] ?? null) !== 'awaiting_answer') { return self::words($check, $op->state === 'succeeded'); }
+        if (($check['outcome'] ?? null) !== 'awaiting_answer') { return self::words($check, $op->state === 'succeeded', Reader::Customer); }
         $kind = match ($op->action) { 'transfer' => 'transfer', 'renew' => 'renewal', default => 'registration' };
         $confirming = 'We’re confirming this '.$kind.' with the registrar.';
         // Customers read dates only (DESIGN.md P-TYP-9): the day the wait ends, in Pacific time like the rest of the site.

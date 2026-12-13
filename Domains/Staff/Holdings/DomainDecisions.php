@@ -185,7 +185,7 @@ final class DomainDecisions
                 (bool)($policy['renewals_stopped']??false)=>'Stopped by staff',RenewalStop::ownerOff($renewal)=>self::ownerOff(),
                 self::accountRenewalsOff($d)=>self::ACCOUNT_RENEWALS_OFF,default=>null};
             $f['Renewal']=$renewal===null?Facts::row(null,sub:self::UNREADABLE_RENEWAL,help:self::help()['Renewal']):Facts::row($off?'Off':'On',sub:$off,help:self::help()['Renewal']);
-            $f['Renewal price']=self::price($d,$service,$observation);
+            [$f['Renewal price'],$amount]=self::price($d,$service,$observation);
             if ($renewal !== null) {
                 $calendar = [];
                 if ($d->provider_expires_at !== null && !$renewalInvoice && !$settledRenewal) {
@@ -194,7 +194,6 @@ final class DomainDecisions
                     if (!BillingCalendar::passed($dates['issue'], app(Clock::class)->now()->setTimezone(new \DateTimeZone('UTC')))) { $calendar = $dates; }
                 }
                 $autoPay = \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAutoPay::ready($service);
-                $amount = $f['Renewal price']['value'] === null ? null : preg_replace('~ / year$~', '', $f['Renewal price']['value']);
                 // Off: the line gives the reason. On: it says how the renewal is paid.
                 $f['Renewal']['sub'] = $off ?: \Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::line(true, $amount, $autoPay, $autoPay ? $service->billingAgreement->name : null, $calendar, $d->price_mode === 'complimentary');
                 $f['Renewal']['help'] = null;
@@ -404,24 +403,24 @@ final class DomainDecisions
     {
         return Account::where('server_id',$d->server_id)->where('registrar_key',$d->registrar_key)->where('account_fingerprint',$d->account_fingerprint)->first();
     }
+    /** The annual price row and the amount of one scheduled payment. */
     private static function price(Domain $d, ?\App\Models\Service $service, ?array $observation): array
     {
-        if (!$service) { return Facts::row(null,sub:'Needs the linked service. Check the Services page.'); }
-        if (!in_array($d->price_mode,['standard','complimentary'],true)) { return Facts::row(null,sub:'No renewal price set. Check the linked service.'); }
+        if (!$service) { return [Facts::row(null,sub:'Needs the linked service. Check the Services page.'),null]; }
+        if (!in_array($d->price_mode,['standard','complimentary'],true)) { return [Facts::row(null,sub:'No renewal price set. Check the linked service.'),null]; }
         $code=$observation['adoption_review']['price']??null;
         if ($code==='retained_renewal') { $code=null; }
         $company=\Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company();
-        $value=null;
+        $amount=null;
         if ($d->price_mode==='complimentary') {
-            $value='Standard renewal price '.MoneyDisplay::charge((string)$service->price,$service->currency_code ?: 'USD').' / year, complimentary';
+            $amount=MoneyDisplay::charge((string)$service->price,$service->currency_code ?: 'USD');
         } elseif ($service->currency_code==='USD') {
-            try {
-                $value=MoneyDisplay::charge(\Paymenter\Extensions\Servers\Domains\Services\HolderPricing::shown($d,$service,app(Clock::class)->now())).' / year';
-            } catch (\Throwable) {}
+            try { $amount=MoneyDisplay::charge(\Paymenter\Extensions\Servers\Domains\Services\HolderPricing::shown($d,$service,app(Clock::class)->now())); } catch (\Throwable) {}
         }
-        return Facts::row($value,
-            sub:match(true) {$code==='below_cost'=>'Below cost',$code!==null=>'Cost missing',$d->price_mode==='complimentary'=>\Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::LABEL.'. '.($company!==''?$company.' covers':'We cover').' registrar costs.',$value===null=>'No renewal price set. Check the linked service.',default=>'Standard pricing'},
-            tone:$code===null?null:'danger');
+        $annual=MoneyDisplay::perYear($amount);
+        return [Facts::row($d->price_mode==='complimentary'?'Standard renewal price '.$annual.', complimentary':$annual,
+            sub:match(true) {$code==='below_cost'=>'Below cost',$code!==null=>'Cost missing',$d->price_mode==='complimentary'=>\Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::LABEL.'. '.($company!==''?$company.' covers':'We cover').' registrar costs.',$amount===null=>'No renewal price set. Check the linked service.',default=>'Standard pricing'},
+            tone:$code===null?null:'danger'),$amount];
     }
     private static function nextInvoice(Domain $d): array
     {

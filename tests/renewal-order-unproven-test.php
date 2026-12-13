@@ -218,6 +218,6 @@ same([$after, 0, $writes], [$credit(), MoneyReceiptGateway::$sends, $state->writ
 Illuminate\Support\Facades\Auth::setUser($full);
 Illuminate\Support\Facades\DB::table('domains_domains')->where('id', $op->domain_id)->update(['authority_generation' => $op->authority_generation + 1]);
 $facts = RequestFacts::for($op->fresh());
-same([true, false], [str_starts_with((string) ($facts['refund'] ?? ''), 'Credit added'), str_starts_with((string) ($facts['refund_sub'] ?? ''), 'The original payment could not be refunded.')],
+same([true, false], [str_starts_with((string) ($facts['refund'] ?? ''), 'Credit added'), !empty($facts['refund_sub'])],
     'An old credit-only renewal still reads as chosen account credit after readoption');
 echo "A renewal with an order number stops its checks at the limit and each answer moves money once.\n"; $nativeSuccessful = true;

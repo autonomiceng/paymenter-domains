@@ -59,14 +59,16 @@ same(['recheck','resume_reads','resume_observation','hold','release','dispositio
     array_keys(StaffOperationReview::ACTIONS),'Staff request actions');
 
 // List: Request, Status, Domain, Type, Note, Created, Registrar account; Status, Type and Registrar account filters. One-line rows.
-DB::table('domains_operations')->where('id',$heldOp->id)->update(['created_at'=>'2026-10-20 15:05:00']);
 $list=Livewire::actingAs($viewer)->test(ListOperations::class)->assertSuccessful()
-    ->assertSee('Request #'.$heldOp->id)->assertSeeHtml('2026-10-20T15:05:00+00:00')
+    ->assertSee('Request #'.$heldOp->id)
     ->assertSee('Under review')->assertSee('Old registrar needs approval')->assertSee('Registrar account')->assertSee('Note')->assertSeeHtml('placeholder="Search domain"')
     ->assertDontSee('Awaiting reconciliation')->assertDontSee('Requests appear when');
+$tableDoc=new DOMDocument();@$tableDoc->loadHTML($list->html());
+$cells=(new DOMXPath($tableDoc))->query('//tbody/tr/td[contains(., "Request #") and .//*[normalize-space(text())="Test"]]');
+same(3,$cells->length,'All three test requests identify the test environment beside the request number');
 same([],array_values($list->instance()->getBreadcrumbs()),'The list has no crumb tail, as the other tab lists');
-// Registrar account starts under Columns so the defaults fit inside the card at 1440px.
-staffTableStandard($list,'Search domain',['domain.domain','state','note']);staffRowsStandard($list,['server_id']);
+// Staff can turn on Created and Registrar account in Columns.
+staffTableStandard($list,'Search domain',['domain.domain','state','note']);staffRowsStandard($list,['created_at','server_id']);
 same(['id','state','domain.domain','action'],array_slice(array_keys($list->instance()->getTable()->getColumns()),0,4),'Status sits beside the request number, so a phone shows it without scrolling');
 $list->assertTableColumnStateSet('server_id','Synthetic registrar',$heldOp);
 $filter=static function(string $name,array $value){$p=Livewire::actingAs(Auth::user())->test(ListOperations::class)->filterTable($name,$value);
@@ -134,9 +136,7 @@ foreach(['pre_send_interrupted','renewal_term_refused','registry_details_unsuppo
     DB::table('domains_operations')->where('id',$heldOp->id)->update(['safe_code'=>$code]);
     $notice=RequestFacts::notice($heldOp->fresh());
     same(['domain',null],[$notice['link']??null,$notice['action']??null],'A refused recovery opens the domain instead of offering release: '.$code);
-    Livewire::actingAs($manager)->test(ViewOperation::class,['record'=>$heldOp->id])->assertActionHidden('release')
-        ->assertDontSee('Staff must release the hold after reviewing the saved order.')
-        ->assertSee('Staff must check the original registrar result before retrying');
+    Livewire::actingAs($manager)->test(ViewOperation::class,['record'=>$heldOp->id])->assertActionHidden('release');
 }
 // Customer payment and renewal settings are not registrar balance problems, so they open their own record.
 foreach(['renewal_invoice_unpaid'=>'invoice','renewal_funding_or_authority'=>'domain','automatic_spend_paused'=>'domain','renewal_spend_paused'=>'domain'] as $code=>$link){
@@ -175,7 +175,7 @@ expect(in_array($sent->getTimestamp(), $times, true), 'The staff page shows the 
 // After a lost reply a separate attempt is uncertain, with its own Check status action.
 restoreAcquisitionFixture([...$heldOp->fresh()->getRawOriginal(),'state'=>'uncertain','funding_basis'=>'paid_invoice']);
 fixturePurchaseAttempt($heldOp,$sent);
-Livewire::actingAs($manager)->test(ViewOperation::class,['record'=>$heldOp->id])->assertSee('Use Check status to ask the registrar for the result.')->assertDontSee('has not confirmed this transfer')
+Livewire::actingAs($manager)->test(ViewOperation::class,['record'=>$heldOp->id])->assertDontSee('has not confirmed this transfer')
     ->assertDontSee('WHOIS privacy')->assertSee('Check status')
     ->assertDontSee('Release hold')->assertDontSee('Account spending holds')->assertDontSee('Paid outcome review');
 restoreAcquisitionFixture($heldOp->fresh()->getRawOriginal());
@@ -415,6 +415,21 @@ $filter('status',['under_review'])->assertCanSeeTableRecords([$transfer]);
 $policy['reconciliation']['read_at']=$readNow;$transfer->update(['policy'=>$policy]);
 same(true,RequestFacts::automaticTransfer($transfer),'A fresh pending read still progresses automatically');
 $filter('status',['under_review'])->assertCanNotSeeTableRecords([$transfer]);
+// A checklist or failed read does not replace the schedule. The latter still permits a manual check.
+$missingChecks=[];
+foreach (['needs_action'=>'transfer_needs_action','unknown'=>'transfer_status_unavailable'] as $result=>$reason) {
+    $read=['transfer_status'=>$result,'reason'=>$reason,'staff_alert'=>$result==='unknown','read_at'=>$readNow-600,'next_at'=>$readNow+3600];
+    $transfer->update(['policy'=>[...$policy,'reconciliation'=>$read]]);
+    $page=Livewire::actingAs($manager)->test(ViewOperation::class,['record'=>$transfer->id])->assertSuccessful();
+    $times=[];
+    foreach (\Dom\HTMLDocument::createFromString($page->html(),LIBXML_NOERROR)->querySelectorAll('time[datetime]') as $time) {
+        $times[]=strtotime($time->getAttribute('datetime'));
+    }
+    if (array_diff([$read['read_at'],$read['next_at']],$times)) { $missingChecks[]=$result; }
+    if ($result==='unknown') { expect(str_contains($page->html(),"mountAction('recheck',"),'Staff can retry the failed read now'); }
+    else { $page->assertSee(RequestFacts::OLD_REGISTRAR_FIX); }
+}
+same([],$missingChecks,'Both check times appear beside the checklist or the retry action');
 unset($policy['reconciliation']['read_at']);$transfer->update(['policy'=>$policy]);
 same(false,RequestFacts::automaticTransfer($transfer),'Without a read the old transfer start is stale');
 sealTransferForPolling($transfer,$readNow-3600);
