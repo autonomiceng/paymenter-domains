@@ -31,6 +31,8 @@ final class ObservationRecords
         $glueState=$families['glue']['state']??null;
         $clean['glue']=['state'=>in_array($glueState,['complete','partial'],true)?$glueState:'unknown','records'=>$glue];
         $clean['glue']['candidates']=array_keys(GlueRecords::hosts($d->domain,[],$families['glue']['candidates']??[]));
+        $checked=$families['glue']['checked']??[];
+        if ($checked) { $clean['glue']['checked']=array_values(array_intersect($checked,$clean['glue']['candidates'])); }
         $record=['identity'=>self::identity($d),'at'=>$now->format(DATE_ATOM),'sequence'=>$p['management_sequence']??0,'families'=>$clean];
         if ($families['glue']['read_failed']??false) { $record['families']['glue']['read_failed']=true; }
         if ($capabilities!==null) {

@@ -248,14 +248,17 @@ foreach(['edit'=>'read_failed','held'=>'read_deadline'] as $case=>$code){
     $same(1,$staff->query('//button[contains(@*[name()="wire:click"],"sync_now")]')->length,'One staff recovery action');
     $same(1,$staff->query('//*[@data-piece="notice"]//button[contains(@*[name()="wire:click"],"sync_now")]')->length,'Sync acts on the stopped notice');
 }
-// Enom checked two named hosts together before the primary read failed.
+// Enom had budget for two checks. It rotated the unchecked host to the front and retained its old IP.
 $saved=$known->observation;
 $saved['record_failure']=['identity'=>ObservationRecords::identity($known),'at'=>$now->format(DATE_ATOM),'code'=>'read_failed'];
 $hosts=['ns1.orbit-placeholder.com'=>'192.0.2.20','ns2.orbit-placeholder.com'=>'192.0.2.21'];
-$saved['records']['families']['glue']=['at'=>$glueAt,'records'=>$hosts]+$saved['records']['families']['glue'];
+$unchecked='ns3.orbit-placeholder.com';
+$saved['records']['families']['glue']=['state'=>'partial','at'=>$glueAt,'records'=>[$unchecked=>'192.0.2.22']+$hosts,
+    'candidates'=>[$unchecked,...array_keys($hosts)],'checked'=>array_keys($hosts)];
 $known->observation=$saved;
 $owner=RecordFamilies::owner($requested,RecordFamilies::read($known,$now));
 $family=$owner->management['glue']['family'];
+$same(array_keys($hosts),array_keys($family['confirmed']['value']??[]),'A limited read confirms only the hosts within its budget');
 $same(null,$family['confirmed']['at']??null,'Named checks cannot confirm a full list');
 $staff=storefrontDom(\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainRows::family($family)->toHtml());
 $customer=storefrontDom(view('domains::partials.owner-management',['domain'=>$owner,'caps'=>['glue']])->render());
@@ -264,6 +267,7 @@ foreach($hosts as $host=>$ip){
     $checkHost($customer,$customer->query('//li[@id="glue"]')->item(0),'customer',$host,$ip,$glueAt);
 }
 $saved['records']['families']['glue']['read_failed']=true;
+unset($saved['records']['families']['glue']['checked']);
 $known->observation=$saved;
 $same(null,collect(RecordFamilies::read($known,$now)['rows'])->firstWhere('kind','glue')['confirmed'],'A failed host check cannot confirm retained addresses');
 $staffPage(staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]))->assertActionHidden('sync_now');
