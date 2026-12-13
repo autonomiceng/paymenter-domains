@@ -24,7 +24,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row,Value};
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Reader,State};
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
-use Paymenter\Extensions\Servers\Domains\Models\{Account,OfferRow};
+use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,OfferRow};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EndingChoices,PriceList};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
@@ -241,11 +241,8 @@ class WhatYouSell extends Page implements HasTable
         // One message per reason, naming its TLDs, so a large refusal stays readable.
         $reasons=[];
         foreach($summary['failures']??[] as $ending=>$message){$reasons[$message][]='.'.$ending;}
-        foreach($reasons as $message=>$endings){Notification::make()->danger()->persistent()->title("Couldn't save")->body(self::names($endings).': '.SettingsActions::refusal(new \DomainException($message),'acceptance',[],$server))->send();}
+        foreach($reasons as $message=>$endings){Notification::make()->danger()->persistent()->title("Couldn't save")->body(Fact::names($endings)->text.': '.SettingsActions::refusal(new \DomainException($message),'acceptance',[],$server))->send();}
     }
-    /** @param list<string> $endings */
-    private static function names(array $endings): string
-    {return count($endings)>3?implode(', ',array_slice($endings,0,3)).' and '.(count($endings)-3).' more':implode(', ',$endings);}
     /** What the save did, said for the TLDs it saved. */
     private static function savedText(array $sell,array $saved): string
     {
@@ -254,7 +251,7 @@ class WhatYouSell extends Page implements HasTable
                 ?'Only TLDs set to Sell are sold. Others that sold by default stop now.'
                 :'TLDs you have not set yourself go on sale as their prices are published. TLDs for sale now stay on sale.';
         }
-        $names=self::names(array_map(static fn($ending)=>'.'.$ending,$saved));
+        $names=Fact::names(array_map(static fn($ending)=>'.'.$ending,$saved))?->text;
         $choices=array_intersect_key($sell['choices']??[],array_flip($saved));
         $choice=count(array_unique(array_map(static fn($c)=>$c??'rule',$choices)))===1?(reset($choices)??'rule'):null;
         if($choices===[]){return 'Saved the terms for '.$names.'.';}
@@ -283,8 +280,11 @@ class WhatYouSell extends Page implements HasTable
     {
         $count=$records->count();if($count<2){return null;}
         if($count>self::MOST){return self::tooMany($count);}
-        $names=$records->map(fn(OfferRow $record)=>'.'.$record->tld)->all();
-        return 'Saves these '.$count.' TLDs: '.self::names($names).'.';
+        // Edit is scoped to one account. A selection can span pages, so count its domains together.
+        $holders=Domain::where($records->first()->only(['server_id','account_fingerprint']))->whereNotNull('reservation_name')
+            ->whereIn('tld',$records->pluck('tld'))->groupBy('tld')->selectRaw('tld, count(*) as holders')->pluck('holders','tld');
+        $names=$records->sortByDesc(fn(OfferRow $row)=>$holders[$row->tld]??0)->map(fn(OfferRow $row)=>'.'.$row->tld)->values()->all();
+        return 'Saves these '.$count.' TLDs: '.Fact::names($names)->text.'.';
     }
     /** Filament puts Save first in a form dialog; these read Cancel, then Save. */
     private static function cancelFirst(): \Closure

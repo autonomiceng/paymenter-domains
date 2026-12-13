@@ -6,8 +6,8 @@
                 @php($count = count($group['tlds']))
                 <p><strong>{{ $group['account'] }}: {{ $group['pricing'] }}</strong>: {{ $group['formula'] }}
                     Card fee: {{ is_array($group['fee']) ? \Paymenter\Extensions\Servers\Domains\Services\CardFee::describe($group['fee']) : $group['fee'] }}.
-                    {{ $group['fee_in_price'] ? 'The pricing formula includes this fee.' : 'This fee reduces estimated profit; it is not added to the price.' }}
-                    Used by {{ $count }} {{ $count === 1 ? 'TLD' : 'TLDs' }} on this page{{ $count <= 3 ? ': '.implode(', ', $group['tlds']) : '' }}.</p>
+                    @unless($group['fee_in_price'])This fee reduces estimated profit; it is not added to the price.@endunless
+                    <br>Used by {{ $count }} {{ $count === 1 ? 'TLD' : 'TLDs' }}{{ $count <= 3 ? ': '.implode(', ', $group['tlds']) : '' }}</p>
             @endforeach
             <div>
                 <dl data-price-notes>
