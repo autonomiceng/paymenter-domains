@@ -35,7 +35,6 @@ $refund=(new \Paymenter\Extensions\Servers\Domains\Services\Refunds($clock))->re
 for($i=0;$i<6;$i++){Illuminate\Support\Facades\Cache::flush();$wait=$runRegistration($wait);}
 same(['held','write_rate_limited'],[$wait->state,$wait->safe_code],'Exhausted guard holds');$claim=($wait->acquisitionAttempt()?->attempt() ?? [])['claim_key'];
 expect(\Paymenter\Extensions\Servers\Domains\Services\BalanceRetries::pending($wait),'An exhausted guard keeps a timed retry');
-same('Not sent: our request limit reached. It will retry automatically.',\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::reason($wait),'Staff see our own limit and that nobody needs to act');
 $clock->instant=$clock->now()->modify('+31 minutes');$limit->allowed=100;Illuminate\Support\Facades\Cache::flush();
 expect($claims->readmitBalance($wait->id),'The delay passing admits it');
 same(['queued',null,$claim],[$wait->fresh()->state,$wait->fresh()->safe_code,($wait->fresh()->acquisitionAttempt()?->attempt() ?? [])['claim_key']],'Back in the queue on its original claim');

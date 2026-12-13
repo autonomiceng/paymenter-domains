@@ -27,8 +27,10 @@ foreach (['under_review'=>[$ops[0]], 'in_progress'=>[], 'failed'=>[$ops[2]], 'co
     echo 'Filter '.$name."\n"; $p=Livewire::actingAs($viewer)->test(ListOperations::class)->filterTable('status',[$name]);
     $p->set('tableDeferredFilters',$p->get('tableFilters'))->call('applyTableFilters')->assertCanSeeTableRecords($yes)->assertCountTableRecords(count($yes));
 }
+$rejection=RequestFacts::notice($ops[2]);
 Livewire::actingAs($viewer)->test(ViewOperation::class,['record'=>$ops[2]->id])->assertSuccessful()->assertSee('Failed')
-    ->assertSee('Registrar rejected the transfer')->assertDontSee('Ask NameSilo support for a refund')->assertDontSee('No staff release');
+    ->assertDontSeeText($rejection['title'])->assertSeeText($rejection['fallback'])
+    ->assertDontSee('Ask NameSilo support for a refund')->assertDontSee('No staff release');
 $costs=staffUser([Staff::VIEW,Staff::COSTS]);
 Livewire::actingAs($costs)->test(ViewOperation::class,['record'=>$ops[2]->id])->assertSee('Ask NameSilo support for a refund');
 expect(in_array(RequestStatus::UNCONFIRMED, array_column(StaffReviewHistory::timeline($ops[0], []), 'event'), true), 'History records the unconfirmed transfer');

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/Support/transfer-completion-namesilo-fixture.php';
 use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{EnomAnswerAction, SupportDetails};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{OrderEvidence, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationWriter, PurchaseFinalAnswer, ReadToken, StepKey, Transition};
@@ -73,12 +74,34 @@ Illuminate\Support\Facades\Auth::setUser($staff);
 $action=\Paymenter\Extensions\Servers\Domains\Admin\Support\EnomAnswerAction::make($op,Review::stamp($op->server_id,null));
 expect($action->isVisible(),'Request answer action is available for NameSilo');
 expect(str_contains($action->getLabel(),'NameSilo'),'Request action names the request registrar');
-$fields=[];$walk=function(array $components)use(&$walk,&$fields):void{foreach($components as $c){if($c instanceof \Filament\Forms\Components\Field){$fields[$c->getName()]=$c;}if($c instanceof \Filament\Schemas\Components\Component&&is_array($kids=$c->getDefaultChildComponents())){$walk($kids);}}};
-$walk($action->getSchema(\Filament\Schemas\Schema::make())->getComponents(withHidden:true));
-expect(isset($fields['confirmed'],$fields['case_reference'],$fields['evidence'],$fields['charge'],$fields['registrar_refund'])&&!isset($fields['final_confirmed']),'One confirmation covers the transfer answer and its final amounts');
-$notice=\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($op);
-same(['final_confirmed','charge','registrar_refund'],array_keys($notice['proof']??[]),
-    'The registrar handoff requests final rejection and both settlement amounts');
+$checkHandoff = static function ($request, array $expected): void {
+    $form = EnomAnswerAction::make($request, Review::stamp($request->server_id, null))
+        ->getSchema(\Filament\Schemas\Schema::make(new class extends Livewire\Component implements Filament\Schemas\Contracts\HasSchemas {
+            use Filament\Schemas\Concerns\InteractsWithSchemas;
+            public string $outcome = 'transfer_rejected';
+        }));
+    $inputs = array_filter($form->getFlatFields(), fn ($field) => $field->isRequired() && !$field instanceof Filament\Forms\Components\Hidden);
+    unset($inputs['outcome']);
+    $keys = array_keys($inputs);
+    sort($keys);
+    same($expected, $keys, $request->registrar_key.' rejection requires the exact reference, settlement and one confirmation');
+    $required = RegistrarAnswers::results($request, PurchaseFinalAnswer::attempt($request), RegistrarAnswers::correction($request))['transfer_rejected'];
+    $confirmation = $inputs['all_orders_reviewed'] ?? $inputs['confirmed'];
+    $final = $required[TransferRejections::FINAL] ?? null;
+    expect($final && str_contains($confirmation->getLabel(), $final), 'The single attestation includes the final rejection required by the writer');
+    $keys = array_diff(array_keys($required), [TransferRejections::FINAL, 'match']);
+    sort($keys);
+    same($expected, $keys, 'Transfer evidence agrees with the form');
+    $question = explode("\n\n", SupportDetails::text($request))[0];
+    foreach (array_filter($required) as $field => $fact) {
+        expect(str_contains($question, $fact), 'Copied transfer question covers '.$field);
+    }
+};
+$transferKeys = ['charge', 'confirmed', 'evidence', 'order_reference', 'registrar_refund'];
+$checkHandoff($op, [...$transferKeys, 'transfer_status']);
+$enom = clone $op;
+$enom->registrar_key = 'enom';
+$checkHandoff($enom, $transferKeys);
 foreach(['evidence','confirmation','finality','status','pending','unknown','reference','stale','permission','amount','refund','not_processed'] as $fault){
     $input=$answer($op);
     if($fault==='evidence'){$input['evidence']='';}
@@ -131,6 +154,9 @@ $writes=$state->calls;$engine->execute($op->id);same($writes,$state->calls,'Clos
 RuntimeSchema::install();
 foreach ([true, false] as $checkFirst) {
     $charged = $rejected($checkFirst ? 'support-check-first' : 'support-answer-first', true);
+    $known = PurchaseFinalAnswer::attempt($charged)->purchaseEvidence->order['reference'];
+    expect(str_contains(SupportDetails::questions($charged)['transfer_rejected'], $known),
+        'The rejection question must identify the order required by transfer accounting');
     $check = new RegistrarCheck($clock);
     $check->deferred = 'read_limit';
     $writer = new OperationWriter($clock);
@@ -251,6 +277,9 @@ foreach (['   ', "\u{00a0}\u{00a0}"] as $blankExplanation) {
 $corrected['evidence'] .= ' Support reconciled order 9002 to a different request and confirmed no other order matches this attempt.';
 Illuminate\Support\Facades\Auth::setUser($staff->fresh());
 $changed = $changed->fresh();
+$checkHandoff($changed, ['all_orders_reviewed', 'case_reference', 'charge', 'evidence', 'order_reference', 'registrar_refund', 'transfer_status']);
+expect(str_contains(explode("\n\n", SupportDetails::text($changed))[0], $changedAttempt->purchaseEvidence->order['reference']),
+    'Support must cite the billing order when resolving conflicting refunds');
 $correctionStamp = Review::stamp($changed->server_id, null);
 $correctionAction = \Paymenter\Extensions\Servers\Domains\Admin\Support\EnomAnswerAction::make($changed, $correctionStamp);
 expect($correctionAction->isVisible(), 'The existing support action is offered for stale final accounting');

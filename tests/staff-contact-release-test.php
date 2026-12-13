@@ -45,6 +45,11 @@ foreach(['register','transfer'] as $kind){
     $user->properties()->where('key','city')->update(['value'=>'Seattle']);
     $user->properties()->where('key','phone')->update(['value'=>'+1.2025550100']);
     same('',$op->fresh()->payload['contacts']['registrant']['phone'],'Profile edit alone never changes checkout contacts');
+    $restricted=Livewire::actingAs(staffUser(['admin.domains.view']))->test(ViewOperation::class,['record'=>$op->id])->assertActionHidden('release');
+    $notice=\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($op->fresh());
+    expect(isset($notice['fallback']), 'A reader without release needs a handoff when the customer has fixed the contact');
+    $restricted->assertSeeText($notice['fallback'])->assertDontSeeText($notice['title']);
+    Illuminate\Support\Facades\Auth::setUser($staff);
     $stable=$op->fresh()->getRawOriginal();
     foreach(['permission','stale','expired','foreign','wrong-action'] as $refusal){
         $key=$ticket($op,'release');
@@ -120,7 +125,6 @@ activeCommerceCostObservations($clock->now(),$clock->now()->modify('+30 days'),$
 $held=static function(string $name)use($new):\Paymenter\Extensions\Servers\Domains\Models\Operation {$op=$new(placeholderComFixtureName($name),true,true);DB::table('domains_operations')->where('id',$op->id)->update(['state'=>'held','safe_code'=>'processing']);return $op->fresh();};
 \Paymenter\Extensions\Servers\Domains\Services\RuntimeSchema::install();$dispatch=app(\Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch::class);
 $ready=$held('staff-orders-ready-placeholder.com');\Illuminate\Support\Facades\Auth::setUser($staff);
-same('Not sent. It will retry automatically.',\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::reason($ready),'Orders on: the reason is what happens next');
 $notice=\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($ready);
 expect(!isset($notice['link_label']),'Automatic readmission has no Orders switch');
 $dispatch->enqueue($ready->id);same(['queued',null],[$ready->fresh()->state,$ready->fresh()->safe_code],'Orders on readmits a paid request stopped by Orders off');

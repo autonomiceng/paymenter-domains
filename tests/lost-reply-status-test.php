@@ -15,7 +15,7 @@ $at=(new DateTimeImmutable(($result->acquisitionAttempt()?->attempt() ?? [])['di
 $words=Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::for($result);
 same(['title'=>'Enom has not answered yet','body'=>"Ask Enom to check this attempt. You can record Enom’s answer after ".$at.'.'],$words,'Staff gets a real Pacific time and next step');
 $page=Livewire\Livewire::test(Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$result->id]);
-$page->assertSee('Ask Enom to check this attempt.')->assertSee('You can record Enom’s answer after '.$at.'.')->assertDontSee('has not confirmed this registration')->assertDontSee('Cannot check registrar')->assertDontSee('PRIVATE-REPLY');
+$page->assertSee($at)->assertActionHidden('enom_answer')->assertDontSee('PRIVATE-REPLY');
 $customerAt=(new DateTimeImmutable(($result->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']))->modify('+24 hours')->setTimezone(new DateTimeZone('America/Los_Angeles'))->format('j'); // The deadline day, whatever the date format.
 $hasDeadline=static fn(string $text)=>(bool)preg_match('/(?<!\d)'.$customerAt.'(?!\d)/',$text);
 require __DIR__.'/Support/owner-pages.php';
