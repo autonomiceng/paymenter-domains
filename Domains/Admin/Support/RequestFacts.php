@@ -642,7 +642,7 @@ final class RequestFacts
             'body'=>implode(' ',array_filter(['Ask '.$who.' support whether they made the '.$kind.', then record their answer.',$hold]))];
     }
     private static function transferFix(array $read): string
-    { return self::OLD_REGISTRAR_FIX.(($read['transfer_privacy_blocked']??false)===true?' Ask them to turn off WHOIS privacy there.':''); }
+    { return ($read['transfer_privacy_blocked']??false)===true ? rtrim(self::OLD_REGISTRAR_FIX,'.').' and turn off WHOIS privacy there.' : self::OLD_REGISTRAR_FIX; }
     /** What release sends, in the words staff see. */
     public static function sendWords(Operation $op, Account $account): string
     { return ($account->environment==='live'?'':'test ').($op->action==='transfer'?'transfer':'purchase'); }
