@@ -196,7 +196,7 @@ final class RegistrarCheck
                 : ['title' => 'Check delayed', 'body' => (($check['reason'] ?? null) === 'send_guard' ? 'Our sending settings paused this check.' : 'Our check limit was reached.')
                 .($next ? ' The next check is at '.$next.'.' : ' Contact support to restart checks.')],
             'not_checked' => ['title'=>'Registrar check pending','body'=>$reader === Reader::Staff ? null : 'Use Check status to check the original attempt.'],
-            'scheduled' => ['title' => 'Status checks restarted', 'body' => $reader === Reader::Staff ? null : 'The system will check again on its next turn.'],
+            'scheduled' => ['title' => 'Status checks restarted', 'body' => null],
             default => ['title' => 'Cannot check registrar', 'body' => $next ? self::checkedNext($check) : 'We could not get an answer from the registrar. Support can check the original order.'],
         };
     }

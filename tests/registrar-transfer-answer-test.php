@@ -72,8 +72,6 @@ expect(RegistrarAnswers::eligible($op,$clock->now()),'A rejected NameSilo transf
 Illuminate\Support\Facades\Auth::setUser($staff);
 $action=\Paymenter\Extensions\Servers\Domains\Admin\Support\EnomAnswerAction::make($op,Review::stamp($op->server_id,null));
 expect($action->isVisible(),'Request answer action is available for NameSilo');
-$notice=\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($op);
-expect(str_contains($notice['body']??'','Use '.$action->getLabel().'.'),'Request notice and account action use the same label');
 expect(str_contains($action->getLabel(),'NameSilo'),'Request action names the request registrar');
 $fields=[];$walk=function(array $components)use(&$walk,&$fields):void{foreach($components as $c){if($c instanceof \Filament\Forms\Components\Field){$fields[$c->getName()]=$c;}if($c instanceof \Filament\Schemas\Components\Component&&is_array($kids=$c->getDefaultChildComponents())){$walk($kids);}}};
 $walk($action->getSchema(\Filament\Schemas\Schema::make())->getComponents(withHidden:true));

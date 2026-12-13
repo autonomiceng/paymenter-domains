@@ -32,7 +32,10 @@ $sent=$new('staff-request-sent-placeholder.com');
 same(['paid_invoice',null],[$sent->funding_basis,$sent->acquisitionAttemptFacts()],'Fixture: a paid order no worker has picked up');
 $says=static function(string $case,?string $words)use($sent,$note):void{
     $reason=RequestFacts::status($sent->fresh())['reason'];
-    if($words===null){expect(str_starts_with($reason,'Paid.')&&$reason!==RequestFacts::PAID_GOES,'A claimed order is paid and no longer queued');}
+    if($words===null){
+        same('Paid',RequestFacts::for($sent->fresh())['invoice_state']??null,'The invoice stays paid while the request is '.$case);
+        expect($reason!==null&&$reason!==RequestFacts::PAID_GOES,'A claimed order no longer waits to be picked up');
+    }
     else{same($words,$reason,'A paid request '.$case.' says where it is');}
     same($reason,$note($sent),'The list and the request agree for a paid request '.$case);
 };
