@@ -2,14 +2,13 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\UsNexus;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 
 final class RegistryInputs
 {
     public const UNSUPPORTED='Registry details are not supported for this ending.';
-    private const HTTPS = ['app','boo','channel','dad','day','dev','eat','esq','fly','foo','here',
-        'ing','meme','mov','new','nexus','page','phd','prof','rsvp','zip'];
     private const ENOM = ['category'=>'us_nexus','purpose'=>'us_purpose','country'=>'global_cc_us'];
     private const CATEGORY = ['C11'=>'US citizen', 'C12'=>'US permanent resident', 'C21'=>'US organization',
         'C31'=>'Regular lawful activity in the US', 'C32'=>'Office or other facility in the US'];
@@ -29,7 +28,7 @@ final class RegistryInputs
 
     public static function httpsLines(array $lines): array
     {
-        return array_filter($lines, static fn ($line) => in_array($line['tld']->tld, self::HTTPS, true));
+        return array_filter($lines, static fn ($line) => in_array($line['tld']->tld, CanonicalName::HTTPS_REQUIRED, true));
     }
 
     /** Enom may list one acknowledgement. Use its exact affirmative option, never a guessed value. */
@@ -37,7 +36,7 @@ final class RegistryInputs
     {
         if (!$schema) { return []; }
         $field = $schema[0] ?? [];
-        if ($registrar !== 'enom' || !in_array($tld, self::HTTPS, true) || count($schema) !== 1
+        if ($registrar !== 'enom' || !in_array($tld, CanonicalName::HTTPS_REQUIRED, true) || count($schema) !== 1
             || ($field['name'] ?? null) !== $tld.'_agree' || ($field['child'] ?? true) || ($field['text'] ?? true)
             || !is_array($field['options'] ?? null) || count($field['options']) !== 1) { return null; }
         $option = $field['options'][0] ?? [];

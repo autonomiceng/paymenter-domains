@@ -106,7 +106,8 @@ foreach ([$bindingFor(0), $bindingFor(1)] as $binding) {
     App\Helpers\ExtensionHelper::addPayment($op->invoice_id, null, App\Models\Invoice::findOrFail($op->invoice_id)->total);
     $sent = [];
     Illuminate\Support\Facades\Cache::forget('domains-write-slot:'.$binding->fingerprint);
-    $runRegistration($op->fresh());
+    $result = $runRegistration($op->fresh());
+    same('pending', $result->state, $binding->registrarKey.' .app registration awaits charge proof: '.$result->safe_code);
     same($expected, $sent[$enom?'Purchase':'registerDomain']??null, 'Registration sends only the required acknowledgement');
     if (!$enom) { same([], $sent['contactAdd'], 'No acknowledgement on NameSilo profiles'); }
     [, $renew] = RegistrarFactories::renewalCommand($binding)(RenewalStatus::Ordinary, new DomainQuery($appName, Action::Renew, 1));

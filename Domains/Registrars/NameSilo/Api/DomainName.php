@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 final class DomainName
 {
     /** Syntax only: callers must separately prove ordinary/non-premium eligibility and ownership. */
-    public static function parse(#[\SensitiveParameter] string $input, array $allowedTlds = ['com', 'net', 'org', 'us']): array
+    public static function parse(#[\SensitiveParameter] string $input, array $allowedTlds = ['com', 'net', 'org', 'us', ...CanonicalName::HTTPS_REQUIRED]): array
     {
         return CanonicalName::parse($input, $allowedTlds);
     }
