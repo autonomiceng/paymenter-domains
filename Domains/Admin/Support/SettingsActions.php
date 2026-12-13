@@ -3,9 +3,10 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use App\Models\User;
+use Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState,Pricing,SalesSetup,TermSupport};
-use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\SettingsCatalogue;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{NextSteps,SettingsCatalogue};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferTerms, ReviewedPublication};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness;
@@ -474,15 +475,14 @@ final class SettingsActions
         try{$rows=SettingsCatalogue::preview($t,$rule);}catch(\Throwable){$rows=[];}
         if($rows===[]){return new \Illuminate\Support\HtmlString('<p>Exact registrar costs missing. '.e(TldFacts::refreshText(TldFacts::snapshot($t)['refresh']??[])).'</p>');}
         $registrarRequirement=self::cached(fn()=>self::previewRegistrarRequirement($t));
-        $canEditTerms=self::canSee(Staff::POLICY)&&self::canSee(Review::permission('acceptance'));
         $costs=Staff::can(Staff::COSTS);$charge=static fn(?string $v)=>$v===null?'None':MoneyDisplay::charge($v);
         $cell=static fn(string $html)=>'<td>'.$html.'</td>';
         $html='<div class="domains-preview domains-price-preview"><table cellpadding="6"><thead><tr>';
         foreach(['Price',...($costs?['Cost']:[]),'Now','After saving'] as $label){$html.='<th scope="col">'.e($label).'</th>';}
         $html.='</tr></thead><tbody>';
-        $notices=[];
+        $notices=$steps=[];
         foreach($rows as $row){
-            $note=self::previewNote($row,$registrarRequirement,$canEditTerms);
+            $note=self::previewNote($row,$registrarRequirement,$steps);
             if($note!==null){$notices[$note][$row['action']][]=$row['term'];}
             $html.='<tr><th scope="row">'.e(ucfirst($row['action']).', '.self::years([$row['term']])).'</th>'
                 .($costs?$cell(e(MoneyDisplay::exact($row['cost'])??'None')):'').$cell(e($charge($row['current'])))
@@ -500,7 +500,7 @@ final class SettingsActions
         }
         return new \Illuminate\Support\HtmlString(($summary===''?'':'<ul class="domains-price-notices domains-warn">'.$summary.'</ul>').$html);
     }
-    private static function previewNote(array $row,\Closure $registrarRequirement,bool $canEditTerms): ?string
+    private static function previewNote(array $row,\Closure $registrarRequirement,array &$steps): ?string
     {
         if($row['hold']===null&&$row['synced']&&$row['cost']===null){return TldFacts::NOT_OFFERED.' by this registrar for this term.';}
         if($row['hold']==='stale_price'||(!$row['synced']&&$row['action']==='renew')){
@@ -510,9 +510,7 @@ final class SettingsActions
         return match($row['hold']){
             'below_cost'=>TldFacts::BELOW_COST.': not sold. '.TldFacts::FIXES[TldFacts::BELOW_COST],
             'staff_stopped'=>'Sales are off.',
-            'staff_term_stopped'=>$row['action']==='transfer'
-                ?'Transfers are off.'.($canEditTerms?' Check Edit terms in What you sell.':'')
-                :'This term is off.'.($canEditTerms?' Check the longest registration term in Edit terms.':''),
+            'staff_term_stopped'=>NextSteps::stoppedTerm($row['action'],$steps),
             'renewal_stopped'=>'Renewals are off for this TLD. Check its sales settings.',
             'seller_changed'=>'This account is not set to sell this action.',
             'account_unavailable'=>'Check setup on Registrar account.',
@@ -522,7 +520,7 @@ final class SettingsActions
             'unsupported_term','provider_disabled'=>'A required term is not offered by this registrar. Check the TLD terms.',
             'unknown_price'=>'A required cost is missing from the registrar price feed.',
             'unpublished_price'=>'A required price is missing. Check the prices for this term and annual renewal.',
-            'cost_limit'=>'Over the cost limit.'.($canEditTerms?' Check Default for new TLDs in What you sell.':''),
+            'cost_limit'=>'Over the cost limit. '.($steps['limit']??=WhatYouSell::editStep('Check the cost limit under Default for new TLDs in What you sell.',Staff::COSTS)),
             null=>$row['new']===null?'Price missing. Check the costs and pricing for this term.':null,
             default=>'Check why sales are off on the TLD page.',
         };

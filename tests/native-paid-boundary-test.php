@@ -104,8 +104,15 @@ try{$bill->update(['status'=>'cancelled']);}catch(Symfony\Component\HttpKernel\E
 $check($bill->fresh()->status==='pending'&&$bill->adjustmentNotes()->count()===0,'Unwrapped managed cancellation is refused');
 
 [$bill,$host]=$mixed('paid-cancel-placeholder');ExtensionHelper::addPayment($bill,null,$bill->total);
-$before=$effects($host);
-Livewire\Livewire::actingAs($staff)->test(EditInvoice::class,['record'=>$bill->id])->set('data.status','cancelled')->call('save');
+DB::table('domains_operations')->where('invoice_id',$bill->id)->update(['state'=>'succeeded','completed_at'=>now()]);
+$operator=staffUser([...$staff->role->permissions,'admin.domains.manage','admin.domains.operations.refund']);
+$before=$effects($host);fixtureNotifications();
+// Save the invoice and its lines together so the line guard lets the status change reach the paid refusal.
+$edit=Livewire\Livewire::actingAs($operator)->test(EditInvoice::class,['record'=>$bill->id])->set('data.status','cancelled');
+DB::transaction(fn()=>$edit->call('save')->assertHasNoFormErrors());
+$refusal=collect(fixtureNotifications())->where('status','danger')->sole();
+expect(str_contains($refusal['body'],'This invoice is paid.'),'Cancellation reaches the paid invoice refusal');
+$check(!str_contains($refusal['body'],'Cancel and refund'),'A completed domain request offers no refund action even to refund staff');
 $check([$bill->fresh()->status,$bill->adjustmentNotes()->count(),$effects($host)]===['paid',0,$before],'Paid mixed invoice cannot be cancelled');
 
 class CancelGuardGateway extends \App\Classes\Extension\Gateway {

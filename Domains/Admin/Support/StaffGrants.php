@@ -9,10 +9,20 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 final readonly class StaffGrants
 {
     private function __construct(public bool $costs, public bool $metadata, public bool $policy, public bool $approveCosts) {}
+    private static function viewer(): ?User
+    {return ($user=Auth::user()) instanceof User ? User::with('role')->find($user->getKey()) : null;}
+    /** Require each right. A list gives alternatives for one requirement, such as the two ways to save prices. */
+    public static function step(string $action,string|array ...$rights): string
+    {
+        $viewer=self::viewer();
+        foreach($rights as $right){
+            if(!$viewer||!array_filter((array)$right,$viewer->hasPermission(...))){return 'Ask staff who can '.lcfirst($action);}
+        }
+        return $action;
+    }
     public static function current(): self
     {
-        $user=Auth::user();
-        $current=$user instanceof User ? User::with('role')->find($user->getKey()) : null;
+        $current=self::viewer();
         abort_unless($current!==null && $current->hasPermission(Staff::VIEW),403);
         return new self($current->hasPermission(Staff::COSTS),$current->hasPermission(Staff::METADATA),$current->hasPermission(Staff::POLICY),$current->hasPermission(Staff::COSTS)&&$current->hasPermission('admin.domains.manage')&&$current->hasPermission('admin.domains.fund'));
     }

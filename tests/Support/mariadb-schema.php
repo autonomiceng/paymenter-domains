@@ -6,7 +6,7 @@ require_once __DIR__.'/operation-row.php';
 require __DIR__.'/mariadb-bootstrap.php';
 use Illuminate\Support\Facades\{Artisan,DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Domains;
-use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Price};
 use Paymenter\Extensions\Servers\Domains\Installation\{Registry,SchemaVerifier,Verification};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
 use Paymenter\Extensions\Servers\Domains\Services\{Installation};
@@ -88,6 +88,14 @@ $account = Account::withVerifiedBindingWrite(static fn () => Account::create([
     'server_id' => $server->id, 'registrar_key' => 'enom', 'environment' => 'test', 'stable_identity' => 'result-fixture',
 ]));
 $binding = $account->only(['server_id', 'registrar_key', 'account_fingerprint']);
+$price = Price::create($binding + ['tld' => 'example', 'action' => 'register', 'term' => 1, 'currency' => 'USD',
+    'unit' => 'term_total', 'source' => 'synthetic', 'observed_at' => '2026-10-18 00:00:00', 'fresh_until' => '2026-10-19 00:00:00']);
+DB::statement("SET SESSION time_zone = '+05:30'");
+try {
+    $saved = $price->fresh();
+    same([strtotime('2026-10-18 UTC'), strtotime('2026-10-19 UTC')], [$saved->observed_at->getTimestamp(), $saved->fresh_until->getTimestamp()],
+        'A different database session time zone preserves both price instants');
+} finally { DB::statement("SET SESSION time_zone = DEFAULT"); }
 $domain = Domain::create($binding + [
     'service_id' => 1, 'user_id' => 1, 'domain' => 'result-fixture.example',
     'sld' => 'result-fixture', 'tld' => 'example', 'status' => 'registration_pending',

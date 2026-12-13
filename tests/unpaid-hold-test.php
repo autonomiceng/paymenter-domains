@@ -153,9 +153,12 @@ Livewire::actingAs($billing)->test(TransactionsRelationManager::class,['ownerRec
 same('cancelled',Invoice::whereKey($late->invoice_id)->value('status'),'A payment staff record stays on the closed path');Notification::assertNotified(NativeServiceRefusal::CLOSED_INVOICE);
 // Under the balance core never saves the invoice; a payment that clears it saves it twice. Each gets one notice.
 $small=$new(placeholderComFixtureName('late-small-placeholder.com'),paid:false);$shut($small);
-foreach(['1.00',(string)bcsub((string)$small->amount,'1.00',2)]as$paying){
-    Livewire::actingAs($billing)->test(TransactionsRelationManager::class,['ownerRecord'=>Invoice::findOrFail($small->invoice_id),'pageClass'=>EditInvoice::class])->callTableAction('create',data:['amount'=>$paying,'fee'=>'0.00']);
-    same(1,collect(fixtureNotifications())->where('title',NativeServiceRefusal::CLOSED_INVOICE)->count(),'One closed-invoice notice for a payment of '.$paying);
+$viewer=staffUser([...$billing->role->permissions,'admin.domains.view']);
+foreach([[$billing,'1.00'],[$viewer,(string)bcsub((string)$small->amount,'1.00',2)]]as[$actor,$paying]){
+    Livewire::actingAs($actor)->test(TransactionsRelationManager::class,['ownerRecord'=>Invoice::findOrFail($small->invoice_id),'pageClass'=>EditInvoice::class])->callTableAction('create',data:['amount'=>$paying,'fee'=>'0.00']);
+    $notice=collect(fixtureNotifications())->where('title',NativeServiceRefusal::CLOSED_INVOICE)->sole();
+    same($actor===$billing,str_contains($notice['body'],'Ask staff'),'Only staff without Domains access need someone else to check the return');
+    expect(str_contains($notice['body'],'payment return'),'Both roles get the payment return step');
 }
 same('cancelled',Invoice::whereKey($small->invoice_id)->value('status'),'Paying it off keeps it closed');
 

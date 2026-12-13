@@ -33,7 +33,8 @@ For the current catalogue rules see [offer feeds](offer-feeds.md).
 `Data/ReviewedFacts` accepts envelopes `['format'=>1,'entries'=>array]`. Missing, malformed or
 unknown formats return no entries. Each proof has nonempty `source`, `version`, strict ISO
 `reviewed_at`/`valid_until` instants and is current only for `reviewed_at <= now < valid_until`.
-The DS policy also checks the source, rule version and identity.
+The DS reader checks only the format and validity period. The source, rule version and
+identity require separate approval before deployment.
 
 `Services/RecordInventory::read` is called by `ObservationRecords::current` after the unchanged
 identity check. All three metadata keys must be absent (legacy) or present together:

@@ -54,10 +54,10 @@ final class PricingEditorNotice
         }
         return defined(PanelsRenderHook::class.'::PAGE_HEADER_WIDGETS_BEFORE')?null:PanelsRenderHook::class.'::PAGE_HEADER_WIDGETS_BEFORE';
     }
-    /** Rights behind Edit prices; the editor notice and the price refusal ask the same list. */
-    public static function canEditPrices(): bool
+    public static function priceStep(): string
     {
-        return Staff::can(Staff::POLICY)&&Staff::can(StaffSettingsReview::permission('publish'))&&Staff::can(StaffSettingsReview::permission('override'));
+        return StaffGrants::step('Open this TLD in TLDs & pricing, use Edit prices and save.',Staff::VIEW,Staff::POLICY,
+            StaffSettingsReview::permission('publish'),[StaffSettingsReview::permission('override'),StaffSettingsReview::permission('remove_override')]);
     }
     public static function render(mixed $record): string
     {
@@ -84,6 +84,6 @@ final class PricingEditorNotice
                 $recovery=$step['next']?:null;
             }
         }
-        return view('domains::admin.pricing-editor-notice',compact('status','recovery'))->render();
+        return view('domains::admin.pricing-editor-notice',['status'=>$status,'recovery'=>$recovery,'fix'=>self::priceStep()])->render();
     }
 }

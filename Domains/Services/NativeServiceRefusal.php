@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Filament\Notifications\Notification;
 use Filament\Support\Exceptions\{Cancel,Halt};
 use Livewire\Livewire;
+use Paymenter\Extensions\Servers\Domains\{Admin\Pages\WhatYouSell,Admin\Support\StaffGrants,Staff\Access\Staff,Staff\Holdings\StaffHoldingReview};
 
 /** UI-only adapter at an already-refused write; other writers keep their original exception. */
 final class NativeServiceRefusal
@@ -26,7 +27,7 @@ final class NativeServiceRefusal
         $key = 'domains.closed_invoice_notice.'.(int)$record->getKey();
         if(!$open?->is($record)||request()->attributes->get($key)){return;}
         request()->attributes->set($key,true);
-        Notification::make()->warning()->title(self::CLOSED_INVOICE)->body("This domain order is closed. Check the payment return on the Domains page.")->send();
+        Notification::make()->warning()->title(self::CLOSED_INVOICE)->body('This domain order is closed. '.StaffGrants::step('Check the payment return on the Domains page.',Staff::VIEW))->send();
     }
     public static function notify(Service $record,string $operation,string $reason='identity'): void
     {
@@ -36,7 +37,9 @@ final class NativeServiceRefusal
             ||!in_array($operation,['save','delete'],true)){return;}
         logger()->warning('Managed domain native service change refused.',['service_id'=>$record->getRawOriginal('id'),'operation'=>$operation,'reason'=>$reason]);
         [$title,$message]=match(true){
-            $operation==='delete'=>['Service could not be deleted','Managed domain services are retained. To stop renewal or retire an unpaid order, use the Domains page.'],
+            $operation==='delete'=>['Service could not be deleted','Managed domain services are retained. '
+                .StaffGrants::step('Turn off auto-renew on the Domains page.',Staff::VIEW,'admin.domains.manage',StaffHoldingReview::permission('stop')).' Or '
+                .lcfirst(StaffGrants::step('Cancel an unpaid order there.',Staff::VIEW,'admin.domains.manage',AcquisitionRetirement::PERMISSION))],
             $reason==='price'=>['Price change refused','Domain prices cannot be changed here. They follow TLD prices, and the next renewal invoice uses the price on its issue date. This service was not saved.'],
             default=>['Service change refused','Product, plan, user, quantity, currency and coupon are fixed for managed domains. This service was not saved.'],
         };
@@ -56,8 +59,7 @@ final class NativeServiceRefusal
         $fields=$plan?['type'=>'Type','billing_period'=>'Time Interval','billing_unit'=>'Billing period']
             :['server_id'=>'Server','slug'=>'Slug','allow_quantity'=>'Allow quantity','hidden'=>'Hide product'];
         $changed=array_intersect_key($fields,$record->getDirty())?:$fields;
-        $stopSelling=\Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell::canEditTerms()
-            ?'To stop selling, tick the TLD in What you sell and use Edit selected.':'To stop selling, ask staff who can edit terms in What you sell.';
+        $stopSelling='To stop selling, '.lcfirst(WhatYouSell::editStep('Tick the TLD in What you sell and use Edit selected.'));
         if($deleting){
             self::productPage($plan?'Product change refused':'Product could not be deleted',
                 ($plan?'Domain plans are kept. ':'Domain products are kept. ').$stopSelling,!$plan);

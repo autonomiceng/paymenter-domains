@@ -50,6 +50,10 @@ $offer = static function (string $name, ?array $registerTerms = null) use ($targ
     }
     return $offer;
 };
+$offer('com.de');
+$prices = $setup->preview($id, ['com.de'], $keep)['rows']['com.de']['prices'];
+same([true, false], [$prices['register:1']['available'], $prices['transfer:1']['available']],
+    'The review allows registration but excludes .com.de transfers just like checkout');
 $published = static fn ($offer, string $term) => \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::retail([$offer->fresh()])[$offer->id][$term] ?? null;
 foreach ([
     // A seller that sells registrations only keeps the price of the transfer it does not sell.

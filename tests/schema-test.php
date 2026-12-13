@@ -91,7 +91,14 @@ $tld = Tld::create(tldColumns($binding + ['id' => 101, 'tld' => 'com']));
 expect(!Schema::hasColumn('domains_tlds','cost_register_terms'),'Current installation retires the legacy cost mirror');
 $priceData = $binding + ['tld' => 'com', 'action' => 'register', 'term' => 2, 'currency' => 'USD',
     'unit' => 'exact_term', 'source' => 'synthetic', 'observed_at' => '2026-10-18 00:00:00'];
-$price = Price::create($priceData);
+$zone = date_default_timezone_get();
+try {
+    date_default_timezone_set('America/Los_Angeles');
+    $until = new DateTimeImmutable('2026-10-18T16:00:00-08:00');
+    $price = Price::create($priceData + ['fresh_until' => $until])->fresh();
+    same([strtotime('2026-10-18 UTC'), $until->getTimestamp()], [$price->observed_at->getTimestamp(), $price->fresh_until->getTimestamp()],
+        'Price observations and deadlines use UTC regardless of the app time zone');
+} finally { date_default_timezone_set($zone); }
 same(null, $price->fresh()->wholesale, 'Unknown is not zero');
 $zero = Price::create(array_replace($priceData, ['term' => 1, 'wholesale' => '0']));
 same('0.00000000', $zero->fresh()->wholesale, 'Known zero retained');

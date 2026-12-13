@@ -27,7 +27,7 @@ $unassigned=$t->replicate();$unassigned->tld='unassigned.example';$unassigned->c
 same(['.com'],LiveActivationAction::retainedOff($a),'Unsold and missing-seller entries do not displace explicit transfer choices');
 $summary=['text'=>'Activate selected actions.','help'=>'Readiness is reviewed.','retained_off'=>LiveActivationAction::retainedOff($a),'missing'=>[],'failures'=>[],'costs'=>[]];
 $html=view('domains::admin.live-activation',compact('summary'))->render();
-expect(str_contains($html,'.com')&&str_contains($html,'TLDs kept Off')&&str_contains($html,'Edit terms'),'Activation renders retained Off and its next step');
+expect(str_contains($html,'.com')&&str_contains($html,'TLDs kept Off')&&str_contains($html,'Edit selected'),'Activation renders retained Off and its next step');
 same($before,DB::table('domains_tlds')->where('id',$t->id)->value('catalogue_intent'),'Opening activation changes no sales intent');
 $action=LiveActivationAction::make($a,'synthetic-stamp');same('Activate selected actions',$action->getModalSubmitActionLabel(),'Confirmation names only selected actions');
 same('Activate this account?',$action->getModalHeading(),'Activation heading matches the approved confirmation');

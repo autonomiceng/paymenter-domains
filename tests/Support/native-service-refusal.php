@@ -42,7 +42,8 @@ $before=static function(): array {
 $mount=static function()use($staff,$service){fixtureNotifications();return Livewire::actingAs($staff)->test(EditService::class,['record'=>$service->id])->assertSuccessful();};
 $priceNotice=Notification::make()->danger()->title('Price change refused')->body('Domain prices cannot be changed here. They follow TLD prices, and the next renewal invoice uses the price on its issue date. This service was not saved.');
 $identityNotice=Notification::make()->danger()->title('Service change refused')->body('Product, plan, user, quantity, currency and coupon are fixed for managed domains. This service was not saved.');
-$deleteNotice=Notification::make()->danger()->title('Service could not be deleted')->body('Managed domain services are retained. To stop renewal or retire an unpaid order, use the Domains page.');
+// This staff member can see the Domains page but not change requests, so both steps are asks.
+$deleteNotice=Notification::make()->danger()->title('Service could not be deleted')->body('Managed domain services are retained. Ask staff who can turn off auto-renew on the Domains page. Or ask staff who can cancel an unpaid order there.');
 $capture=static function($page,string $name)use($refusalCapture):void {if($refusalCapture!==null){$refusalCapture($page,$name);}};
 $noticeTitles=static fn():array=>array_column(fixtureNotifications(),'title');
 $refused=static function(string $title, Notification $expected, bool $only = false):void {

@@ -41,9 +41,13 @@ policy below determines which refusals are authoritative for each mapped command
 An inapplicable code leaves the outcome unknown. For `registerDomain`, only 101–114, 116–120,
 263 and 267 in a matching reply containing only `code` and `detail` prove rejection. The sealed
 attempt retains the code. As for Enom, once the locked writer verifies the refusal again,
-Domains returns the payment without staff action. Eligible AE Stripe funds go back through the original payment and the rest becomes account credit.
+Domains starts the return automatically. Eligible AE Stripe funds go back through the original
+payment and the rest becomes account credit. If Domains cannot verify the gateway owner of an
+AE Stripe receipt with a card share, the return stops before allocation or account credit.
+The failed return stays on the rejected request. The regular refund sweep retries it.
+Restore the gateway and reconcile the invoice. Staff can also use Retry refund when offered.
 Timeouts, unknown replies and contradictory purchase evidence stay with Check status.
-No reply authorizes an automatic retry.
+No reply authorizes an automatic retry of the registrar command.
 
 | Code | Documented meaning (paraphrased) | Local disposition |
 | --- | --- | --- |

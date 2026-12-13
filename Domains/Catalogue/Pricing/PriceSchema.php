@@ -29,7 +29,7 @@ final class PriceSchema extends TableSchema
                 $t->string('unit', 32);
                 $t->string('source', 128);
                 $t->dateTime('observed_at');
-                $t->timestamp('fresh_until')->nullable();
+                $t->dateTime('fresh_until')->nullable();
                 $t->timestamp('created_at')->nullable();
                 $t->timestamp('updated_at')->nullable();
                 $t->boolean('cost_enabled')->nullable();

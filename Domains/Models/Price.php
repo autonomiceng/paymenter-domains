@@ -3,18 +3,26 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Models;
 
-use Illuminate\Database\Eloquent\Model;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\{Casts\Attribute, Model};
 
 class Price extends Model
 {
-    use InvalidatesStorefront;
-
-    use HasAccountBinding;
+    use InvalidatesStorefront, HasAccountBinding;
 
     protected $table = 'domains_prices';
     protected $guarded = [];
     protected $hidden = ['cost_enabled', 'cost_source_unit', 'account_fingerprint', 'wholesale', 'source'];
-    protected $casts = ['wholesale' => 'decimal:8', 'revision' => 'integer', 'term' => 'integer', 'observed_at' => 'immutable_datetime', 'fresh_until' => 'immutable_datetime'];
+    protected $casts = ['wholesale' => 'decimal:8', 'revision' => 'integer', 'term' => 'integer'];
+
+    protected function observedAt(): Attribute { return self::priceTime(); }
+    protected function freshUntil(): Attribute { return self::priceTime(); }
+    private static function priceTime()
+    {
+        $utc = static fn ($value) => $value === null ? null : CarbonImmutable::parse($value, 'UTC')->utc();
+        return Attribute::make(get: $utc, set: static fn ($value) => $utc($value)?->toDateTimeString())->withoutObjectCaching();
+    }
+
     protected static function booted(): void
     {
         static::updating(static function (self $price): void {

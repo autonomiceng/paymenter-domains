@@ -5,9 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Catalogue\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Facts, OfferState, Retail, StaffCatalogue};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
-
 use Illuminate\Support\HtmlString;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{Sheet,TldFacts};
+use Paymenter\Extensions\Servers\Domains\Admin\{Pages\WhatYouSell,Support\Sheet,Support\TldFacts};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
@@ -18,14 +17,15 @@ final class NextSteps
 {
     private const NAMES=['register'=>'registration','renew'=>'renewal','transfer'=>'transfer'];
     public function __construct(private readonly StaffCatalogue $catalogue,private readonly Clock $clock,private readonly ?OfferWork $work=null) {}
+    public static function stoppedTerm(string $action,array &$once): string
+    {return ($action==='transfer'?'Transfers are off. ':'Registration is limited to shorter terms. ').($once['edit_terms']??=WhatYouSell::editStep());}
     public function next(Tld $t,array $offers,string $action,int $term,array &$once,bool $queueRecovery): array
     {
         $offer=$offers[$action.':'.$term]??null;$reason=$offer?->decision->reason;$now=$this->clock->now();
         if(!$offers){return self::missing('Check saved settings on .'.$t->tld.'.');}
         if($reason==='account_unavailable'){return self::missing('Check account setup on Registrar account.','account');}
         try{$rule=StaffCatalogue::ruleOnce($t,$once);}catch(\DomainException|\InvalidArgumentException){return self::missing('Fix the pricing rule in Edit prices on .'.$t->tld.'.');}
-        if($reason==='staff_term_stopped'&&$action==='register'){return self::step('off','Use Edit terms in What you sell to change the longest registration term.','tld');}
-        if($reason==='staff_term_stopped'&&$action==='transfer'){return self::step('off','Transfers are off. Use Edit terms in What you sell to change that choice.','tld');}
+        if($reason==='staff_term_stopped'){return self::step('off',self::stoppedTerm($action,$once),'tld');}
         if(in_array($reason,StaffCatalogue::STARTS,true)){return $this->stopped($t,$action,$once);}
         // Account reads and queue hints are per account, so the rows of one page share them.
         $server=(int)$t->server_id;

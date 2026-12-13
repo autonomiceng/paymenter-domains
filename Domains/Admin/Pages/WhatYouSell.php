@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\{Auth,Blade,Log};
 use Illuminate\Support\HtmlString;
 use Livewire\Attributes\{Locked,Url};
 use Paymenter\Extensions\Servers\Domains\{Admin\Resources\TldResource, Catalogue\TermSupport};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{CatalogueSalesNotice,HelpHint,SellTable,SettingsActions,Sheet,StaffTabs,StatusMark,TldFacts,TldTerms};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{CatalogueSalesNotice,HelpHint,SellTable,SettingsActions,Sheet,StaffGrants,StaffTabs,StatusMark,TldFacts,TldTerms};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\SetUpSales;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row,Value};
@@ -138,7 +138,8 @@ class WhatYouSell extends Page implements HasTable
     public function canSeeCosts(): bool {return $this->may(Staff::COSTS);}
     /** Rights behind Edit terms; the page and refusals elsewhere ask the same list. */
     private static function editRights(): array {return [Staff::POLICY,Review::permission('acceptance')];}
-    public static function canEditTerms(): bool {return self::canAccess()&&collect(self::editRights())->every(fn($p)=>Staff::can($p));}
+    public static function editStep(string $action='Tick the ending in What you sell and use Edit selected.',string ...$extra): string
+    {return StaffGrants::step($action,Staff::VIEW,...self::editRights(),...$extra);}
     private function mayEdit(): bool {return collect(self::editRights())->every(fn($p)=>$this->may($p));}
     public function canEdit(): bool {return $this->account!==self::ALL&&$this->mayEdit();}
     private function canSync(): bool
