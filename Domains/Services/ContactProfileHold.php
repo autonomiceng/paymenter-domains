@@ -33,11 +33,12 @@ final class ContactProfileHold
         try{$matches=ProfileAttempt::load((int)$op->id)?->payloadDigest===OperationClaims::payloadDigest($op);}catch(\DomainException){$matches=false;}
         return $matches?self::RETRY_ENDED:self::RETRY_BLOCKED;
     }
-    public static function awaitingReadback(Operation $op): bool
+    private static function registrationHold(Operation $op): bool
     {
-        return $op->state === 'held' && $op->safe_code === self::CODE && $op->action === 'register'
-            && $op->funding_basis === 'paid_invoice' && self::savedForRecovery($op, DB::transactionLevel() > 0) !== null;
+        return $op->state === 'held' && $op->safe_code === self::CODE && $op->action === 'register' && $op->funding_basis === 'paid_invoice';
     }
+    public static function awaitingReadback(Operation $op): bool
+    { return self::registrationHold($op) && self::savedForRecovery($op, DB::transactionLevel() > 0) !== null; }
     public static function forReadmission(Operation $op, \DateTimeImmutable $now, bool $lock = false): ?ProfileAttempt
     {
         if (!Operations::replaceable(OperationAttempts::purchaseSend($op), $now)) { return null; }
@@ -46,8 +47,7 @@ final class ContactProfileHold
         if ($op->state === 'held' && $op->safe_code === 'registrar_read_failed'
             && ($op->policy['read_retries'] ?? 0) >= BalanceRetries::READ_LIMIT) { return null; }
         // Older holds have no schedule. Once a check is scheduled, only its admission or staff may restart it.
-        if ($op->state === 'held' && $op->safe_code === self::CODE && $op->action === 'register'
-            && (AcquisitionResult::continuation($op, $lock)?->lane === AcquisitionLane::ContactWait
+        if (self::registrationHold($op) && (AcquisitionResult::continuation($op, $lock)?->lane === AcquisitionLane::ContactWait
                 || ContactStepRetries::exhausted($op))) { return null; }
         return self::savedForRecovery($op, $lock);
     }

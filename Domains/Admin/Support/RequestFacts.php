@@ -562,7 +562,7 @@ final class RequestFacts
             $retry=AcquisitionResult::continuation($op);
             $next=$retry?->lane===AcquisitionLane::ContactWait?$retry->dueAt:null;
             $reason=$next===null&&!OperationActions::relevant('release',$op)
-                ? 'Ask staff to recheck the unconfirmed NameSilo contact or refund the order.'
+                ? 'Ask staff to recheck the unconfirmed contact or refund the order.'
                 : 'Registration waits for NameSilo to confirm the contact.';
             return ['title'=>$reason,'tone'=>'warning','action'=>'release','payment_action'=>'refund','next_check'=>$next,'check_label'=>'Next check'];
         }

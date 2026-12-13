@@ -69,7 +69,8 @@ final class ContactStepRetries
         $history=$op->policy['staff_actions']??[];
         if(!is_array($history)||!array_is_list($history)||count($history)>=99){return null;}
         $history[]=['action'=>'release','phase'=>'completed','operation_key'=>$op->operation_key,'generation'=>$op->authority_generation,
-            'actor_id'=>null,'actor_name'=>'System','automatic'=>true,'reason'=>'The order was not sent, so it retried automatically.',
+            'actor_id'=>null,'actor_name'=>'System','automatic'=>true,
+            'reason'=>$from===ContactProfileHold::CODE?'Contact retry queued.':'Nothing was sent, so it retried by itself.',
             'at'=>$now->format(DATE_ATOM),'before'=>['state'=>'held','reason'=>$from],'after'=>['state'=>'queued','reason'=>null]];
         return [...($op->policy??[]),'staff_actions'=>$history];
     }
