@@ -41,13 +41,14 @@ final class DomainManagement
             'glue_add', 'glue_update', 'glue_delete', 'privacy_enable', 'privacy_disable', 'privacy_purchase', 'privacy_renew'], true)) { throw new \DomainException('Unsupported management action.'); }
         return ManagementProgress::setting($action);
     }
-    public function run(int $id, ManagementProtocol $driver, RequestOrigin $origin = RequestOrigin::Interactive, int $interactiveSeconds = EntryDeadline::INTERACTIVE_SECONDS): Operation
+    public function run(int $id, ManagementProtocol $driver, RequestOrigin $origin = RequestOrigin::Interactive, ?int $seconds = null): Operation
     {
-        if (!ManagementSequence::prepare($id, $this, $driver, $origin, $this->clock->now(), $interactiveSeconds)) { return Operation::findOrFail($id); }
+        $limit = $origin === RequestOrigin::Background ? EntryDeadline::BACKGROUND_SECONDS : EntryDeadline::INTERACTIVE_SECONDS;
+        $seconds = max(1, min($limit, $seconds ?? $limit));
+        if (!ManagementSequence::prepare($id, $this, $driver, $origin, $this->clock->now(), $seconds)) { return Operation::findOrFail($id); }
         try {
             return $driver->withinReservation(Operation::findOrFail($id), fn(int $refusals)=>EntryDeadline::run($this->clock,
-                fn ($deadline) => $this->runEntered($id, $driver, $origin, $deadline, $refusals),
-                $origin === RequestOrigin::Background ? EntryDeadline::BACKGROUND_SECONDS : max(1,min(EntryDeadline::INTERACTIVE_SECONDS,$interactiveSeconds))));
+                fn ($deadline) => $this->runEntered($id, $driver, $origin, $deadline, $refusals), $seconds));
         } catch (WriteHeld $e) {
             return $e->reason === 'write_acceptance_required' ? Operation::findOrFail($id) : throw $e;
         }

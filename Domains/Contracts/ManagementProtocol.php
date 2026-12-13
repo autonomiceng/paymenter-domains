@@ -18,6 +18,9 @@ abstract class ManagementProtocol implements ObservationReader
     private ?WriteReservation $reservation=null;
     final public function useReservation(WriteReservation $reservation): void
     {if($this->reservation||$this->binding->registrarKey!=='namesilo'||!$reservation->bindsTo($this->binding)){throw new \LogicException('Reservation binding unavailable.');}$this->reservation=$reservation;}
+    /** Reserved NameSilo writes require the batch route, including work started after the response. */
+    final public function afterResponseOrigin(): RequestOrigin
+    { return $this->reservation ? RequestOrigin::Background : RequestOrigin::Interactive; }
     final public function withinReservation(Operation $op,\Closure $work): mixed
     {
         if (!$this->reservation) { return $this->withinProviderReservation($op, $work); }

@@ -1,7 +1,8 @@
 <?php
 // Synthetic provider adapter through durable management. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementProgress,ManagementStart};
 require __DIR__.'/bootstrap.php';
 $transferEnvironment=\Paymenter\Extensions\Servers\Domains\Data\Environment::Live;
 require __DIR__.'/Support/management-namesilo.php';
@@ -154,4 +155,21 @@ Cache::flush();$GLOBALS['nsOperation']=$op->id;same('succeeded',$management->run
 same(['dnsUpdateRecord','dnsAddRecord'],array_values(array_filter($GLOBALS['nsPhysical'],fn($cmd)=>AdmittedTransport::feature($cmd)==='management')),'Exactly two physical mutations, no replay');
 $after=\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\nsUsage($binding);same($usage['used']+12,$after['used'],'Every physical inventory/ownership read and mutation is accounted once');same($usage['spend_micros'],$after['spend_micros'],'DNS grants spend no money');same($money,$financial(),'DNS sequence does not create invoices, credits or another queue');
 $physical=$GLOBALS['nsPhysical'];$management->run($op->id,$driver,RequestOrigin::Background);same($physical,$GLOBALS['nsPhysical'],'No physical completion replay');
+
+// A DNS save starts after the response with a real send reservation, even when DS discovery failed.
+$existing = array_replace($add, ['name'=>'_domainconnect','address'=>'existing','record_id'=>'old']);
+[$d] = $setup('dns-after-response', [$existing]);
+$ms->ns = ['ns1.dnsowl.com','ns2.dnsowl.com','ns3.dnsowl.com'];
+$driver = new Management($binding, $transport->exchange());
+$driver->useReservation($transport->reservation);
+ObservationRecords::save($d, ['dns'=>['state'=>'complete','records'=>[$existing]],
+    'glue'=>['state'=>'partial','records'=>[]], 'failed_family'=>'ds','failure_code'=>'read_exception'],
+    $clock->now(), $driver->observationCapabilities());
+$op = $submit($d,$driver,'dns',['records'=>[$existing,$add]]);
+$GLOBALS['nsOperation'] = $op->id;
+ManagementStart::afterResponse($op,$management,$driver);
+app()->terminate();
+same('succeeded', $op->fresh()->state, 'The saved TXT change completes after the response');
+same(['dnsAddRecord'], $wire->writes, 'The callback sends the addition once');
+same(2, count($d->fresh()->observation['records']['families']['dns']['records']), 'Readback retains both TXT records');
 $nativeSuccessful=true;echo "Dormant DNS durable execution passed\n";
