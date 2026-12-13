@@ -495,6 +495,12 @@ foreach ([null, $readNow+120] as $reservation) {
         ->assertSee($instruction);
     expect(!str_contains($page->html(), "mountAction('resume_reads',") && !str_contains($page->html(), "mountAction('recheck',"),
         'The request does not offer a duplicate check');
+    if ($reservation === null) {
+        $rows = \Dom\HTMLDocument::createFromString($page->html(), LIBXML_NOERROR)->querySelectorAll('[data-domains-row]');
+        $next = array_values(array_filter(iterator_to_array($rows), static fn ($row) => str_contains($row->textContent, 'Next check')))[0] ?? null;
+        expect($next !== null && str_contains($next->textContent, 'Queued') && $next->querySelector('time') === null,
+            'A queued manual check without a saved time shows Queued, never the scheduler\'s substitute time');
+    }
     unset($page);
     gc_collect_cycles();
 }

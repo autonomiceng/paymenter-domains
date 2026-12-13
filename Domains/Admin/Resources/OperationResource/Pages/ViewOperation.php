@@ -259,10 +259,9 @@ class ViewOperation extends RecordDetailPage
                 $review[]=Row::make('Due',Value::fact($day));
             } elseif (!$checks) { $line=RequestFacts::detailReason($op,$reason,$this->history!==null); }
         }
-        if ($checks && !$due && !$checks['checking'] && $checks['next_at']!==null && ($lead || $checks['due'] || $checks['manual_queued'])) {
-            // A queued manual check has no saved time; the scheduler only treats it as due now.
-            if ($checks['manual_queued']) { $line??='A manual check is queued.'; }
-            else { $due=['Next check',$checks['next_at']]; }
+        // A queued manual check has no saved time; the scheduler only treats it as due now, so its row says Queued.
+        if ($checks && !$due && !$checks['checking'] && !$checks['manual_queued'] && $checks['next_at']!==null && ($lead || $checks['due'])) {
+            $due=['Next check',$checks['next_at']];
         }
         // Compare the whole reason, never a handoff or a step that follows it. Keep the schedule independently.
         $cause=isset($notice['unconfirmed'])?RequestStatus::UNCONFIRMED:rtrim($line??'','.');
@@ -281,6 +280,7 @@ class ViewOperation extends RecordDetailPage
         if ($checks && !$due) {
             $next=Row::make('Next check',match(true){
                 $checks['checking']=>Value::state(State::Checking,Reader::Staff),
+                $checks['manual_queued']=>Value::state(State::Queued,Reader::Staff),
                 $checks['next_at']!==null=>Value::fact(Fact::date($checks['next_at'],Reader::Staff)),
                 default=>RequestRows::text('None scheduled'),
             });
