@@ -39,13 +39,17 @@ final class TestConfigure extends TestCommand
     /** The saved account must be this registrar in TEST with exactly these encrypted credentials. */
     public static function requireSame(Server $server, Account $account, string $registrar, #[\SensitiveParameter] array $credentials, AccountBindings $bindings): void
     {
-        $stored = $server->settings()->where('key', SettingsInventory::CREDENTIALS)->first();
-        $same = $stored && $stored->encrypted && $account->registrar_key === $registrar && $account->environment === 'test'
-            && $bindings->configurationStatus((int) $server->id) === 'matched'
-            && json_decode((string) $stored->value, true, 8) === $credentials;
+        $same = $account->registrar_key === $registrar && $account->environment === 'test'
+            && $bindings->configurationAvailable((int) $server->id) && self::sameCredentials($server, $credentials);
         if (!$same) {
             throw new TestRefused('server '.$server->id.' already has a different registrar account or credentials',
                 'use a fresh Domains server, or review the saved account in the staff panel');
         }
+    }
+
+    public static function sameCredentials(Server $server, #[\SensitiveParameter] array $credentials): bool
+    {
+        $stored = $server->settings()->where('key', SettingsInventory::CREDENTIALS)->first();
+        return $stored && $stored->encrypted && json_decode((string) $stored->value, true, 8) === $credentials;
     }
 }

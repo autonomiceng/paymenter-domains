@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Edit, Intent, Query};
 use Paymenter\Extensions\Servers\Domains\Console\{TestConfigure, TestEnroll, TestPrepare, TestProof, TestReadiness};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{RegistrarFactories, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
@@ -115,4 +116,38 @@ $ports->apply(Edit::override($binding, 'com', new Intent(sell: true, longest: 3,
     $ports->readOffers(new Query($binding, ['com'], 'register'), Context::Staff)[0]->revision);
 [$code, $facts] = $readiness();
 same([1, []], [$code, $facts['endings']], 'Readiness does not count an ending the catalogue no longer sells');
+
+// Reboot the registrar bindings on the same database, as a retained OTE deployment does.
+require __DIR__.'/Support/namesilo-enrollment-wire.php';
+$GLOBALS['enrollmentCalls'] = 0;
+$boot = static function (bool $legacy): void {
+    config(['domains.namesilo_sandbox_enrollment.enabled' => $legacy, 'domains.namesilo_account.environment' => $legacy ? null : 'test']);
+    RegistrarFactories::bootstrap($registry = new RegistrarRegistry);
+    app()->instance(RegistrarRegistry::class, $registry);
+    app()->instance(AccountBindings::class, new AccountBindings($registry));
+    app()->forgetInstance(StaffSettingsWrites::class);
+};
+$boot(true);
+$enroll = ['server' => (string) $fresh->id, '--staff' => $staff->email];
+$key = '{"api_key":"synthetic-ote-key"}';
+[$code, $out] = $run(TestEnroll::class, $enroll, $key);
+same(0, $code, 'Ordinary enrollment creates a legacy account: '.$out);
+$ote = Account::where('server_id', $fresh->id)->sole();
+$upgrade = $enroll + ['--upgrade' => true];
+$before = $state();
+same(1, $run(TestEnroll::class, $upgrade, $key)[0], 'Upgrade requires the local TEST runtime');
+$boot(false);
+same(1, $quiet($run(TestEnroll::class, $upgrade, '{"api_key":"pasted-private-text"}'), 'Different key')[0], 'Upgrade refuses key rotation');
+same($before, $state(), 'Refused upgrades leave the account and reviews untouched');
+same(1, $GLOBALS['enrollmentCalls'], 'Refusals do not authenticate');
+[$code, $out] = $run(TestEnroll::class, $upgrade, $key);
+same(0, $code, 'Upgrade authenticates the retained key: '.$out);
+$upgraded = $ote->fresh();
+same([$ote->stable_identity, $ote->account_fingerprint, false, 'matched', 2],
+    [$upgraded->stable_identity, $upgraded->account_fingerprint, (bool) $upgraded->processing_enabled,
+        app(AccountBindings::class)->configurationStatus($fresh->id), $GLOBALS['enrollmentCalls']],
+    'One authentication keeps the original binding, verifies the local marker and leaves Orders off');
+$before = $state();
+same(0, $run(TestEnroll::class, $upgrade, $key)[0], 'A matched upgrade succeeds again');
+same([$before, 2], [$state(), $GLOBALS['enrollmentCalls']], 'A matched upgrade makes no writes or requests');
 $nativeSuccessful = true;
