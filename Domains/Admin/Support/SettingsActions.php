@@ -6,7 +6,7 @@ use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState,Pricing,SalesSetup,TermSupport};
-use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{NextSteps,SettingsCatalogue};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\SettingsCatalogue;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferTerms, ReviewedPublication};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness;
@@ -88,11 +88,11 @@ final class SettingsActions
             'renewal_billing'=>'Set when renewal invoices go out.',
             'unpaid_hold'=>'Set how long an unpaid new domain order keeps its name.',
             'default_pricing'=>'Sets the pricing every TLD uses unless it has its own, and the estimated card fee. Saving publishes new prices at once. Issued invoices keep their prices.',
-            'override'=>'Saving publishes the prices below. Issued invoices keep their prices.',
+            'override'=>'Issued invoices keep their prices.',
             'remove_override'=>'Uses Default pricing. Saving publishes the new prices at once. Issued invoices keep their prices.',
             'publish'=>'Publishes prices from saved costs and the current pricing. It does not refresh costs or change issued invoices.',
             'tld_settings'=>'Choose the years customers can buy and what is for sale.',
-            'seller'=>'Choose the registrar for new orders. Existing domains stay where they are.',
+            'seller'=>'Existing domains stay with their registrar.',
             'import'=>'Gets current costs from the registrar for the TLDs this account sells.',
             'enroll_sandbox'=>'Checks the key with one balance read, then saves it. A key can only be used once, and you can’t change it later.',
             'configure'=>'Checks these credentials with one read, then saves them. Saving pauses orders until you resume them.',
@@ -107,7 +107,7 @@ final class SettingsActions
             return self::description('seller');
         }
         return $seller === null ? '' : 'Removing the registrar stops new orders for .'.Tld::findOrFail($tld)->tld
-            .'. Existing domains stay with their registrar.';
+            .'. '.self::description('seller');
     }
 
     private static function sellerSalePreview(string $ending, ?int $current, array $choices, Get $get): ?Value
@@ -266,7 +266,7 @@ final class SettingsActions
                     // "Use Default pricing" saves as remove_override, so it keeps that permission and history label.
                     $fields[]=Hidden::make('default_key')->default(fn()=>Review::ticket((int)Auth::id(),$server,$tld,'remove_override',value($stamp)));
                     $fields[]=Radio::make('pricing')->hiddenLabel()->live()->required()
-                        ->options(fn()=>array_filter(['default'=>'Use Default pricing ('.($default()===null?'not readable':PricingRule::describe($default())).')','custom'=>'Set prices for this TLD only'],
+                        ->options(fn()=>array_filter(['default'=>'Use Default pricing'.($default()===null?' (not readable)':''),'custom'=>'Set prices for this TLD only'],
                             fn($key)=>self::canSee(Review::permission($key==='default'?'remove_override':'override')),ARRAY_FILTER_USE_KEY))
                         ->default(fn()=>(SettingsCatalogue::usesDefault($tld)&&self::canSee(Review::permission('remove_override')))||!self::canSee(Review::permission('override'))?'default':'custom');
                 }
@@ -510,7 +510,7 @@ final class SettingsActions
         return match($row['hold']){
             'below_cost'=>TldFacts::BELOW_COST.': not sold. '.TldFacts::FIXES[TldFacts::BELOW_COST],
             'staff_stopped'=>'Sales are off.',
-            'staff_term_stopped'=>NextSteps::stoppedTerm($row['action'],$steps),
+            'staff_term_stopped'=>$steps['terms']??=State::NotForSale->label().'. '.WhatYouSell::editStep('Select the TLD in What you sell and use Edit selected.'),
             'renewal_stopped'=>'Renewals are off for this TLD. Check its sales settings.',
             'seller_changed'=>'This account is not set to sell this action.',
             'account_unavailable'=>'Check setup on Registrar account.',
