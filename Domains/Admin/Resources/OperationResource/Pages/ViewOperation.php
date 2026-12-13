@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
-use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Reader, State};
+use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Reader, RequestStatus, State};
 use Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
@@ -104,6 +104,7 @@ class ViewOperation extends RecordDetailPage
     }
     /** The same projection places the action in the sheet or in More. Rebuilt after each action. */
     private ?array $review=null;
+    private ?array $history=null;
     private function review(Operation $op): array
     {
         return $this->review??=[$facts=RequestFacts::for($op,renewal:self::renewal($op)),RequestFacts::notice($op,$facts)];
@@ -130,16 +131,17 @@ class ViewOperation extends RecordDetailPage
     protected function sections(): array
     {
         $op=$this->getRecord(); $grants=Staff::requireView(); [$facts,$notice]=$this->review($op);
-        $review=[]; $request=[]; $payment=[];
-        $state=RequestRows::state($status=RequestFacts::status($op,true,$op->domain,paidShown:($facts['invoice_state']??null)==='Paid'),$op);
+        $request=[]; $payment=[];
+        $events=StaffReviewHistory::rows($op,$grants);
+        $this->history=$events===null?null:StaffReviewHistory::timeline($op,$events,self::renewal($op));
+        $transferChecks=($facts['unreadable']??false)?null:RequestFacts::transferChecks($op);
+        $state=RequestRows::state($status=RequestFacts::status($op,true,$op->domain),$op);
         $answer=$this->getAction('enom_answer',false); $answers=(bool)$answer?->isVisible();
-        $notice??=$answers?['title'=>'Ask '.PaidUncertainty::registrar($op).' support to check this unconfirmed order.','tone'=>'warning']:null;
         // Support needs the request's facts for the ticket, so whoever can record the answer can copy them.
         $copy=$answers?SupportDetails::action($op)->label('Copy details')->extraAttributes(['aria-label'=>SupportDetails::LABEL],merge:true):null;
         $fail=$this->getAction('mark_failed',false); $fail=$fail?->isVisible()?Sheet::button($fail):null;
         $link=$notice['link']??null;
         $action=isset($notice['action'])?$this->getAction($notice['action'],false):null;
-        $transferChecks=($facts['unreadable']??false)?null:RequestFacts::transferChecks($op);
         $delayed=$transferChecks && RequestFacts::delayedTransfer($op);
         $waiting=$transferChecks && in_array($notice['action']??null,['recheck','resume_reads'],true) && ($transferChecks['manual_queued'] || $transferChecks['checking']
             || ($delayed && ($notice['action']??null)==='recheck' && $transferChecks['next_at']!==null && !$transferChecks['due']));
@@ -148,19 +150,8 @@ class ViewOperation extends RecordDetailPage
         if ($answers && !$delayed && (($notice['primary']??null)==='enom_answer' || !$lead)) {
             $answers=false; $check=$lead; $lead=Sheet::button($answer);
         }
-        if (isset($notice['fallback']) && !$waiting && !$lead && !$copy) { $notice['title']=$notice['fallback']; }
-        if ($notice && (!$transferChecks || !$delayed && $notice['tone']!=='info')) { $review[]=RequestRows::notice($notice,$state,$lead); }
-        if ($transferChecks) { $review=self::transferReview($op,$transferChecks,$lead,$review); }
-        elseif (!$notice && $state===State::AwaitingPayment && $op->safe_code===null && ($due=Fact::day(RenewalCycles::early($op)))) {
-            $review[]=Row::make('Due',Value::fact($due));
-        } elseif (!$notice && ($reason=RequestRows::sentence($status['reason']))!==null) {
-            $review[]=Row::noticeText('request',RequestRows::text($reason));
-        }
-        $history=StaffReviewHistory::rows($op,$grants);
-        // History shows a staff check with its time, so Last check gives the latest read only when History does not (P-WRD-2).
-        if (isset($notice['last_check'])&&!in_array((int)$notice['last_check'],array_column($history??[],'read'),true)) {
-            $review[]=Row::make('Last check',Value::fact(Fact::date((int)$notice['last_check'],Reader::Staff)));
-        }
+        $review=$this->reviewRows($op,$notice,$transferChecks,$lead,$state,$status['reason']);
+        if (!$review && $lead) { $check=$lead; }
         $account=RequestReads::account($op);
         $domain = $op->domain;
         $customer = Staff::can('admin.users.view') ? $domain?->user : null;
@@ -185,7 +176,7 @@ class ViewOperation extends RecordDetailPage
         $request[]=self::linked(Row::make('Customer',RequestRows::text($name,$name===$email?null:$email,'Customer account not found.')),'Open customer',$customerUrl);
         $request[]=self::linked(Row::make('Registrar account',RequestRows::text($account['value'],$account['sub'])),$link==='registrars'?($notice['link_label']??'Open account'):'Open account',$accountUrl);
         // History opens with Request created and its time, so the sheet says it only when History can't be read.
-        if ($history===null) { $request[]=Row::make('Created',RequestRows::time($op->created_at,Missing::NO_TIME)); }
+        if ($this->history===null) { $request[]=Row::make('Created',RequestRows::time($op->created_at,Missing::NO_TIME)); }
         // A renewal waiting out Enom's repeat refusal goes at a fixed time; the notice says why, this row says when.
         if (($goes=\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait::until($op))!==null) { $review[]=Row::make('Goes to registrar',RequestRows::time($goes,Missing::NO_TIME)); }
         if (!($facts['unreadable']??false)) {
@@ -238,28 +229,56 @@ class ViewOperation extends RecordDetailPage
             ...($payment===[]?[]:[Section::make('Payment',$payment)]),
         ];
     }
-    private static function transferReview(Operation $op,array $checks,?Action $action,array $review): array
+    /** Choose one line after the sheet's controls, schedule and History are known. */
+    private function reviewRows(Operation $op, ?array $notice, ?array $checks, ?Action $lead, State $state, ?string $reason): array
     {
-        if ($review && $checks['last_at']!==null) { $checks['last_result']=null; }
-        $plan = $review ? null : match (true) {
-            $checks['checking'] => $checks['customer_action'],
-            $checks['manual_queued'] => trim('A manual check is queued. '.$checks['customer_action']),
-            $checks['customer_action'] !== null => $checks['customer_action'],
-            $action !== null => $checks['next_reason'],
-            default => $checks['next_reason'] ? rtrim($checks['next_reason'],'.').', so ask '.PaidUncertainty::registrar($op).' for the result.' : null,
+        $review=[];
+        $last=$checks['last_at']??$notice['last_check']??null;
+        $result=$checks['last_result']??null;
+        $line=$lead===null && isset($notice['fallback'])?$notice['fallback']:($notice['title']??null);
+        $due=match(true){
+            isset($notice['next_check'])=>[$notice['check_label']??'Next check',$notice['next_check']],
+            isset($notice['answer_after'])=>['Record answer after',$notice['answer_after']],
+            isset($notice['next_try'])=>['Next try',$notice['next_try']],
+            default=>null,
         };
-        if ($plan!==null) { $review[]=Row::noticeText('request',RequestRows::text($plan),$action); }
-        $last=$checks['last_at']===null
-            ? ($checks['last_result']===null ? Value::state(State::NotReadYet,Reader::Staff) : RequestRows::text($checks['last_result']))
-            : Value::fact(Fact::date($checks['last_at'],Reader::Staff),$checks['last_result']);
-        $next = match (true) {
-            $checks['checking'] => Value::state(State::Checking, Reader::Staff),
-            $checks['due'] => Value::state(State::Delayed, Reader::Staff)->when($checks['next_at']),
-            $checks['next_at'] !== null => Value::fact(Fact::date($checks['next_at'], Reader::Staff)),
-            default => RequestRows::text('None scheduled'),
-        };
-        $nextRow=Row::make('Next check',$next);
-        return [...$review,Row::make('Last check',$last),!$review && $plan===null && $action ? $nextRow->actions($action) : $nextRow];
+        if ($last!==null) {
+            // A staff read keeps its actor and time in History, with its outcome beside the control or in History.
+            foreach (array_reverse($this->history??[],true) as $i=>$event) {
+                if (($event['read']??null)!==$last) { continue; }
+                if (isset($notice['management']) && $lead) { $this->history[$i]['event']='Status check'; }
+                $last=null;
+                break;
+            }
+            if ($last!==null && !$lead && isset($notice['management'])) { $result=$notice['title']; }
+        }
+        if (isset($notice['transfer'])) {
+            $cause=$checks['checking']||$checks['manual_queued']?null:($checks['next_reason']??$line);
+            $line=$checks['customer_action']??($cause && !$lead?rtrim($cause,'.').', so ask '.PaidUncertainty::registrar($op).' for the result.':$cause);
+            if (!$checks['checking'] && $checks['next_at']!==null && ($lead || $checks['due'] || $checks['manual_queued'])) {
+                $due=[$checks['manual_queued']?'Manual check':'Next check',$checks['next_at']];
+            }
+        } elseif (isset($notice['unconfirmed']) && $lead && in_array(RequestStatus::UNCONFIRMED,array_column($this->history??[],'event'),true)) {
+            $line=null;
+        } elseif (!$notice) {
+            if ($lead) { $line='Ask '.PaidUncertainty::registrar($op).' support to check this unconfirmed order.'; }
+            elseif ($state===State::AwaitingPayment && $op->safe_code===null && ($day=Fact::day(RenewalCycles::early($op)))) {
+                $review[]=Row::make('Due',Value::fact($day));
+            } elseif (!$checks) { $line=RequestFacts::detailReason($op,$reason,$this->history!==null); }
+        }
+        if ($line!==null || $due!==null) { $review[]=RequestRows::notice($line,$due,$lead); }
+        if ($last!==null) { $review[]=Row::make('Last check',Value::fact(Fact::date($last,Reader::Staff),$result)); }
+        elseif ($checks && $checks['last_at']===null) {
+            $review[]=Row::make('Last check',$result===null?Value::state(State::NotReadYet,Reader::Staff):RequestRows::text($result));
+        }
+        if ($checks && !$due) {
+            $review[]=Row::make('Next check',match(true){
+                $checks['checking']=>Value::state(State::Checking,Reader::Staff),
+                $checks['next_at']!==null=>Value::fact(Fact::date($checks['next_at'],Reader::Staff)),
+                default=>RequestRows::text('None scheduled'),
+            });
+        }
+        return $review;
     }
     /** A renewal's attempt facts, read once by each part of the page that shows them: sections, rail and answer.
      * Null when the record no longer decrypts, so each part reads it again under its own unreadable-data boundary. */
@@ -271,9 +290,9 @@ class ViewOperation extends RecordDetailPage
     /** The rail: what happened, newest first. Each step shows its own outcome; the request's state is in the page head. */
     protected function rail(): array
     {
-        $op=$this->getRecord(); $rows=StaffReviewHistory::rows($op,Staff::requireView());
+        $rows=$this->history;
         if ($rows===null) { return [Section::make('History',[Row::notice('history',Value::state(State::CouldntRead,Reader::Staff,DomainDecisions::UNREADABLE))])]; }
-        $steps=array_reverse(StaffReviewHistory::timeline($op,$rows,self::renewal($op)));
+        $steps=array_reverse($rows);
         if ($steps===[]) { return [Section::make('History',[],'No history yet.')]; }
         return [Section::make('History',[RequestRows::trace($steps)])];
     }

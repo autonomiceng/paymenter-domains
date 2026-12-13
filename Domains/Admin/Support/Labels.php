@@ -107,7 +107,7 @@ final class Labels
         return null;
     }
     /** Details the registrar did not take as ordered, from the attempt and later reads. */
-    private static function corrections(\Paymenter\Extensions\Servers\Domains\Models\Operation $op): string
+    public static function corrections(\Paymenter\Extensions\Servers\Domains\Models\Operation $op): string
     {
         try { $kinds=[...RegistrationDns::corrections($op),...($op->policy['reconciliation']['observed_corrections']??[])]; }
         catch (\Throwable) { $kinds=[]; }

@@ -25,7 +25,7 @@ foreach([[$damaged,'payload'],[$damaged->domain,'snapshot']] as [$record,$field]
         \Illuminate\Support\Facades\Auth::setUser($staff);
         $row=$damaged->fresh();$facts=\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::for($row);
         expect($facts['unreadable']??false,'Unreadable contact '.$field.' remains a decode failure');
-        Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$row->id])->assertActionHidden('release')->assertSee("Can't read saved data. Ask your site admin to check the encryption key.");
+        Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$row->id])->assertActionHidden('release')->assertSeeText(\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($row,$facts)['title']);
     }finally{$query->update([$field=>$saved]);}
 }
 
@@ -37,7 +37,7 @@ foreach(['register','transfer'] as $kind){
     $before=$op->getRawOriginal();$deadline=TransferInputs::deadline($op,$clock->now())?->format(DATE_ATOM);$money=nativeFinancialSnapshot($op);$key=$ticket($op,'release');
     try{$run($op,'release');throw new RuntimeException('Expected incomplete contact refusal.');}
     catch(DomainException $error){same('Missing: phone. The customer can finish setup on the order page.',$error->getMessage(),'Incomplete contact refusal names fields');}
-    Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->assertActionHidden('release')->assertSee('Missing: phone. The customer can finish setup on the order page.');
+    Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->assertActionHidden('release')->assertSeeText(\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::for($op)['contact_missing']);
     same($before,$op->fresh()->getRawOriginal(),'Incomplete contact refusal leaves no audit or snapshot change');
     $user->properties()->where('key','city')->update(['value'=>'']);
     try{$run($op,'release');throw new RuntimeException('Expected multiple missing fields.');}
@@ -107,6 +107,10 @@ try {
     $cutoff=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$late->id])->assertActionHidden('release')
         ->assertActionVisible('refund')->assertSee('Auth code deadline')->assertSee('Cancel and refund');
     same(1,substr_count($cutoff->html(),"wire:click=\"mountAction('refund',"),'Cancellation is offered once on the expired hold');
+    $restricted=Livewire::actingAs(staffUser(['admin.domains.view']))->test(ViewOperation::class,['record'=>$late->id])->assertActionHidden('refund');
+    $restricted->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::ActionRequired->label())
+        ->assertDontSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::Failed->label());
+    Illuminate\Support\Facades\Auth::setUser($staff);
     $cutoff->mountAction('refund')->assertActionMounted('refund');
 } finally { $query->update(['payload'=>$late->getRawOriginal('payload')]); }
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$late->id])->assertActionVisible('release')

@@ -22,7 +22,6 @@ use Paymenter\Extensions\Servers\Domains\Data\{ExecutionRecord, RegistrarReply, 
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalDecision;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 /** Request page facts and its one notice. A null fact value is Missing and its "_sub" key names the cause. A page that lists
  * several requests passes each renewal's facts from one RenewalAttempt::loaded() read. */
 final class RequestFacts
@@ -40,19 +39,19 @@ final class RequestFacts
     /** Only these requests cost anything at the registrar. */
     private const PAID_ACTIONS=['register','transfer','renew','privacy_purchase','privacy_renew'];
     /** Why "Use updated account details" can't run, by service refusal. */
-    private const CONTACT_RECOVERY=[ContactRecovery::OWNER_CHANGED=>'The customer on this order changed. Check the order.',
-        ContactRecovery::UNAVAILABLE=>"The customer can't update details on this request. Contact them.",
-        ContactRecovery::INPUTS_REVIEW=>'Can’t verify the auth code deadline. Check the order.',
-        ContactRecovery::LIMIT_REACHED=>'The customer tried too many times. Contact them.',
-        HoldingNativeIdentity::AUTHORITY_CHANGED=>'The order or product changed after purchase. Check the order.',
-        HoldingIdentitySource::CHECKOUT_CHANGED=>'The order or product changed after purchase. Check the order.',
-        HoldingIdentitySource::ROUTE_CHANGED=>'The order or product changed after purchase. Check the order.',
-        HoldingNativeIdentity::MARKERS_CHANGED=>'The order or product changed after purchase. Check the order.',
-        InvoiceFunding::NOT_FUNDED=>'Invoice not fully paid. Check the invoice.',
-        RenewalDecision::INVOICE_UNPAID=>'Invoice is no longer fully paid. Check the invoice.',
-        InvoiceFunding::LIFECYCLE_CHANGED=>'This order changed. Check its status.',
-        ContactRecovery::MAYBE_SENT=>'This may already have been sent. Check at the registrar.',
-        RegistryInputs::UNSUPPORTED=>"This TLD needs details we can't collect yet."];
+    private const CONTACT_RECOVERY=[ContactRecovery::OWNER_CHANGED=>'Check the order because the customer changed.',
+        ContactRecovery::UNAVAILABLE=>"Contact the customer because they can't update this request.",
+        ContactRecovery::INPUTS_REVIEW=>'Check the order because the auth code deadline could not be verified.',
+        ContactRecovery::LIMIT_REACHED=>'Contact the customer because they reached the limit for updating details.',
+        HoldingNativeIdentity::AUTHORITY_CHANGED=>'Check what changed on the order or product after purchase.',
+        HoldingIdentitySource::CHECKOUT_CHANGED=>'Check what changed on the order or product after purchase.',
+        HoldingIdentitySource::ROUTE_CHANGED=>'Check what changed on the order or product after purchase.',
+        HoldingNativeIdentity::MARKERS_CHANGED=>'Check what changed on the order or product after purchase.',
+        InvoiceFunding::NOT_FUNDED=>'Check the outstanding payment on the invoice.',
+        RenewalDecision::INVOICE_UNPAID=>'Check why the invoice is no longer fully paid.',
+        InvoiceFunding::LIFECYCLE_CHANGED=>'Check the status of the changed order.',
+        ContactRecovery::MAYBE_SENT=>'Check with the registrar because the order may already have been sent.',
+        RegistryInputs::UNSUPPORTED=>"Ask domain staff about the extra details this TLD requires."];
     public static function for(Operation $op, ?StaffGrants $grants = null, ?Domain $domain = null, ?RenewalAttempt $renewal = null): array
     {
         $grants ??= Staff::requireView();
@@ -65,7 +64,7 @@ final class RequestFacts
                     \Paymenter\Extensions\Servers\Domains\Services\ContactRecovery::requireReplacement($op,$l,
                         \Paymenter\Extensions\Servers\Domains\Services\ContactDetails::collect($l['user']),app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now());
                     $out['contact_ready']=self::contactReady($op);
-                }catch(\Paymenter\Extensions\Servers\Domains\Services\ContactValidation $error){$out['contact_missing']=$error->missingMessage();}
+                }catch(\Paymenter\Extensions\Servers\Domains\Services\ContactValidation $error){$out['contact_missing']='Ask the customer to add the missing '.implode(', ',$error->labels()).' on the order page.';}
                 catch(\DomainException $error){
                     if($error->getMessage()===\Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingIdentitySource::EVIDENCE_UNAVAILABLE){throw $error;}
                     $blockedCode=$error->getMessage()===ContactRecovery::INPUTS_REVIEW;
@@ -85,7 +84,11 @@ final class RequestFacts
             };
             if($op->state==='held'&&$op->safe_code===ContactProfileHold::CODE
                 &&($blocked=ContactProfileHold::releaseBlocked($op))!==null){
-                $out['contact_recovery']=$blocked;
+                $out['contact_recovery']=match($blocked){
+                    ContactProfileHold::RETRY_BLOCKED=>'Ask billing staff to cancel and refund because the order details no longer match the saved contact.',
+                    ContactProfileHold::RETRY_ENDED=>'Ask billing staff to cancel and refund because the contact request ended without a usable contact.',
+                    default=>'Ask the site administrator to enable NameSilo contact creation.',
+                };
             }
             if ($grants->metadata) {
                 $failure=$r?$r->sendFailure():$acquisition?->sendFailure();
@@ -93,6 +96,10 @@ final class RequestFacts
                 if ($reply=RegistrarReply::fromArray($acquisition?->registrarReply())) {
                     $out['registrar_reply']=$reply->words();
                 }
+            }
+            if ($grants->costs && $op->safe_code==='registrar_price_increased' && ($review=$p['complimentary_cost_review']??null)) {
+                $increase=MoneyDisplay::exact((string)$review['amount']).' instead of the usual '.MoneyDisplay::exact((string)$review['usual']);
+                $out['approval']=($grants->approveCosts?'Approve the registrar cost on the domain page':'Ask staff with domain cost and funding access to approve the registrar cost').' of '.$increase.'.';
             }
             $paid=$op->invoice_id||in_array($op->action,self::PAID_ACTIONS,true);$reversals=[];$invoice=null;$projected=null;
             if ($paid) {
@@ -294,7 +301,7 @@ final class RequestFacts
         return ContactProfileHold::awaitingReadback($op) && RequestReads::account($op)['account']?->processing_enabled
             ? AcquisitionResult::continuation($op) : null;
     }
-    public static function status(Operation $op, bool $ordersOff=true, ?Domain $d=null, ?StaffGrants $grants=null, ?array $accounts=null, bool $paidShown=false): array
+    public static function status(Operation $op, bool $ordersOff=true, ?Domain $d=null, ?StaffGrants $grants=null, ?array $accounts=null): array
     {
         if (self::delayedTransfer($op)) { return ['label'=>'Delayed','tone'=>'warning','reason'=>'Transfer is taking too long.']; }
         if(self::automaticTransfer($op)){return ['label'=>'In progress','tone'=>'info','reason'=>self::AUTO_TRANSFER];}
@@ -307,12 +314,6 @@ final class RequestFacts
         if (RefundCandidates::waitsForStaff($op)) { $key='under_review'; }
         if ($key!==null) { [$status['label'],$status['tone']]=RequestStatus::SET[$key]; }
         if ($paid=self::paidWaiting($op,$accounts)) { [$status['label'],$status['tone']]=RequestStatus::SET['in_progress'];$status['reason']=$paid; }
-        if ($paidShown) {
-            $status['reason']=match($status['reason']){
-                self::PAID_QUEUED=>null, self::PAID_MOVING['sending']=>'Sending now.',
-                self::PAID_PAUSED=>self::UNSENT_PAUSED, default=>$status['reason'],
-            };
-        }
         // A scheduled check still settles the result by itself: Checking inside the normal time, Delayed after it (P-STA-8).
         if ($check!==null) { [$status['label'],$status['tone']]=[$check->label(),$check===State::Delayed?'warning':'info']; }
         try {
@@ -349,7 +350,6 @@ final class RequestFacts
     /** Lists and history preload invoices once; detail callers may read their single invoice directly. */
     private static function invoiceStatus(Operation $op): ?string
     { return $op->relationLoaded('invoice')?$op->invoice?->status:\App\Models\Invoice::whereKey($op->invoice_id)->value('status'); }
-    private const UNSENT_PAUSED='This request is waiting for staff to turn Orders back on for this account.';
     private const PAID_PAUSED='Paid. Not sent. '.self::ORDERS_OFF;
     public const PAID_QUEUED='Paid and queued.';
     /** Payment alone does not imply a worker has claimed or sent the request. */
@@ -447,11 +447,27 @@ final class RequestFacts
                 && RegistrationDns::corrections($op,$reconciliation['observed_corrections']??[])===['nameservers'] && $op->domain!==null;
         }catch(\Exception){return false;}
     }
-    /** The one request notice: the most urgent cause, a short next step and the action that fixes it, or null. */
+    /** History records the final result. The head and the invoice already show a payment wait. */
+    public static function detailReason(Operation $op, ?string $reason, bool $history): ?string
+    {
+        if ($reason===null || $history && $op->completed_at && in_array($op->state,RequestStatus::FINISHED,true)) { return null; }
+        return match(true){
+            $reason===self::PAID_PAUSED=>self::ORDERS_OFF, $reason===self::PAID_MOVING['sending']=>'Sending now.',
+            $op->state==='waiting' && $op->safe_code===Operations::CODE_WAIT=>'Ask the customer to enter the auth code on the order page.',
+            $op->state==='waiting' || $reason===self::PAID_QUEUED || $reason===self::PAID_MOVING['pending']=>null,
+            $op->safe_code==='registration_evidence_required'=>'Waiting for the registrar charge.',
+            $op->safe_code==='management_provider_refused'=>$op->action==='nameservers'?'Check the nameservers the registrar refused or contact support.':'The registrar refused the change, so the customer can try again.',
+            $op->safe_code==='management_preparation_failed'=>'Setup failed before sending, so the customer can try again.',
+            $op->safe_code==='registration_correction_required'=>null,
+            in_array($op->safe_code,WriteHeld::FINAL_REFUSALS,true)=>Labels::reason($op->safe_code,refundAction:true),
+            default=>ListNote::clause($reason).'.',
+        };
+    }
+    /** Candidate facts and actions for Review and More. The page resolves the line for this reader. */
     public static function notice(Operation $op, ?array $facts = null): ?array
     {
         $facts ??= self::for($op);
-        if ($facts['unreadable']??false) { return ['title'=>DomainDecisions::UNREADABLE,'tone'=>'danger']; }
+        if ($facts['unreadable']??false) { return ['title'=>'Ask your site admin to check the encryption key because the saved data can’t be read.','tone'=>'warning']; }
         if ($op->state==='held' && $op->safe_code==='new_account_review_required') {
             $decision=NewAccountLimits::decision($op->policy);
             $usd=fn(int $minor)=>MoneyDisplay::exact(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal($minor),'USD');
@@ -467,7 +483,7 @@ final class RequestFacts
         if ((($savedCheck['reason'] ?? null) === RegistrarCheck::ADOPTION_REFUSED
                 || (($savedCheck['outcome'] ?? null) === 'awaiting_answer' && in_array($op->action, ['register', 'transfer'], true)))
             && (($check = RegistrarCheck::status($op))['reason'] ?? null) === RegistrarCheck::ADOPTION_REFUSED) {
-            return ['title' => RegistrarCheck::words($check)['title'].'.', 'tone' => 'warning'];
+            return ['title' => 'Paymenter could not verify the saved attempt, so check the original order with the registrar.', 'tone' => 'warning'];
         }
         $domain=$op->domain;
         if($op->state==='uncertain'&&\Paymenter\Extensions\Servers\Domains\Services\CapturedChargeReview::hasProof($op)){
@@ -495,38 +511,33 @@ final class RequestFacts
             return ['title'=>'Ask the registrar to confirm the result against the latest details.','tone'=>'warning','primary'=>'enom_answer',
                 'fallback'=>'Ask staff to record the registrar’s answer again using the latest details.'];
         }
-        if(OperationActions::complimentaryCloseBlocked($op)){return ['title'=>'Can’t close this order yet.','body'=>'The registrar’s refusal isn’t confirmed. Check the original result at the registrar.','tone'=>'warning'];}
+        if(OperationActions::complimentaryCloseBlocked($op)){return ['title'=>'Confirm the registrar’s refusal before closing this order.','tone'=>'warning'];}
         if ($domain && in_array((int)$op->id,RenewalReplacements::activityIds($domain),true)) {
-            return ['title'=>'Payment received after credit. Check the invoice.','tone'=>'warning','link'=>'invoice'];
+            return ['title'=>'Check the invoice for a payment received after credit was added.','tone'=>'warning','link'=>'invoice'];
         }
         if ($domain && $op->safe_code===UnpaidAcquisitionProof::CODE && AcquisitionPaymentReview::count($domain)>0) {
-            return ['title'=>$facts['reason'].'.','body'=>'Open the domain and press Record payment review.','tone'=>'warning','link'=>'domain'];
+            return ['title'=>'Review the payment on the domain page because the order closed unpaid.','tone'=>'warning','link'=>'domain'];
         }
         if ($op->state==='succeeded' && $op->safe_code==='registration_correction_required') {
-            if(self::quietRegistrationDns($op)){
-                return RegistrationDns::pending($op,$domain)
-                    ? ['title'=>$facts['reason'].'.','tone'=>'info']:null;
-            }
-            return ['title'=>$facts['reason'].'.','body'=>'Check these on the domain page.','tone'=>'warning','link'=>'domain'];
+            if (self::quietRegistrationDns($op)) { return null; }
+            return ['title'=>'Still to fix: '.Labels::corrections($op).' on the domain page.','tone'=>'warning','link'=>'domain'];
         }
-        if (isset($facts['cutoff'])) { return ['title'=>$facts['cutoff'],'tone'=>'danger','action'=>'refund','fallback'=>'The auth code deadline passed, so ask billing staff to cancel and refund the order.']; }
-        if (self::delayedTransfer($op)) {
-            return ['title'=>'Transfer is taking too long.','tone'=>'warning','action'=>OperationActions::readLimit($op)?'resume_reads':'recheck'];
-        }
-        if ($op->action==='transfer' && $notice=\Paymenter\Extensions\Servers\Domains\Presentation\TransferNotice::for($op,app(Clock::class)->now()->getTimestamp())) {
+        if (isset($facts['cutoff'])) { return ['title'=>$facts['cutoff'],'tone'=>'warning','action'=>'refund','fallback'=>'The auth code deadline passed, so ask billing staff to cancel and refund the order.']; }
+        if ($op->action==='transfer' && TransferPolling::applies($op)) {
             $r=$op->policy['reconciliation']??[];
-            $alert=($r['staff_alert']??false)&&!TransferPolling::expected($op);
-            if ($alert) { $notice['action']=OperationActions::readLimit($op)?'resume_reads':'recheck'; }
-            $notice['body']=($r['transfer_status']??null)==='needs_action'?self::transferFix($r):null;
-            if (!$notice['body'] && $notice['tone']==='warning' && ($notice['contact']??true)) { $notice['fallback']=rtrim($notice['title'],'.').', so contact '.PaidUncertainty::registrar($op).' support.'; }
-            return $notice;
+            $delayed=self::delayedTransfer($op); $expected=TransferPolling::expected($op);
+            $alert=($r['staff_alert']??false)&&!$expected;
+            if ($delayed || $alert || $expected || ($r['reason']??null)==='transfer_read_deferred') {
+                return ['transfer'=>true,'action'=>$delayed||$alert?(OperationActions::readLimit($op)?'resume_reads':'recheck'):null,
+                    'title'=>$alert&&!$delayed?\Paymenter\Extensions\Servers\Domains\Presentation\TransferNotice::title($r['reason']??null):null];
+            }
         }
         if (isset($facts['outcome']) || isset($facts['auto_renew'])) { return PaidUncertainty::notice($op,$facts); }
-        if ($op->state==='queued' && ($ready=self::readyMessage($op))!==null) {
+        if ($op->state==='queued' && self::readyMessage($op)!==null) {
             $ordersLink=!ManagementEvidence::retryable($op)||!RequestReads::account($op)['account']?->processing_enabled;
-            return ['title'=>$ready,'tone'=>'warning',...($ordersLink?['link'=>'registrars','link_label'=>self::ORDERS_SWITCH]:[])];
+            return ['title'=>$ordersLink?self::ORDERS_OFF:null,'tone'=>'warning',...($ordersLink?['link'=>'registrars','link_label'=>self::ORDERS_SWITCH]:[])];
         }
-        if ($op->state==='queued'&&$op->safe_code==='renewal_binding_changed') { return ['title'=>$facts['reason']??Labels::operationReason($op),'tone'=>'info']; }
+        if ($op->state==='queued'&&$op->safe_code==='renewal_binding_changed') { return ['title'=>Labels::reason($op->safe_code).'.','tone'=>'info']; }
         if (RenewalRepeatWait::until($op)!==null) { return ['title'=>RenewalRepeatWait::STAFF.'.','tone'=>'info']; }
         if ($op->state==='held'&&$op->safe_code==='management_unconfirmed'&&ManagementEvidence::idle($op)) { return self::unsent($op); }
         $balancePending=BalanceRetries::pending($op);
@@ -543,13 +554,10 @@ final class RequestFacts
         }
         if ($retry=self::contactReadback($op)) {
             $next=$retry->lane===AcquisitionLane::ContactWait?$retry->dueAt:null;
-            $reason=match (true) {
-                !ContactStepRetries::exhausted($op)=>self::CONTACT_WAIT,
-                OperationActions::relevant('release',$op)=>'Automatic checks stopped without confirming the contact.',
-                default=>'Ask domain staff to retry failed contact checks or cancel and refund.',
-            };
-            return ['title'=>$reason,'tone'=>$next?'info':'warning','action'=>'release','payment_action'=>'refund','next_check'=>$next,
-                'check_label'=>'Next check','last_check'=>$op->acquisitionAttemptFacts()?->releasedAt?->getTimestamp()];
+            $stopped=ContactStepRetries::exhausted($op);
+            return ['title'=>$stopped?'Automatic checks stopped without confirming the contact.':self::CONTACT_WAIT,
+                'fallback'=>$stopped?'Ask domain staff to retry failed contact checks or cancel and refund.':null,
+                'action'=>'release','payment_action'=>'refund','next_check'=>$next,'last_check'=>$op->acquisitionAttemptFacts()?->releasedAt?->getTimestamp()];
         }
         if ($op->state==='held') {
             $reason=$facts['reason']??null;$nextTry=self::nextTry($op);
@@ -559,43 +567,37 @@ final class RequestFacts
                 return ['tone'=>'warning','action'=>$releasable?'release':null,'title'=>$facts['contact_ready'].'.',
                     'fallback'=>$facts['contact_ready'].', so ask staff to use the updated account details.'];
             }
-            $body=$facts['contact_missing']??$facts['contact_recovery']??null;
+            $contact=$facts['contact_missing']??$facts['contact_recovery']??null;
             $owes=OperationActions::customerOwes($op); $account=RequestReads::account($op)['account'];
             // A contact hold has its own recovery, and only the customer can clear what they owe.
-            $open=$owes===null&&$op->safe_code!=='contact_details_required';
-            if ($owes!==null) { $body??=$owes==='payment' ? 'Customer has not paid the invoice.' : 'Customer has not added the auth code.'; }
             if (($ready=self::readReadyMessage($op, balancePending: $balancePending, balanceReason: $balanceReason, nextTry: $nextTry))!==null) {
                 $reason=$ready;$fix=$account->processing_enabled?($op->safe_code==='registrar_balance_insufficient'?'Go to balance':null):self::ORDERS_SWITCH;
                 if(!$account->processing_enabled){$recovery['link']='registrars';}
             }
             $legacy=BalanceRetries::legacyHold($op);
             if($legacy){$fix=null;$recovery['link']=null;}
-            $approval=$open&&ComplimentaryCosts::awaitingApproval($op);
+            $approval=$owes===null&&ComplimentaryCosts::awaitingApproval($op);
             $final=in_array($op->safe_code,WriteHeld::FINAL_REFUSALS,true);
             $notice=['tone'=>'warning','action'=>$final&&OperationActions::relevant('refund',$op)?'refund':($releasable?'release':null),
                 'link'=>$approval?'domain':$recovery['link'],'link_label'=>$fix,'next_try'=>$nextTry];
-            if (!$balancePending&&in_array($op->safe_code,BalanceRetries::READ_CODES,true)&&$body===null&&$recovery['blocked']===null
+            if (!$balancePending&&in_array($op->safe_code,BalanceRetries::READ_CODES,true)&&$contact===null&&$owes===null&&$recovery['blocked']===null
                 &&($releasable||($op->policy['read_retries']??0)>=BalanceRetries::READ_LIMIT)) {
                 $cause=$op->safe_code==='registrar_price_missing'?'the registrar gave no price':'the registrar check failed';
                 return $notice+['title'=>'Automatic retries stopped after '.$cause.'.',
                     'fallback'=>'Automatic retries stopped after '.$cause.', so ask staff to release the hold or cancel and refund the order.'];
             }
-            if ($balancePending && $fix===self::ORDERS_SWITCH) { return $notice+['title'=>self::UNSENT_PAUSED]; }
-            if ($op->safe_code==='renewal_binding_changed') { return $notice+['title'=>Labels::reason($op->safe_code).'.']; }
             if ($final) {
                 $cause=Labels::reason($op->safe_code, refundAction:true);
                 return $notice+['title'=>$cause,'fallback'=>rtrim($cause,'.').', so ask staff to cancel'.($op->funding_basis==='complimentary'?'':' and refund').' the order.'];
             }
-            if ($open&&$op->safe_code==='processing'&&$account?->processing_enabled&&(AcquisitionRetryProof::ordersOffReturns($op)||ContactStepRetries::candidate($op))) {
-                return $notice+['title'=>self::RETRY];
-            }
-            if (!$balancePending&&!$approval&&!$legacy&&$body===null&&$recovery['blocked']===null&&$recovery['link']===null
-                &&in_array($recovery['kind'],['staff','read','profile','orders'],true)) {
-                $cause=$recovery['kind']==='profile'?'NameSilo did not confirm the contact that passed our checks':rtrim($reason??Labels::reason(null),'.');
-                return $notice+['title'=>$cause.', so '.$recovery['step'].'.','fallback'=>$cause.', so ask staff to '.$recovery['step'].' and release the hold.'];
-            }
-            if(!$balancePending&&!$approval){$body=$recovery['blocked']??$body??($legacy?null:$recovery['body']);}
-            return $notice+['title'=>rtrim($reason??Labels::reason(null),'.').'.','body'=>$body];
+            if ($approval) { return $notice+['title'=>$facts['approval']??'Ask staff with access to domain costs to review the price increase.']; }
+            if ($fix===self::ORDERS_SWITCH) { return $notice+['title'=>self::ORDERS_OFF]; }
+            if ($contact!==null) { return $notice+['title'=>$contact]; }
+            if ($owes!==null) { return $notice+['title'=>$owes==='payment'?'Ask the customer to pay the invoice before the hold can be released.':'Ask the customer to enter the auth code on the order page.']; }
+            if ($legacy) { return $notice+['title'=>rtrim($reason,'.').'.']; }
+            if ($balancePending) { return $notice+['title'=>$op->safe_code==='registrar_balance_insufficient'?BalanceRetries::MESSAGE:ListNote::clause(Labels::reason($op->safe_code)).'.']; }
+            if ($reason===self::RETRY) { return $notice+['title'=>null]; }
+            return $notice+RequestHoldReasons::notice($op,$recovery,$reason);
         }
         return null;
     }
@@ -610,7 +612,7 @@ final class RequestFacts
         $last=isset($r['last_transfer_read'])?$schedule['last_read_at']:($r['read_at']??null);
         $result = match ($schedule['last_result']) {
             'pending' => self::AUTO_TRANSFER,
-            'needs_action' => 'Old registrar needs an update.',
+            'needs_action' => null,
             'completed' => 'Transfer reported complete.',
             'rejected' => 'Transfer reported rejected.',
             'unknown', 'unavailable', 'incomplete' => $last!==null&&$schedule['stop_reason']==='transfer_status_unavailable'
@@ -628,7 +630,7 @@ final class RequestFacts
         return ['last_at'=>is_int($last)?$last:null, 'last_result'=>$result, 'next_at'=>$schedule['next_read_at'],
             'next_reason'=>$reason, 'due'=>$schedule['next_read_at'] !== null && $schedule['next_read_at'] <= $now,
             'manual_queued'=>($r['manual_check'] ?? false) === true,
-            'checking'=>TransferPolling::reading($op, $now), 'customer_action'=>$schedule['last_result']==='needs_action'?self::transferFix($r):null];
+            'checking'=>TransferPolling::reading($op, $now), 'customer_action'=>($schedule['last_result']??$r['transfer_status']??null)==='needs_action'?self::transferFix($r):null];
     }
     private static function transferFix(array $read): string
     { return ($read['transfer_privacy_blocked']??false)===true ? rtrim(self::OLD_REGISTRAR_FIX,'.').' and turn off WHOIS privacy there.' : self::OLD_REGISTRAR_FIX; }
@@ -737,8 +739,8 @@ final class RequestFacts
     {
         $again=ManagementEvidence::recoverable($op); $account=RequestReads::account($op)['account'];
         $pause=match(true){$account===null=>['no registrar account matches','ask your site admin to check the account and domain'],
-            !$account->processing_enabled=>['Orders are off','turn them on in Registrars'],default=>AccountChecklist::managementPause($account)};
-        if (!$pause) { return $again?['title'=>self::RETRY,'tone'=>'info']
+            !$account->processing_enabled=>['Orders are off','ask domain staff to turn them on'],default=>AccountChecklist::managementPause($account)};
+        if (!$pause) { return $again?['tone'=>'info']
             :['title'=>'Retries ended without sending the change, so make it again on the domain page if needed.','tone'=>'warning','link'=>'domain']; }
         [$cause,$fix]=$pause;
         return ['title'=>($again?'Nothing was sent':'Retries ended without sending the change').' because '.$cause.', so '.$fix.($again?'.':' and redo the change on the domain page if needed.'),

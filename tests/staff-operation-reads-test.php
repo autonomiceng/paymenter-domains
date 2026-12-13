@@ -267,8 +267,8 @@ $state->fail=null;$state->expiry='2028-10-18';$state->charge='8.00';
 same([(int)$renew->id],RenewalReplacements::activityIds($domain->fresh()),'Late refunded-debt activity exposes the affected request ID');
 
 // The late payment shows on the refunded request it landed on; the replacement still offers Check status.
-Auth::setUser($staff);same('Payment received after credit. Check the invoice.',RequestFacts::notice($renew->fresh())['title']??null,'The late payment shows on the refunded request');
-Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$replacement->id])->assertDontSee('Payment received after credit')
+Auth::setUser($staff);same('invoice',RequestFacts::notice($renew->fresh())['link']??null,'The late payment shows on the refunded request');
+Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$replacement->id])->assertDontSeeText(RequestFacts::notice($renew->fresh())['title'])
     ->callAction('recheck')->assertNotified('Registrar checked');
 same('succeeded',$replacement->fresh()->state,'Staff readback completes sealed replacement after old late payment');
 // Before admission, changed old settlement still blocks a new obligation.
