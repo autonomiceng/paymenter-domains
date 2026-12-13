@@ -763,7 +763,7 @@ final class RequestFacts
             ?"Copies the customer's current account details into this request. The transfer stays on hold for a separate release review. If the auth code deadline has passed, it cannot be released."
             :"Copies the customer's current account details into this request and releases the hold. The {$kind} then goes to {$registrar}."]; }
         if ($account&&ComplimentaryCosts::awaitingApproval($op)) { return ['Release hold?','Release hold','Retries the price check. The '.$kind.' holds again while the registrar cost is above the usual.']; }
-        if (ContactProfileHold::awaitingReadback($op)) { return ['Check contact now?','Check now','A match resumes the usual registration checks.']; }
+        if (ContactProfileHold::awaitingReadback($op)) { return ['Check contact now?','Check now','A match resumes registration checks.']; }
         // A paid order held at its contact step goes as the customer's order; say what the registrar charges.
         $cost=$op->safe_code===\Paymenter\Extensions\Servers\Domains\Services\ContactProfileHold::CODE&&StaffGrants::current()->costs&&is_numeric($op->cost['estimated']??null)
             ?MoneyDisplay::exact((string)$op->cost['estimated'], (string)($op->cost['currency']??'USD')):null;

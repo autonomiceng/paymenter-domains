@@ -44,7 +44,7 @@ final class OperationActions
             // Releasing a contact hold copies the account details in, so the button says that.
             $contactRecovery=$name==='release'&&$op->safe_code==='contact_details_required';
             if($contactRecovery){$label='Use updated account details';}
-            if($name==='release'&&ContactProfileHold::awaitingReadback($op)){$label='Check now';}
+            if($readback=$name==='release'&&ContactProfileHold::awaitingReadback($op)){$label='Check now';}
             $confirmDomain=$name==='release'&&$op->safe_code==='new_account_review_required';
             if($confirmDomain){$label='Confirm '.$op->domain->domain;}
             $complimentaryClosure=$name==='credit'&&$op->funding_basis==='complimentary';
@@ -67,7 +67,7 @@ final class OperationActions
             if($name==='release'){
                 $action->disabled(fn()=>RequestHoldReasons::releaseBlocked($op)!==null)->tooltip(fn()=>RequestHoldReasons::releaseBlocked($op));
                 [$heading,$submit,$description]=RequestFacts::releaseConfirmation($op,$account,$sends,$contactRecovery);
-                $action->requiresConfirmation()->modalHeading($heading)->modalSubmitActionLabel($submit)->modalWidth('lg')->modalDescription($description);
+                $action->requiresConfirmation()->modalIcon($readback?'heroicon-o-magnifying-glass':null)->modalHeading($heading)->modalSubmitActionLabel($submit)->modalWidth('lg')->modalDescription($description);
             }
             if(in_array($name,[...self::REASON,'release'],true)){
                 $fields=[Hidden::make('review_key')->default($ticket)];
