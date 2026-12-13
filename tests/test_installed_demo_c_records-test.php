@@ -195,6 +195,13 @@ $work->insert(['server_id'=>1,'account_fingerprint'=>$staffDomain->account_finge
 $management=['nameservers'=>['label'=>'Nameservers','current'=>$servers,'actions'=>[],'recordCheckHeld'=>true],
     'contacts'=>['label'=>'Contacts','actions'=>[]],'glue'=>['label'=>'Glue records','records'=>[],'actions'=>['glue_add'=>'/add'],'url'=>'/add']];
 $requested=new \Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($owned),'management'=>$management,'owner'=>['name'=>'Requested Owner','email'=>'requested@example.net']]);
+$checkHost=static function(DOMXPath $dom,DOMNode $row,string $reader,string $host,string $ip,string $when)use($check,$same):void{
+    $entry=$dom->query('.//li[contains(., "'.$host.'")]',$row)->item(0);
+    $staff=$reader==='staff';
+    $check($entry&&str_contains($entry->textContent,$ip)===$staff,$reader.' address for '.$host);
+    $date=$entry?$dom->query('.//time',$entry)->item(0)?->getAttribute('datetime'):null;
+    $same($staff?strtotime($when):substr($when,0,10),$staff&&$date?strtotime($date):$date,$reader.' confirmation for '.$host);
+};
 foreach(['edit'=>'read_failed','held'=>'read_deadline'] as $case=>$code){
     if($case==='held'){
         $saved=$staffDomain->observation;
@@ -228,10 +235,7 @@ foreach(['edit'=>'read_failed','held'=>'read_deadline'] as $case=>$code){
             $check($row&&str_contains($row->textContent,$value)&&!str_contains($row->textContent,'Requested Owner')&&!str_contains($row->textContent,'ns1.example.net'),$case.' '.$reader.' confirmed '.$kind);
             if($kind==='glue'){
                 foreach(['ns.orbit-placeholder.com'=>['192.0.2.20',$at],$hostEdit['facts']['host']=>[$hostEdit['facts']['ip'],$hostEdit['at']]] as $host=>[$ip,$when]){
-                    $entry=$dom->query('.//li[contains(., "'.$host.'")]',$row)->item(0);
-                    $check($entry&&str_contains($entry->textContent,$ip)===($dom===$staff),$case.' '.$reader.' address for '.$host);
-                    $date=$entry?$dom->query('.//time',$entry)->item(0)?->getAttribute('datetime'):null;
-                    $same($dom===$staff?strtotime($when):substr($when,0,10),$dom===$staff&&$date?strtotime($date):$date,$case.' '.$reader.' confirmation for '.$host);
+                    $checkHost($dom,$row,$reader,$host,$ip,$when);
                 }
                 $check(!str_contains($row->textContent,'192.0.2.21'),$case.' old IP was replaced');
                 continue;
@@ -244,6 +248,24 @@ foreach(['edit'=>'read_failed','held'=>'read_deadline'] as $case=>$code){
     $same(1,$staff->query('//button[contains(@*[name()="wire:click"],"sync_now")]')->length,'One staff recovery action');
     $same(1,$staff->query('//*[@data-piece="notice"]//button[contains(@*[name()="wire:click"],"sync_now")]')->length,'Sync acts on the stopped notice');
 }
+// Enom checked two named hosts together before the primary read failed.
+$saved=$known->observation;
+$saved['record_failure']=['identity'=>ObservationRecords::identity($known),'at'=>$now->format(DATE_ATOM),'code'=>'read_failed'];
+$hosts=['ns1.orbit-placeholder.com'=>'192.0.2.20','ns2.orbit-placeholder.com'=>'192.0.2.21'];
+$saved['records']['families']['glue']=['at'=>$glueAt,'records'=>$hosts]+$saved['records']['families']['glue'];
+$known->observation=$saved;
+$owner=RecordFamilies::owner($requested,RecordFamilies::read($known,$now));
+$family=$owner->management['glue']['family'];
+$same(null,$family['confirmed']['at']??null,'Named checks cannot confirm a full list');
+$staff=storefrontDom(\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainRows::family($family)->toHtml());
+$customer=storefrontDom(view('domains::partials.owner-management',['domain'=>$owner,'caps'=>['glue']])->render());
+foreach($hosts as $host=>$ip){
+    $checkHost($staff,$staff->document,'staff',$host,$ip,$glueAt);
+    $checkHost($customer,$customer->query('//li[@id="glue"]')->item(0),'customer',$host,$ip,$glueAt);
+}
+$saved['records']['families']['glue']['read_failed']=true;
+$known->observation=$saved;
+$same(null,collect(RecordFamilies::read($known,$now)['rows'])->firstWhere('kind','glue')['confirmed'],'A failed host check cannot confirm retained addresses');
 $staffPage(staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]))->assertActionHidden('sync_now');
 expect($failures===[],implode("; ",$failures));
 $nativeSuccessful=true;echo "Demo C record-family UI passed.\n";

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Services\{ObservationProjection,OwnedDomains};
 /** Display evidence only. A failed primary lookup can coexist with an earlier or later incomplete discovery. */
 final class ReadProjection
@@ -72,6 +73,12 @@ final class ReadProjection
             $keep($key,$key==='locked'?($facts['locked']??null):($facts['privacy']['enabled']??$facts['enabled']??null),$saved['at']??null);
         }
         $list=$proof['glue']??null; $hosts=array_map(fn($ip)=>['ip'=>$ip,'at'=>$list['at']],$list['value']??[]);
+        $glue=$batch['families']['glue']??[]; $checked=[];
+        if (($glue['state']??null)==='partial'&&empty($glue['read_failed'])&&RegistrarRegistry::namedGlue($d->registrar_key)) {
+            // Enom rotates the 11 hosts checked by a combined refresh to the end. Earlier failures leave no candidates.
+            $checked=array_flip(array_slice($glue['candidates']??[],-11));
+            foreach (array_intersect_key($glue['records'],$checked) as $host=>$ip) { $hosts[$host]=['ip'=>$ip,'at'=>$glue['at']??$batch['at']]; }
+        }
         foreach (ObservationProjection::confirmedReads($d,display:true)[0] as ['op'=>$op,'read'=>$read]) {
             if (($read['confirmed']??true)!==true) { continue; }
             $facts=$read['facts']; $at=$read['at']; $seq=$read['sequence']??null;
@@ -79,7 +86,9 @@ final class ReadProjection
             if ($kind==='contacts'&&in_array($op->payload['role']??null,['registrant','all'],true)) { $keep($kind,$owner($facts),$at,$seq); }
             if (in_array($kind,['dns','srv','ds'],true)) { $keep($kind,$facts['sequence_preimage']['records']??$facts['records']??null,$at,$seq); }
             if ($kind==='auto_renew_off') { $keep('auto_renew',$facts['auto_renew']??null,$at,$seq); }
-            if ($kind==='glue'&&isset($facts['host'])&&(isset($list['sequence'],$seq)?$seq>$list['sequence']:strtotime($at)>=strtotime($list['at']??''))) {
+            if ($kind==='glue'&&isset($facts['host'])) {
+                $prior=isset($checked[$facts['host']])?$batch:$list;
+                if (isset($prior['sequence'],$seq)?$seq<=$prior['sequence']:strtotime($at)<strtotime($prior['at']??'')) { continue; }
                 if (isset($facts['ip'])) { $hosts[$facts['host']]=['ip'=>$facts['ip'],'at'=>$at]; } else { unset($hosts[$facts['host']]); $removed=$at; }
             }
         }

@@ -56,7 +56,8 @@ final class RecordFamilies
                 if (!$v&&$proof['removed']) { $groups[$proof['removed']]=['0 records']; }
                 foreach ($groups as $when=>$lines) {
                     array_push($items,...$lines);
-                    $dates[end($lines)]=Fact::date(strtotime($when),$reader,$when===$proof['at']?'Last full list':'Last confirmed');
+                    $date=Fact::date(strtotime($when),$reader,$when===$proof['at']?'Last full list':'Last confirmed');
+                    foreach ($at?[end($lines)]:$lines as $line) { $dates[$line]=$date; }
                 }
                 $list=isset($groups[$proof['at']])?null:$at;
                 return Value::fact(Fact::lines($items?:['0 records'],$dates),$list?'Last full list':null,$list);
