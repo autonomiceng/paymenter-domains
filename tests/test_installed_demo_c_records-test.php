@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
-use Paymenter\Extensions\Servers\Domains\Presentation\{DsState,RecordFamilies};
+use Paymenter\Extensions\Servers\Domains\Presentation\{DsState,Reader,RecordFamilies};
 $failures=[];
 $check=static function(bool $ok,string $message)use(&$failures):void{if(!$ok){$failures[]=$message;}};
 $same=static function($expected,$actual,string $message)use($check):void{$check($expected===$actual,$message);};
@@ -131,6 +131,14 @@ expect($failures===[],implode("; ",$failures));
 $enom=clone $d;$enom->registrar_key='enom';$r=$record;$r['capability_revision']='enom-records-1';$r['identity']=ObservationRecords::identity($enom);$r['families']['glue']['candidates']=['ns1.orbit-example.com','ns2.orbit-example.com'];$enom->observation=['records'=>$r];
 $g=array_column(RecordFamilies::read($enom,$now)['rows'],null,'kind')['glue'];
 same(['2026-11-04T09:00:00+00:00',true],[$g['at'],$g['limited']],'Checked time shown; a finished known-host check needs no review');
+foreach([Reader::Staff,Reader::Customer] as $reader){
+    $value=RecordFamilies::value($g,$reader);
+    same([$g['counted'],$g['customer']],[$value->fact?->text,$value->sub],'Both readers see the known count and its limit, excluding unconfirmed candidates');
+}
+$known=clone $enom;$r['families']['glue']['records']=['ns1.orbit-example.com'=>'8.8.8.8'];$known->observation=['records'=>$r];
+$knownPage=RecordFamilies::owner($owned,RecordFamilies::read($known,$now));
+$glueRow=storefrontDom(view('domains::partials.owner-management',['domain'=>$knownPage,'caps'=>['glue']])->render())->query('//li[@id="glue"]')->item(0)->textContent;
+same([1,0],[substr_count($glueRow,'ns1.orbit-example.com'),substr_count($glueRow,'ns2.orbit-example.com')],'Show each confirmed host once and omit unchecked candidates');
 $safe=$existing;$safe['glue']['actions']=['glue_add'=>'/add','glue_update'=>'/update','glue_delete'=>'/delete','glue'=>'/replace'];
 $projected=RecordFamilies::owner(new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($owned),'management'=>$safe]),RecordFamilies::read($enom,$now));
 same(['glue_add','glue_update','glue_delete'],array_keys($projected->management['glue']['actions']),'Partial glue preserves individual controls and blocks whole-list replacement');

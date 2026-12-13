@@ -42,7 +42,7 @@
             default => $section['actions'],
         };
     }
-    $display = !$paused && !$departurePaused && ($section['family']['read_failed'] ?? false) ? $section['family'] : null;
+    $display = !$paused && !$departurePaused && (!empty($section['family']['read_failed']) || !empty($section['family']['limited'])) ? $section['family'] : null;
     if (!$paused && !$departurePaused && ($recordFamilies['read_failed'] ?? false) && in_array($cap,['lock','privacy'],true)) {
         $display = ['kind'=>$cap,'state'=>'unknown','read_failed'=>true,'confirmed'=>$recordFamilies['switches'][$cap==='lock'?'locked':$cap]??null];
     }
@@ -55,7 +55,7 @@
 <span class="domains-row__v">@if ($cap === 'nameservers')@include('domains::partials.nameserver-list', ['servers' => $section['current'] ?? []])@elseif ($cap === 'contacts'){{ $domain->owner['name'] ?? 'Not read yet' }}@if ($domain->owner)<span class="domains-sub">{{ $domain->owner['email'] }}</span>@endif @elseif ($cap === 'auth_code_email')Goes to your {{ $section['recipient'] }}<span class="domains-sub">Never shown here.</span>@else{{ $pausedState === null ? $value::state($st::NotReadYet, $customer) : $value::plain($pausedState ? $plain::On : $plain::Off) }}@endif<span class="domains-sub" id="departure-{{ $cap }}-pause">Paused while we check this domain.</span></span>
 <span class="domains-row__a"><button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" aria-disabled="true" aria-describedby="departure-{{ $cap }}-pause">{{ match($cap) { 'lock' => $state === true ? 'Turn off' : 'Turn on', 'auth_code_email' => 'Email code', 'ds' => 'Add DS record', default => 'Edit' } }}</button></span>
 @elseif (!$display && ($section['family_only'] ?? false) && !($section['off'] ?? false) && !($section['progress']['pending'] ?? false))
-<span class="domains-row__v">@if ($cap === 'glue')@if ($section['family']['hosts'] ?? [])@include('domains::partials.nameserver-list', ['servers' => $section['family']['hosts']])@elseif (($section['family']['state'] ?? null) === 'partial' && !($section['family']['limited'] ?? false))<span class="domains-muted">No glue records known here</span>@endif @endif @include('domains::partials.record-family-status',['family'=>$section['family'],'support'=>'','asValue'=>true])</span>
+<span class="domains-row__v">@if ($cap === 'glue' && empty($section['family']['limited']))@if ($section['family']['hosts'] ?? [])@include('domains::partials.nameserver-list', ['servers' => $section['family']['hosts']])@elseif (($section['family']['state'] ?? null) === 'partial')<span class="domains-muted">No glue records known here</span>@endif @endif @include('domains::partials.record-family-status',['family'=>$section['family'],'support'=>'','asValue'=>true])</span>
 @elseif ($section['progress']['pending'] ?? false)
 <span class="domains-row__v">
 @if ($cap==='ds' && isset($section['progress']['state']))<strong data-ds-state>{{ $section['progress']['state'] }}</strong>@endif
@@ -67,7 +67,7 @@
 </span>
 @else
 @if ($display)
-<span class="domains-row__v">@include('domains::partials.record-family-status',['family'=>$display])</span>
+<span class="domains-row__v">@include('domains::partials.record-family-status',['family'=>$display,'support'=>''])</span>
 @elseif ($paused)
 <span class="domains-row__v"><x-domains::customer.unread :cause="$fills('when sync resumes')" /></span>
 @elseif ($cap === 'nameservers')
