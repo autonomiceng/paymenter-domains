@@ -40,9 +40,9 @@ This table records provider meanings; command pages generally show only 300. The
 policy below determines which refusals are authoritative for each mapped command.
 An inapplicable code leaves the outcome unknown. For `registerDomain`, only 101–114, 116–120,
 263 and 267 in a matching reply containing only `code` and `detail` prove rejection. The sealed
-attempt retains the code. After the locked writer verifies it again, the paid registration returns as credit
-with no staff step, as for Enom. Timeouts,
-unknown replies and contradictory purchase evidence stay with Check status.
+attempt retains the code. As for Enom, once the locked writer verifies the refusal again,
+Domains returns the payment without staff action. Eligible AE Stripe funds go back through the original payment and the rest becomes account credit.
+Timeouts, unknown replies and contradictory purchase evidence stay with Check status.
 No reply authorizes an automatic retry.
 
 | Code | Documented meaning (paraphrased) | Local disposition |
