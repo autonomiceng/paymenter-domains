@@ -30,7 +30,8 @@ final class ReadProjection
     }
     public static function family(string $kind): string
     {
-        return match($kind) { 'srv'=>'SRV records','ds'=>'DNSSEC records','glue'=>'glue records','nameservers','contacts'=>$kind,
+        if (in_array($kind,['nameservers','contacts'],true)) { return $kind; }
+        return match($kind) { 'srv'=>'SRV records','ds'=>'DNSSEC records','glue'=>'glue records',
             'flags'=>'lock, auto-renew and privacy settings','dns'=>'DNS records',default=>'the domain records' };
     }
     /** The proof for each value travels with its time. A partial discovery advances only the facts it returned. */
