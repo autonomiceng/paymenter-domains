@@ -239,7 +239,7 @@ final class SellTable
     {
         $value=$saved[$field]??null;$loss=self::loss($saved['below_cost']??false,$saved['loses_money']??false);
         if ($value !== null) {
-            $text = $field === 'price' ? MoneyDisplay::charge($value) : (MoneyDisplay::exact($value) ?? $value);
+            $text = $field === 'cost' ? (MoneyDisplay::exact($value) ?? $value) : MoneyDisplay::charge($value);
             return $field === 'profit' ? self::cellOf($text, $loss === null ? null : 'danger', $loss) : self::cellOf($text);
         }
         if($sold==='off'||($saved['status']??null)===PriceList::TRANSFERS_OFF){return self::cellOf('Off','gray');}
