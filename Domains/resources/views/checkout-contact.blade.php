@@ -40,7 +40,7 @@
     },
     async edit() {
         this.editing = true;
-        await this.focusShown(() => this.$root.querySelector('[aria-invalid=true]') || this.$root.elements['contact[first_name]']);
+        await this.focusShown(() => this.$refs.editor.querySelector('[aria-invalid=true]') || this.$root.elements['contact[first_name]']);
     },
     async finish(keep) {
         if (keep) {
