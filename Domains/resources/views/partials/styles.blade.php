@@ -699,7 +699,7 @@
     .domains .domains-dns-inventory :is(th, td) { padding-inline: .25rem; overflow-wrap: normal; }
     .domains .domains-disclosure > summary { padding-inline: 1rem; }
 }
-/* Keep the host label too: a bare "*" or "@" alone says nothing on a phone. */
+@media (min-width: 640px) { .domains .domains-phone-break { display: none; } }
 @media (width < 30rem) {
     .domains .domains-tablewrap:has(.domains-dns-inventory) { margin-inline: 0; }
     .domains .domains-dns-inventory, .domains .domains-dns-inventory :is(tbody, tr) { display: block; }

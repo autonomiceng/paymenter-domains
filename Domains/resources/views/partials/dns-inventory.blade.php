@@ -12,9 +12,9 @@ $mixed=count(array_filter($inventory,$readOnly))>0 && count(array_filter($invent
 {{-- Editable rows are the form above; in a mixed list only a read-only row says so, under its value (no Access column). --}}
 @foreach ($inventory as $record)
 <tr @if ($readOnly($record)) data-read-only @endif>
-    <td data-label="Host" class="domains-mono"><span>{!! str_replace('.', '.<wbr>', e($record['name'] ?? '@')) !!}</span></td>
+    <td data-label="Host" class="domains-mono"><span>{!! str_replace('.', '.<wbr class="domains-phone-break">', e($record['name'] ?? '@')) !!}</span></td>
     <td data-label="Type">{{ $record['type'] }}</td>
-    <td data-label="Value" class="domains-cell-wide domains-mono"><span>{!! str_replace(['.', ':'], ['.<wbr>', ':<wbr>'], e($record['address'])) !!}@if ($mixed && $readOnly($record))<span class="domains-sub">Read-only</span>@endif</span></td>
+    <td data-label="Value" class="domains-cell-wide domains-mono"><span>{!! str_replace(['.', ':'], ['.<wbr>', ':<wbr class="domains-phone-break">'], e($record['address'])) !!}@if ($mixed && $readOnly($record))<span class="domains-sub">Read-only</span>@endif</span></td>
     @if ($reportsTtl)<td data-label="TTL">{{ $record['ttl'] ?? 'Not reported' }}</td>@endif
 </tr>
 @endforeach
