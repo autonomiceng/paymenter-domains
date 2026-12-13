@@ -11,8 +11,9 @@ require_once __DIR__.'/Support/fixture-checkpoint.php';
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\{Auth,Cache,DB};
 use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{OperationActions,RequestFacts,RequestRows};
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\{ListOperations,ViewOperation};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{NavigationCount,OperationActions,RequestFacts,RequestRows};
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -287,6 +288,15 @@ same($sends+1,MoneyReceiptGateway::$sends,'Never a second refund');
 echo "A failed refund keeps the cancel and retries once.\n";
 
 // A known ID that never appears in contactList leaves the purchase unsent and the payment under staff control.
+$staffCount=static function():int {
+    NavigationCount::forget('requests');
+    return (int)OperationResource::getNavigationBadge();
+};
+$otherRequests=$staffCount();
+$filtered=static function(string $key)use($staff){
+    $list=Livewire::actingAs($staff)->test(ListOperations::class)->filterTable('status',[$key]);
+    return $list->set('tableDeferredFilters',$list->get('tableFilters'))->call('applyTableFilters');
+};
 $op=$nsNew(placeholderComFixtureName('held-contact-sent-placeholder.com'));
 $op->update(['payload'=>$op->payload+['nameservers'=>['ns1.provider.example','ns2.provider.example'],'privacy'=>false]]);
 $viaGateway($op,'receipt_held_contact_unlisted');
@@ -298,6 +308,9 @@ $restricted=staffUser([Staff::VIEW]);
 $page=fn($actor)=>Livewire::actingAs($actor)->test(ViewOperation::class,['record'=>$op->id]);
 $page($restricted)->assertActionHidden('release')->assertActionHidden('refund');
 $page($staff)->assertActionVisible('release')->assertActionVisible('refund');
+$filtered('in_progress')->assertCanSeeTableRecords([$held]);
+$filtered('under_review')->assertCanNotSeeTableRecords([$held]);
+same($otherRequests,$staffCount(),'Automatic contact checks leave the staff count unchanged');
 foreach(ContactStepRetries::WAITS as $wait){
     same(State::Checking,RequestRows::state(RequestFacts::status($held),$held),'A scheduled contact check waits on the registrar');
     $notice=RequestFacts::notice($held);
@@ -310,6 +323,9 @@ foreach(ContactStepRetries::WAITS as $wait){
 same(null,(new Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch($clock))->route($held,false),'The scheduler stops after the last check');
 same(null,MoneyFacts::authorization($held),'Automatic contact checks never authorize refunds');
 same(State::UnderReview,RequestRows::state(RequestFacts::status($held),$held),'Staff decide once automatic checks stop');
+$filtered('in_progress')->assertCanNotSeeTableRecords([$held]);
+$filtered('under_review')->assertCanSeeTableRecords([$held]);
+same($otherRequests+1,$staffCount(),'The stopped contact check adds one request to the staff count');
 $page($staff)->assertActionVisible('release')->assertActionHasLabel('release','Check now')->assertActionVisible('refund')->callAction('release')->assertHasNoActionErrors();
 same('queued',$op->fresh()->state,'Check now queues a fresh check');
 $held=$execute($op->fresh())->fresh();

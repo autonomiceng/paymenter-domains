@@ -308,7 +308,8 @@ final class RequestFacts
     {
         if (self::delayedTransfer($op)) { return ['label'=>'Delayed','tone'=>'warning','reason'=>'Transfer is taking too long.']; }
         if(self::automaticTransfer($op)){return ['label'=>'In progress','tone'=>'info','reason'=>self::AUTO_TRANSFER];}
-        if (self::contactReadback($op)?->lane===AcquisitionLane::ContactWait) { return ['label'=>State::Checking->label(),'tone'=>'info','reason'=>self::CONTACT_WAIT]; }
+        $check=self::checkState($op);
+        if ($op->state==='held' && $check===State::Checking) { return ['label'=>$check->label(),'tone'=>'info','reason'=>self::CONTACT_WAIT]; }
         $d??=$op->relationLoaded('domain')?$op->domain:null;
         $off=$ordersOff&&$op->state==='queued'&&Operations::unclaimed($op)&&OperationQueries::ordersOff($op,$accounts);
         $status=[...Labels::requestStatus($op,$off,$grants),'reason'=>self::reason($op,$ordersOff,$grants,$accounts)];
@@ -317,7 +318,7 @@ final class RequestFacts
         if ($key!==null) { [$status['label'],$status['tone']]=RequestStatus::SET[$key]; }
         if ($paid=self::paidWaiting($op,$accounts)) { [$status['label'],$status['tone']]=RequestStatus::SET['in_progress'];$status['reason']=$paid; }
         // A scheduled check still settles the result by itself: Checking inside the normal time, Delayed after it (P-STA-8).
-        if (($check=self::checkState($op))!==null) { [$status['label'],$status['tone']]=[$check->label(),$check===State::Delayed?'warning':'info']; }
+        if ($check!==null) { [$status['label'],$status['tone']]=[$check->label(),$check===State::Delayed?'warning':'info']; }
         // A renewal with Enom's order number has stopped checking: it waits for staff to record Enom's answer.
         try { if (\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::stoppedOrder($op)&&RegistrarCheck::stopped($op)) { [$status['label'],$status['tone']]=['Needs review','warning']; } } catch (\Throwable) {}
         if (!self::heldAcquisition($op,$off)) { return $status; }
@@ -331,9 +332,10 @@ final class RequestFacts
         if (self::invoiceStatus($op)!=='paid') { return null; }
         return OperationQueries::ordersOff($op,$accounts)?'Paid. Not sent. '.self::ORDERS_OFF:self::PAID_QUEUED;
     }
-    /** Pending requests already read Checking. Uncertain requests with automatic checks can become Delayed. */
+    /** A scheduled contact check keeps a hold in Checking. Uncertain requests with automatic checks can become Delayed. */
     public static function checkState(Operation $op): ?State
     {
+        if (self::contactReadback($op)?->lane===AcquisitionLane::ContactWait) { return State::Checking; }
         try { return $op->state==='uncertain'&&RegistrarCheck::scheduled($op) ? PaidUncertainty::waitState($op) : null; }
         catch (\Exception) { return null; }
     }
@@ -570,7 +572,7 @@ final class RequestFacts
             $reason=match (true) {
                 !ContactStepRetries::exhausted($op)=>self::CONTACT_WAIT,
                 OperationActions::relevant('release',$op)=>'Automatic checks stopped without confirming the contact.',
-                default=>'Automatic checks stopped without confirming the contact, so ask staff who manage domain orders to check the request or cancel and refund it.',
+                default=>'Ask domain staff to retry failed contact checks or cancel and refund.',
             };
             return ['title'=>$reason,'tone'=>$next?'info':'warning','action'=>'release','payment_action'=>'refund','next_check'=>$next,
                 'check_label'=>'Next check','last_check'=>$op->acquisitionAttemptFacts()?->releasedAt?->getTimestamp()];
