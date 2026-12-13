@@ -513,7 +513,7 @@ final class RequestFacts
             }
             return ['title'=>$facts['reason'].'.','body'=>'Check these on the domain page.','tone'=>'warning','link'=>'domain'];
         }
-        if (isset($facts['cutoff'])) { return ['title'=>$facts['cutoff'],'tone'=>'danger','action'=>'refund','fallback'=>'Ask staff with refund access to cancel the order.']; }
+        if (isset($facts['cutoff'])) { return ['title'=>$facts['cutoff'],'tone'=>'danger','action'=>'refund','fallback'=>'Ask staff with refund access to cancel it.']; }
         if($op->action==='transfer'&&($op->state==='rejected'&&$op->safe_code==='transfer_provider_rejected'||($op->policy['reconciliation']['reason']??null)==='transfer_rejection_unreconciled')){
             $registrar=$op->registrar_key==='enom'?'Enom':'NameSilo';
             return ['title'=>'Registrar rejected the transfer.','body'=>'Ask '.$registrar.' support for the final charge or refund'
@@ -528,7 +528,7 @@ final class RequestFacts
             if ($alert) { $notice['action']=OperationActions::readLimit($op)?'resume_reads':'recheck'; }
             $notice['body']=($r['transfer_status']??null)==='needs_action'?self::transferFix($r):null;
             if (!$alert && $notice['tone']==='info') { $notice['transfer_checks']=true; }
-            elseif (!$notice['body'] && ($notice['contact']??true)) { $notice['fallback']='Ask '.PaidUncertainty::registrar($op).' support to check this transfer.'; }
+            elseif (!$notice['body'] && ($notice['contact']??true)) { $notice['fallback']='Contact '.PaidUncertainty::registrar($op).' support.'; }
             return $notice;
         }
         if (isset($facts['outcome'])&&($stand=self::answerState($op))!==null) { return self::answerNotice($op,$stand,$facts); }
