@@ -212,12 +212,11 @@ final class RequestFacts
                     }
                 }
             }
-            if($grants->costs&&\Paymenter\Extensions\Servers\Domains\Services\CapturedChargeReview::hasProof($op)){
-                $observations=$p['captured_charge_observations']??[];$last=$observations?end($observations):null;
-                if ($last) {
-                    $latest=$exact($last['proof']['charge']['amount']??null,$last['proof']['charge']['currency']??null);
-                    $out['cost_sub']=implode(' · ',array_filter([$out['cost_sub']??null,$latest?'Latest check '.$latest:'Latest check failed']));
-                }
+            if ($grants->costs&&\Paymenter\Extensions\Servers\Domains\Services\CapturedChargeReview::hasProof($op)&&($observations=$p['captured_charge_observations']??[])) {
+                $last=end($observations);
+                $latest=$exact($last['proof']['charge']['amount']??null,$last['proof']['charge']['currency']??null);
+                $read=$latest===null?'Latest check inconclusive':($latest===$out['cost']?'Same amount on recheck':'Latest check '.$latest);
+                $out['cost_sub']=implode(' · ',array_filter([$out['cost_sub']??null,$read]));
             }
             if ($grants->metadata && $op->action==='transfer') {
                 $payload=$op->payload??[];
@@ -619,7 +618,7 @@ final class RequestFacts
                     'fallback'=>'Automatic retries stopped after '.$cause.', so ask staff to release the hold or cancel and refund the order.'];
             }
             if ($balancePending && $fix===self::ORDERS_SWITCH) { return $notice+['title'=>self::UNSENT_PAUSED]; }
-            if ($op->safe_code==='renewal_binding_changed') { return $notice+['title'=>Labels::reason($op->safe_code)]; }
+            if ($op->safe_code==='renewal_binding_changed') { return $notice+['title'=>Labels::reason($op->safe_code).'.']; }
             if ($final) {
                 $cause=Labels::reason($op->safe_code, refundAction:true);
                 return $notice+['title'=>$cause,'fallback'=>rtrim($cause,'.').', so ask staff to cancel'.($op->funding_basis==='complimentary'?'':' and refund').' the order.'];
@@ -651,7 +650,8 @@ final class RequestFacts
             'needs_action' => 'Old registrar needs an update.',
             'completed' => 'Transfer reported complete.',
             'rejected' => 'Transfer reported rejected.',
-            'unknown', 'unavailable', 'incomplete' => 'Transfer status could not be confirmed.',
+            'unknown', 'unavailable', 'incomplete' => $last!==null&&$schedule['stop_reason']==='transfer_status_unavailable'
+                ? null : 'Transfer status could not be confirmed.',
             default => null,
         };
         $reason = match ($schedule['stop_reason']) {
