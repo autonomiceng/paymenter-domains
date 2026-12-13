@@ -42,7 +42,7 @@ class ViewTld extends RecordDetailPage
             Row::make('Terms',$snapshot['unreadable']?Value::state(State::CouldntRead,$staff,"Saved settings can't be read."):Value::fact(Fact::entered(TldFacts::terms($t))))];
         if($this->registrarBlocked()){
             foreach(TldRegistrar::priceRecovery($this->registrarChoices()) as $id=>$price){
-                $row=Row::make($price['label'],Value::fact(Fact::entered($price['reason'])))->key('registrar-price-'.$id);
+                $row=Row::make($price['label'],Value::fact(Fact::entered($price['reason']),$price['updated']?'Prices updated':null,$price['updated']))->key('registrar-price-'.$id);
                 if($price['url']!==null){$row->actions(Sheet::link('recheck_registrar_prices_'.$id,'Open '.$price['label'],$price['url']));}
                 $sales[]=$row;
             }

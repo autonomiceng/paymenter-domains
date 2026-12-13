@@ -64,7 +64,7 @@ final class TldRegistrar
     {return 'No '.($other?'other ':'').'connected registrar can be selected for .'.$ending.' right now.';}
 
     /** Status comes from the account feed, even when the account has no local row for this TLD. */
-    public static function priceRecovery(array $choices, bool $dialog=false): array
+    public static function priceRecovery(array $choices): array
     {
         $catalogue=StaffCatalogue::routed();
         $out=[];
@@ -75,18 +75,16 @@ final class TldRegistrar
             $queued=$state==='queued'&&(isset($status['due_at'])||!empty($status['remaining']));
             $failure=$status['failure']??null;
             $applying=!empty($status['remaining'])&&isset($status['succeeded_at']);
-            $updated=$state==='ready'&&isset($status['succeeded_at'])?Fact::date((int)$status['succeeded_at'],Reader::Staff,'Prices updated'):null;
+            $updated=$failure===null&&!$applying&&$state==='ready'&&isset($status['succeeded_at'])?Fact::date((int)$status['succeeded_at'],Reader::Staff):null;
             $reason=match(true){
                 $failure!==null=>$choice['reason'].' Price sync failed. '.rtrim(TldFacts::syncCause($failure),'.').'.',
                 $applying=>$choice['reason'].' Saving the latest prices.',
                 $state==='running'=>$choice['reason'].' Price sync is running for this account.',
                 $queued=>$choice['reason'].' Price sync queued.',
-                $updated!==null&&$dialog=>new HtmlString(e($choice['reason']).' '.view('domains::components.panel.fact',['fact'=>$updated])->render()),
-                $updated!==null=>$choice['reason'].' '.$updated->label.' '.$updated->text.'.',
                 default=>$choice['reason'],
             };
             $url=self::canRecheck($id,$status)?RegistrarFacts::accountUrl($id):null;
-            $out[$id]=['label'=>$choice['label'],'reason'=>$reason,'url'=>$url];
+            $out[$id]=['label'=>$choice['label'],'reason'=>$reason,'updated'=>$updated,'url'=>$url];
         }
         return $out;
     }
@@ -108,13 +106,14 @@ final class TldRegistrar
     /** Explain exceptions outside the native select, so they stay visible when it opens. */
     public static function choiceSummary(array $choices, string $ending): HtmlString
     {
-        $prices=self::priceRecovery($choices,dialog:true);
+        $prices=self::priceRecovery($choices);
         $lines=self::selectable($choices)?[]:[e(self::none($ending))];
         foreach($choices as $id=>$choice){
             $price=$prices[$id]??null;
             $reason=$price['reason']??$choice['reason'];
             if($reason===null){continue;}
             $line='<strong>'.e($choice['label']).'</strong><br>'.e($reason);
+            if(isset($price['updated'])){$line.=' Prices updated '.view('domains::components.panel.fact',['fact'=>$price['updated']])->render().'.';}
             if(($url=$price['url']??null)!==null){
                 $line.=' '.Blade::render('<x-filament::link :href="$url" size="sm">{{ $label }}</x-filament::link>',['url'=>$url,'label'=>'Open '.$choice['label']]);
             }
