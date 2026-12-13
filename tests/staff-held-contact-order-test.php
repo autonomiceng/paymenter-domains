@@ -12,7 +12,8 @@ use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\{Auth,Cache,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{OperationActions,RequestFacts};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{OperationActions,RequestFacts,RequestRows};
+use Paymenter\Extensions\Servers\Domains\Presentation\State;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Money,SendState};
@@ -298,14 +299,18 @@ $page=fn($actor)=>Livewire::actingAs($actor)->test(ViewOperation::class,['record
 $page($restricted)->assertActionHidden('release')->assertActionHidden('refund');
 $page($staff)->assertActionVisible('release')->assertActionVisible('refund');
 foreach(ContactStepRetries::WAITS as $wait){
-    same($clock->now()->getTimestamp()+$wait,RequestFacts::notice($held)['next_check']??null,'Staff see the next scheduled contact check');
+    same(State::Checking,RequestRows::state(RequestFacts::status($held),$held),'A scheduled contact check waits on the registrar');
+    $notice=RequestFacts::notice($held);
+    same($clock->now()->getTimestamp(),$notice['last_check']??null,'Staff see the last contact check');
+    same($clock->now()->getTimestamp()+$wait,$notice['next_check']??null,'Staff see the next scheduled contact check');
     $clock->instant=$clock->now()->modify('+'.$wait.' seconds');
     expect(ContactStepRetries::readmit($op->id,$clock),'A due check queues the order');
     $held=$execute($op->fresh())->fresh();
 }
 same(null,(new Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch($clock))->route($held,false),'The scheduler stops after the last check');
 same(null,MoneyFacts::authorization($held),'Automatic contact checks never authorize refunds');
-$page($staff)->assertActionHasLabel('release','Check now')->assertActionVisible('refund')->callAction('release')->assertHasNoActionErrors();
+same(State::UnderReview,RequestRows::state(RequestFacts::status($held),$held),'Staff decide once automatic checks stop');
+$page($staff)->assertActionVisible('release')->assertActionHasLabel('release','Check now')->assertActionVisible('refund')->callAction('release')->assertHasNoActionErrors();
 same('queued',$op->fresh()->state,'Check now queues a fresh check');
 $held=$execute($op->fresh())->fresh();
 same(array_fill(0,2+count(ContactStepRetries::WAITS),['contact_id'=>$profile->providerId]),$sent->reads,'Every check reads the same contact');

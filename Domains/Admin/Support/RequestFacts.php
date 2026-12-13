@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Execution\{TransferPolling,Tra
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundCandidates};
 use Paymenter\Extensions\Servers\Domains\{Staff\Access\Staff, Staff\Requests\StaffOperationReview, Holding\Identity\HoldingIdentitySource, Holding\Identity\HoldingNativeIdentity, Money\MoneyDisplay, Money\Returns\ReturnOutcome, Presentation\Missing, Presentation\RequestStatus, Presentation\State, Registrars\Enom\Accounts\EnomTestRegistration};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, Operations};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionContinuation, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, Operations};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, ComplimentaryCosts, ContactProfileHold, ContactStepRetries, ManagementEvidence, RegistrarCheck, RegistrationDns, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
@@ -298,10 +298,17 @@ final class RequestFacts
             default=>State::tryFrom(strtolower(str_replace(' ','_',$status['label'])))??State::NeedsReview,
         };
     }
+    private const CONTACT_WAIT='Registration waits for NameSilo to confirm the contact.';
+    private static function contactReadback(Operation $op): ?AcquisitionContinuation
+    {
+        return ContactProfileHold::awaitingReadback($op) && RequestReads::account($op)['account']?->processing_enabled
+            ? AcquisitionResult::continuation($op) : null;
+    }
     public static function status(Operation $op, bool $ordersOff=true, ?Domain $d=null, ?StaffGrants $grants=null, ?array $accounts=null): array
     {
         if (self::delayedTransfer($op)) { return ['label'=>'Delayed','tone'=>'warning','reason'=>'Transfer is taking too long.']; }
         if(self::automaticTransfer($op)){return ['label'=>'In progress','tone'=>'info','reason'=>self::AUTO_TRANSFER];}
+        if (self::contactReadback($op)?->lane===AcquisitionLane::ContactWait) { return ['label'=>State::Checking->label(),'tone'=>'info','reason'=>self::CONTACT_WAIT]; }
         $d??=$op->relationLoaded('domain')?$op->domain:null;
         $off=$ordersOff&&$op->state==='queued'&&Operations::unclaimed($op)&&OperationQueries::ordersOff($op,$accounts);
         $status=[...Labels::requestStatus($op,$off,$grants),'reason'=>self::reason($op,$ordersOff,$grants,$accounts)];
@@ -558,13 +565,15 @@ final class RequestFacts
                 'body'=>$payment?null:'Restore the original order details, or review cancellation on the domain page.',
                 'link'=>$payment?'invoice':'domain','action'=>$payment?'refund':null];
         }
-        if (ContactProfileHold::awaitingReadback($op) && RequestReads::account($op)['account']?->processing_enabled) {
-            $retry=AcquisitionResult::continuation($op);
-            $next=$retry?->lane===AcquisitionLane::ContactWait?$retry->dueAt:null;
-            $reason=$next===null&&!OperationActions::relevant('release',$op)
-                ? 'Ask staff to recheck the unconfirmed contact or refund the order.'
-                : 'Registration waits for NameSilo to confirm the contact.';
-            return ['title'=>$reason,'tone'=>'warning','action'=>'release','payment_action'=>'refund','next_check'=>$next,'check_label'=>'Next check'];
+        if ($retry=self::contactReadback($op)) {
+            $next=$retry->lane===AcquisitionLane::ContactWait?$retry->dueAt:null;
+            $reason=match (true) {
+                !ContactStepRetries::exhausted($op)=>self::CONTACT_WAIT,
+                OperationActions::relevant('release',$op)=>'Automatic checks stopped without confirming the contact.',
+                default=>'Automatic checks stopped without confirming the contact, so ask staff who manage domain orders to check the request or cancel and refund it.',
+            };
+            return ['title'=>$reason,'tone'=>$next?'info':'warning','action'=>'release','payment_action'=>'refund','next_check'=>$next,
+                'check_label'=>'Next check','last_check'=>$op->acquisitionAttemptFacts()?->releasedAt?->getTimestamp()];
         }
         if ($op->state==='held') {
             $reason=$facts['reason']??null;
@@ -754,13 +763,11 @@ final class RequestFacts
             ?"Copies the customer's current account details into this request. The transfer stays on hold for a separate release review. If the auth code deadline has passed, it cannot be released."
             :"Copies the customer's current account details into this request and releases the hold. The {$kind} then goes to {$registrar}."]; }
         if ($account&&ComplimentaryCosts::awaitingApproval($op)) { return ['Release hold?','Release hold','Retries the price check. The '.$kind.' holds again while the registrar cost is above the usual.']; }
+        if (ContactProfileHold::awaitingReadback($op)) { return ['Check contact now?','Check now','A match resumes the usual registration checks.']; }
         // A paid order held at its contact step goes as the customer's order; say what the registrar charges.
         $cost=$op->safe_code===\Paymenter\Extensions\Servers\Domains\Services\ContactProfileHold::CODE&&StaffGrants::current()->costs&&is_numeric($op->cost['estimated']??null)
             ?MoneyDisplay::exact((string)$op->cost['estimated'], (string)($op->cost['currency']??'USD')):null;
         $cost=$cost===null?'':' '.$registrar.' charges about '.$cost.' from the registrar balance.';
-        if (ContactProfileHold::awaitingReadback($op)) {
-            return ['Check contact now?','Check now',"If the contact matches, we send the {$kind} to NameSilo.{$cost} Once sent, it can't be taken back."];
-        }
         if ($account?->processing_enabled) { return ['Send to '.$registrar.' now?','Release and send',"Queues the {$kind} to send to {$registrar}, usually within a few minutes.{$cost} Once sent, it can't be taken back."]; }
         return ['Release hold?','Release hold','The '.$kind.' waits in the queue and goes to '.$registrar.' once Orders is on for this registrar account.'];
     }
