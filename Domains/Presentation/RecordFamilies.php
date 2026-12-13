@@ -16,8 +16,7 @@ final class RecordFamilies
         foreach($facts['rows'] as $family){$key=$family['kind'];
             $section=$management[$key]??['label'=>$family['label'],'actions'=>[],'url'=>null,'family_only'=>true];
             $section['family']=$family;
-            // Missing inventory must not revoke controls already granted by the native management projection.
-            // A legacy snapshot never read the settings families, so it cannot revoke their controls either.
+            // Missing inventory and legacy reads without settings cannot revoke controls granted by management.
             if(!$facts['current_read']||($facts['settings'][$key]['expectation']??null)==='unknown'){$management[$key]=$section;continue;}
             if($family['state']!=='complete'){
                 $allowed=$key!=='glue'?[]:($family['state']==='partial'&&RegistrarRegistry::namedGlue($facts['registrar_key']??'')
@@ -151,7 +150,8 @@ final class RecordFamilies
         $missing=array_column(array_filter($rows,fn($row)=>$row['kind']===$status['failed_family']||(!in_array($row['state'],['complete','unsupported'],true)&&empty($row['limited']))),'kind');
         $ownership=array_intersect($missing,['flags','contacts']);
         $status['staff_scope']=$failed?' This affects Registrar records'.(!$missing||in_array('flags',$missing,true)?' and Registration.':'.'):'';
-        $status['customer_scope']=$failed?' This affects '.(!$ownership&&$missing?'DNS':($missing&&!array_diff($missing,$ownership)?'Ownership and transfer':'DNS and Ownership and transfer')).'.':'';
+        $status['customer_scope']=match(true){!$failed=>'',!$missing||($ownership&&array_diff($missing,$ownership))=>' This affects both DNS and Ownership and transfer.',
+            $ownership!==[]=>' This affects Ownership and transfer.',default=>' This affects DNS.'};
         if($cancelled){$status['stale']=false;}
         return [...$status,'read_failed'=>$failed,'read_queued'=>$status['next_read']!==null&&$status['next_read']<=$now->getTimestamp(),'initial_read_pending'=>$initial,'registrar_key'=>$d->registrar_key,'cancelled_without_records'=>$cancelled,'not_at_registrar'=>$notYet,'current_read'=>$currentRead,'rows'=>$rows,'caa'=>$caa,'caa_at'=>$caaAt,'staff_hold'=>match($hold){'budget_exhausted','call_cap'=>'Account call limit reached.','caa_unsupported'=>'CAA records cannot be read from Enom here. Manage DNS at Enom.',default=>null}];
     }
