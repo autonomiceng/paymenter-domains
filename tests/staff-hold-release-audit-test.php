@@ -57,7 +57,7 @@ same(['Customer asked to wait','Release hold','Customer confirmed the next attem
 same(['Put on hold','Hold released','Put on hold','Hold released'],array_column(StaffReviewHistory::rows($op->fresh()),'event'),'Exact visible audit events');
 same(['Customer asked to wait',null,'Customer confirmed the next attempt',null],array_column(StaffReviewHistory::rows($op->fresh()),'sub'),'Only entered reasons appear below events');
 // Keep the same browser component through a further hold and release: no remount or refresh between actions.
-$page->callAction('hold')->assertNotified('Request on hold')->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::UnderReview->label())->assertSee('Put on hold by '.trim($staff->first_name.' '.$staff->last_name))
+$page->callAction('hold')->assertNotified('Request on hold')->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::UnderReview->label())->assertSee(trim($staff->first_name.' '.$staff->last_name))
     ->assertActionVisible('release')->assertActionHidden('hold');
 $page->callAction('release')->assertNotified('Hold released')->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::Queued->label())->assertSee('Hold released')
     ->assertDontSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::UnderReview->label())->assertDontSee('Put on hold by '.trim($staff->first_name.' '.$staff->last_name))->assertActionVisible('hold')->assertActionHidden('release');

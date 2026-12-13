@@ -235,7 +235,8 @@ class ViewOperation extends RecordDetailPage
         $review=[];
         $last=$checks['last_at']??$notice['last_check']??null;
         $result=$checks['last_result']??null;
-        $line=$lead===null && isset($notice['fallback'])?$notice['fallback']:($notice['title']??null);
+        $control=$lead??(isset($notice['control'])?$this->getAction($notice['control'],false)?->isVisible():false);
+        $line=!$control && isset($notice['fallback'])?$notice['fallback']:($notice['title']??null);
         $due=match(true){
             isset($notice['next_check'])=>[$notice['check_label']??'Next check',$notice['next_check']],
             isset($notice['answer_after'])=>['Record answer after',$notice['answer_after']],
@@ -255,9 +256,6 @@ class ViewOperation extends RecordDetailPage
         if (isset($notice['transfer'])) {
             $cause=$checks['checking']||$checks['manual_queued']?null:($checks['next_reason']??$line);
             $line=$checks['customer_action']??($cause && !$lead?rtrim($cause,'.').', so ask '.PaidUncertainty::registrar($op).' for the result.':$cause);
-            if (!$checks['checking'] && $checks['next_at']!==null && ($lead || $checks['due'] || $checks['manual_queued'])) {
-                $due=[$checks['manual_queued']?'Manual check':'Next check',$checks['next_at']];
-            }
         } elseif (isset($notice['unconfirmed']) && $lead && in_array(RequestStatus::UNCONFIRMED,array_column($this->history??[],'event'),true)) {
             $line=null;
         } elseif (!$notice) {
@@ -266,17 +264,21 @@ class ViewOperation extends RecordDetailPage
                 $review[]=Row::make('Due',Value::fact($day));
             } elseif (!$checks) { $line=RequestFacts::detailReason($op,$reason,$this->history!==null); }
         }
+        if ($checks && !$due && !$checks['checking'] && $checks['next_at']!==null && ($lead || $checks['due'] || $checks['manual_queued'])) {
+            $due=[$checks['manual_queued']?'Manual check':'Next check',$checks['next_at']];
+        }
         if ($line!==null || $due!==null) { $review[]=RequestRows::notice($line,$due,$lead); }
         if ($last!==null) { $review[]=Row::make('Last check',Value::fact(Fact::date($last,Reader::Staff),$result)); }
         elseif ($checks && $checks['last_at']===null) {
             $review[]=Row::make('Last check',$result===null?Value::state(State::NotReadYet,Reader::Staff):RequestRows::text($result));
         }
         if ($checks && !$due) {
-            $review[]=Row::make('Next check',match(true){
+            $next=Row::make('Next check',match(true){
                 $checks['checking']=>Value::state(State::Checking,Reader::Staff),
                 $checks['next_at']!==null=>Value::fact(Fact::date($checks['next_at'],Reader::Staff)),
                 default=>RequestRows::text('None scheduled'),
             });
+            $review[]=$line===null && $lead?$next->actions($lead):$next;
         }
         return $review;
     }
@@ -291,7 +293,7 @@ class ViewOperation extends RecordDetailPage
     protected function rail(): array
     {
         $rows=$this->history;
-        if ($rows===null) { return [Section::make('History',[Row::notice('history',Value::state(State::CouldntRead,Reader::Staff,DomainDecisions::UNREADABLE))])]; }
+        if ($rows===null) { return [Section::make('History',[],'History could not be read.')]; }
         $steps=array_reverse($rows);
         if ($steps===[]) { return [Section::make('History',[],'No history yet.')]; }
         return [Section::make('History',[RequestRows::trace($steps)])];

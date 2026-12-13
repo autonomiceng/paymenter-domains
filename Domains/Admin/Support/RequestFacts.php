@@ -64,7 +64,7 @@ final class RequestFacts
                     \Paymenter\Extensions\Servers\Domains\Services\ContactRecovery::requireReplacement($op,$l,
                         \Paymenter\Extensions\Servers\Domains\Services\ContactDetails::collect($l['user']),app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now());
                     $out['contact_ready']=self::contactReady($op);
-                }catch(\Paymenter\Extensions\Servers\Domains\Services\ContactValidation $error){$out['contact_missing']='Ask the customer to add the missing '.implode(', ',$error->labels()).' on the order page.';}
+                }catch(\Paymenter\Extensions\Servers\Domains\Services\ContactValidation $error){$out['contact_missing']='Ask the customer to add the missing '.implode(', ',str_replace('phone','phone number',$error->labels())).' on the order page.';}
                 catch(\DomainException $error){
                     if($error->getMessage()===\Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingIdentitySource::EVIDENCE_UNAVAILABLE){throw $error;}
                     $blockedCode=$error->getMessage()===ContactRecovery::INPUTS_REVIEW;
@@ -85,10 +85,11 @@ final class RequestFacts
             if($op->state==='held'&&$op->safe_code===ContactProfileHold::CODE
                 &&($blocked=ContactProfileHold::releaseBlocked($op))!==null){
                 $out['contact_recovery']=match($blocked){
-                    ContactProfileHold::RETRY_BLOCKED=>'Ask billing staff to cancel and refund because the order details no longer match the saved contact.',
-                    ContactProfileHold::RETRY_ENDED=>'Ask billing staff to cancel and refund because the contact request ended without a usable contact.',
+                    ContactProfileHold::RETRY_BLOCKED=>'The order details no longer match the saved contact.',
+                    ContactProfileHold::RETRY_ENDED=>'The contact request ended without a usable contact.',
                     default=>'Ask the site administrator to enable NameSilo contact creation.',
                 };
+                $out['contact_refund']=in_array($blocked,[ContactProfileHold::RETRY_BLOCKED,ContactProfileHold::RETRY_ENDED],true);
             }
             if ($grants->metadata) {
                 $failure=$r?$r->sendFailure():$acquisition?->sendFailure();
@@ -97,9 +98,9 @@ final class RequestFacts
                     $out['registrar_reply']=$reply->words();
                 }
             }
-            if ($grants->costs && $op->safe_code==='registrar_price_increased' && ($review=$p['complimentary_cost_review']??null)) {
+            if ($grants->costs && $op->safe_code==='registrar_price_increased' && ($review=$p['complimentary_cost_review']??null) && isset($review['amount'],$review['usual'])) {
                 $increase=MoneyDisplay::exact((string)$review['amount']).' instead of the usual '.MoneyDisplay::exact((string)$review['usual']);
-                $out['approval']=($grants->approveCosts?'Approve the registrar cost on the domain page':'Ask staff with domain cost and funding access to approve the registrar cost').' of '.$increase.'.';
+                $out['approval']=($grants->approveCosts?'Approve the registrar cost':'Ask staff with domain cost and funding access to approve the registrar cost').' of '.$increase.' on the domain page.';
             }
             $paid=$op->invoice_id||in_array($op->action,self::PAID_ACTIONS,true);$reversals=[];$invoice=null;$projected=null;
             if ($paid) {
@@ -516,7 +517,7 @@ final class RequestFacts
             return ['title'=>'Check the invoice for a payment received after credit was added.','tone'=>'warning','link'=>'invoice'];
         }
         if ($domain && $op->safe_code===UnpaidAcquisitionProof::CODE && AcquisitionPaymentReview::count($domain)>0) {
-            return ['title'=>'Review the payment on the domain page because the order closed unpaid.','tone'=>'warning','link'=>'domain'];
+            return ['title'=>'Record payment review on the domain page for the payment received after cancellation.','tone'=>'warning','link'=>'domain'];
         }
         if ($op->state==='succeeded' && $op->safe_code==='registration_correction_required') {
             if (self::quietRegistrationDns($op)) { return null; }
@@ -527,7 +528,7 @@ final class RequestFacts
             $r=$op->policy['reconciliation']??[];
             $delayed=self::delayedTransfer($op); $expected=TransferPolling::expected($op);
             $alert=($r['staff_alert']??false)&&!$expected;
-            if ($delayed || $alert || $expected || ($r['reason']??null)==='transfer_read_deferred') {
+            if ($delayed || $alert || $expected || ($r['manual_check']??false) || ($r['reason']??null)==='transfer_read_deferred') {
                 return ['transfer'=>true,'action'=>$delayed||$alert?(OperationActions::readLimit($op)?'resume_reads':'recheck'):null,
                     'title'=>$alert&&!$delayed?\Paymenter\Extensions\Servers\Domains\Presentation\TransferNotice::title($r['reason']??null):null];
             }
@@ -592,11 +593,13 @@ final class RequestFacts
             }
             if ($approval) { return $notice+['title'=>$facts['approval']??'Ask staff with access to domain costs to review the price increase.']; }
             if ($fix===self::ORDERS_SWITCH) { return $notice+['title'=>self::ORDERS_OFF]; }
-            if ($contact!==null) { return $notice+['title'=>$contact]; }
+            if ($contact!==null) { return $notice+['title'=>$contact]+(($facts['contact_refund']??false)
+                ?['control'=>'refund','fallback'=>rtrim($contact,'.').', so ask billing staff to cancel and refund.']:[]); }
             if ($owes!==null) { return $notice+['title'=>$owes==='payment'?'Ask the customer to pay the invoice before the hold can be released.':'Ask the customer to enter the auth code on the order page.']; }
             if ($legacy) { return $notice+['title'=>rtrim($reason,'.').'.']; }
             if ($balancePending) { return $notice+['title'=>$op->safe_code==='registrar_balance_insufficient'?BalanceRetries::MESSAGE:ListNote::clause(Labels::reason($op->safe_code)).'.']; }
-            if ($reason===self::RETRY) { return $notice+['title'=>null]; }
+            if ($reason===self::RETRY) { return $notice+['title'=>$releasable?'Orders are back on for this account.':null,
+                'fallback'=>$releasable?'Orders are back on, so ask domain staff to release the hold.':null]; }
             return $notice+RequestHoldReasons::notice($op,$recovery,$reason);
         }
         return null;

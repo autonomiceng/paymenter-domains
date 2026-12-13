@@ -43,8 +43,7 @@ final class PaidUncertainty
         $step=RegistrarCheck::step($op);
         $recover=HistoryRecovery::offered($op);
         $notice=['tone'=>'warning','action'=>$recover?HistoryRecovery::NAME:OperationActions::statusAction($op)];
-        if ($recover && isset($step['answer_after'])) { return $notice+['title'=>HistoryRecovery::CAUSE]+$step; }
-        if (!$step && $recover) { return $notice+['title'=>HistoryRecovery::CAUSE]; }
+        if ($recover && (!$step || isset($step['answer_after']))) { return $notice+['title'=>HistoryRecovery::CAUSE]+($step??[]); }
         if (HistoryRecovery::tooOld($op)&&!in_array(RegistrarCheck::status($op)['outcome']??null,['awaiting_answer','not_checked','deferred'],true)) {
             return $notice+['title'=>HistoryRecovery::TOO_OLD];
         }

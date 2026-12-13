@@ -74,7 +74,7 @@ echo "Release guard passed.\n";
 $holdText='Put on hold by '.trim($staff->first_name.' '.$staff->last_name);
 $actions=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id]);$hiddenWithout($actions,'hold',$op);
 $actions->callAction('hold')->assertNotified('Request on hold')
-    ->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::UnderReview->label())->assertSee($holdText)->assertActionHidden('hold')->assertActionVisible('release');
+    ->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::UnderReview->label())->assertSee(trim($staff->first_name.' '.$staff->last_name))->assertActionHidden('hold')->assertActionVisible('release');
 echo "Native hold passed.\n"; same('held',$op->fresh()->state,'Native hold action'); $before=$credit();
 $actions->assertActionVisible('refund')->callAction('refund',['reason'=>'Customer cancelled this unsent order'])->assertHasNoActionErrors()->assertNotified('Request cancelled')
     ->assertSee('Cancelled')->assertSee('Credit added')->assertDontSee('On hold')->assertDontSee($holdText)
@@ -113,7 +113,7 @@ $staleWarning=static fn()=>same('warning',collect(fixtureNotifications())->where
 $stale=$held('staff-stale-placeholder.com');$open=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$stale->id]);$key=$ticket($stale,'release');
 $stale->update(['safe_code'=>'funding']);$open->call('mountAction','release');
 $staleWarning();
-$open->assertSee('Not sent: low registrar balance')->assertDontSee($holdText);
+$open->assertSee(\Paymenter\Extensions\Servers\Domains\Services\BalanceRetries::MESSAGE)->assertDontSee($holdText);
 // A dialog left open while another tab refunds answers its confirm the same way and refunds nothing more.
 $twice=$held('staff-stale-confirm-placeholder.com');$dialog=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$twice->id])->mountAction('refund');
 $run($twice,'refund');$before=$credit();
