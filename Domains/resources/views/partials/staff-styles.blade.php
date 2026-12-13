@@ -26,7 +26,6 @@
 .domains-sell-table .fi-ta-table td .fi-ta-text-has-descriptions.fi-align-end{justify-content:end}
 .domains-sell-table .fi-ta-text-description{white-space:nowrap;font-size:13px}
 .domains-sell-table .domains-demo-tag{margin-inline-start:.375rem;padding:1px 4px;border-radius:.25rem;font-size:.75rem}
-.domains-sell-table .fi-ta-table:has(.domains-sell-register,.fi-ta-text-description) :is(th.fi-ta-header-cell,td .fi-ta-text){padding-inline:6px}
 .domains-price-preview table{width:100%;font-variant-numeric:tabular-nums}
 .domains-price-preview table :is(th,td){text-align:end;white-space:nowrap;padding:.375rem .5rem}
 .domains-price-preview table th:first-child{text-align:start}
