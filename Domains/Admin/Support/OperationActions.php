@@ -76,7 +76,7 @@ final class OperationActions
                 }
                 $action->schema($fields);
             }
-            $out[]=$action->action(function(array $data)use($op,$name,$label,$ticket,$contactRecovery,$sends,$complimentaryClosure,$confirmDomain){
+            $out[]=$action->action(function(array $data)use($op,$name,$label,$ticket,$contactRecovery,$complimentaryClosure,$confirmDomain){
                 try { $actor=Auth::user(); if(!$actor instanceof \App\Models\User){throw new \DomainException('Staff required.');}
                     $reason=in_array($name,self::REASON,true)?trim((string)($data['reason']??'')):$label;
                     app(StaffOperations::class)->run($actor,(int)$op->domain_id,(int)$op->id,$name,(string)($data['review_key']??($name==='release'?'':$ticket())),$reason);
@@ -85,7 +85,7 @@ final class OperationActions
                     $check&&$check['title']!=='Registrar checked'?$notification->warning():$notification->success();
                     $queuedCheck=$name==='resume_reads'&&RequestFacts::delayedTransfer($op);
                     $notification->title($check['title']??($queuedCheck?'Check requested':($confirmDomain?'Confirmed '.$op->domain->domain:($contactRecovery?'Contact details updated':($complimentaryClosure?'Order closed':self::DONE[$name])))))
-                        ->body($check['body']??($name==='resume_reads'?'The system will check again on its next turn.':($name==='recheck'?'Open this request for its current result and next step.':($sends===null?null:"The {$sends} goes to Enom within a few minutes."))))->send();
+                        ->body($check['body']??null)->send();
                 }catch(StaffReviewRefused $error){
                     ($error->getMessage()===StaffOperationReview::CHANGED?self::stale($name,$op->fresh()):Notification::make()->danger()->persistent()->title(self::FAILED)->body($error->getMessage()))->send();
                 }catch(\Throwable $error){
@@ -106,7 +106,7 @@ final class OperationActions
     {
         return Notification::make()->warning()->title(match(true){
             $action==='release'&&$op->state!=='held'=>'Hold already released',$action==='hold'&&$op->state==='held'=>'Already on hold',default=>'This request changed'})
-            ->body('Nothing new was done. This page is now up to date.');
+            ->body('Nothing was done.');
     }
     /** What only the customer can give, whatever the state: 'payment', 'code' or null.
      * $statuses: invoice statuses by id that a list read for its page (null for a missing invoice). Without the request's invoice there, it is read now. */
@@ -228,7 +228,7 @@ final class OperationActions
     public static function refundWords(Operation $op): string
     {
         $order=in_array($op->action,['register','transfer'],true);
-        return ($order?'Cancels this order and its service':'Cancels this unsent request').', then refunds what is left of the payment. This request shows the amount and where it went once the refund is recorded.'
+        return ($order?'Cancels this order and its service':'Cancels this unsent request').', then refunds what is left of the payment.'
             .($order?' Nothing was sent to '.PaidUncertainty::registrar($op).', so there is no registrar cost.':'');
     }
     /** Cancel and refund commits the cancel before any money moves. When the refund then fails, say both facts and the
@@ -241,18 +241,18 @@ final class OperationActions
         $ended=in_array($op->action,['register','transfer'],true)?'The order and its service are cancelled.':'The request is cancelled.';
         // The open question is the invoice money, not the finished refund.
         if($settled){return Notification::make()->warning()->title('Refund finished, invoice needs a check')
-            ->body($ended.' The refund finished, but the invoice money is short or cannot be read, for example after a bank dispute. Check the invoice payments.');}
+            ->body($ended.' The invoice payments are short or couldn’t be read. Check them.');}
         $where=$op->returnDecided()?" The payment provider hasn't confirmed the refund.":($detail===null?" The refund hasn't gone through (ref {$code}).":" ".$detail);
         return Notification::make()->warning()->title('Cancelled, refund not finished')
-            ->body($ended.$where.(ReceiptReturns::plans($op)?'':' Use Retry refund. It reuses this refund, so the customer is never refunded twice.'));
+            ->body($ended.$where.(ReceiptReturns::plans($op)?'':' Use Retry refund. It won’t refund twice.'));
     }
     /** The confirmation text for each action that opens one. */
     public static function description(string $action): ?string
     {
         return match($action){
-            'approve_charge'=>'Approves the charge already incurred at the registrar. Completes this renewal from its retained proof and keeps future spending paused.',
+            'approve_charge'=>'Approves the registrar’s charge and completes this renewal. Spending stays paused.',
             'disposition'=>'Records the final result. Nothing is sent or credited.',
-            'mark_failed'=>'Records that this change did not happen and closes the request. Nothing is sent to the registrar. Regular status checks keep showing the domain’s current settings.',
+            'mark_failed'=>'Records that this change did not happen and closes the request. Nothing is sent to the registrar.',
             'credit'=>'Checks the payment return again using the same refund request.',
             'replacement'=>'Creates a new renewal invoice for this cycle.',
             default=>null,

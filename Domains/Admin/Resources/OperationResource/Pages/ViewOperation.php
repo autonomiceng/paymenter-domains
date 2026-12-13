@@ -133,8 +133,6 @@ class ViewOperation extends RecordDetailPage
         // Support needs the request's facts for the ticket, so whoever can record the answer can copy them.
         $copy=$answers&&($notice['copy']??true)?SupportDetails::action($op)->label('Copy details')->extraAttributes(['aria-label'=>SupportDetails::LABEL],merge:true):null;
         $fail=$this->getAction('mark_failed',false); $fail=$fail?->isVisible()?Sheet::button($fail):null;
-        // The notice keeps its own action; staff who may close the change also learn when to use the button on Registrar reply.
-        if ($notice!==null&&$fail!==null) { $notice['body']=trim(($notice['body']??'').' If you know the change didn’t happen, use '.$fail->getLabel().'.'); }
         // The notice's link moves to the row it names; the notice keeps the one action that retries, and the registrar's answer
         // sits on Registrar reply when the notice already has its action.
         $link=$notice===null?null:($notice['link']??null);
@@ -207,7 +205,7 @@ class ViewOperation extends RecordDetailPage
                 $hold=$facts['payment_reversed']['hold']??null; $holdUrl=null;
                 if (($hold['state']??null)==='open') {
                     $bill=$hold['bill_invoice_id'];
-                    $words=rtrim((string)$words).' The customer’s account is on hold.'.($bill?' '.Facts::invoiceName($bill).' is unpaid.':'').' Use Release hold on the domain page.';
+                    $words=rtrim((string)$words).' Customer’s account on hold.'.($bill?' '.Facts::invoiceName($bill).' is unpaid.':'');
                     $holdUrl=Facts::url(fn()=>DomainResource::getUrl('view',['record'=>$domain->id]).'#'.\Paymenter\Extensions\Servers\Domains\Admin\Support\AccountMoneyHoldActions::ANCHOR);
                 }
                 $paymentRow=Row::make('Payment',$words===null?RequestRows::text(null,cause:'Could not read refunds and disputes. Check the invoice payments.')
@@ -236,21 +234,16 @@ class ViewOperation extends RecordDetailPage
     private static function transferReview(Operation $op,array $checks,?Action $action): array
     {
         $who=PaidUncertainty::registrar($op);
-        $customerAction = $checks['customer_action'];
         $plan = match (true) {
-            $checks['checking'] => 'A registrar check is in progress.',
-            $checks['manual_queued'] => 'A manual check is queued.',
-            $customerAction !== null => $customerAction,
-            $checks['next_reason'] !== null && $action === null => 'Contact '.$who.' to confirm the result.',
-            $checks['next_reason'] !== null => 'If the check cannot confirm the result, contact '.$who.'.',
-            default => 'The system will check with '.$who.' again.',
+            $checks['checking'] => $checks['customer_action'],
+            $checks['manual_queued'] => trim('A manual check is queued. '.$checks['customer_action']),
+            $checks['customer_action'] !== null => $checks['customer_action'],
+            $checks['next_reason'] === null => null,
+            $action === null => 'Contact '.$who.' to confirm the result.',
+            default => 'Contact '.$who.' if this check can’t confirm the result.',
         };
-        $guard = $action === null ? null : ($action->getName() === 'resume_reads'
-            ? 'Check now queues a status check for the original transfer.'
-            : 'Check now reads the status of the original transfer.');
-        $detail = $checks['checking'] || $checks['manual_queued'] ? $customerAction : $guard;
         $last=$checks['last_at']===null
-            ? ($checks['last_result']===null ? Value::state(State::NotReadYet,Reader::Staff,'No transfer result is recorded.') : RequestRows::text($checks['last_result']))
+            ? ($checks['last_result']===null ? Value::state(State::NotReadYet,Reader::Staff) : RequestRows::text($checks['last_result']))
             : Value::fact(Fact::date($checks['last_at'],Reader::Staff),$checks['last_result']);
         $next = match (true) {
             $checks['checking'] => Value::state(State::Checking, Reader::Staff),
@@ -259,10 +252,11 @@ class ViewOperation extends RecordDetailPage
             $checks['next_at'] !== null => Value::fact(Fact::date($checks['next_at'], Reader::Staff)),
             default => RequestRows::text('None scheduled', $checks['next_reason']),
         };
+        $nextRow = Row::make('Next check',$next);
         return [
-            Row::noticeText('request',RequestRows::text($plan,$detail),$action),
+            ...($plan === null ? [] : [Row::noticeText('request',RequestRows::text($plan),$action)]),
             Row::make('Last check',$last),
-            Row::make('Next check',$next),
+            $plan === null && $action !== null ? $nextRow->actions($action) : $nextRow,
         ];
     }
     /** A renewal's attempt facts, read once by each part of the page that shows them: sections, rail and answer.
@@ -290,7 +284,7 @@ class ViewOperation extends RecordDetailPage
         return match (RequestFacts::answerState($op)) {
             'unclear'=>RequestRows::text('No clear answer',trim(($n=(int)($op->action==='renew'?($op->policy['renewal_polls']??0):($op->policy['reconciliation']['polls']??0)))>0
                 ?$n.' '.($n===1?'check':'checks').' of '.$history.'.':'').($last?' Last read '.$last.'.':'')),
-            default=>Value::state(State::NotReadYet,Reader::Staff,'Waiting for the registrar\'s answer.'),
+            default=>Value::state(State::NotReadYet,Reader::Staff),
         };
     }
     /** A row whose value names a record gets the link to it. */

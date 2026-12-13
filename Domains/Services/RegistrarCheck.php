@@ -189,14 +189,14 @@ final class RegistrarCheck
         $next = isset($check['next_at']) ? self::at((int) $check['next_at']) : null;
         return match ($check['outcome'] ?? null) {
             'awaiting_answer' => self::answerWords($check),
-            'checked' => ['title' => 'Registrar checked', 'body' => $completed ? 'The request is complete. Open the domain for its details.'
+            'checked' => ['title' => 'Registrar checked', 'body' => $completed ? null
                 : self::STILL.' '.self::checkedNext($check)],
             'deferred' => ($check['reason'] ?? null) === 'scheduled'
                 ? ['title' => $next ? 'Check scheduled' : 'Checks stopped', 'body' => self::checkedNext($check)]
                 : ['title' => 'Check delayed', 'body' => (($check['reason'] ?? null) === 'send_guard' ? 'Our sending settings paused this check.' : 'Our check limit was reached.')
                 .($next ? ' The next check is at '.$next.'.' : ' Contact support to restart checks.')],
-            'not_checked' => ['title'=>'Registrar check pending','body'=>'Use Check status to check the original attempt.'],
-            'scheduled' => ['title' => 'Status checks restarted', 'body' => 'The system will check again on its next turn.'],
+            'not_checked' => ['title'=>'Registrar check pending','body'=>null],
+            'scheduled' => ['title' => 'Status checks restarted', 'body' => null],
             default => ['title' => 'Cannot check registrar', 'body' => $next ? self::checkedNext($check) : 'We could not get an answer from the registrar. Support can check the original order.'],
         };
     }

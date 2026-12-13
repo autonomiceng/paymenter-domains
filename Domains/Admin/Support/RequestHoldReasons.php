@@ -65,10 +65,10 @@ final class RequestHoldReasons
             $blocked=\Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::UNREADABLE;
         }
         $account=RequestReads::account($op)['account'];
-        if(in_array($kind,['unsupported','outcome','unknown'],true)){$blocked=$owner.' must '.$step.'; releasing this hold cannot resolve its cause.';}
+        if(in_array($kind,['unsupported','outcome','unknown'],true)){$blocked=ucfirst($step).'.';}
         if(ComplimentaryCosts::awaitingApproval($op)){
             [$owner,$step,$link,$label]=['Staff with domain cost and funding access','approve the registrar cost on the domain page','domain',null];
-            $blocked='The registrar cost needs approval; '.$owner.' must '.$step.'.';
+            $blocked='Approve the registrar cost on the domain page first.';
         }
         if($kind==='profile'){
             $blocked=ContactProfileHold::releaseBlocked($op);
@@ -96,7 +96,7 @@ final class RequestHoldReasons
                 $blocked=$owner.' must '.$step.' before this order can retry.';
             }
         }
-        return ['kind'=>$kind,'owner'=>$owner,'step'=>$step,'body'=>$owner.' must '.$step.'.','link'=>$link,'link_label'=>$label,'blocked'=>$blocked];
+        return ['kind'=>$kind,'owner'=>$owner,'step'=>$step,'body'=>($owner==='Staff'?ucfirst($step):$owner.' must '.$step).'.','link'=>$link,'link_label'=>$label,'blocked'=>$blocked];
     }
     public static function releaseBlocked(Operation $op): ?string
     {return $op->state==='held'?self::for($op)['blocked']:null;}

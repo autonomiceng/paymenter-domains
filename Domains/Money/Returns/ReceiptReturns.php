@@ -283,7 +283,7 @@ final class ReceiptReturns
                         $money=InvoiceMoney::load($l,(int)$op->invoice_id);
                         if(self::plans($op,$money)!==$plans){throw new OperationRefused(OperationFailure::PaymentReview,'Payment return changed. Refresh the request and review its payments before retrying.');}
                         if(isset($money['released'][$op->id][$a['key']])){return 0;}
-                        $e=InvoiceMoney::ledgerAllocation($money,$a,$a['gateway_key']??$a['key'])??throw new OperationRefused(OperationFailure::PaymentReview,'Payment return records do not agree. Reconcile them with the gateway before retrying.');
+                        $e=InvoiceMoney::ledgerAllocation($money,$a,$a['gateway_key']??$a['key'])??throw new OperationRefused(OperationFailure::PaymentReview,'Refund records don’t match. Check the invoice payments against the payment provider’s records.');
                         if($e['state']!=='void'){return 0;}
                         InvoiceMoney::requireDebt($money);
                         if($money['ownerHold']||InvoiceMoney::returnBlocked($money)){return 0;}

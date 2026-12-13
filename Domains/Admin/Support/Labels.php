@@ -190,7 +190,7 @@ final class Labels
             'read_deferred'=>'Check delayed. It runs again later.','departure_registry'=>'Public registry check queued','departure_recheck'=>'Registrar recheck queued',
             'srv'=>'SRV records',
             'resolver_failed'=>'DNS resolver failed','invalid_answer'=>'DNS answer invalid','ambiguous_empty'=>'DNS answer incomplete',
-            'registrar_price_increased'=>'Not sent: the registrar price is above the limit saved with the order. Cancel'.($complimentary?'':' and refund').', or use Release hold after the price falls.',
+            'registrar_price_increased'=>'Not sent: registrar price above the order’s limit. Cancel'.($complimentary?'':' and refund').', or release once it falls.',
             'actual_cost_overrun'=>'Registrar cost is above the spending limit.','below_cost'=>'Registrar cost exceeds retail price',
             'confirmed'=>'Confirmed','correction_required'=>'Corrections needed','original_attempt_unresolved'=>'First try has no result yet.',
             'resumed'=>'Status checks resumed','transfer_rejection_contradiction'=>'Registrar says rejected, our records disagree.',

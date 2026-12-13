@@ -54,7 +54,7 @@ final class EnomAnswerAction
             // support, unless the last check could not reach the registrar.
             ->visible(fn()=>Staff::can(Staff::POLICY)&&Staff::can(Review::permission('enom_answer'))&&Answers::ready($op,app(Clock::class)->now())
                 &&(!\Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::scheduled($op)||($op->policy['status_check']['outcome']??null)==='unavailable')&&($identity??Answers::reviewIdentity($op))!==''&&$outcomes()!==[])
-            ->modalDescription('Record what '.$registrar.' support found for Request #'.$id.'. Saving sends nothing to '.$registrar.'.')
+            ->modalDescription('Saving sends nothing to '.$registrar.'.')
             ->modalSubmitActionLabel('Record answer')->schema([
                 Hidden::make('review_key')->default(fn()=>Review::ticket((int)Auth::id(),$server,null,'enom_answer',$stamp)),
                 Hidden::make('operation_id')->default($id)->required(),
@@ -62,7 +62,7 @@ final class EnomAnswerAction
                 Section::make('1. What '.$registrar.' support said')->contained(false)->schema([
                     Select::make('outcome')->label('Result')->required()->live()->options($outcomes),
                     TextInput::make('order_reference')->default(fn()=>$transfer?($op->acquisitionAttempt()?->reply()['evidence']['evidence']['transferReference']??null):(Answers::capturedReference($op)??($unproven?$op->provider_order_id:null)))->label(fn($get)=>$get('outcome')==='transfer_rejected'&&$op->registrar_key==='enom'?'Enom transfer number':'Order number')
-                        ->helperText(fn($get)=>$get('outcome')==='not_processed'?'Leave blank when there was no order.':'As support gave it. Saving it sends no new order.')->maxLength(20)
+                        ->helperText(fn($get)=>$get('outcome')==='not_processed'?'Leave blank when there was no order.':'As support gave it.')->maxLength(20)
                         // The saved order number is not sent with a Not processed answer; the answer keeps it from the request.
                         ->visible(fn($get)=>!($get('outcome')==='not_processed'&&$unproven)),
                     TextInput::make('processed_at')->label('Processing time')->required()
@@ -72,9 +72,9 @@ final class EnomAnswerAction
                         ->visible(fn($get)=>$get('outcome')==='transfer_rejected'&&$op->registrar_key==='namesilo')
                         ->helperText('As support gave it.'),
                     TextInput::make('charge')->label('Charge (USD)')->required()->visible(fn($get)=>$get('outcome')==='transfer_rejected')
-                        ->helperText($charge.'The final charge for this transfer, including zero.'),
+                        ->helperText($charge.'Final charge, 0 if none.'),
                     TextInput::make('registrar_refund')->label('Refund (USD)')->required()->visible(fn($get)=>$get('outcome')==='transfer_rejected')
-                        ->helperText($refund.'The settled refund, including zero. The customer gets their full payment back. We cover one failed fee.'),
+                        ->helperText($refund.'Registrar refund, 0 if none. The customer gets a full refund. We cover one failed fee.'),
                 ]),
                 Section::make('2. The support ticket')->contained(false)->schema([
                     TextInput::make('case_reference')->label('Case number')->maxLength(128)
@@ -86,12 +86,9 @@ final class EnomAnswerAction
                                 .($order ? ' Include order '.$order['reference'].' in the reply.' : '').' Leave out passwords and keys.'
                             : 'Paste the reply from support. Leave out passwords and keys.'),
                     // One confirmation. On a transfer it also states the result and amounts are final, which the writer requires.
-                    Checkbox::make($conflict ? 'all_orders_reviewed' : 'confirmed')->label(fn($get)=>$conflict && $get('outcome') !== 'accepted'
-                        ? $registrar.' support checked every order that could match this request and explained the conflicting records. The result and any amounts above are final.'
-                        : ($transfer?$registrar.' support confirmed this account and request, that the transfer cannot complete later, and that the charge and refund are final'
-                            :($op->action === 'register' && $get('outcome') === 'not_processed'
-                                ? $registrar.' support confirmed there was no order or charge and this request cannot complete later'
-                                : $registrar.' support checked this account and request, including whether an order or charge was made')))->accepted()->required(),
+                    Checkbox::make($conflict ? 'all_orders_reviewed' : 'confirmed')->label(fn($get)=>$registrar.' support '
+                        .($conflict && $get('outcome') !== 'accepted' ? 'checked all matching orders, explained the conflict and ' : '')
+                        .($transfer?'confirmed the rejection, charge and refund are final.':'confirmed this result is final.'))->accepted()->required(),
                 ]),
             ])->action(function(array $data)use($server,$registrar,$transfer,$conflict):void{
                 try{
@@ -99,9 +96,9 @@ final class EnomAnswerAction
                     if($transfer){$data['final_confirmed']=($data['confirmed']??false)===true;}
                     $r=new Review((int)Auth::id(),$server,null,'enom_answer',(string)($data['review_key']??''),'Recorded '.$registrar.' support answer');
                     app(StaffSettingsWrites::class)->run($r,$data);
-                    Notification::make()->success()->title($registrar.' answer recorded')->body('Processed orders are checked again. Failed orders use the existing payment return.')->send();
+                    Notification::make()->success()->title($registrar.' answer recorded')->send();
                 }catch(\Throwable $e){
-                    Notification::make()->danger()->title('Could not finish recording the answer')->body($e instanceof \DomainException?$e->getMessage():'Reload the page. If the answer was saved, payment recovery will continue automatically.')->send();
+                    Notification::make()->danger()->title('Could not finish recording the answer')->body($e instanceof \DomainException?$e->getMessage():'Reload the page to see if it saved.')->send();
                 }
             });
     }

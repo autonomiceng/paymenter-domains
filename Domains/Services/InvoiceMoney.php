@@ -32,7 +32,7 @@ final class InvoiceMoney
     {
         ksort($split,SORT_NUMERIC);
         $key='domains-credit:'.$op.':'.$increment.':'.$credit.':'.implode(',',array_map(fn($id,$minor)=>$id.'.'.$minor,array_keys($split),$split));
-        if(strlen($key)>255){throw new OperationRefused(OperationFailure::PaymentReview,'This credit movement names too many payments. Review the invoice before retrying.');}
+        if(strlen($key)>255){throw new OperationRefused(OperationFailure::PaymentReview,'Too many payments for one credit. Check the invoice payments.');}
         return $key;
     }
     /** [operation, cause, Credit id, payment id => minor] of a key creditKey() wrote; null for any other text. */
@@ -52,7 +52,7 @@ final class InvoiceMoney
         if(!$invoice->relationLoaded('adjustmentNotes')||$invoice->wasChanged('status')&&$invoice->status===Invoice::STATUS_CANCELLED){$invoice->setRelation('adjustmentNotes',$invoice->adjustmentNotes()->orderBy('id')->lockForUpdate()->get());}
         if ($invoice->status === Invoice::STATUS_CANCELLED) { self::requireDebt(self::debt(PricingRule::minor($invoice->total),true)); return; }
         if (DB::transactionLevel() < 1 || ($l['advisory']??true) || $op->state !== 'rejected' || !$l['operations']->contains(fn($row)=>$row===$op)) {
-            throw new OperationRefused(OperationFailure::PaymentReview,'No retained closure for this line. Close the request before waiving the debt.');
+            throw new OperationRefused(OperationFailure::PaymentReview,'Request closure isn’t confirmed. Check the request before crediting this invoice line.');
         }
         if (self::waiverNote($op,$invoice)!==null) { return; }
         $waivers=[];
@@ -63,7 +63,7 @@ final class InvoiceMoney
         }
         $minor=self::lineShares($invoice,PricingRule::minor($invoice->total),$waivers)[$op->invoice_item_id]??0;
         if ($minor<=0 || PricingRule::minor($invoice->total) < $minor) {
-            throw new OperationRefused(OperationFailure::PaymentReview,'The line debt cannot be waived. Review the invoice and adjustment notes before returning payment.');
+            throw new OperationRefused(OperationFailure::PaymentReview,'This invoice line can’t be credited. Check the invoice and credit notes.');
         }
         $note = new \App\Models\AdjustmentNote(['invoice_id'=>$invoice->id,'type'=>'credit','amount'=>PricingRule::decimal(-$minor),
             'description'=>'Waived domain line #'.$op->invoice_item_id,'status'=>\App\Enums\AdjustmentNoteStatus::Active]);
@@ -77,7 +77,7 @@ final class InvoiceMoney
     {
         $prices=$invoice->items->whereNotIn('id',$waived)->sortBy('id')->mapWithKeys(fn($row)=>[$row->id=>PricingRule::minor($row->price)*(int)$row->quantity])->filter(fn($minor)=>$minor>0)->all();
         $issued=array_sum($prices);$shares=$remainders=[];
-        if($debt<0||(!$issued&&$debt!==0)){throw new OperationRefused(OperationFailure::PaymentReview,'The line debt cannot be allocated. Review the invoice and adjustment notes before retrying.');}
+        if($debt<0||(!$issued&&$debt!==0)){throw new OperationRefused(OperationFailure::PaymentReview,'The invoice total doesn’t match its lines. Check the invoice and credit notes.');}
         foreach($prices as $id=>$price){
             $weighted=bcmul((string)$debt,(string)$price,0);
             $shares[$id]=(int)bcdiv($weighted,(string)$issued,0);
@@ -426,7 +426,7 @@ final class InvoiceMoney
             [$op,$increment,$credit,$split]=self::creditParts($key)??throw $disagree();
             $recovery=str_starts_with($increment,'recovery:');
             if(!array_key_exists($op,$to)||array_diff_key($split,$receipts)||array_sum($split)!==abs($minor)||($minor>0)!==$recovery){
-                throw new OperationRefused(OperationFailure::PaymentReview,'Unmatched domain credit transfer. Reconcile the retained return history.');
+                throw new OperationRefused(OperationFailure::PaymentReview,'Account credit doesn’t match the refund. Check the invoice payments and credit history.');
             }
             foreach($split as $id=>$share){$receipts[$id][$recovery?'recovered':'credit']+=$share;}
             $moved[$op][$increment]=['credit'=>$credit,'split'=>$split,'at'=>$at,'key'=>$key];

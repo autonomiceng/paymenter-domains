@@ -21,7 +21,7 @@ final readonly class ReturnOutcome
     {
         if($op->return_to===null&&$money===null){return new self([],[],0,null);}
         try{$money??=InvoiceMoney::project((int)$op->invoice_id);}
-        catch(\Throwable $e){return new self([],[],0,new OperationRefused(OperationFailure::PaymentReview,'Payment return records do not agree. Reconcile them with the gateway before retrying.',$e));}
+        catch(\Throwable $e){return new self([],[],0,new OperationRefused(OperationFailure::PaymentReview,'Refund records don’t match. Check the invoice payments against the payment provider’s records.',$e));}
         $plans=$money['returns'][$op->id]??[];$released=$money['released'][$op->id]??[];$active=$releasedAt=[];
         foreach($plans as &$p){
             foreach($p['allocations'] as $i=>$a){

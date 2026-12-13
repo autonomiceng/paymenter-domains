@@ -11,7 +11,7 @@ final class ManagementCheck
     public const CONFIRMED='Registrar checked';
     public const UNCONFIRMED='Still unconfirmed';
     /** A status read can't recover an email acceptance the send's own reply never saved. */
-    public const EMAIL="The registrar's reply to the email request was not saved, so a status check can't show whether the email was sent. Ask the customer whether the auth code email arrived.";
+    public const EMAIL="We can't tell if the auth code email was sent. Ask the customer if it arrived.";
     /** @return ?array{title:string,at:string,detail:string,body:string,confirmed:bool} Null for other requests or before any read. */
     public static function words(Operation $op): ?array
     {
