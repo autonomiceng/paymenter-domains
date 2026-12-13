@@ -15,70 +15,72 @@ final class RequestHoldReasons
     public static function for(Operation $op): array
     {
         $account=RequestReads::account($op)['account'];
-        $staff=[null,null,'review the saved order'];
-        $orders=$account?->processing_enabled?$staff:['registrars','Go to Orders switch'];
-        $outcome=['domain',null,'check the original result at the registrar',null,'Check the original registrar result before retrying.'];
+        $staff=['step'=>'review the saved order'];
+        $registrar=['link'=>'registrars','link_label'=>'Open account'];
+        $orders=['link'=>'registrars','link_label'=>'Go to Orders switch'];
+        $domain=['link'=>'domain'];
+        $outcome=$domain+['step'=>'check the original result at the registrar','blocked'=>'Check the original registrar result before retrying.'];
         $profile=ContactProfileHold::CODE===$op->safe_code?ContactProfileHold::releaseBlocked($op):null;
         $fix=match($op->safe_code){
             'staff_review_required'=>$staff,
-            'new_account_review_required'=>[null,null,null,null,NewAccountLimits::read()===null?NewAccountLimits::UNREADABLE:null],
+            'new_account_review_required'=>['blocked'=>NewAccountLimits::read()===null?NewAccountLimits::UNREADABLE:null],
             'pre_send_interrupted','renewal_term_refused','registry_details_unsupported','acquisition_definitely_unsent'=>OperationActions::relevant('release',$op)?$staff:$outcome,
-            'processing','processing_off'=>$orders,
-            'funding','balance','registrar_balance_insufficient_or_unknown','registrar_balance_insufficient'=>['registrars','Go to balance',null,BalanceRetries::MESSAGE],
+            'processing','processing_off'=>$account?->processing_enabled?$staff:$orders,
+            'funding','balance','registrar_balance_insufficient_or_unknown','registrar_balance_insufficient'=>['link'=>'registrars','link_label'=>'Go to balance','line'=>BalanceRetries::MESSAGE],
             'awaiting_acceptance','write_disabled','write_acceptance_required','renewal_acceptance_required','late_renewal_paused','grace_capability_unaccepted'=>
-                ['registrars','Go to System checks',null,'Ask the site administrator to enable this request type on the registrar account.'],
+                ['feature'=>true,'link'=>'registrars','link_label'=>'Go to System checks','line'=>'Ask the site administrator to enable this request type on the registrar account.'],
             'authority','renewal_authority_invalid','renewal_binding_changed','claim_authority_invalid','seal_authority_invalid','registration_authority_changed',
             'configuration_unavailable','configuration_unverified','transfer_setup_review_required','enom_test_transfer_setup_required','enom_test_setup_required',
-            'namesilo_account_guard','binding_mismatch','account_unavailable'=>['registrars','Open account','check the registrar account connection'],
-            'contact_details_required','registration_correction_required','registration_evidence_required'=>['domain',null,null,'Ask the customer to complete the missing details on the order page.'],
-            ContactProfileHold::CODE=>$profile===null&&ContactProfileHold::unsent($op,retry:true)?[null,null,'check the saved contact details']:['registrars','Open account','check contact creation for this NameSilo account',null,$profile],
-            'invoice_unpaid','renewal_invoice_unpaid','balance_retry_funding_changed'=>['invoice',null,null,'Check the invoice for missing payments or pending returns.'],
-            'renewal_funding_or_authority','automatic_spend_paused','renewal_spend_paused','renewal_anchor_changed','balance_retry_authority_changed','balance_retry_setup_changed','nameservers_required'=>['domain',null,'check the domain settings'],
-            'cost','renewal_cost_unconfirmed','registrar_price_missing'=>['registrars','Open account',null,'Check the registrar account for the missing price.'],
-            'registrar_price_increased','renewal_cost_overrun'=>['domain',null,null,'Check the spending limit on the domain because the registrar price increased.'],
-            'reads','registrar_read_failed','renewal_reads_unavailable','read_failed','read_exception','read_deadline','read_no_evidence','usd_balance_required','enom_test_transfer_usd_balance_required'=>[null,null,'check the registrar account'],
+            'namesilo_account_guard','binding_mismatch','account_unavailable'=>$registrar+['step'=>'check the registrar account connection'],
+            'contact_details_required','registration_correction_required','registration_evidence_required'=>$domain+['line'=>'Ask the customer to complete the missing details on the order page.'],
+            ContactProfileHold::CODE=>$profile===null&&ContactProfileHold::unsent($op,retry:true)?['step'=>'check the saved contact details']:$registrar+['step'=>'check contact creation for this NameSilo account','blocked'=>$profile],
+            'invoice_unpaid','renewal_invoice_unpaid','balance_retry_funding_changed'=>['link'=>'invoice','line'=>'Check the invoice for missing payments or pending returns.'],
+            'renewal_funding_or_authority','automatic_spend_paused','renewal_spend_paused','renewal_anchor_changed','balance_retry_authority_changed','balance_retry_setup_changed','nameservers_required'=>$domain+['step'=>'check the domain settings'],
+            'cost','renewal_cost_unconfirmed','registrar_price_missing'=>$registrar+['line'=>'Check the registrar account for the missing price.'],
+            'registrar_price_increased','renewal_cost_overrun'=>$domain+['line'=>'Check the spending limit on the domain because the registrar price exceeds it.'],
+            'reads','registrar_read_failed','renewal_reads_unavailable','read_failed','read_exception','read_deadline','read_no_evidence','usd_balance_required','enom_test_transfer_usd_balance_required'=>['step'=>'check the registrar account'],
             'write_rate_limited','renewal_rate_limited','enom_test_call_cap','enom_test_transfer_call_cap','enom_test_management_call_cap','enom_test_renewal_call_cap'=>
-                ['registrars','Open account',null,'Ask the site administrator to check the registrar request limit that stopped this order.'],
-            'owner','provider_membership_unconfirmed','domain_not_in_account'=>['registrars','Open account','verify the domain belongs to this registrar account'],
-            'provider_auto_renew_unconfirmed','renewal_state_unconfirmed','state','target_changed'=>['domain',null,'check the domain at the registrar'],
-            'name_unavailable','premium_name'=>['domain',null],
-            'order_not_supported','term','renewal_restore_refused'=>['domain',null,null,'Review cancellation on the domain page because this order is not supported.','Cancel this unsupported order on the domain page.'],
+                $registrar+['line'=>'Ask the site administrator to check why our request limit stopped this order.'],
+            'owner','provider_membership_unconfirmed','domain_not_in_account'=>$registrar+['step'=>'verify the domain belongs to this registrar account'],
+            'provider_auto_renew_unconfirmed','renewal_state_unconfirmed','state','target_changed'=>$domain+['step'=>'check the domain at the registrar'],
+            'name_unavailable','premium_name'=>$domain,
+            'order_not_supported','term','renewal_restore_refused'=>$domain+['line'=>'Review cancellation on the domain page because this order is unsupported.','blocked'=>'Cancel this unsupported order on the domain page.'],
             'prior_attempt','reconciliation_required','renewal_prior_outcome_unresolved','management_unconfirmed','renewal_confirmation_required','renewal_definitely_unsent','management_definitely_unsent'=>$outcome,
-            default=>['domain',null,null,$op->safe_code==='transfer_not_registered'?'Check the domain at the registry because it could not be found.':'Check the request history for the missing hold reason.','Review the request history on the domain page before retrying.'],
+            default=>$domain+['step'=>'check the request history on the domain page','blocked'=>'Review the request history on the domain page before retrying.'],
         };
-        [$link,$label,$step,$line,$blocked]=$fix+[null,null,null,null,null];
-        if(ComplimentaryCosts::awaitingApproval($op)){$blocked='Registrar cost needs approval on the domain page.';}
-        if($blocked===null&&$account!==null&&$op->state==='held'&&ContactStepRetries::waitsForOrders($op,(bool)$account->processing_enabled)){
-            [$link,$label]=$orders;$blocked=self::ORDERS_FIRST;
+        if (ComplimentaryCosts::awaitingApproval($op)) { $fix=$domain+['blocked'=>'Registrar cost needs approval on the domain page.']; }
+        if (!isset($fix['blocked']) && $account && $op->state==='held' && ContactStepRetries::waitsForOrders($op,(bool)$account->processing_enabled)) {
+            $fix=$orders+['blocked'=>self::ORDERS_FIRST];
         }
-        if($label==='Go to System checks'&&$account){
+        if (isset($fix['feature']) && $account) {
             $feature=match($op->action){'register'=>'registration','transfer'=>'transfer','renew'=>'renewal',default=>'management'};
             $test=$account->environment==='test';
             $key=$op->registrar_key==='namesilo'?'domains.namesilo_'.($test?'test':'live').'.'.$feature:'domains.'.($test?'enom_writes':'enom_live').'.'.$feature;
             if(config($key,$op->registrar_key==='namesilo'&&$test)!==true){
-                $blocked='Ask the site administrator to enable this request type on the site.';
-            } elseif ($blocked===null && $op->safe_code==='write_disabled' && $feature==='registration'
+                $fix['blocked']='Ask the site administrator to enable this request type on the site.';
+            } elseif (!isset($fix['blocked']) && $op->safe_code==='write_disabled' && $feature==='registration'
                 && $op->registrar_key==='namesilo' && $account->environment==='live' && Accounts::nameSiloLiveContactCreationDisabled($feature)) {
-                $link=$label=null;
-                $blocked='Ask the site administrator to turn on Management in the NameSilo Live site configuration.';
+                $fix['link']=$fix['link_label']=null;
+                $fix['blocked']='Ask the site administrator to turn on Management in the NameSilo Live site configuration.';
             }
-            $line=$blocked??$line;
+            $fix['line']=$fix['blocked']??$fix['line'];
         }
-        return compact('link','blocked','step','line')+['link_label'=>$label];
+        return $fix+['link'=>null,'link_label'=>null,'blocked'=>null];
     }
     public static function notice(Operation $op,array $recovery,?string $reason): array
     {
-        if (!($step=$recovery['step'])) { return ['title'=>$recovery['line']]; }
+        if (!isset($recovery['step'])) { return ['title'=>$recovery['line']??null]; }
         $cause=match(true){
             $op->safe_code===ContactProfileHold::CODE=>'NameSilo did not confirm the contact that passed our checks',
             $op->safe_code==='staff_review_required'=>null,
             $op->safe_code==='namesilo_account_guard'=>'We could not verify the NameSilo account',
             $op->safe_code==='renewal_funding_or_authority'=>'The renewal settings changed',
             $op->safe_code==='registration_authority_changed'=>'The registrar account changed during the request',
+            'transfer_not_registered'=>'The domain could not be found at the registry',
             default=>ListNote::clause($reason),
         };
-        $prefix=$cause?$cause.', so ':'';
-        return ['title'=>ucfirst($prefix.$step).'.','fallback'=>ucfirst($prefix.'ask domain staff to '.$step).'.'];
+        $prefix=$cause?$cause.', so ':''; $step=$recovery['step'];
+        return ['title'=>ucfirst($prefix.$step).'.','fallback'=>$recovery['link']===null && $recovery['blocked']===null?ucfirst($prefix.'ask domain staff to '.$step).' and release the hold.':null];
     }
     public static function releaseBlocked(Operation $op): ?string
     {return $op->state==='held'?self::for($op)['blocked']:null;}

@@ -49,8 +49,8 @@ final class PaidUncertainty
         }
         if ($step) { return $notice+$step; }
         if ($check=ManagementCheck::words($op)) {
-            $change=$check['detail']===ManagementCheck::EMAIL?[]:['management'=>true,'fallback'=>'Ask domain staff to check this change with the registrar.'];
-            return $notice+['title'=>$check['detail'],'last_check'=>$check['at']]+$change;
+            return $notice+['management'=>true,'title'=>$check['detail'],'last_check'=>$check['at'],
+                'fallback'=>$check['detail']===ManagementCheck::EMAIL?null:'Ask domain staff to check this change with the registrar.'];
         }
         return $notice+['title'=>self::holdSummary($op)??$facts['outcome'],'unconfirmed'=>true,
             'fallback'=>'Ask staff to check status with '.self::registrar($op).' for this unconfirmed request.'];

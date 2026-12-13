@@ -247,11 +247,11 @@ class ViewOperation extends RecordDetailPage
             // A staff read keeps its actor and time in History, with its outcome beside the control or in History.
             foreach (array_reverse($this->history??[],true) as $i=>$event) {
                 if (($event['read']??null)!==$last) { continue; }
-                if (isset($notice['management']) && $lead) { $this->history[$i]['event']='Status check'; }
+                if (isset($notice['management']) && ($lead || !isset($notice['fallback']))) { $this->history[$i]['event']='Status check'; }
                 $last=null;
                 break;
             }
-            if ($last!==null && !$lead && isset($notice['management'])) { $result=$notice['title']; }
+            if ($last!==null && !$lead && isset($notice['management'],$notice['fallback'])) { $result=$notice['title']; }
         }
         if (isset($notice['transfer'])) {
             $cause=$checks['checking']||$checks['manual_queued']?null:($checks['next_reason']??$line);
