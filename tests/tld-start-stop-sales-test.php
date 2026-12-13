@@ -92,7 +92,7 @@ $case('conditional confirmation',static function()use($reset,$t):void{
 $case('term-limit recovery',static function()use($reset,$t,$catalogue):void{
     $reset(['sell'=>true,'longest'=>1],false);
     $step=$catalogue->recovery(collect([$t->fresh()]),'register',3)[$t->server_id.':com'];
-    expect(str_contains($step['next'],'Edit terms')&&!str_contains($step['next'],'Start selling'),'Term-limit recovery names the available editor');
+    expect(str_contains($step['next'],'Edit selected')&&!str_contains($step['next'],'Start selling'),'Term-limit recovery names the available editor');
 });
 $case('paused readiness',static function()use($reset,$actor,$t,$binding,$ports,$now):void{
     $reset(['sell'=>true,'transfers'=>true],true);

@@ -138,7 +138,7 @@ class WhatYouSell extends Page implements HasTable
     public function canSeeCosts(): bool {return $this->may(Staff::COSTS);}
     /** Rights behind Edit terms; the page and refusals elsewhere ask the same list. */
     private static function editRights(): array {return [Staff::POLICY,Review::permission('acceptance')];}
-    public static function editStep(string $action,string ...$extra): string
+    public static function editStep(string $action='Tick the ending in What you sell and use Edit selected.',string ...$extra): string
     {return StaffGrants::step($action,Staff::VIEW,...self::editRights(),...$extra);}
     private function mayEdit(): bool {return collect(self::editRights())->every(fn($p)=>$this->may($p));}
     public function canEdit(): bool {return $this->account!==self::ALL&&$this->mayEdit();}

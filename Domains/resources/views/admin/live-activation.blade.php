@@ -3,13 +3,12 @@
     @if (array_key_exists('retained_off', $summary))
         <dl class="domains-card"><div><dt>TLDs kept Off</dt><dd>
             @forelse (array_slice($summary['retained_off'], 0, 10) as $tld)
-                <p>{{ $tld }} transfers<span class="domains-sub">Turned off by staff. Activation keeps this choice. Use Edit terms in What you sell to change it.</span></p>
-            @empty
-                None
-            @endforelse
+                <p>{{ $tld }} transfers</p>
+            @empty None @endforelse
             @if (count($summary['retained_off']) > 10)
-                <p>{{ count($summary['retained_off']) - 10 }} more TLDs kept Off. Review them in What you sell.</p>
+                <p>{{ count($summary['retained_off']) - 10 }} more TLDs kept Off.</p>
             @endif
+            @if ($summary['retained_off'])<p class="domains-sub">Turned off by staff. Activation keeps this choice. {{ \Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell::editStep() }}</p>@endif
         </dd></div></dl>
     @endif
     @if ($summary['missing'])

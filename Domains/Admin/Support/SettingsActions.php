@@ -6,7 +6,7 @@ use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState,Pricing,SalesSetup,TermSupport};
-use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\SettingsCatalogue;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{NextSteps,SettingsCatalogue};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferTerms, ReviewedPublication};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness;
@@ -510,9 +510,7 @@ final class SettingsActions
         return match($row['hold']){
             'below_cost'=>TldFacts::BELOW_COST.': not sold. '.TldFacts::FIXES[TldFacts::BELOW_COST],
             'staff_stopped'=>'Sales are off.',
-            'staff_term_stopped'=>$row['action']==='transfer'
-                ?'Transfers are off. '.($steps['transfer']??=WhatYouSell::editStep('Check Edit terms in What you sell.'))
-                :'This term is off. '.($steps['register']??=WhatYouSell::editStep('Check the longest registration term in Edit terms.')),
+            'staff_term_stopped'=>NextSteps::stoppedTerm($row['action'],$steps),
             'renewal_stopped'=>'Renewals are off for this TLD. Check its sales settings.',
             'seller_changed'=>'This account is not set to sell this action.',
             'account_unavailable'=>'Check setup on Registrar account.',
