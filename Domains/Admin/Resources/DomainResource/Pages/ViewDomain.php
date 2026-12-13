@@ -539,7 +539,7 @@ class ViewDomain extends RecordDetailPage
      * state alone for families with no saved value (Domain settings, SRV), with SRV's change line. */
     private function familyRow(array $family, ?array $fact, array $side, ?array $progress = null): Row
     {
-        if ($fact===null) {
+        if ($fact===null||($family['state']==='unsupported'&&empty($family['read_stopped'])&&!isset($fact['progress']))) {
             $row=Row::make($family['label'],DomainRows::family($family))->key('fact_'.md5($family['label']));
             return $progress===null?$row:DomainRows::progress($row,$progress);
         }

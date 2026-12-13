@@ -20,7 +20,7 @@ $check($values===['192.0.2.10','hosting.example.com','0 issue "ca.example"'],'DN
 $check($dom->query('//tbody/tr[@data-read-only]')->length===3,'Records without edit actions retain their read-only state');
 $check($dom->query('//tbody/tr//input | //tbody/tr//button | //tbody/tr//a[@href] | //tbody/tr//select | //tbody/tr//textarea')->length===0,'Records without edit actions expose no edit controls');
 $dom=storefrontDom($staff);
-foreach(['contacts'=>'Partial','nameservers'=>'Complete','glue'=>'Unsupported','dns'=>'Not read'] as $kind=>$value){
+foreach(['contacts'=>'Partial','nameservers'=>'Complete','glue'=>\Paymenter\Extensions\Servers\Domains\Presentation\State::NotSupported->label(),'dns'=>'Not read'] as $kind=>$value){
     $check($dom->query('//*[@data-record-family="'.$kind.'"][normalize-space(.)="'.$value.'"]')->length===1,'Staff record family reports '.$kind.' as '.$value);
 }
 // An unread family and a failed read need different next steps, even without a skin.

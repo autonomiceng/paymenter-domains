@@ -77,6 +77,7 @@
 @php($fold = $title === 'DNS' && $foldAdvanced)
 <x-domains::customer.section :id="$loop->first ? 'settings' : 'dns-settings'" :title="$title">
 <x-slot:head>
+@if ($title === 'DNS' && isset($recordFamilies['record_note']))<p class="domains-hint">{{ $recordFamilies['record_note'] }}</p>@endif
 @if ($loop->first)
 @if (($recordFamilies ?? null) && $recordFamilies['stale'] && !($recordFamilies['initial_read_pending'] ?? false) && !$readHeld && !$unreadRows)<p class="domains-hint">Waiting for a registrar update.</p>@endif
 @if (($recordFamilies ?? null) && !$readHeld)@include('domains::partials.record-read-note', ['recordFamilies' => $recordFamilies])@endif

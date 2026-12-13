@@ -4,6 +4,8 @@ declare(strict_types=1);
 // A domain on outside nameservers has no NameSilo DNS records or DNSSEC to read. Refresh reads its contacts and glue in
 // full and never holds it for the record families, which NameSilo refuses for such a domain.
 require __DIR__.'/Support/management-namesilo.php';
+use Paymenter\Extensions\Servers\Domains\Admin\Support\DomainRows;
+use Paymenter\Extensions\Servers\Domains\Presentation\{RecordFamilies,State};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ObservationReader;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,DomainObservation,ObservationSchema};
@@ -28,4 +30,8 @@ $record=ObservationRecords::current($d->fresh());
 same(['complete','complete'],[$record['settings']['contacts']['state'],$record['families']['glue']['state']],'Contacts and glue are read in full');
 same(['listRegisteredNameServers','contactList'],array_values(array_unique(array_diff($asked,['getDomainInfo']))),'Refresh reads glue and contacts');
 same(['unsupported','unsupported'],[$record['expected_families']['dns'],$record['expected_families']['ds']],'DNS and DS records are not expected on outside nameservers');
+$rows=array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind');
+foreach (['dns','srv','ds'] as $kind) {
+    same(State::NotSupported,DomainRows::family($rows[$kind])->state,'External DNS has no stale record warning for '.$kind);
+}
 $nativeSuccessful=true; echo "NameSilo refresh on outside nameservers passed.\n";
