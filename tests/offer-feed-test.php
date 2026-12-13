@@ -50,7 +50,11 @@ $enomWire = new class implements Transport {
                     .'<Registration><Unit>Year</Unit><Minimum>1</Minimum><Maximum>5</Maximum><DNSRequired>True</DNSRequired></Registration>'
                     .'<Renewal><AutoRenewOnly>False</AutoRenewOnly></Renewal></tld></tlds></interface-response>';
             }
-            return $header.'<TLDs><TLD><TLD>'.$parameters['TLD'].'</TLD><Registration><Minimum>1</Minimum><Maximum>3</Maximum><Unit>year</Unit><DNSRequired>false</DNSRequired></Registration><ExtAttributes>'.($us ? 'true' : 'false').'</ExtAttributes><Renewal><AutoRenewOnly>false</AutoRenewOnly></Renewal></TLD></TLDs></interface-response>';
+            return $header.'<TLDs><TLD><TLD>'.$parameters['TLD'].'</TLD><Registration><Minimum>1</Minimum><Maximum>3</Maximum><Unit>year</Unit><DNSRequired>false</DNSRequired></Registration><ExtAttributes>'.($us || $parameters['TLD'] === 'app' ? 'true' : 'false').'</ExtAttributes><Renewal><AutoRenewOnly>false</AutoRenewOnly></Renewal></TLD></TLDs></interface-response>';
+        }
+        if ($command === ReadCommand::Attributes && $parameters['TLD'] === 'app') {
+            return $header.'<Attributes><Attribute><Name>app_agree</Name><Required>1</Required><IsChild>0</IsChild>'
+                .'<UserDefined>False</UserDefined><Options><Option><Value>Yes</Value></Option></Options></Attribute></Attributes></interface-response>';
         }
         if ($us && $command === ReadCommand::Attributes) {
             // GetExtAttributes lists the country as a child without inline choices.
@@ -98,6 +102,14 @@ foreach ([Environment::Test, Environment::Live] as $environment) {
     $pe = $feed->facts('pe', $context($binding, 2));
     same(['pe', range(1, 5), true, []], [$pe->tld(), $pe->facts->terms['register'], $pe->facts->requiresNameservers, $pe->facts->registryFields],
         'An uppercase Enom reply supplies terms and DNS requirements for the requested ending');
+    $app = $feed->facts('app', $context($binding, 2))->facts;
+    foreach (['register','renew','transfer'] as $action) {
+        expect($app->saleInputs('enom','app',$action,true), 'A single matching HTTPS acknowledgement permits '.$action);
+    }
+    same(TldFacts::UNSUPPORTED[0], OfferTerms::unsupportedCause($app, 'enom', 'dev'), 'An attribute for another TLD stays blocked');
+    $fields = $app->registryFields;
+    $fields[0]['options'][0]['requires'] = ['another_field'];
+    expect(!Paymenter\Extensions\Servers\Domains\Services\RegistryInputs::supported('enom','app',$fields), 'An unknown dependency stays blocked');
     $us = $feed->facts('us', $context($binding, 2))->facts;
     expect($us->saleInputs('enom', 'us', 'register', true), 'Enom can sell .us with an empty country child');
     same('18.0000', $rows['co.uk']->costs['register:2']->total, 'Compound suffix and annual-to-term exact total');
@@ -199,6 +211,10 @@ foreach ([Environment::Test, Environment::Live] as $environment) {
         }
         same(TldFacts::UNSUPPORTED[0], OfferTerms::unsupportedCause($restricted, 'namesilo', $ending), 'Staff see the registry details refusal');
     }
+    $nameSiloWire->rows['dev'] = $nameSiloWire->rows['com'];
+    $dev = $feed->facts('dev', $context($binding))->facts;
+    same([], $dev->registryFields, 'Standard NameSilo profile for .dev');
+    same($facts->terms, $dev->terms, 'All priced terms available with the HTTPS notice');
     $nameSiloWire->rows['ai'] = $nameSiloWire->rows['com'];
     $ai = $feed->facts('ai', $context($binding))->facts;
     same([[], []], [$ai->terms['register'], $ai->terms['renew']], 'Annual billing cannot serve the .ai minimum');

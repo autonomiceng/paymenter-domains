@@ -17,17 +17,29 @@ function usOffer(CallerPorts $fixturePorts, AccountBinding $binding, DateTimeImm
                 'requires'=>in_array($value,['C31','C32'],true)?['global_cc_us']:[]], $values)];
         }
     }
+    return registryOffer($fixturePorts, $binding, $now, $action, 'us', $schema);
+}
+
+function appOffer(CallerPorts $fixturePorts, AccountBinding $binding, DateTimeImmutable $now, string $action): Tld
+{
+    $schema = $binding->registrarKey === 'enom'
+        ? [['name'=>'app_agree', 'required'=>true, 'child'=>false, 'text'=>false, 'options'=>[['value'=>'Yes', 'requires'=>[]]]]] : [];
+    return registryOffer($fixturePorts, $binding, $now, $action, 'app', $schema);
+}
+
+function registryOffer(CallerPorts $fixturePorts, AccountBinding $binding, DateTimeImmutable $now, string $action, string $ending, array $schema): Tld
+{
     $facts = new Facts(['register'=>[1], 'renew'=>[1], 'transfer'=>[1]], $schema, true, false, false, 'synthetic', $now, $now->modify('+1 day'));
-    expect($facts->saleInputs($binding->registrarKey,'us',$action,true), 'Checkout can collect .us details for '.$binding->registrarKey.' '.$action);
-    $query = new Query($binding, ['us'], $action);
+    expect($facts->saleInputs($binding->registrarKey,$ending,$action,true), 'Checkout can supply registry details for .'.$ending.' at '.$binding->registrarKey.' '.$action);
+    $query = new Query($binding, [$ending], $action);
     $revision = fn()=>$fixturePorts->readOffers($query, Context::Staff)[0]->revision;
     $costs = [];
     foreach (['register'=>'6.0000','renew'=>'8.0000','transfer'=>'7.0000'] as $kind=>$price) {
         $costs[] = new Cost($kind, 1, true, $price, CostUnit::TermTotal, 'synthetic', $now, $now->modify('+1 day'));
     }
-    $fixturePorts->apply(new FeedObserved($binding,'us',$costs),$revision());
-    $fixturePorts->apply(new FactsObserved($binding,'us',$facts),$revision());
-    $fixturePorts->apply(Edit::override($binding,'us',new Intent(sell:true,transfers:$action === 'transfer')),$revision());
-    $fixturePorts->apply(Edit::seller($binding,'us',[$action]),$revision());
-    return Tld::where(['server_id'=>$binding->serverId,'tld'=>'us'])->sole();
+    $fixturePorts->apply(new FeedObserved($binding,$ending,$costs),$revision());
+    $fixturePorts->apply(new FactsObserved($binding,$ending,$facts),$revision());
+    $fixturePorts->apply(Edit::override($binding,$ending,new Intent(sell:true,transfers:$action === 'transfer')),$revision());
+    $fixturePorts->apply(Edit::seller($binding,$ending,[$action]),$revision());
+    return Tld::where(['server_id'=>$binding->serverId,'tld'=>$ending])->sole();
 }
