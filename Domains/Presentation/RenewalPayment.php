@@ -57,7 +57,7 @@ final class RenewalPayment
                 : 'Paid by Auto Pay. We charge '.$method.' when the renewal invoice is sent.';
         }
         return $issue !== null && $due !== null && $amount !== null
-            ? 'Invoice by email, due '.$due.'.'
+            ? 'Paid by emailed invoice, due '.$due.'.'
             : 'Paid by emailed invoice.';
     }
 }
