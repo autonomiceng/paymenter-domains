@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Identity;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
-use Paymenter\Extensions\Servers\Domains\{Admin\Support\PricingEditorNotice,Admin\Support\StaffGrants,Staff\Access\Staff,Staff\Requests\StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\{Admin\Support\OperationActions,Admin\Support\PricingEditorNotice,Admin\Support\StaffGrants,Staff\Access\Staff,Staff\Requests\StaffOperationReview};
 
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceTotals;
@@ -20,11 +20,14 @@ use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryInvoices, Depart
 /** Dormant native adapters; boot once in 39, before checkout/binding. No financial/provider execution. */
 final class NativeDomainGuard
 {
-    private static function paidCancelRefusal(): string
+    private static function paidCancelRefusal(Invoice $invoice): string
     {
-        return 'This invoice is paid. '.StaffGrants::step('Use Cancel and refund on the domain request.',Staff::VIEW,
-            'admin.domains.manage',StaffOperationReview::permission('refund'),'admin.invoices.update').' '
-            .StaffGrants::step('Use a credit note for other charges.','admin.adjustment_notes.viewAny','admin.adjustment_notes.create');
+        // A shared invoice cannot tell us which domain staff meant to cancel.
+        $requests=Operation::where('invoice_id',$invoice->id)->limit(2)->get();
+        $step=$requests->count()===1&&Staff::can()&&OperationActions::relevant('refund',$requests->first())
+            ?StaffGrants::step('Use Cancel and refund on the domain request.',Staff::VIEW,'admin.domains.manage',StaffOperationReview::permission('refund'),'admin.invoices.update')
+            :StaffGrants::step('Review the domain request and its payments on the Domains page.',Staff::VIEW);
+        return 'This invoice is paid. '.$step.' '.StaffGrants::step('Use a credit note for other charges.','admin.adjustment_notes.viewAny','admin.adjustment_notes.create');
     }
 
     /** Exact-object, synchronous grants; never exposed to native forms or persisted. */
@@ -168,14 +171,14 @@ final class NativeDomainGuard
         if (!$locked) {
             return self::refuseStatus($invoice,match (true) {
                 $invoice->status !== 'cancelled' => 'Invoice status cannot be changed here. Record the payment or reconcile the invoice before retrying.',
-                $current->status === 'paid' => self::paidCancelRefusal(),
+                $current->status === 'paid' => self::paidCancelRefusal($current),
                 default => 'Cancel Invoice must save the status and credit note together. Use Cancel Invoice on the invoice page.',
             });
         }
         if ($invoice->status==='cancelled') {
             InvoiceTotals::requireTotal(InvoiceTotals::lock($current));
             if ($current->status==='paid' && !InvoiceTotals::returningRenewal($current)) {
-                return self::refuseStatus($invoice,self::paidCancelRefusal());
+                return self::refuseStatus($invoice,self::paidCancelRefusal($current));
             }
             $invoice->setRelation('items',$current->items)->setRelation('adjustmentNotes',$current->adjustmentNotes);
             $invoice->properties()->updateOrCreate(['key'=>'domains_pre_cancel_note_id'],['value'=>(string)($current->adjustmentNotes->max('id')??0)]);
