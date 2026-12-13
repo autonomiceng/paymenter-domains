@@ -36,7 +36,7 @@ foreach ([$bindingFor(0), $bindingFor(1)] as $binding) {
         require_once __DIR__.'/Support/render-artifacts.php';
         writeRenderArtifact($out.'/checkout-us.html','<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>'.$checkout.'</body></html>');
     }
-    same(0, $dom->query('//a[@href="https://web.dev/articles/enable-https"]')->length, 'No HTTPS notice on ordinary names');
+    same(0, storefrontDom(view('domains::cart-notice')->render())->query('//a[@href="https://web.dev/articles/enable-https"]')->length, 'No HTTPS notice on ordinary names');
     $other = [];
     if ($enom) {
         $second = commerceAdd($cart,$native->product($tld,'register'),'second-placeholder.us');
@@ -89,7 +89,7 @@ foreach ([$bindingFor(0), $bindingFor(1)] as $binding) {
     commerceAdd($cart, $native->product($dev, 'register'), $devName);
     app('request')->cookies->set('cart', $cart->ulid);
     Illuminate\Support\Once::flush();
-    $dom = storefrontDom(view('domains::checkout-contact')->render());
+    $dom = storefrontDom(view('domains::cart-notice')->render());
     $notice = $dom->query('//div[@role="note"][.//a[@href="https://web.dev/articles/enable-https"]]');
     same(1, $notice->length, 'One registry notice with setup help for the order');
     $text = $notice->item(0)->textContent;

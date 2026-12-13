@@ -174,7 +174,6 @@
 .domains .domains-head-line { margin-top: .375rem; }
 /* Empty list: one line and the next step, left aligned inside the list's surface. */
 .domains .domains-list-empty { padding: 1rem 1.25rem; color: var(--e-muted); }
-
 /* Notices */
 .domains .domains-notice { display: flex; align-items: flex-start; gap: .75rem; padding: .875rem 1rem; border-radius: .5rem; font-size: .875rem; line-height: 1.375rem;
     border: 1px solid var(--tone, var(--e-info)); background: transparent; }
@@ -192,6 +191,11 @@
 .domains .domains-notice .domains-notice__title { display: block; font: 600 1rem/1.375rem var(--font-display, inherit); }
 .domains .domains-notice--cart p { margin-top: .125rem; }
 @media (max-width: 40rem) { .domains .domains-notice--cart { padding: .75rem .875rem .75rem .75rem; } }
+.domains .domains-https.domains-notice { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 .75rem; border-top: 0; border-bottom: 1px solid var(--e-line); }
+.domains .domains-https p { grid-column: 1 / -1; font-size: .84375rem; line-height: 1.1875rem; }
+.domains .domains-https a { display: inline-flex; align-items: center; gap: .25rem; min-height: 1.5rem; font-weight: 500; }
+.domains .domains-https > a { grid-area: 1 / 2; justify-self: start; } .domains .domains-https > a:not(:hover) { text-decoration: none; }
+@media (max-width: 639px), (pointer: coarse) { .domains .domains-https > a { grid-area: auto / 1; } .domains .domains-https a { min-height: 2.75rem; } }
 .domains-was { margin-right: .625rem; color: hsl(var(--color-muted)); font: 400 .9375rem/1 var(--font-sans, inherit); letter-spacing: 0; text-decoration-thickness: 1px; }
 .domains .domains-testbar { display: flex; align-items: center; gap: .5rem; padding: .5rem .875rem; font-size: .8125rem; border-radius: .5rem;
     color: var(--e-warn); border: 1px dashed color-mix(in srgb, var(--e-warn) 55%, transparent); background: color-mix(in srgb, var(--e-warn) 7%, transparent); }
@@ -220,9 +224,6 @@
 .domains .domains-order-contact .domains-panel__h { font-family: var(--font-display, inherit); line-height: 1.5rem; word-spacing: .1em; }
 .domains .domains-contact-body { padding: 0 1.5rem 1rem; }
 .domains .domains-contact-body > p { margin-bottom: 1rem; }
-.domains .domains-order-contact .domains-notice--sec { padding-inline: 1.5rem; border-top: 0; border-bottom: 1px solid var(--e-line); }
-.domains .domains-order-contact .domains-notice a { display: inline-flex; align-items: center; gap: .25rem; min-height: 1.5rem; font-weight: 500; }
-@media (max-width: 639px), (pointer: coarse) { .domains .domains-order-contact .domains-notice { flex-direction: column; gap: 0; } .domains .domains-order-contact .domains-notice a { min-height: 2.75rem; } }
 .domains .domains-order-contact [data-us] { border-top: 1px solid var(--e-line); }
 .domains [data-us] :is(.domains-label, .domains-input) { font-size: .84375rem; line-height: 1.1875rem; }
 .domains [data-us] select.domains-input { padding-inline: .5rem 1.75rem; background-position: right .25rem center; }
@@ -400,7 +401,6 @@
     .domains .domains-pricelist.domains-stackable th:first-child { display: block; padding: 0; border: 0; grid-column: 1 / -1; }
     .domains .domains-pricelist.domains-stackable td[data-label]::before { display: block; }
 }
-
 
 .domains .domains-result { grid-template-columns: minmax(0, 1fr) max-content 12rem minmax(9.5rem, max-content); }
 .domains .domains-result__action:has(select) { width: 13rem; }

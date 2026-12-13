@@ -42,7 +42,8 @@ When Enom leaves the country options empty, checkout uses Paymenter's countries 
 Checkout groups [Google's secure TLDs](https://support.enom.com/support/solutions/articles/201000065382-google-registry-domain-policies)
 and [.day](https://www.registry.google/policies/registration/day/) in one HTTPS notice before payment.
 [.new](https://www.registry.google/policies/registration/new/) and [.channel](https://www.registry.google/policies/registration/channel/)
-also have use restrictions. The theme must include `domains::checkout-contact` and submit that form.
+also have use restrictions. The theme must show `domains::cart-notice` above the items
+and submit the `domains::checkout-contact` form.
 An empty schema sends no extra fields. Enom can also specify a single required `<tld>_agree`
 field with one affirmative option and no dependencies. Registration and transfer replay the exact
 option frozen at checkout. Other schemas stay closed. Renewals send no acknowledgement.
