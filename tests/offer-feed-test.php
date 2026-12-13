@@ -3,6 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
 use Paymenter\Extensions\Servers\Domains\Catalogue\PricedFeed;
+use Paymenter\Extensions\Servers\Domains\Services\RegistryInputs;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\FeedRun;
@@ -108,8 +109,10 @@ foreach ([Environment::Test, Environment::Live] as $environment) {
     }
     same(TldFacts::UNSUPPORTED[0], OfferTerms::unsupportedCause($app, 'enom', 'dev'), 'An attribute for another TLD stays blocked');
     $fields = $app->registryFields;
-    $fields[0]['options'][0]['requires'] = ['another_field'];
-    expect(!Paymenter\Extensions\Servers\Domains\Services\RegistryInputs::supported('enom','app',$fields), 'An unknown dependency stays blocked');
+    expect(!RegistryInputs::supported('enom','app',null), 'Missing metadata cannot mean no fields');
+    expect(!RegistryInputs::supported('enom','app',[...$fields, ['name'=>'other']]), 'Unknown fields stay blocked');
+    $fields[0]['options'][0]['value'] = 'No';
+    expect(!RegistryInputs::supported('enom','app',$fields), 'A negative choice is not an acknowledgement');
     $us = $feed->facts('us', $context($binding, 2))->facts;
     expect($us->saleInputs('enom', 'us', 'register', true), 'Enom can sell .us with an empty country child');
     same('18.0000', $rows['co.uk']->costs['register:2']->total, 'Compound suffix and annual-to-term exact total');

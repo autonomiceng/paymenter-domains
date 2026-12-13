@@ -220,6 +220,9 @@
 .domains .domains-order-contact .domains-panel__h { font-family: var(--font-display, inherit); line-height: 1.5rem; word-spacing: .1em; }
 .domains .domains-contact-body { padding: 0 1.5rem 1rem; }
 .domains .domains-contact-body > p { margin-bottom: 1rem; }
+.domains .domains-order-contact .domains-notice--sec { padding-inline: 1.5rem; border-top: 0; border-bottom: 1px solid var(--e-line); }
+.domains .domains-order-contact .domains-notice a { display: inline-flex; align-items: center; gap: .25rem; min-height: 1.5rem; font-weight: 500; }
+@media (max-width: 639px), (pointer: coarse) { .domains .domains-order-contact .domains-notice { flex-direction: column; gap: 0; } .domains .domains-order-contact .domains-notice a { min-height: 2.75rem; } }
 .domains .domains-order-contact [data-us] { border-top: 1px solid var(--e-line); }
 .domains [data-us] :is(.domains-label, .domains-input) { font-size: .84375rem; line-height: 1.1875rem; }
 .domains [data-us] select.domains-input { padding-inline: .5rem 1.75rem; background-position: right .25rem center; }

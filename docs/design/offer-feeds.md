@@ -39,6 +39,14 @@ When Enom leaves the country options empty, checkout uses Paymenter's countries 
 [TP_CreateOrder](https://cp.enom.com/download/APICommandCatalogEnom.pdf#page=754) uses new contacts
 (`UseContacts=0`) and the same extended attributes for .us. Neither renewal sends these attributes.
 
+Checkout groups [Google's secure TLDs](https://support.enom.com/support/solutions/articles/201000065382-google-registry-domain-policies)
+and [.day](https://www.registry.google/policies/registration/day/) in one HTTPS notice before payment.
+[.new](https://www.registry.google/policies/registration/new/) and [.channel](https://www.registry.google/policies/registration/channel/)
+also have use restrictions. The theme must include `domains::checkout-contact` and submit that form.
+An empty schema sends no extra fields. Enom can also specify a single required `<tld>_agree`
+field with one affirmative option and no dependencies. Registration and transfer replay the exact
+option frozen at checkout. Other schemas stay closed. Renewals send no acknowledgement.
+
 NameSilo registrations always
 send [nameservers](https://www.namesilo.com/api-reference/pages?uid=domains/register-domain).
 NameSilo documents [manual renewal](https://www.namesilo.com/support/v2/articles/domain-manager/renewing-domains)

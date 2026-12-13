@@ -37,7 +37,8 @@ final class RegistryInputs
         if (!$schema) { return []; }
         $field = $schema[0] ?? [];
         if ($registrar !== 'enom' || !in_array($tld, CanonicalName::HTTPS_REQUIRED, true) || count($schema) !== 1
-            || ($field['name'] ?? null) !== $tld.'_agree' || ($field['child'] ?? true) || ($field['text'] ?? true)
+            || ($field['name'] ?? null) !== $tld.'_agree' || ($field['required'] ?? null) !== true
+            || ($field['child'] ?? null) !== false || ($field['text'] ?? null) !== false
             || !is_array($field['options'] ?? null) || count($field['options']) !== 1) { return null; }
         $option = $field['options'][0] ?? [];
         $value = $option['value'] ?? null;

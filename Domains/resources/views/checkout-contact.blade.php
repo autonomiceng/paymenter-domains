@@ -30,17 +30,17 @@
         @foreach ($https as $item => $line)
             <div class="domains-mono domains-wrap">{{ $line['name'] }}{{ DemoData::label(false, !empty($domainTips[$item])) }}</div>
         @endforeach
-        <p>Browsers require HTTPS with a valid certificate to load {{ count($https) === 1 ? 'this site' : 'these sites' }} (HSTS preload).</p>
-        <a class="domains-a domains-tap" href="https://web.dev/articles/enable-https" target="_blank" rel="noopener noreferrer">Set up HTTPS
-            <svg class="inline" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 2h5v5m0-5L7 9M6 3H2v11h11v-4"/></svg>
-        </a>
+        <p>{{ count($https) === 1 ? 'This site needs' : 'These sites need' }} HTTPS with a valid certificate to load in browsers (HSTS preload).</p>
         @if (in_array('new', $httpsEndings, true))
-            <p><a class="domains-a domains-tap" href="https://www.registry.google/policies/registration/new/">.new rules</a> require a direct link to start an action or create something. Comply within 100 days or the registry may cancel the domain.</p>
+            <p><a class="domains-a" target="_blank" rel="noopener noreferrer" href="https://www.registry.google/policies/registration/new/">.new rules <x-ri-external-link-line class="domains-i" aria-hidden="true" /></a> require visitors to land directly in a task or creation tool. Comply within 100 days of registration or risk losing the domain.</p>
         @endif
         @if (in_array('channel', $httpsEndings, true))
-            <p><a class="domains-a domains-tap" href="https://www.registry.google/policies/registration/channel/">.channel rules</a> allow only creators and publishers to host or link to shops or build a paying audience.</p>
+            <p><a class="domains-a" target="_blank" rel="noopener noreferrer" href="https://www.registry.google/policies/registration/channel/">.channel rules <x-ri-external-link-line class="domains-i" aria-hidden="true" /></a> allow only creators and publishers to host or link to shops or build a paying audience.</p>
         @endif
     </div>
+    <a class="domains-a" href="https://web.dev/articles/enable-https" target="_blank" rel="noopener noreferrer">Set up HTTPS
+        <x-ri-external-link-line class="domains-i" aria-hidden="true" />
+    </a>
 </div>
 @endif
 <h2 class="domains-panel__h domains-h2">Domain contact details</h2>
