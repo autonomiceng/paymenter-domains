@@ -30,8 +30,8 @@ final class ReadProjection
     }
     public static function family(string $kind): string
     {
-        return match($kind) { 'srv'=>'SRV records','ds'=>'DNSSEC records','glue'=>'glue records','nameservers'=>'nameservers',
-            'contacts'=>'contacts','flags'=>'lock, auto-renew and privacy settings','dns'=>'DNS records',default=>'the domain records' };
+        return match($kind) { 'srv'=>'SRV records','ds'=>'DNSSEC records','glue'=>'glue records','nameservers','contacts'=>$kind,
+            'flags'=>'lock, auto-renew and privacy settings','dns'=>'DNS records',default=>'the domain records' };
     }
     /** The proof for each value travels with its time. A partial discovery advances only the facts it returned. */
     public static function confirmed(Domain $d, \DateTimeImmutable $now): array
