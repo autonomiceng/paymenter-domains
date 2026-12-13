@@ -126,7 +126,7 @@ class PanelKit extends Page implements \Filament\Tables\Contracts\HasTable
                     Row::make('Read errors', Value::fact(Fact::lines(['The registrar did not answer.', 'The saved balance could not be read.']))),
                     Row::make('Expires for staff', Value::fact(Fact::date(self::EXPIRES, $staff))),
                     Row::make('Expires for customers', Value::fact(Fact::date(self::EXPIRES, Reader::Customer))),
-                ], Fact::IN_USD, 'kit-value-fact'),
+                ], null, 'kit-value-fact'),
             ], 'kit-value'),
             Sheet::single([
                 Sheet::section('From the registrar', [
@@ -152,7 +152,7 @@ class PanelKit extends Page implements \Filament\Tables\Contracts\HasTable
                     SettingsRow::toggle('Auto-renew', true, self::kit('invoices', 'Auto-renew'), 'Paid by an invoice we email 30 days before expiry.'),
                     SettingsRow::make('Mode', Value::plain(Plain::Test))->help('Test and Live are separate registrar accounts, each with its own login, domains and money.'),
                     SettingsRow::make('Reminder schedule', $this->reminderDays())->actions(Sheet::edit(ReminderAction::make($this->server), 'Reminder schedule')),
-                ], Fact::IN_USD, 'kit-rows-account'),
+                ], null, 'kit-rows-account'),
             ], [
                 Sheet::section('Account', [
                     Row::make('Domains', Value::fact(Fact::count(9))),
@@ -209,7 +209,7 @@ class PanelKit extends Page implements \Filament\Tables\Contracts\HasTable
                 Sheet::section('Registrar account', [
                     Row::notice('low-balance', Value::state(State::LowBalance, $staff, 'Renewals due by Nov 24, 2026 need $41.00. Renewals stop below $25.00.'), Sheet::link('kit_low_funds', 'Add funds', '#kit-notice')),
                     Row::make('Balance', Value::fact(Fact::money('42.10')))->key('row-notice-balance')->actions(self::kit('notice_balance', 'Check balance')),
-                ], Fact::IN_USD, 'kit-notice-account'),
+                ], null, 'kit-notice-account'),
             ], 'kit-notice'),
             \Filament\Schemas\Components\EmbeddedTable::make(),
         ]);

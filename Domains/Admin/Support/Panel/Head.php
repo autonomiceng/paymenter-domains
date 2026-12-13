@@ -33,7 +33,7 @@ final class Head
     public function fact(string $label, Fact $fact): self { $this->facts[] = ['label' => $label, 'fact' => $fact]; return $this; }
     /** The one link on the line, such as the registrar account. */
     public function link(string $label, string $url): self { $this->link = ['label' => $label, 'url' => $url]; return $this; }
-    /** One sentence that holds for the whole page, last on the line, such as "All amounts in USD." */
+    /** One sentence that holds for the whole page, last on the line. */
     public function note(string $sentence): self
     {
         $sentence = trim($sentence);

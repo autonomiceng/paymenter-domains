@@ -28,8 +28,6 @@ final class Fact
         return $text === '' ? null : new self('text', $text);
     }
     public static function count(int $count): self { return new self('count', number_format($count)); }
-    /** The one line that names the currency for a page or section whose amounts are all USD. */
-    public const IN_USD = 'All amounts in USD.';
     public static function money(?string $decimal, string $currency = 'USD', bool $code = false): ?self
     { return self::moneyText(MoneyDisplay::exact($decimal, $currency, $code)); }
     public static function moneyText(?string $text): ?self

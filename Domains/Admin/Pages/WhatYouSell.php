@@ -341,9 +341,7 @@ class WhatYouSell extends Page implements HasTable
     /** All accounts has no one rule to sum, so it says why the buttons are off. One account needs no head line: the table shows what is for sale. */
     public function getSubheading(): Htmlable|string|null
     {
-        // The one place the page names its currency; every amount below reads "$10.99".
-        $choose=$this->account===self::ALL&&$this->mayEdit()?'Choose one account to edit. ':'';
-        return $choose.Fact::IN_USD;
+        return $this->account===self::ALL&&$this->mayEdit()?'Choose one account to edit.':null;
     }
     /** The saved read the panel and the left-out warning show. Empty for staff without costs. */
     public function savedPrices(): array {return $this->reads()->saved();}

@@ -49,6 +49,6 @@ class PanelKitDetail extends DetailPage
             ->link(Sheet::link('kit_history', 'History', PanelKitHistory::getUrl())),
             Section::make('Registrar account', [
                 Row::make('Balance', Value::fact(Fact::money('1240.00')))->actions(PanelKit::kit('balance', 'Check balance')),
-            ], 'All amounts in USD.')];
+            ])];
     }
 }

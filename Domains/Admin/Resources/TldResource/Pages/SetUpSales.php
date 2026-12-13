@@ -153,7 +153,7 @@ class SetUpSales extends RecordDetailPage
         if ($this->selected !== []) {
             $head->fact(count($this->selected) === 1 ? 'TLD' : 'TLDs', Fact::tlds($this->selected));
         }
-        return $head->note(Fact::IN_USD);
+        return $head;
     }
 
     public function getBreadcrumbs(): array { return [$this->catalogueUrl() => 'TLDs & pricing', 'Set up sales']; }
