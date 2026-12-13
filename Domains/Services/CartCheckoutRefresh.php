@@ -65,21 +65,23 @@ final class CartCheckoutRefresh
                     $returnEarly();
                     return;
                 }
+                $lines = $admission->contactLines();
+                if ($params === [] && RegistryInputs::usLines($lines)) {
+                    $component->notify('This cart can’t collect the details required for .us domains. Remove any .us domains and contact the store to order them.', 'error');
+                    $returnEarly();
+                    return;
+                }
                 if ($params !== []) { OrderContact::begin(Auth::user(), $params[0] ?? null); }
-                foreach ($admission->contactLines() as $item => ['tld'=>$tld, 'action'=>$action]) {
+                foreach ($lines as $item => ['tld'=>$tld, 'action'=>$action]) {
                     OrderContact::capture(Auth::user(), $tld, $action, $item);
                 }
             } catch (ContactValidation $e) {
                 self::contactErrors($component, $e, $tld->registrar_key ?? 'enom');
-                $registryError = str_starts_with($e->fields[0] ?? '', 'us.');
-                $notice = match (true) {
-                    // The transfer form focuses the inline refusal. A stock cart still needs the notification.
-                    $registryError && $action === 'transfer' && $params !== [] => null,
-                    $registryError => implode(' ', $e->refusals),
-                    $params === [] => 'Check your '.implode(', ', $e->labels()).' in Account. Save your details, then return to the cart and try checkout again.',
-                    default => 'Check the domain contact details below before payment.',
-                };
-                if ($notice !== null) { $component->notify($notice, 'error'); }
+                if (!str_starts_with($e->fields[0] ?? '', 'us.')) {
+                    $component->notify($params === []
+                        ? 'Check your '.implode(', ', $e->labels()).' in Account. Save your details, then return to the cart and try checkout again.'
+                        : 'Check the domain contact details below before payment.', 'error');
+                }
                 OrderContact::clear(); $returnEarly();
             } catch (\Throwable $e) { OrderContact::clear(); self::unavailable($component, $e); $returnEarly(); }
         });

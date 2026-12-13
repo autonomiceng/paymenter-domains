@@ -59,8 +59,12 @@ foreach (['enom','namesilo'] as $i=>$registrar) {
     $choice = $enom ? ['category'=>'C31','purpose'=>'P2','country'=>'CA'] : ['category'=>'C21','purpose'=>'P4'];
     $input = static fn ($values) => ['contact'=>commerceOrderContact($user), 'us'=>[$item->id=>$values]];
     $before = App\Models\Invoice::count();
-    $page->call('checkout')->assertHasErrors(["us.$item->id.category","us.$item->id.purpose"]);
-    $page->call('checkout', $input(['category'=>'C99'] + $choice))->assertHasErrors(["us.$item->id.category"]);
+    $page->call('checkout')
+        ->assertDispatched('notify', static fn ($event, $params) => $params[0]['type'] === 'error');
+    same([], $page->instance()->getErrorBag()->keys(), 'A cart without the form gets no field errors');
+    same($before, App\Models\Invoice::count(), 'A cart without registry fields cannot invoice a .us order');
+    $page->call('checkout', $input(['category'=>'C99'] + $choice))
+        ->assertHasErrors(["us.$item->id.category"])->assertNotDispatched('notify');
     if ($enom) {
         $page->call('checkout', $input(array_diff_key($choice, ['country'=>true])))->assertHasErrors(["us.$item->id.country"]);
     }

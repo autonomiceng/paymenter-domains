@@ -20,6 +20,11 @@ final class RegistryInputs
         return $tld === 'us' && in_array($action, ['register','transfer'], true);
     }
 
+    public static function usLines(array $lines): array
+    {
+        return array_filter($lines, static fn ($line) => self::needsUsDetails($line['tld']->tld, $line['action']));
+    }
+
     public static function supported(string $registrar, string $tld, mixed $schema, string $action = 'register'): bool
     {
         if (!Offers::supportsSales($registrar) || !is_array($schema)) { return false; }

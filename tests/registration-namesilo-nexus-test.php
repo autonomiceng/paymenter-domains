@@ -46,11 +46,15 @@ foreach ([$bindingFor(0), $bindingFor(1)] as $binding) {
     $choice = $enom ? ['category'=>'C32','purpose'=>'P1','country'=>'GB'] : ['category'=>'C12','purpose'=>'P3'];
     $expected = $enom ? ['us_nexus'=>'C32','us_purpose'=>'P1','global_cc_us'=>'GB'] : ['usnc'=>'C12','usap'=>'P3'];
     $before = App\Models\Invoice::count();
+    $page->call('checkout')
+        ->assertDispatched('notify', static fn ($event, $params) => $params[0]['type'] === 'error');
+    same([], $page->instance()->getErrorBag()->keys(), 'A cart without the form gets no field errors');
+    same($before, App\Models\Invoice::count(), 'A cart without registry fields cannot invoice a .us order');
     foreach (array_keys($choice) as $missing) {
-        $page->call('checkout',$input+['us'=>[$item->id=>array_diff_key($choice,[$missing=>true])]])->assertHasErrors(["us.$item->id.$missing"]);
+        $page->call('checkout',$input+['us'=>[$item->id=>array_diff_key($choice,[$missing=>true])]])
+            ->assertHasErrors(["us.$item->id.$missing"])->assertNotDispatched('notify');
         same($before,App\Models\Invoice::count(),'No invoice without '.$missing);
     }
-    $page->call('checkout')->assertHasErrors(["us.$item->id.category","us.$item->id.purpose"]);
     $page->call('checkout',$input+['us'=>[$item->id=>$choice]+$other])->assertHasNoErrors();
     if ($enom) {
         $secondOp = Domain::where('domain','second-placeholder.us')->sole()->operations()->sole();
