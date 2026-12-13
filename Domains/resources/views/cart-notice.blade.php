@@ -29,8 +29,7 @@
             <div>{{ $line['name'] }}{{ DemoData::label(false, $tests->get($line['tld']->tld, false)) }}</div>
         @endforeach
     </div>
-    <p>{{ $endings->join(', ', ' and ') }} {{ $endings->count() === 1 ? 'is' : 'are' }} secure by default (HSTS preload).</p>
-    <p>Browsers load each site only over HTTPS with a valid certificate.</p>
+    <p>{{ $endings->join(', ', ' and ') }} {{ $endings->count() === 1 ? 'is' : 'are' }} secure by default (HSTS preload). Browsers load each site only over HTTPS with a valid certificate.</p>
     @if ($endings->contains('.new'))
         <p>.new is for starting an action or creating something online. Each .new domain must take visitors directly into that flow within 100 days of registration, and the registry may terminate one used otherwise. <a class="domains-a" target="_blank" rel="noopener noreferrer" href="https://www.registry.google/policies/registration/new/">Full .new rules and enforcement<x-ri-external-link-line class="domains-i" aria-hidden="true" /></a></p>
     @endif
