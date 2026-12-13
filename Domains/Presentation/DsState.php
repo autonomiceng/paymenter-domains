@@ -12,6 +12,9 @@ final class DsState
     public const STAFF='DS record changes are not supported for this TLD yet, so DNSSEC changes stay off.';
     public static function off(Domain $d): bool
     { return $d->registrar_key==='namesilo'&&(new DsRegistryPolicy)->snapshot($d->domain)===null; }
+    /** Why staff can't change DS records on this TLD, naming it; null when they can. */
+    public static function refusal(Domain $d): ?string
+    { return self::off($d)?($d->tld?str_replace('this TLD','.'.$d->tld,self::STAFF):self::STAFF):null; }
     public static function owner(OwnedDomain $page,Domain $d,bool $eligible=false): OwnedDomain
     {
         if(!$eligible||$d->status!=='active'){return $page;}
@@ -42,7 +45,7 @@ final class DsState
         }
         try{$records=ObservationProjection::sections($d)['ds']['facts']['records']??null;}catch(\Illuminate\Contracts\Encryption\DecryptException){$records=null;}
         $fact=['value'=>$records===null?'Unknown':($records===[]?'Off':'On'),'tone'=>'gray','url'=>null,'demo'=>false,'help'=>null,
-            'sub'=>(self::off($d)?($d->tld?str_replace('this TLD','.'. $d->tld,self::STAFF):self::STAFF).' ':'').($records===null?'Current DS records have not been confirmed.'.(in_array($d->status,['registration_pending','transfer_pending'],true)?' Records can be checked after registration or transfer finishes.':(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::syncNow($d)?' Use Sync now to read them.':'')):($records===[]?'The registrar confirmed there are no DS records.':implode('; ',array_map(fn($ds)=>'Key tag '.$ds['key_tag'].', algorithm '.$ds['algorithm'].', digest type '.$ds['digest_type'].': '.$ds['digest'],$records))))];
+            'sub'=>(($refusal=self::refusal($d))?$refusal.' ':'').($records===null?'Current DS records have not been confirmed.'.(in_array($d->status,['registration_pending','transfer_pending'],true)?' Records can be checked after registration or transfer finishes.':(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::syncNow($d)?' Use Sync now to read them.':'')):($records===[]?'The registrar confirmed there are no DS records.':implode('; ',array_map(fn($ds)=>'Key tag '.$ds['key_tag'].', algorithm '.$ds['algorithm'].', digest type '.$ds['digest_type'].': '.$ds['digest'],$records))))];
         $progress=\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d)['ds']??null;
         if($progress&&($op=$d->operations()->whereKey($progress['id'])->first())&&!($progress['settled']??false)){
             $event=self::event($op,$d,true);$fact['value']=$event['state'];$fact['tone']=$event['tone'];

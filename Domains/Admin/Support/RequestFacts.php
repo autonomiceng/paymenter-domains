@@ -176,7 +176,7 @@ final class RequestFacts
                 // Renewals authorize a fresh registrar cost at the seal; checkout estimates stay a separate quote.
                 $quote=$op->action==='renew'
                     ? (($cost=$r->authorizedCost())&&$cost->currency==='USD'&&($m=MoneyDisplay::exact($cost->amount)) ? 'Authorized '.$m : null)
-                    : (($m=$exact($c['estimated']??null,$c['currency']??null)) ? 'Estimated '.$m : null);
+                    : (($m=$exact($c['estimated']??null,$c['currency']??null)) && ($op->state!=='succeeded'||$m!==$actual) ? 'Estimated '.$m : null);
                 // Credit needs proof the request was never sent, so neither has a cost to miss.
                 if ($actual===null&&$op->state==='rejected'&&$op->moneyRecorded()) { [$actual,$quote]=['Not charged',null]; }
                 // A request never sent has no cost to miss. A renewal's saved cap is a spending limit, not a cost.
@@ -200,8 +200,8 @@ final class RequestFacts
                 if ($paid||isset($c['actual'])) {
                     $out['cost']=$actual??($unknown&&$quote!==null?'Not confirmed':null);
                     $out['cost_sub']=$out['registrar_refund'] ?? $quote ?? ($actual===null ? 'No cost recorded. Check at the registrar.' : null);
-                    if ($unknown&&$quote!==null&&$actual===null&&($stand=self::answerState($op))!==null) {
-                        $out['cost_sub']=$quote.'. '.sprintf(self::COST_NEXT[$stand],PaidUncertainty::registrar($op),$op->action==='renew'?'renewal':'registration');
+                    if ($unknown&&$quote!==null&&$actual===null&&self::answerState($op)==='unclear') {
+                        $out['cost_sub']=$quote.'. Final when '.PaidUncertainty::registrar($op).' support answers.';
                     }
                     // This request's own margin alert: another renewal's loss on the same domain is not this request's cost.
                     if(\Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::open([$op->domain_id])->where('operation_id',$op->id)->where('code','below_cost')->exists()
@@ -323,24 +323,23 @@ final class RequestFacts
         if (self::invoiceStatus($op)!=='paid') { return null; }
         return OperationQueries::ordersOff($op,$accounts)?'Paid. Not sent. '.self::ORDERS_OFF:self::PAID_GOES;
     }
-    /** A registration or renewal whose result the next scheduled check reads, so staff have nothing to record yet. */
-    public static function checking(Operation $op): bool
-    { try { return $op->state==='uncertain'&&RegistrarCheck::scheduled($op); } catch (\Exception) { return false; } }
+    /** Pending requests already read Checking. Uncertain requests with automatic checks can become Delayed. */
     public static function checkState(Operation $op): ?State
-    { return self::checking($op) ? PaidUncertainty::waitState($op) : null; }
+    {
+        try { return $op->state==='uncertain'&&RegistrarCheck::scheduled($op) ? PaidUncertainty::waitState($op) : null; }
+        catch (\Exception) { return null; }
+    }
     /** Where an unconfirmed registration or renewal stands for staff: 'checking' while a check is scheduled, then, once checks
      * stop and the answer can be recorded, 'unclear'. Null otherwise. */
     public static function answerState(Operation $op): ?string
     {
         try {
-            if (self::checking($op)) { return 'checking'; }
+            if (RegistrarCheck::scheduled($op)) { return 'checking'; }
             // A renewal with Enom's order number stays pending, but its checks have stopped the same way.
             if (!RegistrarCheck::stopped($op)||$op->state!=='uncertain'&&!\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::stoppedOrder($op)) { return null; }
             return \Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::ready($op,app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now())?'unclear':null;
         } catch (\Exception) { return null; }
     }
-    /** What the authorized cost becomes, by answerState(). */
-    private const COST_NEXT=['checking'=>'Final when %s confirms the %s.','unclear'=>'Final when %s support answers.'];
     /** Lists and history preload invoices once; detail callers may read their single invoice directly. */
     private static function invoiceStatus(Operation $op): ?string
     { return $op->relationLoaded('invoice')?$op->invoice?->status:\App\Models\Invoice::whereKey($op->invoice_id)->value('status'); }
@@ -633,12 +632,11 @@ final class RequestFacts
     {
         $who=PaidUncertainty::registrar($op); $kind=$op->action==='renew'?'renewal':'registration';
         $history=$op->registrar_key==='enom'?'Enom’s order history':'the registrar';
-        $check=RegistrarCheck::status($op)??[]; $hold=$facts['auto_renew']??PaidUncertainty::holdSummary($op);
+        $hold=$facts['auto_renew']??PaidUncertainty::holdSummary($op);
         if ($stand==='checking') {
-            // The reason stays in the sentence; its times and the Check status step go on the staff line under it (mock).
-            $times=array_filter(['Sent'=>StaffReviewHistory::sentAt($op)?->getTimestamp(),'Next automatic check'=>(int)$check['next_at']],fn($t)=>$t!==null);$status=self::statusAction($op);
-            return ['title'=>'Waiting for '.$who.' to confirm the '.$kind.'.','body'=>$hold,'times'=>$times,'note'=>$status===null?null:'Check status reads '.$history.' now instead of waiting.','tone'=>PaidUncertainty::waitState($op)===State::Delayed?'warning':'info',
-                'action'=>$status];
+            $check=$op->policy['status_check'];
+            return ['title'=>'Next check with '.$who,'next_check'=>$check['next_at'],'last_check'=>$check['read_at']??null,'body'=>$hold,
+                'tone'=>'info','action'=>self::statusAction($op)];
         }
         return ['title'=>ucfirst($history).' gave no clear answer, so checks have stopped.','tone'=>'warning','primary'=>'enom_answer',
             'body'=>implode(' ',array_filter(['Ask '.$who.' support whether they made the '.$kind.'. Use Copy details on Registrar reply, then record their answer.',$hold]))];

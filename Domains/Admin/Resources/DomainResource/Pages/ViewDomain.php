@@ -539,8 +539,10 @@ class ViewDomain extends RecordDetailPage
      * state alone for families with no saved value (Domain settings, SRV), with SRV's change line. */
     private function familyRow(array $family, ?array $fact, array $side, ?array $progress = null): Row
     {
-        if ($fact===null) {
-            $row=Row::make($family['label'],DomainRows::family($family))->key('fact_'.md5($family['label']));
+        if ($fact===null||($family['state']==='unsupported'&&empty($family['read_stopped'])&&!isset($fact['progress']))) {
+            // A TLD that takes no DS changes says so under the neutral label; outside nameservers are not the reason.
+            $refusal=$family['kind']==='ds'?\Paymenter\Extensions\Servers\Domains\Presentation\DsState::refusal($this->getRecord()):null;
+            $row=Row::make($family['label'],DomainRows::family($refusal===null?$family:[...$family,'staff'=>$refusal]))->key('fact_'.md5($family['label']));
             return $progress===null?$row:DomainRows::progress($row,$progress);
         }
         if ($family['label']==='DS records'&&is_string($fact['value'])&&$fact['value']!==\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ) { $fact['value']='DNSSEC: '.$fact['value']; }

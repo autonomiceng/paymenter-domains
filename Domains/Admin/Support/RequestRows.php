@@ -25,6 +25,10 @@ final class RequestRows
      * @param array{title:string,body?:?string,tone:string} $notice */
     public static function notice(array $notice, State $state, ?Action $action): Row
     {
+        if (isset($notice['next_check'])) {
+            $next = Fact::date((int) $notice['next_check'], Reader::Staff, $notice['title']);
+            return Row::noticeText('request', Value::fact($next, self::sentence($notice['body'] ?? null)), $action);
+        }
         $word = match ($notice['tone']) {
             'danger' => $notice['title'] === DomainDecisions::UNREADABLE ? State::CouldntRead : State::Failed,
             'warning' => $state->tone(Reader::Staff) === \Paymenter\Extensions\Servers\Domains\Presentation\Tone::Attention ? $state : State::NeedsReview,
@@ -33,13 +37,10 @@ final class RequestRows
         // Each part is made a sentence on its own, so a typed body never reaches the page as markup; a timed retry stays a time.
         $try = $notice['next_try'] ?? null;
         $line = self::sentence(implode(' ', array_filter([self::sentence($notice['title']), self::sentence($notice['body'] ?? null), $try === null ? null : 'Next try'])));
-        if ($word === $state && $try === null && empty($notice['times']) && !isset($notice['note']) && ($reason = Fact::entered($line)) !== null) {
+        if ($word === $state && $try === null && ($reason = Fact::entered($line)) !== null) {
             return Row::noticeText('request', Value::fact($reason), $action);
         }
         $value = Value::state($word, Reader::Staff, $line, null, $try === null ? null : Fact::date((int) $try, Reader::Staff));
-        // Times and their step, when the notice has them, go on the staff line under the reason.
-        foreach ($notice['times'] ?? [] as $label => $at) { $value = $value->when((int) $at, (string) $label); }
-        if (isset($notice['note'])) { $value = $value->note((string) $notice['note']); }
         return Row::notice('request', $value, $action);
     }
     /** The request's reason, when no notice gives one: the head shows the word, so the reason opens the sheet. */

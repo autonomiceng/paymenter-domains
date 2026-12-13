@@ -111,7 +111,8 @@ foreach (['', 'wrong-charge'] as $fault) {
     $op->fresh()->update(['policy' => $p]); $unread('A read of another attempt');
     $observation->fault = 'transport'; $reconcile->run($op->id);
     same([true, 'unavailable'], [$op->fresh()->policy['status_check']['read_attempted'], $op->fresh()->policy['status_check']['outcome']], 'A failed read of this attempt still counts as read');
-    expect(\Paymenter\Extensions\Servers\Domains\Admin\Support\EnomAnswerAction::make($op->fresh(), 'stamp')->isVisible(), 'After a read of this attempt the answer button shows');
+    expect(isset($op->fresh()->policy['status_check']['next_at']), 'A failed read schedules the next check');
+    expect(\Paymenter\Extensions\Servers\Domains\Admin\Support\EnomAnswerAction::make($op->fresh(), 'stamp')->isVisible(), 'After a failed read of this attempt the answer button shows while checks continue');
     commerceReject(fn() => $settings->run($review($op), $input($op, 'not_processed'), $clock->now()));
     $wrong = $input($op, 'accepted'); $wrong['order_reference'] = '9002';
     commerceReject(fn() => $settings->run($review($op), $wrong, $clock->now()));
@@ -153,6 +154,9 @@ $sameSecond = static function (bool $laterFirst) use ($op, $clock): string {
 };
 same('deferred', $sameSecond(false), 'A later check in the same second replaces an earlier check that finished first');
 same('deferred', $sameSecond(true), 'An earlier check in the same second never replaces a later one');
+// A deferral or restart is not a read, so Last check keeps the time of the read before them.
+\Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::resumed($op->fresh(), $clock->now()->getTimestamp());
+same(['scheduled', $checked['at']], [$op->fresh()->policy['status_check']['outcome'], $op->fresh()->policy['status_check']['read_at'] ?? null], 'A restart keeps the last read time');
 // A late check that finds the request already complete leaves the saved result alone.
 [$late] = $prepare(placeholderComFixtureName('late-check-placeholder.com'), 'captured'); $armed = true;
 DB::listen(static function ($query) use (&$armed, $late): void {

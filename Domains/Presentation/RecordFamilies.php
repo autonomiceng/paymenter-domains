@@ -76,6 +76,9 @@ final class RecordFamilies
         // A failed, stopped or overdue read is a problem staff fix (Missing, red). A read that has not happened yet is neutral (Not read).
         // While suspected, the read retry state belongs to the departure check; only a record family hold is a records failure.
         $failed=(bool)((!$absence&&(($status['read_code']??null)||($status['read_stopped']??false)||($status['read_overdue']??false)))||($status['failed_family']??null));
+        $stopped=$status['read_stopped']||$status['resume'];
+        // Outside nameservers: one line on the DNS records row says where DNS, SRV and DS records live.
+        $outside=!$stopped&&$status['families']['dns']['expectation']==='unsupported';
         $rows=[];$caa=[];$caaAt=null;
         foreach(['settings'=>['nameservers'=>'Nameservers','contacts'=>'Contacts','flags'=>'Domain settings'],'families'=>['dns'=>'DNS records','srv'=>'SRV records','ds'=>'DS records','glue'=>'Glue records']] as $group=>$labels){
             foreach($labels as $kind=>$label){$f=$status[$group][$kind];$state=$f['expectation']==='unsupported'?'unsupported':$f['state'];
@@ -87,9 +90,10 @@ final class RecordFamilies
                 $checked=$count.' '.$unit.' checked.';
                 // A stopped read won't refresh anything; the page notice names Resume sync.
                 $next=($status['read_stopped']??false)?'':($kind==='contacts'?'Refresh contacts before editing.':($kind==='nameservers'?'Refresh nameservers before editing.':'Sync this domain before editing.'));
-                $rows[]=[...array_intersect_key($status,array_flip(['next_read','read_checking','read_cause','records_paused'])),'initial_read_pending'=>$initial,'read_failed'=>$failed,'count'=>$count,'kind'=>$kind,'label'=>$label,'state'=>$state,'value'=>ucfirst($state),'at'=>$f['at'],'last_good_at'=>$f['last_good_at'],
-                    'customer'=>match($state){'complete'=>$checked,'partial'=>$count.' '.$unit.' read. We’re checking the rest. Editing will return when the check finishes.','unsupported'=>'These records cannot be read here.',default=>'We’re checking these records.'},
-                    'staff'=>match($state){'complete'=>$checked,'partial'=>$returned.$next.' Valid siblings are retained; whole-list editing stays blocked.','unsupported'=>'No supported read contract. This is not an empty record list.',default=>'No current complete read. Sync this domain.'}];
+                $limit=match(true){$kind==='dns'&&$outside=>'Get DNS, SRV and DS records from your DNS host.',$kind==='srv'&&!$outside=>'We can’t verify SRV priority.',default=>''};
+                $rows[]=['read_stopped'=>$stopped,...array_intersect_key($status,array_flip(['next_read','read_checking','read_cause','records_paused'])),'initial_read_pending'=>$initial,'read_failed'=>$failed,'count'=>$count,'kind'=>$kind,'label'=>$label,'state'=>$state,'value'=>ucfirst($state),'at'=>$f['at'],'last_good_at'=>$f['last_good_at'],
+                    'customer'=>match($state){'complete'=>$checked,'partial'=>$count.' '.$unit.' read. We’re checking the rest. Editing will return when the check finishes.','unsupported'=>$stopped?'These records cannot be read here.':($kind==='srv'&&$limit?$limit.' Ask support for changes.':$limit),default=>'We’re checking these records.'},
+                    'staff'=>match($state){'complete'=>$checked,'partial'=>$returned.$next.' Valid siblings are retained; whole-list editing stays blocked.','unsupported'=>$stopped?'No supported read contract. This is not an empty record list.':$limit,default=>'No current complete read. Sync this domain.'}];
                 $index=array_key_last($rows);
                 if($cancelled){$rows[$index]['value']='Not applicable';$rows[$index]['staff']=$rows[$index]['customer']='Registration cancelled; no registrar records to check';}
                 elseif($kind==='glue'&&RegistrarRegistry::namedGlue($d->registrar_key)&&$state==='partial'){

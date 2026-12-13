@@ -441,6 +441,9 @@ same([null,'Authorized $123,456,789,012,345,678.1234'],$cost($renewal),'Authoriz
 foreach(['register','transfer'] as $action){
     $renewal->action=$action;
     same([null,'Estimated $7.00'],$cost($renewal),'Acquisitions still render frozen checkout estimates');
+    $renewal->cost=[...$renewal->cost,'actual'=>['amount'=>'7.0000','currency'=>'USD']];
+    same(['$7.00',null],$cost($renewal),'A confirmed cost replaces an equal estimate');
+    $renewal->cost=['estimated'=>'7.00','currency'=>'USD'];
 }
 $renewal->action='renew'; Auth::setUser($viewer);
 expect(!array_key_exists('cost',RequestFacts::for($renewal)),'Renewal authorization requires staff cost rights');

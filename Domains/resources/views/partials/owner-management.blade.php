@@ -23,8 +23,8 @@
     $state = $section['state'] ?? null;
     // Stopped reads need our team, so they promise no time. When the page notice says so, with the one Contact support, the rows stay quiet.
     $waits = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::checkHeld($domain) ? (\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::readHeldSaid($notice ?? null) ? null : \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::TEAM_CHECK) : $fills('within a day');
-    // An unread family and an empty value would say Missing twice; the value keeps it.
-    $familyLabel = isset($section['family']) && !($section['family_only'] ?? false) && !($cap === 'nameservers' && !($section['current'] ?? []) && ($section['family']['state'] ?? null) === 'unknown');
+    $dsRefusal = ($section['off'] ?? false) && empty($section['family']['read_stopped']);
+    $familyLabel = !$dsRefusal && isset($section['family']) && !($section['family_only'] ?? false) && !($cap === 'nameservers' && !($section['current'] ?? []) && ($section['family']['state'] ?? null) === 'unknown');
     // The family status beside the label says Missing, Checking or Partial. A full read shows no status, so the value says what was found.
     $familyState = $familyLabel ? ($section['family']['state'] ?? null) : null;
     // While the demo registrar is paused, synced values are unknown: nothing to do until it resumes.
@@ -88,6 +88,10 @@
 </form>
 @endcomponent
 @endif
+@elseif ($dsRefusal)
+<span class="domains-row__v">@if ($records !== null && ($section['family']['state'] ?? null) !== 'unsupported'){{ $value::plain($records ? $plain::On : $plain::Off) }}@elseif (isset($section['family']))@include('domains::partials.record-family-status',['family'=>$section['family']])@else{{ $value::state($st::NotReadYet, $customer) }}@endif</span>
+<span class="domains-row__a domains-help" data-help><button class="domains-btn domains-btn--secondary" type="button" aria-disabled="true" aria-describedby="ds-refusal" aria-expanded="false" aria-controls="ds-refusal">Add DS record</button>
+<span class="domains-help-pop" id="ds-refusal">{{ $section['reason'] }}</span></span>
 @elseif ($section['off'] ?? false)
 <span class="domains-row__v">{{ $value::plain($plain::Off, $section['reason']) }} @if (isset($section['family']) && !$familyLabel)@include('domains::partials.record-family-status',['family'=>$section['family']])@endif</span>
 <span class="domains-row__a"><button class="domains-btn domains-btn--secondary" type="button" aria-disabled="true" disabled>Add DS record</button></span>

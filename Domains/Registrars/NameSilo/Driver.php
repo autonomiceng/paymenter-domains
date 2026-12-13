@@ -88,7 +88,9 @@ final class Driver implements RegistrarDriver, AvailabilityList
         foreach (['available', 'unavailable', 'invalid'] as $field) {
             foreach ($reply->value($field, []) as $row) {
                 if (isset($results[$row['domain']])) {
-                    $results[$row['domain']] = $this->neutral($reply, new Evidence(available: $field === 'available', premium: $row['premium'] ?? null));
+                    // An invalid registration lookup says nothing about whether the name is taken.
+                    $available = !$transfer && $field === 'invalid' ? null : $field === 'available';
+                    $results[$row['domain']] = $this->neutral($reply, new Evidence(available: $available, premium: $row['premium'] ?? null));
                 }
             }
         }

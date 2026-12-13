@@ -306,6 +306,8 @@ class Storefront
             return $transferOnly?$this->transferRefusal($base):$this->unchecked($base);
         }
         if ($r->evidence()->premium === true) { return $transferOnly ? $this->transferRefusal($base, 'premium') : [...$base, 'status' => 'premium']; }
+        // A negative registration answer needs no price classification. It grants no transfer or sale.
+        if (!$transferOnly && $r->evidence()->available === false && $r->evidence()->premium === null) { return $base; }
         if ($r->evidence()->premium !== false || $r->evidence()->available === null) { return $transferOnly?$this->transferRefusal($base):$this->unchecked($base,answered:true); }
         if ($r->evidence()->available) {
             if ($transferOnly) { return $this->transferRefusal($base, 'transfer_not_registered'); }

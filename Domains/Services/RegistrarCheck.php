@@ -102,10 +102,11 @@ final class RegistrarCheck
                 && ($outcome !== 'awaiting_answer' || self::readBeforeAnswer($op->registrar_key))) {
                 $next = $this->continued && $outcome === 'checked' ? $now + 60 : $this->next($now);
             }
+            $exchanged = ($this->context?->exchanges() ?? 0) > 0;
             self::saveResult($op, ['outcome' => $outcome, 'at' => $now,
                 'next_at' => $next, 'reason' => $this->adoptionRefused ? self::ADOPTION_REFUSED : $this->deferred, 'attempt_identity' => $this->identity,
-                'read_attempted' => ($this->context?->exchanges() ?? 0) > 0 || self::attempted($op), 'facts' => $this->facts,
-                ...($this->answer ?? [])]);
+                'read_attempted' => $exchanged || self::attempted($op), 'facts' => $this->facts,
+                ...($this->answer ?? [])], [], $exchanged);
             return $op;
         });
     }
@@ -140,9 +141,11 @@ final class RegistrarCheck
             ['status_check_order' => self::nextOrder($op)]);
     }
 
-    private static function saveResult(Operation $op, array $result, array $changes = []): void
+    private static function saveResult(Operation $op, array $result, array $changes = [], bool $exchanged = false): void
     {
-        Operations::apply($op, OperationEvent::Note, ['policy' => [...($op->policy ?? []), ...$changes, 'status_check' => $result]]);
+        // Last check is the latest exchange with the registrar; a booking, deferral, refusal before sending or restart keeps it.
+        $read=$exchanged?$result['at']:($op->policy['status_check']['read_at']??null);
+        Operations::apply($op, OperationEvent::Note, ['policy' => [...($op->policy ?? []), ...$changes, 'status_check' => [...$result,'read_at'=>$read]]]);
     }
     /** A lost reply that no accepted order history covers or will cover after the listing delay. */
     public static function lostReply(Operation $op, AttemptEvidence $attempt, \DateTimeImmutable $now): bool
@@ -188,11 +191,13 @@ final class RegistrarCheck
             'awaiting_answer' => self::answerWords($check),
             'checked' => ['title' => 'Registrar checked', 'body' => $completed ? 'The request is complete. Open the domain for its details.'
                 : self::STILL.' '.self::checkedNext($check)],
-            'deferred' => ['title' => 'Check delayed', 'body' => (($check['reason'] ?? null) === 'scheduled' ? 'The next status check is not due yet.' : (($check['reason'] ?? null) === 'send_guard' ? 'Our sending settings paused this check.' : 'Our check limit was reached.'))
+            'deferred' => ($check['reason'] ?? null) === 'scheduled'
+                ? ['title' => $next ? 'Check scheduled' : 'Checks stopped', 'body' => self::checkedNext($check)]
+                : ['title' => 'Check delayed', 'body' => (($check['reason'] ?? null) === 'send_guard' ? 'Our sending settings paused this check.' : 'Our check limit was reached.')
                 .($next ? ' The next check is at '.$next.'.' : ' Contact support to restart checks.')],
             'not_checked' => ['title'=>'Registrar check pending','body'=>'Use Check status to check the original attempt.'],
             'scheduled' => ['title' => 'Status checks restarted', 'body' => 'The system will check again on its next turn.'],
-            default => ['title' => 'Cannot check registrar', 'body' => 'We could not get an answer from the registrar. Support can check the original order.'],
+            default => ['title' => 'Cannot check registrar', 'body' => $next ? self::checkedNext($check) : 'We could not get an answer from the registrar. Support can check the original order.'],
         };
     }
     private const STILL = 'The result is still unconfirmed.';
@@ -291,7 +296,7 @@ final class RegistrarCheck
         $check=self::status($op);
         // A deferral by our own limit or sending settings keeps its own cause on the page.
         $outcome=$check['outcome']??null;
-        return (in_array($outcome,['checked','scheduled'],true)||$outcome==='deferred'&&($check['reason']??null)==='scheduled') && isset($check['next_at']);
+        return (in_array($outcome,['checked','scheduled','unavailable'],true)||$outcome==='deferred'&&($check['reason']??null)==='scheduled') && isset($check['next_at']);
     }
     /** Checks of this attempt have stopped: a read happened and none is scheduled. Staff now record the registrar's answer. */
     public static function stopped(Operation $op): bool
