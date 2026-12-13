@@ -8,6 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{Action, Query as DomainQuery, Ren
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories;
 
+commerceEstablishedOwner($user, $now);
 $keys = array_flip(['app_agree','usnc','usap','us_nexus','us_purpose','global_cc_us']);
 foreach ([$bindingFor(0), $bindingFor(1)] as $binding) {
     $enom = $binding->registrarKey === 'enom';
