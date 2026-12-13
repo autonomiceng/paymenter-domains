@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\{Auth,Log};
 use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
-use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, ContactValidation, OwnedDomains, OwnerFormValidation, OwnerFormStale};
+use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, ContactValidation, OwnedDomains, OwnerFormValidation, OwnerFormStale, ReadDeferred};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementForms, ManagementProgress, TransferOutHeld};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
@@ -153,6 +153,7 @@ final class DomainEditActions
     }
     private static function failure(Domain $d, string $name, #[\SensitiveParameter] array $p, \Throwable $error): string
     {
+        if ($error instanceof ReadDeferred) { return ManagementForms::REGISTRAR_BUSY; }
         if ($error instanceof TransferOutHeld) { return $error->staff; }
         if ($error instanceof ContactValidation) { $error=OwnerFormValidation::contact($error); }
         if ($error instanceof OwnerFormValidation) { return implode(' ',array_unique($error->messages($d->domain,$p,$d->registrar_key))); }

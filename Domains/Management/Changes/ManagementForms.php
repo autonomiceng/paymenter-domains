@@ -14,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 final readonly class ManagementForms
 {
     public const REQUESTED='Saving…';
+    public const REGISTRAR_BUSY='The registrar is busy. Try again in a few seconds.';
     public const NAMESERVERS_RISK='If the new nameservers aren’t set up, your website and email stop working.';
     public const CONTACTS_RISK='Changing the owner’s name, organization or email can block transfers for 60 days.';
     public const RECORDS_RISK='Anything that uses these records, like your website or email, can stop working.';

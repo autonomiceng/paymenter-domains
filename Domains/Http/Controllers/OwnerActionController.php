@@ -6,9 +6,9 @@ use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys,RawPost};
 use Paymenter\Extensions\Servers\Domains\Presentation\{PrivacyVisibility,TransferNotice};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionSetup, ContactDetails, ContactRecovery, NewDomainDns, OwnedDomains, OwnerConfirmRequired, OwnerFormValidation, OwnerPorts, OwnerRecordDraft, OwnerSetup};
+use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionSetup, ContactDetails, ContactRecovery, NewDomainDns, OwnedDomains, OwnerConfirmRequired, OwnerFormValidation, OwnerPorts, OwnerRecordDraft, OwnerSetup, ReadDeferred};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerNameservers};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementForms, OwnerNameservers};
 /** Dormant owner POST boundary. Never calls a driver write. Contact correction wakes only the existing paid registration. */
 final readonly class OwnerActionController
 {
@@ -85,8 +85,8 @@ final readonly class OwnerActionController
                 $p['nameservers']=implode("\n",$servers);
                 $request->request->set('nameservers',$p['nameservers']);
             }
-            (new \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms($this->management,$this->ports))->submit($request->user(),$d,$action,$p,$nonce,contactsDigest:$contactsDigest);
-        },\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms::REQUESTED);
+            (new ManagementForms($this->management,$this->ports))->submit($request->user(),$d,$action,$p,$nonce,contactsDigest:$contactsDigest);
+        },ManagementForms::REQUESTED);
     }
     private function submit(Request $request,int $domain,string $action,\Closure $work,string $message)
     {
@@ -121,6 +121,8 @@ final readonly class OwnerActionController
             return redirect()->route('domains.domains.show',$domain)->withErrors(['owner_action'=>\Paymenter\Extensions\Servers\Domains\Services\OwnerFormStale::MESSAGE]);
         } catch (\Paymenter\Extensions\Servers\Domains\Management\Changes\TransferOutHeld $error) {
             return $this->failed($request,$domain,$action,['owner_action'=>$error->customer]);
+        } catch (ReadDeferred) {
+            return $this->failed($request,$domain,$action,['owner_action'=>ManagementForms::REGISTRAR_BUSY]);
         } catch (\Throwable) { return $this->failed($request,$domain,$action,['owner_action'=>'We couldn’t save this change. Check the details and try again. If it keeps happening, contact support.']); }
     }
     private function failed(Request $request,int $domain,string $action,array $errors)
