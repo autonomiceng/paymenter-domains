@@ -131,6 +131,9 @@
                 <label class="domains-label" for="{{ $id }}">{{ $labels[$field] }}</label>
                 <select class="domains-input" id="{{ $id }}" name="us[{{ $item }}][{{ $field }}]" required
                     x-model="us[{{ $item }}].{{ $field }}" @if ($field === 'country') data-country x-bind:disabled="!{{ $foreign }}" @endif
+                    @if ($error && $line['action'] === 'transfer')
+                        x-on:change="document.getElementById($el.id + '-error')?.remove(); $el.removeAttribute('aria-invalid'); $el.removeAttribute('aria-describedby')"
+                    @endif
                     @if ($error) aria-invalid="true" aria-describedby="{{ $id }}-error" @endif>
                     <option value="">Choose {{ $field === 'country' ? 'a country' : 'an option' }}</option>
                     @foreach (array_diff_key($options, $foreignOptions) as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach

@@ -9,9 +9,9 @@ transferable, with independent explicit `premium=false`. Enom requires registere
 Transferable, with premium/platinum/EAP exclusions.
 
 TransferPrecheck uses the account `domains_transfer_endings` allowlist, or the TLDs with Transfers on in What
-you sell when none is saved. It also requires an annual term, ordinary ASCII identity and empty accepted
-registry schema. Source unsupported uk/ca/eu/ai/de endings remain off; RegistryInputs also blocks us and every
-missing/nonempty schema. Lock settings `domains_transfer_creation_lock_days` and
+you sell when none is saved. It also requires an annual term, ordinary ASCII identity and a known
+registry schema. Only .us accepts a nonempty schema, using the [registration fields](offer-feeds.md)
+at checkout and dispatch. The uk/ca/eu/ai/de endings remain off. Lock settings `domains_transfer_creation_lock_days` and
 `domains_transfer_previous_lock_days` default 60, bounds 0–365. Cached receipts retain the observed rules;
 checkout repeats current locking rule reads after the seller/server prefix. No seller change repoints an
 existing transfer.

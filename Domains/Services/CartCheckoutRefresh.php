@@ -71,11 +71,15 @@ final class CartCheckoutRefresh
                 }
             } catch (ContactValidation $e) {
                 self::contactErrors($component, $e, $tld->registrar_key ?? 'enom');
-                $component->notify(match (true) {
-                    str_starts_with($e->fields[0] ?? '', 'us.') => implode(' ', $e->refusals),
+                $registryError = str_starts_with($e->fields[0] ?? '', 'us.');
+                $notice = match (true) {
+                    // The transfer form focuses the inline refusal. A stock cart still needs the notification.
+                    $registryError && $action === 'transfer' && $params !== [] => null,
+                    $registryError => implode(' ', $e->refusals),
                     $params === [] => 'Check your '.implode(', ', $e->labels()).' in Account. Save your details, then return to the cart and try checkout again.',
                     default => 'Check the domain contact details below before payment.',
-                }, 'error');
+                };
+                if ($notice !== null) { $component->notify($notice, 'error'); }
                 OrderContact::clear(); $returnEarly();
             } catch (\Throwable $e) { OrderContact::clear(); self::unavailable($component, $e); $returnEarly(); }
         });
