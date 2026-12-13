@@ -61,10 +61,17 @@ Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$check->domain_id]
     ->callAction('resume_observation')->assertNotified('Sync resumed');
 expect(!ObservationRecords::held($check->domain->fresh()),'Domain recovery clears the record hold');
 same(2,(int)DB::table('domains_observation_work')->where('id',$stopped)->value('resumes'),'Stopped record hold resumes its current job');
+$noticeRecovery=static function(string $html,string $action): void {
+    $dom=new DOMDocument;@$dom->loadHTML($html);$xpath=new DOMXPath($dom);
+    $buttons='//button[@*[name()="wire:click"][contains(.,"sync_now") or contains(.,"resume_observation")]]';
+    same(1,$xpath->query($buttons)->length,'The domain offers one read recovery');
+    same(1,$xpath->query('//*[@data-piece="notice"]'.$buttons.'[contains(@*[name()="wire:click"],"'.$action.'")]')->length,'The stopped read offers '.$action);
+};
 // Sync now reads outside a job row and can set a hold, so with no row its own button is the way back, and a complete read clears the hold.
 DB::table('domains_observation_work')->where('id',$stopped)->delete();ObservationRecords::hold($check->domain->fresh(),'records_unavailable',$clock->now());
-$noRow=Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$check->domain_id])->assertActionHidden('resume_observation')->assertSee('Use Sync now.')->assertDontSee('Use Resume sync');
+$noRow=Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$check->domain_id])->assertActionHidden('resume_observation');
 $noRow->assertActionVisible('sync_now');
+$noticeRecovery($noRow->html(),'sync_now');
 unset($noRow);gc_collect_cycles();
 Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$check->domain_id])->assertActionHidden('resume_observation');
 // Any domain can stop syncing. One with no request resumes on its own page, through the same writer, audited in its history.
@@ -73,7 +80,8 @@ $staff->role->update(['permissions'=>array_values(array_diff($all,['admin.domain
 DB::table('domains_observation_work')->where('domain_id',$soloDomain->id)->delete();$removeFixtureRequest($solo->id);
 $soloWork=DB::table('domains_observation_work')->insertGetId(['server_id'=>$soloDomain->server_id,'account_fingerprint'=>$soloDomain->account_fingerprint,'domain_id'=>$soloDomain->id,
     'generation'=>$soloDomain->authority_generation,'phase'=>\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::phase($soloDomain),'due_at'=>0,'safe_code'=>'read_unavailable','tries'=>5]);
-$soloPage=Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$soloDomain->id])->assertActionVisible('resume_observation')->assertSee('Use Resume sync below.');
+$soloPage=Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$soloDomain->id])->assertActionVisible('resume_observation');
+$noticeRecovery($soloPage->html(),'resume_observation');
 commerceReject(fn()=>app(ObservationWork::class)->resume($soloWork,'staff_review',new StaffSyncReview((int)$staff->id,(int)$soloDomain->id,'stale',StaffOperationReview::ACTIONS['resume_observation'],$clock)));
 commerceReject(fn()=>app(ObservationWork::class)->resume($soloWork,'staff_review',new StaffSyncReview((int)$staff->id+1,(int)$soloDomain->id,StaffSyncReview::stamp($soloDomain->fresh()),StaffOperationReview::ACTIONS['resume_observation'],$clock)));
 same(0,(int)DB::table('domains_observation_work')->where('id',$soloWork)->value('resumes'),'A stale or foreign review resumes nothing');
