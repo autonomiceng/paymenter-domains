@@ -496,7 +496,7 @@ final class RequestFacts
             }
             return ['tone'=>'warning','title'=>'Spending is paused because the registrar charged more than quoted'.($recover?' and Enom’s reply was lost.':'.'),
                 'action'=>$approve?'approve_charge':($recover?HistoryRecovery::NAME:OperationActions::statusAction($op)),
-                'fallback'=>'Spending is paused, so ask billing staff to '.$step.'.'];
+                'fallback'=>'Spending is paused, so ask '.($approve?'billing':'domain').' staff to '.$step.'.'];
         }
         $correction=\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::correction($op);
         if ($op->action==='transfer' && ($correction || $op->safe_code==='transfer_provider_rejected' && $op->state==='rejected'

@@ -154,7 +154,8 @@ class ViewOperation extends RecordDetailPage
         if ($answers && !$delayed && (($notice['primary']??null)==='enom_answer' || !$lead)) {
             $answers=false; $check=$lead; $lead=Sheet::button($answer);
         }
-        $invoiceUrl=isset($facts['invoice'])&&$op->invoice_id?Facts::invoiceUrl((int)$op->invoice_id):null;
+        // Unreadable facts render their warning without another invoice lookup.
+        $invoiceUrl=!($facts['unreadable']??false)&&isset($facts['invoice'])&&$op->invoice_id?Facts::invoiceUrl((int)$op->invoice_id):null;
         if (!$invoiceUrl && isset($notice['invoice_fallback'])) { $notice['title']=$notice['invoice_fallback']; }
         $review=$this->reviewRows($op,$notice,$transferChecks,$lead,$state,$status['reason']);
         if (!$review && $lead) { $check=$lead; }
@@ -259,7 +260,9 @@ class ViewOperation extends RecordDetailPage
             } elseif (!$checks) { $line=RequestFacts::detailReason($op,$reason,$this->history!==null); }
         }
         if ($checks && !$due && !$checks['checking'] && $checks['next_at']!==null && ($lead || $checks['due'] || $checks['manual_queued'])) {
-            $due=[$checks['manual_queued']?'Manual check':'Next check',$checks['next_at']];
+            // A queued manual check has no saved time; the scheduler only treats it as due now.
+            if ($checks['manual_queued']) { $line??='A manual check is queued.'; }
+            else { $due=['Next check',$checks['next_at']]; }
         }
         // Compare the whole reason, never a handoff or a step that follows it. Keep the schedule independently.
         $cause=isset($notice['unconfirmed'])?RequestStatus::UNCONFIRMED:rtrim($line??'','.');
