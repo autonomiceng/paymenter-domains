@@ -142,7 +142,9 @@ final class RegistrarCheck
 
     private static function saveResult(Operation $op, array $result, array $changes = []): void
     {
-        Operations::apply($op, OperationEvent::Note, ['policy' => [...($op->policy ?? []), ...$changes, 'status_check' => $result]]);
+        // The latest finished read outlives a booking, deferral or restart, so Last check keeps its time until the next read.
+        $read=in_array($result['outcome'],['checked','unavailable'],true)?$result['at']:($op->policy['status_check']['read_at']??null);
+        Operations::apply($op, OperationEvent::Note, ['policy' => [...($op->policy ?? []), ...$changes, 'status_check' => [...$result,'read_at'=>$read]]]);
     }
     /** A lost reply that no accepted order history covers or will cover after the listing delay. */
     public static function lostReply(Operation $op, AttemptEvidence $attempt, \DateTimeImmutable $now): bool

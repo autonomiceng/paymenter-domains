@@ -47,14 +47,16 @@ try{
 $pendingPolicy=$check->policy;
 $next=$clock->now()->modify('+7 minutes');
 $last=$clock->now()->modify('-2 minutes')->getTimestamp();
-foreach (['deferred','unavailable','checked'] as $outcome) {
-    $result=['outcome'=>$outcome,'reason'=>$outcome==='deferred'?'scheduled':null,'at'=>$last,'next_at'=>$next->getTimestamp()];
-    $check->update(['policy'=>[...$pendingPolicy,'status_check'=>$result]]);
+// Last check keeps the latest read through a deferral, and History showing a staff check's time is enough.
+foreach ([['deferred',null,false],['unavailable',$last,false],['checked',$last,false],['deferred',$last,false],['checked',$last,true]] as [$outcome,$read,$audited]) {
+    $result=['outcome'=>$outcome,'reason'=>$outcome==='deferred'?'scheduled':null,'at'=>$last,'next_at'=>$next->getTimestamp(),'read_at'=>$read];
+    $audit=$audited?['staff_actions'=>[['action'=>'recheck','phase'=>'read_finished','key'=>'seeded','at'=>gmdate(DATE_ATOM,$last),'actor_name'=>'Staff','check'=>$result]]]:[];
+    $check->update(['policy'=>[...$pendingPolicy,'status_check'=>$result,...$audit]]);
     $pending=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$check->id])->assertSee('Checking')->assertDontSee('Needs review')->assertActionVisible('recheck');
     $document=new DOMDocument(); @$document->loadHTML($pending->html());
     $times=array_map(static fn(DOMAttr $time)=>strtotime($time->value),iterator_to_array((new DOMXPath($document))->query('//time/@datetime')));
     same(1,count(array_keys($times,$next->getTimestamp(),true)),'Staff see the scheduled check instant once after '.$outcome);
-    same($outcome==='deferred'?0:1,count(array_keys($times,$last,true)),'Only a real check has a last check time: '.$outcome);
+    same($read===null?0:1,count(array_keys($times,$last,true)),'The latest read time shows once: '.$outcome.($audited?' in History':''));
 }
 $check->update(['policy'=>$pendingPolicy]);
 $checkedPage=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$check->id])->callAction('recheck')->assertNotified('Registrar checked')

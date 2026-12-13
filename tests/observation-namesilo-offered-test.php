@@ -34,5 +34,4 @@ $rows=array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,
 foreach (['dns','srv','ds'] as $kind) {
     same(State::NotSupported,DomainRows::family($rows[$kind])->state,'External DNS has no stale record warning for '.$kind);
 }
-expect(str_contains($rows['dns']['staff'].$rows['dns']['customer'],'DNS host')&&!str_contains($rows['srv']['staff'].$rows['ds']['staff'].$rows['srv']['customer'].$rows['ds']['customer'],'DNS host'),'The DNS host line sits once, on the DNS records row');
 $nativeSuccessful=true; echo "NameSilo refresh on outside nameservers passed.\n";

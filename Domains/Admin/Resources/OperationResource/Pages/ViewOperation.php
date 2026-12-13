@@ -152,7 +152,11 @@ class ViewOperation extends RecordDetailPage
             $review=self::transferReview($op,$transferChecks,$lead);
         } elseif ($notice) { $review[]=RequestRows::notice($notice,$state,$lead); }
         elseif ($status['reason']!==null&&($reason=RequestRows::sentence($status['reason']))!==null) { $review[]=RequestRows::reason($reason); }
-        if (isset($notice['last_check'])) { $review[]=Row::make('Last check',Value::fact(Fact::date((int)$notice['last_check'],Reader::Staff))); }
+        $history=StaffReviewHistory::rows($op,$grants);
+        // History shows a staff check with its time, so Last check gives the latest read only when History does not (P-WRD-2).
+        if (isset($notice['last_check'])&&!in_array((int)$notice['last_check'],array_column($history??[],'read'),true)) {
+            $review[]=Row::make('Last check',Value::fact(Fact::date((int)$notice['last_check'],Reader::Staff)));
+        }
         $account=RequestReads::account($op);
         $domain = $op->domain;
         $customer = Staff::can('admin.users.view') ? $domain?->user : null;
@@ -180,7 +184,6 @@ class ViewOperation extends RecordDetailPage
         $request[]=self::linked(Row::make('Customer',RequestRows::text($name,$name===$email?null:$email,'Customer account not found.')),'Open customer',$customerUrl);
         $request[]=self::linked(Row::make('Registrar account',RequestRows::text($account['value'],$account['sub'])),$link==='registrars'?($notice['link_label']??'Open account'):'Open account',$accountUrl);
         // History opens with Request created and its time, so the sheet says it only when History can't be read.
-        $history=StaffReviewHistory::rows($op,$grants);
         if ($history===null) { $request[]=Row::make('Created',RequestRows::time($op->created_at,Missing::NO_TIME)); }
         // A renewal waiting out Enom's repeat refusal goes at a fixed time; the notice says why, this row says when.
         if (($goes=\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait::until($op))!==null) { $review[]=Row::make('Goes to registrar',RequestRows::time($goes,Missing::NO_TIME)); }

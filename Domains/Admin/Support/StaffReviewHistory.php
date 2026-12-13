@@ -15,7 +15,7 @@ final class StaffReviewHistory
 {
     public const SENT = 'Sent to registrar';
     /** History rows in recorded order: time (an ISO 8601 instant the page shows in the viewer's zone, or null for Missing), event, reason sub-line and who.
-     * Null when the saved history can't be read. A check's request and result phases show as one row. */
+     * Null when the saved history can't be read. A check's request and result phases show as one row; its row carries the read's time as 'read'. */
     public static function rows(Operation $op, ?StaffGrants $grants = null): ?array
     {
         $grants ??= Staff::requireView();
@@ -52,11 +52,11 @@ final class StaffReviewHistory
             $sub=is_string($reason)&&$reason!==''&&$reason!==$actionName&&(!$confirmDomain||$reason!=='Confirm order') ? $reason : null;
             $row=['time'=>self::time($date?:null),'event'=>$event,'sub'=>$sub,'by'=>$by];
             $sameCheck=$action==='recheck'&&$phase==='read_finished'&&isset($entry['check']);
-            $check=$sameCheck?array_diff_key($entry['check'],array_flip(['at','started','order','next_at'])):null;
+            $check=$sameCheck?array_diff_key($entry['check'],array_flip(['at','read_at','started','order','next_at'])):null;
             $signature=$sameCheck?[$check,$row['event'],$row['sub'],$row['by']]:null;
             if($sameCheck&&$signature===$lastCheck){continue;}
             $lastCheck=$signature;
-            $rows[]=$row;
+            $rows[]=$sameCheck?[...$row,'read'=>$entry['check']['at']??null]:$row;
         }
         return $rows;
     }
