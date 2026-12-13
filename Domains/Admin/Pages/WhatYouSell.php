@@ -284,7 +284,7 @@ class WhatYouSell extends Page implements HasTable
         $holders=Domain::where($records->first()->only(['server_id','account_fingerprint']))->whereNotNull('reservation_name')
             ->whereIn('tld',$records->pluck('tld'))->groupBy('tld')->selectRaw('tld, count(*) as holders')->pluck('holders','tld');
         $names=$records->sortByDesc(fn(OfferRow $row)=>$holders[$row->tld]??0)->map(fn(OfferRow $row)=>'.'.$row->tld)->values()->all();
-        return Fact::names($names)->text;
+        return Fact::lines($names)->text;
     }
     /** Filament puts Save first in a form dialog; these read Cancel, then Save. */
     private static function cancelFirst(): \Closure
