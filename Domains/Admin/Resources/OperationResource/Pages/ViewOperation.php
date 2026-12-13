@@ -98,18 +98,25 @@ class ViewOperation extends RecordDetailPage
         // Writers load their own locked models. Rebuild every snapshot, including after a caught partial failure.
         RequestReads::renew(); $this->stamp($this->getRecord()->refresh());
         unset($this->cachedSchemas['content']);
-        $this->cachedActions=[]; $this->cachedHeaderActions=[];
+        $this->review=null; $this->cachedActions=[]; $this->cachedHeaderActions=[];
         $this->cacheInteractsWithHeaderActions();
         $this->forceRender();
+    }
+    /** The same projection places the action in the sheet or in More. Rebuilt after each action. */
+    private ?array $review=null;
+    private function review(Operation $op): array
+    {
+        return $this->review??=[$facts=RequestFacts::for($op,renewal:self::renewal($op)),RequestFacts::notice($op,$facts)];
     }
     protected function actions(): array
     {
         Staff::requireView(); $op=$this->getRecord();
-        $more=array_values(array_filter($this->operationActions(),fn(Action $a)=>in_array($a->getName(),self::MORE,true)));
-        return [ActionGroup::make($more)->label('More')->button()->color('gray')
-            ->visible(fn()=>(bool)array_filter(self::MORE,fn($name)=>Staff::can(StaffOperationReview::permission($name))&&OperationActions::relevant($name,$op)))];
+        $more=array_diff(self::MORE,[$this->review($op)[1]['action']??null]);
+        $actions=array_filter($this->operationActions(),fn(Action $a)=>in_array($a->getName(),$more,true));
+        return [ActionGroup::make(array_values($actions))->label('More')->button()->color('gray')];
     }
-    /** Check status and Release hold sit in the notice and are mounted as page actions. */
+    public function refundAction(): Action { return $this->pageAction('refund'); }
+    public function approve_chargeAction(): Action { return $this->pageAction('approve_charge'); }
     public function recheckAction(): Action { return $this->pageAction('recheck'); }
     public function resume_readsAction(): Action { return $this->pageAction('resume_reads'); }
     public function releaseAction(): Action { return $this->pageAction('release'); }
@@ -123,13 +130,13 @@ class ViewOperation extends RecordDetailPage
     private function operationActions(): array { return OperationActions::make($this->getRecord(),$this->reviewStamp); }
     protected function sections(): array
     {
-        $op=$this->getRecord(); $grants=Staff::requireView(); $renewal=self::renewal($op); $facts=RequestFacts::for($op,$grants,renewal:$renewal);
+        $op=$this->getRecord(); $grants=Staff::requireView(); [$facts,$notice]=$this->review($op);
         $review=[]; $request=[]; $payment=[];
         $state=RequestRows::state($status=RequestFacts::status($op,true,$op->domain),$op);
         // Nothing else on the page says why this request has stopped moving.
         $answer=$this->getAction('enom_answer',false); $answers=(bool)$answer?->isVisible();
         $who=$op->registrar_key==='namesilo'?'NameSilo':'Enom';
-        $notice=RequestFacts::notice($op,$facts)??($answers?['title'=>$who.' didn’t confirm this order.','body'=>'Open a ticket with '.$who.' support, then record their answer.','tone'=>'warning']:null);
+        $notice??=$answers?['title'=>$who.' didn’t confirm this order.','body'=>'Open a ticket with '.$who.' support, then record their answer.','tone'=>'warning']:null;
         // Support needs the request's facts for the ticket, so whoever can record the answer can copy them.
         $copy=$answers&&($notice['copy']??true)?SupportDetails::action($op)->label('Copy details')->extraAttributes(['aria-label'=>SupportDetails::LABEL],merge:true):null;
         $fail=$this->getAction('mark_failed',false); $fail=$fail?->isVisible()?Sheet::button($fail):null;
@@ -221,7 +228,7 @@ class ViewOperation extends RecordDetailPage
                     ?$row->actions(Sheet::link('email_customer','Email customer','mailto:'.$email)):$row;
             }
             if ($grants->costs && array_key_exists('refund',$facts)) {
-                $fix=isset($facts['refund_fix'])?$this->getAction($facts['refund_fix'],false):null;
+                $fix=isset($facts['refund_fix'])&&$facts['refund_fix']!==($notice['action']??null)?$this->getAction($facts['refund_fix'],false):null;
                 $row=Row::make($facts['refund_label']??'Credit',RequestRows::text($facts['refund'],$facts['refund_sub']??null));
                 $payment[]=$fix?->isVisible()?$row->actions(Sheet::button($fix)):$row;
             }

@@ -99,8 +99,10 @@ $missing=clone $late;$missing->payload=[...$late->payload,'epp'=>null];
 $query=DB::table('domains_operations')->where('id',$late->id);
 $query->update(['payload'=>$missing->getAttributes()['payload']]);
 try {
-    Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$late->id])->assertActionHidden('release')
+    $cutoff=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$late->id])->assertActionHidden('release')
         ->assertActionVisible('refund')->assertSee('Auth code deadline')->assertSee('Cancel and refund');
+    same(1,substr_count($cutoff->html(),"wire:click=\"mountAction('refund',"),'Cancellation is offered once on the expired hold');
+    $cutoff->mountAction('refund')->assertActionMounted('refund');
 } finally { $query->update(['payload'=>$late->getRawOriginal('payload')]); }
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$late->id])->assertActionVisible('release')
     ->assertSee('Use updated account details')->assertDontSee('Release hold')
