@@ -108,6 +108,14 @@ $renewalButtons=static function(string $html):array{$doc=new DOMDocument();@$doc
     $all=fn(?DOMNode $in)=>array_values(array_filter(array_map(fn($b)=>trim(preg_replace('/\s+/',' ',$b->textContent)),iterator_to_array($x->query($in?'.//button':'//button',$in))),fn(string $b)=>in_array($b,HoldingActions::LABELS,true)));
     return [$rows->length,$rows->length===1?$all($rows->item(0)):[],$all(null)];};
 $stopRow=$renewalButtons($page->html());same([1,['Turn off'],['Turn off']],$stopRow,'Turn off shows once, in the Renewal row: '.json_encode($stopRow));
+$onPolicy=$d->fresh()->renewal_policy;
+$d->fresh()->update(['renewal_policy'=>[...$onPolicy,'owner_auto_renew'=>false]]);
+$offPage=Livewire\Livewire::actingAs($staff)->test($pageClass,['record'=>$d->id])->assertActionVisible('stop');
+$block=$offPage->instance()->getAction('stop')->getLabel();
+expect($block!==$stopRow[1][0],'Blocking customer renewal is distinct from turning off an enabled setting');
+$offPage->assertSee($block)->mountAction('stop')->assertActionMounted('stop');
+same($block,$offPage->instance()->getMountedAction()->getModalSubmitActionLabel(),'The confirmation offers the same action');
+$d->fresh()->update(['renewal_policy'=>$onPolicy]);
 $afterRenewal=$clock->instant;$clock->instant=new DateTimeImmutable('2026-10-18T12:00:00Z');
 activeCommerceFacts($clock->now(),$clock->now()->modify('+1 day'),$ports);
 $unregistered=$new(placeholderComFixtureName('holding-unregistered-placeholder.com'),paid:false);$clock->instant=$afterRenewal;

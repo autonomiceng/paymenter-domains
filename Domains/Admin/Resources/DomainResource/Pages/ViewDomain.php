@@ -515,8 +515,8 @@ class ViewDomain extends RecordDetailPage
     private function side(string $label, array $fact, array $edits, ?Action $review): array
     {
         if ($label==='Renewal') {
-            // On a row that says Off, Stop shows only when the row says what it still stops.
-            $buttons=array_filter(['stop','resume'],fn(string $name)=>(($this->cachedActions[$name]??null)?->isVisible()??false)&&($name!=='stop'||$fact['value']!=='Off'||str_contains((string)$fact['sub'],'blocks both')));
+            // Only the customer's own Off leaves manual renewal to block.
+            $buttons=array_filter(['stop','resume'],fn(string $name)=>(($this->cachedActions[$name]??null)?->isVisible()??false)&&($name!=='stop'||$fact['value']!=='Off'||($fact['ownerOff']??false)));
             return [...array_map(fn(string $name)=>$this->cachedActions[$name],array_values($buttons)),...($review?[$review]:[])];
         }
         if ($label==='Open alerts') { return $review?[$review]:[]; }

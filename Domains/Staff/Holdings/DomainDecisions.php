@@ -182,7 +182,7 @@ final class DomainDecisions
             $cancel=$renewal&&$renewal['cancel']->contains('service_id',$d->service_id);
             $off=match(true) {$renewal===null=>null,RenewalStop::adopted($renewal)=>'Set at import',$pending=>'Until import',
                 RenewalStop::blocksExisting($renewal)=>'Service cancellation pending',$cancel=>'Cancels at period end',
-                (bool)($policy['renewals_stopped']??false)=>'Stopped by staff',RenewalStop::ownerOff($renewal)=>self::ownerOff(),
+                (bool)($policy['renewals_stopped']??false)=>'Stopped by staff',RenewalStop::ownerOff($renewal)=>self::OWNER_OFF,
                 self::accountRenewalsOff($d)=>self::ACCOUNT_RENEWALS_OFF,default=>null};
             $f['Renewal']=$renewal===null?Facts::row(null,sub:self::UNREADABLE_RENEWAL,help:self::help()['Renewal']):Facts::row($off?'Off':'On',sub:$off,help:self::help()['Renewal']);
             [$f['Renewal price'],$amount]=self::price($d,$service,$observation);
@@ -200,6 +200,7 @@ final class DomainDecisions
             }
             $expired=BillingCalendar::reached($d->provider_expires_at?->format('Y-m-d'), app(Clock::class)->now()->setTimezone(new \DateTimeZone('UTC')));
             $fenced=RenewalOwnership::blocked($d);
+            $f['Renewal']['ownerOff']=!$fenced&&$off===self::OWNER_OFF;
             if ($fenced) { $f['Renewal']['sub']=ObligationAlerts::LABELS[RenewalOwnership::REVIEW]; $f['Renewal']['help']=null; }
             // An ownership fence pauses collection too; existing debt stays accessible in Open invoice.
             if ($fenced&&$renewalInvoice&&\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::suspected($d)) {
@@ -390,11 +391,6 @@ final class DomainDecisions
         return 'Ask staff who can sync this domain.';
     }
     private static function canResume(): bool { return Staff::can(StaffOperationReview::permission('resume_observation')); }
-    /** The customer's own Off still lets them renew by hand or turn it back on. Staff Turn off blocks both, so the row says what is left to stop. */
-    private static function ownerOff(): string
-    {
-        return self::OWNER_OFF.(Staff::can('admin.domains.manage')&&Staff::can(StaffHoldingReview::permission('stop'))?'. They can still renew by hand or turn it back on. Turning it off here blocks both.':'');
-    }
     /** The domain sits on a registrar's test account. */
     public static function test(Domain $d): bool { return self::account($d)?->environment==='test'; }
     /** Whether the page shows Sync now, so a row may tell staff to use it. */

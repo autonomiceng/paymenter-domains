@@ -76,7 +76,7 @@ final class RecordFamilies
                 $items[]=$line=$reader===Reader::Staff?$host.' '.$ip:$host;
                 if ($when=$row['confirmed']['value'][$host]['at']??null) { $dates[$line]=Fact::date(strtotime($when),$reader,'Last confirmed'); }
             }
-            return Value::fact(Fact::lines($items?:[$row['counted']],$dates),$note);
+            return Value::fact(Fact::lines($items?:['No known records'],$dates),$note);
         }
         $word=match(true){
             ($row['read_checking']??false)||($row['initial_read_pending']??false)=>State::Checking,

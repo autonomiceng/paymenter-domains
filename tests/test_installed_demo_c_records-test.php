@@ -133,7 +133,8 @@ $g=array_column(RecordFamilies::read($enom,$now)['rows'],null,'kind')['glue'];
 same(['2026-11-04T09:00:00+00:00',true],[$g['at'],$g['limited']],'Checked time shown; a finished known-host check needs no review');
 foreach([Reader::Staff,Reader::Customer] as $reader){
     $value=RecordFamilies::value($g,$reader);
-    same([$g['counted'],$g['customer']],[$value->fact?->text,$value->sub],'Both readers see the known count and its limit, excluding unconfirmed candidates');
+    same($g['customer'],$value->sub,'Both readers see the limit on the registrar check');
+    expect($value->fact!==null&&$value->fact->text!==$g['counted'],'An empty partial check must differ from a complete count');
 }
 $known=clone $enom;$r['families']['glue']['records']=['ns1.orbit-placeholder.com'=>'8.8.8.8'];$known->observation=['records'=>$r];
 $knownPage=RecordFamilies::owner($owned,RecordFamilies::read($known,$now));

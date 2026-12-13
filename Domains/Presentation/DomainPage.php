@@ -132,7 +132,7 @@ final class DomainPage
         $timing = DomainStatus::expiry($d->daysLeft ?? $s?->daysLeft);
         $note = match (true) {
             ($d->renewNow['status'] ?? $d->renewalInvoice['state'] ?? null) === 'paid' => self::EXPIRY_PENDING,
-            $d->renewalOff !== null => 'Cancels '.StaffTime::day($d->expiry),
+            $d->renewalOff !== null => 'Cancels at expiry',
             default => $timing['note'],
         };
         return ['missing' => false, 'tone' => $timing['tone'], 'note' => $note];
