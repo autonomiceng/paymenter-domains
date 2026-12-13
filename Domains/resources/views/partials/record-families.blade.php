@@ -6,7 +6,7 @@
 {{-- Staff: nothing is at the registrar yet, so one line replaces the read times and a Missing per family. The page head says why the order has not finished. --}}
 <p class="domains-hint">No registrar records yet. They are read once the {{ $notYet === 'transfer' ? 'transfer finishes' : 'registration is confirmed' }}.</p>
 @elseif ($part !== 'tail')
-@if (isset($recordFamilies['record_note']))<p class="domains-hint">{{ $recordFamilies['record_note'] }}</p>@endif
+{{-- Staff read the queue state on the Next registrar read line, so the waiting line is for customers. --}}
 @if ($recordFamilies['stale'] && ($readScheduling ?? true) && !$staff)<p class="domains-hint">Waiting for a registrar update.</p>@endif
 @if ($recordFamilies['at'])<p class="domains-hint">Last registrar read: @include('domains::partials.moment', ['at'=>$recordFamilies['at']])</p>@endif
 {{-- What to do next is on the Next registrar read line below. When the read stopped, the page notice names Resume sync, so this line keeps only the count, the cause in words and the time. --}}

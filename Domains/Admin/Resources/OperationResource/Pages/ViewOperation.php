@@ -225,7 +225,7 @@ class ViewOperation extends RecordDetailPage
             }
         } elseif ($check!==null) { $review[]=Row::make('Registrar reply',RequestRows::text(null,cause:DomainDecisions::UNREADABLE))->actions($check); }
         return [
-            ...($review===[]?[]:[Section::make($transferChecks!==null||isset($notice['next_check'])?'Registrar checks':'Review',$review)]),
+            ...($review===[]?[]:[Section::make($transferChecks!==null?'Registrar checks':'Review',$review)]),
             Section::make('Request',$request),
             ...($payment===[]?[]:[Section::make('Payment',$payment)]),
         ];

@@ -635,9 +635,8 @@ final class RequestFacts
         $hold=$facts['auto_renew']??PaidUncertainty::holdSummary($op);
         if ($stand==='checking') {
             $check=$op->policy['status_check'];
+            // The latest read, manual or automatic; a booking, restart or deferral is not a read.
             $last=in_array($check['outcome'],['checked','unavailable'],true)?($check['at']??null):null;
-            // A manual check already appears in History. A booking or restart is not a read.
-            if ($last!==null&&in_array($last,array_column(array_column($op->policy['staff_actions']??[],'check'),'at'),true)) { $last=null; }
             return ['title'=>'Next check with '.$who,'next_check'=>$check['next_at'],'last_check'=>$last,'body'=>$hold,
                 'tone'=>'info','action'=>self::statusAction($op)];
         }
