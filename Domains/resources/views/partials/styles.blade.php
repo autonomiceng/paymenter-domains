@@ -78,7 +78,6 @@
 .domains .domains-back { display: inline-flex; align-items: center; gap: .25rem; font-size: .875rem; color: var(--e-muted); min-height: 2rem; }
 .domains .domains-back:hover { color: var(--e-fg); }
 .domains .domains-stack > * + * { margin-top: 1rem; }
-.domains .domains-stack-sm > * + * { margin-top: .5rem; }
 .domains .domains-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
 .domains-sr, .domains .domains-sr { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important; border: 0 !important; overflow: hidden !important; clip: rect(0 0 0 0) !important; clip-path: inset(50%) !important; white-space: nowrap !important; }
 
@@ -115,9 +114,6 @@
 .domains .domains-panel { --e-field: var(--e-bg); background: var(--e-panel); border: 1px solid var(--e-line); border-radius: .5rem; }
 .domains .domains-section { padding: 1.25rem 1.5rem; }
 .domains .domains-section + .domains-section { border-top: 1px solid var(--e-line); }
-.domains .domains-section__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1rem; margin-bottom: 1rem; }
-.domains .domains-section__head:last-child { margin-bottom: 0; }
-.domains .domains-section__head p { color: var(--e-muted); font-size: .875rem; margin-top: .125rem; max-width: 62ch; }
 @media (max-width: 639px) { .domains .domains-section { padding: 1rem; } }
 
 /* Badges */
