@@ -506,8 +506,11 @@ $customerNotice = Paymenter\Extensions\Servers\Domains\Presentation\TransferNoti
 same(false,$customerNotice['contact']??true,'A missed day-seven read still due automatically does not send the customer to support');
 sealTransferForPolling($transfer,$readNow-15*86400);
 $recovery = staffUser([Staff::VIEW, StaffOperationReview::permission('resume_reads')]);
-Livewire::actingAs($recovery)->test(ViewOperation::class, ['record'=>$transfer->id])->assertSuccessful()
+$stopped = Livewire::actingAs($recovery)->test(ViewOperation::class, ['record'=>$transfer->id])->assertSuccessful()
     ->assertActionVisible('resume_reads')->assertSee('Check now');
+$dom = new DOMDocument; @$dom->loadHTML($stopped->html());
+same(1, (new DOMXPath($dom))->query("//*[@data-domains-row='notice']//button[@*[contains(., 'resume_reads')]]")->length,
+    'The stopped check notice offers the manual check');
 Livewire::actingAs($viewer)->test(ViewOperation::class, ['record'=>$transfer->id])->assertSuccessful()
     ->assertActionHidden('resume_reads')->assertDontSee('Check now');
 Auth::setUser($manager);

@@ -200,9 +200,6 @@ final class RequestFacts
                 if ($paid||isset($c['actual'])) {
                     $out['cost']=$actual??($unknown&&$quote!==null?'Not confirmed':null);
                     $out['cost_sub']=$out['registrar_refund'] ?? $quote ?? ($actual===null ? 'No cost recorded. Check at the registrar.' : null);
-                    if ($unknown&&$quote!==null&&$actual===null&&self::answerState($op)==='unclear') {
-                        $out['cost_sub']=$quote.'. Final when '.PaidUncertainty::registrar($op).' support answers.';
-                    }
                     // This request's own margin alert: another renewal's loss on the same domain is not this request's cost.
                     if(\Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::open([$op->domain_id])->where('operation_id',$op->id)->where('code','below_cost')->exists()
                         &&\Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::price($op,$op->domain,'below_cost')!==\Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::CLEAR){
@@ -217,7 +214,10 @@ final class RequestFacts
             }
             if($grants->costs&&\Paymenter\Extensions\Servers\Domains\Services\CapturedChargeReview::hasProof($op)){
                 $observations=$p['captured_charge_observations']??[];$last=$observations?end($observations):null;
-                if($last){$latest=$exact($last['proof']['charge']['amount']??null,$last['proof']['charge']['currency']??null);$out['cost_sub']=trim(($out['cost_sub']??'').' '.($latest?'Registrar now shows '.$latest.'.':'Couldn’t read the latest charge. Check at the registrar.').' The original charge stands.');}
+                if ($last) {
+                    $latest=$exact($last['proof']['charge']['amount']??null,$last['proof']['charge']['currency']??null);
+                    $out['cost_sub']=implode(' · ',array_filter([$out['cost_sub']??null,$latest?'Latest check '.$latest:'Latest check failed']));
+                }
             }
             if ($grants->metadata && $op->action==='transfer') {
                 $payload=$op->payload??[];
@@ -564,6 +564,7 @@ final class RequestFacts
             $ordersLink=!ManagementEvidence::retryable($op)||!RequestReads::account($op)['account']?->processing_enabled;
             return ['title'=>$ready,'tone'=>'warning',...($ordersLink?['link'=>'registrars','link_label'=>self::ORDERS_SWITCH]:[])];
         }
+        if ($op->state==='queued'&&$op->safe_code==='renewal_binding_changed') { return ['title'=>$facts['reason']??Labels::operationReason($op),'tone'=>'info']; }
         if (RenewalRepeatWait::until($op)!==null) { return ['title'=>RenewalRepeatWait::STAFF.'.','tone'=>'info']; }
         if ($op->state==='held'&&$op->safe_code==='management_unconfirmed'&&ManagementEvidence::idle($op)) { return self::unsent($op); }
         $balancePending=BalanceRetries::pending($op);
@@ -653,11 +654,9 @@ final class RequestFacts
             'unknown', 'unavailable', 'incomplete' => 'Transfer status could not be confirmed.',
             default => null,
         };
-        $customerAction = $schedule['last_result'] === 'needs_action' ? self::transferFix($r) : null;
         $reason = match ($schedule['stop_reason']) {
             null => null,
-            'transfer_followup_expired', 'transfer_followup_window_complete', 'transfer_followup_unproven'
-                => RequestRows::sentence(Labels::reason($schedule['stop_reason'])),
+            'transfer_followup_expired', 'transfer_followup_window_complete', 'transfer_followup_unproven' => Labels::reason($schedule['stop_reason']).'.',
             'transfer_status_unavailable' => 'Transfer status unconfirmed.',
             'transfer_needs_action' => 'The old registrar needs an update.',
             'transfer_authority_changed' => 'The saved transfer details changed.',
@@ -666,7 +665,7 @@ final class RequestFacts
         return ['last_at'=>is_int($last)?$last:null, 'last_result'=>$result, 'next_at'=>$schedule['next_read_at'],
             'next_reason'=>$reason, 'due'=>$schedule['next_read_at'] !== null && $schedule['next_read_at'] <= $now,
             'manual_queued'=>($r['manual_check'] ?? false) === true,
-            'checking'=>TransferPolling::reading($op, $now), 'customer_action'=>$customerAction];
+            'checking'=>TransferPolling::reading($op, $now), 'customer_action'=>$schedule['last_result']==='needs_action'?self::transferFix($r):null];
     }
     private static function transferFix(array $read): string
     { return ($read['transfer_privacy_blocked']??false)===true ? rtrim(self::OLD_REGISTRAR_FIX,'.').' and turn off WHOIS privacy there.' : self::OLD_REGISTRAR_FIX; }

@@ -73,6 +73,7 @@ final class Labels
         }
         if (($held=self::staffHold($op))!==null) { return $held; }
         $reason=$op->safe_code==='refund_approved'?self::refundApproved($op):self::reason($op->safe_code,$op->funding_basis==='complimentary');
+        if ($op->state==='queued'&&$op->safe_code==='renewal_binding_changed') { return $reason.', so another check is queued.'; }
         if ($reason===self::FEATURE_OFF) {
             return 'Not sent: '.(['renew'=>'Renewals','transfer'=>'Transfers','register'=>'Registrations'][$op->action]??'Changes').' off for this account';
         }
@@ -129,7 +130,7 @@ final class Labels
             'transfer_pending'=>TransferNotice::title($value),
             'transfer_read_deferred'=>TransferNotice::title($value),
             'transfer_status_unavailable'=>TransferNotice::title($value),
-            'transfer_followup_unproven'=>'No confirmed pending status',
+            'transfer_followup_unproven'=>'We couldn’t confirm that the transfer is still pending',
             'transfer_followup_expired'=>'The 14-day check window ended',
             'transfer_followup_window_complete'=>'Next check falls outside the 14 days',
             'transfer_needs_action'=>'Old registrar needs approval','registration_provider_rejected'=>'Registrar rejected the registration','transfer_provider_rejected'=>'Registrar rejected the transfer','transfer_fee_absorbed'=>'Registrar rejected the transfer',
@@ -146,7 +147,7 @@ final class Labels
             'renewal_admitted'=>null,'renewal_authority_invalid'=>'Not sent: registrar account changed',
             'renewal_anchor_changed'=>'Not sent: expiry date changed','renewal_prior_outcome_unresolved'=>RequestStatus::UNCONFIRMED,
             'automatic_spend_paused'=>'Not sent: orders paused for this domain','renewal_acceptance_required'=>'Not sent: Renewals off for this account',
-            'renewal_rate_limited'=>'Not sent: our request limit reached. Try later.','renewal_repeat_wait'=>\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait::STAFF,'renewal_binding_changed'=>'The registrar details changed before we could send the renewal, so check the account.',
+            'renewal_rate_limited'=>'Not sent: our request limit reached. Try later.','renewal_repeat_wait'=>\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait::STAFF,'renewal_binding_changed'=>'The renewal check didn’t finish',
             'renewal_reads_unavailable'=>'Status check failed','provider_membership_unconfirmed'=>'Not sent: domain not in registrar account',
             'provider_auto_renew_unconfirmed'=>'Not sent: registrar auto-renew may be on','renewal_restore_refused'=>'Not sent: domain in redemption',
             'renewal_state_unconfirmed'=>RequestStatus::UNCONFIRMED,'renewal_term_refused'=>'Not sent: term not supported',

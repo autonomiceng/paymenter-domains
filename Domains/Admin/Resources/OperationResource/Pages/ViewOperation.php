@@ -243,7 +243,8 @@ class ViewOperation extends RecordDetailPage
             $checks['checking'] => $checks['customer_action'],
             $checks['manual_queued'] => trim('A manual check is queued. '.$checks['customer_action']),
             $checks['customer_action'] !== null => $checks['customer_action'],
-            default => $checks['next_reason'] && !$action ? 'Contact '.PaidUncertainty::registrar($op).' to confirm the result.' : null,
+            $action !== null => $checks['next_reason'] ?? 'Transfer is taking too long.',
+            default => $checks['next_reason'] ? rtrim($checks['next_reason'],'.').', so ask '.PaidUncertainty::registrar($op).' for the result.' : null,
         };
         if ($plan!==null) { $review[]=Row::noticeText('request',RequestRows::text($plan),$action); }
         $last=$checks['last_at']===null
@@ -253,10 +254,9 @@ class ViewOperation extends RecordDetailPage
             $checks['checking'] => Value::state(State::Checking, Reader::Staff),
             $checks['due'] => Value::state(State::Delayed, Reader::Staff)->when($checks['next_at']),
             $checks['next_at'] !== null => Value::fact(Fact::date($checks['next_at'], Reader::Staff)),
-            default => RequestRows::text('None scheduled', $checks['next_reason']),
+            default => RequestRows::text('None scheduled'),
         };
-        $nextRow = Row::make('Next check',$next);
-        return [...$review,Row::make('Last check',$last),!$review && $action ? $nextRow->actions($action) : $nextRow];
+        return [...$review,Row::make('Last check',$last),Row::make('Next check',$next)];
     }
     /** A renewal's attempt facts, read once by each part of the page that shows them: sections, rail and answer.
      * Null when the record no longer decrypts, so each part reads it again under its own unreadable-data boundary. */
