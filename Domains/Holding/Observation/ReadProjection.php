@@ -13,7 +13,7 @@ final class ReadProjection
         if (($failure['identity']??null)!==ObservationRecords::identity($d)) { $failure=null; }
         $hold=ObservationRecords::held($d)?$d->observation['record_hold']:null;
         if ($failure && (!$hold || strtotime($failure['at']??'')>=strtotime($hold['at']??''))) { $hold=null; }
-        $family=$hold['family']??null; $reason=$hold['reason']??null;
+        $reason=$hold['reason']??null; $family=$hold['family']??($reason==='glue_unavailable'?'glue':null);
         $current=$hold??$failure; $primary=$failure!==null&&$hold===null;
         $code=$current['code']??$job['read_code'];
         $when=$job['read_failed_at']??null;

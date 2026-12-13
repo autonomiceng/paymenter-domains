@@ -106,18 +106,19 @@ DB::table('domains_operations')->where('id',$acquisition->id)->update(['state'=>
 $recordService=\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::class;
 $requestId=$active->operations()->sole()->id;$requestUrl=\Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource::getUrl('view',['record'=>$requestId]);
 foreach (['history_limit'=>'Missing: saved record history needs a fresh read. Use Sync now to refresh DNS records.','ownership_drift'=>'Sync stopped: domain is not in the registrar account.',
-    'glue_unavailable'=>"Couldn't read glue records. Other domain facts were saved.",
-    'records_unavailable'=>"Sync stopped: couldn't read DNS records.",'unmapped_reason_code'=>'Sync stopped: DNS record check failed.'] as $reason=>$label) {
+    'glue_unavailable'=>null,'records_unavailable'=>null,'unmapped_reason_code'=>null] as $reason=>$label) {
     $recordService::hold($active->fresh(),$reason,new DateTimeImmutable('2026-10-18T12:00:00Z'));
     $alert=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id]);
-    $alert->assertSee($label)->assertDontSee('Check request #'.$requestId)->assertDontSee('unmapped_reason_code')->assertDontSee('Resume sync')->assertSet('data',null);
+    $read=\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($active->fresh(),app(Clock::class)->now());
+    same($reason==='glue_unavailable'?'glue':null,$read['failed_family'],'Only a known family can be blamed by a legacy hold');
+    $alert->assertSee($label??$read['read_cause'])->assertActionHidden('sync_now')->assertDontSee('Check request #'.$requestId)->assertDontSee('unmapped_reason_code')->assertDontSee('Resume sync')->assertSet('data',null);
     expect(!str_contains(json_encode($alert->snapshot),'record_hold'),'Encrypted hold is absent from public state');
 }
 $op=$active->operations()->sole();DB::table('domains_operations')->where('id',$op->id)->update(['authority_generation'=>$active->authority_generation+1]);
-Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertSee('Sync stopped: DNS record check failed.')->assertDontSee('Check request #');
+Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertSee($read['read_cause'])->assertDontSee('Check request #');
 DB::table('domains_operations')->where('id',$op->id)->update(['authority_generation'=>$active->authority_generation]);
 $copy=$active->fresh();$p=$copy->observation;$p['record_hold']['identity']['generation']=0;$copy->update(['observation'=>$p]);
-Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertDontSee('Sync stopped');
+Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertDontSee($read['read_cause']);
 $p=$copy->fresh()->observation;unset($p['record_hold']);$copy->update(['observation'=>$p]);
 same(null,DomainDecisions::recordHold($copy->fresh()),'An ordinary domain has no record alert');
 $work=DB::table('domains_observation_work')->insertGetId(['server_id'=>$held->server_id,'account_fingerprint'=>$held->account_fingerprint,

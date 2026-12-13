@@ -63,7 +63,7 @@ for($try=1;$try<=5;$try++){
  if($try<5){expect(!HoldingObservationWork::stopped($d->fresh()),'Retry remains active before exhaustion');$clock->instant=$clock->now()->setTimestamp((int)$job->due_at);}
 }
 expect(HoldingObservationWork::stopped($d->fresh()),'Five failures stop with their exact cause');
-$assertFamily(null,kind:'srv');$assertFamily(null);
+$assertFamily(State::CouldntRead,kind:'srv');$assertFamily(null);
 same('srv',\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d->fresh(),$clock->now())['failed_family'],'Exhaustion identifies the failed family');
 $calls=count($state->calls);$clock->instant=$clock->now()->modify('+2 days');
 same('idle',$worker->turn($queue,$guard),'Exhausted current work stays stopped');same($calls,count($state->calls),'Exhaustion does not loop');

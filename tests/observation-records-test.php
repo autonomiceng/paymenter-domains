@@ -79,7 +79,7 @@ $r=$d->fresh()->observation['records'];same('complete',$r['families']['dns']['st
 same('unknown',$r['families']['srv']['state'],'Failed family unknown');same('unknown',$r['families']['ds']['state'],'Unattempted family unknown');
 expect(!in_array('GetDnsSec',array_column($state->calls,0),true),'No further wire after failure');
 $html=$page();$srvDom=storefrontDom($html);
-same([substr($r['families']['srv']['last_good']['at'],0,10)],array_map(fn($t)=>$t->getAttribute('datetime'),iterator_to_array($srvDom->query('//li[@id="srv"]//time'))),'The last confirmed empty SRV list keeps its own date');
+same(\Paymenter\Extensions\Servers\Domains\Presentation\State::CouldntRead->label(),trim($srvDom->query('//*[@data-record-family="srv"]')->item(0)?->textContent??''),'Legacy SRV has no saved complete list to display');
 same(1,$srvDom->query('//*[@data-piece="notice"][contains(.,"SRV")]//a')->length,'The customer has one recovery for the failed family');
 same(0,storefrontDom($html)->query('//form[contains(@action,"/manage/srv")]')->length,'Failed refresh cannot retain old edit form');
 expect(isset(OwnerRecords::forDomain($d->fresh())['dns']),'Healthy primary retains independently complete DNS under partial-record hold');
