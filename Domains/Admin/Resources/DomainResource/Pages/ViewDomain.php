@@ -112,10 +112,10 @@ class ViewDomain extends RecordDetailPage
     private function edits(): array { return $this->edits??=DomainEditActions::for($this->getRecord()); }
     private function status(): array { return $this->domainStatus??=DomainDecisions::status($this->getRecord()); }
     private function notice(): ?array { if ($this->notice===false) { $this->notice=DomainNotices::notice($this->getRecord(),$this->familyState()); } return $this->notice; }
-    private function facts(): array
+    private function facts(?string $shownAlert=null): array
     {
         if ($this->facts!==null) { return $this->facts; }
-        $d=$this->getRecord(); $facts=DomainDecisions::for($d,$this->notice(),$this->familyState()); $progress=$this->managementProgress();
+        $d=$this->getRecord(); $facts=DomainDecisions::for($d,$this->notice(),$this->familyState(),$shownAlert); $progress=$this->managementProgress();
         if ($this->departureSuspected() || $this->edits()['authCode'] || isset($progress['auth_code_email'])) { $facts['Email auth code']=['value'=>'Goes to the '.OwnedDomains::authCodeRecipient($d),'sub'=>'Never shown here.','url'=>null,'tone'=>null,'help'=>null,'demo'=>false]; }
         if ($this->departureSuspected()) {
             // Say which facts came from the absence read and which were kept from the last read while the domain was ours.
@@ -242,7 +242,10 @@ class ViewDomain extends RecordDetailPage
     protected function sections(): array
     {
         $this->cacheHoldingActions();
-        $d=$this->getRecord(); $facts=DomainDecisions::besideHead($this->facts(),$this->said()); $edits=$this->edits();
+        $d=$this->getRecord(); $edits=$this->edits(); $suspected=$this->departureSuspected(); $late=!$suspected&&$this->recordsLate($d);
+        $readNotice=$late&&($this->notice()['resume']??false);
+        $requestStatus=$readNotice&&!$edits['request']&&$this->status()['request']?$this->status():null;
+        $facts=DomainDecisions::besideHead($this->facts($requestStatus['alert']??null),$this->said());
         // A confirmed departure reads from its saved record; the review's sections and notices no longer apply.
         if (($r=DepartedPage::record($d))!==null) {
             $customer=isset($facts['Customer'])?$this->row('Customer',$facts['Customer'],$this->side('Customer',$facts['Customer'],$edits,null)):null;
@@ -252,7 +255,6 @@ class ViewDomain extends RecordDetailPage
             // A dispute lost after the departure still holds the account, so Billing keeps its notice and Release hold.
             return DepartedPage::sections($d,$r,$customer,$facts['Service']['url']??null,$alerts,$this->accountHolds($d));
         }
-        $suspected=$this->departureSuspected(); $late=!$suspected&&$this->recordsLate($d);
         $read=$this->familyState();
         if ($late&&in_array($facts['Last sync']['value']??null,[null,'Read stopped'],true)) { unset($facts['Last sync']); }
         if (!DomainDecisions::ended($d)&&!$read['last_complete_at']&&!$read['read_failed']&&!$read['cancelled_without_records']) {
@@ -277,10 +279,10 @@ class ViewDomain extends RecordDetailPage
         $this->heldNotice=$suspected?null:$this->requestHold($d,$edits['request']);
         $heldIn=$this->heldNotice?null:($recordsHeld?'Registrar records':array_key_first($placed));
         $items=$this->noticeItems($d,$late,$heldIn);
-        $statusIn=$late&&($this->notice()['resume']??false)?'Read':(isset($placed['Registration'])?'Registration':(array_key_first($placed)??'Registrar records'));
-        if ($statusIn==='Read'&&!$this->heldNotice&&($request=$this->status()['request'])) {
-            [$line,$link]=RegistrarRows::line(DomainNotices::holdHtml($request,false),'request_status');
-            $items['Registration'][]=[State::UnderReview,$line,$link];
+        $statusIn=$readNotice?'Read':(isset($placed['Registration'])?'Registration':(array_key_first($placed)??'Registrar records'));
+        if ($requestStatus) {
+            [$line,$link]=RegistrarRows::line(DomainNotices::stepHtml($requestStatus,false),'request_status');
+            $items['Registration'][]=[State::NeedsReview,$line,$link];
         }
         $items[$statusIn]=[...($suspected?[]:$this->statusItems()),...($items[$statusIn]??[])];
         if ($suspected) { unset($items['Registrar records']); $items['Registration'][]=[State::UnderReview,DepartureChecks::PAUSED,null]; }
@@ -432,9 +434,7 @@ class ViewDomain extends RecordDetailPage
                 else { $notice['body']=trim(($notice['body']??'').' '.DomainDecisions::restart($d,false)); }
             }
             $items[]=[($notice['resume']??false)?($this->familyState()['notice']??$state):$state,implode(' ',array_filter([$notice['title']??null,$notice['body']??null])),$action];
-        } elseif ($held!==null) {
-            if (!$this->heldNotice) { $items[]=[State::UnderReview,'Changes are on hold until request #'.$held.' is checked.',null]; }
-        } else {
+        } elseif ($held===null) {
             $step=$this->headLine()['step'];
             if ($step!==null) { [$line,$link]=RegistrarRows::line($step,'status_link'); if ($line!==null) { $items[]=[$word,$line,$link]; } }
         }

@@ -85,7 +85,7 @@ final class DomainDecisions
     /** Nothing renews on these, so renewal facts do not apply. A cancellation's saved intent stays as a guard and is not shown. */
     public static function ended(Domain $d): bool { return in_array($d->status,['cancelled','registration_rejected','transfer_rejected'],true); }
     /** $notice is the page's notice (notice()) when the page already read it, false when not. */
-    public static function for(Domain $d, array|false|null $notice=false, ?array $families=null): array
+    public static function for(Domain $d, array|false|null $notice=false, ?array $families=null, ?string $shownAlert=null): array
     {
         Staff::requireView();
         $pending=$d->adoptionPending(); $registered=self::registered($d);
@@ -222,7 +222,7 @@ final class DomainDecisions
                 if (isset($f[$label])&&$f[$label]['value']===null) { $f[$label]['sub']=null; }
             }
         }
-        return self::alerts($d,$f,$notice);
+        return self::alerts($d,$f,$notice,$shownAlert);
     }
     public const REGISTRAR_RENEW_HELD="The registrar's auto-renew stays off while renewals are off for this registrar account. No renewal invoice goes out.";
     public const ACCOUNT_RENEWALS_OFF='Renewals are off for this registrar account. No renewal invoice goes out.';
@@ -239,7 +239,7 @@ final class DomainDecisions
     public static function alertCause(string $code, ?Domain $d=null): string
     { if($code==='departure_review'&&$d){$a=\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::attention($d,app(Clock::class)->now()->getTimestamp());return ($a['state']==='delayed'?'Delayed. ':'').'Check the departure. Not in our registrar account. Expires '.(\Paymenter\Extensions\Servers\Domains\Presentation\Fact::day($a['expiry'])?->text??'unknown').'.';} return $code==='observation_review'?'Sync stopped. '.self::stoppedStep($d):(ObligationAlerts::LABELS[$code]??'Domain alert needs review.'); }
     /** Puts each cause under its row, collecting causes without a row on the Open alerts row. */
-    private static function alerts(Domain $d, array $f, array|false|null $notice=false): array
+    private static function alerts(Domain $d, array $f, array|false|null $notice, ?string $shownAlert): array
     {
         // The head names a held order, or the top alert when no notice takes its place, so a review alert on a row would only repeat them.
         $inputs=StaffDomainInputs::for([$d])[$d->id]; $status=self::status($d,$inputs);
@@ -248,8 +248,8 @@ final class DomainDecisions
         // One link at a time: another held request stays in the rail, and the head names it once this one clears.
         $rows=array_filter($inputs['alerts'],fn(array $a)=>!(in_array($a['code'],['operation_review','held_obligation'],true)&&$named!==null&&($a['request']===$named||$named===$status['request'])));
         foreach (array_unique(array_column($rows,'code')) as $code) {
-            // Late payment already has a status reason and says so in the head.
-            if ($code==='acquisition_late_money'||$code==='observation_review'&&self::unconfirmedRegistration($d)) { continue; }
+            // A request beside a stopped read and a late payment each have their own notice.
+            if ($code===$shownAlert||$code==='acquisition_late_money'||$code==='observation_review'&&self::unconfirmedRegistration($d)) { continue; }
             [$row,$tone]=self::ALERTS[$code]??[null,'warning']; $cause=self::alertCause($code,$d);
             // The row sends staff to the same place the head would.
             $request=in_array($code,['operation_review','held_obligation'],true)?array_values(array_filter($rows,fn(array $a)=>$a['code']===$code&&$a['request']!==null))[0]['request']??null:null;

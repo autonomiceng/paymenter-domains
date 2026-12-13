@@ -303,6 +303,19 @@ Auth::setUser($viewer);expect(str_contains((string)DomainNotices::head($active->
 Auth::setUser($staff);
 $request=static fn(string $key,string $state,string $code,array $more=[])=>$active->operations()->create(['server_id'=>$active->server_id,'registrar_key'=>$active->registrar_key,'account_fingerprint'=>$active->account_fingerprint,
     'service_id'=>$active->service_id,'authority_generation'=>$active->authority_generation,'operation_key'=>$key,'action'=>'contacts','state'=>$state,'safe_code'=>$code,...MoneyFacts::blank(),'cost'=>[],...$more]);
+// A queued renewal that has not been sent needs funding, but does not block changes during a stopped read.
+$renewal=$request('renewal-funds-ui','queued','registrar_balance_insufficient_or_unknown',['action'=>'renew','term'=>1]);
+ObligationAlerts::record($active->fresh(),'renewal_funds',$timestamp,(int)$renewal->id);
+$fundsPage=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->html();
+$fundsNotice=panelNoticesText($fundsPage);
+$fundsCause=DomainDecisions::alertCause('renewal_funds');
+$fundsUrl=DomainNotices::requestUrl(['request'=>$renewal->id]);
+same([false,true,1,1],[str_contains($fundsNotice,'Changes are on hold'),str_contains($fundsNotice,$fundsCause),
+    substr_count(html_entity_decode(strip_tags($fundsPage),ENT_QUOTES),$fundsCause),count(array_keys(panelNoticeLinks($fundsPage),$fundsUrl,true))],
+    'A stopped read keeps one renewal funds reason and its request link without claiming a change hold');
+DB::table('domains_obligation_alerts')->where('operation_id',$renewal->id)->delete();
+DB::table('domains_operations')->where('id',$renewal->id)->delete();
+Auth::setUser($staff);
 $headOf=static fn(?int $held=null)=>(string)DomainNotices::head($active->fresh(),DomainDecisions::status($active->fresh()),$held)['step'];
 $done=$request('done-ui','succeeded','readback_confirmed');
 expect(!str_contains($headOf(),'Check request'),'A finished request is no step for staff');
