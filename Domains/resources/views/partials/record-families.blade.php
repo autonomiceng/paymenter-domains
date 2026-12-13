@@ -27,7 +27,7 @@
 @if ($part !== 'head')
 @if ($recordFamilies['caa'])
 <h3 class="domains-h3">CAA records</h3>
-@if ($recordFamilies['caa_at'])<p class="domains-hint">Last confirmed CAA: @include('domains::partials.moment', ['at'=>$recordFamilies['caa_at']]). These are historical records.</p>@endif<p class="domains-hint">Read only.</p>
+@if ($recordFamilies['caa_at'])<p class="domains-hint">@unless ($recordFamilies['caa_shared'] ?? false)Last confirmed CAA: @include('domains::partials.moment', ['at'=>$recordFamilies['caa_at']]). @endunless These are historical records.</p>@endif
 <div class="domains-tablewrap" tabindex="0" role="region" aria-label="Read-only CAA records"><table class="domains-tbl"><thead><tr><th scope="col">Host</th><th scope="col">Type</th><th scope="col">Value</th><th scope="col">TTL</th></tr></thead><tbody>
 @foreach ($recordFamilies['caa'] as $record)<tr><td class="domains-mono">{{ $record['name'] }}</td><td>CAA</td><td>{{ $record['value'] }}</td><td>{{ $record['ttl'] ?? 'Unknown' }}</td></tr>@endforeach
 </tbody></table></div>

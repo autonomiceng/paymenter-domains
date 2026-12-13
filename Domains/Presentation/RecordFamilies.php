@@ -140,6 +140,7 @@ final class RecordFamilies
                     if($records&&$state==='unknown'){$caaAt=$f['at'];}
                     if(!$records&&$state!=='complete'){$records=$f['last_good']['records']??[];$caaAt=$f['last_good_at'];}
                     if(!$currentRead&&isset($confirmed['dns'])){$records=$confirmed['dns']['value'];$caaAt=$confirmed['dns']['at'];}
+                    $status['caa_shared']=$state!=='unsupported'&&$caaAt&&$caaAt===($confirmed['dns']['at']??null)&&$records===$confirmed['dns']['value'];
                     foreach($records as $record){
                         if(($record['type']??null)!=='CAA'){continue;}
                         $caa[]=['name'=>$record['name']??'@','type'=>'CAA','value'=>$record['address']??'','ttl'=>$record['ttl']??null];

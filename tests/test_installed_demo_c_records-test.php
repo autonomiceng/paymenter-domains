@@ -55,7 +55,7 @@ $check(str_contains($html,'Last read failed for DNS records')&&str_contains($htm
 $s=$d->observation;$s['records']['families']['dns']=['state'=>'unknown','records'=>[],'last_good'=>['at'=>'2026-11-03T09:00:00+00:00','records'=>$record['families']['dns']['records']]];$d->observation=$s;
 $state=RecordFamilies::read($d,$now);$html=view('domains::partials.record-families',['recordFamilies'=>$state])->render();
 $same('unknown',array_column($state['rows'],'state','kind')['dns'],'Historical CAA does not restore completeness');
-$check(str_contains($html,'ca.example')&&str_contains($html,'Last confirmed CAA:')&&str_contains($html,'historical records'),'A failed read retains explicitly historical CAA');
+$check(str_contains($html,'ca.example')&&str_contains($html,'historical records'),'A failed read retains explicitly historical CAA');
 $s['records']['families']['dns']['state']='complete';$d->observation=$s;
 $same([],RecordFamilies::read($d,$now)['caa'],'A confirmed empty read does not resurrect historical CAA');
 // An incomplete family must not hide an already pending operation's reviewed status.
