@@ -23,7 +23,7 @@ final class EnomLiveCalls
         try {
             $config=EnomLive::account($b);$row=self::reservations()->usage($b);
             $micros=$row['spend_micros'];$amount=intdiv($micros,1000000).'.'.str_pad((string)($micros%1000000),6,'0',STR_PAD_LEFT);
-            return $row['used'].' / '.($config['daily_call_cap']??0).' calls under our daily call cap; '.$amount.' / '.($config['daily_spend_limit_usd']??'0.00').' USD reserved today (UTC). Failed and unsent reservations remain counted.';
+            return $row['used'].' / '.($config['daily_call_cap']??0).' calls under our daily call cap; $'.$amount.' / $'.($config['daily_spend_limit_usd']??'0.00').' reserved today (UTC). Failed and unsent reservations remain counted.';
         }catch(\Throwable){return 'Our live account safety limits could not be read; sends are refused.';}
     }
     public static function read(string $uid): string

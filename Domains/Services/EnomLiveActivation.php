@@ -110,7 +110,8 @@ final class EnomLiveActivation
         $details[]='Account '.$b->fingerprint.', site '.($a->live_site??'Missing: verify the API connection').'.';
         $provider=$a->registrar_key==='namesilo'?'NameSilo':'Enom';
         $limits=$provider==='Enom'?EnomLiveCalls::facts($b):'Our daily call and spending limits are set by your site admin.';
-        $details[]='Balance '.($balance?->amount??'Missing: use Check balance').' '.($balance?->currency??'USD').'. '.$limits;
+        $amount=\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::exact($balance?->amount,$balance?->currency??'USD');
+        $details[]='Balance '.($amount??'Missing: use Check balance').'. '.$limits;
         $billing=RenewalBillingSettings::read((int)$a->server_id);
         $details[]='Renewal invoices '.$billing['issue_days'].' days before expiry, due '.$billing['due_days'].' days before. Renewals also enable scheduled invoices and customer early renewals.'.($provider==='Enom'?' Late renewal has a separate account switch.':'');
         try{$review=self::priceReview($a,$features);}catch(\DomainException $e){

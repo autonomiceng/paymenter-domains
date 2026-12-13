@@ -1,3 +1,4 @@
+@use('Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay')
 <div>
     <p>{!! \Paymenter\Extensions\Servers\Domains\Admin\Support\HelpHint::beside(e($summary['text']), $summary['help'])->toHtml() !!}</p>
     @if (array_key_exists('retained_off', $summary))
@@ -25,7 +26,7 @@
     @endif
     @if ($summary['costs'])
         <p class="domains-space">{{ $summary['tlds'] }} TLDs with readable costs: {{ $summary['counts']['register'] }} registration terms, {{ $summary['counts']['transfer'] }} transfers, {{ $summary['counts']['renew'] }} renewals.</p>
-        <p>Cost per term: {{ $summary['range'][0] }} to {{ $summary['range'][1] }} USD.</p>
+        <p>Cost per term: {{ MoneyDisplay::exact($summary['range'][0]) }} to {{ MoneyDisplay::exact($summary['range'][1]) }}.</p>
         <p>Exceptions: {{ $summary['exceptions'] ? count($summary['exceptions']).' TLDs with price warnings. See the notes below.' : 'None.' }}</p>
         @if ($summary['exceptions'])
             <div tabindex="0" role="region" aria-label="Price exceptions" class="domains-scroll domains-scroll-short">
@@ -38,15 +39,16 @@
             <summary class="domains-disclosure">Costs and prices by TLD</summary>
             <div tabindex="0" role="region" aria-label="Costs and prices by TLD" class="domains-scroll domains-table-wrap domains-space">
                 <table class="domains-table">
-                    <caption>USD totals per term. Renewal totals are for one year.</caption>
+                    <caption>Totals per term. Renewals are for one year.</caption>
                     <thead><tr>
-                        @foreach (['TLD','Action','Years','Cost','Price','Renewal cost','Renewal price','Notes'] as $label)<th scope="col" class="domains-nowrap">{{ $label }}</th>@endforeach
+                        @foreach (['TLD','Action','Years','Cost','Price','Renewal cost','Renewal price','Notes'] as $label)<th scope="col" @class(['domains-nowrap','domains-money'=>$loop->index>=3 && $loop->index<=6])>{{ $label }}</th>@endforeach
                     </tr></thead>
                     <tbody>
                     @foreach ($summary['costs'] as $row)
                         <tr>
                             <th scope="row">.{{ $row['tld'] }}</th>
-                            @foreach ([ucfirst($row['action']),$row['term'],$row['cost'],$row['price'],$row['renewCost'] ?? 'n/a',$row['renewPrice'] ?? 'n/a'] as $value)<td class="domains-nowrap">{{ $value }}</td>@endforeach
+                            <td>{{ ucfirst($row['action']) }}</td><td>{{ $row['term'] }}</td>
+                            @foreach (['cost','price','renewCost','renewPrice'] as $field)<td class="domains-money">{{ MoneyDisplay::exact($row[$field] ?? null) ?? 'n/a' }}</td>@endforeach
                             <td>{{ $row['note'] }}</td>
                         </tr>
                     @endforeach
