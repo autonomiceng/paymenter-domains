@@ -211,7 +211,7 @@ class WhatYouSell extends Page implements HasTable
     /** One save for the selection. Fields left as they are stay out of it, so each row keeps what it had. */
     private function bulkEdit(array $data,array $tlds): void
     {
-        if(count($tlds)>self::MOST){Notification::make()->danger()->persistent()->title('Nothing was saved')->body(self::tooMany(count($tlds)))->send();return;}
+        if(count($tlds)>self::MOST){Notification::make()->danger()->persistent()->title('Nothing was saved')->body('You selected '.count($tlds).' TLDs. '.self::tooMany())->send();return;}
         $terms=[...(($data['longest']??self::KEEP)===self::KEEP?[]:['longest'=>(int)$data['longest']]),...($data['transfer']===self::KEEP?[]:['transfer'=>$data['transfer']==='on'])];
         $sell=[...($data['choice']===self::KEEP?[]:['choices'=>array_fill_keys($tlds,$data['choice']==='rule'?null:$data['choice'])]),...($terms===[]?[]:['terms'=>array_fill_keys($tlds,$terms)])];
         if($sell===[]){Notification::make()->title('No changes')->send();return;}
@@ -273,18 +273,18 @@ class WhatYouSell extends Page implements HasTable
         }
         Notification::make()->success()->title('Price sync queued')->body('You can keep working. Sync progress shows on this page.')->send();
     }
-    private static function tooMany(int $count): string
-    {return 'You selected '.$count.' TLDs. Edit selected saves '.self::MOST.' or fewer at a time. To sell every TLD you have not set yourself, use Default for new TLDs.';}
+    private static function tooMany(): string
+    {return 'Edit selected saves '.self::MOST.' or fewer at a time. To sell every TLD you have not set yourself, use Default for new TLDs.';}
     /** The dialog names the TLDs it saves, so a selection the filter hides can't change unseen. */
     private static function selection(\Illuminate\Support\Collection $records): ?string
     {
         $count=$records->count();if($count<2){return null;}
-        if($count>self::MOST){return self::tooMany($count);}
+        if($count>self::MOST){return self::tooMany();}
         // Edit is scoped to one account. A selection can span pages, so count its domains together.
         $holders=Domain::where($records->first()->only(['server_id','account_fingerprint']))->whereNotNull('reservation_name')
             ->whereIn('tld',$records->pluck('tld'))->groupBy('tld')->selectRaw('tld, count(*) as holders')->pluck('holders','tld');
         $names=$records->sortByDesc(fn(OfferRow $row)=>$holders[$row->tld]??0)->map(fn(OfferRow $row)=>'.'.$row->tld)->values()->all();
-        return 'Saves these '.$count.' TLDs: '.Fact::names($names)->text.'.';
+        return Fact::names($names)->text;
     }
     /** Filament puts Save first in a form dialog; these read Cancel, then Save. */
     private static function cancelFirst(): \Closure
