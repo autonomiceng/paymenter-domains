@@ -29,7 +29,7 @@ final class RecordFamilies
                 $section['fixed']=[...array_values(array_filter($section['fixed']??[],fn($r)=>($r['type']??null)!=='CAA')),...array_map(fn($r)=>['name'=>$r['name'],'type'=>'CAA','address'=>$r['value'],'ttl'=>$r['ttl']],$facts['caa'])];}
             $management[$key]=$section;
         }
-        return new OwnedDomain(...[...get_object_vars($page),'management'=>$management,'recordNotice'=>$facts['notice']?$facts['read_cause']:null]);
+        return new OwnedDomain(...[...get_object_vars($page),'management'=>$management,'recordNotice'=>$facts['notice']?$facts['read_cause'].$facts['customer_scope']:null]);
     }
     public static function dnsInventory(array $section): array
     {
@@ -147,6 +147,10 @@ final class RecordFamilies
                 }
             }
         }
+        $missing=array_column(array_filter($rows,fn($row)=>$row['kind']===$status['failed_family']||(!in_array($row['state'],['complete','unsupported'],true)&&empty($row['limited']))),'kind');
+        $ownership=array_intersect($missing,['flags','contacts']);
+        $status['staff_scope']=$failed?' This affects Registrar records'.(!$missing||in_array('flags',$missing,true)?' and Registration.':'.'):'';
+        $status['customer_scope']=$failed?' This affects '.(!$ownership&&$missing?'DNS':($missing&&!array_diff($missing,$ownership)?'Ownership and transfer':'DNS and Ownership and transfer')).'.':'';
         if($cancelled){$status['stale']=false;}
         return [...$status,'read_failed'=>$failed,'read_queued'=>$status['next_read']!==null&&$status['next_read']<=$now->getTimestamp(),'initial_read_pending'=>$initial,'registrar_key'=>$d->registrar_key,'cancelled_without_records'=>$cancelled,'not_at_registrar'=>$notYet,'current_read'=>$currentRead,'rows'=>$rows,'caa'=>$caa,'caa_at'=>$caaAt,'staff_hold'=>match($hold){'budget_exhausted','call_cap'=>'Account call limit reached.','caa_unsupported'=>'CAA records cannot be read from Enom here. Manage DNS at Enom.',default=>null}];
     }

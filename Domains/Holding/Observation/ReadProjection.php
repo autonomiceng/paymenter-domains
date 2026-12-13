@@ -23,15 +23,14 @@ final class ReadProjection
             $family!==null=>'The check stopped at '.self::family($family).'.',
             $code==='read_deadline'=>'The registrar read timed out.',
             $code==='read_failed'||$primary=>'The registrar read failed.',
-            $hold!==null=>'The check didn’t finish.',
+            $hold!==null=>'The registrar read didn’t finish.',
             default=>$job['read_cause']??null,
         };
         return ['read_failed_at'=>$when,'failed_family'=>$family,'read_cause'=>$cause,'hold_reason'=>$reason,'primary'=>$primary];
     }
     public static function family(string $kind): string
     {
-        if (in_array($kind,['nameservers','contacts'],true)) { return $kind; }
-        return match($kind) { 'srv'=>'SRV records','ds'=>'DNSSEC records','glue'=>'glue records',
+        return match($kind) { 'nameservers','contacts'=>$kind,'srv'=>'SRV records','ds'=>'DNSSEC records','glue'=>'glue records',
             'flags'=>'lock, auto-renew and privacy settings','dns'=>'DNS records',default=>'the domain records' };
     }
     /** The proof for each value travels with its time. A partial discovery advances only the facts it returned. */

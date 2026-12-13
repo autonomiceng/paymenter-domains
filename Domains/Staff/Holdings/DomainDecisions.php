@@ -267,7 +267,6 @@ final class DomainDecisions
                 continue;
             }
             $fact=$f[$row];
-            // The Last sync row already says it stopped, beside the button. When the page notice names the stop and Resume sync, a Read stopped row says it alone.
             if ($code==='observation_review'&&(str_ends_with((string)$fact['sub'],'Stopped until resumed.')||($resumeNotice&&$fact['value']==='Read stopped'))) { continue; }
             if ($fact['sub']!==null&&$fact['sub']!==$cause) { $fact['plain']??=StaffDomainStatus::sentence($fact['sub']); }
             $fact['sub']=$fact['sub']===null||$fact['sub']===$cause?$cause:StaffDomainStatus::sentence($fact['sub']).' '.$cause;
@@ -384,12 +383,12 @@ final class DomainDecisions
     private static function stoppedStep(?Domain $d, string $where=''): string
     { return $d!==null&&self::syncNow($d)?'Use Sync now'.$where.'.':(self::canResume()?'Use Resume sync'.$where.'.':self::ASK_RESUME); }
     /** The control that clears a record hold. Resume sync needs a job row. Sync now can set a hold with no row, and its own complete read clears it. */
-    public static function restart(Domain $d): string
+    public static function restart(Domain $d, bool $available=true): string
     {
         if ($reason=ObservationWork::resumeBlocked($d)) { return $reason; }
         if (self::syncNow($d)) { return 'Use Sync now.'; }
-        if (ObservationWork::currentId($d)!==null) { return self::canResume()?'Use Resume sync below.':self::ASK_RESUME; }
-        return Staff::can('admin.domains.manage')&&$d->status==='active'?'Use Sync now.':'Ask staff who can sync this domain.';
+        if (ObservationWork::currentId($d)!==null) { return $available&&self::canResume()?'Use Resume sync below.':self::ASK_RESUME; }
+        return 'Ask staff who can sync this domain.';
     }
     private static function canResume(): bool { return Staff::can(StaffOperationReview::permission('resume_observation')); }
     /** The customer's own Off still lets them renew by hand or turn it back on. Staff Turn off blocks both, so the row says what is left to stop. */

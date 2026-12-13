@@ -254,7 +254,7 @@ class ViewDomain extends RecordDetailPage
         }
         $suspected=$this->departureSuspected(); $late=!$suspected&&$this->recordsLate($d);
         $read=$this->familyState();
-        if ($late&&(!isset($facts['Last sync']['value'])||(($this->notice()['sync']??false)&&$facts['Last sync']['value']==='Read stopped'))) { unset($facts['Last sync']); }
+        if ($late&&in_array($facts['Last sync']['value']??null,[null,'Read stopped'],true)) { unset($facts['Last sync']); }
         if (!DomainDecisions::ended($d)&&!$read['last_complete_at']&&!$read['read_failed']&&!$read['cancelled_without_records']) {
             foreach (self::READ_FACTS as $label) {
                 if (!isset($facts[$label])||$facts[$label]['value']!==null) { continue; }
@@ -274,23 +274,21 @@ class ViewDomain extends RecordDetailPage
         $placed=array_filter(DomainDecisions::SECTIONS,fn(array $labels)=>array_intersect($labels,array_keys($facts))!==[]);
         // Contacts and DNS rows sit on their registrar record rows, with their edit buttons, as in the approved mock.
         $recordsHeld=isset($placed[self::HELD_SECTION]);unset($placed[self::HELD_SECTION]);
-        // The rows that stay blocked are said once, in the notice of their section. A request's notice names it, so only a page with no such section and no request needs it elsewhere.
-        $heldIn=$recordsHeld?'Registrar records':($edits['request']===null?array_key_first($placed):null);
-        // A request's hold blocks Registrar records and Registration, so it is one notice under the head, said once.
-        $this->pageHold=$suspected?null:$this->requestHold($d,$edits['request']);
-        if ($this->pageHold!==null) { $heldIn=null; }
+        $this->heldNotice=$suspected?null:$this->requestHold($d,$edits['request']);
+        $heldIn=$this->heldNotice?null:($recordsHeld?'Registrar records':array_key_first($placed));
         $items=$this->noticeItems($d,$late,$heldIn);
-        $statusIn=$late&&($this->notice()['resume']??false)?'Registrar records':(isset($placed['Registration'])?'Registration':(array_key_first($placed)??'Registrar records'));
-        if (($this->notice()['sync']??false)&&!$this->pageHold&&($request=$edits['request']??$this->status()['request'])) {
+        $statusIn=$late&&($this->notice()['resume']??false)?'Read':(isset($placed['Registration'])?'Registration':(array_key_first($placed)??'Registrar records'));
+        if (($this->notice()['sync']??false)&&!$this->heldNotice&&($request=$edits['request']??$this->status()['request'])) {
             [$line,$link]=RegistrarRows::line(DomainNotices::holdHtml($request,false),'request_status');
             $items['Registration'][]=[State::UnderReview,$line,$link];
         }
         $items[$statusIn]=[...($suspected?[]:$this->statusItems()),...($items[$statusIn]??[])];
         if ($suspected) { unset($items['Registrar records']); $items['Registration'][]=[State::UnderReview,DepartureChecks::PAUSED,null]; }
         $notices=[];
-        foreach ($items as $title=>$list) { if (($row=DomainRows::notice(strtolower((string)preg_replace('/[^A-Za-z]+/','-',$title)),$list,'domain-'.$d->id.'-'.md5($title),$late&&$title==='Registrar records'?$read:null))!==null) { $notices[$title]=$row; } }
+        foreach ($items as $title=>$list) { if (($row=DomainRows::notice(strtolower((string)preg_replace('/[^A-Za-z]+/','-',$title)),$list,'domain-'.$d->id.'-'.md5($title),$title==='Read'?$read:null))!==null) { $notices[$title]=$row; } }
+        $this->pageNotices=array_values(array_filter([$this->heldNotice,$notices['Read']??null]));
         if ($suspected && isset($notices['Registration'])) { $notices['Registration']->target(); }
-        $this->heldNotice=$this->pageHold??($suspected?(isset($placed['Registration'])?($notices['Registration']??null):null):($heldIn!==null?($notices[$heldIn]??null):null));
+        $this->heldNotice??=($suspected?(isset($placed['Registration'])?($notices['Registration']??null):null):($heldIn!==null?($notices[$heldIn]??null):null));
         // An open account hold opens Billing, with Release hold beside it (P-ACT-11), and Billing leads the page so the hold is seen first.
         $money=$this->accountHolds($d); $this->transferHoldNotice=$money[0]??null;
         if ($money!==[]) { $placed=['Billing'=>$placed['Billing']??[]]+$placed; }
@@ -390,9 +388,6 @@ class ViewDomain extends RecordDetailPage
     /** The notice that says why changes are held, so the rows it blocks point to it. */
     private ?Row $heldNotice=null;
     private ?Row $transferHoldNotice=null;
-    /** The request hold as one notice under the head, when a request holds changes. */
-    private ?Row $pageHold=null;
-    protected function pageNotice(): ?Row { return $this->pageHold; }
     /** The request that holds changes, in its own word: Checking or Delayed while its checks are scheduled, Under review once
      * staff must record the registrar's answer. Names both held sections and links the request (P-NTC-5 page form, P-ACT-8). */
     private function requestHold(Domain $d, ?int $request): ?Row
@@ -430,12 +425,16 @@ class ViewDomain extends RecordDetailPage
             $links=array_values(array_filter([$notice['action']??null,$notice['link']??null],fn(?array $l)=>$l!==null&&($l['url']??null)!==null));
             $state=match($notice['tone']??null){'danger'=>($notice['title']??null)===DomainDecisions::UNREADABLE?State::CouldntRead:State::Failed,'warning'=>$word->tone(Reader::Staff)===\Paymenter\Extensions\Servers\Domains\Presentation\Tone::Attention?$word:State::NeedsReview,default=>$word};
             $action=($notice['sync']??false)?Sheet::button($this->getAction('sync_now',false)):(isset($links[0])?Sheet::link('notice_link',$links[0]['label'],$links[0]['url']):null);
+            if ($notice['resume']??false) { $notice['title'].=$this->familyState()['staff_scope']; }
+            if ($notice['restart']??false) {
+                $resume=$this->getAction('resume_observation',false);
+                if ($resume?->isVisible()) { $action=$resume; }
+                else { $notice['body']=trim(($notice['body']??'').' '.DomainDecisions::restart($d,false)); }
+            }
             $items[]=[($notice['resume']??false)?($this->familyState()['notice']??$state):$state,implode(' ',array_filter([$notice['title']??null,$notice['body']??null])),$action];
             // A second link (late money's invoice) is the Invoice to check row in Billing (sheet()).
         } elseif ($held!==null) {
-            // The page notice under the head already says it.
-            $url=$this->pageHold===null?\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainNotices::requestUrl(['request'=>$held]):null;
-            if ($this->pageHold===null) { $items[]=[State::UnderReview,'Changes are on hold until request #'.$held.' is checked.',$url?Sheet::link('held_request','Check request #'.$held,$url):null]; }
+            if (!$this->heldNotice) { $items[]=[State::UnderReview,'Changes are on hold until request #'.$held.' is checked.',null]; }
         } else {
             $step=$this->headLine()['step'];
             if ($step!==null) { [$line,$link]=RegistrarRows::line($step,'status_link'); if ($line!==null) { $items[]=[$word,$line,$link]; } }
@@ -443,8 +442,7 @@ class ViewDomain extends RecordDetailPage
         if ($this->managementPoll()['stopped']) { $items[]=[State::Checking,'A change is still waiting. Reload this page to check it again.',null]; }
         return $items;
     }
-    /** Each notice in the section it concerns: costs in Renewal, the records read and the hold in Registrar records,
-     * DNS setup. @return array<string,list<array{0:State,1:mixed,2:?Action}>> */
+    /** Section-specific notices. @return array<string,list<array{0:State,1:mixed,2:?Action}>> */
     private function noticeItems(Domain $d, bool $late, ?string $heldIn): array
     {
         $out=[]; $edits=$this->edits();
@@ -477,7 +475,6 @@ class ViewDomain extends RecordDetailPage
     private function recordFamilies(Domain $d, array $facts, array $edits, ?Row $notice): Section
     {
         $state=$this->familyState();
-        $resume=$this->getAction('resume_observation',false);
         $view=fn(string $part)=>Partial::make('domains::partials.record-families',['recordFamilies'=>$state,'staff'=>true,'part'=>$part,'readScheduling'=>!DomainDecisions::ended($d),'summarised'=>$this->recordsLate($d)],'record-families-'.$part);
         $own=array_intersect_key($facts,array_flip(DomainDecisions::SECTIONS[self::HELD_SECTION]));$own['DS records']=\Paymenter\Extensions\Servers\Domains\Presentation\DsState::staff($d);
         $rows=[...($notice?[$notice]:[]),$view('head'),...($this->departureSuspected()?$this->departureCheck():[])];$shown=[];
@@ -490,8 +487,7 @@ class ViewDomain extends RecordDetailPage
         // Nothing is at the registrar yet: the head says so once, with no row per record.
         foreach (($state['not_at_registrar']??null)!==null?[]:array_diff_key($own,array_flip($shown)) as $label=>$fact) { $rows[]=$this->row($label,$fact,$label==='DS records'?[]:$this->side($label,$fact,$edits,null)); }
         $rows[]=$view('tail');
-        $section=Section::make('Registrar records',$rows);
-        return !DomainDecisions::syncNow($d)&&$state['resume']&&$resume?->isVisible()?$section->link($resume):$section;
+        return Section::make('Registrar records',$rows);
     }
     /** One registrar records read per render, shared by the records section and the Last sync row. */
     private ?array $families=null;
@@ -516,7 +512,7 @@ class ViewDomain extends RecordDetailPage
         if (!in_array($family['state'],['complete','unknown'],true)&&!isset($fact['progress'])&&!in_array($fact['tone']??null,['danger','warning'],true)) { $row->result(DomainRows::family($family)); }
         return $row;
     }
-    /** A row's actions: its edits or its link. Renewal and Last sync draw the page's own actions. @return list<Action> */
+    /** A row's actions: its edits or its link. Renewal draws the page's own actions. @return list<Action> */
     private function side(string $label, array $fact, array $edits, ?Action $review): array
     {
         if ($label==='Renewal') {
@@ -525,8 +521,6 @@ class ViewDomain extends RecordDetailPage
             return [...array_map(fn(string $name)=>$this->cachedActions[$name],array_values($buttons)),...($review?[$review]:[])];
         }
         if ($label==='Open alerts') { return $review?[$review]:[]; }
-        // One Resume sync per page: the Registrar records head draws it when the records show the stop.
-        if ($label==='Last sync') { if (DomainDecisions::syncNow($this->getRecord())) { return []; } $resume=$this->getAction('resume_observation',false); return $resume?->isVisible()&&!($this->familyState()['resume']??false)?[$resume]:[]; }
         if ($this->departureSuspected()&&in_array($label,['Transfer lock','Email auth code','Contacts','Nameservers'],true)) { $this->blocked[$label]=true; return [Sheet::button(Action::make('paused_'.md5($label))->label($label==='Nameservers'?'Edit':self::blockedLabel($label,$fact)))]; }
         if (isset($edits['transferHeld'][$label])) { $this->transferHeld[$label]=$edits['transferHeld'][$label];
             return [Sheet::blocked('transfer_held_'.md5($label),self::blockedLabel($label,$fact),$label,$edits['transferHeld'][$label])];

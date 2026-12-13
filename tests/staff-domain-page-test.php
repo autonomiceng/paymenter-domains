@@ -294,7 +294,7 @@ Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable($active->doma
 $synced=Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable($active->domain)->instance();
 same(State::NeedsReview->label(),$synced->getTable()->getColumn('status')->record($synced->getTableRecords()->firstWhere('id',$active->id))->getState(),'A stopped sync asks staff to look');
 same('success',DomainDecisions::listTone(['tone'=>'success'],null),'A healthy row stays green in the list');same('danger',DomainDecisions::listTone(['tone'=>'danger'],'failed'),'A stopped sync never softens a worse status');
-Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$active->id])->assertSee('The registrar read stopped.')->assertSee('Resume sync')->assertSee('Read stopped')->assertSee('Stopped after 5 attempts.')->assertDontSee('Cause: read_unavailable.');
+Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$active->id])->assertSee('The registrar read stopped.')->assertSee('Resume sync')->assertDontSee('Read stopped')->assertSee('Stopped after 5 attempts.')->assertDontSee('Cause: read_unavailable.');
 Auth::setUser($staff);$stoppedHead=DomainNotices::head($active->fresh(),DomainDecisions::status($active->fresh()));
 same('warning',$stoppedHead['tone'],'Active over a stopped sync turns amber');
 expect(str_contains((string)$stoppedHead['step'],'The registrar read stopped. Use Resume sync below.')&&!str_contains((string)$stoppedHead['step'],'data-domains-tone'),'The state is the one mark');
@@ -478,7 +478,7 @@ same(['Oct 20, 2026, 3:05 PM UTC',null],[$value($active,'Last sync'),$sub($activ
 $work=DB::table('domains_observation_work')->insertGetId(['server_id'=>$active->server_id,'account_fingerprint'=>$active->account_fingerprint,
     'domain_id'=>$active->id,'generation'=>$active->authority_generation,'due_at'=>0,'safe_code'=>'read_unavailable','tries'=>1]);
 same(null,$sub($active,'Last sync'),'The stopped row leaves the cause to the page notice');
-Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertSee('The registrar read stopped.')->assertSee('Ask staff who can resume sync.')->assertSee('Read stopped');
+Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertSee('The registrar read stopped.')->assertSee('Ask staff who can resume sync.')->assertDontSee('Read stopped');
 DB::table('domains_observation_work')->where('id',$work)->delete();
 Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertSeeInOrder(['Service',\Paymenter\Extensions\Servers\Domains\Presentation\State::CouldntRead->label(),'Customer, order or service missing'])->assertSee('Unpaid renewal invoice cancelled');
 // held requests and unreadable data need staff even without saved alert rows.

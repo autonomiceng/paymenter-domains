@@ -37,8 +37,14 @@
 @if ($domain->departureSuspected)<p class="domains-hint">Didn't move this domain? @include('domains::partials.contact-support')</p>@endif
 @include('domains::partials.notices', ['fieldKeys'=>['nameservers','contact','dns','srv','ds','glue']])
 @if ($notice)<x-domains::customer.notice :tone="$notice['tone']" :action="$notice['action']">{{ $notice['text'] }}
-@if (($notice['readHeld'] ?? false) && ($recordFamilies['next_read'] ?? null) && !$recordFamilies['read_queued'])
-<span class="domains-sub">Next check @include('domains::partials.moment', ['at'=>gmdate(DATE_ATOM,$recordFamilies['next_read']), 'dateOnly'=>true])</span>
+@if (($notice['readHeld'] ?? false) && ($recordFamilies ?? null))
+@php
+    $day = static fn ($at) => $at ? \Paymenter\Extensions\Servers\Domains\Presentation\Fact::date($at, \Paymenter\Extensions\Servers\Domains\Presentation\Reader::Customer) : null;
+    $failure = $day(strtotime($recordFamilies['read_failed_at'] ?? ''));
+    $next = $day($recordFamilies['read_queued'] ? null : $recordFamilies['next_read']);
+@endphp
+@if ($failure)<span class="domains-sub">Last failure{{ $failure == $next ? ' and next check' : '' }} @include('domains::components.panel.fact',['fact'=>$failure])</span>@endif
+@if ($next && $next != $failure)<span class="domains-sub">Next check @include('domains::components.panel.fact',['fact'=>$next])</span>@endif
 @endif
 </x-domains::customer.notice>@endif
 <x-domains::customer.split>

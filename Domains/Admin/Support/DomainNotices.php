@@ -120,8 +120,9 @@ final class DomainNotices
             if ($hold||($records['notice']??null)) {
                 if (($waits=ObservationWork::resumeBlocked($d))!==null) { return $withPayment(['title'=>$waits,'tone'=>'info','resume'=>true]); }
                 $sync=DomainDecisions::syncNow($d)&&empty($hold['directed']);
+                $restart=!$sync&&($hold['stopped']??false)&&empty($hold['directed']);
                 return $withPayment(['title'=>$hold['text']??$read['read_cause'],'tone'=>'warning','resume'=>true,'sync'=>$sync,
-                    'body'=>!$sync&&($hold['stopped']??false)&&empty($hold['directed'])?DomainDecisions::restart($d):null]);
+                    'restart'=>$restart,'body'=>$restart&&!$records?DomainDecisions::restart($d):null]);
             }
         }
         if ($payment!==null) { return $payment; }
