@@ -43,8 +43,21 @@ $enomWire = new class implements Transport {
         if ($this->during !== null) { ($this->during)(); }
         $header = '<interface-response><Command>'.$command->value.'</Command><ErrCount>0</ErrCount><Done>true</Done>';
         if ($command === ReadCommand::Tlds) { return $header.'<TLDList><TLD>com</TLD><TLD>co.uk</TLD><TLD>org</TLD></TLDList></interface-response>'; }
+        $us = ($parameters['TLD'] ?? null) === 'us';
         if ($command === ReadCommand::TldInfo) {
-            return $header.'<TLDs><TLD><TLD>'.$parameters['TLD'].'</TLD><Registration><Minimum>1</Minimum><Maximum>3</Maximum><Unit>year</Unit><DNSRequired>false</DNSRequired></Registration><ExtAttributes>false</ExtAttributes><Renewal><AutoRenewOnly>false</AutoRenewOnly></Renewal></TLD></TLDs></interface-response>';
+            return $header.'<TLDs><TLD><TLD>'.$parameters['TLD'].'</TLD><Registration><Minimum>1</Minimum><Maximum>3</Maximum><Unit>year</Unit><DNSRequired>false</DNSRequired></Registration><ExtAttributes>'.($us ? 'true' : 'false').'</ExtAttributes><Renewal><AutoRenewOnly>false</AutoRenewOnly></Renewal></TLD></TLDs></interface-response>';
+        }
+        if ($us && $command === ReadCommand::Attributes) {
+            // GetExtAttributes lists the country as a child without inline choices.
+            $fields = '';
+            foreach (['us_nexus'=>['C11','C31','C32'], 'global_cc_us'=>[], 'us_purpose'=>['P1','P2']] as $name=>$values) {
+                $options = '';
+                foreach ($values as $value) { $options .= "<Option><Value>$value</Value></Option>"; }
+                $fields .= "<Attribute><Name>$name</Name><UserDefined>False</UserDefined>"
+                    .($values ? "<Required>1</Required><IsChild>0</IsChild><Options>$options</Options>"
+                        : '<Required>0</Required><IsChild>1</IsChild><Options />').'</Attribute>';
+            }
+            return $header.'<Attributes>'.$fields.'</Attributes></interface-response>';
         }
         if ($command === ReadCommand::Attributes) { return $header.'<ResponseCount>0</ResponseCount></interface-response>'; }
         $years = $parameters['Years'];$rate=match($years){1=>$this->register,2=>'9.0000',5=>'8.0000',10=>'7.0000'};
@@ -77,6 +90,8 @@ foreach ([Environment::Test, Environment::Live] as $environment) {
     }
     same('110.0000', $rows['com']->costs['renew:10']->total, 'Ten-year renewal uses the renewal rate');
     same(false, isset($rows['com']->costs['transfer:2']), 'Transfers only add one year');
+    $us = $feed->facts('us', $context($binding, 2))->facts;
+    expect($us->saleInputs('enom', 'us', 'register', true), 'Enom can sell .us with an empty country child');
     same('18.0000', $rows['co.uk']->costs['register:2']->total, 'Compound suffix and annual-to-term exact total');
     same('70.0000', $rows['com']->costs['register:10']->total, 'No float rounding on ten-year totals');
     same('27.0000', $rows['com']->costs['register:3']->total ?? null, 'Documented bracket covers year three exactly');
@@ -169,6 +184,11 @@ foreach ([Environment::Test, Environment::Live] as $environment) {
         $nameSiloWire->rows[$ending] = $nameSiloWire->rows['com'];
         $restricted = $feed->facts($ending, $context($binding))->facts;
         expect($restricted->registryFields !== [], 'The account price cannot supply registry details');
+        if ($ending === 'us') {
+            expect($restricted->saleInputs('namesilo','us','register',true), 'The .us form supplies the two required fields');
+            expect(!$restricted->saleInputs('namesilo','us','transfer',true), 'No .us transfer without nexus details');
+            continue;
+        }
         same(TldFacts::UNSUPPORTED[0], OfferTerms::unsupportedCause($restricted, 'namesilo', $ending), 'Staff see the registry details refusal');
     }
     $nameSiloWire->rows['ai'] = $nameSiloWire->rows['com'];

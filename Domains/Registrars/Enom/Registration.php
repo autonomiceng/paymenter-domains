@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrationProtocol;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AdmittedOperation, Discrepancy, Disposition, DriverResult, Evidence, NameserverEvidence, RegistrationEvidence, RequestContext, ResultReason, SendState, RejectionBasis, RegistrarReply, RegistrationRefusal};
-use Paymenter\Extensions\Servers\Domains\Services\ContactDetails;
+use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, RegistryInputs};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{RegistrationCommand, ResponseParser};
 final class Registration extends RegistrationProtocol
 {
@@ -28,6 +28,7 @@ final class Registration extends RegistrationProtocol
         foreach ($contacts as $role => $contact) {
             foreach ($fields as $local => $wire) { $parameters[($role === 'auxbilling' ? 'AuxBilling' : ucfirst($role)).$wire] = $contact[$local]; }
         }
+        $parameters += RegistryInputs::validate('enom', $parts[1], $payload['registry_schema'], $payload['registry']);
         $parser = new ResponseParser;
         $submittedAt = $ctx->now();
         $diagnostic = null;

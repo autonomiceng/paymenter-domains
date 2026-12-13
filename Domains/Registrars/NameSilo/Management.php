@@ -69,7 +69,7 @@ class Management extends ManagementProtocol
         if ($tld->registrar_key !== $this->binding->registrarKey
             || $tld->account_fingerprint !== $this->binding->fingerprint || !$facts
             || !$facts->fresh(app(Clock::class)->now())
-            || !RegistryInputs::supported('namesilo', $d->tld, $facts->registryFields)) {
+            || !RegistryInputs::supported('namesilo', $d->tld, $facts->registryFields, 'contacts')) {
             throw new \DomainException('Registry contact schema unsupported.');
         }
     }

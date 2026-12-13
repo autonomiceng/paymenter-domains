@@ -4,8 +4,8 @@ declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
 use Paymenter\Extensions\Servers\Domains\Services\{FreshInstallation, Installation};
 
-// Uploading over the 751bb8139 package runs its Domains class and lifecycle in the same process after the new
-// files are in place, and Landing calls the same entry points. Each member they call must stay callable.
+// Uploading over the installed package runs its Domains class and lifecycle in the same process after the new
+// files are in place, and the host panel calls the same entry points. Each member they call must stay callable.
 $members = [
     FreshInstallation::class => [
         'static' => ['requireCompatible' => 'void', 'install' => 'void', 'uninstalled' => 'bool', 'recovering' => 'bool'],

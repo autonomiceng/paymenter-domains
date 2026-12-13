@@ -20,7 +20,8 @@ $exchange = static function ($origin, $command, $parameters, $timeout) use ($reg
     if ($command === 'contactAdd') { $registration->profile = $parameters; $reply['contact_id'] = (string) ++$registration->id; }
     elseif ($command === 'contactList') {
         $fields = ['first_name', 'last_name', 'company', 'address', 'address2', 'city', 'state', 'zip', 'country', 'email', 'phone'];
-        $row = array_combine($fields, array_values($registration->profile));
+        $nexus = array_intersect_key($registration->profile, array_flip(['usnc','usap']));
+        $row = array_combine($fields, array_values(array_diff_key($registration->profile,$nexus))) + $nexus;
         $row += ['contact_id' => (string) $registration->id, 'default_profile' => $registration->mode === 'default' ? '1' : '0'];
         if ($registration->mode === 'wrongcontact') { $row['email'] = 'other@example.com'; }
         if (in_array($registration->mode, ['hyphenphone', 'wrongphone'], true)) {

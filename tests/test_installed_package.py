@@ -64,7 +64,7 @@ def upgrade(phase, root, database, env, receipts, installed):
 
 
 def main(scenario, *, private_copy=False):
-    if scenario not in ('held', 'fresh', 'enom-live', 'acquisition', 'enom-exchange', 'enom-test-registration', 'enom-test-renewal', 'enom-test-management', 'enom-test-transfer', 'namesilo-registration', 'namesilo-renewal', 'namesilo-enrollment', 'upgrade'):
+    if scenario not in ('held', 'fresh', 'enom-live', 'acquisition', 'enom-exchange', 'enom-test-registration', 'enom-test-renewal', 'enom-test-management', 'enom-test-transfer', 'namesilo-renewal', 'namesilo-enrollment', 'upgrade'):
         raise ValueError('Unknown installed package scenario')
     began = time.monotonic()
     # Keep scenario limits above the measured identity and management costs.

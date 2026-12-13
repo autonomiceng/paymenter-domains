@@ -58,7 +58,7 @@ final class ContactRecovery
             try {
                 // Unsupported frozen registry inputs cannot be repaired by replacing contacts.
                 RegistryInputs::validate($op->registrar_key, $domain->tld,
-                    $op->payload['registry_schema'] ?? null, $op->payload['registry'] ?? null);
+                    $op->payload['registry_schema'] ?? null, $op->payload['registry'] ?? null, $op->action);
                 ContactDetails::validate($op->registrar_key, $op->payload['contacts'] ?? null);
                 if (($op->payload['setup_required'] ?? null) === false && ($op->payload['registry_supported'] ?? null) === true) { return $op; }
                 $code = 'contact_details_required';
@@ -157,7 +157,7 @@ final class ContactRecovery
         }
         if(count(self::readmissions($op))>=self::READMISSION_LIMIT){throw new \DomainException(self::LIMIT_REACHED);}
         $contacts=ContactDetails::validate($op->registrar_key,$ownerContacts);
-        RegistryInputs::validate($op->registrar_key,$domain->tld,$op->payload['registry_schema']??null,$op->payload['registry']??null);
+        RegistryInputs::validate($op->registrar_key,$domain->tld,$op->payload['registry_schema']??null,$op->payload['registry']??null,$op->action);
         return $contacts;
     }
 

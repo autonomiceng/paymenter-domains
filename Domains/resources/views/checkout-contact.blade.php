@@ -1,14 +1,15 @@
 @php
-    use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CartCheckoutRefresh, ContactDetails, ContactValidation};
-    $tlds = app(CartAdmission::class)->contactTlds();
+    use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CartCheckoutRefresh, ContactDetails, ContactValidation, RegistryInputs};
+    $lines = app(CartAdmission::class)->contactLines();
     $owner = auth()->user();
 @endphp
-@if ($tlds && $owner)
+@if ($lines && $owner)
 @php
     $contacts = ContactDetails::collect($owner);
     $values = $contacts['registrant'];
     $values['phone'] = ContactDetails::phoneField($values['phone'], $values['country']);
-    $registrars = array_unique(array_column($tlds, 'registrar_key'));
+    $registrars = array_unique(array_column(array_column($lines, 'tld'), 'registrar_key'));
+    $us = array_filter($lines, fn ($line) => $line['action'] === 'register' && $line['tld']->tld === 'us');
     $stateRequired = in_array('namesilo', $registrars, true);
     $limits = ContactDetails::limits($stateRequired ? 'namesilo' : 'enom');
     $ready = true;
@@ -19,10 +20,11 @@
 @endphp
 <section class="domains" wire:key="domains-order-contact">
 @include('domains::partials.styles')
-<div class="domains-panel"><div class="domains-panel__h"><h2 class="domains-h2">Domain contact details</h2></div><div class="domains-panel__b domains-order-contact">
-<p>Used for every contact on these domains.</p>
+<div class="domains-panel domains-order-contact">
+<h2 class="domains-panel__h domains-h2">Domain contact details</h2>
 <form method="POST" id="domains-checkout-contact" novalidate x-data="{
     applied: {{ Js::from($selection) }}, draft: null, ready: {{ Js::from($ready) }}, editing: {{ Js::from(!$ready) }}, checking: false,
+    us: {},
     init() { this.resetDraft(); },
     resetDraft() {
         this.draft = { contact: { ...this.applied.contact }, save_account: this.applied.save_account };
@@ -42,7 +44,9 @@
     },
     async finish(keep) {
         if (keep) {
-            if (this.checking || (this.ready && !this.dirty) || !this.$root.reportValidity()) return;
+            if (this.checking || (this.ready && !this.dirty)) return;
+            const invalid = this.$refs.editor.querySelector(':invalid');
+            if (invalid) { invalid.reportValidity(); return; }
             // The same check checkout runs, nothing saved. Its field refusals belong to the draft, so a reset clears them.
             // Only the checked copy is applied.
             const checked = { contact: { ...this.draft.contact }, save_account: this.draft.save_account };
@@ -69,12 +73,24 @@
             return;
         }
         this.editing = false;
-        await this.$wire.checkout({ contact: { ...this.applied.contact }, save_account: this.applied.save_account });
+        const invalid = this.$root.querySelector('[data-us] select:invalid');
+        if (invalid) { invalid.reportValidity(); return; }
+        const payload = { contact: { ...this.applied.contact }, save_account: this.applied.save_account };
+        for (const group of this.$root.querySelectorAll('[data-us]')) {
+            const id = group.dataset.us;
+            payload.us ??= {};
+            payload.us[id] = { ...this.us[id] };
+            if (!group.querySelector('[data-country]:enabled')) delete payload.us[id].country;
+        }
+        await this.$wire.checkout(payload);
         await this.$nextTick();
-        if (this.$root.querySelector('[aria-invalid=true]')) this.edit();
+        if (this.$refs.editor.querySelector('[aria-invalid=true]')) this.edit();
+        else this.$root.querySelector('[data-us] [aria-invalid=true]')?.focus();
     }
 }" x-on:submit.prevent="submit()">
 @csrf
+<div class="domains-contact-body">
+<p>Used for every contact on these domains.</p>
 <div class="domains-contact-summary" x-show="!editing" x-cloak>
 <address>
     <strong x-text="[applied.contact.first_name, applied.contact.last_name].join(' ')"></strong>
@@ -86,7 +102,7 @@
 </address>
 <button type="button" class="domains-linkbtn domains-a" x-ref="change" x-on:click="edit()">Change<span class="domains-sr"> domain contact details</span></button>
 </div>
-<fieldset class="domains-contact-edit" x-show="editing" x-bind:disabled="checking" x-bind:aria-busy="checking" @if ($ready) x-cloak @endif>
+<fieldset class="domains-contact-edit" x-ref="editor" x-show="editing" x-bind:disabled="checking" x-bind:aria-busy="checking" @if ($ready) x-cloak @endif>
 @include('domains::partials.contact', ['prefix'=>'contact', 'idPrefix'=>'order-contact', 'modelPrefix'=>'draft.contact'])
 @include('domains::partials.contact-save-account', ['accountModel'=>'draft.save_account'])
 <div class="domains-contact-actions">
@@ -94,5 +110,41 @@
     <button type="button" class="domains-btn domains-btn--secondary" x-show="ready" x-on:click="finish(false)">Cancel<span class="domains-sr"> changes to domain contact details</span></button>
 </div>
 </fieldset>
-</form></div></div></section>
+</div>
+@foreach ($us as $item => $line)
+    @php
+        $tld = $line['tld'];
+        $labels = ['category'=>'Connection to the US', 'purpose'=>'Domain use', 'country'=>'Country of registration'];
+        $foreign = Js::from(RegistryInputs::FOREIGN).'.includes(us['.$item.'].category)';
+    @endphp
+    <div wire:key="us-{{ $item }}" data-us="{{ $item }}" role="group"
+        x-init="us[{{ $item }}] ??= { category: '', purpose: '', country: '' }" aria-labelledby="us-{{ $item }}">
+        <h3 class="domains-panel__h domains-h3" id="us-{{ $item }}">{{ $line['name'] }} registration</h3>
+        <div class="domains-contact-body domains-fields">
+        @foreach (RegistryInputs::choices($tld->registrar_key, $tld->registry_fields) as $field => $options)
+            @php
+                $id = "us-$item-$field";
+                $foreignOptions = $field === 'category' ? array_intersect_key($options, array_flip(RegistryInputs::FOREIGN)) : [];
+                $error = $errors->first("us.$item.$field");
+            @endphp
+            <div class="domains-span" data-field @if ($field === 'country') x-show="{{ $foreign }}" x-cloak @endif>
+                <label class="domains-label" for="{{ $id }}">{{ $labels[$field] }}</label>
+                <select class="domains-input" id="{{ $id }}" name="us[{{ $item }}][{{ $field }}]" required
+                    x-model="us[{{ $item }}].{{ $field }}" @if ($field === 'country') data-country x-bind:disabled="!{{ $foreign }}" @endif
+                    @if ($error) aria-invalid="true" aria-describedby="{{ $id }}-error" @endif>
+                    <option value="">Choose {{ $field === 'country' ? 'a country' : 'an option' }}</option>
+                    @foreach (array_diff_key($options, $foreignOptions) as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach
+                    @if ($foreignOptions)
+                        <optgroup label="Foreign organization">
+                            @foreach ($foreignOptions as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach
+                        </optgroup>
+                    @endif
+                </select>
+                @if ($error)<p id="{{ $id }}-error" class="domains-error">{{ $error }}</p>@endif
+            </div>
+        @endforeach
+        </div>
+    </div>
+@endforeach
+</form></div></section>
 @endif

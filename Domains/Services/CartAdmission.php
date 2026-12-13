@@ -248,14 +248,16 @@ class CartAdmission
     }
 
     /** Local contact schemas for every domain line, including transfers. No availability reads. */
-    public function contactTlds(): array
+    public function contactLines(): array
     {
-        $tlds = [];
+        $lines = [];
         foreach (NativeCart::items() as $item) {
             $mapping = $this->native->mapping($item->product, $item->plan);
-            if ($mapping) { $tlds[$mapping['tld']->id] = $this->catalogue()->contactTld($mapping['tld']); }
+            if (!$mapping) { continue; }
+            $lines[$item->id] = ['tld'=>$this->catalogue()->contactTld($mapping['tld']),
+                'action'=>$mapping['action'], 'name'=>$mapping['tld']->tld === 'us' ? $this->name($item, $mapping) : null];
         }
-        return array_values($tlds);
+        return $lines;
     }
 
     private function admit(Order $order): void
