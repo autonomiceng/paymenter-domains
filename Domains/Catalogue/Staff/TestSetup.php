@@ -17,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 
 /**
- * Enom TEST catalogue setup for one account, run by a named staff user. Prepare records the staff choices a demo
+ * Enom or NameSilo TEST catalogue setup for one account, run by a named staff user. Prepare records the staff choices a demo
  * needs through the reviewed writers; refresh reads the account feed and each sold ending's facts once through the
  * catalogue worker. Our Enom TEST send budget bounds a run, not an endings count: a read the budget cannot cover is
  * deferred and stops the run, facts already read stay current, and the next run reads only the rest. Neither retries a
@@ -71,7 +71,7 @@ final class TestSetup
     {
         if (!$endings) { throw new \DomainException('Name at least one ending to prepare'); }
         $this->requireRights(self::PREPARE_ACTIONS);
-        (new StaffSettingsReview((int) $this->staff->id, $this->server, null, 'import', '', 'Prepare the Enom TEST catalogue'))->lockActor();
+        (new StaffSettingsReview((int) $this->staff->id, $this->server, null, 'import', '', 'Prepare the '.$this->label().' catalogue'))->lockActor();
         $feed = self::scheduler()->status($this->binding);
         // Account verification queues the first feed read; a finished or publishing feed is reused.
         $previous = $feed['succeeded_at'] ?? null;
@@ -89,7 +89,7 @@ final class TestSetup
         $catalogue = self::catalogue();
         foreach ($endings as $ending => $longest) {
             $tld = Tld::where('server_id', $this->server)->where('tld', $ending)->first()
-                ?? throw new \DomainException('The account feed has no .'.$ending.' ending. Name an ending this Enom TEST account offers');
+                ?? throw new \DomainException('The account feed has no .'.$ending.' ending. Name an ending this '.$this->label().' account offers');
             if ($catalogue->page(collect([$tld]))[$tld->id]['seller'] !== null) { continue; }
             $this->write('seller', ['seller' => $this->server, 'register' => true, 'transfer' => false], (int) $tld->id);
             $this->write('acceptance', ['sell' => ['choices' => [$ending => 'sell'], 'terms' => [$ending => ['longest' => $longest, 'transfer' => false]]]], (int) $tld->id);
@@ -115,7 +115,7 @@ final class TestSetup
         $work = CallerRouting::resolve(OfferWork::class) ?? throw new \DomainException('The catalogue worker is not active. Finish Domains installation first');
         foreach ($endings as $ending) {
             if (!Tld::where('server_id', $this->server)->where('tld', $ending)->exists()) {
-                throw new \DomainException('The account feed has no .'.$ending.' ending. Name an ending this Enom TEST account offers');
+                throw new \DomainException('The account feed has no .'.$ending.' ending. Name an ending this '.$this->label().' account offers');
             }
             // Facts for a cold ending are read before a seller is chosen; scheduler hints cover only sold endings.
             $work->requestFacts($this->binding, $ending);
@@ -141,7 +141,7 @@ final class TestSetup
                 $succeeded = $status['succeeded_at'] ?? 0;
                 if ($ending !== null || $reuse || ($succeeded >= $started && $succeeded !== $previous)) { return; }
                 // A ready feed can keep an earlier success after a deferral; the same second cannot prove a new read.
-                throw new \DomainException('The account feed read was deferred or refused, so no new read is recorded. Check the Enom TEST send count'
+                throw new \DomainException('The account feed read was deferred or refused, so no new read is recorded. Check the '.$this->label().' send count'
                     .' on the registrar page: at the daily limit, sends already made stay counted and you run again after it resets; otherwise run again');
             }
             if (in_array($status['state'], ['retrying', 'unsupported', 'running'], true) || $work->accountTurn($this->server) === 'busy') {
@@ -186,11 +186,14 @@ final class TestSetup
         if ($missing) { throw new \DomainException('the staff role lacks '.implode(', ', $missing).', so nothing was read or changed. Add those permissions to the role'); }
     }
 
+    /** "Enom TEST" or "NameSilo TEST" for refusals and the saved review reason. */
+    private function label(): string { return \Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts::registrar($this->binding->registrarKey).' TEST'; }
+
     private function write(string $action, array $data, ?int $tld = null): void
     {
         $review = new StaffSettingsReview((int) $this->staff->id, $this->server, $tld, $action,
             StaffSettingsReview::ticket((int) $this->staff->id, $this->server, $tld, $action, StaffSettingsReview::stamp($this->server, $tld)),
-            'Prepare the Enom TEST catalogue');
+            'Prepare the '.$this->label().' catalogue');
         $result = app(StaffSettingsWrites::class)->run($review, $data);
         if (!empty($result['failed'])) { throw new \DomainException('The '.$action.' review did not save. Open the catalogue page to see why'); }
     }
