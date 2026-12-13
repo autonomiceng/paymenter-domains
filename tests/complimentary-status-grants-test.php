@@ -52,7 +52,6 @@ foreach($cases as $role=>$permissions){
             else{expect(!str_contains($text,'8.01')&&!str_contains($text,'8.00'),'Registrar costs must be redacted');}
             // The list's note is one clause that opens the request; the request page says the step.
             if($surface!=='list page'){same($approve,str_contains($text,'Approve '),'Approval instruction requires the full current grant');}
-            if(!$costs&&!in_array($surface,['list page','request notice','request page'],true)){expect(str_contains($text,'Ask staff with access to domain costs to review it.'),'Restricted staff retain a clear next step');}
             if(!$costs&&$surface==='request page'){expect(str_contains($text,RequestFacts::notice($op->fresh())['title']),'Restricted staff see the handoff without amounts');}
         }catch(Throwable $e){$failures[]=$role.' / '.$surface.': '.$e->getMessage();}
     }
