@@ -259,13 +259,7 @@ final class StorefrontController extends Controller
 
     public static function listEndings(array $names): string
     {
-        $names = array_map(fn ($name) => '.'.$name, $names);
-        if (count($names) <= 1) {
-            return $names[0] ?? 'no TLDs yet';
-        }
-        $last = array_pop($names);
-
-        return implode(', ', $names).' and '.$last;
+        return $names ? \Paymenter\Extensions\Servers\Domains\Presentation\TldNames::summary($names) : 'no TLDs yet';
     }
 
     private function string(mixed $value, int $max): string { return is_string($value) ? trim(substr($value, 0, $max)) : ''; }

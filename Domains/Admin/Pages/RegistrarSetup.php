@@ -32,7 +32,7 @@ class RegistrarSetup extends QueryListPage
     { return [static::getRouteName(),RegistrarAccount::getRouteName(),RegistrarHistory::getRouteName(),RegistrarBalances::getRouteName(),ActivationStatus::getRouteName(),OperationResource::getRouteBaseName().'.*']; }
     public static function canAccess(): bool {return Staff::can();}
     public function mount(): void {Staff::requireView();}
-    protected function head(): Head { return Head::make('Registrars', Reader::Staff)->note(Fact::IN_USD); }
+    protected function head(): Head { return Head::make('Registrars', Reader::Staff); }
     /** Add registrar account: name it here, then connect it on its own page. The stock Create Server form asks for a Paymenter
      * extension and shows no registrar fields, so staff landed on a page that never said what to do next. */
     protected function actions(): array

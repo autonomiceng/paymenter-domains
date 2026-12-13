@@ -69,7 +69,7 @@ class RegistrarAccount extends DetailPage
         $rows = [...$this->checklist($a), 'WHOIS privacy' => self::whois($a)];
         $pick = fn (string ...$labels) => array_values(array_filter(array_map(fn (string $label) => $rows[$label] ?? null, $labels)));
         $balance = RegistrarFacts::connected($a, $this->status())
-            ? Section::make('Balance', $this->rows($this->balanceRows($a)), Fact::IN_USD, 'usage')
+            ? Section::make('Balance', $this->rows($this->balanceRows($a)), null, 'usage')
             : null;
         if ($balance !== null && ($funds = $this->balance($a)['funds'])) { $balance = $balance->link(Sheet::link('add_funds', 'Add funds', $funds, external: true)); }
         return [

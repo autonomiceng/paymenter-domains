@@ -15,6 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,PricingRule};
 /** The staff next step for one TLD action and term. Recovery only hints the existing read queue. */
 final class NextSteps
 {
+    private const TERM_NOT_OFFERED="Registrar doesn't offer this term.";
     private const NAMES=['register'=>'registration','renew'=>'renewal','transfer'=>'transfer'];
     public function __construct(private readonly StaffCatalogue $catalogue,private readonly Clock $clock,private readonly ?OfferWork $work=null) {}
     public static function stoppedTerm(string $action,array &$once): string
@@ -42,7 +43,7 @@ final class NextSteps
             $cost=($offers[$key]??null)?->observation();
             return $cost!==null&&!$cost->enabled&&!$cost->fresh($now);
         };
-        if($facts?->fresh($now)&&!$facts->supports($action, $term)&&!$expiredRefusal($action.':'.$term)){return self::step('off','Not offered by this registrar for this term.');}
+        if($facts?->fresh($now)&&!$facts->supports($action, $term)&&!$expiredRefusal($action.':'.$term)){return self::step('off',self::TERM_NOT_OFFERED);}
         if($facts?->fresh($now)&&!$facts->supports('renew', 1)&&!$expiredRefusal('renew:1')){return self::step('off','This registrar does not offer annual renewal for this TLD.');}
         if($reason==='unsupported_facts'){$human=self::missing(self::unsupportedNext($t,$facts),'tld');}
         $cost=$this->costs($t,$offers,$action,$term,$rule,$binding,$readable,$server,$once,$queueRecovery,$now);
@@ -66,7 +67,7 @@ final class NextSteps
         }
         return match($start['block']){null=>self::step('off','Use Start selling on .'.$t->tld.'.','tld'),
             'unsupported_facts'=>self::missing(self::unsupportedNext($t),'tld'),
-            default=>self::step('off','Not offered by this registrar for this term.')};
+            default=>self::step('off',self::TERM_NOT_OFFERED)};
     }
     private function publication(\Closure $binding,int $server,array &$once,bool $queueRecovery,\DateTimeImmutable $now): array
     {
@@ -96,7 +97,7 @@ final class NextSteps
         foreach(Retail::terms($action,$term) as [$needed,$years]){
             $key=$needed.':'.$years;
             $cost=$offers[$key]??null;$observation=$cost?->observation();
-            if($observation&&$observation->fresh($now)&&!$observation->enabled){return self::step('off','Not offered by this registrar for this term.');}
+            if($observation&&$observation->fresh($now)&&!$observation->enabled){return self::step('off',self::TERM_NOT_OFFERED);}
             if(!$observation||!$observation->fresh($now)||$cost->staffRetail()===null){
                 if($observation?->fresh($now)){
                     $quote=Retail::quote($observation,$rule,$costs);
@@ -110,22 +111,22 @@ final class NextSteps
                     return self::missing('The registrar lists no '.$years.'-year '.$name.' cost. Prices updated '.$at.'.',null);
                 }
                 if(!$queueRecovery){
-                    if(!empty($status['failure'])){return self::missing(TldFacts::syncCause($status['failure']).'.','account');}
+                    if(!empty($status['failure'])){return self::missing(TldFacts::syncCause($status['failure']).'.','account')+['accountFailure'=>true];}
                     return isset($status['due_at'])||in_array($status['state'],['queued','running','retrying'],true)
-                        ?self::waiting($status,$now):self::missing('No current registrar cost for this term.');
+                        ?self::waiting($status,$now,feedWait:true):self::missing('No current registrar cost for this term.');
                 }
                 if(!isset($once['synced'][$server])){$this->work->sync($b,RequestOrigin::Background);$once['synced'][$server]=$this->work->status($b);}
-                return self::waiting($once['synced'][$server],$now);
+                return self::waiting($once['synced'][$server],$now,feedWait:true);
             }
         }
         return null;
     }
     private static function step(string $state,string|HtmlString $next,?string $open=null): array { return compact('state','next','open'); }
     private static function missing(string $next,?string $open='tld'): array { return self::step('missing',$next,$open); }
-    private static function waiting(array $s,\DateTimeImmutable $now): array
+    private static function waiting(array $s,\DateTimeImmutable $now,bool $feedWait=false): array
     {
-        return !empty($s['local_failure'])?self::missing('Last registrar read failed. See the registrar account.','account'):
-            self::step('checking',isset($s['due_at'])&&$s['due_at']>=$now->getTimestamp()&&empty($s['remaining'])?self::nextCheck((int)$s['due_at']):'Registrar check queued.');
+        return !empty($s['local_failure'])?self::missing('Last registrar read failed. See the registrar account.','account')+['accountFailure'=>true]:
+            self::step('checking',isset($s['due_at'])&&$s['due_at']>=$now->getTimestamp()&&empty($s['remaining'])?self::nextCheck((int)$s['due_at']):'Registrar check queued.')+($feedWait?['feedWait'=>true]:[]);
     }
     /** The next step for a registrar requirement checkout can't meet: name it and its fix. */
     private static function unsupportedNext(Tld $t,?Facts $facts=null): string

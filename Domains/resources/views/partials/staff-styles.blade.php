@@ -1,5 +1,6 @@
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. Staff page layout that holds without a skin. Unlayered, so it sits over Filament; a skin's own rules on these classes are more specific. --}}
 <style>
+.tippy-box[data-theme~="domains-help"]:not([data-theme~="light"]){--tooltip-bg:var(--panel-card-2)}
 /* Filament reverses end-aligned footers. Keep the configured Cancel-first DOM and keyboard order visible. */
 .domains-dialog .fi-modal-footer:is(.fi-align-end,.fi-align-right) .fi-modal-footer-actions{flex-direction:row;justify-content:flex-end}
 /* Phones: dialog buttons stack full width with the saving action on top; Cancel stays first for keyboards. */
@@ -21,6 +22,10 @@
 .domains-note{min-width:14rem;max-width:24rem;overflow-wrap:anywhere}
 .domains-narrow{max-width:12rem}
 .domains-price-notices{display:grid;gap:.5rem;margin-block-end:.75rem;white-space:normal;overflow-wrap:anywhere}
+.domains-sell-table .fi-ta-table td .fi-ta-text-has-descriptions{display:flex;flex-direction:row;align-items:center;gap:6px;padding-block-end:9px}
+.domains-sell-table .fi-ta-table td .fi-ta-text-has-descriptions.fi-align-end{justify-content:end}
+.domains-sell-table .fi-ta-text-description{white-space:nowrap;font-size:13px}
+.domains-sell-table .domains-demo-tag{margin-inline-start:.375rem;padding:1px 4px;border-radius:.25rem;font-size:.75rem}
 .domains-price-preview table{width:100%;font-variant-numeric:tabular-nums}
 .domains-price-preview table :is(th,td){text-align:end;white-space:nowrap;padding:.375rem .5rem}
 .domains-price-preview table th:first-child{text-align:start}
@@ -77,7 +82,8 @@ td.domains-history-detail{min-width:20rem}
 /* Keep the parent link available before the title on phones. */
 @media (max-width:39.99rem){.domains-panel-page-head .fi-breadcrumbs{display:block}}
 @media (pointer:coarse), (max-width:39.99rem){
-    .domains-panel-page-head .fi-breadcrumbs a{display:inline-flex;align-items:center;min-width:44px;min-height:44px}
+    .domains-panel-page-head .fi-breadcrumbs a{position:relative;display:inline-flex;align-items:center;min-height:44px}
+    .domains-panel-page-head .fi-breadcrumbs a::after{content:"";position:absolute;inset:0 min(0px,(100% - 44px)/2)}
 }
 .domains-small{font-size:.75rem;opacity:.75}
 .domains-quiet{opacity:.75}
@@ -118,7 +124,7 @@ td.domains-history-detail{min-width:20rem}
 .domains-tbl th{padding:8px 12px;text-align:start;font-weight:500;color:var(--panel-fg-2,inherit)}
 .domains-tbl td{padding:8px 12px;vertical-align:top;overflow-wrap:anywhere}
 .domains-tbl tbody tr{border-top:1px solid var(--panel-line-soft,color-mix(in srgb,currentColor 20%,transparent))}
-.domains-tbl .domains-money{text-align:end}
+.domains-tbl .domains-money,.domains-table .domains-money{text-align:end}
 @media(max-width:40rem){.domains-sec .domains-card>div{grid-template-columns:minmax(0,1fr);gap:4px;padding:8px 16px}}
 .domains-table-wrap{max-width:100%;overflow-x:auto}
 .domains-table{width:100%;border-collapse:collapse;font-size:.875rem}

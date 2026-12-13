@@ -1,15 +1,15 @@
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. --}}
+@php($priced = collect($endings)->whereNotNull('price'))
 <p class="domains-endings" aria-label="First-year prices">
-    @foreach ($endings as $ending)
-        @if ($ending['price'] !== null)
-            @php($renewal = $ending['renew'] ?? null)
-            <span><b class="domains-mono">.{{ $ending['tld'] }}</b>
-                @if ($ending['price'] === $renewal)
-                    {{ $renewal }} every year
-                @else
-                    {{ $ending['price'] }} first year{{ $renewal ? ', then '.$renewal.' every year' : '' }}
-                @endif
-            </span>
-        @endif
+    @foreach ($priced->sortBy(fn ($row) => ['com' => 0, 'net' => 1, 'org' => 2][$row['tld']] ?? 3)->take(3) as $ending)
+        @php($renewal = $ending['renew'] ?? null)
+        <span><b class="domains-mono">.{{ $ending['tld'] }}</b>{{ \Paymenter\Extensions\Servers\Domains\Support\DemoData::label(false, $ending['testEnvironment'] ?? false) }}
+            @if ($ending['price'] === $renewal)
+                {{ $renewal }} every year
+            @else
+                {{ $ending['price'] }} first year{{ $renewal ? ', then '.$renewal.' every year' : '' }}
+            @endif
+        </span>
     @endforeach
+    @if ($priced->count() > 3)<span>and {{ $priced->count() - 3 }} more</span>@endif
 </p>

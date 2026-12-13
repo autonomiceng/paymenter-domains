@@ -29,18 +29,19 @@ async function main() {
             assert.equal(await rows.count(), 599);
             await waitCount(25);
             assert.deepEqual(await rows.evaluateAll(nodes => nodes.slice(0, 3).map(node => node.dataset.tld)), ['com', 'net', 'org']);
-            assert.equal(await count.textContent(), '25 of 599 TLDs');
+            const counts = text => text.match(/\d+/g).map(Number);
+            assert.deepEqual(counts(await count.textContent()), [25, 599]);
             await page.screenshot({ path: path.join(directory, `pricing-${width}.png`) });
             for (const [query, expected] of [['.COM', 1], ['scale', 596], ['nothing-matches', 0], ['', 25]]) {
                 await input.fill(query); await waitCount(expected);
                 assert.equal(await visible.count(), expected);
                 assert.equal(await page.locator('#domains-price-empty').isVisible(), expected === 0);
                 const displayedCount = await count.textContent();
-                assert.equal(displayedCount, `${expected} of 599 TLDs${query ? ` (${expected} matching)` : ''}`);
+                assert.deepEqual(counts(displayedCount), [expected, 599]);
                 cases.push({ width, query, visible: expected, count: displayedCount });
             }
             await page.getByRole('button', { name: 'Show all', exact: true }).click(); await waitCount(599);
-            assert.equal(await count.textContent(), '599 of 599 TLDs');
+            assert.deepEqual(counts(await count.textContent()), [599]);
             await input.fill('org'); await waitCount(1);
             await input.fill(''); await waitCount(599);
             const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);

@@ -87,7 +87,7 @@ final class ManagementSequence
         ManagementAuthority::retire($step, ['actor_id'=>$actor, 'at'=>$at->format(DATE_ATOM)], $at);
     }
     /** Enter the predecessor through the same engine. Unknown sealed work is only read, never sent again. */
-    public static function prepare(int $id, DomainManagement $engine, ManagementProtocol $driver, RequestOrigin $origin, \DateTimeImmutable $now, int $interactiveSeconds): bool
+    public static function prepare(int $id, DomainManagement $engine, ManagementProtocol $driver, RequestOrigin $origin, \DateTimeImmutable $now, int $seconds): bool
     {
         $parent=Operation::findOrFail($id);
         if (self::plan($parent->policy['management'] ?? null)!==null && self::parentKey($parent->policy['management'] ?? null)===null) {
@@ -98,7 +98,7 @@ final class ManagementSequence
                     if ($child->id===$parent->id) { return true; }
                     if ($child->state==='succeeded' && ManagementEvidence::resolved($child,$parent->domain)) { continue; }
                     if (DomainManagement::canReconcile($child,$now)) { $engine->reconcile((int)$child->id,$driver); }
-                    else { $engine->run((int)$child->id,$driver,$origin,$interactiveSeconds); }
+                    else { $engine->run((int)$child->id,$driver,$origin,$seconds); }
                     return false;
                 }
             } catch (\Throwable) {} return false;
@@ -110,7 +110,7 @@ final class ManagementSequence
             if ($parent->managementAttempt()?->terminal!==null) { return false; }
             if ($step->state!=='succeeded') {
                 $step=DomainManagement::canReconcile($step,$now)
-                    ? $engine->reconcile((int)$step->id,$driver) : $engine->run((int)$step->id,$driver,$origin,$interactiveSeconds);
+                    ? $engine->reconcile((int)$step->id,$driver) : $engine->run((int)$step->id,$driver,$origin,$seconds);
                 return false;
             }
             return $step->state==='succeeded' && ManagementEvidence::resolved($step,$parent->domain);

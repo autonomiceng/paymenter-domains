@@ -2,18 +2,16 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Pages;
-use App\Models\Server;
 use Filament\Actions\{Action,BulkAction};
 use Filament\Forms\Components\{Radio,Select,TagsInput,TextInput,Toggle};
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
-use Filament\Schemas\{Schema,Components\Callout,Components\EmbeddedTable};
+use Filament\Schemas\{Schema,Components\Callout,Components\EmbeddedTable,Components\Html};
 use Filament\Tables\Columns\{ColumnGroup,TextColumn};
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\{Filter,SelectFilter};
 use Filament\Tables\Table;
-use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\{Auth,Blade,Log};
 use Illuminate\Support\HtmlString;
@@ -24,10 +22,9 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\SetUpSales;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row,Value};
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Reader,State};
-use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
-use Paymenter\Extensions\Servers\Domains\Models\{Account,OfferRow};
+use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,OfferRow};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EndingChoices,PriceList};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
@@ -196,7 +193,7 @@ class WhatYouSell extends Page implements HasTable
     }
     private function reload(): void
     {
-        $this->reads=null;
+        $this->reads=$this->reasons=null;
         // All accounts only reads: its table shows the same rows without saving them.
         $this->reviewStamp=$this->account?\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::stamp($this->account):'';
         $this->flushCachedTableRecords();
@@ -214,7 +211,7 @@ class WhatYouSell extends Page implements HasTable
     /** One save for the selection. Fields left as they are stay out of it, so each row keeps what it had. */
     private function bulkEdit(array $data,array $tlds): void
     {
-        if(count($tlds)>self::MOST){Notification::make()->danger()->persistent()->title('Nothing was saved')->body(self::tooMany(count($tlds)))->send();return;}
+        if(count($tlds)>self::MOST){Notification::make()->danger()->persistent()->title('Nothing was saved')->body('You selected '.count($tlds).' TLDs. '.self::tooMany())->send();return;}
         $terms=[...(($data['longest']??self::KEEP)===self::KEEP?[]:['longest'=>(int)$data['longest']]),...($data['transfer']===self::KEEP?[]:['transfer'=>$data['transfer']==='on'])];
         $sell=[...($data['choice']===self::KEEP?[]:['choices'=>array_fill_keys($tlds,$data['choice']==='rule'?null:$data['choice'])]),...($terms===[]?[]:['terms'=>array_fill_keys($tlds,$terms)])];
         if($sell===[]){Notification::make()->title('No changes')->send();return;}
@@ -244,11 +241,8 @@ class WhatYouSell extends Page implements HasTable
         // One message per reason, naming its TLDs, so a large refusal stays readable.
         $reasons=[];
         foreach($summary['failures']??[] as $ending=>$message){$reasons[$message][]='.'.$ending;}
-        foreach($reasons as $message=>$endings){Notification::make()->danger()->persistent()->title("Couldn't save")->body(self::names($endings).': '.SettingsActions::refusal(new \DomainException($message),'acceptance',[],$server))->send();}
+        foreach($reasons as $message=>$endings){Notification::make()->danger()->persistent()->title("Couldn't save")->body(Fact::names($endings)->text.': '.SettingsActions::refusal(new \DomainException($message),'acceptance',[],$server))->send();}
     }
-    /** @param list<string> $endings */
-    private static function names(array $endings): string
-    {return count($endings)>3?implode(', ',array_slice($endings,0,3)).' and '.(count($endings)-3).' more':implode(', ',$endings);}
     /** What the save did, said for the TLDs it saved. */
     private static function savedText(array $sell,array $saved): string
     {
@@ -257,7 +251,7 @@ class WhatYouSell extends Page implements HasTable
                 ?'Only TLDs set to Sell are sold. Others that sold by default stop now.'
                 :'TLDs you have not set yourself go on sale as their prices are published. TLDs for sale now stay on sale.';
         }
-        $names=self::names(array_map(static fn($ending)=>'.'.$ending,$saved));
+        $names=Fact::names(array_map(static fn($ending)=>'.'.$ending,$saved))?->text;
         $choices=array_intersect_key($sell['choices']??[],array_flip($saved));
         $choice=count(array_unique(array_map(static fn($c)=>$c??'rule',$choices)))===1?(reset($choices)??'rule'):null;
         if($choices===[]){return 'Saved the terms for '.$names.'.';}
@@ -279,15 +273,18 @@ class WhatYouSell extends Page implements HasTable
         }
         Notification::make()->success()->title('Price sync queued')->body('You can keep working. Sync progress shows on this page.')->send();
     }
-    private static function tooMany(int $count): string
-    {return 'You selected '.$count.' TLDs. Edit selected saves '.self::MOST.' or fewer at a time. To sell every TLD you have not set yourself, use Default for new TLDs.';}
+    private static function tooMany(): string
+    {return 'Edit selected saves '.self::MOST.' or fewer at a time. To sell every TLD you have not set yourself, use Default for new TLDs.';}
     /** The dialog names the TLDs it saves, so a selection the filter hides can't change unseen. */
     private static function selection(\Illuminate\Support\Collection $records): ?string
     {
         $count=$records->count();if($count<2){return null;}
-        if($count>self::MOST){return self::tooMany($count);}
-        $names=$records->take(5)->map(fn(OfferRow $record)=>'.'.$record->tld)->all();
-        return 'Saves these '.$count.' TLDs: '.implode(', ',$names).($count>5?' and '.($count-5).' more.':'.');
+        if($count>self::MOST){return self::tooMany();}
+        // Edit is scoped to one account. A selection can span pages, so count its domains together.
+        $holders=Domain::where($records->first()->only(['server_id','account_fingerprint']))->whereNotNull('reservation_name')
+            ->whereIn('tld',$records->pluck('tld'))->groupBy('tld')->selectRaw('tld, count(*) as holders')->pluck('holders','tld');
+        $names=$records->sortByDesc(fn(OfferRow $row)=>$holders[$row->tld]??0)->map(fn(OfferRow $row)=>'.'.$row->tld)->values()->all();
+        return Fact::names($names)->text;
     }
     /** Filament puts Save first in a form dialog; these read Cancel, then Save. */
     private static function cancelFirst(): \Closure
@@ -296,7 +293,7 @@ class WhatYouSell extends Page implements HasTable
     {
         $bindings=$this->bindings();
         if($bindings===[]){return [];}
-        $all=fn()=>$this->account===self::ALL;$blocked=fn()=>$all()?['aria-disabled'=>'true']:[];
+        $all=fn()=>$this->account===self::ALL;$blocked=fn()=>$all()?['aria-disabled'=>'true','aria-description'=>'Choose one account to edit.']:[];
         $sync=$all()
             ?array_map(fn(int $server)=>SettingsActions::syncAll($server,true),array_keys($bindings))
             :[Action::make('sync_now')->label('Sync prices')->color('gray')->visible(fn()=>$this->canSync())->action(fn()=>$this->syncNow())];
@@ -304,7 +301,7 @@ class WhatYouSell extends Page implements HasTable
             ...$sync,
             SettingsActions::defaultPricing(),
             SettingsActions::newAccountLimits(),
-            Action::make('rule')->label('Default for new TLDs')->color('gray')->visible(fn()=>$this->mayEdit()&&($all()||$this->binding()!==null))->disabled($all)->extraAttributes($blocked)->modalSubmitActionLabel('Save terms')->modalFooterActions(self::cancelFirst())
+            Action::make('rule')->label('Default for new TLDs')->color('gray')->visible(fn()=>$this->mayEdit()&&($all()||$this->binding()!==null))->disabled($all)->tooltip(fn()=>$blocked()['aria-description']??null)->extraAttributes($blocked)->modalSubmitActionLabel('Save terms')->modalFooterActions(self::cancelFirst())
                 // A saved default that can't be read opens empty, and the readable ones stay; saving replaces them whole.
                 ->fillForm(function():array {try{$rule=$this->catalogue()->ruleFields((int)$this->account);}catch(\DomainException){return [];}return [...$rule,...(isset($rule['mode'])?['sell_new'=>$rule['mode']==='only'?'no':'yes']:[])];})->schema(fn()=>[
                     Radio::make('sell_new')->label('Sell new TLDs')->required()->inline()->options(['yes'=>'Yes','no'=>'No'])
@@ -338,16 +335,8 @@ class WhatYouSell extends Page implements HasTable
         $csv=app(PriceList::class)->csv($years,$this->show()??'all',$this->account===self::ALL?null:$this->account,$offers);
         return response()->streamDownload(static function()use($csv):void{echo $csv;},'domain-prices-'.$years.'-'.($years===1?'year':'years').'.csv',['Content-Type'=>'text/csv; charset=UTF-8']);
     }
-    /** All accounts has no one rule to sum, so it says why the buttons are off. One account needs no head line: the table shows what is for sale. */
-    public function getSubheading(): Htmlable|string|null
-    {
-        // The one place the page names its currency; every amount below reads "$10.99".
-        $choose=$this->account===self::ALL&&$this->mayEdit()?'Choose one account to edit. ':'';
-        return $choose.Fact::IN_USD;
-    }
     /** The saved read the panel and the left-out warning show. Empty for staff without costs. */
     public function savedPrices(): array {return $this->reads()->saved();}
-    public function explanations(): array {return $this->savedPrices()['explanations'];}
     private function show(): ?string {return $this->canSeeCosts()?self::showFilter($this->getTableFilterState('show')['value']??null):null;}
     /** A saved Show value this page no longer offers reads as no Show filter, so the page still opens. */
     private static function showFilter(mixed $value): ?string {return is_string($value)&&$value!=='all'&&isset(PriceList::FILTERS[$value])?$value:null;}
@@ -366,8 +355,7 @@ class WhatYouSell extends Page implements HasTable
             $readerFailed=$this->readerNeedsAttention($binding);
             if($readerFailed){
                 $components[]=Offers::balanceOnly($server)
-                    ?Callout::make($name.' does not supply prices')->warning()->columnSpanFull()
-                        ->description('It uses the old balance-only TEST connection.')
+                    ?Callout::make($name.' only reports the balance on this Test connection')->warning()->columnSpanFull()
                     :Callout::make("Can't read prices from ".$name)->warning()->columnSpanFull()
                         ->description($this->readerReason($server))
                         ->footer($button('Open registrar account',RegistrarAccount::getUrl(['account'=>$server])));
@@ -380,8 +368,12 @@ class WhatYouSell extends Page implements HasTable
                     ->description(new HtmlString(e($cause).(!isset($progress['succeeded_at'])?'No prices have been read yet.':Sheet::moment((int)$progress['succeeded_at'],'Prices updated')->toHtml().'.')
                         .(isset($progress['due_at'])?' '.Sheet::moment((int)$progress['due_at'],'Next update')->toHtml().'.':'')))
                     ->footer($all&&!$readerFailed?$button('Show this account',TldResource::getUrl('index',$scope)):null);
+            }elseif(!$readerFailed&&isset($this->table)&&($feed=$this->reasons()['feeds'][$server]??null)){
+                $components[]=Html::make(StatusMark::line($feed['tone'],$name.' prices: '.State::Checking->label(),'sell-feed-'.$server,$feed['next']));
             }
         }
+        // Account notices are available before Filament boots the table. Row notices need its columns and records.
+        if(!isset($this->table)){return $schema->components($components);}
         $saved=$this->savedPrices();
         foreach($saved['warnings'] as $warning){
             $one=$warning['cause']==='custom_rule'&&count($warning['tlds'])===1?collect($saved['skipped'])->first(fn($row)=>$row['server_id']===$warning['server_id']&&$row['tld']===$warning['tlds'][0]):null;
@@ -450,7 +442,30 @@ class WhatYouSell extends Page implements HasTable
         if($this->emptyHeading()==='No TLDs are for sale.'){return 'Clear filters to see every TLD.';}
         return $this->readerNeedsAttention()?'No prices have been read from this account.':'Prices appear after the first update.';
     }
-    private static function sameText(mixed $a,mixed $b): bool {return $a!==null&&$b!==null&&(string)$a===(string)$b;}
+    private ?array $reasons=null;
+    /** Show each step once per row, preferring Status, then visible prices, then costs. */
+    private function reasons(): array
+    {
+        if($this->reasons!==null){return $this->reasons;}
+        $unique=$feeds=[];$visible=$this->getTable()->getVisibleColumns();
+        foreach($this->getTableRecords()->items() as $row){
+            $seen=[];$cells=isset($visible['status'])?['status'=>$this->reads()->status($row)]:[];
+            foreach(['price','cost'] as $field){
+                foreach(array_keys(PriceList::ACTIONS) as $action){
+                    $column=$action.'_'.$field;
+                    if(isset($visible[$column])){$cells[$column]=$this->reads()->cell($row,$action,$field);}
+                }
+            }
+            foreach($cells as $column=>$cell){
+                if(empty($cell['next'])||!empty($cell['sellerChoice'])||!empty($cell['accountFailure'])){continue;}
+                if(!empty($cell['feedWait'])){$feeds[$row->server_id]??=$cell;continue;}
+                if(isset($seen[(string)$cell['next']])){continue;}
+                $seen[(string)$cell['next']]=true;
+                $unique[SellTable::key($row)][$column]=$cell['next'];
+            }
+        }
+        return $this->reasons=compact('unique','feeds');
+    }
     /** A search or filter is why rows are gone, so the way back is to clear it, not to read prices again. */
     private function narrowed(): bool {return $this->otherNarrowing()||$this->switchedOn('for_sale');}
     /** Cost, Price and Profit for one sale. Renew and Transfer start off so the page stays one screen wide. */
@@ -458,15 +473,17 @@ class WhatYouSell extends Page implements HasTable
     {
         $cell=fn(OfferRow $record,string $field)=>$this->reads()->cell($record,$action,$field);
         $column=fn(string $field,string|\Closure $label)=>TextColumn::make($action.'_'.$field)->label($label)->alignEnd()->extraHeaderAttributes(['class'=>'domains-sell-'.$action])->extraCellAttributes(['class'=>'domains-sell-'.$action])->visible(fn()=>$this->canSeeCosts())->toggleable(isToggledHiddenByDefault:$action!=='register')
-            // Status already gives the row's reason; a missing amount adds a line only when its own reason differs.
-            ->description(fn(OfferRow $record)=>self::sameText($cell($record,$field)['next']??null,$this->reads()->status($record)['next']??null)?null:($cell($record,$field)['next']??null))
+            ->description(fn(OfferRow $record)=>$this->reasons()['unique'][SellTable::key($record)][$action.'_'.$field]??null)
             ->url(fn(OfferRow $record)=>match($cell($record,$field)['open']??null){'tld'=>TldResource::getUrl('view',['record'=>$this->reads()->tldId($record)]),'account'=>RegistrarAccount::getUrl(['account'=>$record->server_id]),default=>null})
             ->state(fn(OfferRow $record)=>$cell($record,$field)['text'])->color(fn(OfferRow $record)=>$cell($record,$field)['tone'])->tooltip(fn(OfferRow $record)=>$cell($record,$field)['hint'])
-            ->badge(fn(OfferRow $record)=>$cell($record,$field)['mark'])->extraAttributes(fn(OfferRow $record)=>$cell($record,$field)['mark']?['data-domains-tone'=>'err']:[]);
+            ->badge(fn(OfferRow $record)=>$cell($record,$field)['mark'])->extraAttributes(function(OfferRow $record)use($cell,$field,$action){
+                $value=$cell($record,$field);
+                return $value['mark']?StatusMark::attributes($value['tone'],'sell-'.SellTable::key($record).'-'.$action.'-'.$field):[];
+            });
         return ColumnGroup::make(PriceList::ACTIONS[$action],[
             $column('cost',$action==='register'?fn()=>$this->years().'-year cost':'Cost')->sortable(fn()=>$action==='register'&&$this->years()===1),
-            $column('price','Price'),
-            $column('profit','Profit'),
+            $column('price','Price')->headerTooltip('The saved customer price for the selected term. It can differ from the current rule.'),
+            $column('profit','Profit')->headerTooltip('Estimated profit is the saved price minus registrar cost and the card fee. The fixed fee applies once per payment.'),
         ])->alignCenter();
     }
     /** Bulk edit's fields. With one TLD they say what that TLD has now, since this is also how a single row is edited. */
@@ -488,8 +505,8 @@ class WhatYouSell extends Page implements HasTable
             Select::make('longest')->label('Longest term')->inlineLabel()->required()->selectablePlaceholder(false)->default(self::KEEP)
                 ->options($keep($longest===null?null:$longest.' '.($longest===1?'year':'years'))+array_map(fn(int $y)=>$y.' '.($y===1?'year':'years'),array_combine($years,$years))),
             Select::make('transfer')->label('Transfers')->inlineLabel()->required()->selectablePlaceholder(false)->default(self::KEEP)->options($keep($transfer===null?null:($transfer?'On':'Off'))+['on'=>'On','off'=>'Off']),
-            ...($tld!==null?[\Filament\Schemas\Components\Html::make(fn()=>view('domains::admin.term-prices',['prices'=>\Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::termPrices($tld),'refresh'=>\Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts::snapshot($tld)['refresh']??[]]))]:[]),
-            ...($readiness?[\Filament\Schemas\Components\Html::make(fn()=>view('domains::admin.term-readiness',['readiness'=>$readiness]))]:[]),
+            ...($tld!==null?[Html::make(fn()=>view('domains::admin.term-prices',['prices'=>\Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::termPrices($tld),'refresh'=>\Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts::snapshot($tld)['refresh']??[]]))]:[]),
+            ...($readiness?[Html::make(fn()=>view('domains::admin.term-readiness',['readiness'=>$readiness]))]:[]),
         ];
     }
     private function detailUrl(OfferRow $record): ?string
@@ -571,14 +588,14 @@ class WhatYouSell extends Page implements HasTable
                 TextColumn::make('status')->label('Status')->extraHeaderAttributes(['class'=>'domains-sell-status'])->extraCellAttributes(['class'=>'domains-sell-status'])->badge()->state(fn(OfferRow $record)=>$this->reads()->status($record)['label'])
                     ->color(fn(OfferRow $record)=>$this->reads()->status($record)['tone'])->extraAttributes(fn(OfferRow $record)=>StatusMark::attributes($this->reads()->status($record)['tone'],'sell-'.$record->server_id.'-'.$record->tld))
                     // Recovery is visible for every tone, including staff who cannot edit.
-                    ->description(fn(OfferRow $record)=>$this->reads()->status($record)['next']??null)
+                    ->description(fn(OfferRow $record)=>$this->reasons()['unique'][SellTable::key($record)]['status']??null)
                     ->tooltip(fn(OfferRow $record)=>$this->canEdit()?$this->reads()->blocked($record):null)
                     ->url(fn(OfferRow $record)=>match($this->reads()->status($record)['open']??null){'tld'=>TldResource::getUrl('view',['record'=>$this->reads()->tldId($record)]),'account'=>RegistrarAccount::getUrl(['account'=>$record->server_id]),default=>null}),
                 ...array_map(fn(string $action)=>$this->moneyGroup($action),array_keys(PriceList::ACTIONS)),
                 TextColumn::make('renewal')->label('Renewal price')->visible(fn()=>!$this->canSeeCosts())->alignEnd()
                     ->state(fn(OfferRow $record)=>$this->reads()->renewal($record)),
                 TextColumn::make('account_name')->label('Registrar account')->state(fn(OfferRow $record)=>$this->accounts()[(int)$record->server_id]??null)
-                    ->suffix(fn(OfferRow $record)=>$this->reads()->isDemo($record)?DemoData::tag(inline:true):null),
+                    ->suffix(fn(OfferRow $record)=>DemoData::label($this->reads()->isDemo($record),$this->reads()->isTest($record),inline:true)),
                 TextColumn::make('holders')->label('Domains')->alignEnd()->state(fn(OfferRow $record)=>Fact::count($this->reads()->holders($record))->text),
                 TextColumn::make('terms')->label('Terms')->toggleable(isToggledHiddenByDefault:true)->state(fn(OfferRow $record)=>$this->reads()->terms($record)),
                 TextColumn::make('pricing')->label('Pricing')->visible($costs)->toggleable(isToggledHiddenByDefault:true)->state(fn(OfferRow $record)=>$this->reads()->pricing($record)),

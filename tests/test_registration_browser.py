@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     fixture = Path(os.environ['PAYMENTER_TEST_FIXTURE'])
     with tempfile.TemporaryDirectory(prefix='domains-registration-', dir=fixture.parent) as temporary:
-        for fixture_script in ('client-script-render.php', 'storefront-unsold-ending-test.php', 'order-contact-form-test.php', 'transfer-entry-test.php'):
+        for fixture_script in ('client-script-render.php', 'storefront-unsold-ending-test.php', 'order-contact-form-test.php',
+                               'registration-namesilo-nexus-test.php', 'transfer-entry-test.php'):
             subprocess.run([str(ROOT/'scripts/php-test'), f'tests/{fixture_script}', temporary],
                            cwd=ROOT, check=True, timeout=30)
         subprocess.run(['node', '-e', r'''
@@ -62,6 +63,7 @@ const localUrl = path => new URL(path, localOrigin).href;
         const pages = new Map([
             [localUrl('/'), 'search'],
             [localUrl('/checkout'), 'checkout'],
+            [localUrl('/checkout-us'), 'checkout-us'],
             [localUrl('/transfer-quote'), 'transfer-quote'],
             [localUrl('/transfer-refused'), 'transfer-refused'],
             [searchSubmission('example.invalid'), 'refused'],
@@ -158,7 +160,7 @@ const localUrl = path => new URL(path, localOrigin).href;
         await page.goto(localUrl('/checkout'));
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
-        await page.addScriptTag({type: 'module', content: `
+        const startContact = () => page.addScriptTag({type: 'module', content: `
             import {Alpine} from '/livewire.js';
             window.contactCalls = [];
             // Apply's server check answers window.refusal's field refusals, yes at once, or waits for releaseCheck while holdCheck is set.
@@ -167,6 +169,7 @@ const localUrl = path => new URL(path, localOrigin).href;
                     : window.holdCheck ? new Promise(resolve => { window.releaseCheck = resolve; }) : Promise.resolve(true)}));
             Alpine.start();
         `});
+        await startContact();
         const change = page.getByRole('button', {name: 'Change domain contact details'});
         await change.click({timeout: 4000});
         const country = page.getByLabel('Country', {exact: true});
@@ -243,6 +246,19 @@ const localUrl = path => new URL(path, localOrigin).href;
         assert.deepEqual(await refusal(state), [null, false, false], 'Typing in a refused field clears its refusal');
         await page.evaluate(() => { window.refusal = null; });
         await cancel.click();
+        // A checkout refusal marks the .us choice outside the contact editor.
+        await page.goto(localUrl('/checkout-us'));
+        await startContact();
+        const category = page.locator('[data-us] select').first();
+        await category.evaluate(el => el.setAttribute('aria-invalid', 'true'));
+        await change.click();
+        await page.waitForFunction(() => document.activeElement?.matches('[data-us] select, [x-ref="editor"] input'));
+        const focused = await page.evaluate(() => document.activeElement.name);
+        if (focused !== 'contact[first_name]') {
+            console.error('Contact focus:', page.url(), await page.evaluate(() => document.activeElement.outerHTML));
+            console.error('Contact screenshot (PNG base64):', (await page.screenshot()).toString('base64'));
+        }
+        assert.equal(focused, 'contact[first_name]', 'Change focuses the first contact field after a refused .us choice');
         assert.deepEqual(errors, []);
         console.log('Order contact requirements, Apply, Cancel and checkout payload passed.');
 

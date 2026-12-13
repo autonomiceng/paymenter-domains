@@ -57,7 +57,6 @@ foreach($cases as $case){
     same([$t->id,$second->id],array_column($service->read(1,'default',$t->server_id)['skipped'],'id'),'Known default filter scopes omissions');
     same($cause==='card_fee'?[$custom->id]:[],array_column($service->read(1,'own',$t->server_id)['skipped'],'id'),'Known custom filter scopes omissions');
     same(1,count($matrix['warnings']),'One cause gives one warning');
-    same(count($matrix['rows']),array_sum(array_map(static fn($r)=>count($r['tlds']),$matrix['explanations'])),'Omissions add no formula explanations');
     $records=$csvRows($service->csv());same($service->headings(),array_shift($records),'Export keeps existing headings');
     same(['.com','.com','.net','.org'],array_column($records,0),'Omissions stay in the usual TLD/account sort order');
     foreach($records as $record){

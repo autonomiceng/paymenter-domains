@@ -1,12 +1,13 @@
-@component('layouts.app', ['title' => ($replace ?? null) ? 'Replace domain' : 'Register a domain', 'sidebar' => !$guest, 'spa' => false, 'description' => 'Search for a domain name and see prices for every TLD we sell.'])
 @php
     $replace ??= null;
     $nameValue = (!$error && !$notice ? ($query ?? $sld) : null) ?? (string) old('domain', $name);
     $hasSteps = view()->exists('components.steps');
     $listed = auth()->check() && \Paymenter\Extensions\Servers\Domains\Http\DomainList::reachable() && \Illuminate\Support\Facades\Route::has('domains.domains.index');
-    $title = $replace ? 'Replace domain' : 'Register a domain';
+    $tabs = !$replace && !$hasSteps && \Illuminate\Support\Facades\Route::has('domains.domains.transfer') && ($transfersOffered ?? collect($endings)->contains(fn ($row) => $row['transfer'] !== null));
+    $title = $replace ? 'Replace domain' : ($tabs ? 'Get a domain' : 'Register a domain');
     $crumbs = $replace ? [['Cart', route('cart')], [$title, null]] : (!$hasSteps && $listed ? [['Domains', route('domains.domains.index')], [$title, null]] : []);
 @endphp
+@component('layouts.app', ['title' => $tabs ? 'Register - Get a domain' : $title, 'sidebar' => !$guest, 'spa' => false, 'description' => 'Search for a domain name and see prices for every TLD we sell.'])
 <div class="container mt-14 mb-10">
 <div class="domains domains-registration">
     @include('domains::partials.styles')
@@ -21,7 +22,7 @@
         @if (($replace['name'] ?? null) && $replace['name'] !== ($results[0]['domain'] ?? null))
             @php($cartEnding = collect($endings)->firstWhere('tld', \Illuminate\Support\Str::after($replace['name'], '.')))
             <p class="domains-lede">In your cart: <bdi class="domains-mono">{{ $replace['name'] }}</bdi>{{ \Paymenter\Extensions\Servers\Domains\Support\DemoData::label(false, $cartEnding['testEnvironment'] ?? false) }}</p>
-        @elseif (!$replace && !$hasSteps && \Illuminate\Support\Facades\Route::has('domains.domains.transfer') && ($transfersOffered ?? collect($endings)->contains(fn ($row) => $row['transfer'] !== null)))
+        @elseif ($tabs)
             @include('domains::partials.acquire-tabs', ['current' => 'register'])
         @endif
     </div>

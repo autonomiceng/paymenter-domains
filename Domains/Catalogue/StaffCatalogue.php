@@ -273,7 +273,7 @@ final class StaffCatalogue
                 }
                 $rule=Pricing::rule($t,$default,$fee);
                 $row=[...$identity,'prices'=>[],
-                    'formula'=>'Price = '.PricingRule::describe($rule).($rule['mode']==='fixed'?', times years.':', per year, times years.'),'fee'=>$fee,'fee_in_price'=>$rule['mode']==='markup_fee_percent'];$below=$loss=false;
+                    'formula'=>'Price = '.PricingRule::describe($rule).($rule['mode']==='fixed'?', times years.':', per year, times years.'),'fee'=>$fee];$below=$loss=false;
                 foreach(PriceList::ACTIONS as $action=>$unused){$offer=$s['offers'][$action.':'.$years]??null;$price=$offer?->staffRetail();
                     // A TLD with no offers to read, such as under bad account defaults, still shows its saved costs and losses. Sales stay closed.
                     $cost=$s['offers']!==[]||$action==='transfer'&&$years!==1?$offer?->observation()?->total
@@ -285,6 +285,6 @@ final class StaffCatalogue
                 if($filter==='below_cost'&&!$below||$filter==='loses_money'&&!$loss){continue;}$rows[]=$row;
             }
         }
-        return ['rows'=>$rows,'skipped'=>$skipped,'warnings'=>array_values($warnings),'accounts'=>$accounts,'years'=>$years,'explanations'=>PriceList::explain($rows)];
+        return ['rows'=>$rows,'skipped'=>$skipped,'warnings'=>array_values($warnings),'accounts'=>$accounts,'years'=>$years];
     }
 }

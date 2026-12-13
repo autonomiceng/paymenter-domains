@@ -40,7 +40,7 @@
     },
     async edit() {
         this.editing = true;
-        await this.focusShown(() => this.$root.querySelector('[aria-invalid=true]') || this.$root.elements['contact[first_name]']);
+        await this.focusShown(() => this.$refs.editor.querySelector('[aria-invalid=true]') || this.$root.elements['contact[first_name]']);
     },
     async finish(keep) {
         if (keep) {
@@ -106,8 +106,8 @@
 @include('domains::partials.contact', ['prefix'=>'contact', 'idPrefix'=>'order-contact', 'modelPrefix'=>'draft.contact'])
 @include('domains::partials.contact-save-account', ['accountModel'=>'draft.save_account'])
 <div class="domains-contact-actions">
-    <button type="button" class="domains-btn domains-btn--primary" id="domains-contact-use" x-ref="apply" x-bind:aria-disabled="ready && !dirty" x-on:click="finish(true)">Apply<span class="domains-sr"> domain contact details</span></button>
     <button type="button" class="domains-btn domains-btn--secondary" x-show="ready" x-on:click="finish(false)">Cancel<span class="domains-sr"> changes to domain contact details</span></button>
+    <button type="button" class="domains-btn domains-btn--primary" id="domains-contact-use" x-ref="apply" x-bind:aria-disabled="ready && !dirty" x-on:click="finish(true)">Apply<span class="domains-sr"> domain contact details</span></button>
 </div>
 </fieldset>
 </div>

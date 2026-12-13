@@ -65,7 +65,7 @@ DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>null])
 $nativePrice('register',null);
 [$table,$row]=nextTable();$cell=$table->cell($row,'register','price');
 same('Checking',$cell['text'],'Missing facts queue their own read rather than asking staff to sync');
-same('gray',$cell['tone'],'Automatic work is a waiting state');
+same(['info',true],[$cell['tone'],$cell['mark']],'Automatic work has the in-progress mark');
 same($nextCheck($now->getTimestamp()),$html($cell['next']),'Waiting shows when the queued check is due');
 same('queued',$work->status($binding,'com')['state'],'The existing lazy-facts queue receives the hint');
 $queued=DB::table('domains_accounts')->where('server_id',$binding->serverId)->value('offer_work');
@@ -127,7 +127,7 @@ try {
 $reset();$clearPrice();
 $facts=OfferState::decode($original['catalogue_facts']);$facts['terms']['register']=[];
 DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>OfferState::json($facts)]);
-[$table,$row]=nextTable();$cell=$table->cell($row,'register','price');same('Off',$cell['text'],'A term the registrar does not offer is Off');same('Not offered by this registrar for this term.',$cell['next'],'Off explains the registrar limitation');
+[$table,$row]=nextTable();$cell=$table->cell($row,'register','price');same('Off',$cell['text'],'A term the registrar does not offer is Off');expect(filled($cell['next'])&&$cell['open']===null,'An unsupported registrar term gives its reason without an edit action');
 
 } catch (Throwable $error) {$failures[]='Case 7: '.$error->getMessage();}
 try {
@@ -247,6 +247,29 @@ try {
     $transferPrice($sales->instance());
     same($now->getTimestamp(),$work->status($binding)['due_at'],'Account-specific For sale still queues recovery for its missing transfer price');
 } catch (Throwable $error) {$failures[]='Catalogue read scope: '.$error->getMessage();}
+// A terms retry and the price feed can be due at the same instant on the same account.
+$other=null;
+try {
+    $reset();$clearPrice();
+    $other=$t->fresh()->replicate();$other->tld='net';$other->save();
+    DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>null]);
+    $queue->update(['offer_work'=>OfferState::json(['facts'=>['com'=>['due_at'=>$retry,'tries'=>2,'failure'=>'read_failed']],'feed_due'=>$retry])]);
+    $syncs=0;$countSyncs=true;
+    $sales=\Livewire\Livewire::actingAs($actor)->withQueryParams([])->test(NextStepStaffPage::class,['allTlds'=>true]);
+    $countSyncs=false;
+    same(0,$syncs,'Opening All TLDs leaves both queued reads alone');
+    $doc=\Dom\HTMLDocument::createFromString($sales->html(),LIBXML_NOERROR);
+    $time='time[datetime="'.gmdate('c',$retry).'"]';
+    foreach([$t,$other] as $ending){
+        $url=\Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource::getUrl('view',['record'=>$ending->id]);
+        $link=$doc->querySelector('tbody td.domains-sell-pin a[href="'.$url.'"]');
+        same('.'.$ending->tld,trim($link?->textContent??''),'The ending links to its own record');
+        $row=$link->closest('tr');
+        same($ending===$t?1:0,$row->querySelectorAll($time)->length,'Only the terms retry belongs on the row for .'.$ending->tld);
+    }
+    same(1,$doc->querySelectorAll('.domains-head-line '.$time)->length,'The feed time appears once above the table');
+} catch (Throwable $error) {$failures[]='Queued reads: '.$error->getMessage();}
+finally {$countSyncs=false;$other?->delete();}
 // Review probe A/B: an unreadable saved rule is a staff edit, never automatic recovery.
 foreach([false,true] as $pending){
 try {

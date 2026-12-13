@@ -32,7 +32,7 @@ $renew=static fn($t)=>'$'.PriceCatalogue::retail((string)$t->fresh()->catalogue_
 $list=Livewire::actingAs($u)->test(ListTlds::class)->assertSuccessful()->assertCanSeeTableRecords($tlds)->assertSeeHtml('data-domains-record="tld-'.$tlds[0]->id.'"');same([],$list->instance()->getBreadcrumbs(),'TLD list has no breadcrumb, like Domains');
 staffTableStandard($list,'Search TLD',['tld','account','note'],['renewal','cost']);
 foreach(['Registrar account','Renewal price','Cost','Domains','Status','Enom TEST identity check','OFFLINE DEMO NameSilo (synthetic)',
-    'Enom, default pricing, new orders','NameSilo, default pricing','For sale','$8.00',\Paymenter\Extensions\Servers\Domains\Presentation\Fact::IN_USD,$renew($enom)] as $see){$list->assertSee($see);}
+    'Enom, default pricing, new orders','NameSilo, default pricing','For sale','$8.00',$renew($enom)] as $see){$list->assertSee($see);}
 $plain=$text($list->html());
 expect(str_contains($plain,'OFFLINE DEMO NameSilo (synthetic) Demo'),'List: Demo tag after the demo account name');
 expect(!str_contains($plain,'NameSilo, default pricing, new orders'),'List: only the selected account takes new orders');

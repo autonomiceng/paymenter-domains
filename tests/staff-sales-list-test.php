@@ -21,11 +21,16 @@ $ports->apply(new FactsObserved($binding,'com',new Facts(['register'=>[1,3],'ren
 $catalogue=Livewire::actingAs($actor)->test(\Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell::class,['account'=>$t->server_id])->assertSuccessful();
 expect($catalogue->instance()->getTableRecords()->contains('tld','com'),'The default sale list keeps a purchasable TLD');
 // The table's own cells say why a price is red or off: a registration below cost, and a term the registrar does not offer (it sells 1 and 3 years).
-$native->product($t,'register')->plans()->where('billing_period',1)->sole()->prices()->where('currency_code','USD')->update(['price'=>'1.00']);
+$native->product($t,'register')->plans()->where('billing_period',1)->sole()->prices()->where('currency_code','USD')->update(['price'=>'5.00']);
 $cell=static fn(string $column)=>$catalogue->instance()->getTable()->getColumn($column)->record($catalogue->instance()->getTableRecords()->firstWhere('tld','com'));
 $catalogue->call('$refresh');same('This price is below registrar cost.',$cell('register_profit')->getTooltip(),'A below-cost registration says so in its Profit cell');
+same('-$1.45',$cell('register_profit')->getState(),'Estimated loss rounds half up to cents in the table');
+$prices=$catalogue->instance()->savedPrices()['rows'][0];
+same('-1.4450',$prices['prices']['register']['profit'],'The read keeps the full estimate');
+same('-1.445',app(\Paymenter\Extensions\Servers\Domains\Services\PriceList::class)->values($prices)[7],'The CSV keeps the fractional cent');
 $catalogue->set('years',2);
-same(['Off','Not offered by this registrar for this term.'],[$cell('register_price')->getState(),$cell('register_price')->getDescriptionBelow()],'An unsupported term is Off with its reason');
+same('Off',$cell('register_price')->getState(),'An unsupported term is Off');
+expect(filled($cell('register_price')->getDescriptionBelow()),'The row explains the unsupported term');
 $catalogue->set('years',1);
 $ports->apply(Edit::override($binding,'com',new Intent(sell:false,stops:['register','transfer'])),$offer('register')->revision);
 $catalogue->call('$refresh')->assertSuccessful();

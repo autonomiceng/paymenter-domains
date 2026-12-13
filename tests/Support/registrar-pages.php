@@ -207,9 +207,11 @@ Livewire::actingAs($admin)->test(RegistrarHistory::class,['account'=>$empty->id]
 unset($history,$detail);gc_collect_cycles();gc_mem_caches();
 // Dialog help is a button keyboard users can reach, and a click can't open another action over the dialog.
 $dialog=Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->mountAction(setupAction('configure',(int)$enom->server_id));
-expect(preg_match('/<button\b[^>]*x-tooltip[^>]*>/s',$dialog->instance()->getSchema($dialog->instance()->getMountedActionSchemaName())->toHtml(),$help)===1,'Dialog help renders as a button with a tooltip');
-expect(!str_contains($help[0],'wire:click'),'Help button runs nothing');
-unset($dialog);gc_collect_cycles();gc_mem_caches();
+$html=$dialog->instance()->getSchema($dialog->instance()->getMountedActionSchemaName())->toHtml();
+$help=Dom\HTMLDocument::createFromString($html,LIBXML_NOERROR)->querySelector('button[x-tooltip]:not([disabled])');
+expect(filled($help?->getAttribute('x-tooltip')),'Dialog help renders as a button with a tooltip');
+expect(!$help->hasAttribute('wire:click'),'Help button runs nothing');
+unset($dialog,$html,$help);gc_collect_cycles();gc_mem_caches();
 
 $reminderAction=TestAction::make('reminders_'.$enom->server_id)->schemaComponent('sheet','content');
 $beforeInvalidReason=(array)ReminderSchedules::read($enom->server_id);

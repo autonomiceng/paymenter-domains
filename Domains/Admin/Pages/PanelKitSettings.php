@@ -31,7 +31,7 @@ class PanelKitSettings extends SettingsPage
             ]),
             Section::make('Registrar account', [
                 SettingsRow::toggle('Low balance alert', false, PanelKit::kit('low_balance', 'Low balance alert'), 'Emails staff when the balance falls below $25.00.'),
-            ], 'All amounts in USD.'),
+            ]),
             Section::make('Payment', [SettingsRow::make('Auto Pay', Value::plain(Plain::On))]),
         ];
     }
