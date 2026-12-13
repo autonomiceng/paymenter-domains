@@ -105,7 +105,6 @@ same(['Synthetic registrar','Enom, Test, orders paused'],[$f['Registrar']['value
 DB::table('domains_accounts')->where('server_id',$active->server_id)->update(['processing_enabled'=>true]);$f=DomainDecisions::for($active);
 same(['Synthetic registrar','Enom, Test'],[$f['Registrar']['value'],$f['Registrar']['sub']],'Registrar account name and registrar sub-line');
 same(['Yes','On','Off'],[$f['In registrar account']['value'],$f['Transfer lock']['value'],$f['Registrar auto-renew']['value']],'Synced registrar facts');
-same('Off on purpose. Example Hosting renews the domain after the invoice is paid, so you are never charged by the registrar directly.',$f['Registrar auto-renew']['sub'],'Registrar auto-renew says why it is off');
 same([null,'Fills in by itself within a day'],[$f['Last sync']['value'],$f['Last sync']['sub']],'Never synced is Missing with its cause');
 // Core sync cannot populate on-demand DNS inventory; staff needs the record-read action in either state.
 $dnsSetting=App\Models\Server::findOrFail($active->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
@@ -207,15 +206,15 @@ expect(!isset($f['Auto-renew']),'Auto-renew and renewal invoices are one row');
 same(today()->addDays(120-21)->format('M j, Y'),$f['Next invoice']['value'],'Next invoice from the billing calendar');
 expect(!isset($f['Open invoice']),'Open invoice hidden when none');
 same("The registrar's own auto-renew. Keep it off: Example Hosting renews after the customer pays.",DomainDecisions::help()['Registrar auto-renew'],'Registrar auto-renew help');
-// "Off on purpose" belongs only on a registrar auto-renew that was seen off. On gets the keep-it-off help; not yet read gets neither.
+// Only a confirmed Off explains how we renew after payment.
 $autoRenew=$active->fresh()->observation;
 foreach (['off'=>[false,'Off',true],'on'=>[true,'On',false],'unknown'=>[null,null,false]] as $case=>[$seen,$shown,$off]) {
     $saved=$autoRenew;if ($seen===null) { unset($saved['facts']['auto_renew']); } else { $saved['facts']['auto_renew']=$seen; }
     $active->fresh()->update(['observation'=>$saved]);$fact=DomainDecisions::for($active->fresh())['Registrar auto-renew'];
     same($shown,$fact['value'],'Registrar auto-renew reflects the last observed setting: '.$case);
-    expect(str_starts_with((string)$fact['sub'],'Off on purpose')===$off,'Off on purpose only when seen off: '.$case);
+    same($off,$fact['sub']===$f['Registrar auto-renew']['sub'],'Renewal explanation only when seen off: '.$case);
     $page=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id]);
-    $off?$page->assertSee('Off on purpose'):$page->assertDontSee('Off on purpose');
+    $off?$page->assertSee($fact['sub']):$page->assertDontSee($f['Registrar auto-renew']['sub']);
 }
 $active->fresh()->update(['observation'=>$autoRenew]);
 DB::table('domains_domains')->where('id',$active->id)->update(['provider_expires_at'=>null]);

@@ -55,13 +55,8 @@ final class DomainRows
             $f = Fact::names([(string) $v]);
         }
         if ($f === null) { return Value::state(is_array($v) ? State::NotSet : State::CouldntRead, Reader::Staff, $sub); }
-        $at = self::timestamp($fact['asOf'] ?? null);
+        $at = is_string($fact['asOf'] ?? null) ? (strtotime($fact['asOf']) ?: null) : null;
         return $at === null ? Value::fact($f, $sub) : Value::fact($f, trim($sub.' As of'), Fact::date($at, Reader::Staff));
-    }
-    private static function timestamp(mixed $at): ?int
-    {
-        if ($at instanceof \DateTimeInterface) { return $at->getTimestamp(); }
-        return is_int($at) ? $at : (is_string($at) ? (strtotime($at) ?: null) : null);
     }
     /** A registrar record family's read state, for a row with no saved value of its own. */
     public static function family(array $family): Value

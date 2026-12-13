@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Partial,Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailPage,Section};
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\Reader, Presentation\StaffTime, Presentation\State};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\Reader, Presentation\RequestStatus, Presentation\StaffTime, Presentation\State};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Services\{DepartureChecks,OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
@@ -256,6 +256,8 @@ class ViewDomain extends RecordDetailPage
             return DepartedPage::sections($d,$r,$customer,$facts['Service']['url']??null,$alerts,$this->accountHolds($d));
         }
         $read=$this->familyState();
+        $readAt=$late?$read['last_complete_at']:$read['at'];
+        if ($readAt&&isset($facts['Last sync']['at'])&&$facts['Last sync']['sub']===null&&$facts['Last sync']['at']===strtotime($readAt)) { unset($facts['Last sync']); }
         if ($readNotice&&in_array($facts['Last sync']['value']??null,[null,'Read stopped'],true)) { unset($facts['Last sync']); }
         if (!DomainDecisions::ended($d)&&!$read['last_complete_at']&&!$read['read_failed']&&!$read['cancelled_without_records']) {
             foreach (self::READ_FACTS as $label) {
@@ -380,9 +382,7 @@ class ViewDomain extends RecordDetailPage
     {
         $d=$this->getRecord(); $entries=DomainHistory::entries($d,$renewals);
         if ($entries===[]) { return [Section::make('Activity',[Row::make('History',Value::state(State::NotSet,Reader::Staff,'No history yet.'))])]; }
-        $url=DomainResource::getUrl('view',['record'=>$d->id,'relation'=>'0']);
-        return [Section::make('Activity',[DomainHistory::trace($d,array_slice($entries,0,Sheet::RAIL_STEPS),DomainNotices::headRequest($d,$this->status(),$this->edits()['request'],$this->notice()),$this->said(),$renewals)])
-            ->link(Sheet::link('view_history','View all '.count($entries),$url))];
+        return [Section::make('Activity',[DomainHistory::trace($d,array_slice($entries,0,Sheet::RAIL_STEPS),DomainNotices::headRequest($d,$this->status(),$this->edits()['request'],$this->notice()),$this->said(),$renewals)])];
     }
     /** Every open account hold in Billing, the first as its notice, each with Release hold when this reader may release it (P-ACT-11). @return list<Row> */
     private function accountHolds(Domain $d): array
@@ -435,7 +435,8 @@ class ViewDomain extends RecordDetailPage
             }
             $items[]=[($notice['resume']??false)?($this->familyState()['notice']??$state):$state,implode(' ',array_filter([$notice['title']??null,$notice['body']??null])),$action];
         } elseif ($held===null) {
-            $step=$this->headLine()['step'];
+            $step=$this->headLine()['step']; $due=$this->facts()['Next invoice']['due']??null;
+            if ($due&&$step===RequestStatus::earlyRenewal($due)) { $step=null; }
             if ($step!==null) { [$line,$link]=RegistrarRows::line($step,'status_link'); if ($line!==null) { $items[]=[$word,$line,$link]; } }
         }
         if ($this->managementPoll()['stopped']) { $items[]=[State::Checking,'A change is still waiting. Reload this page to check it again.',null]; }

@@ -45,7 +45,7 @@ final class DomainDecisions
         if (self::accountRenewalsOff($d)) { return self::REGISTRAR_RENEW_HELD; }
         $company = \Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company();
         if (\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::suspected($d)) { return 'Off on purpose. '.($company !== '' ? $company.' renews' : 'We renew').' after the invoice is paid, not while under review.'; }
-        return 'Off on purpose. '.($company !== '' ? $company.' renews' : 'We renew').' the domain after the invoice is paid, so you are never charged by the registrar directly.';
+        return ($company !== '' ? $company.' renews' : 'We renew').' after payment.';
     }
     /** Open alerts by kind: the row each concerns and its tone. ObligationAlerts::LABELS has the words. The row keeps its value; with no value it is Missing.
      * Payment activity after the order closed shows in the status and the page head instead. */
@@ -213,7 +213,7 @@ final class DomainDecisions
                 $f['Next invoice']=[...Facts::row('Paused'),'sub'=>$url?new \Illuminate\Support\HtmlString(e($name.$rest).' <a class="fi-link domains-link" href="'.e($url).'">Open invoice</a>'):$name.$rest];
                 $invoice=null;
             }
-            elseif (!$fenced&&$renewalInvoice) { $f['Next invoice']=Facts::row($renewalInvoice->due_at?'Due '.StaffTime::day(substr($renewalInvoice->due_at,0,10)):'Due'); }
+            elseif (!$fenced&&$renewalInvoice) { $f['Next invoice']=['due'=>$renewalInvoice->due_at,...Facts::row($renewalInvoice->due_at?'Due '.StaffTime::day($renewalInvoice->due_at):'Due')]; }
             elseif (!$fenced&&!$pending&&$d->status==='active'&&!$expired&&$renewal&&!$off&&!$settledRenewal) { $f['Next invoice']=self::nextInvoice($d); }
         }
         if ($invoice) { $f['Open invoice']=Facts::row(Facts::invoiceName((int)$invoice->id),sub:'Awaiting payment',url:Facts::invoiceUrl((int)$invoice->id)); }
