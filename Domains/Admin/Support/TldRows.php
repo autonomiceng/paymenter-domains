@@ -5,7 +5,6 @@ namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row, Trace, Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Section;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Plain, Reader, State};
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource;
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 /** What the TLD page's sections say about prices: one section per registrar account that offers the TLD, and the
@@ -54,6 +53,6 @@ final class TldRows
             $reason = trim((string) ($r['reason'] ?? ''));
             $trace->step((string) $r['change'], null, $at, (string) $r['by'], $reason === '' || Fact::isWord($reason) ? null : $reason);
         }
-        return Section::make('Activity', [$trace])->link(Sheet::link('view_history', 'View all '.count($rows), TldResource::getUrl('history', ['record' => $t])));
+        return Section::make('Activity', [$trace]);
     }
 }
