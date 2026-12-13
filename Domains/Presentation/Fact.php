@@ -48,13 +48,13 @@ final class Fact
         return $text === '' ? null : new self('entered', $text);
     }
     /** Every name or value, one per line and never cut short, for a list that is the point of the row (a template's
-     * nameservers or records). Host names keep the host look. Null when there is nothing to list. @param list<string> $items
+     * nameservers or records). Host names and addresses keep the host look. Null when there is nothing to list. @param list<string> $items
      * @param array<string,self> $dates A confirmation under the named line, keyed by value so filtering cannot move it. */
     public static function lines(array $items, array $dates = []): ?self
     {
         $items = array_values(array_filter(array_map(static fn (string $item): string => trim(preg_replace('/\s+/u', ' ', $item)), $items), static fn (string $item): bool => $item !== ''));
         if ($items === []) { return null; }
-        $kind = count(array_filter($items, static fn (string $item): bool => self::host($item) !== null)) === count($items) ? 'host' : 'text';
+        $kind = count(array_filter($items, static fn (string $item): bool => array_filter(explode(' ', $item), static fn (string $t): bool => self::host($t) === null && self::ip($t) === null) === [])) === count($items) ? 'host' : 'text';
         return new self($kind, implode(', ', $items), items: $items, dates: $dates);
     }
     /** TLDs, popular ones first: ".com, .net, .org and 596 more". @param list<string> $tlds without the dot */
