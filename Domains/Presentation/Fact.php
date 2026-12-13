@@ -11,7 +11,7 @@ final class Fact
 {
     /** How the value reads: text, code and host are names (host and code in mono), money and count are numbers. */
     public const KINDS = ['text', 'code', 'host', 'money', 'count', 'date', 'entered'];
-    /** @param ?list<string> $items The whole list, one per line, when the fact is a list. @param ?string $label Words before a moment, which then reads as a sentence. */
+    /** @param ?list<string> $items The whole list, one per line, when the fact is a list. @param ?string $label Label before a date or time. */
     private function __construct(public readonly string $kind, public readonly string $text, public readonly ?string $datetime = null, public readonly ?string $title = null, public readonly bool $instant = false, public readonly ?array $items = null, public readonly ?string $label = null, public readonly array $dates = [])
     { assert($kind === 'code' || $kind === 'entered' || !self::isWord($text), 'A fact never reads as a state or plain word: '.$text); }
 
@@ -79,7 +79,7 @@ final class Fact
     { return $code !== null && preg_match('/^[A-Za-z0-9][A-Za-z0-9_.:\/-]{0,63}$/D', $code) === 1 ? new self('code', $code) : null; }
     /** A moment. Staff read date and time in their browser's zone (the moment partial), with UTC on hover and the site's
      * staff zone, named, as the text without script. Customers read the date only, a calendar day. $label puts a few
-     * words before it, so the staff line reads as a sentence: "Next request check <time>." */
+     * words before the value, as in "Next request check <time>". */
     public static function date(int|\DateTimeInterface $at, Reader $reader, ?string $label = null): self
     {
         $label = $label === null ? null : trim($label);
