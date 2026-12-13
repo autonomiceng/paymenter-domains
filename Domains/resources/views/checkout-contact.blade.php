@@ -9,7 +9,7 @@
     $values = $contacts['registrant'];
     $values['phone'] = ContactDetails::phoneField($values['phone'], $values['country']);
     $registrars = array_unique(array_column(array_column($lines, 'tld'), 'registrar_key'));
-    $us = array_filter($lines, fn ($line) => $line['action'] === 'register' && $line['tld']->tld === 'us');
+    $us = array_filter($lines, fn ($line) => RegistryInputs::needsUsDetails($line['tld']->tld, $line['action']));
     $stateRequired = in_array('namesilo', $registrars, true);
     $limits = ContactDetails::limits($stateRequired ? 'namesilo' : 'enom');
     $ready = true;
@@ -119,7 +119,7 @@
     @endphp
     <div wire:key="us-{{ $item }}" data-us="{{ $item }}" role="group"
         x-init="us[{{ $item }}] ??= { category: '', purpose: '', country: '' }" aria-labelledby="us-{{ $item }}">
-        <h3 class="domains-panel__h domains-h3" id="us-{{ $item }}">{{ $line['name'] }} registration</h3>
+        <h3 class="domains-panel__h domains-h3" id="us-{{ $item }}">{{ $line['name'] }} {{ $line['action'] === 'transfer' ? 'transfer' : 'registration' }}</h3>
         <div class="domains-contact-body domains-fields">
         @foreach (RegistryInputs::choices($tld->registrar_key, $tld->registry_fields) as $field => $options)
             @php

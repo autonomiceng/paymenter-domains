@@ -67,8 +67,11 @@ foreach (['enom','namesilo'] as $i=>$registrar) {
     $op = Paymenter\Extensions\Servers\Domains\Models\Domain::where('domain',$name)->sole()->operations()->sole();
     $expected = $i === 0 ? ['us_nexus'=>'C31','us_purpose'=>'P2','global_cc_us'=>'CA'] : ['usnc'=>'C21','usap'=>'P4'];
     same($expected, $op->payload['registry'], 'Transfer freezes the selected attributes');
-    App\Helpers\ExtensionHelper::addPayment($op->invoice_id, null, $op->amount);
-    $inputs->paymentAccepted($op->id);
+    if ($i === 1) { $op->update(['payload'=>[...$op->payload,'nameservers'=>['ns1.provider.example','ns2.provider.example']]]); }
+    checkedWait(StoredWait::missingCode($op), static function () use ($op,$inputs) {
+        App\Helpers\ExtensionHelper::addPayment($op->invoice_id, null, $op->amount);
+        $inputs->paymentAccepted($op->id);
+    }, fn()=>$state->calls, 'Paid .us transfer waits for the code');
     $request = Illuminate\Http\Request::create('/', 'POST', ['transfer_code'=>'SyntheticOnly'])->setUserResolver(fn()=>$user);
     checkedWait(StoredWait::codeQueued($op), fn()=>$inputs->submitCode($request,$op->id), fn()=>$state->calls, 'Transfer code releases the paid .us order');
     $state->query = Paymenter\Extensions\Servers\Domains\Services\OperationClaims::query($op, $op->domain);
