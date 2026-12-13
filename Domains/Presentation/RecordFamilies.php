@@ -50,15 +50,20 @@ final class RecordFamilies
             $proof=$row['confirmed']??null;
             if (!$proof) { return Value::state(State::CouldntRead,$reader); }
             $at=isset($proof['at'])?Fact::date(strtotime($proof['at']),$reader):null; $v=$proof['value'];
-            if ($kind==='glue'&&$v) {
-                if (count(array_unique($v))===1) { return Value::fact(Fact::lines(array_keys($v)),'Last confirmed',Fact::date(strtotime(reset($v)),$reader)); }
-                $names=[];
-                foreach ($v as $host=>$when) { $names[]=$host.($when===$proof['at']?'':' ('.Fact::date(strtotime($when),$reader)->text.')'); }
-                return Value::fact(Fact::lines($names),$at?'Last full list':null,$at);
+            if ($kind==='glue') {
+                $groups=[]; $items=[]; $dates=[];
+                foreach ($v as $host=>$entry) { $groups[$entry['at']][]=$reader===Reader::Staff?$host.' '.$entry['ip']:$host; }
+                if (!$v&&$proof['removed']) { $groups[$proof['removed']]=['0 records']; }
+                foreach ($groups as $when=>$lines) {
+                    array_push($items,...$lines);
+                    $dates[end($lines)]=Fact::date(strtotime($when),$reader,$when===$proof['at']?'Last full list':'Last confirmed');
+                }
+                $list=isset($groups[$proof['at']])?null:$at;
+                return Value::fact(Fact::lines($items?:['0 records'],$dates),$list?'Last full list':null,$list);
             }
             if ($kind==='ds'||is_bool($v)) { return Value::plain($v?Plain::On:Plain::Off,'Last confirmed',$at); }
             $items=match($kind) {
-                'nameservers','contacts'=>array_values($v),'glue'=>['0 records'],
+                'nameservers','contacts'=>array_values($v),
                 default=>[count($v).' '.($kind==='flags'?'setting':'record').(count($v)===1?'':'s')],
             };
             return Value::fact(Fact::lines($items),'Last confirmed',$at);

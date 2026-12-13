@@ -174,10 +174,12 @@ $staffDomain=Domain::create([...$binding,'domain'=>'orbit-example.com','sld'=>'o
 $record['identity']=ObservationRecords::identity($staffDomain);
 $record['settings']['nameservers']['last_good']=['at'=>$record['at'],'facts'=>$record['settings']['nameservers']['facts']];
 $record['settings']['contacts']['last_good']=['at'=>$glueAt,'facts'=>['contacts'=>['registrant'=>['first_name'=>'Confirmed','last_name'=>'Registrant','email_address'=>'confirmed@example.net']]]];
-$record['families']['glue']['last_good']=['at'=>$glueAt,'records'=>['ns.orbit-example.com'=>'192.0.2.20']];
+$record['families']['glue']=['state'=>'complete','at'=>$glueAt,'records'=>['ns.orbit-example.com'=>'192.0.2.20','ns2.orbit-example.com'=>'192.0.2.21']];
+$hostEdit=['identity'=>$record['identity'],'action'=>'glue_update','operation_key'=>'change-glue','sequence'=>2,'confirmed'=>true,
+    'at'=>'2026-11-05T11:35:00+00:00','facts'=>['host'=>'ns2.orbit-example.com','ip'=>'192.0.2.99']];
 $servers=['ns3.example.net','ns4.example.net'];
 $edit=\Paymenter\Extensions\Servers\Domains\Services\ObservationProjection::section($staffDomain,['operation_key'=>'change-delegation','at'=>$dnsAt,'facts'=>['nameservers'=>$servers]]);
-$staffDomain->update(['observation'=>['records'=>$record,'management_sequence'=>1,'sections'=>['nameservers'=>$edit]]]);
+$staffDomain->update(['observation'=>['records'=>$record,'management_sequence'=>2,'sections'=>['nameservers'=>$edit],'record_reads'=>[$hostEdit]]]);
 $actor=staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,'admin.domains.manage']);
 $staffPage=static fn($user)=>Livewire\Livewire::actingAs($user)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$staffDomain->id]);
 $work=DB::table('domains_observation_work')->where('domain_id',$staffDomain->id);
@@ -209,6 +211,16 @@ foreach(['edit'=>'read_failed','held'=>'read_deadline'] as $case=>$code){
         foreach(['nameservers'=>['Nameservers',$servers[0],$dnsAt],'contacts'=>['Contacts','Confirmed Registrant',$glueAt],'glue'=>['Glue records','ns.orbit-example.com',$glueAt]] as $kind=>[$label,$value,$at]){
             $row=$dom->query($dom===$staff?'//*[@data-piece="row"][starts-with(normalize-space(.),"'.$label.'")]':'//li[@id="'.$kind.'"]')->item(0);
             $check($row&&str_contains($row->textContent,$value)&&!str_contains($row->textContent,'Requested Owner')&&!str_contains($row->textContent,'ns1.example.net'),$case.' '.$reader.' confirmed '.$kind);
+            if($kind==='glue'){
+                foreach(['ns.orbit-example.com'=>['192.0.2.20',$at],$hostEdit['facts']['host']=>[$hostEdit['facts']['ip'],$hostEdit['at']]] as $host=>[$ip,$when]){
+                    $entry=$dom->query('.//li[contains(., "'.$host.'")]',$row)->item(0);
+                    $check($entry&&str_contains($entry->textContent,$ip)===($dom===$staff),$case.' '.$reader.' address for '.$host);
+                    $date=$entry?$dom->query('.//time',$entry)->item(0)?->getAttribute('datetime'):null;
+                    $same($dom===$staff?strtotime($when):substr($when,0,10),$dom===$staff&&$date?strtotime($date):$date,$case.' '.$reader.' confirmation for '.$host);
+                }
+                $check(!str_contains($row->textContent,'192.0.2.21'),$case.' old IP was replaced');
+                continue;
+            }
             $times=$row?iterator_to_array($dom->query('.//time',$row)):[];
             $same([$dom===$staff?strtotime($at):substr($at,0,10)],array_map(fn($t)=>$dom===$staff?strtotime($t->getAttribute('datetime')):$t->getAttribute('datetime'),$times),$case.' '.$reader.' confirmation time for '.$kind);
         }

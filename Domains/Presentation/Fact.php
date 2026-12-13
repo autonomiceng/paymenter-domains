@@ -12,7 +12,7 @@ final class Fact
     /** How the value reads: text, code and host are names (host and code in mono), money and count are numbers. */
     public const KINDS = ['text', 'code', 'host', 'money', 'count', 'date', 'entered'];
     /** @param ?list<string> $items The whole list, one per line, when the fact is a list. @param ?string $label Words before a moment, which then reads as a sentence. */
-    private function __construct(public readonly string $kind, public readonly string $text, public readonly ?string $datetime = null, public readonly ?string $title = null, public readonly bool $instant = false, public readonly ?array $items = null, public readonly ?string $label = null)
+    private function __construct(public readonly string $kind, public readonly string $text, public readonly ?string $datetime = null, public readonly ?string $title = null, public readonly bool $instant = false, public readonly ?array $items = null, public readonly ?string $label = null, public readonly array $dates = [])
     { assert($kind === 'code' || $kind === 'entered' || !self::isWord($text), 'A fact never reads as a state or plain word: '.$text); }
 
     /** A model attribute. Status and state columns are refused: their word comes from State. */
@@ -48,13 +48,14 @@ final class Fact
         return $text === '' ? null : new self('entered', $text);
     }
     /** Every name or value, one per line and never cut short, for a list that is the point of the row (a template's
-     * nameservers or records). Host names keep the host look. Null when there is nothing to list. @param list<string> $items */
-    public static function lines(array $items): ?self
+     * nameservers or records). Host names keep the host look. Null when there is nothing to list. @param list<string> $items
+     * @param array<string,self> $dates A confirmation under the named line, keyed by value so filtering cannot move it. */
+    public static function lines(array $items, array $dates = []): ?self
     {
         $items = array_values(array_filter(array_map(static fn (string $item): string => trim(preg_replace('/\s+/u', ' ', $item)), $items), static fn (string $item): bool => $item !== ''));
         if ($items === []) { return null; }
         $kind = count(array_filter($items, static fn (string $item): bool => self::host($item) !== null)) === count($items) ? 'host' : 'text';
-        return new self($kind, implode(', ', $items), null, null, false, $items);
+        return new self($kind, implode(', ', $items), items: $items, dates: $dates);
     }
     /** TLDs, popular ones first: ".com, .net, .org and 596 more". @param list<string> $tlds without the dot */
     public static function tlds(array $tlds): ?self { return $tlds === [] ? null : new self('text', TldNames::summary($tlds)); }

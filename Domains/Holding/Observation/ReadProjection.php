@@ -71,7 +71,7 @@ final class ReadProjection
             $facts=$saved['facts']??[];
             $keep($key,$key==='locked'?($facts['locked']??null):($facts['privacy']['enabled']??$facts['enabled']??null),$saved['at']??null);
         }
-        $list=$proof['glue']??null; $hosts=array_fill_keys(array_keys($list['value']??[]),$list['at']??null);
+        $list=$proof['glue']??null; $hosts=array_map(fn($ip)=>['ip'=>$ip,'at'=>$list['at']],$list['value']??[]);
         foreach (ObservationProjection::confirmedReads($d,display:true)[0] as ['op'=>$op,'read'=>$read]) {
             if (($read['confirmed']??true)!==true) { continue; }
             $facts=$read['facts']; $at=$read['at']; $seq=$read['sequence']??null;
@@ -80,10 +80,10 @@ final class ReadProjection
             if (in_array($kind,['dns','srv','ds'],true)) { $keep($kind,$facts['sequence_preimage']['records']??$facts['records']??null,$at,$seq); }
             if ($kind==='auto_renew_off') { $keep('auto_renew',$facts['auto_renew']??null,$at,$seq); }
             if ($kind==='glue'&&isset($facts['host'])&&(isset($list['sequence'],$seq)?$seq>$list['sequence']:strtotime($at)>=strtotime($list['at']??''))) {
-                if (isset($facts['ip'])) { $hosts[$facts['host']]=$at; } else { unset($hosts[$facts['host']]); $removed=$at; }
+                if (isset($facts['ip'])) { $hosts[$facts['host']]=['ip'=>$facts['ip'],'at'=>$at]; } else { unset($hosts[$facts['host']]); $removed=$at; }
             }
         }
-        if ($hosts||$list) { $proof['glue']=['value'=>$hosts,'at'=>!$hosts&&isset($removed)?$removed:($list['at']??null)]; }
+        if ($hosts||$list) { $proof['glue']=['value'=>$hosts,'at'=>$list['at']??null,'removed'=>$removed??null]; }
         return $proof;
     }
 }
