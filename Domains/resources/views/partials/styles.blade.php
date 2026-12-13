@@ -296,7 +296,6 @@
     .domains .domains-stackable td[data-label]::before { content: attr(data-label) " "; color: var(--e-muted); font-size: .75rem; }
     .domains .domains-stackable .domains-cell-wide { grid-column: 1 / -1; }
     .domains .domains-stackable .domains-end { text-align: left; }
-    /* The host keeps its label like Type and Value: a bare "*" or "@" alone says nothing on a phone. */
     .domains .domains-head-actions { flex-wrap: nowrap; gap: .5rem; }
     .domains .domains-head-actions .domains-btn { min-width: 0; padding-inline: .625rem; font-size: .8125rem; }
     .domains .domains-list td[data-label] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: .5rem; }
@@ -699,6 +698,16 @@
     .domains .domains-tablewrap:has(.domains-dns-inventory) { margin-inline: -.75rem; }
     .domains .domains-dns-inventory :is(th, td) { padding-inline: .25rem; overflow-wrap: normal; }
     .domains .domains-disclosure > summary { padding-inline: 1rem; }
+}
+/* Keep the host label too: a bare "*" or "@" alone says nothing on a phone. */
+@media (width < 30rem) {
+    .domains .domains-tablewrap:has(.domains-dns-inventory) { margin-inline: 0; }
+    .domains .domains-dns-inventory, .domains .domains-dns-inventory :is(tbody, tr) { display: block; }
+    .domains .domains-dns-inventory thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .domains .domains-dns-inventory tbody tr { padding: .5rem; }
+    .domains .domains-dns-inventory tbody tr + tr { border-top: 1px solid var(--e-line); }
+    .domains .domains-dns-inventory td { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; padding: .1875rem 0; border: 0; text-align: right; }
+    .domains .domains-dns-inventory td::before { content: attr(data-label); color: var(--e-muted); font: 400 .8125rem var(--font-sans, sans-serif); }
 }
 .domains .domains-row__a { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .75rem; font-size: .8125rem; font-weight: 500; }
 /* Row actions are small outlined buttons; a link stays a link only when it leaves the page. */

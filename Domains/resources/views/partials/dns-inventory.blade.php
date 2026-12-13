@@ -10,7 +10,14 @@ $mixed=count(array_filter($inventory,$readOnly))>0 && count(array_filter($invent
 @if ($section['caa_at'] ?? null)<p class="domains-hint">Last confirmed CAA: @include('domains::partials.moment', ['at'=>$section['caa_at'], 'dateOnly' => true]). These are historical records.</p>@endif
 <div class="domains-tablewrap" tabindex="0" role="region" aria-label="DNS records"><table class="domains-tbl domains-dns-inventory"><thead><tr><th>Host</th><th>Type</th><th>Value</th>@if ($reportsTtl)<th>TTL</th>@endif</tr></thead><tbody>
 {{-- Editable rows are the form above; in a mixed list only a read-only row says so, under its value (no Access column). --}}
-@foreach ($inventory as $record)<tr @if ($readOnly($record)) data-read-only @endif><td class="domains-mono">{{ $record['name']??'@' }}</td><td data-label="Type">{{ $record['type'] }}</td><td class="domains-cell-wide domains-mono">{!! str_replace('.', '.<wbr>', e($record['address'])) !!}@if ($mixed && $readOnly($record))<span class="domains-sub">Read-only</span>@endif</td>@if ($reportsTtl)<td>{{ $record['ttl'] ?? 'Not reported' }}</td>@endif</tr>@endforeach
+@foreach ($inventory as $record)
+<tr @if ($readOnly($record)) data-read-only @endif>
+    <td data-label="Host" class="domains-mono"><span>{!! str_replace('.', '.<wbr>', e($record['name'] ?? '@')) !!}</span></td>
+    <td data-label="Type">{{ $record['type'] }}</td>
+    <td data-label="Value" class="domains-cell-wide domains-mono"><span>{!! str_replace(['.', ':'], ['.<wbr>', ':<wbr>'], e($record['address'])) !!}@if ($mixed && $readOnly($record))<span class="domains-sub">Read-only</span>@endif</span></td>
+    @if ($reportsTtl)<td data-label="TTL">{{ $record['ttl'] ?? 'Not reported' }}</td>@endif
+</tr>
+@endforeach
 </tbody></table></div>
 @if (empty($section['unavailable']) && array_filter($inventory, $readOnly))
 <p class="domains-hint">@unless ($mixed)Read from the registrar. @endunless@include('domains::partials.contact-support', ['before' => 'To change '.($mixed ? 'one' : 'a record').', ', 'supportLabel' => 'contact support', 'after' => '.'])</p>
