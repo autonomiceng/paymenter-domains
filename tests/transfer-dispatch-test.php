@@ -29,4 +29,56 @@ foreach (['nested'=>'7001','top'=>'7001','agree'=>'7001','conflict'=>null] as $s
     same(null,$r->provider_order_id,'Transfer reference never becomes a billing order ID');
 }
 $state->createShape='nested';
+
+// Native checkout, payment and code entry must carry each registrar's .us choices to its own transfer request.
+require_once __DIR__.'/Support/us-offer.php';
+require_once __DIR__.'/Support/storefront.php';
+storefrontViews();
+$send = $exchange;
+$exchange = static function ($origin, $command, $parameters, $timeout) use ($send, &$sent) {
+    $sent[$command] = array_intersect_key($parameters, array_flip(['UseContacts','us_nexus','us_purpose','global_cc_us','usnc','usap']));
+    return $send($origin, $command, $parameters, $timeout);
+};
+foreach (['enom','namesilo'] as $i=>$registrar) {
+    $makeTransfer($i);
+    $sent = [];
+    App\Models\Server::findOrFail($binding->serverId)->settings()->where('key','domains_transfer_endings')->sole()->update(['value'=>'com,us']);
+    $tld = usOffer($fixturePorts, $binding, $now, 'transfer');
+    $name = $registrar.'-placeholder.us';
+    $cart = commerceCart($user);
+    $item = commerceAdd($cart, $native->product($tld, 'transfer'), $name);
+    app('request')->cookies->set('cart', $cart->ulid);
+    Illuminate\Support\Once::flush();
+    $dom = storefrontDom(view('domains::checkout-contact')->render());
+    foreach (['category','purpose','country'] as $field) {
+        same($i === 1 && $field === 'country' ? 0 : 1, $dom->query("//select[@name='us[$item->id][$field]']")->length,
+            'Checkout asks once for each applicable field');
+    }
+    $page = Livewire\Livewire::actingAs($user)->withCookies(['cart'=>$cart->ulid])->test(App\Livewire\Cart::class)->set('use_credits',false);
+    $choice = $i === 0 ? ['category'=>'C31','purpose'=>'P2','country'=>'CA'] : ['category'=>'C21','purpose'=>'P4'];
+    $input = static fn ($values) => ['contact'=>commerceOrderContact($user), 'us'=>[$item->id=>$values]];
+    $before = App\Models\Invoice::count();
+    $page->call('checkout', $input(['category'=>'C99'] + $choice))->assertHasErrors(["us.$item->id.category"]);
+    if ($i === 0) {
+        $page->call('checkout', $input(array_diff_key($choice, ['country'=>true])))->assertHasErrors(["us.$item->id.country"]);
+    }
+    same($before, App\Models\Invoice::count(), 'Invalid .us transfer creates no invoice');
+    $page->call('checkout', $input($choice))->assertHasNoErrors();
+    $op = Paymenter\Extensions\Servers\Domains\Models\Domain::where('domain',$name)->sole()->operations()->sole();
+    $expected = $i === 0 ? ['us_nexus'=>'C31','us_purpose'=>'P2','global_cc_us'=>'CA'] : ['usnc'=>'C21','usap'=>'P4'];
+    same($expected, $op->payload['registry'], 'Transfer freezes the selected attributes');
+    App\Helpers\ExtensionHelper::addPayment($op->invoice_id, null, $op->amount);
+    $inputs->paymentAccepted($op->id);
+    $request = Illuminate\Http\Request::create('/', 'POST', ['transfer_code'=>'SyntheticOnly'])->setUserResolver(fn()=>$user);
+    checkedWait(StoredWait::codeQueued($op), fn()=>$inputs->submitCode($request,$op->id), fn()=>$state->calls, 'Transfer code releases the paid .us order');
+    $state->query = Paymenter\Extensions\Servers\Domains\Services\OperationClaims::query($op, $op->domain);
+    $result = $engine->execute($op->id);
+    same('pending', $result->state, 'Transfer awaits completion: '.$result->safe_code);
+    if ($i === 0) {
+        same(['UseContacts'=>0]+$expected, $sent['TP_CreateOrder'], 'New contacts and .us attributes go together');
+    } else {
+        same($expected, $sent['contactAdd'], 'The verified profile carries the frozen nexus');
+        same($expected, $sent['transferDomain'], 'The transfer uses the same nexus as the profile');
+    }
+}
 echo "Enom transfer one-use dispatch, RDAP provenance and order references passed.\n"; $nativeSuccessful=true;

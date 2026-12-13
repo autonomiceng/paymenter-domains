@@ -120,7 +120,11 @@ $exchange = static function ($origin,$command,$p,$timeout) use ($state): string 
     same(0,DB::transactionLevel(),'Wire outside locks'); expect($timeout > 0 && $timeout <= 25000,'Bounded wire'); $state->calls[] = $command;
     $reply = ['code'=>300,'detail'=>'synthetic'];
     if ($command === 'contactAdd') { $state->profile=$p; $reply['contact_id']=(string)++$state->id; }
-    elseif ($command === 'contactList') { $row=array_combine(['first_name','last_name','company','address','address2','city','state','zip','country','email','phone'],array_values($state->profile)); $reply['contact']=$row+['contact_id'=>(string)$state->id,'default_profile'=>$state->mode==='default'?'1':'0']; }
+    elseif ($command === 'contactList') {
+        $nexus = array_intersect_key($state->profile, array_flip(['usnc','usap']));
+        $row = array_combine(['first_name','last_name','company','address','address2','city','state','zip','country','email','phone'],array_values(array_diff_key($state->profile, $nexus)));
+        $reply['contact'] = $row + $nexus + ['contact_id'=>(string)$state->id,'default_profile'=>$state->mode==='default'?'1':'0'];
+    }
     else {
         if ($state->mode === 'lost') { throw new RuntimeException('Synthetic response loss'); }
         if ($state->mode === 'malformed') { return '{}'; }
