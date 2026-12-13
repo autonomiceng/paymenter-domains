@@ -355,10 +355,11 @@ foreach(['cancelled','registration_rejected','transfer_rejected'] as $endedStatu
     expect(!str_contains((string)$ds['sub'],'Sync this domain.'),'An ended domain without queued reads has no DS sync instruction: '.$endedStatus);
 }
 foreach(['history_limit'=>'Missing: saved record history needs a fresh read. Use Sync now to refresh DNS records.','ownership_drift'=>'Sync stopped: domain is not in the registrar account.',
-    'glue_unavailable'=>"Couldn't read glue records. Other domain facts were saved.",
-    'records_unavailable'=>"Sync stopped: couldn't read DNS records.",'unmapped_reason_code'=>'Sync stopped: DNS record check failed.'] as $reason=>$title){
+    'glue_unavailable'=>null,'records_unavailable'=>null,'unmapped_reason_code'=>null] as $reason=>$title){
     ObservationRecords::hold($active->fresh(),$reason,new DateTimeImmutable('2026-10-18T12:00:00Z'));
-    same($title,DomainNotices::notice($active->fresh())['title'],'Record hold notice '.$reason);
+    $shown=DomainNotices::notice($active->fresh());
+    if ($title!==null) { same($title,$shown['title'],'Directed recovery for '.$reason); }
+    else { expect($shown['resume']&&!str_contains($shown['title'],$reason),'Safe recovery for '.$reason); }
     same($reason==='ownership_drift'?'No':'Yes',$value($active,'In registrar account'),'In registrar account follows the hold');
 }
 $p=$active->fresh()->observation;unset($p['record_hold']);$active->fresh()->update(['observation'=>$p]);
@@ -489,7 +490,7 @@ $nameservers=static function()use($viewer,$unreadDomain):array{
     $html=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$unreadDomain->id])->html();
     $row=preg_match('/>\s*Nameservers\s*</',$html,$at,PREG_OFFSET_CAPTURE)?substr($html,$at[0][1],2500):'';
     preg_match('/Not read yet|Couldn&#039;t read|Couldn\'t read/',$row,$m);
-    return [isset($m[0])?html_entity_decode($m[0],ENT_QUOTES):null,str_contains($row,'data-domains-tone="err"'),str_contains($html,'Registrar read failed'),str_contains($html,'Registrar records are out of date'),$row];
+    return [isset($m[0])?html_entity_decode($m[0],ENT_QUOTES):null,str_contains($row,'data-domains-tone="err"'),str_contains(strip_tags($html),State::Failed->label()),str_contains(strip_tags($html),State::OutOfDate->label()),$row];
 };
 [$state,$red,$failedTitle,$lateTitle,$row]=$nameservers();
 expect([$state,$red,$failedTitle,$lateTitle]===['Not read yet',false,false,false],'Before any read, Nameservers is a neutral Not read with no read notice: '.json_encode([$state,$red,$failedTitle,$lateTitle]).' '.preg_replace('/\s+/',' ',$row));

@@ -26,7 +26,8 @@ $families=static function(array $facts,string $case,bool $checking):void {
     foreach($facts['rows'] as $family){
         $html=view('domains::partials.record-family-status',compact('family'))->render();
         same($checking,str_contains($html,'Checking'),$case.': '.$family['kind'].' Checking');
-        same(!$checking,str_contains($html,DomainPage::NOT_READ),$case.': '.$family['kind'].' Not read');
+        $word=($family['read_failed']??false)?\Paymenter\Extensions\Servers\Domains\Presentation\State::CouldntRead->label():DomainPage::NOT_READ;
+        if (!$checking&&!isset($family['confirmed'])) { expect(str_contains(html_entity_decode($html,ENT_QUOTES),$word),$case.': '.$family['kind'].' unread state'); }
     }
 };
 $work([]);

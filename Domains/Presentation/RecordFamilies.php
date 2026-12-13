@@ -49,10 +49,15 @@ final class RecordFamilies
         if ($row['read_failed']??false) {
             $proof=$row['confirmed']??null;
             if (!$proof) { return Value::state(State::CouldntRead,$reader); }
-            $at=Fact::date(strtotime($proof['at']),$reader); $v=$proof['value'];
+            $at=isset($proof['at'])?Fact::date(strtotime($proof['at']),$reader):null; $v=$proof['value'];
+            if ($kind==='glue'&&$v) {
+                $names=[];
+                foreach ($v as $host=>$when) { $names[]=$host.($when===$proof['at']?'':' ('.Fact::date(strtotime($when),$reader)->text.')'); }
+                return Value::fact(Fact::lines($names),$at?'Last full list':null,$at);
+            }
             if ($kind==='ds'||is_bool($v)) { return Value::plain($v?Plain::On:Plain::Off,'Last confirmed',$at); }
             $items=match($kind) {
-                'nameservers','contacts'=>array_values($v),'glue'=>$v?:['0 records'],
+                'nameservers','contacts'=>array_values($v),'glue'=>['0 records'],
                 default=>[count($v).' '.($kind==='flags'?'setting':'record').(count($v)===1?'':'s')],
             };
             return Value::fact(Fact::lines($items),'Last confirmed',$at);
@@ -95,7 +100,6 @@ final class RecordFamilies
                 $status['families']['dns']=[...$status['families']['dns'],'records'=>$dns['facts']['records'],'state'=>'complete','at'=>$dns['at']];
             }
         }
-        // Only queued, on-time read work can promise the first read; without it each family is Missing.
         $initial=$readable&&!$cancelled&&$d->status==='active'&&$status['last_complete_at']===null&&!$hold&&empty($status['primary'])&&!$status['read_code']&&!$status['read_stopped']&&!$status['records_paused']
             &&$status['next_read']!==null&&!$status['read_overdue'];
         $stopped=$status['read_stopped']||$status['resume'];
@@ -103,7 +107,6 @@ final class RecordFamilies
         $status['notice']=$failed?State::Failed:(!$absence&&!$notYet&&!$cancelled&&$status['read_overdue']?State::OutOfDate:null);
         $confirmed=$failed&&$readable?ReadProjection::confirmed($d,$now):[];
         $status['switches']=array_intersect_key($confirmed,array_flip(['locked','privacy','auto_renew']));
-        // Outside nameservers: one line on the DNS records row says where DNS, SRV and DS records live.
         $outside=$status['families']['dns']['expectation']==='unsupported';
         $rows=[];$caa=[];$caaAt=null;
         foreach(['settings'=>['nameservers'=>'Nameservers','contacts'=>'Contacts','flags'=>'Domain settings'],'families'=>['dns'=>'DNS records','srv'=>'SRV records','ds'=>'DS records','glue'=>'Glue records']] as $group=>$labels){
@@ -116,7 +119,7 @@ final class RecordFamilies
                 $rows[]=['read_stopped'=>$stopped,...array_intersect_key($status,array_flip(['next_read','read_checking','read_cause','records_paused'])),'initial_read_pending'=>$initial,'read_failed'=>$failed,'count'=>$count,'kind'=>$kind,'label'=>$label,'state'=>$state,'value'=>ucfirst($state),'at'=>$f['at'],'last_good_at'=>$f['last_good_at'],
                     'confirmed'=>$confirmed[$kind]??null,'counted'=>$counted,
                     'customer'=>$kind==='srv'&&$limit?$limit.' Ask support for changes.':$limit,
-                    'staff'=>$state==='complete'?$counted.' checked.':$limit];
+                    'staff'=>$limit];
                 $index=array_key_last($rows);
                 if($cancelled){$rows[$index]['value']='Not applicable';}
                 if($kind==='glue'){
@@ -130,7 +133,7 @@ final class RecordFamilies
                     $records=$f['records']??[];
                     if($records&&$state==='unknown'){$caaAt=$f['at'];}
                     if(!$records&&$state!=='complete'){$records=$f['last_good']['records']??[];$caaAt=$f['last_good_at'];}
-                    if(isset($confirmed['dns'])){$records=$confirmed['dns']['value'];$caaAt=$confirmed['dns']['at'];}
+                    if(!$currentRead&&isset($confirmed['dns'])){$records=$confirmed['dns']['value'];$caaAt=$confirmed['dns']['at'];}
                     foreach($records as $record){
                         if(($record['type']??null)!=='CAA'){continue;}
                         $caa[]=['name'=>$record['name']??'@','type'=>'CAA','value'=>$record['address']??'','ttl'=>$record['ttl']??null];
@@ -139,7 +142,6 @@ final class RecordFamilies
             }
         }
         if($cancelled){$status['stale']=false;}
-        // A due read that has not started waits its turn in the account's read queue: staff read that, not a past time as the next read.
         return [...$status,'read_failed'=>$failed,'read_queued'=>$status['next_read']!==null&&$status['next_read']<=$now->getTimestamp(),'initial_read_pending'=>$initial,'registrar_key'=>$d->registrar_key,'cancelled_without_records'=>$cancelled,'not_at_registrar'=>$notYet,'current_read'=>$currentRead,'rows'=>$rows,'caa'=>$caa,'caa_at'=>$caaAt,'staff_hold'=>match($hold){'budget_exhausted','call_cap'=>'Account call limit reached.','caa_unsupported'=>'CAA records cannot be read from Enom here. Manage DNS at Enom.',default=>null}];
     }
 }

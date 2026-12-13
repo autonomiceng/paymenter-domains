@@ -254,13 +254,12 @@ class ViewDomain extends RecordDetailPage
         }
         $suspected=$this->departureSuspected(); $late=!$suspected&&$this->recordsLate($d);
         $read=$this->familyState();
-        if ($late&&($this->notice()['sync']??false)&&($facts['Last sync']['value']??null)==='Read stopped') { unset($facts['Last sync']); }
+        if ($late&&(!isset($facts['Last sync']['value'])||(($this->notice()['sync']??false)&&$facts['Last sync']['value']==='Read stopped'))) { unset($facts['Last sync']); }
         if (!DomainDecisions::ended($d)&&!$read['last_complete_at']&&!$read['read_failed']&&!$read['cancelled_without_records']) {
             foreach (self::READ_FACTS as $label) {
-                if (isset($facts[$label])&&$facts[$label]['value']===null) {
-                    $facts[$label]['value']=\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ;
-                    if (($facts[$label]['sub']??null)===DomainDecisions::NOT_RETURNED) { $facts[$label]['sub']=null; }
-                }
+                if (!isset($facts[$label])||$facts[$label]['value']!==null) { continue; }
+                $facts[$label]['value']=\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ;
+                if (($facts[$label]['sub']??null)===DomainDecisions::NOT_RETURNED) { $facts[$label]['sub']=null; }
             }
         }
         // WHOIS privacy stays stored and read, but the page does not show it (PrivacyVisibility).
@@ -298,7 +297,7 @@ class ViewDomain extends RecordDetailPage
         $sections=[];
         foreach ($placed as $title=>$labels) {
             $rows=[];
-            foreach (array_intersect($labels,array_keys($facts)) as $label) { $rows[]=$this->row($label,$facts[$label],$this->side($label,$facts[$label],$edits,$label===$slot?$review:null)); array_push($rows,...DomainRows::retry($facts[$label])); }
+            foreach (array_intersect($labels,array_keys($facts)) as $label) { $rows[]=$this->row($label,$facts[$label],$this->side($label,$facts[$label],$edits,$label===$slot?$review:null)); }
             $held=$title==='Registration'?self::heldOrderRow($d):null;
             $notice=$title==='Billing'&&$money!==[]?$money:array_filter([$notices[$title]??null]);
             $sections[]=Section::make($title,[...$notice,...($held?[$held]:[]),...$rows]);
@@ -489,7 +488,7 @@ class ViewDomain extends RecordDetailPage
             $rows[]=$this->familyRow($family,$fact,$fact!==null&&$label!=='DS records'?$this->side($label,$fact,$edits,null):[],$family['kind']==='srv'?$srv:null);
         }
         // Nothing is at the registrar yet: the head says so once, with no row per record.
-        foreach (($state['not_at_registrar']??null)!==null?[]:array_diff_key($own,array_flip($shown)) as $label=>$fact) { $rows[]=$this->row($label,$fact,$label==='DS records'?[]:$this->side($label,$fact,$edits,null)); array_push($rows,...DomainRows::retry($fact)); }
+        foreach (($state['not_at_registrar']??null)!==null?[]:array_diff_key($own,array_flip($shown)) as $label=>$fact) { $rows[]=$this->row($label,$fact,$label==='DS records'?[]:$this->side($label,$fact,$edits,null)); }
         $rows[]=$view('tail');
         $section=Section::make('Registrar records',$rows);
         return !DomainDecisions::syncNow($d)&&$state['resume']&&$resume?->isVisible()?$section->link($resume):$section;
@@ -550,9 +549,7 @@ class ViewDomain extends RecordDetailPage
         if ($label==='Transfer lock'&&$waiting) { $fact['sub']=RegistrarRows::sentence('Was '.strtolower((string)$fact['value']).'.'); }
         if ($label==='Service'&&$fact['value']!==null) { $fact['value']=$this->getRecord()->domain.' registration'; }
         $key=['Transfer lock'=>'locked','WHOIS privacy'=>'privacy','Registrar auto-renew'=>'auto_renew'][$label]??null;
-        if ($key&&($proof=$this->familyState()['switches'][$key]??null)) {
-            $fact['confirmed']=$proof;
-        }
+        if ($key) { $fact['confirmed']=$this->familyState()['switches'][$key]??null; }
         $row=DomainRows::row($label,$fact,$side,self::SHOWN[$label]??null);
         if ($this->departureSuspected()) { if (in_array($label,['Nameservers','Contacts'],true)) { return $row->blocked('Paused while we check this domain.'); }
             // Phase B: nothing serves registrar DNS once the registry lists another registrar, so Edit and Edit SRV are muted.

@@ -40,8 +40,8 @@ if($free){ // Stopped reads never restart by themselves, so an unknown row names
     same('Checking',$lockRow(),'An initial registrar read is Checking rather than Missing');
     expect(str_contains((new OwnedDomainController($owners))->show($r,$d->id)->render(),e(\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::INITIAL_READ)),'The real owner page explains the initial read');
     Illuminate\Support\Facades\DB::table('domains_observation_work')->where('id',$firstRead)->update(['due_at'=>0,'safe_code'=>'read_unavailable']);$stoppedRead=$firstRead;
-    same('Not read yet',$lockRow(),'A stopped read promises no time; the page notice says it once');
-    expect(str_contains((new OwnedDomainController($owners))->show($r,$d->id)->render(),e(\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::READ_HELD)),'A stopped read explains recovery in the rendered page notice'); // slop-sweep
+    same(\Paymenter\Extensions\Servers\Domains\Presentation\State::CouldntRead->label(),$lockRow(),'A failed read has no confirmed lock value');
+    same(1,storefrontDom((new OwnedDomainController($owners))->show($r,$d->id)->render())->query('//*[@data-piece="notice"]//a')->length,'One recovery link for a stopped read');
     Illuminate\Support\Facades\DB::table('domains_observation_work')->where('id',$stoppedRead)->delete();
 }
 if($free){expect(!str_contains($html,'privacy_purchase'),'Free privacy offers no paid action');commerceReject(fn()=>$driver->validate('nameservers',['use_default'=>true,'nameservers'=>[]],$d->domain));}

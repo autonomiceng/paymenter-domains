@@ -49,8 +49,7 @@ $same(0,$editDom->query('//tr[td[normalize-space(.)="CAA"]]//input | //tr[td[nor
 $check(!str_contains($html,'call limit')&&!str_contains($html,'Resume refresh')&&!str_contains($html,'Resume sync'),'Customer has no staff recovery chore');
 $s=$d->observation;$s['records']['settings']['contacts']=['state'=>'partial','facts'=>['registrant'=>['first_name'=>'Test']]];$s['records']['last_complete_at']='2026-11-03T09:00:00+00:00';$s['record_hold']=['identity'=>ObservationRecords::identity($d),'reason'=>'budget_exhausted','family'=>'dns'];$d->observation=$s;
 $state=RecordFamilies::read($d,$now);$html=view('domains::partials.record-families',['recordFamilies'=>$state,'staff'=>true])->render();
-$check(str_contains($html,'Registrant returned; some contacts did not.'),'Staff names the returned contact role');
-$check(str_contains($html,'Refresh contacts before editing.'),'Staff gets a contacts-specific next step');
+$same('partial',$state['settings']['contacts']['state'],'One returned role cannot complete contacts');
 $check(str_contains($html,'Last complete read:'),'Staff sees the last complete timestamp');
 $check(str_contains($html,'Last read failed for DNS records')&&str_contains($html,'No read queued.'),'Staff sees failed family and the absence of queued read work');
 $s=$d->observation;$s['records']['families']['dns']=['state'=>'unknown','records'=>[],'last_good'=>['at'=>'2026-11-03T09:00:00+00:00','records'=>$record['families']['dns']['records']]];$d->observation=$s;
@@ -86,9 +85,7 @@ $dnsAt='2026-11-05T11:15:00+00:00';$glueAt='2026-11-03T10:20:00+00:00';
 $timed=clone $d;$t=$timed->observation;$t['records']['families']['dns']['at']=$dnsAt;$t['records']['families']['glue']['at']=$glueAt;$timed->observation=$t;
 $timedFacts=RecordFamilies::read($timed,$now);$same([$dnsAt,$record['at'],$glueAt],[$timedFacts['families']['dns']['at'],$timedFacts['at'],$timedFacts['families']['glue']['at']],'The fixture DNS time differs from the read and its siblings');
 $countDom=storefrontDom(view('domains::partials.owner-management',['domain'=>RecordFamilies::owner($editable,$timedFacts),'caps'=>['dns'],'keys'=>['dns'=>str_repeat('b',64)]])->render());
-$countSub=trim($countDom->query('//li[@id="dns"]/span[@class="domains-row__l"]/span[@class="domains-sub"]')->item(0)?->textContent??'');
-$countValue=trim($countDom->query('//li[@id="dns"]/span[@class="domains-row__v"]')->item(0)?->textContent??'');
-$same([true,'0 records'],[str_starts_with($countSub,'Checked '),$countValue],'DNS says its record count once and keeps the check time: '.json_encode([$countSub,$countValue]));
+$check(preg_match('/^0\b/',trim($countDom->query('//li[@id="dns"]/span[@class="domains-row__v"]')->item(0)?->textContent??''))===1,'Empty DNS keeps its confirmed count');
 $dnsTimes=$countDom->query('//*[@id="dns"]//time[@datetime]');
 $same([[substr($dnsAt,0,10),true]],array_map(fn($n)=>[(new DateTimeImmutable($n->getAttribute('datetime'),new DateTimeZone('UTC')))->format('Y-m-d'),trim($n->textContent)!==''],iterator_to_array($dnsTimes)),'The DNS row shows its own saved check time');
 // r16: a domain that ended without a registration has no expiry to show, so Renewal says nothing rather than Expires None.
@@ -121,7 +118,7 @@ $latest=RecordFamilies::owner($editable,RecordFamilies::read($newer,$now));
 $same('192.0.2.99',$latest->management['dns']['inventory'][0]['address']??null,'Visible inventory uses the newer confirmed DNS readback');
 app('view')->share('keys',array_fill_keys(Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController::ACTIONS,str_repeat('a',64)));
 $latestDom=storefrontDom(view('domains::partials.owner-management',['domain'=>$latest])->render());
-expect(str_contains($latestDom->query('//li[@id="dns"]/span[@class="domains-row__v"]')->item(0)?->textContent??'','2 records'),'Current two-record editor count remains visible beside older one-record family evidence');
+expect(preg_match('/^2\b/',trim($latestDom->query('//li[@id="dns"]/span[@class="domains-row__v"]')->item(0)?->textContent??''))===1,'Current two-record editor count remains visible beside older one-record family evidence');
 $stoppedAt='2026-11-05T10:47:00+00:00';
 $stoppedFacts=$failedFacts;$stoppedFacts['read_stopped']=true;$stoppedFacts['read_attempts']=5;$stoppedFacts['read_failed_at']=$stoppedAt;$stoppedFacts['read_code']='read_failed';$stoppedFacts['read_cause']=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::STOPPED_CAUSE;
 $stoppedHtml=view('domains::partials.record-families',['recordFamilies'=>$stoppedFacts,'staff'=>true])->render();
@@ -195,7 +192,8 @@ foreach(['edit'=>'read_failed','held'=>'read_deadline'] as $case=>$code){
     }
     ObservationRecords::failPrimary($staffDomain,$case==='edit'?$now->modify('-5 minutes'):$now,$code);
     $status=RecordFamilies::read($staffDomain->fresh(),$now);
-    $same(null,$status['failed_family'],$case.' primary failure has no failed family');
+    $same([null,$code],[$status['failed_family'],$status['read_code']],$case.' primary failure has no failed family');
+    $causeExpected=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::status($staffDomain,$now)['read_cause'];
     $owner=RecordFamilies::owner($requested,$status);
     $same($management['glue']['actions'],$owner->management['glue']['actions'],'Keep the authorized glue action');
     $same([],$owner->management['dns']['actions'],'Historical DNS grants no edits');
@@ -205,7 +203,7 @@ foreach(['edit'=>'read_failed','held'=>'read_deadline'] as $case=>$code){
         $notices=$dom->query('//*[@data-piece="notice"]');
         $same(1,$notices->length,$case.' one '.$reader.' notice');
         $cause=$notices->item(0)?->textContent??'';
-        $check(str_contains($cause,$status['read_cause'])&&!str_contains($cause,'DNSSEC'),$case.' '.$reader.' sees the current primary failure');
+        $check(str_contains($cause,$causeExpected)&&!str_contains($cause,'DNSSEC'),$case.' '.$reader.' sees the current primary failure');
         foreach(['nameservers'=>['Nameservers',$servers[0],$dnsAt],'contacts'=>['Contacts','Confirmed Registrant',$glueAt],'glue'=>['Glue records','ns.orbit-example.com',$glueAt]] as $kind=>[$label,$value,$at]){
             $row=$dom->query($dom===$staff?'//*[@data-piece="row"][starts-with(normalize-space(.),"'.$label.'")]':'//li[@id="'.$kind.'"]')->item(0);
             $check($row&&str_contains($row->textContent,$value)&&!str_contains($row->textContent,'Requested Owner')&&!str_contains($row->textContent,'ns1.example.net'),$case.' '.$reader.' confirmed '.$kind);

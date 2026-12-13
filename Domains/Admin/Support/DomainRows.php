@@ -57,12 +57,6 @@ final class DomainRows
         $at = self::timestamp($fact['asOf'] ?? null);
         return $at === null ? Value::fact($f, $sub) : Value::fact($f, trim($sub.' As of'), Fact::date($at, Reader::Staff));
     }
-    /** The next automatic retry, when a fact has one: its own row, so the time reads in the viewer's zone. @return list<Row> */
-    public static function retry(array $fact): array
-    {
-        $at = self::timestamp($fact['retry'] ?? null);
-        return $at === null ? [] : [Row::make('Next automatic retry', Value::fact(Fact::date($at, Reader::Staff)))->key('fact_'.md5('Next automatic retry'))];
-    }
     private static function timestamp(mixed $at): ?int
     {
         if ($at instanceof \DateTimeInterface) { return $at->getTimestamp(); }

@@ -110,8 +110,8 @@ final class DomainDecisions
             // A strictly newer ownership read of the same identity answers membership, while the hold keeps its own notice until records are read again.
             // Retained renewal proof also checks the provider reference, unlike generic observation facts.
             $drift=ObservationRecords::held($d)&&($observation['record_hold']['reason']??null)==='ownership_drift';
-            $absent=RenewalOwnership::blocked($d)||\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::absent($d)
-                ||$drift&&!\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::ownedAfter($d,$observation['record_hold']['at']??null);
+            $absent=RenewalOwnership::blocked($d)||HoldingReadRetry::absent($d)
+                ||$drift&&!HoldingReadRetry::ownedAfter($d,$observation['record_hold']['at']??null);
             $f['In registrar account']=Facts::row($absent?'No':Facts::flag($facts['owned']??null,'Yes','No'),sub:$absent||isset($facts['owned'])?null:$unread);
             // Before the first registrar read, the customer page says Checking (RecordFamilies initial_read_pending); the staff row waits too.
             try { $first=!$pending&&!$d->last_synced_at&&(($families??\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d,app(Clock::class)->now()))['initial_read_pending']??false); }
@@ -217,7 +217,7 @@ final class DomainDecisions
             elseif (!$fenced&&!$pending&&$d->status==='active'&&!$expired&&$renewal&&!$off&&!$settledRenewal) { $f['Next invoice']=self::nextInvoice($d); }
         }
         if ($invoice) { $f['Open invoice']=Facts::row(Facts::invoiceName((int)$invoice->id),sub:'Awaiting payment',url:Facts::invoiceUrl((int)$invoice->id)); }
-        if ($registered && ($families['read_failed']??false)) {
+        if ($registered && ($families['read_failed']??($sync==='failed'))) {
             foreach (['Expires','In registrar account','Transfer lock','WHOIS privacy','Registrar auto-renew'] as $label) {
                 if (isset($f[$label])&&$f[$label]['value']===null) { $f[$label]['sub']=null; }
             }
@@ -336,7 +336,7 @@ final class DomainDecisions
     {
         Staff::requireView();
         try {
-            $read??=ReadProjection::failure($d,$job=HoldingReadRetry::status($d))+$job;
+            $read??=ReadProjection::failure($d,HoldingReadRetry::status($d));
             if (!ObservationRecords::stopped($d)) {
                 if (!ObservationRecords::held($d)||HoldingReadRetry::retryableHold($d)||($next=HoldingObservationWork::nextRead($d))===null) { return null; }
                 return ['text'=>ucfirst(ReadProjection::family($read['failed_family']??'dns')).' held '.self::untilRead($next).'.','stopped'=>false];

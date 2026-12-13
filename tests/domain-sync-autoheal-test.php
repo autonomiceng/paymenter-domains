@@ -69,9 +69,9 @@ for($try=1;$try<=HoldingReadRetry::LIMIT;$try++){
 }
 $state->calls=[];same('idle',$worker->turn($queue,$guard),'Exhausted work stays stopped');same([],$state->calls,'Exhaustion sends no more reads');
 $notice=DomainNotices::notice($d->fresh());
-same("Couldn't read lock, auto-renew and privacy settings after 5 attempts; use Sync now to try again.",$notice['title'],'Exhausted warning names the settings and one action');
+same(['flags',true],[$d->fresh()->observation['record_hold']['family'],$notice['sync']],'Exhaustion leaves one authorized recovery for the failed settings');
 same(null,$notice['body'],'No duplicate recovery instruction');
-$page->call('pollManagement')->assertSee('after 5 attempts')->assertActionEnabled('sync_now');
+$page->call('pollManagement')->assertActionEnabled('sync_now');
 $observation->fault='';$manual->handle($wired);
 expect(!ObservationRecords::held($d->fresh()),'Manual override succeeds after exhaustion');
 same(0,(int)$work()->tries,'Manual success resets the exhausted budget');

@@ -14,15 +14,19 @@ final class ReadProjection
         $hold=ObservationRecords::held($d)?$d->observation['record_hold']:null;
         if ($failure && (!$hold || strtotime($failure['at']??'')>=strtotime($hold['at']??''))) { $hold=null; }
         $family=$hold['family']??null; $reason=$hold['reason']??null;
-        $code=$job['read_code']??($hold??$failure)['code']??null;
+        $current=$hold??$failure;
+        $code=$current['code']??$job['read_code'];
+        $when=$job['read_failed_at']??null;
+        if (strtotime($current['at']??'')>strtotime($when??'')) { $when=$current['at']; }
         $cause=match(true) {
+            $job['read_code']&&!in_array($job['read_code'],['records_incomplete','read_failed','read_deadline','read_no_evidence','read_exception'],true)=>$job['read_cause'],
             $family!==null=>'The check stopped at '.self::family($family).'.',
             $code==='read_deadline'=>'The registrar read timed out.',
             $code==='read_failed'||$failure!==null&&$hold===null=>'The registrar read failed.',
             $hold!==null=>'The check didn’t finish.',
             default=>$job['read_cause']??null,
         };
-        return ['failed_family'=>$family,'read_cause'=>$cause,'hold_reason'=>$reason,'primary'=>$failure!==null&&$hold===null];
+        return ['read_failed_at'=>$when,'failed_family'=>$family,'read_cause'=>$cause,'hold_reason'=>$reason,'primary'=>$failure!==null&&$hold===null];
     }
     public static function family(string $kind): string
     {
@@ -34,7 +38,7 @@ final class ReadProjection
     {
         $batch=ObservationRecords::current($d,$now); $proof=[];
         $keep=static function(string $kind, mixed $value, ?string $at, ?int $sequence=null) use (&$proof): void {
-            if ($value===null||!$at) { return; }
+            if ($value===null||!$at||!strtotime($at)) { return; }
             $old=$proof[$kind]??null;
             if ($old && ($sequence!==null&&isset($old['sequence'])?$sequence<=$old['sequence']:strtotime($at)<strtotime($old['at']))) { return; }
             $proof[$kind]=compact('value','at','sequence');
@@ -50,11 +54,9 @@ final class ReadProjection
             };
             $keep($kind,$value,$at,$complete?$batch['sequence']:null);
             if ($kind==='contacts'&&!$complete) { $keep($kind,$owner($row['facts']??[]),$row['at']??$batch['at']); }
-            if ($kind==='flags') {
-                foreach ([$good,$row] as $source) {
-                    foreach (array_filter($source['facts']??[],'is_bool') as $key=>$flag) { $keep($key,$flag,$source['at']??$batch['at']); }
-                }
-            }
+            if ($kind==='flags') { foreach ([$good,$row] as $source) {
+                foreach (array_filter($source['facts']??[],'is_bool') as $key=>$flag) { $keep($key,$flag,$source['at']??$batch['at']); }
+            } }
         }
         $ns=ObservationProjection::nameservers($d);
         if ($ns?->state==='observed') { $keep('nameservers',$ns->nameservers,$ns->at); }
@@ -62,18 +64,22 @@ final class ReadProjection
         if (ObservationProjection::matches($d,$snapshot)) {
             foreach (['auto_renew','locked','privacy'] as $key) { $keep($key,$snapshot[$key]??null,$snapshot['at']??null); }
         }
-        $hosts=[];
-        foreach ($proof['glue']['value']??[] as $host=>$ip) { $hosts[$host]=$proof['glue']['at']; }
+        foreach (['lock'=>'locked','privacy'=>'privacy'] as $section=>$key) {
+            $saved=$d->observation['sections'][$section]??[];
+            if (ObservationProjection::matches($d,$saved)) { $keep($key,OwnedDomains::storedFlag($d,$section,$key),$saved['at']??null); }
+        }
+        $list=$proof['glue']??null; $hosts=array_fill_keys(array_keys($list['value']??[]),$list['at']??null);
         foreach (ObservationProjection::confirmedReads($d)[0] as ['op'=>$op,'read'=>$read]) {
             $facts=$read['facts']; $at=$read['at']; $seq=$read['sequence']??null;
             $kind=match($op->action) { 'ds_add','ds_delete'=>'ds', 'glue_add','glue_delete','glue_update'=>'glue',default=>$op->action };
             if ($kind==='contacts'&&in_array($op->payload['role']??null,['registrant','all'],true)) { $keep($kind,$owner($facts),$at,$seq); }
             if (in_array($kind,['dns','srv','ds'],true)) { $keep($kind,$facts['sequence_preimage']['records']??$facts['records']??null,$at,$seq); }
-            if ($kind==='glue'&&isset($facts['host'])&&$at>=($proof['glue']['at']??'')) {
+            if ($kind==='auto_renew_off') { $keep('auto_renew',$facts['auto_renew']??null,$at,$seq); }
+            if ($kind==='glue'&&isset($facts['host'])&&(isset($list['sequence'],$seq)?$seq>$list['sequence']:$at>=($list['at']??''))) {
                 if (isset($facts['ip'])) { $hosts[$facts['host']]=$at; } else { unset($hosts[$facts['host']]); }
             }
         }
-        if ($hosts||isset($proof['glue'])) { $proof['glue']=['value'=>array_keys($hosts),'at'=>$proof['glue']['at']??max($hosts),'hosts'=>$hosts]; }
+        if ($hosts||$list) { $proof['glue']=['value'=>$hosts,'at'=>$list['at']??null]; }
         return $proof;
     }
 }
