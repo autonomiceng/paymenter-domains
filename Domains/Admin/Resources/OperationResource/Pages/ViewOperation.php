@@ -235,7 +235,7 @@ class ViewOperation extends RecordDetailPage
         $review=[];
         $last=$checks['last_at']??$notice['last_check']??null;
         $result=$checks['last_result']??null;
-        $handoff=!$lead && isset($notice['fallback']) && !(isset($notice['control']) && $this->getAction($notice['control'],false)?->isVisible());
+        $handoff=isset($notice['fallback']) && (!$lead || $lead->getName()!==($notice['primary']??$notice['action']??'enom_answer'));
         $line=$handoff?$notice['fallback']:($notice['title']??null);
         $due=match(true){
             isset($notice['next_check'])=>[$notice['check_label']??'Next check',$notice['next_check']],

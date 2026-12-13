@@ -343,6 +343,7 @@ $payload=$op->payload;$payload['contacts']['registrant']['first_name']='Changed'
 $before=[$nativeMoney(),$sent->contactAdd,$sent->registerDomain,$op->acquisitionAttempt()?->attempt()];
 expect(!HeldRelease::offered($op,$clock->now()),'Changed order details cannot release the saved contact step');
 expect(OperationActions::relevant('refund',$op),'A changed unsent order can still be cancelled and refunded');
+same('refund',RequestFacts::notice($op)['action']??null,'Cancellation is the primary recovery when the contact step cannot be retried');
 same([false,true,ContactProfileHold::RETRY_BLOCKED],[$actions($op,$staff)['release']->isVisible(),$actions($op,$staff)['refund']->isVisible(),ContactProfileHold::releaseBlocked($op->fresh())],'The page offers only Cancel and refund and says why');
 $refused(fn()=>$run($op,'release'),'The writer also refuses changed details','The contact step cannot be retried with these order details. Cancel and refund this order.');
 same(['held','contact_profile_proof_required'],[$op->fresh()->state,$op->fresh()->safe_code],'Changed details stay held');

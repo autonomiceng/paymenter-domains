@@ -579,7 +579,7 @@ final class RequestFacts
             $legacy=BalanceRetries::legacyHold($op);
             if($legacy){$fix=null;$recovery['link']=null;}
             $approval=$owes===null&&ComplimentaryCosts::awaitingApproval($op);
-            $final=in_array($op->safe_code,WriteHeld::FINAL_REFUSALS,true);
+            $final=($facts['contact_refund']??false)||in_array($op->safe_code,WriteHeld::FINAL_REFUSALS,true);
             $notice=['tone'=>'warning','action'=>$final&&OperationActions::relevant('refund',$op)?'refund':($releasable?'release':null),
                 'link'=>$approval?'domain':$recovery['link'],'link_label'=>$fix,'next_try'=>$nextTry];
             if (!$balancePending&&in_array($op->safe_code,BalanceRetries::READ_CODES,true)&&$contact===null&&$owes===null&&$recovery['blocked']===null
@@ -589,13 +589,12 @@ final class RequestFacts
                     'fallback'=>'Automatic retries stopped after '.$cause.', so ask staff to release the hold or cancel and refund the order.'];
             }
             if ($final) {
-                $cause=Labels::reason($op->safe_code, refundAction:true);
-                return $notice+['title'=>$cause,'fallback'=>rtrim($cause,'.').', so ask staff to cancel'.($op->funding_basis==='complimentary'?'':' and refund').' the order.'];
+                $cause=$contact??Labels::reason($op->safe_code, refundAction:true);
+                return $notice+['title'=>$cause,'fallback'=>rtrim($cause,'.').', so ask '.($op->funding_basis==='complimentary'?'domain staff to cancel':'billing staff to cancel and refund').' the order.'];
             }
             if ($approval) { return $notice+['title'=>$facts['approval']??'Ask staff with access to domain costs to review the price increase.']; }
             if ($fix===self::ORDERS_SWITCH) { return $notice+['title'=>self::TURN_ON]; }
-            if ($contact!==null) { return $notice+['title'=>$contact]+(($facts['contact_refund']??false)
-                ?['control'=>'refund','fallback'=>rtrim($contact,'.').', so ask billing staff to cancel and refund.']:[]); }
+            if ($contact!==null) { return $notice+['title'=>$contact]; }
             if ($owes!==null) { return $notice+['title'=>$owes==='payment'?'Ask the customer to pay the invoice before the hold can be released.':'Ask the customer to enter the auth code on the order page.']; }
             if ($legacy) { return $notice+['title'=>rtrim($reason,'.').'.','fallback'=>$balancePending?null:'Ask domain staff to review the hold because the reason was not saved.']; }
             if ($balancePending) { return $notice+['title'=>$op->safe_code==='registrar_balance_insufficient'?BalanceRetries::MESSAGE:ListNote::clause(Labels::reason($op->safe_code)).'.']; }
