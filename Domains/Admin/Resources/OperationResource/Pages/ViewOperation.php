@@ -150,6 +150,8 @@ class ViewOperation extends RecordDetailPage
         if ($answers && !$delayed && (($notice['primary']??null)==='enom_answer' || !$lead)) {
             $answers=false; $check=$lead; $lead=Sheet::button($answer);
         }
+        $invoiceUrl=isset($facts['invoice'])&&$op->invoice_id?Facts::invoiceUrl((int)$op->invoice_id):null;
+        if (!$invoiceUrl && isset($notice['invoice_fallback'])) { $notice['title']=$notice['invoice_fallback']; }
         $review=$this->reviewRows($op,$notice,$transferChecks,$lead,$state,$status['reason']);
         if (!$review && $lead) { $check=$lead; }
         $account=RequestReads::account($op);
@@ -190,7 +192,7 @@ class ViewOperation extends RecordDetailPage
             if (array_key_exists('invoice',$facts)) {
                 $refund=isset($notice['payment_action'])?$this->getAction($notice['payment_action'],false):null;
                 $payment[]=self::linked(Row::make('Invoice',RequestRows::invoice($facts['invoice'],$facts['invoice_state']??null,$facts['invoice_sub'])),
-                    'Open invoice',$op->invoice_id?Facts::invoiceUrl((int)$op->invoice_id):null,$refund?->isVisible()?Sheet::button($refund,'danger'):null);
+                    'Open invoice',$invoiceUrl,$refund?->isVisible()?Sheet::button($refund,'danger'):null);
             }
             if (in_array($op->action,['register','transfer'],true) && ($order=$domain?->service?->order) && (int) $order->user_id===(int) $customer?->id && OrderResource::canEdit($order)) {
                 $payment[]=self::linked(Row::make('Order',RequestRows::text('Order #'.$order->id)),'Open order',Facts::url(fn()=>OrderResource::getUrl('edit',['record'=>$order])));
@@ -255,7 +257,7 @@ class ViewOperation extends RecordDetailPage
         }
         if (isset($notice['transfer'])) {
             $cause=$checks['checking']||$checks['manual_queued']?null:($checks['next_reason']??$line);
-            $line=$checks['customer_action']??($cause && !$lead?rtrim($cause,'.').', so ask '.PaidUncertainty::registrar($op).' for the result.':$cause);
+            $line=$checks['customer_action']??($cause && !$lead?rtrim($cause,'.').', so ask domain staff to check with '.PaidUncertainty::registrar($op).'.':$cause);
         } elseif (isset($notice['unconfirmed']) && (isset($checks['next_at']) || $lead && in_array(RequestStatus::UNCONFIRMED,array_column($this->history??[],'event'),true))) {
             $line=null;
         } elseif (!$notice) {
