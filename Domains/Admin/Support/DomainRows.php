@@ -35,6 +35,7 @@ final class DomainRows
     /** A fact's value. $sub is the sentence under it. */
     public static function value(array $fact, ?string $sub): Value
     {
+        if (isset($fact['confirmed'])) { return self::family(['kind'=>'switch','state'=>'complete','read_failed'=>true,'confirmed'=>$fact['confirmed']]); }
         $v = $fact['value'];
         // A complete read that found nothing saved here is a setting to add, not a failed read.
         if ($v === null && ($fact['read'] ?? null) === 'complete') { return Value::state(State::NotSet, Reader::Staff, $sub); }
@@ -70,24 +71,22 @@ final class DomainRows
     /** A registrar record family's read state, for a row with no saved value of its own. */
     public static function family(array $family): Value
     {
-        $sub = RegistrarRows::sentence($family['staff'] ?? null);
-        if ($family['state'] === 'unsupported' && empty($family['read_stopped'])) { return Value::state(State::NotSupported, Reader::Staff, $sub); }
-        if ($family['state'] === 'partial' && ($family['limited'] ?? false)) { return Value::state(State::Ok, Reader::Staff, $sub); }
-        return match ($family['state']) {
-            'unknown' => Value::state(($family['read_checking'] ?? false) ? State::Checking : (($family['read_failed'] ?? false) ? State::CouldntRead : State::NotReadYet), Reader::Staff),
-            'complete' => ($f = Fact::names([(string) $family['value']])) !== null && !Fact::isWord((string) $family['value']) ? Value::fact($f, $sub) : Value::state(State::Ok, Reader::Staff, $sub),
-            'partial' => Value::state(State::NeedsReview, Reader::Staff, RegistrarRows::sentence(trim($family['value'].'. '.($sub ?? '')))),
-            default => Value::state(State::OutOfDate, Reader::Staff, RegistrarRows::sentence(trim($family['value'].'. '.($sub ?? '')))),
-        };
+        return \Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::value($family,Reader::Staff);
     }
     /** One notice for a section from its items, most urgent first: their sentences in order, with the first action.
      * @param list<array{0:State,1:mixed,2:?Action}> $items */
-    public static function notice(string $key, array $items, string $record): ?Row
+    public static function notice(string $key, array $items, string $record, ?array $read=null): ?Row
     {
         $items = array_values(array_filter($items, static fn (array $i): bool => RegistrarRows::sentence($i[1]) !== null));
         if ($items === []) { return null; }
         $action = array_values(array_filter(array_column($items, 2)))[0] ?? null;
         $line = implode(' ', array_map(static fn (array $i): string => (string) RegistrarRows::sentence($i[1]), $items));
-        return Row::notice($key, Value::state($items[0][0], Reader::Staff, $line, $record), $action);
+        $value=Value::state($items[0][0],Reader::Staff,$line,$record);
+        if ($read) {
+            if ($read['read_failed_at']) { $value=$value->when(strtotime($read['read_failed_at']),'Last failure'); }
+            if ($read['next_read']&&!$read['read_queued']) { $value=$value->when($read['next_read'],'Next check'); }
+            if ($n=$read['read_attempts']) { $value=$value->note(($read['read_stopped']?'Stopped after ':'').$n.($n===1?' attempt.':' attempts.')); }
+        }
+        return Row::notice($key,$value,$action);
     }
 }

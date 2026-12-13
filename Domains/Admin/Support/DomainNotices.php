@@ -84,7 +84,7 @@ final class DomainNotices
         return new HtmlString('<span class="domains-link">'.e($label).'</span>. '.e(rtrim(substr($note,0,-strlen($check)))));
     }
     /** The most urgent cause and its fix, said in the head line. */
-    public static function notice(Domain $d): ?array
+    public static function notice(Domain $d, ?array $records=null): ?array
     {
         Staff::requireView();
         try { $d->observation; $d->renewal_policy; $d->snapshot; } catch (\Throwable) { return ['title'=>DomainDecisions::UNREADABLE,'tone'=>'danger']; }
@@ -98,7 +98,7 @@ final class DomainNotices
             return ['title'=>'Registration not confirmed by the registrar.','body'=>$unreadable?DomainDecisions::UNREADABLE:($facts['registrar_reply']??null),'tone'=>$unreadable?'danger':'warning',
                 'action'=>['label'=>'Check request #'.$op->id,'url'=>Facts::url(fn()=>OperationResource::getUrl('view',['record'=>$op->id]))]];
         }
-        $read=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::status($d);
+        $read=$records??\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::status($d);
         // A read problem leads the head, but late money and its invoice stay beside it: staff resolve both.
         $payment=self::paymentNotice($d);
         $withPayment=static fn(array $notice):array=>$payment===null?$notice:[...$notice,
@@ -111,26 +111,18 @@ final class DomainNotices
                     .(DomainDecisions::syncNow($d)?'Then use Sync now.':'Ask staff who can sync this domain.'),
                 'action'=>['label'=>'Open registrar account','url'=>Facts::url(fn()=>RegistrarFacts::accountUrl((int)$d->server_id))]]);
         }
-        if (!DomainDecisions::ended($d)&&$read['read_review']&&!\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::retryableHold($d)) {
-            $name=trim((string)\App\Models\Server::whereKey($d->server_id)->value('name'));
-            // A failed read is not ownership proof. Name the possible cause without stopping recovery.
-            $account='The domain may not be in '.($name!==''?'the assigned account: '.$name.'.':'its assigned registrar account.').' Check the account.';
-            if (!$read['read_stopped']&&$read['next_read']!==null) {
-                return $withPayment(['title'=>'Registrar reads keep failing. Automatic retries continue.','tone'=>'warning',
-                    'body'=>$account.(DomainDecisions::syncNow($d)?' Use Sync now to retry sooner.':'')]);
-            }
-            return $withPayment(['title'=>'Registrar reads keep failing.','tone'=>'warning',
-                'body'=>$account.(DomainDecisions::syncNow($d)?' Then use Sync now.':' Ask staff who can sync this domain.'),'action'=>['label'=>'Open registrar account','url'=>Facts::url(fn()=>RegistrarFacts::accountUrl((int)$d->server_id))]]);
-        }
         // Sync cannot run until a pending import is confirmed, so the import notice comes first.
         if ($d->adoptionPending()) {
             return ['title'=>'Imported without purchase records. Check open invoices.','tone'=>'warning'];
         }
-        if (!DomainDecisions::ended($d)&&($hold=DomainDecisions::hold($d))!==null) {
-            // Before the registration is confirmed there is nothing at the registrar to read yet, so the records wait calmly beside Pending registration.
-            if (($waits=\Paymenter\Extensions\Servers\Domains\Services\ObservationWork::resumeBlocked($d))!==null) { return $withPayment(['title'=>$waits,'tone'=>'info','resume'=>true]); }
-            $hasAction=preg_match('/(?:use Sync now|use Resume sync|ask staff|Manage this domain)/i',$hold['text']);
-            return $withPayment(['title'=>$hold['text'],'body'=>$hold['stopped']&&!$hasAction?DomainDecisions::restart($d):null,'tone'=>'warning','resume'=>true]);
+        if (!DomainDecisions::ended($d)) {
+            $hold=DomainDecisions::hold($d,$records);
+            if ($hold||($records['notice']??null)) {
+                if (($waits=ObservationWork::resumeBlocked($d))!==null) { return $withPayment(['title'=>$waits,'tone'=>'info','resume'=>true]); }
+                $sync=DomainDecisions::syncNow($d)&&empty($hold['directed']);
+                return $withPayment(['title'=>$hold['text']??$read['read_cause'],'tone'=>'warning','resume'=>true,'sync'=>$sync,
+                    'body'=>!$sync&&($hold['stopped']??false)&&empty($hold['directed'])?DomainDecisions::restart($d):null]);
+            }
         }
         if ($payment!==null) { return $payment; }
         if ($d->provenance==='adopted'&&($d->observation['adoption_review']['near_due']??false)===true&&!RenewalStop::stopped(RenewalStop::read($d))) {

@@ -171,4 +171,52 @@ same('Unknown', DsState::staff($cancelled)['value'], 'A possible send keeps DNSS
 expect(!RecordFamilies::read($cancelled,$now)['cancelled_without_records'],'A possible send cannot use the no-send disposition');
 $cancelled->observation=['records'=>$r];
 expect(RecordFamilies::read($cancelled,$now)['at']!==null,'Cancellation preserves real historical inventory');
+require_once __DIR__.'/Support/staff-panel.php';require_once __DIR__.'/Support/accounts.php';
+staffPanel();storefrontViews();$binding=fixtureAccount(1,'namesilo','synthetic-stopped-records');
+$staffDomain=Domain::create([...$binding,'domain'=>'orbit-example.com','sld'=>'orbit-example','tld'=>'com','user_id'=>302,'service_id'=>402,'status'=>'active','authority_generation'=>1]);
+$record['identity']=ObservationRecords::identity($staffDomain);
+$record['settings']['nameservers']['last_good']=['at'=>$record['at'],'facts'=>$record['settings']['nameservers']['facts']];
+$record['settings']['contacts']['last_good']=['at'=>$glueAt,'facts'=>['contacts'=>['registrant'=>['first_name'=>'Confirmed','last_name'=>'Registrant','email_address'=>'confirmed@example.net']]]];
+$record['families']['glue']['last_good']=['at'=>$glueAt,'records'=>['ns.orbit-example.com'=>'192.0.2.20']];
+$servers=['ns3.example.net','ns4.example.net'];
+$edit=\Paymenter\Extensions\Servers\Domains\Services\ObservationProjection::section($staffDomain,['operation_key'=>'change-delegation','at'=>$dnsAt,'facts'=>['nameservers'=>$servers]]);
+$staffDomain->update(['observation'=>['records'=>$record,'management_sequence'=>1,'sections'=>['nameservers'=>$edit]]]);
+$actor=staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,'admin.domains.manage']);
+$staffPage=static fn($user)=>Livewire\Livewire::actingAs($user)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$staffDomain->id]);
+$work=DB::table('domains_observation_work')->where('domain_id',$staffDomain->id);
+$work->insert(['server_id'=>1,'account_fingerprint'=>$staffDomain->account_fingerprint,'domain_id'=>$staffDomain->id,'generation'=>1,'due_at'=>0,'safe_code'=>'read_failed','tries'=>5]);
+$management=['nameservers'=>['label'=>'Nameservers','current'=>$servers,'actions'=>[],'recordCheckHeld'=>true],
+    'contacts'=>['label'=>'Contacts','actions'=>[]],'glue'=>['label'=>'Glue records','records'=>[],'actions'=>['glue_add'=>'/add'],'url'=>'/add']];
+$requested=new \Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($owned),'management'=>$management,'owner'=>['name'=>'Requested Owner','email'=>'requested@example.net']]);
+foreach(['edit'=>'read_failed','held'=>'read_deadline'] as $case=>$code){
+    if($case==='held'){
+        ObservationRecords::hold($staffDomain,'records_unavailable',$now->modify('-1 minute'),'read_failed','ds');
+        $work->update(['safe_code'=>$code]);
+    }
+    ObservationRecords::failPrimary($staffDomain,$case==='edit'?$now->modify('-5 minutes'):$now,$code);
+    $status=RecordFamilies::read($staffDomain->fresh(),$now);
+    $same(null,$status['failed_family'],$case.' primary failure has no failed family');
+    $owner=RecordFamilies::owner($requested,$status);
+    $same($management['glue']['actions'],$owner->management['glue']['actions'],'Keep the authorized glue action');
+    $same([],$owner->management['dns']['actions'],'Historical DNS grants no edits');
+    $customer=storefrontDom(view('domains::show',['domain'=>$owner,'recordFamilies'=>$status,'summary'=>null,'keys'=>['glue_add'=>str_repeat('a',64)]])->render());
+    $staff=storefrontDom($staffPage($actor)->assertActionEnabled('sync_now')->html());
+    foreach(['staff'=>$staff,'customer'=>$customer] as $reader=>$dom){
+        $notices=$dom->query('//*[@data-piece="notice"]');
+        $same(1,$notices->length,$case.' one '.$reader.' notice');
+        $cause=$notices->item(0)?->textContent??'';
+        $check(str_contains($cause,$status['read_cause'])&&!str_contains($cause,'DNSSEC'),$case.' '.$reader.' sees the current primary failure');
+        foreach(['nameservers'=>['Nameservers',$servers[0],$dnsAt],'contacts'=>['Contacts','Confirmed Registrant',$glueAt],'glue'=>['Glue records','ns.orbit-example.com',$glueAt]] as $kind=>[$label,$value,$at]){
+            $row=$dom->query($dom===$staff?'//*[@data-piece="row"][starts-with(normalize-space(.),"'.$label.'")]':'//li[@id="'.$kind.'"]')->item(0);
+            $check($row&&str_contains($row->textContent,$value)&&!str_contains($row->textContent,'Requested Owner')&&!str_contains($row->textContent,'ns1.example.net'),$case.' '.$reader.' confirmed '.$kind);
+            $times=$row?iterator_to_array($dom->query('.//time',$row)):[];
+            $same([$dom===$staff?strtotime($at):substr($at,0,10)],array_map(fn($t)=>$dom===$staff?strtotime($t->getAttribute('datetime')):$t->getAttribute('datetime'),$times),$case.' '.$reader.' confirmation time for '.$kind);
+        }
+    }
+    $same(1,$customer->query('//*[@data-piece="notice"]//a')->length,'One customer recovery link');
+    $same(1,$staff->query('//button[contains(@*[name()="wire:click"],"sync_now")]')->length,'One staff recovery action');
+    $same(1,$staff->query('//*[@data-piece="notice"]//button[contains(@*[name()="wire:click"],"sync_now")]')->length,'Sync acts on the stopped notice');
+}
+$staffPage(staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]))->assertActionHidden('sync_now');
+expect($failures===[],implode("; ",$failures));
 $nativeSuccessful=true;echo "Demo C record-family UI passed.\n";

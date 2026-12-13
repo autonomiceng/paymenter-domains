@@ -27,7 +27,7 @@ final class DomainPage
     /** The page notice while reads are stopped. When it shows, the rows need not repeat it. */
     public const READ_HELD = 'We can’t read this domain’s details right now.';
     public static function readHeldSaid(?array $notice): bool
-    { return ($notice['text'] ?? null) === self::READ_HELD; }
+    { return $notice['readHeld'] ?? false; }
     public static function checkHeld(OwnedDomain $d): bool
     { return collect($d->management)->contains(fn ($section) => $section['recordCheckHeld'] ?? false); }
     /** Held or unconfirmed work without a scheduled status check needs review instead of a completion estimate. */
@@ -70,7 +70,7 @@ final class DomainPage
             // A complimentary order has nothing paid, so it says what it is, as its receipt does.
             $order === 'paid' && in_array($d->order['next'] ?? null, [null, 'setup_optional'], true) => self::ours((($d->order['complimentary'] ?? false) ? 'Complimentary. ' : 'Paid. ').self::finishing($word), $contact),
             // An Off switch is why changes stop, so its own notice below wins over a stopped read, which the rows already say.
-            self::checkHeld($d) && !($d->changesUnavailable && $d->changesRefused === DomainManagement::SWITCH_OFF) => self::ours(self::READ_HELD, $contact),
+            ($d->recordNotice || self::checkHeld($d)) && !($d->changesUnavailable && $d->changesRefused === DomainManagement::SWITCH_OFF) => ['tone'=>$d->recordNotice?'bad':'info','text'=>$d->recordNotice??self::READ_HELD,'action'=>$contact,'readHeld'=>true],
             $d->statusReason === DomainStatus::LATE => ['tone' => 'bad', 'text' => 'This domain has expired. '.DomainStatus::LATE.'.', 'action' => $contact],
             $d->dnsCorrection => $nameservers,
             self::initialRead($d) => ['tone'=>'info','text'=>self::INITIAL_READ,'action'=>null],

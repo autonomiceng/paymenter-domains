@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingReadRetry,ReadProjection};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainNotices,Facts,RegistrarFacts,StaffDomainInputs,StaffDomainStatus};
@@ -216,17 +217,9 @@ final class DomainDecisions
             elseif (!$fenced&&!$pending&&$d->status==='active'&&!$expired&&$renewal&&!$off&&!$settledRenewal) { $f['Next invoice']=self::nextInvoice($d); }
         }
         if ($invoice) { $f['Open invoice']=Facts::row(Facts::invoiceName((int)$invoice->id),sub:'Awaiting payment',url:Facts::invoiceUrl((int)$invoice->id)); }
-        // A failed read leaves the unread rows red Missing without a sentence each. Why, and what to do, is said once:
-        // a stopped read in the page notice, a read still retrying on Last sync. Contacts come from saved requests, not the read,
-        // so their Missing keeps its own step.
-        if($registered && ($problem=self::readProblem($d))!==null){
-            foreach(['Expires','In registrar account','Nameservers','Transfer lock','WHOIS privacy','Registrar auto-renew','DNS records'] as $label){
-                if(isset($f[$label]) && ($f[$label]['value']===null || $f[$label]['value']===Missing::NOT_READ)){$f[$label]['value']=null;$f[$label]['sub']=null;}
-            }
-            if(isset($f['Last sync'])){
-                $stopped=!self::ended($d)&&(self::hold($d)['stopped']??false);
-                $f['Last sync']['sub']=$stopped?null:$problem[0];
-                if(!$stopped&&$problem[1]!==null){$f['Last sync']['retry']=$problem[1];}
+        if ($registered && ($families['read_failed']??false)) {
+            foreach (['Expires','In registrar account','Transfer lock','WHOIS privacy','Registrar auto-renew'] as $label) {
+                if (isset($f[$label])&&$f[$label]['value']===null) { $f[$label]['sub']=null; }
             }
         }
         return self::alerts($d,$f,$notice);
@@ -338,38 +331,24 @@ final class DomainDecisions
     /** The acquisition request owns recovery until this registration has been confirmed. */
     public static function unconfirmedRegistration(Domain $d): bool
     { return $d->status==='registration_pending'&&$d->latestAcquisition?->action==='register'&&in_array($d->latestAcquisition->state,['pending','uncertain'],true); }
-    private static function readCause(Domain $d): string
-    {
-        $read=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::status($d);
-        // The records head shows the error code, and the notice body the one step.
-        return $read['read_cause']??'Registrar read stopped.';
-    }
     public static function recordHold(Domain $d): ?string { return self::hold($d)['text']??null; }
-    /** The record hold or stopped read staff see, and whether it stopped. A hold shows at once while the next scheduled read waits; that read then gives its cause. */
-    public static function hold(Domain $d): ?array
+    public static function hold(Domain $d, ?array $read=null): ?array
     {
         Staff::requireView();
         try {
-            $retryable=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::retryableHold($d);
-            if($retryable&&\Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords::pending($d)){return null;}
+            $read??=ReadProjection::failure($d,$job=HoldingReadRetry::status($d))+$job;
             if (!ObservationRecords::stopped($d)) {
-                if($retryable){return null;}
-                if (!ObservationRecords::held($d)||($next=HoldingObservationWork::nextRead($d))===null) { return null; }
-                return ['text'=>ucfirst(self::familyName($d->observation['record_hold']['family']??null)??'DNS records').' held '.self::untilRead($next).'.','stopped'=>false];
+                if (!ObservationRecords::held($d)||HoldingReadRetry::retryableHold($d)||($next=HoldingObservationWork::nextRead($d))===null) { return null; }
+                return ['text'=>ucfirst(ReadProjection::family($read['failed_family']??'dns')).' held '.self::untilRead($next).'.','stopped'=>false];
             }
-            if (!ObservationRecords::held($d)) { return ['text'=>self::readCause($d),'stopped'=>true]; }
-            $read=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::status($d);
-            if($retryable&&$read['read_attempts']>=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::LIMIT){
-                $family=self::familyName($d->observation['record_hold']['family']??null)??'DNS records';
-                $action=self::syncNow($d)?'use Sync now to try again':'ask staff who can sync this domain';
-                return ['text'=>"Couldn't read ".$family.' after '.$read['read_attempts'].' attempts; '.$action.'.','stopped'=>true];
-            }
-            return ['text'=>ObservationRecords::limitNotice($d)??match($d->observation['record_hold']['reason']??null) {
+            $reason=$read['hold_reason'];
+            $text=match($reason) {
+                'child_host_limit','history_limit'=>ObservationRecords::limitNotice($d),
                 'ownership_drift'=>'Sync stopped: domain is not in the registrar account.',
-                'glue_unavailable'=>"Couldn't read glue records. Other domain facts were saved.",
-                'records_unavailable'=>self::unreadFamily($d->observation['record_hold']['family']??null),
                 'caa_unsupported'=>"Sync stopped: this domain has CAA records, which can't be read from Enom here. Other domain facts were saved. Manage this domain's DNS at Enom.",
-                default=>'Sync stopped: DNS record check failed.' },'stopped'=>true];
+                default=>null,
+            };
+            return ['text'=>$text??$read['read_cause'],'directed'=>$text!==null,'stopped'=>true];
         } catch (\Throwable) { return ['text'=>self::UNREADABLE,'stopped'=>true]; }
     }
     /** When a held family is read again, in the staff time zone. A due time that has passed means the read runs as soon as the worker gets to it. */
@@ -380,18 +359,6 @@ final class DomainDecisions
         return match($next['wait']) { 'first'=>'while the first registrar check runs',
             'retry'=>'until the registrar check retries'.($at===null?'':' at '.$at),
             default=>'until the next registrar check'.($at===null?' runs':' at '.$at) };
-    }
-    /** Staff copy for a record hold that names the family whose read failed; DNS (or an unnamed legacy hold) keeps its wording. */
-    private static function unreadFamily(mixed $family): string
-    {
-        $name=self::familyName($family);
-        return $name===null?"Sync stopped: couldn't read DNS records.":"Sync stopped: couldn't read ".$name.'. Other domain facts were saved. Use Sync now to try again.';
-    }
-    /** A held family other than DNS, by name. */
-    private static function familyName(mixed $family): ?string
-    {
-        return match($family) { 'srv'=>'SRV records','ds'=>'DNSSEC records','glue'=>'glue records','nameservers'=>'nameservers',
-            'contacts'=>'contacts','flags'=>'lock, auto-renew and privacy settings',default=>null };
     }
     /** 'paused' (demo registrar off under Enom Test mode), 'failed' (stopped after a failed check) or null. Shared by the page and the list. Nothing syncs on an ended domain, so it has neither.
      * The list passes the account and stopped state it loaded for the whole page; the page reads the same rule for one domain. $accountLoaded includes a missing account.
@@ -411,17 +378,6 @@ final class DomainDecisions
     {
         return $d->adoptionPending()?Missing::fills('after import'):match($sync) {'paused'=>Missing::fills('when sync resumes'),'failed'=>'Sync stopped. '.self::stoppedStep($d),
             default=>$d->last_synced_at?self::NOT_RETURNED:Missing::fills('within a day')};
-    }
-    /** One safe failure cause, or the stopped-read next step, and when the automatic retry runs. The page shows that time
-     * after the words in the viewer's time zone, as every other time there (ViewDomain::below).
-     * @return ?array{0:string,1:?int} */
-    private static function readProblem(Domain $d): ?array
-    {
-        try{$read=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::status($d);}
-        catch(\Illuminate\Contracts\Encryption\DecryptException){return [self::UNREADABLE,null];}
-        if(!$read['read_code']){return null;}
-        if($read['read_stopped']){return [$read['read_cause'].' '.self::restart($d),null];}
-        return $read['next_read']!==null?[$read['read_cause'],(int)$read['next_read']]:[$read['read_cause'].' No registrar read is queued. Check the background worker.',null];
     }
     private const ASK_RESUME='Ask staff who can resume sync.';
     /** The step for a stopped sync off the page notice, chosen as restart() does: Sync now when the page shows it, else Resume sync, else who can. */

@@ -99,10 +99,7 @@ final class ObservationProjection
             }
             $glue=$inventory['families']['glue']['records']??[];
         }
-        $ops=$d->operations()->where('authority_generation',$d->authority_generation)->where('account_fingerprint',$d->account_fingerprint)->orderByDesc('id')->limit(101)->get();
-        // Never treat a truncated history as a complete inventory. A fresh observation stands alone.
-        $overflow=$ops->count()>100;
-        $gap=$overflow && (!$inventory || $inventory['sequence']<($d->observation['management_sequence']??0));
+        [$reads,$gap]=self::confirmedReads($d,$inventory);
         if ($gap) {
             $sections=[];
             foreach (['nameservers','lock','privacy'] as $kind) {
@@ -112,12 +109,6 @@ final class ObservationProjection
             // Incomplete history cannot prove that acquisition nameservers are still current.
             $sections['nameservers']??=[];
         }
-        $reads = self::managementReads($d, $ops->take(100), $overflow, $inventory);
-        foreach ($d->observation['record_reads']??[] as $read) {
-            if (($read['identity']??null)===ObservationRecords::identity($d) && is_string($read['at']??null) && (!$inventory || ($read['at']>=$inventory['at'] && ($read['sequence']??0)>$inventory['sequence']))) { $reads[]=['op'=>(object)['action'=>$read['action'],'id'=>PHP_INT_MAX],'read'=>$read]; }
-        }
-        $reads=array_values(array_filter($reads,static fn($item)=>is_string($item['read']['at']??null)&&is_array($item['read']['facts']??null)&&is_string($item['read']['operation_key']??null)));
-        usort($reads,static fn($a,$b)=>[($a['read']['sequence']??0),$a['read']['at'],$a['op']->id]<=>[($b['read']['sequence']??0),$b['read']['at'],$b['op']->id]);
         foreach ($reads as $item) {
                 $op=$item['op']; $read=$item['read'];
                 $kind=match($op->action) {'privacy_purchase','privacy_renew','privacy_enable','privacy_disable'=>'privacy',
@@ -131,6 +122,21 @@ final class ObservationProjection
         }
         if ($gap || count($glue)>GlueDiscoveryLimit::HOSTS) { unset($sections['dns'],$sections['srv'],$sections['ds']); }
         $sections['known_glue']=$glue; return $sections;
+    }
+    /** Without an inventory, return the bounded confirmations before whole-list editor filtering. */
+    public static function confirmedReads(Domain $d, ?array $inventory=null): array
+    {
+        $ops=$d->operations()->where('authority_generation',$d->authority_generation)->where('account_fingerprint',$d->account_fingerprint)->orderByDesc('id')->limit(101)->get();
+        // Never treat a truncated history as a complete inventory. A fresh observation stands alone.
+        $overflow=$ops->count()>100;
+        $gap=$overflow && (!$inventory || $inventory['sequence']<($d->observation['management_sequence']??0));
+        $reads = self::managementReads($d, $ops->take(100), $overflow, $inventory);
+        foreach ($d->observation['record_reads']??[] as $read) {
+            if (($read['identity']??null)===ObservationRecords::identity($d) && is_string($read['at']??null) && (!$inventory || ($read['at']>=$inventory['at'] && ($read['sequence']??0)>$inventory['sequence']))) { $reads[]=['op'=>(object)['action'=>$read['action'],'id'=>PHP_INT_MAX],'read'=>$read]; }
+        }
+        $reads=array_values(array_filter($reads,static fn($item)=>is_string($item['read']['at']??null)&&is_array($item['read']['facts']??null)&&is_string($item['read']['operation_key']??null)));
+        usort($reads,static fn($a,$b)=>[($a['read']['sequence']??0),$a['read']['at'],$a['op']->id]<=>[($b['read']['sequence']??0),$b['read']['at'],$b['op']->id]);
+        return [$reads,$gap];
     }
     private static function managementReads(Domain $d, iterable $visible, bool $overflow, ?array $inventory): array
     {
