@@ -278,7 +278,7 @@ class ViewDomain extends RecordDetailPage
         $heldIn=$this->heldNotice?null:($recordsHeld?'Registrar records':array_key_first($placed));
         $items=$this->noticeItems($d,$late,$heldIn);
         $statusIn=$late&&($this->notice()['resume']??false)?'Read':(isset($placed['Registration'])?'Registration':(array_key_first($placed)??'Registrar records'));
-        if (($this->notice()['sync']??false)&&!$this->heldNotice&&($request=$edits['request']??$this->status()['request'])) {
+        if ($statusIn==='Read'&&!$this->heldNotice&&($request=$this->status()['request'])) {
             [$line,$link]=RegistrarRows::line(DomainNotices::holdHtml($request,false),'request_status');
             $items['Registration'][]=[State::UnderReview,$line,$link];
         }
@@ -421,7 +421,7 @@ class ViewDomain extends RecordDetailPage
         $items=[];
         if ($notice!==null) {
             $request=DomainNotices::headRequest($d,$status,$held,$notice);
-            if (($notice['resume']??false)&&$request) { $notice['action']=['label'=>'Check request #'.$request,'url'=>\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainNotices::requestUrl(['request'=>$request])]; }
+            if (($notice['resume']??false)&&$request&&!$held&&!$status['request']) { $notice['action']=['label'=>'Check request #'.$request,'url'=>\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainNotices::requestUrl(['request'=>$request])]; }
             $links=array_values(array_filter([$notice['action']??null,$notice['link']??null],fn(?array $l)=>$l!==null&&($l['url']??null)!==null));
             $state=match($notice['tone']??null){'danger'=>($notice['title']??null)===DomainDecisions::UNREADABLE?State::CouldntRead:State::Failed,'warning'=>$word->tone(Reader::Staff)===\Paymenter\Extensions\Servers\Domains\Presentation\Tone::Attention?$word:State::NeedsReview,default=>$word};
             $action=($notice['sync']??false)?Sheet::button($this->getAction('sync_now',false)):(isset($links[0])?Sheet::link('notice_link',$links[0]['label'],$links[0]['url']):null);
@@ -432,7 +432,6 @@ class ViewDomain extends RecordDetailPage
                 else { $notice['body']=trim(($notice['body']??'').' '.DomainDecisions::restart($d,false)); }
             }
             $items[]=[($notice['resume']??false)?($this->familyState()['notice']??$state):$state,implode(' ',array_filter([$notice['title']??null,$notice['body']??null])),$action];
-            // A second link (late money's invoice) is the Invoice to check row in Billing (sheet()).
         } elseif ($held!==null) {
             if (!$this->heldNotice) { $items[]=[State::UnderReview,'Changes are on hold until request #'.$held.' is checked.',null]; }
         } else {
