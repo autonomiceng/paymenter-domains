@@ -441,11 +441,11 @@ class WhatYouSell extends Page implements HasTable
         return $this->readerNeedsAttention()?'No prices have been read from this account.':'Prices appear after the first update.';
     }
     private ?array $reasons=null;
-    /** Say each reason once per account. Within a row prefer Status, then Price, then Cost if Price is hidden. */
+    /** Share reasons across the visible TLDs. Within a row prefer Status, then Price, then Cost. */
     private function reasons(): array
     {
         if($this->reasons!==null){return $this->reasons;}
-        $unique=$groups=$notices=[];
+        $unique=$groups=$states=$notices=[];
         $visible=$this->getTable()->getVisibleColumns();
         $rows=$this->getTableRecords()->items();
         foreach($rows as $row){
@@ -457,17 +457,21 @@ class WhatYouSell extends Page implements HasTable
                 }
             }
             foreach($cells as $column=>$cell){
-                if(!empty($cell['next'])){$groups[$row->server_id.':'.$cell['next']][SellTable::key($row)]??=[$column,$cell,$row->server_id];}
+                if(empty($cell['next'])){continue;}
+                $groups[(string)$cell['next']][SellTable::key($row)]??=[$column,$cell,$row->server_id];
+                $states[$cell['label']??$cell['text']][$row->server_id]=true;
             }
         }
-        $mixed=count(array_unique(array_column($rows,'server_id')))>1;
         foreach($groups as $group){
-            [$column,$cell,$server]=reset($group);
+            [$column,$cell]=reset($group);
             $label=$cell['label']??$cell['text'];
-            // Keep a check that covers the whole page above the table even when a search leaves one row.
-            $pageCheck=$label===State::Checking->label()&&count($group)===count($rows);
-            if(count($group)===1&&!$pageCheck){$unique[array_key_first($group)][$column]=$cell['next'];continue;}
-            $notices[]=Html::make(StatusMark::line($cell['tone'],($mixed?$this->accounts()[$server].': ':'').$label,'sell-'.$server.'-'.$column,$cell['next']));
+            $check=$label===State::Checking->label();
+            if(count($group)===1&&!$check){$unique[array_key_first($group)][$column]=$cell['next'];continue;}
+            // Price checks belong to accounts. Other reasons need names only to distinguish the same state elsewhere.
+            $servers=array_flip(array_column($group,2));
+            $names=$check||array_diff_key($states[$label],$servers)?implode(', ',array_intersect_key($this->accounts(),$servers)):'';
+            $heading=$check?$names.': '.$label:$label.' ('.count($group).' TLDs on this page'.($names===''?'':', '.$names).')';
+            $notices[]=Html::make(StatusMark::line($cell['tone'],$heading,'sell-'.array_key_first($group).'-'.$column,$cell['next']));
         }
         return $this->reasons=compact('unique','notices');
     }
