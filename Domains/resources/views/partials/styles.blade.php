@@ -623,7 +623,8 @@
 .domains .domains-crumb { font-size: .8125rem; color: var(--e-muted); margin-bottom: .5rem; }
 .domains .domains-crumb a { color: var(--e-muted); text-decoration: none; }
 @media (pointer: coarse), (max-width: 639px) {
-    .domains .domains-crumb a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; }
+    .domains .domains-crumb a { position: relative; display: inline-flex; align-items: center; min-height: 44px; }
+    .domains .domains-crumb a::after { content: ""; position: absolute; inset: 0 min(0px, (100% - 44px) / 2); }
 }
 .domains .domains-crumb__sep { display: inline-block; width: .875rem; height: .875rem; margin: 0 .125rem; vertical-align: -2px; }
 .domains .domains-transfer { max-width: 36rem; }

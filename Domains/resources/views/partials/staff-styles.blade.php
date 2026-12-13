@@ -77,7 +77,8 @@ td.domains-history-detail{min-width:20rem}
 /* Keep the parent link available before the title on phones. */
 @media (max-width:39.99rem){.domains-panel-page-head .fi-breadcrumbs{display:block}}
 @media (pointer:coarse), (max-width:39.99rem){
-    .domains-panel-page-head .fi-breadcrumbs a{display:inline-flex;align-items:center;min-width:44px;min-height:44px}
+    .domains-panel-page-head .fi-breadcrumbs a{position:relative;display:inline-flex;align-items:center;min-height:44px}
+    .domains-panel-page-head .fi-breadcrumbs a::after{content:"";position:absolute;inset:0 min(0px,(100% - 44px)/2)}
 }
 .domains-small{font-size:.75rem;opacity:.75}
 .domains-quiet{opacity:.75}
