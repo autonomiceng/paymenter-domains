@@ -127,6 +127,11 @@ final class TldRegistrar
         if($row===null||$row->account_fingerprint!==$account->account_fingerprint||$row->registrar_key!==$account->registrar_key){return null;}
         try{return OfferState::facts($row->catalogue_facts);}catch(\Exception){return null;}
     }
+    public static function transferRefusal(string $ending): string
+    {
+        return 'This registrar does not offer transfers for .'.$ending.'. Turn off transfers or choose another registrar.';
+    }
+
     /** Known terms must fit the proposed sale. The writer can record intent while independent terms are pending. */
     private static function termsReason(Account $account,?Tld $row,?Facts $facts,\DateTimeImmutable $now,bool $register,bool $transfer): ?string
     {
@@ -149,7 +154,7 @@ final class TldRegistrar
             return $block==='unsupported_facts'?$cause():'This registrar has no registration term within the saved limit for .'.$ending.'.';
         }
         if($transfer&&OfferTerms::termsBlock($facts,$registrar,$ending,false,$longest,true,$now,$dns)!==null){
-            return 'This registrar does not offer transfers for .'.$ending.'.';
+            return self::transferRefusal($ending);
         }
         return null;
     }

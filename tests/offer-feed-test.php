@@ -35,6 +35,7 @@ $enomWire = new class implements Transport {
     public string $register = '10.0010';
     public string $renew = '11.0000';
     public string $enabled = 'true';
+    public string $transfer = 'false';
     public bool $omit = false;
     public ?int $fail = null;
     public ?Closure $during = null;
@@ -43,7 +44,7 @@ $enomWire = new class implements Transport {
         $this->calls[] = [$environment, $command, $parameters, $timeoutMs];
         if ($this->during !== null) { ($this->during)(); }
         $header = '<interface-response><Command>'.$command->value.'</Command><ErrCount>0</ErrCount><Done>true</Done>';
-        if ($command === ReadCommand::Tlds) { return $header.'<TLDList><TLD>com</TLD><TLD>co.uk</TLD><TLD>org</TLD></TLDList></interface-response>'; }
+        if ($command === ReadCommand::Tlds) { return $header.'<TLDList><TLD>com</TLD><TLD>co.uk</TLD><TLD>pro</TLD><TLD>org</TLD></TLDList></interface-response>'; }
         $us = ($parameters['TLD'] ?? null) === 'us';
         if ($command === ReadCommand::TldInfo) {
             if ($parameters['TLD'] === 'pe') {
@@ -73,10 +74,10 @@ $enomWire = new class implements Transport {
         $years = $parameters['Years'];$rate=match($years){1=>$this->register,2=>'9.0000',5=>'8.0000',10=>'7.0000'};
         if ($this->fail === $years) { throw new RuntimeException('Synthetic read failure.'); }
         // Recorded synthetic Text shape, including per-row currency (not just envelope currency).
-        $body = "Command={$command->value}\nErrCount=0\nDone=true\nCount=2\n";
-        foreach (['com', 'co.uk'] as $i => $tld) {
+        $body = "Command={$command->value}\nErrCount=0\nDone=true\nCount=3\n";
+        foreach (['com', 'co.uk', 'pro'] as $i => $tld) {
             $n = $i + 1;
-            $body .= "TLD$n=$tld\nCurrency$n={$this->currency}\nRegisterPrice$n=999.00\nResellerPriceRenew$n={$this->renew}\nRenewEnabled$n=true\nResellerPriceTran$n=12.0000\nTransferEnabled$n=false\n";
+            $body .= "TLD$n=$tld\nCurrency$n={$this->currency}\nRegisterPrice$n=999.00\nResellerPriceRenew$n={$this->renew}\nRenewEnabled$n=true\nResellerPriceTran$n=12.0000\nTransferEnabled$n={$this->transfer}\n";
             if (!$this->omit) { $body .= "ResellerPriceReg$n={$rate}\nRegisterEnabled$n={$this->enabled}\n"; }
         }
         return $body;
@@ -85,7 +86,7 @@ $enomWire = new class implements Transport {
 foreach ([Environment::Test, Environment::Live] as $environment) {
     $wireEnvironment = EnomEnvironment::from($environment->value);
     $binding = new AccountBinding('enom', 1, $environment, 'synthetic-account');
-    $driver = new EnomDriver(new EnomClient($binding, 'synthetic-account', 'placeholder-key', $enomWire), ['com', 'co.uk']);
+    $driver = new EnomDriver(new EnomClient($binding, 'synthetic-account', 'placeholder-key', $enomWire), ['com', 'co.uk', 'pro']);
     $feed = new EnomFeed($driver, new CatalogueFreshness(48));
     $enomWire->calls = [];
     $c = $context($binding); $rows = $indexed($feed->prices($c));
@@ -133,6 +134,14 @@ foreach ([Environment::Test, Environment::Live] as $environment) {
     same([[], true, false, false], [$facts->facts->registryFields, $facts->facts->renewalSafe, $facts->facts->requiresNameservers, $facts->facts->autoRenewOnly], 'Independent registry and renewal facts');
     same($oldAt, $rows['com']->costs['register:1']->observedAt, 'Facts do not freshen previous costs');
     same($clock->now(), $facts->facts->observedAt, 'Facts have their own observation age');
+    $enomWire->transfer = 'true';
+    $priced = $indexed($feed->prices($context($binding)));
+    $pro = $priced['pro']->costs;
+    same(['10.0010', '11.0000'], [$pro['register:1']->total, $pro['renew:1']->total], 'Enom still registers and renews .pro');
+    same('12.0000', $priced['com']->costs['transfer:1']->total, 'An ordinary transfer still adds a year');
+    same(false, $pro['transfer:1']->enabled, 'A priced .pro transfer cannot guarantee the paid year');
+    same([], $feed->facts('pro', $context($binding, 2))->facts->terms['transfer'], 'No .pro transfer term is offered');
+    $enomWire->transfer = 'false';
     $enomWire->renew = '0.0000';
     $missingRenew = $indexed($feed->prices($context($binding)));
     same(false, isset($missingRenew['com']->costs['renew:1']), 'Zero renewal price remains unknown');
@@ -170,7 +179,7 @@ foreach ([Environment::Test, Environment::Live] as $environment) {
     $enomWire->during = static function () use (&$currentBinding, $wrong): void { $currentBinding = $wrong; };
     $refuses(fn () => FeedRun::prices($feed, $context($binding), $guard));
     $enomWire->during = null; $currentBinding = $binding;
-    same(3, count(FeedRun::prices($feed, $context($binding), $guard)), 'Current bound run exposes observations only after the final guard');
+    same(4, count(FeedRun::prices($feed, $context($binding), $guard)), 'Current bound run exposes observations only after the final guard');
 }
 $nameSiloWire = new class implements DeadlineTransport {
     public array $calls = [];
