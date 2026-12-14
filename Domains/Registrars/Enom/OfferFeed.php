@@ -34,6 +34,15 @@ final class OfferFeed implements PricedFeed
         if ($read->status !== 'success') { throw new \DomainException('Offer feed read failed.'); }
         return $read->facts();
     }
+    /** Enom only renews these TLDs on transfer near expiry (article 201000065373). */
+    private static function transferAddsYear(string $tld): bool
+    {
+        foreach (['pro', 'uk', 'es'] as $family) {
+            if ($tld === $family || str_ends_with($tld, '.'.$family)) { return false; }
+        }
+        return !in_array($tld, ['ac', 'sh', 'ch', 'li', 'nl', 'sg', 'co.nz', 'net.nz', 'org.nz',
+            'com.au', 'net.au', 'org.au', 'com.pe'], true);
+    }
     public function prices(RequestContext $context): iterable
     {
         $this->reader->binding()->requireMatch($context->binding);
@@ -51,6 +60,7 @@ final class OfferFeed implements PricedFeed
                 if ($bucket === 1) { $actions['transfer'] = ['resellerpricetran', 'transferenabled', [1]]; }
                 foreach ($actions as $action => [$field, $flag, $terms]) {
                     $enabled = $row[$flag] ?? null;
+                    if ($action === 'transfer' && !self::transferAddsYear($tld)) { $enabled = false; }
                     $amount = PricingRule::wholesale($row[$field] ?? null);
                     // A complete sync withdraws any saved price omitted here.
                     if ($enabled === null || $enabled && ($amount === null || PricingRule::units($amount) < 1)) { continue; }

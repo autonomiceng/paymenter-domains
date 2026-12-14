@@ -84,6 +84,15 @@ $run('acceptance',['sell'=>['terms'=>['com'=>['transfer'=>true]]]]);
 same([1,1,(int)$binding->serverId],[(int)$policy()->register_enabled,(int)$policy()->transfer_enabled,(int)$policy()->server_id],'Transfers On allows transfers on the seller row and keeps registrations');
 expect($storefront->offer('com','transfer',1)!==null,'Transfers On makes a sold transfer purchasable');
 same(true,$offers->transfersOn('com'),'Customers see transfers for .com');
+// A registrar can withdraw the transfer term while staff still have transfers on.
+$setFacts($unsupported);
+commerceReject(fn()=>$storefront->offer('com','transfer',1));
+$refused=$storefront->check('example.com',true);
+same(['transfer_refused',true,false],[$refused['status'],$refused['support'],$refused['register']],'A withdrawn term refuses the transfer without offering a quote or registration');
+expect($storefront->offer('com','register',1)!==null,'Registration stays open when transfers stop');
+$choices=Paymenter\Extensions\Servers\Domains\Admin\Support\TldRegistrar::choices($tlds[0]->id,true,true);
+same(true,$choices[$binding->serverId]['disabled'],'Staff cannot select this registrar for transfers');
+$setFacts($facts);
 // The same explicit switch also updates Change registrar when it is turned off.
 $run('acceptance',['sell'=>['terms'=>['com'=>['transfer'=>false]]]]);
 same(0,(int)$policy()->transfer_enabled,'Transfers Off clears the selected registrar transfer flag');
