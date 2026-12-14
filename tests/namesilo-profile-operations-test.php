@@ -115,12 +115,13 @@ expect($makeProfiles()->hasProof($op),'A later absolute observation can have an 
 $op=$claim('profile-drift-placeholder.com');$op->fresh()->update(['policy'=>[...$op->policy,'synthetic_drift'=>true]]);
 try{$makeProfiles()->prepare($op,$context());throw new LogicException('Expected parent authority refusal');}catch(\Paymenter\Extensions\Servers\Domains\Services\ProfileAuthorityMismatch){}
 same(null,ProfileAttempt::load($op->id),'Stale parent cannot create a ledger authority');
-// Duplicate acknowledgements with exact readback cannot claim the same provider identity.
+// The same owner can prove the same ID on a second order while the first keeps the unique claim.
 $first=Operation::whereNotNull('profile_fingerprint')->firstOrFail();$providerId=ProfileAttempt::load($first->id)->providerId;
 $registration->id=(int)$providerId-1;$duplicate=$claim('profile-duplicate-placeholder.com');$before=$writes;
-$refuse(fn()=>$makeProfiles()->prepare($duplicate,$context()));
-same(['created',null],[ProfileAttempt::load($duplicate->id)->state(),$duplicate->fresh()->profile_fingerprint],'Duplicate provider identity cannot establish proof');
-$refuse(fn()=>$makeProfiles()->prepare($duplicate,$context()));same($before+1,$writes,'Duplicate identity never authorizes another create');
+$makeProfiles()->prepare($duplicate,$context());
+same(['verified',null],[ProfileAttempt::load($duplicate->id)->state(),$duplicate->fresh()->profile_fingerprint],'Second order proves its own reply without another claim');
+expect($makeProfiles()->hasProof($duplicate),'Reconstructed worker verifies the shared ID');
+same($before+1,$writes,'Shared identity needs one create for the new order');
 $owner=commerceUser();$cart=commerceCart($owner);$name=placeholderComFixtureName('profile-other-owner-placeholder.com');
 commerceAdd($cart,$nsProduct,$name);commerceCheckout($owner,$cart);
 $op=\Paymenter\Extensions\Servers\Domains\Models\Domain::where('domain',$name)->sole()->operations()->sole();
@@ -139,7 +140,9 @@ $rotated=new Illuminate\Encryption\Encrypter($rotatedKey,config('app.cipher'));$
 app()->instance('encrypter',$rotated);Illuminate\Database\Eloquent\Model::encryptUsing($rotated);config(['app.key'=>'base64:'.base64_encode($rotatedKey)]);
 try {
     $retain=static fn(Operation $op,$id)=>DB::transaction(fn()=>ProfileContactOperations::retainId(Operation::whereKey($op->id)->lockForUpdate()->firstOrFail(),$binding,$id));
-    $retain($first,$providerId);commerceReject(fn()=>$retain($duplicate,$providerId));
+    $retain($first,$providerId);$retain($duplicate,$providerId);
+    commerceReject(fn()=>$retain($op,$providerId));
+    commerceReject(fn()=>$retain($next,$providerId));
     same($first->profile_fingerprint,ProfileContactOperations::fingerprint($binding,$providerId),'Rotation preserves the retained index');
 } finally {
     app()->instance('encrypter',$encrypter);Illuminate\Database\Eloquent\Model::encryptUsing($encrypter);config(['app.key'=>$key]);

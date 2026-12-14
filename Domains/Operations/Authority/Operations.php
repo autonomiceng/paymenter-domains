@@ -107,7 +107,7 @@ final class Operations
             if (Operation::whereKey($op->id)->whereNull('profile_fingerprint')->toBase()->update(['profile_fingerprint' => $hash]) !== 1) {
                 throw new \DomainException('Profile identity changed.');
             }
-        } catch (\Illuminate\Database\QueryException) { throw new \DomainException('Contact profile is already assigned.'); }
+        } catch (\Illuminate\Database\UniqueConstraintViolationException) { throw new \DomainException('Contact profile is already assigned.'); }
         $op->forceFill(['profile_fingerprint' => $hash])->syncOriginalAttribute('profile_fingerprint');
     }
 

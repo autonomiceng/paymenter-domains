@@ -124,7 +124,7 @@ final class ProfileContactOperations
     {
         $r=$op->fresh();$s=$this->step($r,$op);$at=$s->observedAt;$now=$this->clock->now();
         if($s->state()!=='verified'||$at===null||$at>$now||$at<=$now->setTimezone(new \DateTimeZone('UTC'))->modify('-120 seconds')
-            ||$r->profile_fingerprint!==self::fingerprint($this->binding,$s->providerId)){throw new WriteHeld('contact_profile_proof_required');}
+            ||self::ownsFingerprint($r,self::fingerprint($this->binding,$s->providerId))!==true){throw new WriteHeld('contact_profile_proof_required');}
         return $s->providerId;
     }
     public static function fingerprint(AccountBinding $binding,#[\SensitiveParameter] string $id): string
@@ -134,13 +134,26 @@ final class ProfileContactOperations
         if(!is_string($key)||!preg_match('/^[a-f0-9]{64}$/D',$key)||!preg_match('/^[1-9][0-9]{0,19}$/D',$id)){throw new \DomainException('Profile index unavailable.');}
         return hash_hmac('sha256',$id,$key);
     }
+    /** Null means unclaimed. Only retainId may take that claim. Later requests need the first holding's owner on every read. */
+    public static function ownsFingerprint(Operation $r,string $hash): ?bool
+    {
+        if($r->profile_fingerprint!==null){return $r->profile_fingerprint===$hash;}
+        $current=$r->domain;
+        if($current?->user_id===null||$current->account_fingerprint!==$r->account_fingerprint){return false;}
+        $claim=Operation::where('server_id',$r->server_id)->where('profile_fingerprint',$hash)->first(['domain_id','account_fingerprint']);
+        if(!$claim){return null;}
+        return $claim->account_fingerprint===$r->account_fingerprint&&$claim->domain?->user_id===$current->user_id
+            &&$claim->domain->account_fingerprint===$r->account_fingerprint;
+    }
     /** Caller holds the current operation and account locks, after exact non-default readback. */
     public static function retainId(Operation $r,AccountBinding $binding,#[\SensitiveParameter] string $id): void
     {
         if(!DB::transactionLevel()||$r->server_id!==$binding->serverId||$r->account_fingerprint!==$binding->fingerprint){throw new \DomainException('Profile account changed.');}
         $hash=self::fingerprint($binding,$id);
-        if($r->profile_fingerprint===$hash){return;}
+        $owned=self::ownsFingerprint($r,$hash);
+        if($owned===true){return;}
         if($r->profile_fingerprint!==null){throw new \DomainException('Profile identity changed.');}
+        if($owned===false){throw new \DomainException('Contact profile is already assigned.');}
         Operations::profile($r,$hash);
     }
     private function authority(Operation $op,\Closure $work,?string $stage=null): mixed

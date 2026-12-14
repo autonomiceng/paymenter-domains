@@ -8,7 +8,11 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\ProfileAttempt;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, PurchaseSendState};
 use Paymenter\Extensions\Servers\Domains\Services\{ContactProfileHold, ContactStepRetries, RuntimeDispatch};
-use Paymenter\Extensions\Servers\Domains\Services\DomainSummaries;
+use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client, Driver};
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, TransportResponse};
 $makeEngine($binding,$exchange);
 $attacker = new class extends RegistrationTransport {
     public function attack($target, $op, $ctx): DriverResult { return $target->sendRegistration($op, $ctx, [], 'https://ote.namesilo.com/apibatch', 25000); }
@@ -37,13 +41,66 @@ same(null, $result->acquisitionAttempt()?->attempt(), 'Missing desired servers c
 same($op->safe_code, $result->safe_code, 'No unrecoverable hold is invented before owner setup');
 same($before, $registration->calls, 'No profile or purchase without desired servers');
 
-// NameSilo acknowledges creation before the new profile appears in the targeted listing.
-$makeEngine($binding, static function ($origin, $command, $params, $timeout) use ($exchange): string {
+// Each registration needs its own charge in NameSilo TEST history, even when the contact ID repeats.
+config(['domains.namesilo_account.environment' => 'test']);
+$history = new class implements DeadlineTransport {
+    public string $number, $date, $name, $expiry;
+    public function send($e, $c, $r, string $key): TransportResponse { throw new LogicException; }
+    public function sendWithin($e, $c, $r, string $key, int $ms): TransportResponse {
+        $order = ['order_number' => $this->number, 'order_date' => $this->date, 'method' => 'Account Funds', 'total' => '6.00'];
+        $reply = match ($r->command) {
+            'listOrders' => ['order' => [$order]],
+            'orderDetails' => $order + ['order_details' => [['description' => $this->name.' - Registration',
+                'years_qty' => '1', 'price' => '6.00', 'status' => 'Processed', 'subtotal' => '6.00']]],
+            'getDomainInfo' => ['created' => substr($this->date, 0, 10), 'expires' => $this->expiry,
+                'status' => 'Active', 'locked' => 'Yes', 'private' => 'No', 'auto_renew' => 'No'],
+            default => throw new LogicException('Only order and ownership reads permitted'),
+        };
+        return new TransportResponse(200, json_encode(['request' => ['operation' => $r->command], 'reply' => ['code' => 300, 'detail' => 'success'] + $reply]));
+    }
+};
+$readers = new RegistrarRegistry;
+$readers->register('namesilo', ['token'], $verifier, fn ($b, $c) => new Driver(new Client($b, $c['token'], $history), ['renew'], $clock, 120),
+    authenticator: new class implements \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator {
+        public function authenticate(\Paymenter\Extensions\Servers\Domains\Data\Environment $environment, array $credentials): void { /* Synthetic local authentication. */ }
+    });
+$reconcile = new OperationReconciliation($claims, new AccountBindings($readers), $clock);
+$complete = static function (Operation $op, string $number) use ($history, $reconcile, $clock, $assertRetained): void {
+    $assertRetained($op, []);
+    $sent = new DateTimeImmutable($op->acquisitionAttempt()->attempt()['dispatch_attempted_at']);
+    $history->date = $sent->setTimezone(new DateTimeZone('UTC'))->modify('+1 second')->format('Y-m-d H:i:s');
+    $history->expiry = $sent->modify('+1 year')->format('Y-m-d');
+    $history->name = $op->domain->domain;
+    $history->number = $number;
+    $clock->instant = $clock->now()->modify('+600 seconds');
+    $done = $reconcile->run($op->id);
+    same(['succeeded', 'active', $number, '6.00'], [$done->state, $done->domain->status, $done->provider_order_id,
+        $done->cost['actual']['amount'] ?? null], 'Own charge and ownership complete this paid registration');
+};
+$listed = true;
+$wire = static function ($origin, $command, $params, $timeout) use ($exchange, &$listed): string {
     $body = $exchange($origin, $command, $params, $timeout);
-    return $command === 'contactList' && $params !== []
+    if ($command === 'registerDomain') {
+        $reply = json_decode($body, true);
+        $reply['reply']['order_amount'] = '6.00';
+        return json_encode($reply);
+    }
+    return !$listed && $command === 'contactList' && $params !== []
         ? '{"request":{"operation":"contactList"},"reply":{"code":300,"contact":[]}}' : $body;
-});
+};
+$makeEngine($binding, $wire);
 $registration->calls = [];
+$first = $runRegistration($nsNew(placeholderComFixtureName('profile-first-placeholder.com')));
+same(['contactAdd', 'contactList', 'registerDomain', 'getDomainInfo'], $registration->calls, 'First order verifies and buys once');
+$complete($first, '901');
+$proof = ProfileAttempt::load($first->id);
+same('verified', $proof->state(), 'First order has its own profile proof');
+
+// The second add returns the same ID, but its listing is empty until the last scheduled check.
+$registration->id = (int) $proof->providerId - 1;
+$registration->calls = [];
+$listed = false;
+$makeEngine($binding, $wire);
 $op = $nsNew(placeholderComFixtureName('profile-composition-recovery-placeholder.com'));
 $held = $runRegistration($op)->fresh();
 $send = OperationAttempts::purchaseSend($held);
@@ -54,12 +111,24 @@ same(['contactAdd', 'contactList'], $registration->calls, 'Contact refusal reach
 same('created', ProfileAttempt::load($held->id)->state(), 'Contact ledger retains the received create reply');
 
 $dispatch = new RuntimeDispatch($clock);
-same(null, $dispatch->route($held, false), 'A scheduled contact read waits for its due time');
-$clock->instant = $clock->now()->modify('+'.ContactStepRetries::WAITS[0].' seconds');
-same('acquisition', $dispatch->route($held, false)[2] ?? null, 'The due check queues the original order');
-$makeEngine($binding, $exchange);
-$result = $engine->execute($held->id);
-$assertRetained($result, []);
-same(['contactAdd', 'contactList', 'contactList', 'registerDomain', 'getDomainInfo'], $registration->calls, 'Recovery verifies the saved contact before one purchase');
-same('verified', ProfileAttempt::load($held->id)->state(), 'Recovery verifies the same contact attempt');
+$expected = ['contactAdd', 'contactList'];
+foreach (ContactStepRetries::WAITS as $index => $wait) {
+    same(null, $dispatch->route($held, false), 'A scheduled contact read waits for its due time');
+    $clock->instant = $clock->now()->modify('+'.$wait.' seconds');
+    same('acquisition', $dispatch->route($held, false)[2] ?? null, 'The due check queues the original order');
+    $listed = $index === array_key_last(ContactStepRetries::WAITS);
+    $makeEngine($binding, $wire);
+    $held = $engine->execute($held->id)->fresh();
+    $expected[] = 'contactList';
+    if (!$listed) {
+        same($expected, $registration->calls, 'No early purchase or repeated add');
+        same('created', ProfileAttempt::load($held->id)->state(), 'First order proof cannot authorize the second purchase');
+    }
+}
+same([...$expected, 'registerDomain', 'getDomainInfo'], $registration->calls, 'Final check verifies the saved contact before one purchase');
+$complete($held, '902');
+$second = ProfileAttempt::load($held->id);
+same(['verified', $proof->providerId], [$second->state(), $second->providerId], 'Second order verifies the same ID');
+expect($second->observedAt > $proof->observedAt && $second->facts->token->attemptId !== $proof->facts->token->attemptId,
+    'Each purchase has its own dated proof and contact reply');
 $nativeSuccessful=true;echo "Native NameSilo registration scenario passed.\n";

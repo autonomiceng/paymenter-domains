@@ -5,6 +5,7 @@ $fixtureTransferRegistrars=['namesilo'];
 require __DIR__.'/Support/management-namesilo.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use Illuminate\Support\Facades\Cache;
+use Paymenter\Extensions\Servers\Domains\Data\{ManagementRequest,RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ManagementProfiles;
 // Each case starts from the one prepared NameSilo fixture with its own completed holding: profile staging and
 // association, delayed association, lost write and lost email acknowledgements, and a write-slot race retry.
@@ -30,6 +31,32 @@ $cases['contacts']=static function()use($holding,$submit,$management,$ms,$writes
     Cache::flush(); $ms->route='api'; $ms->apply=true; $newStage=$submit($d,$driver,'contact_profile',$input);
     same('succeeded',$management->run($newStage->id,$driver)->state,'Later matching profile stage');
     same($op->id,$management->request($user,$d->id,'contacts',$input,$stageNonce,$driver)->id,'Retry preserves original stage despite newer matching stage');
+};
+$cases['shared-profile']=static function()use($holding,$submit,$management,$ms,$writes,$clock,&$binding):void {
+    [$a,$driver,$original]=$holding('shared-a');
+    [$b]=$holding('shared-b');
+    $old=$original->payload['contacts']['registrant'];
+    $edited=[...$old,'email_address'=>'updated@example.com'];
+    $ms->profiles['800001']=array_combine(['first_name','last_name','company','address','address2','city','state','zip','country','email','phone'],array_values($old));
+    $ms->ids=array_fill_keys(['registrant','administrative','technical','billing'],'800001');
+    $expected=[$a->id=>$original->payload['contacts'],$b->id=>$original->payload['contacts']];
+    foreach ([[$a,'tech','technical'],[$b,'auxbilling','billing']] as [$d,$role,$wireRole]) {
+        $ms->next=900000; $ms->calls=[]; // Both adds return the same edited profile.
+        $op=$submit($d,$driver,'contacts',['role'=>$role,'contact'=>$edited]);
+        same('queued',$management->run($op->id,$driver)->state,'The edit first verifies its own contact');
+        Cache::flush();
+        same('succeeded',$management->run($op->id,$driver)->state,$role.' now uses the verified profile');
+        same(['contactAdd','contactDomainAssociate'],array_column($writes(),0),'No shared profile update or replay');
+        same(['domain'=>$d->domain,$wireRole=>'900001'],$writes()[1][1],'Only the selected role on this domain changes');
+        $expected[$d->id][$role]=$edited;
+        foreach ([$a,$b] as $domain) {
+            $request=new ManagementRequest($binding,'shared-read',$domain->domain,'discovery',[],domainId:$domain->id);
+            $ctx=new RequestContext($binding,RequestOrigin::Interactive,$clock->now()->modify('+120 seconds'),new RequestBudget(10),$clock);
+            $contacts=$driver->discover($request,$ctx)['settings']['contacts'];
+            same($expected[$domain->id],$contacts['facts']['contacts'],'Both domains retain every unedited contact field and role');
+        }
+        Cache::flush();
+    }
 };
 $cases['delayed-profile']=static function()use($holding,$submit,$management,$ms,$clock):void {
     [$d,$driver,$original]=$holding('delayed-profile'); $input=['role'=>'tech','contact'=>$original->payload['contacts']['tech']];

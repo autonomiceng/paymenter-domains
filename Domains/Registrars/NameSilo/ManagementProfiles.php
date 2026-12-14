@@ -58,7 +58,7 @@ final class ManagementProfiles
             ->filter(fn ($peer) => self::profileKey($peer->policy['management']['input'] ?? null) === $key);
         if ($users->count() !== 1 || $users->first()->operation_key !== $r->key) { throw new \DomainException('Profile staging already consumed.'); }
         $id = $op->managementAttempt()?->ack['profile_id'] ?? null;
-        if (!is_string($id) || $op->profile_fingerprint !== ProfileContactOperations::fingerprint($r->binding, $id)) {
+        if (!is_string($id) || ProfileContactOperations::ownsFingerprint($op, ProfileContactOperations::fingerprint($r->binding, $id)) !== true) {
             throw new \DomainException('Profile evidence changed.');
         }
         return $id;

@@ -16,8 +16,14 @@ A returned ID is retained as the attempt's reply before readback, even after the
 all normalized fields and non-default status, then verify the ID on the original operation.
 Reconstruction requires the unchanged, still-live funded parent claim; this service neither
 reclaims a held acquisition nor installs a recovery runner.
-Proof expires after 120 seconds and is refreshed by readback alone; each readback appends a dated observation. A nullable unique server/profile fingerprint on the operation prevents another command from
-claiming that provider ID. The encrypted random account index key is independent of APP_KEY.
+Purchase proof expires after 120 seconds. Each exact readback appends a dated observation.
+
+NameSilo can return the same contact ID for several domains. The first operation to verify it
+keeps the unique server and profile fingerprint. The encrypted account index key is independent
+of APP_KEY. A later operation leaves its fingerprint null and must match the first operation's
+account and immutable holding owner at verification and on every use. Each operation still needs
+its own creation reply and exact readback. An edit uses `contactAdd` and `contactDomainAssociate`
+for the selected domain and roles. It never updates a shared profile in place.
 
 Unknown execution (a sealed attempt with no reply, or the worker's unknown reply) holds because no returned ID exists and account inventory cannot safely
 identify which contact was created. A sealed attempt proven locally unsent retains that proof
