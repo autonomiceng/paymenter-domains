@@ -8,7 +8,8 @@ use Paymenter\Extensions\Servers\Domains\Data\{Action, Query as DomainQuery, Ren
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories;
 
-$keys = array_flip(['usnc','usap','us_nexus','us_purpose','global_cc_us']);
+commerceEstablishedOwner($user, $now);
+$keys = array_flip(['app_agree','usnc','usap','us_nexus','us_purpose','global_cc_us']);
 foreach ([$bindingFor(0), $bindingFor(1)] as $binding) {
     $enom = $binding->registrarKey === 'enom';
     $name = $binding->registrarKey.'-placeholder.us';
@@ -35,6 +36,7 @@ foreach ([$bindingFor(0), $bindingFor(1)] as $binding) {
         require_once __DIR__.'/Support/render-artifacts.php';
         writeRenderArtifact($out.'/checkout-us.html','<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>'.$checkout.'</body></html>');
     }
+    same(0, storefrontDom(view('domains::cart-notice')->render())->query('//a[@href="https://web.dev/articles/enable-https"]')->length, 'No HTTPS notice on ordinary names');
     $other = [];
     if ($enom) {
         $second = commerceAdd($cart,$native->product($tld,'register'),'second-placeholder.us');
@@ -76,5 +78,40 @@ foreach ([$bindingFor(0), $bindingFor(1)] as $binding) {
     same($expected,$sent[$enom?'Purchase':'registerDomain']??null,'Registration sends the frozen choices');
     if (!$enom) { same($expected,$sent['contactAdd'],'Fresh contact also carries the nexus'); }
     same('pending',$result->state,'Accepted registration awaits charge proof');
+    $cart = commerceCart($user);
+    $app = appOffer($fixturePorts, $binding, $now, 'register');
+    $dev = registryOffer($fixturePorts, $binding, $now, 'register', 'dev', []);
+    $appName = $binding->registrarKey.'-placeholder.app';
+    $devName = $binding->registrarKey.'-placeholder.dev';
+    $ordinary = placeholderComFixtureName($binding->registrarKey.'-placeholder.com');
+    commerceAdd($cart, $nsProduct, $ordinary);
+    commerceAdd($cart, $native->product($app, 'register'), $appName);
+    commerceAdd($cart, $native->product($dev, 'register'), $devName);
+    app('request')->cookies->set('cart', $cart->ulid);
+    Illuminate\Support\Once::flush();
+    $dom = storefrontDom(view('domains::cart-notice')->render());
+    $notice = $dom->query('//div[@role="note"][.//a[@href="https://web.dev/articles/enable-https"]]');
+    same(1, $notice->length, 'One registry notice with setup help for the order');
+    $text = $notice->item(0)->textContent;
+    expect(str_contains($text, $appName) && str_contains($text, $devName) && !str_contains($text, $ordinary), 'Only affected names appear in the notice');
+    foreach (['HTTPS','valid certificate','HSTS preload'] as $term) { expect(str_contains($text, $term), 'Required registry disclosure'); }
+    $before = App\Models\Invoice::count();
+    $page = Livewire\Livewire::actingAs($user)->withCookies(['cart'=>$cart->ulid])->test(App\Livewire\Cart::class)->set('use_credits',false);
+    $page->call('checkout')->assertDispatched('notify');
+    same($before, App\Models\Invoice::count(), 'A theme without the disclosure cannot invoice this order');
+    $page->call('checkout', $input)->assertHasNoErrors();
+    $op = Domain::where('domain',$appName)->sole()->operations()->sole();
+    $expected = $enom ? ['app_agree'=>'Yes'] : [];
+    same($expected, $op->payload['registry'], 'Only the stated acknowledgement is frozen');
+    same([], Domain::where('domain',$devName)->sole()->operations()->sole()->payload['registry'], 'No inferred field on a second name');
+    App\Helpers\ExtensionHelper::addPayment($op->invoice_id, null, App\Models\Invoice::findOrFail($op->invoice_id)->total);
+    $sent = [];
+    Illuminate\Support\Facades\Cache::forget('domains-write-slot:'.$binding->fingerprint);
+    $result = $runRegistration($op->fresh());
+    same('pending', $result->state, $binding->registrarKey.' .app registration awaits charge proof: '.$result->safe_code);
+    same($expected, $sent[$enom?'Purchase':'registerDomain']??null, 'Registration sends only the required acknowledgement');
+    if (!$enom) { same([], $sent['contactAdd'], 'No acknowledgement on NameSilo profiles'); }
+    [, $renew] = RegistrarFactories::renewalCommand($binding)(RenewalStatus::Ordinary, new DomainQuery($appName, Action::Renew, 1));
+    same([], array_intersect_key($renew, $keys), 'No acknowledgement on renewal');
 }
 $nativeSuccessful=true;echo "Native .us registration and renewal parameters passed.\n";

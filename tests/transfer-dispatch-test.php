@@ -36,14 +36,14 @@ require_once __DIR__.'/Support/storefront.php';
 storefrontViews();
 $send = $exchange;
 $exchange = static function ($origin, $command, $parameters, $timeout) use ($send, &$sent) {
-    $sent[$command] = array_intersect_key($parameters, array_flip(['UseContacts','us_nexus','us_purpose','global_cc_us','usnc','usap']));
+    $sent[$command] = array_intersect_key($parameters, array_flip(['UseContacts','app_agree','us_nexus','us_purpose','global_cc_us','usnc','usap']));
     return $send($origin, $command, $parameters, $timeout);
 };
 foreach (['enom','namesilo'] as $i=>$registrar) {
     $makeTransfer($i);
     $enom = $registrar === 'enom';
     $sent = [];
-    App\Models\Server::findOrFail($binding->serverId)->settings()->where('key','domains_transfer_endings')->sole()->update(['value'=>'com,us']);
+    App\Models\Server::findOrFail($binding->serverId)->settings()->where('key','domains_transfer_endings')->sole()->update(['value'=>'com,us,app']);
     $tld = usOffer($fixturePorts, $binding, $now, 'transfer');
     $name = $registrar.'-placeholder.us';
     $cart = commerceCart($user);
@@ -82,5 +82,19 @@ foreach (['enom','namesilo'] as $i=>$registrar) {
         same($expected, $sent['contactAdd'], 'The verified profile carries the frozen nexus');
         same($expected, $sent['transferDomain'], 'The transfer uses the same nexus as the profile');
     }
+    $makeTransfer($i);
+    $tld = appOffer($fixturePorts, $binding, $now, 'transfer');
+    $name = $registrar.'-placeholder.app';
+    $cart = commerceCart($user);
+    commerceAdd($cart, $native->product($tld,'transfer'), $name);
+    $sent = [];
+    Livewire\Livewire::actingAs($user)->withCookies(['cart'=>$cart->ulid])->test(App\Livewire\Cart::class)
+        ->set('use_credits',false)->call('checkout', ['contact'=>commerceOrderContact($user)])->assertHasNoErrors();
+    $op = Paymenter\Extensions\Servers\Domains\Models\Domain::where('domain',$name)->sole()->operations()->sole();
+    $prepareTransfer($op);
+    $result = $engine->execute($op->id);
+    same('pending', $result->state, 'HTTPS transfer awaits completion: '.$result->safe_code);
+    same($enom ? ['UseContacts'=>0,'app_agree'=>'Yes'] : [], $sent[$enom?'TP_CreateOrder':'transferDomain']??null,
+        'Only Enom requests the HTTPS acknowledgement');
 }
 echo "Transfer dispatch, .us registry fields, RDAP provenance and order references passed.\n"; $nativeSuccessful=true;

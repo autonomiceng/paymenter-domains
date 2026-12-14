@@ -71,6 +71,11 @@ final class CartCheckoutRefresh
                     $returnEarly();
                     return;
                 }
+                if ($params === [] && RegistryInputs::httpsLines($lines)) {
+                    $component->notify('This cart can’t show the HTTPS requirements. Contact the store to order these domains.', 'error');
+                    $returnEarly();
+                    return;
+                }
                 if ($params !== []) { OrderContact::begin(Auth::user(), $params[0] ?? null); }
                 foreach ($lines as $item => ['tld'=>$tld, 'action'=>$action]) {
                     OrderContact::capture(Auth::user(), $tld, $action, $item);

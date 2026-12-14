@@ -254,8 +254,9 @@ class CartAdmission
         foreach (NativeCart::items() as $item) {
             $mapping = $this->native->mapping($item->product, $item->plan);
             if (!$mapping) { continue; }
-            $lines[$item->id] = ['tld'=>$this->catalogue()->contactTld($mapping['tld']),
-                'action'=>$mapping['action'], 'name'=>$mapping['tld']->tld === 'us' ? $this->name($item, $mapping) : null];
+            $tld = $this->catalogue()->contactTld($mapping['tld']);
+            $named = $tld->tld === 'us' || in_array($tld->tld, CanonicalName::HTTPS_REQUIRED, true);
+            $lines[$item->id] = ['tld'=>$tld, 'action'=>$mapping['action'], 'name'=>$named ? $this->name($item, $mapping) : null];
         }
         return $lines;
     }

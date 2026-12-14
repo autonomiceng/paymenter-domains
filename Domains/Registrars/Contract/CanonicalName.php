@@ -5,6 +5,9 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Contract;
 
 final class CanonicalName
 {
+    public const HTTPS_REQUIRED = ['app','boo','channel','dad','day','dev','eat','esq','fly','foo','here',
+        'ing','meme','mov','new','nexus','page','phd','prof','rsvp','zip'];
+
     /** Syntax only; premium/registry eligibility remains a separate admission gate. */
     public static function normalize(#[\SensitiveParameter] string $input): string
     {
