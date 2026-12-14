@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Services\WriteFeatures;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 Queue::fake(); $management = new DomainManagement($readBindings, $clock, new WriteFeatures(management:true), true);
 $ms = (object) ['calls'=>[], 'ns'=>['ns1.provider.example.net','ns2.provider.example.net'], 'locked'=>true, 'privacy'=>false, 'renew'=>false,
-    'glue'=>[], 'ids'=>[], 'profiles'=>[], 'next'=>900000, 'apply'=>true, 'fault'=>'', 'during'=>null, 'route'=>'api'];
+    'glue'=>[], 'ids'=>[], 'domainIds'=>[], 'profiles'=>[], 'next'=>900000, 'apply'=>true, 'fault'=>'', 'during'=>null, 'route'=>'api'];
 $managementExchange = static function ($origin, $cmd, $p, $timeout) use ($ms): string {
     same(0, DB::transactionLevel(), 'Management I/O outside locks');
     same('https://ote.namesilo.com/'.$ms->route, $origin, 'Fixed origin and caller route');
@@ -20,7 +20,7 @@ $managementExchange = static function ($origin, $cmd, $p, $timeout) use ($ms): s
     if ($cmd === 'getDomainInfo') {
         $reply += ['created'=>'2020-01-01','expires'=>'2028-01-01','status'=>$ms->fault==='owner'?'Pending':'Active',
             'locked'=>$ms->locked?'Yes':'No', 'private'=>$ms->privacy?'Yes':'No', 'auto_renew'=>$ms->renew?'Yes':'No',
-            'nameservers'=>array_map(fn($ns)=>['nameserver'=>$ns],$ms->ns), 'contact_ids'=>$ms->ids];
+            'nameservers'=>array_map(fn($ns)=>['nameserver'=>$ns],$ms->ns), 'contact_ids'=>$ms->domainIds[$p['domain']] ?? $ms->ids];
     } elseif ($cmd === 'listRegisteredNameServers') {
         // Published wire JSON repeats ip keys, rather than returning an address array.
         $hosts=array_map(static fn($host,$ips)=>'{"host":'.json_encode($host).','.implode(',',array_map(static fn($ip)=>'"ip":'.json_encode($ip),$ips)).'}',array_keys($ms->glue),array_values($ms->glue));
@@ -37,7 +37,7 @@ $managementExchange = static function ($origin, $cmd, $p, $timeout) use ($ms): s
             'changeNameServers' => $ms->ns=array_values(array_filter($p,fn($k)=>preg_match('/^ns[0-9]+$/D',$k),ARRAY_FILTER_USE_KEY)),
             'domainLock' => $ms->locked=true, 'domainUnlock' => $ms->locked=false,
             'addPrivacy' => $ms->privacy=true, 'removePrivacy' => $ms->privacy=false, 'removeAutoRenewal' => $ms->renew=false,
-            'contactDomainAssociate' => $ms->ids=array_replace($ms->ids,array_diff_key($p,['domain'=>true])),
+            'contactDomainAssociate' => $ms->domainIds[$p['domain']]=array_replace($ms->domainIds[$p['domain']] ?? $ms->ids,array_diff_key($p,['domain'=>true])),
             'addRegisteredNameServer','modifyRegisteredNameServer' => $ms->glue[$p['new_host']]=array_values(array_filter($p,fn($key)=>preg_match('/^ip[0-9]+$/D',$key),ARRAY_FILTER_USE_KEY)),
             'deleteRegisteredNameServer' => $ms->glue=array_diff_key($ms->glue,[$p['current_host']=>true]),
             'retrieveAuthCode' => null, default => throw new LogicException('Unexpected management write'),
