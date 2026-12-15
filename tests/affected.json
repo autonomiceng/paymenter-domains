@@ -22,6 +22,7 @@
   ],
   "explicit": {
     "tests/Support/demo-console.php": ["tests/test_installed_package_fresh.py"],
+    "tests/Support/RenewalFixture.php": ["tests/test_package.py", "tests/test_installed_package_fresh.py"],
     "Domains/Catalogue/Staff/TestOfferFacts.php": ["tests/runtime-presenter-test.php"],
     "tests/Support/consumer-checkout.php": ["tests/consumer-checkout-test.php"],
     "tests/Support/consumer-service.php": ["tests/consumer-service-test.php"],
