@@ -119,19 +119,19 @@ def upload(root, package, receipt):
 
 
 def schema_step_source(parent):
-    """The runtime as a release after launch would ship it: the baseline frozen at today's shape and one test-only
-    step after it that adds a column to operations. Returns the new Domains directory inside PARENT."""
+    """Add a test migration and change only the current operations definition in the copied package."""
     source = parent / "Domains"
     shutil.copytree(ROOT / "Domains", source)
     shutil.copyfile(SCHEMA_STEP / (SCHEMA_STEP_NAME + ".php"), source / "database/migrations" / (SCHEMA_STEP_NAME + ".php"))
     shutil.copyfile(SCHEMA_STEP / "ProbeOperationSchema.php", source / "Installation/ProbeOperationSchema.php")
     registry = source / "Installation/Registry.php"
     text = registry.read_text()
-    listed = re.search(r"public const SCHEMAS = \[(.*?)\];", text, re.S)
-    baseline = "public const BASELINE_SCHEMAS = self::SCHEMAS;"
-    if not listed or baseline not in text or not re.search(r"\bOperationSchema::class,", listed[1]):
+    updated, count = re.subn(
+        r"(public const SCHEMAS = \[[^;]*?\s)OperationSchema::class,",
+        r"\1ProbeOperationSchema::class,",
+        text,
+    )
+    if count != 1:
         raise ValueError("Registry layout changed; update the schema step fixture.")
-    current = re.sub(r"\bOperationSchema::class,", "ProbeOperationSchema::class,", listed[1])
-    text = text.replace(baseline, "public const BASELINE_SCHEMAS = [" + listed[1] + "];")
-    registry.write_text(text.replace(listed[0], "public const SCHEMAS = [" + current + "];"))
+    registry.write_text(updated)
     return source

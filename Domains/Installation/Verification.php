@@ -15,7 +15,7 @@ final class Verification
     public const PAUSED = 'Ordering is paused for maintenance. Please try again in a few minutes.';
     public const PAUSED_STAFF = 'Orders are paused because a Domains database step is not recorded. Upload the Domains package again to finish the upgrade; if that refuses, restore the backup taken before it.';
 
-    /** Package identity and repaired physical shape from the last complete check in this process, before its migration was recorded. */
+    /** Package identity and physical shape from the last check against the current definitions. */
     private static ?array $checked = null;
 
     public static function run(): void
@@ -40,7 +40,7 @@ final class Verification
         }
         SchemaVerifier::batch(static function () use ($shape): void { foreach ($shape as $table => $schema) { $schema::verifyTable($table); } });
         // Only a check of the current shape can stand for the record finish() writes.
-        if ($shape === Registry::current()) { self::$checked = ['version'=>$version, 'schema'=>SchemaVerifier::fingerprint()]; }
+        if ($history === null) { self::$checked = ['version'=>$version, 'schema'=>SchemaVerifier::fingerprint()]; }
     }
 
     /** Record exactly what the full check saw; an unchecked or changed shape takes the full check first. */

@@ -20,14 +20,11 @@ abstract class TableSchema
     {
         $definitions = static::definitions();
         $owned = Installer::recovering();
-        $present = self::requireWhole(array_keys($definitions), $owned);
+        self::requireWhole(array_keys($definitions), $owned);
         foreach ($definitions as $table => $definition) {
             if (!Schema::hasTable($table)) {
                 Schema::create($table, $definition);
             }
-        }
-        if (!$present || $owned) {
-            static::seed();
         }
         // The owning fresh install's baseline migration verifies every registered table once, after all are created.
         if (!$owned) {
@@ -35,17 +32,14 @@ abstract class TableSchema
         }
     }
 
-    /** The present tables. Outside owned recovery, some but not all of them present is a partial retained schema. */
-    protected static function requireWhole(array $tables, bool $owned): array
+    /** Outside owned recovery, refuse a partial retained schema before creating any tables. */
+    protected static function requireWhole(array $tables, bool $owned): void
     {
         $present = array_filter($tables, Schema::hasTable(...));
         if ($present && count($present) !== count($tables) && !$owned) {
             throw new \RuntimeException('Partial retained Domains schema.');
         }
-        return $present;
     }
-
-    protected static function seed(): void {}
 
     public static function verify(): void
     {

@@ -201,12 +201,10 @@ Never point the new package at the old database.
 
 ### Schema steps after launch
 
-Freeze the baseline in the launch release. `Registry::BASELINE_SCHEMAS` then stops
-being `self::SCHEMAS`: copy the definitions and seeds of each class it lists into
-classes only the baseline uses, list those, and never edit them or the baseline
-migration again. The feature classes in `Registry::SCHEMAS` keep describing the
-current shape. Every later change to them ships, in the same release, as a new
-migration after the baseline:
+The November baseline uses the frozen definitions in `Domains/Installation/Baseline/`
+and seeds no rows. Keep those definitions, `Registry::BASELINE_SCHEMAS` and the
+baseline migration unchanged. Keep `Registry::SCHEMAS` current and ship each
+later change with a new migration after the baseline.
 
 - Its name has a later date and contains `domains`. It extends `Installation\SchemaChange`.
 - `apply()` makes the change. `schemas()` lists classes defining each table the step
