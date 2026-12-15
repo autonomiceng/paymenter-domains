@@ -95,6 +95,10 @@ $worker->accountTurn($b->serverId);
 same(5, count($wire->calls), 'Warm account feed is reused without another read');
 $worker->sync($b, RequestOrigin::Background); $worker->accountTurn($b->serverId);
 same(5, count($wire->calls), 'Repeated background hints reuse a warm account feed');
+$due = $worker->status($b)['due_at'];
+same($worker->status($b)['succeeded_at'] + 86400, $due, 'A successful feed is next due 24 hours later');
+$clock->time = $clock->time->setTimestamp($due); $worker->sync($b, RequestOrigin::Background); $worker->accountTurn($b->serverId);
+same(10, count($wire->calls), 'The scheduled hint reads the account feed once it is due');
 expect(Tld::where('server_id', $b->serverId)->where('tld', 'co.uk')->exists(), 'An unpriced discovered suffix is retained for cold search');
 same(false, $reader->loadBatch([new Query($b, ['co.uk'], 'register')], Context::Public)[0][0]->decision->available,
     'Discovery alone cannot publish or select a suffix');
