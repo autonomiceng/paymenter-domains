@@ -145,6 +145,10 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway implements \Pay
         return isset(self::$openPayments[(int)$invoice->id]);
     }
     public function invoiceReversalSummary(\App\Models\Invoice $invoice):array {throw new LogicException('Domains does not read the reversal summary');}
+    public function refundPayment(\App\Models\Invoice $invoice,int $transactionId,string $key,int $minor,string $reason):array {
+        $intent=$invoice->transactions()->findOrFail($transactionId)->transaction_id;
+        return $this->allocateReceiptReturn($invoice,$intent,$key,$minor);
+    }
     /** Reserves under the caller's scope and sends after commit, as AE Stripe does. The native receipt stands in for AE's record. */
     public function allocateReceiptReturn(\App\Models\Invoice $invoice,string $receipt,string $key,int $minor):array {
         expect($key!=='excess','Domains must never allocate the gateway-owned closed return');

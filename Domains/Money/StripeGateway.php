@@ -59,7 +59,10 @@ final readonly class StripeGateway
     public const REFUND_UNAVAILABLE = 'Staff refunds are unavailable. Restore a compatible AE Stripe gateway, then refresh the invoice.';
     public function refundPayment(Invoice $invoice,int $paymentId,string $key,int $minor,string $reason): array
     {
-        if(!method_exists($this->gateway,'refundPayment')){throw new \DomainException(self::REFUND_UNAVAILABLE);}
+        // Older installations may load a ReceiptOwner version without this command.
+        if (!method_exists($this->gateway,'refundPayment')) {
+            throw new \DomainException(self::REFUND_UNAVAILABLE);
+        }
         return $this->gateway->refundPayment($invoice,$paymentId,$key,$minor,$reason);
     }
     public function facts($invoice,bool $locked): array { return $this->gateway->receiptPostingFacts($invoice,$locked); }
