@@ -7,11 +7,10 @@ require __DIR__.'/Support/enom-catalogue-wire.php';
 require __DIR__.'/Support/staff-panel.php';
 require __DIR__.'/Support/offer-generation.php';
 use App\Models\{Server,Setting};
-use Illuminate\Support\Facades\{Artisan,Auth,DB};
+use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts,CallerRouting,CatalogueActivation,Context,Edit,Facts,FactsObserved,OfferScheduler,OfferState,Query,TermSupport};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TestSetup;
-use Paymenter\Extensions\Servers\Domains\Console\TestPrepare;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,Installation,Runtime};
@@ -32,9 +31,9 @@ $GLOBALS['catalogueBulk']=static fn($years)=>['com'=>['10.00','8.95','10.00']];$
 $ports=CallerPorts::routed();$scheduler=OfferScheduler::routed();$worker=CallerRouting::resolve(OfferWork::class);
 // A configured account has queued its first feed, but no worker has read it yet.
 same(['state'=>'queued'],$scheduler->status($b),'Fresh account feed has no current generation');
-Artisan::registerCommand(new TestPrepare);
-$code=Artisan::call('domains:test-prepare',['server'=>$server->id,'endings'=>['net:1'],'--staff'=>$staff->email]);
-$out=Artisan::output();
+$console = (require __DIR__.'/Support/demo-console.php')();
+$code=$console->call('domains:test-prepare',['server'=>$server->id,'endings'=>['net:1'],'--staff'=>$staff->email]);
+$out=$console->output();
 expect($code===1&&str_contains($out,'The account feed has no .net ending')&&str_contains($out,'Name an ending this Enom TEST account offers'),
     'Prepare reads the first feed and refuses only the unavailable ending with its fix: '.trim($out));
 $status=$scheduler->status($b);

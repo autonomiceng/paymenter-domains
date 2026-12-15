@@ -129,6 +129,13 @@ class InstalledFixtureTests(unittest.TestCase):
 
 
 class PackageTests(unittest.TestCase):
+    def test_release_contains_only_the_production_console(self):
+        with tempfile.TemporaryDirectory(prefix='domains-console-') as temp:
+            receipt = builder.build(ROOT/'Domains', Path(temp))
+            with zipfile.ZipFile(Path(temp)/receipt['archive']) as package:
+                self.assertEqual({name for name in package.namelist() if name.startswith('Domains/Console/')},
+                                 {'Domains/Console/ClearNativeExpiry.php', 'Domains/Console/PriceMatch.php'})
+
     def test_synthetic_package_is_reproducible_with_verified_member_manifest(self):
         with tempfile.TemporaryDirectory(prefix='domains-package-test-') as temp:
             root = Path(temp)
