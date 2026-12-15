@@ -6,7 +6,8 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{Action,Disposition,Query,RequestBudget,RequestContext,RequestOrigin,SaleSelection};
+use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin, SaleSelection};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{EligibilityReceipt, RegistrationAvailability};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 
 /** Short-lived server-side read evidence. A receipt never replaces locked seller admission. */
@@ -19,8 +20,6 @@ class CheckoutEligibility
     protected function catalogue(): AcquisitionOffers
     { return CallerRouting::resolve(AcquisitionOffers::class) ?? throw new \DomainException(FreshInstallation::MESSAGE); }
 
-    // Reserve time for the remaining batch, pacing waits and native lock acquisition.
-    private const REFRESH_HEADROOM_SECONDS = 60;
     public function __construct(private readonly AccountBindings $bindings, private readonly Clock $clock, private readonly ?TransferPrecheck $transfers = null) {}
 
     /** Registration refreshes share one bounded read per cart/name/account/offer. */
@@ -29,7 +28,7 @@ class CheckoutEligibility
         if (DB::transactionLevel() !== 0) { throw new \LogicException(self::CART_LOCKED); }
         $batch?->remainingMilliseconds();
         $receipt = Cache::get('domains.checkout.'.$token);
-        if (is_array($receipt) && ($receipt['identity'] !== $identity || $receipt['name'] !== $name)) {
+        if (is_array($receipt) && !EligibilityReceipt::matches($receipt, $name, $identity)) {
             throw new \DomainException('Domain check does not match this cart.');
         }
         if ($this->reusable($token, $name, $selection, $identity)) { return $token; }
@@ -49,11 +48,7 @@ class CheckoutEligibility
         try {
             $previous = $this->require($token, $name, $identity, true);
             $receipt = Cache::get('domains.checkout.'.$token);
-            if ($selection->action === 'register' && (!is_array($receipt)
-                || $receipt['expires'] <= $this->clock->now()->getTimestamp() + self::REFRESH_HEADROOM_SECONDS)) { return false; }
-            $old = get_object_vars($previous); $current = get_object_vars($selection);
-            unset($old['priceRevision'], $current['priceRevision']);
-            return $old === $current && $previous->priceRevision <= $selection->priceRevision;
+            return EligibilityReceipt::reusable($receipt, $previous, $selection, $this->clock);
         } catch (\DomainException) { return false; }
     }
 
@@ -73,7 +68,7 @@ class CheckoutEligibility
                 if ($e instanceof EligibilityUnconfirmed) { Cache::put($key, ['refusal'=>'eligibility_unconfirmed','registrar_code'=>$e->registrarCode], 10); }
                 throw $e;
             }
-            Cache::put($key, $token, 300);
+            Cache::put($key, $token, EligibilityReceipt::LIFETIME_SECONDS);
             return $token;
         };
         try { return Cache::lock($key.'.lock', 30)->block($batch ? min(12, $batch->remainingMilliseconds() / 1000) : 12, $read); }
@@ -98,20 +93,12 @@ class CheckoutEligibility
                 new RequestContext($driver->binding(), RequestOrigin::Interactive, $deadline, new RequestBudget(3), $this->clock, Runtime::limiter()));
             $batch?->remainingMilliseconds();
         } else {
-        $deadline = $started->modify('+'.min(10000, $batch?->remainingMilliseconds() ?? 10000).' milliseconds');
-        $result = $driver->availability(new Query($name, Action::Register, $selection->term),
-            new RequestContext($driver->binding(), RequestOrigin::Interactive, $deadline, new RequestBudget(1), $this->clock, Runtime::limiter()));
-        $batch?->remainingMilliseconds();
-        if ($batch && $deadline < $started->modify('+10 seconds') && $this->clock->now() >= $deadline) { throw new CheckoutRefreshTimeout; }
-        $driver->binding()->requireMatch($result->binding);
-        if ($result->disposition !== Disposition::Accepted || $result->evidence()->premium !== false || $result->evidence()->available !== true
-            || !$result->evidence()->allowsRegistrationTerm($selection->term)
-            || $this->clock->now() >= $deadline) { throw new EligibilityUnconfirmed($result->registrarCode); }
+            RegistrationAvailability::check($name, $selection, $driver, $this->clock, $started, $batch);
         }
         $this->catalogue()->validate($selection, name: $name);
         $token = bin2hex(random_bytes(32));
-        Cache::put('domains.checkout.'.$token, ['transfer' => $transfer, 'identity' => $identity, 'selection' => get_object_vars($selection),
-            'name' => $name, 'observed' => $started->getTimestamp(), 'expires' => $started->modify('+5 minutes')->getTimestamp()], 300);
+        Cache::put('domains.checkout.'.$token, EligibilityReceipt::issue($name, $selection, $identity, $transfer, $started),
+            EligibilityReceipt::LIFETIME_SECONDS);
         return $token;
     }
 
@@ -119,12 +106,7 @@ class CheckoutEligibility
     {
         if (!preg_match('/^[a-f0-9]{64}$/D', $token)) { throw new \DomainException('Refresh the domain check.'); }
         $receipt = Cache::get('domains.checkout.'.$token);
-        $now = $this->clock->now()->getTimestamp();
-        if (!is_array($receipt)) { throw new CheckoutCheckExpired; }
-        if ($receipt['identity'] !== $identity || $receipt['name'] !== $name || $receipt['observed'] > $now) { throw new \DomainException('Refresh the domain check.'); }
-        if ($receipt['expires'] <= $now) { throw new CheckoutCheckExpired; }
-        if ($receipt['comparison'] ?? false) { throw new CheckoutCheckExpired; }
-        $s = new SaleSelection(...$receipt['selection']);
+        $s = EligibilityReceipt::selection($receipt, $name, $identity, $this->clock->now()->getTimestamp());
         if ($locked) {
             // Under the caller's native locks this refuses a changed published price or price revision, so a
             // changed amount requires a new customer check.

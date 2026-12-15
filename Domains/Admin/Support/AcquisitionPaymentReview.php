@@ -8,7 +8,7 @@ use Filament\Forms\Components\{Checkbox,Hidden,Textarea};
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\{Auth,Log};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\AcquisitionPaymentReviews;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionPaymentReviews;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 /** Retained payment discrepancy and audited acknowledgement, with no financial disposition. */
 final class AcquisitionPaymentReview

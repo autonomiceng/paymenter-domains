@@ -26,7 +26,7 @@ final readonly class StaffGrants
         abort_unless($current!==null && $current->hasPermission(Staff::VIEW),403);
         $manage=$current->hasPermission('admin.domains.manage'); $fund=$current->hasPermission('admin.domains.fund');
         return new self($costs=$current->hasPermission(Staff::COSTS),$current->hasPermission(Staff::METADATA),$policy=$current->hasPermission(Staff::POLICY),
-            $costs&&$manage&&$fund,\Paymenter\Extensions\Servers\Domains\Services\AcquisitionPaymentReviews::allowed($current),
+            $costs&&$manage&&$fund,\Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionPaymentReviews::allowed($current),
             $policy&&$current->hasPermission('admin.domains.settings.processing'),$manage,$manage&&$current->hasPermission('admin.domains.operations.release'),$fund);
     }
 }
