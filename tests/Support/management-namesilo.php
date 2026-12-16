@@ -11,7 +11,9 @@ $ms = (object) ['calls'=>[], 'ns'=>['ns1.provider.example.net','ns2.provider.exa
     'glue'=>[], 'ids'=>[], 'domainIds'=>[], 'profiles'=>[], 'next'=>900000, 'apply'=>true, 'fault'=>'', 'during'=>null, 'route'=>'api'];
 $managementExchange = static function ($origin, $cmd, $p, $timeout) use ($ms): string {
     same(0, DB::transactionLevel(), 'Management I/O outside locks');
-    same('https://ote.namesilo.com/'.$ms->route, $origin, 'Fixed origin and caller route');
+    // NameSilo's batch route refuses contact and DNS reads (OTE, 2026-12-16), so background work sends them to /api.
+    $route = $ms->route === 'apibatch' && in_array($cmd, ['contactList', 'dnsListRecords', 'dnsSecListRecords'], true) ? 'api' : $ms->route;
+    same('https://ote.namesilo.com/'.$route, $origin, 'Fixed origin and caller route');
     expect($timeout > 0 && $timeout <= 25000, 'Bounded wire timeout'); $ms->calls[] = [$cmd,$p];
     if ($ms->during) { $hook=$ms->during; $ms->during=null; $hook($cmd); }
     if ($ms->fault === $cmd) { return '{}'; }

@@ -22,7 +22,7 @@ foreach (['replace','add','remove','old_ip','privacy_terms'] as $mode) {
         protected function readCommands(): array { return []; }
         protected function validateRead(string $c,#[SensitiveParameter] array $p): void { throw new LogicException; }
         protected function writeCommand(string $a): string { return 'domainUnlock'; }
-        protected function origin(RequestContext $c): string { return 'https://synthetic.invalid'; }
+        protected function origin(RequestContext $c, string $command): string { return 'https://synthetic.invalid'; }
     };
     $adverse->mode=$mode; $op=$submit($d,$adverse,'lock',['locked'=>false]);
     same('held',$management->run($op->id,$adverse)->state,'Changed prepared desired state refuses');

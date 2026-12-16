@@ -102,7 +102,7 @@ abstract class ManagementProtocol implements ObservationReader
     abstract protected function readCommands(): array;
     abstract protected function validateRead(string $command, #[\SensitiveParameter] array $parameters): void;
     abstract protected function writeCommand(string $action): string;
-    abstract protected function origin(RequestContext $context): string;
+    abstract protected function origin(RequestContext $context, string $command): string;
     protected function requestCommand(ManagementRequest $request): string { return $this->writeCommand($request->action); }
     public function billingTerms(ManagementRequest $request, RequestContext $context): array
     { throw new \DomainException('Paid privacy unsupported.'); }
@@ -140,7 +140,7 @@ abstract class ManagementProtocol implements ObservationReader
     private function exchange(ManagementRequest $r, RequestContext $c, string $command, #[\SensitiveParameter] array $parameters, int $remaining): string
     {
         OperationClaims::outside(); $this->binding->requireMatch($r->binding); $this->binding->requireMatch($c->binding);
-        try { $body = ($this->exchange->getValue())($this->origin($c), $command, $parameters, min(25000, $remaining)); }
+        try { $body = ($this->exchange->getValue())($this->origin($c, $command), $command, $parameters, min(25000, $remaining)); }
         catch (ReadDeferred $e) { throw $e; }
         catch (EnomTestCallLimit) { throw new EnomTestCallLimit; }
         catch (\Throwable) { throw new \RuntimeException(self::TRANSPORT_UNAVAILABLE); }

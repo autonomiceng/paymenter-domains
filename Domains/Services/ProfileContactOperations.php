@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Environment,ReadNotSent,RequestContext as WireContext};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,WriteReservation};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,AccountBindingMismatch,Money,RequestBudget,RequestContext,RequestDeadlineReached,RequestOrigin,SendState};
@@ -109,9 +110,13 @@ final class ProfileContactOperations
     }
     private function readback(ProfileAttempt $step,Operation $op,RequestContext $ctx,array $parameters): string
     {
-        $id=$step->providerId;
-        $body=$ctx->withinRead($this->binding,fn($remaining)=>$this->exchange('contactList',['contact_id'=>$id],$remaining));
-        RegistrationProfiles::requireReadback(self::reply($body,'contactList'),$parameters,$id);
+        $id=$step->providerId;$sent=false;
+        // A read that fails is a failed registrar check that retries; only a reply that differs is a contact problem.
+        try{$body=$ctx->withinRead($this->binding,function(int $remaining)use($id,&$sent):string {$sent=true;return $this->exchange('contactList',['contact_id'=>$id],$remaining);});}
+        catch(\Throwable $e){throw WriteHeld::checkFailed('contact',!$sent||$e instanceof ReadNotSent||$e instanceof LiveReservationLimit?'not_sent':'no_reply');}
+        try{$reply=self::reply($body,'contactList');}
+        catch(\Throwable){$code=json_decode($body,true)['reply']['code']??null;throw WriteHeld::checkFailed('contact','error_reply',is_int($code)||is_string($code)?(string)$code:null);} // Only a numeric code is kept.
+        RegistrationProfiles::requireReadback($reply,$parameters,$id);
         $this->authority($op,function(Operation $r)use($op,$id):void {
             $s=$this->step($r,$op);
             if(!in_array($s->state(),['created','verified'],true)||$s->providerId!==$id){throw new \DomainException('Profile evidence unavailable.');}
@@ -185,8 +190,8 @@ final class ProfileContactOperations
     private function exchange(string $command,#[\SensitiveParameter] array $parameters,int $remaining): string
     {
         OperationClaims::outside();
-        $origin=($this->binding->environment===\Paymenter\Extensions\Servers\Domains\Data\Environment::Live
-            ?\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\Environment::Live:\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\Environment::Sandbox)->origin().'/apibatch';
+        $origin=($this->binding->environment===\Paymenter\Extensions\Servers\Domains\Data\Environment::Live?Environment::Live:Environment::Sandbox)->origin()
+            .'/'.WireContext::route($command,true)->value;
         return ($this->exchange->getValue())($origin,$command,$parameters,min(25000,$remaining));
     }
     private static function reply(#[\SensitiveParameter] string $body,string $command): array

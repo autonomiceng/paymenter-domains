@@ -26,7 +26,7 @@ final class SyntheticSequence extends ManagementProtocol {
         return new ManagementResult($v===[...$old,$r->payload()['delta']],false,['sequence_preimage'=>$v]);
     }
     protected function readCommands():array {return ['snapshot'];} protected function validateRead(string $c,array $p):void {}
-    protected function writeCommand(string $a):string {return 'change';} protected function origin(RequestContext $c):string {return 'synthetic';}
+    protected function writeCommand(string $a):string {return 'change';} protected function origin(RequestContext $c, string $command):string {return 'synthetic';}
 }
 $wire=(object)['state'=>[],'writes'=>[],'lost'=>false,'during'=>null,'reads'=>0,'unreadable'=>false];
 $exchangeSequence=static function($o,$cmd,$p,$timeout)use($wire):string {

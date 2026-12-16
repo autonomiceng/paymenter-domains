@@ -61,7 +61,7 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
             protected function readCommands():array{return [];}
             protected function validateRead(string $c,array $p):void{throw new LogicException('Unused read');}
             protected function writeCommand(string $a):string{throw new LogicException('Unused write');}
-            protected function origin(RequestContext $c):string{throw new LogicException('Unused origin');}
+            protected function origin(RequestContext $c, string $command):string{throw new LogicException('Unused origin');}
         };
         $entered=$management->run($op->id,$enteredDriver);$retained=$entered->managementAttempt()?->facts;
         same(1,$preparations,'Real worker reaches preparation once');

@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, ManagementPayload, RegistrationProfiles, RegistryInputs};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Tld};
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Environment, Outcome, RegistrarRequest, RegistrarResult, ResponseParser};
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Environment, Outcome, RegistrarRequest, RegistrarResult, RequestContext as WireContext, ResponseParser};
 /** The runtime's NameSilo management: nameservers, contacts, flags, glue, DNS records and DS records. DNS records and DS
  * records change through planned sequences of one-record writes. DS stays off until reviewed registry facts allow it. */
 class Management extends ManagementProtocol
@@ -77,8 +77,9 @@ class Management extends ManagementProtocol
     {
         if (in_array($request->action, ['contacts','contact_profile'], true)) { $this->contactsAllowed($request->name, $request->domainId); }
     }
-    protected function origin(RequestContext $context): string
-    { return ($this->binding->environment === \Paymenter\Extensions\Servers\Domains\Data\Environment::Live ? Environment::Live : Environment::Sandbox)->origin().($context->origin === RequestOrigin::Interactive ? '/api' : '/apibatch'); }
+    protected function origin(RequestContext $context, string $command): string
+    { return ($this->binding->environment === \Paymenter\Extensions\Servers\Domains\Data\Environment::Live ? Environment::Live : Environment::Sandbox)->origin()
+        .'/'.WireContext::route($command, $context->origin !== RequestOrigin::Interactive)->value; }
     protected function readCommands(): array { return ['getDomainInfo','contactList','listRegisteredNameServers','dnsListRecords','dnsSecListRecords']; }
     protected function validateRead(string $command, #[\SensitiveParameter] array $p): void
     {

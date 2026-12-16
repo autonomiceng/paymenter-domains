@@ -38,7 +38,7 @@ final class RequestRows
     public static function failedCheck(array $failure): ?Row
     {
         $label = match ($failure['step'] ?? null) {
-            'availability' => 'Domain availability', 'price' => 'Registrar price', 'balance' => 'Registrar balance',
+            'availability' => 'Domain availability', 'price' => 'Registrar price', 'balance' => 'Registrar balance', 'contact' => 'Order contact',
             default => null,
         };
         $cause = match ($failure['cause'] ?? null) {

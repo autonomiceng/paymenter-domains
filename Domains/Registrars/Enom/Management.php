@@ -36,7 +36,7 @@ final class Management extends ManagementProtocol
     public function capabilities(): Capabilities
     { return new Capabilities($this->binding, array_fill_keys(['nameservers','contacts','lock','privacy','dns','ds','glue','auto_renew_off','auth_code_email'],new Capability(Support::Supported))+['auth_code_display'=>new Capability(Support::Unsupported)],PrivacyMode::Paid); }
     public function validate(string $action, #[\SensitiveParameter] array $payload, string $name): array { return ManagementInput::validate($action,$payload,$name); }
-    protected function origin(RequestContext $context): string { return $this->binding->environment->value === 'live' ? 'https://reseller.enom.com/interface.asp' : 'https://resellertest.enom.com/interface.asp'; }
+    protected function origin(RequestContext $context, string $command): string { return $this->binding->environment->value === 'live' ? 'https://reseller.enom.com/interface.asp' : 'https://resellertest.enom.com/interface.asp'; }
     protected function readCommands(): array { return array_map(fn($c)=>$c->value,[R::Info,R::Nameservers,R::Contacts,R::Lock,R::Privacy,R::Renewal,R::Hosts,R::Srv,R::Ds,R::HostStatus,R::Balance,R::Order]); }
     protected function validateRead(string $command, #[\SensitiveParameter] array $parameters): void { R::from($command)->validate($parameters); }
     protected function writeCommand(string $action): string

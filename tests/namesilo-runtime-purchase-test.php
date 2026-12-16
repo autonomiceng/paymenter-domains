@@ -52,10 +52,10 @@ $prepare=static function(string $mode)use($binding,$makeEngine,$exchange,$regist
             foreach(['auto_renew','private','years'] as $key){if(isset($p[$key])){$p[$key]=(int)$p[$key];}}
             if($mode==='timeout'){throw new \RuntimeException('Synthetic lost response');}
         }
-        return $exchange('https://ote.namesilo.com/apibatch',$command,$p,25000);
+        return $exchange('https://ote.namesilo.com/'.($command==='contactList'?'api':'apibatch'),$command,$p,25000);
     };
     // Keep the contact exchange separate from the physical purchase assertions.
-    $profileExchange=static fn($origin,$command,$p,$timeout)=>$exchange('https://ote.namesilo.com/apibatch',$command,$p,$timeout);
+    $profileExchange=static fn($origin,$command,$p,$timeout)=>$exchange('https://ote.namesilo.com/'.($command==='contactList'?'api':'apibatch'),$command,$p,$timeout);
     $makeEngine($binding,$profileExchange);
     // Rebuild the genuine protocol/bridge with the physical exchange, retaining the same preflight/profile policy.
     $protocol=new Registration($binding,$profiles,$wire);
