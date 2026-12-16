@@ -45,10 +45,13 @@ Playwright 1.60.0 and matching Chromium headless shell.
 
 Build the PHP suite image with `python3 scripts/bootstrap.py --download`, then run
 `scripts/test.py` offline. Bootstrap without `--download` checks the local image only.
-The Dockerfile pins the amd64 Debian trixie base by digest. Each explicit build refreshes
-apt metadata and installs the newest PHP 8.4 packages offered by trixie and its security
-archive. On a cached host, repeat `--download` to pick up a new patch. Docker can reuse
-the browser layer. Setup requires Docker with BuildKit.
+The Dockerfile pins the amd64 Debian trixie base by digest and pulls it from Google's Docker Hub
+mirror (`mirror.gcr.io`). Each explicit build refreshes apt metadata and installs the newest PHP 8.4
+packages offered by trixie and its security archive. On a cached host, repeat `--download` to pick
+up a new patch. Docker can reuse the browser layer. Setup requires Docker with BuildKit.
+In CI, `.github/actions/php-suite-image` loads the built image from the Actions cache, keyed on the
+recipe hash plus the ISO week. A miss builds it and saves it, so CI refreshes PHP patches weekly
+and on any recipe change. Pull requests read the cache that runs on main saved.
 Execution requires Linux cgroup v2, rootless runc, user namespaces, GNU tar and a delegated
 memory scope. Direct invocation can request a 2 GiB, zero-swap systemd user scope.
 

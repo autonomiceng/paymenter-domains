@@ -1,5 +1,5 @@
 # Linux amd64, Python 3.13.18 on Debian trixie.
-FROM python:3.13-slim-trixie@sha256:48d884813cf44e927cf64c5529dd630dd3b18338c6dc727991eef9b71e934a20 AS tools
+FROM mirror.gcr.io/library/python:3.13-slim-trixie@sha256:48d884813cf44e927cf64c5529dd630dd3b18338c6dc727991eef9b71e934a20 AS tools
 # The base image configures trixie, trixie-updates and trixie-security.
 RUN sed -i 's|http://deb.debian.org/|https://deb.debian.org/|g' /etc/apt/sources.list.d/debian.sources
 

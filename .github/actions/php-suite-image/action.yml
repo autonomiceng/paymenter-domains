@@ -1,0 +1,42 @@
+name: PHP suite image
+description: >-
+  Load the PHP suite image from the Actions cache, or build and cache it. The key is the recipe hash plus the
+  ISO week, so CI picks up new Debian PHP patches weekly without rebuilding in every job.
+runs:
+  using: composite
+  steps:
+    - id: key
+      shell: bash
+      run: |
+        tag=$(python3 -c 'import sys; sys.path.insert(0, "scripts"); import php_suite; print(php_suite.image_tag())')
+        {
+          echo "tag=$tag"
+          echo "key=php-suite-image-${tag#*:}-$(date -u +%G-W%V)"
+          echo "archive=$RUNNER_TEMP/php-suite-image.tar"
+        } >> "$GITHUB_OUTPUT"
+    - id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.key.outputs.archive }}
+        key: ${{ steps.key.outputs.key }}
+    - if: steps.cache.outputs.cache-hit == 'true'
+      shell: bash
+      env:
+        ARCHIVE: ${{ steps.key.outputs.archive }}
+      run: docker load --input "$ARCHIVE"
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        ARCHIVE: ${{ steps.key.outputs.archive }}
+        TAG: ${{ steps.key.outputs.tag }}
+      run: |
+        python3 scripts/bootstrap.py --download
+        docker save --output "$ARCHIVE" "$TAG"
+    # Jobs that miss together all build; the first to finish saves and the others only warn.
+    - if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.key.outputs.archive }}
+        key: ${{ steps.key.outputs.key }}
+    - shell: bash
+      run: python3 scripts/bootstrap.py

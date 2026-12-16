@@ -122,7 +122,8 @@ jobs:
           ref: ${{ steps.pin.outputs.ae }}
           path: .cache/ae-stripe
           persist-credentials: false
-      - run: python3 scripts/bootstrap.py --download --native
+      - name: Prepare the PHP suite image
+        uses: ./.github/actions/php-suite-image
       - name: Run native tests
         id: suite
         env:
