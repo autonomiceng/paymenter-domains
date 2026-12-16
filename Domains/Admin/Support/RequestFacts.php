@@ -595,8 +595,8 @@ final class RequestFacts
                 // It can also be a registrar-side fault, so the manual route stays in the same notice.
                 if(BalanceRetries::readStopped($op)&&($op->policy['read_failure']['cause']??null)==='error_reply'){
                     $message='A registrar error stopped automatic retries before the order was sent';
-                    $retry=$op->funding_basis==='complimentary'?'retry the '.$kind:'retry the '.$kind.' or cancel and refund the order';
-                    return ['link'=>'registrars','link_label'=>'Open account']+$notice+['title'=>$message.', so correct the registrar account settings if they are wrong and the '.$kind.' retries on its own once Orders is on, or '.$retry.'.',
+                    $retry=$op->funding_basis==='complimentary'?'retry the '.$kind:'retry the '.$kind.', cancel and refund the order';
+                    return ['link'=>'registrars','link_label'=>'Open account']+$notice+['title'=>$message.', so '.$retry.', or correct the registrar account settings if they are wrong and turn Orders back on to resume automatic retries.',
                         'fallback'=>$message.', so ask the site administrator to check the registrar account settings, or ask '.$manual.'.'];
                 }
                 $message=$cause.' stopped automatic retries before the order was sent';
