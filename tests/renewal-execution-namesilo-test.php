@@ -91,6 +91,9 @@ for ($cycle=0;$cycle<2;$cycle++) {
         same(['enom_answer',null],[$notice['primary']??null,$notice['last_check']??null],'A local check does not count as a registrar read');
         $clock->instant=$previous;
         same(null,Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::statusAction($unreadable),'An acknowledgement without order history offers no Check status');
+        // Before an answer opens, the request still shows that the registrar accepted the renewal.
+        staffPanel();Livewire\Livewire::actingAs(staffUser(['admin.domains.view','admin.domains.manage']))->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$unreadable->id])
+            ->assertSee('Registrar reply')->assertSee('Acknowledged');
         config(['domains.namesilo_account.environment'=>$environment]);
     }
     $observeCompletedRenewal($year,(string)(902+$cycle));
