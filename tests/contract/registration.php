@@ -71,7 +71,7 @@ if (($mode ?? '') === '--profile-read') {
         $wire->check('profile_claim', true);
         $wire->check('profile_authority_before', $authority());
         $parameters = RegistrationProfiles::parameters(\Paymenter\Extensions\Servers\Domains\Services\ContactDetails::validate('namesilo', $op->payload['contacts'])['registrant']);
-        $body = $wire->raw('https://ote.namesilo.com/apibatch', 'contactList', []);
+        $body = $wire->raw(\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\Environment::Sandbox->url('contactList', true), 'contactList', []);
         $data = json_decode($body, true);
         $wire->check('profile_contact_list_success', ($data['request']['operation'] ?? null) === 'contactList'
             && in_array($data['reply']['code'] ?? null, [300, '300'], true));
@@ -116,7 +116,8 @@ if (!$registered) {
     $wire->check('registration', 'reconciled_in_account');
 }
 
-$raw = static fn ($command, $parameters) => $wire->raw('https://ote.namesilo.com/apibatch', $command, $parameters);
+// Raw probes take the route the driver would, so OTE's batch refusals do not fail them.
+$raw = static fn ($command, $parameters) => $wire->raw(\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\Environment::Sandbox->url($command, true), $command, $parameters);
 $reader = new Client($binding, (string) getenv('NAMESILO_SANDBOX_API_KEY'), $wire);
 $context = new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+900 seconds'), new RequestBudget(40), $clock);
 $get = static function (RegistrarRequest $request) use ($reader, $context, $wire) {
