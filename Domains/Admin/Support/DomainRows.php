@@ -77,7 +77,9 @@ final class DomainRows
         if ($read) {
             if ($read['read_failed_at']) { $value=$value->when(strtotime($read['read_failed_at']),'Last failure'); }
             if ($read['next_read']&&!$read['read_queued']) { $value=$value->when($read['next_read'],'Next check'); }
-            if ($n=$read['read_attempts']) { $value=$value->note(($read['read_stopped']?'Stopped after ':'').$n.($n===1?' attempt.':' attempts.')); }
+            $retry=$read['read_retry_at']??null;
+            if ($retry&&$retry>app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->getTimestamp()) { $value=$value->when($retry,'Next check'); }
+            if ($n=$read['read_attempts']) { $value=$value->note(($retry?'Retrying daily after ':($read['read_stopped']?'Stopped after ':'')).$n.($n===1?' attempt.':' attempts.')); }
         }
         return Row::notice($key,$value,$action);
     }

@@ -21,6 +21,8 @@ final class ReadProjection
         $when=max($time($job['read_failed_at']??null),$time($current['at']??null));
         $cause=match(true) {
             $job['read_code']&&!in_array($job['read_code'],['records_incomplete','read_failed','read_deadline','read_no_evidence','read_exception'],true)=>$job['read_cause'],
+            // Work that retries daily on its own (HoldingObservationWork::retryAt) did not stop.
+            $family!==null&&($job['read_retry_at']??null)!==null=>"Couldn't read ".self::family($family).' from the registrar.',
             $family!==null=>'The check stopped at '.self::family($family).'.',
             $code==='read_deadline'=>'The registrar read timed out.',
             $code==='read_failed'||$primary=>'The registrar read failed.',

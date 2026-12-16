@@ -62,6 +62,14 @@ final class HoldingObservationWork
         $retry=in_array($job->safe_code,[null,self::INITIAL_READ],true)||in_array($job->safe_code,HoldingReadRetry::TRANSIENT,true);
         return ['wait'=>$first?'first':($retry?'retry':'next'),'due'=>(int)$job->due_at];
     }
+    /** When stopped transient work reads again by itself (HoldingReadRetry::delay), or null when the sync really stopped and needs staff. */
+    public static function retryAt(Domain $d): ?int
+    {
+        if (!Schema::hasTable('domains_observation_work')||HoldingReadRetry::absent($d)||ObservationRecords::held($d)&&!HoldingReadRetry::retryableHold($d)) { return null; }
+        $job=self::current($d,true)->orderByDesc('id')->first();
+        if (!$job||!in_array($job->safe_code,HoldingReadRetry::TRANSIENT,true)||(int)$job->tries<HoldingReadRetry::LIMIT) { return null; }
+        return ($next=self::nextRead($d))!==null&&$next['wait']==='retry'?$next['due']:null;
+    }
     /** Only the current binding, generation and follow-up phase can stop this holding. */
     public static function stopped(Domain $d): bool
     {

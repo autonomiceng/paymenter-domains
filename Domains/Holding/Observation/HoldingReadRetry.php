@@ -99,6 +99,7 @@ final class HoldingReadRetry
             'records_paused'=>$job?->safe_code==='records_disabled',
             'read_overdue'=>$eligible&&$job&&!$stopped&&$job->due_at+self::OVERDUE_GRACE_SECONDS<$now->getTimestamp()&&!$running,
             'next_read'=>$eligible&&$job&&!$stopped?(int)$job->due_at:null,'read_stopped'=>(bool)$stopped,
+            'read_retry_at'=>$eligible&&$stopped&&$job&&in_array($job->safe_code,self::TRANSIENT,true)?HoldingObservationWork::retryAt($d):null,
             'read_code'=>$code,'read_failed_at'=>$code?($d->observation['read_retry']['at']??$d->observation['record_failure']['at']??null):null,'read_attempts'=>(int)($job->tries??0),
             'read_cause'=>match($code){'read_failed'=>'The registrar read failed.','read_deadline'=>'The registrar read timed out.',
                 'configuration_unverified'=>'The registrar account configuration is not verified.',
