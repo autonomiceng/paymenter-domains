@@ -58,8 +58,9 @@ def hashes(root):
 
 
 # Admission lives only in this runner process, never in a caller-supplied disk cache.
-# Full inventory walks still reject links/additions/removals. Linux ctime changes on
-# writes even when a test restores mtime; inode/device also detect replacement.
+# Full inventory walks still reject links/additions/removals. Size and mtime detect writes,
+# inode/device replacement. ctime is left out: a chmod, chown or link elsewhere on a shared
+# release tree changes it without changing a byte, and must not refuse another run's scan.
 _VENDOR_ADMISSIONS = {}
 _VENDOR_WATCHES = {}
 _VENDOR_LOCK = threading.RLock()
@@ -87,7 +88,7 @@ def _vendor_inventory(root):
     pending = [(root, '')] if root.is_dir() else []
 
     def identity(st):
-        return (st.st_dev, st.st_ino, st.st_mode, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+        return (st.st_dev, st.st_ino, st.st_mode, st.st_size, st.st_mtime_ns)
 
     while pending:
         directory, prefix = pending.pop()

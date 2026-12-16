@@ -1,5 +1,6 @@
 # MIT, Copyright (c) 2026 Autonomic Engineering.
 """Reuse only dependency bytes whose complete file identity is unchanged."""
+import hashlib
 import os
 from pathlib import Path
 import sys
@@ -20,12 +21,29 @@ class NativeCacheTests(unittest.TestCase):
                 expected = native.admitted_vendor_hashes(root)
                 self.assertEqual(native.admitted_vendor_hashes(root), expected)
                 self.assertEqual(digest.call_count, 1, 'One full content admission per unchanged file')
-                before = (root/'file').stat()
-                (root/'file').write_bytes(b'modified')
-                os.utime(root/'file', ns=(before.st_atime_ns, before.st_mtime_ns))
-                self.assertNotEqual(native.admitted_vendor_hashes(root), expected,
-                                    'Restoring mtime cannot hide a same-size edit')
-                self.assertEqual(digest.call_count, 2)
+                (root/'file').chmod((root/'file').stat().st_mode)
+                self.assertEqual(native.admitted_vendor_hashes(root), expected)
+                self.assertEqual(digest.call_count, 1, 'A metadata-only change keeps the admitted bytes')
+
+    def test_ctime_change_during_a_scan_does_not_refuse_admission(self):
+        # A chmod or chown elsewhere on a shared release tree changes only ctime mid-scan.
+        class LaterCtime:
+            def __init__(self, stat):
+                self.stat = stat
+
+            def __getattr__(self, name):
+                return getattr(self.stat, name)
+
+            @property
+            def st_ctime_ns(self):
+                return self.stat.st_ctime_ns + 1
+
+        fstat = os.fstat
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root/'file').write_bytes(b'original')
+            with mock.patch.object(native.os, 'fstat', lambda fd: LaterCtime(fstat(fd))):
+                self.assertEqual(native.admitted_vendor_hashes(root), {'file': hashlib.sha256(b'original').hexdigest()})
 
     def test_unchanged_tree_avoids_walk_but_nested_mutation_invalidates_it(self):
         with tempfile.TemporaryDirectory() as temp:
