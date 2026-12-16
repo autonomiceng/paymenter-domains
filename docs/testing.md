@@ -49,6 +49,11 @@ The Dockerfile pins the amd64 Debian trixie base by digest. Each explicit build 
 apt metadata and installs the newest PHP 8.4 packages offered by trixie and its security
 archive. On a cached host, repeat `--download` to pick up a new patch. Docker can reuse
 the browser layer. Setup requires Docker with BuildKit.
+In CI, `.github/actions/php-suite-image` points the runner's Docker at Google's Docker Hub mirror
+(`mirror.gcr.io`), which falls back to Docker Hub for a digest it lacks. It then loads the built image
+from the Actions cache, keyed on the recipe hash plus the ISO week, so CI refreshes PHP patches weekly
+and on any recipe change. A miss builds the image and saves it. Pull requests reuse the image main
+saved, or one they saved themselves. A slow or unusable cache, or a failed save, only costs a build.
 Execution requires Linux cgroup v2, rootless runc, user namespaces, GNU tar and a delegated
 memory scope. Direct invocation can request a 2 GiB, zero-swap systemd user scope.
 
