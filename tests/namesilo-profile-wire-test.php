@@ -22,11 +22,8 @@ function curl_exec($h):bool {
     $url=$GLOBALS['profileOptions'][CURLOPT_URL];parse_str(parse_url($url,PHP_URL_QUERY),$p);
     $command=basename(parse_url($url,PHP_URL_PATH));unset($p['key'],$p['version'],$p['type']);
     foreach(['auto_renew','private','years'] as $key){if(isset($p[$key])){$p[$key]=(int)$p[$key];}}
-    $GLOBALS['profilePhysical'][]=$command;
-    // NameSilo's batch route refuses the contact read with code 107 (OTE, 2026-12-16); /api answers it.
-    $body=strtok($url,'?')==='https://www.namesilo.com/apibatch/contactList'?'{"request":{"operation":null,"ip":"192.0.2.10"},"reply":{"code":"107","detail":"Invalid API operation"}}'
-        :($GLOBALS['profileReply'])($command,$p);
-    if($command!=='contactList'){same('https://www.namesilo.com/apibatch/'.$command,strtok($url,'?'),'Other work uses the batch route');}
+    same('https://www.namesilo.com/apibatch/'.$command,strtok($url,'?'),'All physical work uses fixed batch origin');
+    $GLOBALS['profilePhysical'][]=$command;$body=($GLOBALS['profileReply'])($command,$p);
     return ($GLOBALS['profileOptions'][CURLOPT_WRITEFUNCTION])($h,$body)===strlen($body);
 }
 function curl_getinfo($h,int $option):int {return 200;}
@@ -59,7 +56,7 @@ foreach(['ok','unsent','lost','badread','readfail','refused','drift'] as $mode){
             same('verified',ProfileAttempt::load($op->id)->state(),'Purchase requires durable verified profile');
             same(true,$op->fresh()->acquisitionAttemptFacts()?->sealed(),'Purchase owns its separate funded seal');
         }
-        return $exchange('https://ote.namesilo.com/'.($command==='contactList'?'api':'apibatch'),$command,$p,25000);
+        return $exchange('https://ote.namesilo.com/apibatch',$command,$p,25000);
     };
     config(['domains.provider_send_guard'=>$mode==='unsent'?static function($provider,$env,$command):void {
         if($command==='contactAdd'){throw new \RuntimeException('Synthetic profile prewire refusal');}

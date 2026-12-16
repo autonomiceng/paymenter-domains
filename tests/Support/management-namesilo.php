@@ -8,11 +8,12 @@ use Paymenter\Extensions\Servers\Domains\Services\WriteFeatures;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 Queue::fake(); $management = new DomainManagement($readBindings, $clock, new WriteFeatures(management:true), true);
 $ms = (object) ['calls'=>[], 'ns'=>['ns1.provider.example.net','ns2.provider.example.net'], 'locked'=>true, 'privacy'=>false, 'renew'=>false,
-    'glue'=>[], 'ids'=>[], 'domainIds'=>[], 'profiles'=>[], 'next'=>900000, 'apply'=>true, 'fault'=>'', 'during'=>null, 'route'=>'api'];
+    'glue'=>[], 'ids'=>[], 'domainIds'=>[], 'profiles'=>[], 'next'=>900000, 'apply'=>true, 'fault'=>'', 'during'=>null, 'route'=>'api', 'live'=>false];
 $managementExchange = static function ($origin, $cmd, $p, $timeout) use ($ms): string {
     same(0, DB::transactionLevel(), 'Management I/O outside locks');
-    // NameSilo's batch route refuses contact and DNS reads (OTE, 2026-12-16), so background work sends them to /api.
-    $route = $ms->route === 'apibatch' && in_array($cmd, ['contactList', 'dnsListRecords', 'dnsSecListRecords'], true) ? 'api' : $ms->route;
+    // OTE's batch route refuses the contact, privacy, DNS and DS calls (2026-12-16), so OTE background work sends them to /api.
+    $route = !$ms->live && $ms->route === 'apibatch' && in_array($cmd, ['contactList', 'contactAdd', 'contactDomainAssociate', 'addPrivacy', 'removePrivacy',
+        'dnsListRecords', 'dnsAddRecord', 'dnsUpdateRecord', 'dnsDeleteRecord', 'dnsSecListRecords', 'dnsSecAddRecord', 'dnsSecDeleteRecord'], true) ? 'api' : $ms->route;
     same('https://ote.namesilo.com/'.$route, $origin, 'Fixed origin and caller route');
     expect($timeout > 0 && $timeout <= 25000, 'Bounded wire timeout'); $ms->calls[] = [$cmd,$p];
     if ($ms->during) { $hook=$ms->during; $ms->during=null; $hook($cmd); }

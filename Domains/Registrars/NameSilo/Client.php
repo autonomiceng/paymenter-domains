@@ -30,7 +30,8 @@ final class Client
     public function read(RegistrarRequest $request, #[\SensitiveParameter] RequestContext $context): RegistrarResult
     {
         $result = $context->withinRead($this->binding, function (int $remaining) use ($request, $context): RegistrarResult {
-            $wireContext = WireContext::route($request->command, $context->origin !== RequestOrigin::Interactive);
+            $wireContext = ($this->binding->environment === Environment::Live ? WireEnvironment::Live : WireEnvironment::Sandbox)
+                ->route($request->command, $context->origin !== RequestOrigin::Interactive);
             $result = $this->client->getValue()->execute($request, $wireContext, min(25000, $remaining),
                 deferOnReservationLimit: $context->deferOnReservationLimit);
             match ($result->replyState) {

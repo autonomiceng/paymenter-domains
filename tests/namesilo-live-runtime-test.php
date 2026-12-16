@@ -34,12 +34,12 @@ function curl_exec($h): bool {
     $command=basename($url['path']);$GLOBALS['liveCalls'][]=$command;
     same($GLOBALS['liveExpectedKey'],$p['key']??null,'Each physical request uses the current synthetic credential');
     same('www.namesilo.com',$url['host'],'Live composition uses the fixed Live origin');
-    same(($command==='contactList'?'/api/':'/apibatch/').$command,$url['path'],'Daily reads use the batch route, except the contact read it refuses');
+    same('/apibatch/',substr($url['path'],0,10),'Daily reads declare background routing');
     $GLOBALS['finishFinalCheck']?->__invoke();
     if($GLOBALS['liveFail']??false){throw new \RuntimeException('Synthetic lost reply');}
     if(in_array($command,['contactAdd','contactList'],true)&&isset($GLOBALS['liveProfileReply'])){
         unset($p['key'],$p['version'],$p['type']);
-        $body=($GLOBALS['liveProfileReply'])('https://ote.namesilo.com/'.($command==='contactList'?'api':'apibatch'),$command,$p,25000);
+        $body=($GLOBALS['liveProfileReply'])('https://ote.namesilo.com/apibatch',$command,$p,25000);
         return ($o[CURLOPT_WRITEFUNCTION])($h,$body)===strlen($body);
     }
     $reply=match($command){

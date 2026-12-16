@@ -20,6 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{OwnedDomains,OwnerPorts,Owner
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 $originalManagementExchange=$managementExchange;
 $managementExchange=static fn($origin,$cmd,$p,$ms)=>$originalManagementExchange(str_replace('https://www.namesilo.com','https://ote.namesilo.com',$origin),$cmd,$p,$ms);
+$ms->live=true; // A live binding keeps every call on the batch route; the wrapper only swaps the host.
 $originalHolding=$holding;
 $holding=static function($label)use($originalHolding,&$binding,$managementExchange){[$d,,$op]=$originalHolding($label);return [$d,new Management($binding,$managementExchange),$op];};
 
@@ -137,7 +138,7 @@ require __DIR__.'/Support/namesilo-write-wire.php';
 [$d,,$original]=$holding('contact-sequence-wire');$ms->route='apibatch';$transport=nsWriteTransport($binding,$clock);
 $driver=new Management($binding,$transport->exchange());$driver->useReservation($transport->reservation);
 $GLOBALS['nsReply']=static function($cmd,$p)use($managementExchange):string {
-    $body=$managementExchange($GLOBALS['nsOrigin'],$cmd,$p,25000);
+    $body=$managementExchange('https://ote.namesilo.com/apibatch',$cmd,$p,25000);
     if($cmd==='contactList'){$data=json_decode($body,true,24,JSON_THROW_ON_ERROR);$phone=$data['reply']['contact']['phone'];
         $data['reply']['contact']['phone']=substr($phone,0,3).'-'.substr($phone,3,3).'-'.substr($phone,6);return json_encode($data,JSON_THROW_ON_ERROR);}
     return $body;
@@ -161,7 +162,7 @@ same($physical,$GLOBALS['nsPhysical'],'Completed sequence has no physical replay
 [$d,,$original]=$holding('proven-unsent');$ms->route='apibatch';
 $transport=\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\nsWriteTransport($binding,$clock);
 $driver=new Management($binding,$transport->exchange());$driver->useReservation($transport->reservation);
-$GLOBALS['nsReply']=static fn($cmd,$p)=>$managementExchange($GLOBALS['nsOrigin'],$cmd,$p,25000);
+$GLOBALS['nsReply']=static fn($cmd,$p)=>$managementExchange('https://ote.namesilo.com/apibatch',$cmd,$p,25000);
 $input=['role'=>'all','contact'=>$original->payload['contacts']['registrant']];$old=$submit($d,$driver,'contacts',$input);
 $child=$d->operations()->where('action','contact_profile')->sole();$GLOBALS['nsOperation']=$child->id;
 config(['domains.provider_send_guard'=>static function():void {

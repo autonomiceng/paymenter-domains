@@ -20,8 +20,11 @@ function curl_setopt_array($h,array $options):bool {$GLOBALS['profileOptions']=a
 function curl_exec($h):bool {
     $url=$GLOBALS['profileOptions'][CURLOPT_URL];parse_str(parse_url($url,PHP_URL_QUERY),$p);
     $command=basename(parse_url($url,PHP_URL_PATH));unset($p['key'],$p['version'],$p['type']);
-    same('https://ote.namesilo.com/'.($command==='contactList'?'api':'apibatch').'/'.$command,strtok($url,'?'),'Installed TEST factory keeps the background route, except the contact read it refuses');
-    $GLOBALS['profilePhysical'][]=$command;$body=($GLOBALS['profileReply'])($command,$p);
+    $GLOBALS['profilePhysical'][]=$command;
+    // OTE's batch route refuses the contact calls with code 107 (2026-12-16); its /api answers them.
+    $body=in_array(strtok($url,'?'),['https://ote.namesilo.com/apibatch/contactAdd','https://ote.namesilo.com/apibatch/contactList'],true)
+        ?'{"request":{"operation":null,"ip":"192.0.2.10"},"reply":{"code":"107","detail":"Invalid API operation"}}':($GLOBALS['profileReply'])($command,$p);
+    same('https://ote.namesilo.com/'.(in_array($command,['contactAdd','contactList'],true)?'api':'apibatch').'/'.$command,strtok($url,'?'),'Installed TEST factory keeps the background route, except the contact calls OTE refuses there');
     return ($GLOBALS['profileOptions'][CURLOPT_WRITEFUNCTION])($h,$body)===strlen($body);
 }
 function curl_getinfo($h,int $option):int {return 200;}
@@ -79,7 +82,7 @@ foreach($orders as [$route,$mode,$id]){
             if($mode==='lost'){throw new \RuntimeException('Synthetic lost contact response');}
         }
         if($command==='contactList'&&$mode==='readfail'){throw new \RuntimeException('Synthetic readback failure');}
-        return $exchange('https://ote.namesilo.com/'.($command==='contactList'?'api':'apibatch'),$command,$p,25000);
+        return $exchange('https://ote.namesilo.com/apibatch',$command,$p,25000);
     };
     config(['domains.provider_send_guard'=>$mode==='unsent'?static function($provider,$environment,$command):void {
         if($command==='contactAdd'){throw new \RuntimeException('Synthetic contact send refusal');}

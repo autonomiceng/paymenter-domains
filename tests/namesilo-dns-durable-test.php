@@ -9,6 +9,7 @@ require __DIR__.'/Support/management-namesilo.php';
 require_once __DIR__.'/Support/management-attempts.php';
 $legacyTransferExchange=$exchange;$exchange=static fn($o,$cmd,$p,$t)=>$legacyTransferExchange(str_replace('https://www.namesilo.com','https://ote.namesilo.com',$o),$cmd,$p,$t);
 $legacyManagementExchange=$managementExchange;$managementExchange=static fn($o,$cmd,$p,$t)=>$legacyManagementExchange(str_replace('https://www.namesilo.com','https://ote.namesilo.com',$o),$cmd,$p,$t);
+$ms->live=true; // Live keeps every call on the batch route.
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter;
 use Paymenter\Extensions\Servers\Domains\Data\{RequestOrigin,Support,SystemClock};

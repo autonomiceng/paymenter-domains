@@ -80,7 +80,7 @@ final class AdmittedTransport implements DeadlineTransport
             OperationClaims::outside();$feature=self::feature($command);$write=$feature!=='catalogue';
             if($timeoutMs<1||$timeoutMs>25000||getenv('SSLKEYLOGFILE')||!function_exists('curl_init')
                 ||!in_array($origin,[$this->environment()->origin().'/api',$this->environment()->origin().'/apibatch'],true)
-                ||$write&&$origin!==$this->environment()->origin().'/apibatch'){throw new LiveReservationLimit;}
+                ||$write&&$origin!==$this->environment()->url($command,true)){throw new LiveReservationLimit;}
             self::parameters($command,$parameters);$this->policy->requireFeature($this->binding,$feature);
             // The factory must revalidate AccountBindings' encrypted credential digest and processing/site binding here.
             $credentials=($this->credentials->getValue())($write);$key=$credentials['api_key']??null;

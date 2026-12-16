@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{Environment,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Services\{CorrectionWork,ManagementEvidence};
 expect(method_exists(ManagementProtocol::class,'useReservation'),'Management needs its own pre-seal reservation scope');
 $transferEnvironment=Environment::Live;
-require __DIR__.'/Support/management-namesilo.php';require __DIR__.'/Support/namesilo-write-wire.php';
+require __DIR__.'/Support/management-namesilo.php';require __DIR__.'/Support/namesilo-write-wire.php';$ms->live=true; // Live keeps every call on the batch route.
 \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema::install();
 $legacyTransferExchange=$exchange;$exchange=static fn($origin,$cmd,$p,$ms)=>$legacyTransferExchange(str_replace('https://www.namesilo.com','https://ote.namesilo.com',$origin),$cmd,$p,$ms);
 $money=static function():array {return array_map(static fn($t)=>DB::table($t)->orderBy('id')->get()->toJson(),['invoices','invoice_items','invoice_transactions','credits','jobs','failed_jobs']);};
@@ -19,7 +19,7 @@ foreach(['unlock','nameservers','email','unsent','lost','cap','off','drift','int
     [$d,,$original]=$holding('admitted-'.$mode);$ms->route='apibatch';$transport=nsWriteTransport($binding,$clock);
     $driver=new Management($binding,$transport->exchange());$driver->useReservation($transport->reservation);
     commerceReject(fn()=>$driver->useReservation($transport->reservation));
-    $GLOBALS['nsReply']=static fn($c,$p)=>$managementExchange($GLOBALS['nsOrigin'],$c,$p,25000);
+    $GLOBALS['nsReply']=static fn($c,$p)=>$managementExchange('https://ote.namesilo.com/apibatch',$c,$p,25000);
     $action=in_array($mode,['email','lost'],true)?'auth_code_email':($mode==='nameservers'?'nameservers':'lock');
     $payload=$action==='lock'?['locked'=>false]:($action==='nameservers'?['nameservers'=>['ns3.example.net','ns4.example.net']]:[]);
     $op=$management->request($user,$d->id,$action,$payload,$key(),$driver);$GLOBALS['nsOperation']=$op->id;
@@ -54,7 +54,7 @@ foreach(['unlock','nameservers','email','unsent','lost','cap','off','drift','int
 // A funded acquisition correction receives its own durable operation and own grant.
 [$d,,$original]=$holding('admitted-correction',false);$ms->route='apibatch';$ms->renew=true;$transport=nsWriteTransport($binding,$clock);
 $driver=new Management($binding,$transport->exchange());$driver->useReservation($transport->reservation);
-$GLOBALS['nsReply']=static fn($c,$p)=>$managementExchange($GLOBALS['nsOrigin'],$c,$p,25000);
+$GLOBALS['nsReply']=static fn($c,$p)=>$managementExchange('https://ote.namesilo.com/apibatch',$c,$p,25000);
 $original->update(['policy'=>[...$original->policy,'reconciliation'=>['observed_corrections'=>['auto_renew']]]]);
 $purchase=$original->fresh()->acquisitionAttempt()?->attempt();$purchaseCalls=$state->calls;$before=nsUsage($binding);$financial=$money();
 $correction=CorrectionWork::produce($d,$management,$driver);same('auto_renew_off',$correction->action,'Producer creates separately authorized auto-renew work');

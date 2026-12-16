@@ -39,10 +39,8 @@ final class ObservationReader extends Management
             if ($records) {
                 $out['dns']=Dns::inventory($this->read($r,$c,'dnsListRecords',['domain'=>$r->name]),$r->name);
                 if ($out['dns']['state']!=='complete') { throw new \DomainException('DNS incomplete.'); }
-                $family='ds';$ds=Ds::inventory($this->read($r,$c,'dnsSecListRecords',['domain'=>$r->name]),$c->origin);
-                $out['ds']=$ds??$out['ds'];
-                if ($ds===null) { $out['not_applicable']=['ds']; }
-                elseif ($ds['state']!=='complete') { throw new \DomainException('DS incomplete.'); }
+                $family='ds';$out['ds']=Ds::inventory($this->read($r,$c,'dnsSecListRecords',['domain'=>$r->name]),$c->origin);
+                if ($out['ds']['state']!=='complete') { throw new \DomainException('DS incomplete.'); }
             }
             $family='glue';
             try {

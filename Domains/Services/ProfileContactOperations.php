@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Environment,ReadNotSent,RequestContext as WireContext};
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Environment,ReadNotSent};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,WriteReservation};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,AccountBindingMismatch,Money,RequestBudget,RequestContext,RequestDeadlineReached,RequestOrigin,SendState};
@@ -190,8 +190,7 @@ final class ProfileContactOperations
     private function exchange(string $command,#[\SensitiveParameter] array $parameters,int $remaining): string
     {
         OperationClaims::outside();
-        $origin=($this->binding->environment===\Paymenter\Extensions\Servers\Domains\Data\Environment::Live?Environment::Live:Environment::Sandbox)->origin()
-            .'/'.WireContext::route($command,true)->value;
+        $origin=($this->binding->environment===\Paymenter\Extensions\Servers\Domains\Data\Environment::Live?Environment::Live:Environment::Sandbox)->url($command,true);
         return ($this->exchange->getValue())($origin,$command,$parameters,min(25000,$remaining));
     }
     private static function reply(#[\SensitiveParameter] string $body,string $command): array

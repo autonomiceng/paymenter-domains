@@ -25,7 +25,6 @@ function curl_setopt_array($h,array $options): bool {$GLOBALS['nsOptions']=array
 function curl_exec($h): bool {
     $url=$GLOBALS['nsOptions'][CURLOPT_URL];parse_str(parse_url($url,PHP_URL_QUERY),$p);unset($p['key'],$p['version'],$p['type']);
     $cmd=basename(parse_url($url,PHP_URL_PATH));$GLOBALS['nsPhysical'][]=$cmd;
-    $GLOBALS['nsOrigin']='https://ote.namesilo.com/'.basename(dirname(parse_url($url,PHP_URL_PATH))); // The route sent, for the test exchange to check.
     if(AdmittedTransport::feature($cmd)!=='catalogue'){
         $op=Operation::findOrFail($GLOBALS['nsOperation']);$renewal=$op->action==='renew'?\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($op):null;
         $purchase=AcquisitionAttempt::key($op->action)!==null;

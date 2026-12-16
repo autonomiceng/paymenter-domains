@@ -91,12 +91,12 @@ same([$t0->format(DATE_ATOM),2],[$saved['at'],$saved['sequence']],'The whole-obs
 same(['unknown','unknown'],[$saved['families']['srv']['state'],$saved['families']['ds']['state']],'Unsupported siblings stay unknown');
 same([$versioned['families']['glue']['state'],$versioned['families']['glue']['records']],[$saved['families']['glue']['state'],$saved['families']['glue']['records']],'Saved glue evidence stays');
 // Refresh of a domain on NameSilo's nameservers reads complete DNS and settings and sends no change.
-$clock->instant=$later->modify('+1 minute');$adapterCalls=[];$batchUnsupported=false;
+$clock->instant=$later->modify('+1 minute');$adapterCalls=[];$dsRefused=false;
 $contact=['first_name'=>'Synthetic','last_name'=>'Person','company'=>'','address'=>'1 Example Street','address2'=>'','city'=>'Portland','state'=>'OR','zip'=>'97201','country'=>'US','email'=>'synthetic@example.com','phone'=>'+1.5035550123'];
-$adapterExchange=static function($origin,$cmd,$p,$timeout)use(&$adapterCalls,$contact,&$batchUnsupported):string {
+$adapterExchange=static function($origin,$cmd,$p,$timeout)use(&$adapterCalls,$contact,&$dsRefused):string {
     $adapterCalls[]=$cmd;
-    if($batchUnsupported && $cmd==='dnsSecListRecords'){return '{"request":{"operation":null,"ip":"192.0.2.10"},"reply":{"code":"107","detail":"Invalid API operation"}}';}
-    if($batchUnsupported && $cmd==='listRegisteredNameServers'){return '{"request":{"operation":"listRegisteredNameServers","ip":"192.0.2.10"},"reply":{"code":300,"detail":"success"}}';}
+    if($dsRefused && $cmd==='dnsSecListRecords'){return '{"request":{"operation":null,"ip":"192.0.2.10"},"reply":{"code":"107","detail":"Invalid API operation"}}';}
+    if($dsRefused && $cmd==='listRegisteredNameServers'){return '{"request":{"operation":"listRegisteredNameServers","ip":"192.0.2.10"},"reply":{"code":300,"detail":"success"}}';}
     if($cmd==='listRegisteredNameServers'){return '{"request":{"operation":"listRegisteredNameServers"},"reply":{"code":300,"detail":"success","hosts":[{"host":"ns1","ip":"8.8.8.8"}]}}';}
     $reply=['code'=>300,'detail'=>'synthetic']+match($cmd){
         'getDomainInfo'=>['created'=>'2020-01-01','expires'=>'2028-01-01','status'=>'Active','auto_renew'=>'No','private'=>'No','locked'=>'Yes',
@@ -123,11 +123,11 @@ same(['complete',[['name'=>'@','type'=>'A','address'=>'192.0.2.3','mx_pref'=>10,
 same(['complete','complete','complete'],[$refreshed['settings']['nameservers']['state']??null,$refreshed['settings']['contacts']['state']??null,$refreshed['settings']['flags']['state']??null],'Refresh reads complete settings');
 same($port->observationCapabilities()['families'],$refreshed['expected_families'],'The refreshed row records what the adapter reads');
 same([false,'refreshed'],[$records::held($d->fresh()),$refreshCode],'A complete refresh holds nothing');
-// OTE rejects the batch DS operation. Keep DNS, glue and contacts current without claiming an empty DS list.
-$batchUnsupported=true;$adapterCalls=[];$clock->instant=$clock->now()->modify('+1 minute');
-same('refreshed',$refresh->run($d->id),'Batch refresh finishes without DS support');
+// A refused DS read (code 107) is a failed DS read: it proves no empty list and the record holding stays visible.
+$dsRefused=true;$adapterCalls=[];$clock->instant=$clock->now()->modify('+1 minute');
+same('refreshed',$refresh->run($d->id),'A refresh with a refused DS read still finishes');
 $batch=$records::current($d->fresh(),$clock->now());
-same(['unsupported','unknown',false],[$batch['expected_families']['ds'],$batch['families']['ds']['state'],$records::held($d->fresh())],'Unavailable batch DS neither proves absence nor holds the domain');
-same(['complete','complete',[],'complete'],[$batch['families']['dns']['state'],$batch['families']['glue']['state'],$batch['families']['glue']['records'],$batch['settings']['contacts']['state']],'Independent reads complete and replace previous glue');
-same(['dnsListRecords','dnsSecListRecords','listRegisteredNameServers','contactList'],$adapterCalls,'Only one batch request per list and shared contact');
+same(['supported','unknown',true],[$batch['expected_families']['ds'],$batch['families']['ds']['state'],$records::held($d->fresh())],'A refused DS read is a failed read, not an unsupported family');
+same('complete',$batch['families']['dns']['state'],'The DNS read before the refused DS read still completes');
+same(['dnsListRecords','dnsSecListRecords'],$adapterCalls,'A failed DS read stops the refresh before further reads');
 $nativeSuccessful=true;echo "Legacy NameSilo holding reads remain independent of closed offer enrollment\n";
