@@ -2,13 +2,26 @@
 // Enom 444f31c request-gates/provider-disposition/transfer-codes; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{OperationClaims, RefundProof};
+use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, OperationClaims, RefundProof};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\ProfileAttempt;
 
 $fixtureRetainedTransfer = true;
 require __DIR__.'/Support/transfer-dispatch-fixture.php';
 $assertTransferGuards(1);
 $assertTransferDispatch(1);
+// A contact read with no reply retries by itself on the read schedule, then sends without staff.
+$op = $newTransfer(placeholderComFixtureName('transfer-contact-read-retry-placeholder.com'), 1);
+$makeTransfer(1); $state->calls = []; $state->contactReadLost = true;
+$held = $engine->execute($op->id); $state->contactReadLost = false;
+same(['held', 'registrar_read_failed', ['step' => 'contact', 'cause' => 'no_reply']],
+    [$held->state, $held->safe_code, $held->policy['read_failure'] ?? null], 'A lost contact read holds as a failed check');
+expect(BalanceRetries::pending($held), 'The failed contact read waits on the automatic retry');
+$clock->instant = $clock->now()->modify('+900 seconds');
+expect($claims->readmitBalance($op->id), 'The due retry goes back to the queue with no staff action');
+$makeTransfer(1); $sent = $engine->execute($op->id);
+same('pending', $sent->state, 'The retried transfer is sent');
+same(['contactAdd', 'contactList', 'contactList', 'transferDomain'], $state->calls, 'One contact, read again, then one transfer');
+expect(!isset($sent->policy['staff_actions']), 'No staff action was needed');
 // A saved contact from the original claim still binds an unsent refund after clearing the transfer code.
 $op = $newTransfer(placeholderComFixtureName('transfer-saved-contact-return-placeholder.com'), 1);
 $makeTransfer(1);
