@@ -6,6 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\{HeldRelease,ReleaseDecision};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
 use Paymenter\Extensions\Servers\Domains\Services\{ContactRecovery, RegistryInputs};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\{TransferPolling,TransferRejections};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
@@ -387,7 +388,7 @@ final class RequestFacts
         return Operations::worker($op) !== null ? null : self::readReadyMessage($op, $accounts, $release);
     }
 
-    private static function readReadyMessage(Operation $op, ?array $accounts=null, ?array $release=null, ?bool $balancePending=null, ?string $balanceReason=null, ?int $nextTry=null): ?string
+    private static function readReadyMessage(Operation $op, ?array $accounts=null, ?array $release=null, ?bool $balancePending=null, ?string $balanceReason=null): ?string
     {
         if ($release!==null && $op->state==='held') { return 'Not sent.'; }
         $read=fn():?Account=>$release!==null&&array_key_exists($key=OperationQueries::accountKey($op->server_id,$op->registrar_key,$op->account_fingerprint),$release['accounts'])
@@ -419,7 +420,7 @@ final class RequestFacts
             if($op->safe_code==='registrar_balance_insufficient'){return BalanceRetries::MESSAGE;}
             $reason=in_array($op->safe_code,BalanceRetries::READ_CODES,true)?(self::readLine($op)??Labels::reason($op->safe_code))
                 :($op->safe_code==='write_rate_limited'?'Not sent: our request limit reached':'Not sent');
-            return $reason.($nextTry===null?', automatic retry pending.':'.');
+            return self::retryLine($op,$reason,nextFact:false);
         }
         if ($op->state!=='queued' && !($op->state==='held' && in_array($op->safe_code,['processing','usd_balance_required','enom_test_transfer_usd_balance_required'],true))) { return null; }
         $account=$read();$on=self::ordersOn($op,$account,$accounts);
@@ -446,7 +447,6 @@ final class RequestFacts
         if (!$on) { return 'Ready to send. '.self::ORDERS_OFF; }
         return $op->state==='held' ? 'Ready to send.' : null;
     }
-    /** When a timed retry runs next, in the viewer's time zone like every other time here. Nothing once it is due: the next tick takes it. */
     /** A failed registrar read, said as staff notes say a failed read: which read and its saved cause. The next try is its own fact. */
     private static function readLine(Operation $op): ?string
     {
@@ -458,19 +458,40 @@ final class RequestFacts
         $cause=RequestRows::failedCause($failure);
         return $read.' failed'.($cause===null?'':': '.lcfirst($cause));
     }
-    /** How long a failed read has kept failing: its tries, and when the hold it retries from began. */
+    /** How long reads have kept failing: the streak's tries and its first failure (BalanceRetries::held). Older rows have no start. */
     private static function readRetry(Operation $op): array
     {
-        $p=$op->policy??[];$since=$p['balance_retry']['held_at']??null;
+        $p=$op->policy??[];$since=$p['read_since']??null;
         if(!in_array($op->safe_code,BalanceRetries::READ_CODES,true)||!is_int($p['read_retries']??null)){return [];}
         try{$since=is_string($since)?(new \DateTimeImmutable($since))->getTimestamp():null;}catch(\Exception){$since=null;}
         return ['read_tries'=>$p['read_retries'],'failing_since'=>$since];
     }
-    private static function nextTry(Operation $op): ?int
+    /** The one schedule of a timed retry, for the list and the detail: its next try, or the deadline that ends it first.
+     * OperationClaims::readmitBalance never runs a try at or after the transfer auth code deadline, and FundsWaits closes
+     * the order at its funds deadline. Nothing once the try is due: the next tick takes it. */
+    private static function retrySchedule(Operation $op): array
     {
-        $retry=AcquisitionResult::continuation($op);
-        return $retry?->lane===AcquisitionLane::BalanceWait && $retry->dueAt>app(Clock::class)->now()->getTimestamp()?$retry->dueAt:null;
+        $retry=AcquisitionResult::continuation($op);$now=app(Clock::class)->now();
+        if($retry?->lane!==AcquisitionLane::BalanceWait||$retry->dueAt===null){return [];}
+        $code=$op->action==='transfer'?\Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs::deadline($op,$now)?->getTimestamp():null;
+        $funds=$retry->deadlineAt;
+        if($code!==null&&$retry->dueAt>=$code&&($funds===null||$code<=$funds)){
+            return ['end'=>'No more tries: the auth code deadline is '.StaffTime::at($code).'. Then cancel and refund it.'];
+        }
+        if($funds!==null&&$retry->dueAt>=$funds){return ['end'=>'No more tries: the funds deadline is '.StaffTime::at($funds).'. Then the customer gets account credit.'];}
+        return $retry->dueAt>$now->getTimestamp()?['next'=>$retry->dueAt]:[];
     }
+    /** What a timed retry is waiting on, then its next try or what ends it. The detail shows the next try as its own time fact. */
+    private static function retryLine(Operation $op, string $line, bool $nextFact): string
+    {
+        $schedule=self::retrySchedule($op);$line=rtrim($line,'.').'.';
+        if(isset($schedule['end'])){return $line.' '.$schedule['end'];}
+        if(isset($schedule['next'])){return $nextFact?$line:$line.' Next try '.StaffTime::at($schedule['next']).'.';}
+        return $line.' Automatic retry pending.';
+    }
+    /** When a timed retry runs next, in the viewer's time zone like every other time here. */
+    private static function nextTry(Operation $op): ?int
+    { return self::retrySchedule($op)['next']??null; }
     /** Only a financially confirmed, nameserver-only registration fallback needs no staff task. */
     public static function quietRegistrationDns(Operation $op): bool
     {
@@ -604,7 +625,7 @@ final class RequestFacts
             $contact=$facts['contact_missing']??$facts['contact_recovery']??null;
             $owes=OperationActions::customerOwes($op); $account=RequestReads::account($op)['account'];
             // A contact hold has its own recovery, and only the customer can clear what they owe.
-            if (($ready=self::readReadyMessage($op, balancePending: $balancePending, balanceReason: $balanceReason, nextTry: $nextTry))!==null) {
+            if (($ready=self::readReadyMessage($op, balancePending: $balancePending, balanceReason: $balanceReason))!==null) {
                 $reason=$ready;$fix=$account->processing_enabled?($op->safe_code==='registrar_balance_insufficient'?'Go to balance':null):self::ORDERS_SWITCH;
                 if(!$account->processing_enabled){$recovery['link']='registrars';}
             }
@@ -636,7 +657,7 @@ final class RequestFacts
             if ($owes!==null) { return $notice+['title'=>$owes==='payment'?'Ask the customer to pay the invoice before the hold can be released.':'Ask the customer to enter the auth code on the order page.']; }
             if ($legacy) { return $notice+['title'=>rtrim($reason,'.').'.','fallback'=>$balancePending?null:'Ask domain staff to review the hold because the reason was not saved.']; }
             if ($balancePending) { return $notice+self::readRetry($op)+['title'=>$op->safe_code==='registrar_balance_insufficient'?BalanceRetries::MESSAGE
-                :(self::readLine($op)??ListNote::clause(Labels::reason($op->safe_code))).'.']; }
+                :self::retryLine($op,self::readLine($op)??ListNote::clause(Labels::reason($op->safe_code)),nextFact:true)]; }
             if ($reason===self::RETRY && $op->safe_code==='processing') { return $notice+['title'=>'Orders are back on for this account.',
                 'fallback'=>'Orders are back on, so ask domain staff to release the hold.']; }
             return $notice+RequestHoldReasons::notice($recovery,$reason,!($facts['release']??false)&&$recovery['blocked']===null);

@@ -71,10 +71,14 @@ final class BalanceRetries
             || !self::supported($op) || !AcquisitionRetryProof::balanceRefusalRetryable($op)) { return false; }
         $retry=BalanceRetry::held($op,$now,$cost);
         // Tries cannot bound reads: a long balance wait says nothing about read health, and a balance answer proves it.
-        $reads=self::reads($op);$read=self::readHold($op);
-        $reads=$read?$reads+1:(in_array($op->safe_code,self::BALANCE_CODES,true)?0:$reads);
+        // A streak of failed reads runs only through its own automatic retries: a first failure, a staff release or a read
+        // after another hold starts it again, so its count and start (read_since) never borrow an earlier wait's.
+        $reads=self::reads($op);$read=self::readHold($op);$since=$op->policy['read_since']??null;
+        $streak=$read&&$reads>0&&is_string($since)&&AcquisitionResult::window($op)?->origin===AcquisitionAdmission::Balance->value;
+        $reads=$read?($streak?$reads:0)+1:(in_array($op->safe_code,self::BALANCE_CODES,true)?0:$reads);
         $quick=!$read||$reads<self::READ_LIMIT||self::slowReads($op,$reads);
-        $policy=[...$op->policy,'balance_retry'=>$retry->record];unset($policy['read_retries']);if($reads>0){$policy['read_retries']=$reads;}
+        $policy=[...$op->policy,'balance_retry'=>$retry->record];unset($policy['read_retries'],$policy['read_since']);if($reads>0){$policy['read_retries']=$reads;}
+        if($read){$policy['read_since']=$streak?$since:$now->setTimezone(new \DateTimeZone('UTC'))->format(DATE_ATOM);}
         Operations::apply($op, OperationEvent::Note, ['policy'=>$policy]);
         AcquisitionResult::schedule($op, AcquisitionLane::BalanceWait, $now->getTimestamp() + ($quick ? $retry->delay() : self::DAILY_WAIT),
             $confirmedShortfall ? $now : null);

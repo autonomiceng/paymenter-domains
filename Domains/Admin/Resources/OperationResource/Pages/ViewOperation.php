@@ -276,9 +276,10 @@ class ViewOperation extends RecordDetailPage
         }
         if ($last!==null && $handoff && isset($notice['management'])) { $result=$notice['title']; }
         if ($line!==null || $due!==null) { $review[]=RequestRows::notice($line,$due,$lead); }
-        // A failed read on its automatic retry: since when, and how many tries so far.
-        if (isset($notice['failing_since'],$notice['read_tries'])) {
-            $review[]=Row::make('Failing since',Value::fact(Fact::date($notice['failing_since'],Reader::Staff),$notice['read_tries'].' '.($notice['read_tries']===1?'try':'tries')));
+        // A failed read on its automatic retry: its tries so far, and since when when that start was saved.
+        if (isset($notice['read_tries'])) {
+            $review[]=Row::make('Tries',isset($notice['failing_since'])
+                ?Value::fact(Fact::count($notice['read_tries']),'Since',Fact::date($notice['failing_since'],Reader::Staff)):Value::fact(Fact::count($notice['read_tries'])));
         }
         if ($last!==null) { $review[]=Row::make('Last check',Value::fact(Fact::date($last,Reader::Staff),$result)); }
         elseif ($checks && $checks['last_at']===null) {
