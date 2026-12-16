@@ -108,8 +108,8 @@ final class Column
         if ($this->end) { $column->alignEnd()->extraAttributes(['class' => 'domains-money domains-nowrap'], merge: true); }
         return match ($this->kind) {
             'domain' => $this->nameCell($column),
-            // The state stays the full note; the cell shows it as one short clause.
-            'note' => $this->noted(OneLine::apply($column->color('gray')->state(fn (array|Model $record): ?string => ($this->text)($record))
+            // The state stays the full note; the cell shows it as one short clause. A note that opens a link draws as one (P-ACT-1).
+            'note' => $this->noted(OneLine::apply($column->color(fn (array|Model $record): ?string => $this->link !== null && ($this->link)($record) !== null ? null : 'gray')->state(fn (array|Model $record): ?string => ($this->text)($record))
                 ->formatStateUsing(fn (?string $state, array|Model $record): ?string => ListNote::clause($state, $this->names === null ? null : ($this->names)($record))), OneLine::NOTE)),
             'value' => $column->state(fn (array|Model $record): ?string => $this->valueOf($record)?->word)
                 // Our own escaped piece markup, passed as Htmlable: Filament's sanitizer would drop its data-* markers.
