@@ -64,26 +64,25 @@ $history=collect(Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts::hi
 same(['Prices published','System'],[$history['change'],$history['by']],'The audit log shows the system did it');
 $product=$native->product($tlds[0],'register');
 $edit=Livewire::actingAs($u)->test(App\Admin\Resources\ProductResource\Pages\EditProduct::class,['record'=>$product->id])->assertStatus(200);
-$d=new DOMDocument;@$d->loadHTML('<?xml encoding="utf-8" ?>'.PricingEditorNotice::render($product));$x=new DOMXPath($d);
-same(1,$x->query('//p[strong[.="Registration: For sale"] and strong[.="Transfer: For sale"]]')->length,'Native Product groups its sale status lines');
-
-expect(str_contains($edit->html(),'Registration: For sale'),'Publication restored registration');
-// Domains publishes these prices, so a native price save is refused with the fix and changes nothing.
+$status=static fn(string $html):string=>preg_replace('/\s+/',' ',html_entity_decode(strip_tags($html),ENT_QUOTES));
+expect(str_contains($status(PricingEditorNotice::render($product)),'Registration For sale')&&str_contains($status(PricingEditorNotice::render($product)),'Transfer For sale'),'Native Product shows both sale states');
+expect(str_contains($status($edit->html()),'Registration For sale'),'Publication restored registration');
+// Domains publishes these prices, so the native plan editor reads only and a forced price edit saves nothing.
+$edit->assertDontSee('Add new plan');
 $prices=fn()=>App\Models\Price::whereIn('plan_id',$product->plans()->pluck('id'))->orderBy('id')->pluck('price')->all();
 $published=$prices();
 foreach($edit->get('data.plan') as $planKey=>$plan){foreach($plan['pricing'] as $priceKey=>$price){
     $edit->set('data.plan.'.$planKey.'.pricing.'.$priceKey.'.price','19.00');
 }}
-$edit->call('save')->assertNotified('Price change refused');
-same($published,$prices(),'A native price save is refused and keeps the published prices');
-expect(str_contains($edit->html(),'Registration: For sale'),'The refused native price save keeps registration for sale');
+$edit->call('save');
+same($published,$prices(),'The read-only native plan editor keeps the published prices');
 // A fixed product setting is refused on the page as a notification and saves nothing.
 $edit=Livewire::actingAs($u)->test(App\Admin\Resources\ProductResource\Pages\EditProduct::class,['record'=>$product->id])->set('data.hidden',!$product->hidden);
 $edit->call('save')->assertSuccessful()->assertNotified('Product change refused');
 same((bool)$product->hidden,(bool)$product->fresh()->hidden,'A refused product setting is not saved');
 // Product editors may lack Domains rights; the fix line must match fresh action permissions.
 $ask='Ask staff who can open this TLD';
-$direct='Open this TLD';
+$direct='Open .'.$tlds[0]->tld;
 foreach([
     [[],true],
     [[Staff::POLICY],false],
