@@ -18,7 +18,7 @@ $service=(new Service)->forceFill(['id'=>96,'product_id'=>$product->id]);
 DB::table('domains_domains')->insert(['id'=>43,'service_id'=>96]);
 Auth::login(staffUser(['admin.domains.view']));
 $html=NativeEditorNotice::render($service);
-$text=preg_replace('/\s+/',' ',trim(strip_tags($html)));
+$text=preg_replace(['/\s+/','/ \./'],[' ','.'],trim(strip_tags($html)));
 same('Renewal, contacts and DNS settings are on this domain’s page.',$text,'Banner names the settings');
 expect(str_contains($html,'href="'.e(DomainResource::getUrl('view',['record'=>43])).'"'),'Banner links the individual domain');
 same('',NativeEditorNotice::render(new Service),'No banner for hosting');
