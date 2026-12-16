@@ -65,25 +65,27 @@ for($try=1;$try<=5;$try++){
 expect(HoldingObservationWork::stopped($d->fresh()),'Five failures stop with their exact cause');
 $assertFamily(State::CouldntRead,kind:'srv');$assertFamily(null);
 same('srv',\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d->fresh(),$clock->now())['failed_family'],'Exhaustion identifies the failed family');
-// A read changes nothing at the registrar, so stopped transient work tries again once a day on its own.
-// Staff keep the alert until a read succeeds; the renewal reminder sweep then closes it.
+// A read changes nothing at the registrar, so stopped transient work tries again once a day on its own and asks nothing of staff.
+// Only a stop that needs staff raises the alert; the renewal reminder sweep closes it once a daily retry is scheduled again.
 \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema::install();
 $alerts=static function()use($d,$clock):int {
  $now=$clock->now()->getTimestamp();$fresh=$d->fresh();ObligationAlerts::finish($fresh,ObligationAlerts::retained(['domain'=>$fresh,'operations'=>collect()],$now),$now);
  return DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','observation_review')->whereNull('resolved_at')->count();
 };
-same(1,$alerts(),'Stopped sync raises one staff alert');
+same(0,$alerts(),'A daily retry raises no staff alert');
 $job=(clone $q)->sole();same(86400,$job->due_at-$clock->now()->getTimestamp(),'Stopped transient work waits a day');
 $calls=count($state->calls);$clock->instant=$clock->now()->modify('+1 hour');
 same('idle',$worker->turn($queue,$guard),'Stopped work does not loop');same($calls,count($state->calls),'No read before the daily retry');
 $clock->instant=$clock->now()->setTimestamp((int)$job->due_at);
 same('read_failed',$worker->turn($queue,$guard),'The daily retry runs without staff');
 same([HoldingReadRetry::LIMIT,86400],[(int)(clone $q)->value('tries'),(clone $q)->value('due_at')-$clock->now()->getTimestamp()],'A failed daily retry keeps the limit and the daily wait');
-same(1,$alerts(),'The alert stays while reads still fail');
+same(0,$alerts(),'A failing daily retry still asks nothing of staff');
+$q->update(['safe_code'=>'read_unavailable']);same(1,$alerts(),'A stop that needs staff raises one alert');
+$q->update(['safe_code'=>'read_failed']);same(0,$alerts(),'Once the stop retries daily again, the sweep closes its alert');
 $state->fault='';$clock->instant=$clock->now()->setTimestamp((int)(clone $q)->value('due_at'));
 same('refreshed',$worker->turn($queue,$guard),'A later daily retry heals the stopped sync');
 expect(!HoldingObservationWork::stopped($d->fresh())&&!ObservationRecords::held($d->fresh()),'Success clears the stop and the failed family');
-same(0,$alerts(),'Success closes the staff alert');
+same(0,$alerts(),'Success leaves no staff alert');
 // An unexpected records error keeps only its class and place for diagnosis, never its message.
 $q->update(['due_at'=>0]);
 $brokenWorker=new HoldingObservationWork(new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),$ports,

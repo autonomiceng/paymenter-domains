@@ -183,10 +183,11 @@ final class ObligationAlerts
         }
         catch(\Throwable){return self::UNKNOWN;}
     }
-    /** Sync stopped for this holding's current identity, by the detail rule (ObservationRecords::stopped). */
+    /** Sync stopped for this holding's current identity, by the detail rule (ObservationRecords::stopped), and needs staff. A stop that
+     * reads again daily by itself (HoldingObservationWork::retryAt) heals without them, so it raises nothing and closes an open alert. */
     public static function observation(Domain $d):string
     {
-        try{return ObservationRecords::stopped($d)?self::ACTIVE:self::CLEAR;}catch(\Throwable){return self::UNKNOWN;}
+        try{return ObservationRecords::stopped($d)&&\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::retryAt($d)===null?self::ACTIVE:self::CLEAR;}catch(\Throwable){return self::UNKNOWN;}
     }
     /** Waits the system clears by itself, so no one has a step to take yet. The request keeps every fact, and when the wait
      * runs out the next inspection raises the same alert. Anything unproven alerts: an uncertain transfer may not have been accepted.

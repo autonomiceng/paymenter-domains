@@ -25,6 +25,18 @@ Livewire::actingAs($viewer)->test(ListDomains::class)->assertSee('Search domain 
 Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable('nobody-by-this-name')->assertCountTableRecords(0);
 // Each row's Status word is its record page's head word (P-STA-11).
 staffWordsAgree($viewer,$held,$active,$longHeld);
+// Needs attention lists a stopped sync that needs staff, never one that reads again daily by itself.
+$processing=Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$active->server_id)->value('processing_enabled');
+Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$active->server_id)->update(['processing_enabled'=>true]);
+$work=DB::table('domains_observation_work')->insertGetId(['server_id'=>$active->server_id,'account_fingerprint'=>$active->account_fingerprint,'domain_id'=>$active->id,
+    'generation'=>$active->authority_generation,'due_at'=>Carbon\CarbonImmutable::now()->getTimestamp()+86400,'safe_code'=>'read_failed','tries'=>Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::LIMIT]);
+$attention=static function()use($viewer):Illuminate\Support\Collection{$page=Livewire::actingAs($viewer)->test(ListDomains::class)->filterTable('alerts',true);
+    return $page->set('tableDeferredFilters',$page->get('tableFilters'))->call('applyTableFilters')->instance()->getTableRecords()->pluck('id');};
+expect(Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::retryAt($active->fresh())!==null,'The exhausted read retries daily');
+expect(!$attention()->contains($active->id),'A daily retry is not in Needs attention');
+DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'read_unavailable']);
+expect($attention()->contains($active->id),'A stop that needs staff is in Needs attention');
+DB::table('domains_observation_work')->where('id',$work)->delete();Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$active->server_id)->update(['processing_enabled'=>$processing]);
 // A long customer name can't widen the table: one line, cut at the end past about 24 characters, with the full name kept
 // in the cell's text (screen readers, copy, search) and in its title (hover).
 $long=str_repeat('Longname ',5).'Owner';DB::table('users')->where('id',$owner->id)->update(['first_name'=>$long,'last_name'=>'']);
