@@ -68,9 +68,10 @@
                     @endif
                 </div>
                 @php($checked = collect($results)->map(fn ($row) => '.'.$row['tld']))
-                @php($noneLine = $sld.' isn’t available in '.$checked->take(3)->when($checked->count() > 3, fn ($list) => $list->push(($checked->count() - 3).' more'))->join(', ', ' and ').'.')
-                <div data-register-none="{{ $noneLine }}" hidden>
-                    <p>{{ $noneLine }} <a class="domains-a domains-a--alone domains-tap" href="#domains-name">Try another name</a></p>
+                {{-- The capped list stays on one line; the sentence wraps around it. --}}
+                @php($checkedList = $checked->take(3)->when($checked->count() > 3, fn ($list) => $list->push(($checked->count() - 3).' more'))->join(', ', ' and '))
+                <div data-register-none="{{ $sld }} isn’t available in {{ $checkedList }}." hidden>
+                    <p>{{ $sld }} isn’t available in <span class="domains-nowrap">{{ $checkedList }}</span>. <a class="domains-a domains-a--alone domains-tap" href="#domains-name">Try another name</a></p>
                     @include('domains::storefront.ending-prices')
                 </div>
             </section>
