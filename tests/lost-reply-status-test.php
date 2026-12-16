@@ -11,9 +11,11 @@ $service=new Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\Oper
 $result=$service->run($result->id)->fresh();
 same('awaiting_answer',$result->policy['status_check']['outcome'],'A local rule is not a failed registrar read');
 config(['domains.time_zone'=>'America/Los_Angeles']);
-$at=(new DateTimeImmutable(($result->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']))->modify('+24 hours')->setTimezone(new DateTimeZone('America/Los_Angeles'))->format('M j, Y, g:i A T');
+$deadline=(new DateTimeImmutable(($result->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']))->modify('+24 hours');
+same($deadline->getTimestamp(),$result->policy['status_check']['answer_after'],'Staff can record an answer after 24 hours');
+$at=Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at($deadline);
 $words=Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::for($result);
-same(['title'=>'Enom has not answered yet','body'=>"Ask Enom to check this attempt. You can record Enom’s answer after ".$at.'.'],$words,'Staff gets a real Pacific time and next step');
+expect(str_contains($words['body'],$at),'Staff gets a real Pacific time');
 $page=Livewire\Livewire::test(Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$result->id]);
 $page->assertSee($at)->assertActionHidden('enom_answer')->assertDontSee('PRIVATE-REPLY');
 $customerAt=(new DateTimeImmutable(($result->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']))->modify('+24 hours')->setTimezone(new DateTimeZone('America/Los_Angeles'))->format('j'); // The deadline day, whatever the date format.

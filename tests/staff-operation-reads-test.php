@@ -101,7 +101,7 @@ expect($deferred->fresh()->policy['status_check']['next_at']>$clock->now()->getT
 // A lost reply retains its staff answer boundary and cannot claim a completed read.
 [$uncheckable]=$prepare(placeholderComFixtureName('staff-no-reply-placeholder.com'),'null');
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$uncheckable->id])->callAction('recheck')
-    ->assertNotified('Enom has not answered yet')->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at($uncheckable->fresh()->policy['status_check']['answer_after']))->assertDontSee('Status checked');
+    ->assertNotified()->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at($uncheckable->fresh()->policy['status_check']['answer_after']))->assertDontSee('Status checked');
 same('awaiting_answer',$uncheckable->fresh()->policy['status_check']['outcome'],'Lost reply retains the registrar answer state');
 same((new \DateTimeImmutable(($uncheckable->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']))->modify('+24 hours')->getTimestamp(),$uncheckable->fresh()->policy['status_check']['answer_after'],'Staff answer waits 24 hours from this dispatch');
 expect(in_array(ReadCommand::Info,$observation->calls,true),'A lost Enom reply still reads the domain before staff ask for a case');

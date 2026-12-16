@@ -339,7 +339,7 @@ final class OperationClaims
         \DateTimeImmutable $now, bool $recheckContact = false, ?AcquisitionWindow $window = null): array
     {
         $system = BalanceRetry::from($op);
-        $policy = $op->policy;
+        $policy = $op->policy; unset($policy['read_failure']); // The check detail belongs to the hold this claim ends.
         $lease = $now->modify('+'.RunOperation::LEASE_SECONDS.' seconds');
         $start = $now;
         $origin = ['digest' => $digest, 'funding' => $paid];
@@ -358,11 +358,11 @@ final class OperationClaims
     }
 
     /** Post-send bookkeeping needs only domain and operation locks. An open pre-seal wait also takes financial locks. */
-    public function finish(Operation $claimed, ?DriverResult $result = null, ?string $holdReason = null, ?Money $holdCost = null, bool $locallyUnsent = false, ?SendFailure $failure = null): Operation
+    public function finish(Operation $claimed, ?DriverResult $result = null, ?string $holdReason = null, ?Money $holdCost = null, bool $locallyUnsent = false, ?SendFailure $failure = null, ?array $read = null): Operation
     {
         self::outside();
         $checkCutoff = AcquisitionRetryProof::unsealed($claimed) && AcquisitionResult::continuation($claimed)?->deadlineAt !== null;
-        $complete = function (Operation $op, Domain $domain) use ($claimed, $result, $holdReason, $holdCost, $locallyUnsent, $failure, $checkCutoff): Operation {
+        $complete = function (Operation $op, Domain $domain) use ($claimed, $result, $holdReason, $holdCost, $locallyUnsent, $failure, $read, $checkCutoff): Operation {
             $sealed = !AcquisitionRetryProof::unsealed($op);
             $late = $sealed && $op->state === 'uncertain'
                 && AcquisitionAttempt::sameWorker($op, $claimed);
@@ -378,7 +378,7 @@ final class OperationClaims
             $expired = $late || Operations::claimEnded($op, $now);
             if (!$sealed && !$expired) {
                 $reason = $holdReason ?? 'pre_send_interrupted';
-                AcquisitionResult::holdPreSeal($op, $worker, $reason, $this->attempts);
+                AcquisitionResult::holdPreSeal($op, $worker, $reason, $this->attempts, $read);
                 if ($op->state === 'held') {
                     self::recordHold($op, $now, $holdCost, $reason === 'registrar_balance_insufficient');
                 }

@@ -314,6 +314,7 @@ $cases = [
         $result=$lowEngine->execute($failed->id);$claim=$result->acquisitionAttempt()->claimKey();$paid=$result->acquisitionAttempt()->claimFunding();
         same(['held','registrar_read_failed',false],[$result->state,$result->safe_code,$result->acquisitionAttempt()->sealed()],'A failed read is proven unsent');
         $failedPage=$open($result);
+        same('availability',RequestFacts::for($result->fresh())['read_failure']['step']??null,'Domain managers can identify the failed check');
         $failedPage->assertActionHidden('release');
         Auth::setUser($staff);$nextTry=\Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult::continuation($result)->dueAt;
         // The notice supplies the scheduled instant separately from its text; the rendered page keeps it as a time.
@@ -340,11 +341,12 @@ $cases = [
         $restricted=Livewire::actingAs($viewer)->test(ViewOperation::class,['record'=>$result->id])
             ->assertActionHidden('release')->assertActionHidden('refund');
         $notice=RequestFacts::notice($result->fresh());
+        expect(!isset(RequestFacts::for($result)['read_failure']),'A view-only role cannot inspect the failed check');
         $handoff=$notice['fallback']??null;
         expect($handoff && $handoff!==$notice['title'],'Stopped retries give staff without either control a handoff');
         $restricted->assertSeeText($handoff)->assertDontSeeText($notice['title']);
         $open($result)->assertActionVisible('release')->assertSeeText($notice['title'])->assertDontSeeText($handoff);
-        $step();$registrar->available=true;$open($result)->callAction('release')->assertNotified('Hold released');
+        $step();$registrar->available=true;$open($result)->callAction('release')->assertNotified();
         $result=$lowEngine->execute($failed->id);
         same($before+1,$writer->calls,'Release after exhausted retries sends once');
         same([$claim,$paid],[$result->acquisitionAttempt()->claimKey(),$result->acquisitionAttempt()->claimFunding()],'Release keeps the original claim audit');

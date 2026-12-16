@@ -160,10 +160,13 @@ $grant->run('registration',51,function()use($grant,$exchange,$origin):void {
 $kind=static function(string $feature,int $id,array $wire)use($grant,$exchange,$origin):?array {
     resetWire($wire);$failure=null;
     $grant->run($feature,$id,function()use($grant,$exchange,$origin,$feature,&$failure):void {
-        $mapping=$feature==='transfer'?Api\PurchaseMapping::transfer('example.com','placeholder-epp',true,'123',['ns1.example.net','ns2.example.net'])
-            :Api\PurchaseMapping::register('example.com',1,false,'123',['ns1.example.net','ns2.example.net']);
-        $grant->reserve($mapping->command,$mapping->parameters(),new Money('1.00','USD'));
-        try{$exchange($origin,$mapping->command,$mapping->parameters(),20000);}catch(\Paymenter\Extensions\Servers\Domains\Data\SendFailure $error){$failure=$error;}
+        [$command,$parameters]=match($feature){
+            'transfer'=>[($m=Api\PurchaseMapping::transfer('example.com','placeholder-epp',true,'123',['ns1.example.net','ns2.example.net']))->command,$m->parameters()],
+            'renewal'=>['renewDomain',['domain'=>'example.com','years'=>1,'auto_renew'=>0]],
+            default=>[($m=Api\PurchaseMapping::register('example.com',1,false,'123',['ns1.example.net','ns2.example.net']))->command,$m->parameters()],
+        };
+        $grant->reserve($command,$parameters,new Money('1.00','USD'));
+        try{$exchange($origin,$command,$parameters,20000);}catch(\Paymenter\Extensions\Servers\Domains\Data\SendFailure $error){$failure=$error;}
     });
     return $failure?->facts();
 };
@@ -171,6 +174,10 @@ foreach([[28,'timeout'],[7,'connect'],[60,'tls'],[3,'other']] as $n=>[$errno,$ca
     same(['category'=>$category,'timeout_ms'=>20000],$kind('registration',52+$n,['errno'=>$errno]),'Purchase cURL error '.$errno.' keeps its kind');
 }
 same(['category'=>'http 503','timeout_ms'=>20000],$kind('transfer',56,['status'=>503]),'Transfer HTTP error keeps its status');
+// A paid renewal may already have gone through, so its lost reply keeps the same fixed kind for staff.
+// The purchases above spent most of the daily limit, so it rises for this renewal and the calls after it.
+$settings['daily_spend_limit_usd']='40.00';config(['domains.namesilo_live.accounts.local-account-1'=>$settings]);
+same(['category'=>'timeout','timeout_ms'=>20000],$kind('renewal',57,['errno'=>28]),'Renewal timeout keeps its kind');
 // A failed read keeps no kind: only purchases do.
 resetWire(['status'=>500]);$readFailure=null;
 try{$exchange($origin,'getDomainInfo',['domain'=>'example.com'],20000);}catch(\RuntimeException $error){$readFailure=$error;}

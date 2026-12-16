@@ -17,26 +17,29 @@ final class WriteMoney
     {
         return $balance?->currency === 'USD' && self::compare($balance->amount, $cost->amount) >= 0;
     }
-    /** Every read answered for this account, or the hold says which way it failed. */
+    /** Every read, named by its step, answered for this account, or the hold says which read failed and how. */
     public static function requireRead(AccountBinding $binding, DriverResult ...$results): void
     {
-        foreach ($results as $result) {
+        foreach ($results as $step => $result) {
             $binding->requireMatch($result->binding);
-            if ($result->disposition !== Disposition::Accepted) { throw new WriteHeld($result->reason === ResultReason::Unsupported ? 'order_not_supported' : 'registrar_read_failed'); }
+            if ($result->disposition !== Disposition::Accepted) {
+                throw $result->reason === ResultReason::Unsupported ? new WriteHeld('order_not_supported') : WriteHeld::readFailed($step, $result);
+            }
         }
     }
-    public static function requireAvailable(Evidence $facts): void
+    public static function requireAvailable(DriverResult $availability): void
     {
-        if ($facts->available === null || $facts->premium === null) { throw new WriteHeld('registrar_read_failed'); }
+        $facts = $availability->evidence();
+        if ($facts->available === null || $facts->premium === null) { throw WriteHeld::readFailed('availability', $availability); }
         if (!$facts->available) { throw new WriteHeld('name_unavailable'); }
         if ($facts->premium) { throw new WriteHeld('premium_name'); }
     }
-    public static function requireFunds(?QuoteEvidence $quote, ?Money $balance, Query $query, \DateTimeImmutable $started, \DateTimeImmutable $now): void
+    public static function requireFunds(?QuoteEvidence $quote, DriverResult $read, Query $query, \DateTimeImmutable $started, \DateTimeImmutable $now): void
     {
-        $cost = self::cost($quote, $query, $started, $now);
+        $cost = self::cost($quote, $query, $started, $now); $balance = $read->evidence()->balance;
         if (!$cost) { throw new WriteHeld('registrar_price_missing'); }
-        if (!$balance) { throw new WriteHeld('registrar_read_failed'); }
-        if ($balance->currency !== 'USD') { throw new WriteHeld('registrar_read_failed'); }
+        if (!$balance) { throw WriteHeld::readFailed('balance', $read); }
+        if ($balance->currency !== 'USD') { throw WriteHeld::readFailed('balance', $read, 'not_usd'); }
         if (!self::sufficient($balance, $cost)) { throw new WriteHeld('registrar_balance_insufficient',$cost); }
     }
     public static function compare(string $a, string $b): int { return strcmp(self::decimal($a), self::decimal($b)); }

@@ -79,6 +79,7 @@ final class RequestFacts
                 throw new \DomainException('Acquisition seal funding unavailable.');
             }
             $p=$op->policy??[]; $r=$op->action==='renew'?$renewal??RenewalAttempt::of($op):null;
+            if ($r?->acceptance() !== null) { $out['renewal_acknowledged'] = true; }
             $untouched=match (true) {
                 $r!==null => $r->untouched(),
                 $purchase => $acquisition?->untouched()??true,
@@ -92,6 +93,11 @@ final class RequestFacts
                     default=>'Ask the site administrator to enable NameSilo contact creation.',
                 };
                 $out['contact_refund']=in_array($blocked,[ContactProfileHold::RETRY_BLOCKED,ContactProfileHold::RETRY_ENDED],true);
+            }
+            if (($grants->manage || $grants->metadata) && $op->state === 'held' && $op->safe_code === 'registrar_read_failed'
+                && is_array($p['read_failure'] ?? null)) {
+                $out['read_failure'] = $p['read_failure'];
+                if (!$grants->metadata) { unset($out['read_failure']['registrar_code']); }
             }
             if ($grants->metadata) {
                 $failure=$r?$r->sendFailure():$acquisition?->sendFailure();
@@ -582,9 +588,11 @@ final class RequestFacts
                 'link'=>$approval?'domain':$recovery['link'],'link_label'=>$fix,'next_try'=>$nextTry];
             if (!$balancePending&&in_array($op->safe_code,BalanceRetries::READ_CODES,true)&&$contact===null&&$owes===null&&$recovery['blocked']===null
                 &&($releasable||($op->policy['read_retries']??0)>=BalanceRetries::READ_LIMIT)) {
-                $cause=$op->safe_code==='registrar_price_missing'?'the registrar gave no price':'the registrar check failed';
-                return $notice+['title'=>'Automatic retries stopped after '.$cause.'.',
-                    'fallback'=>'Automatic retries stopped after '.$cause.', so ask '.($op->funding_basis==='complimentary'?'domain staff to review the hold':'billing staff to release the hold or cancel and refund the order').'.'];
+                $cause=$op->safe_code==='registrar_price_missing'?'A missing registrar price':'A failed registrar check';
+                $message=$cause.' stopped automatic retries before the order was sent';
+                $retry='retry the '.(OperationActions::KIND[$op->action]??'order');
+                return $notice+['title'=>$message.'.',
+                    'fallback'=>$message.', so ask '.($op->funding_basis==='complimentary'?'domain staff to '.$retry:'billing staff to '.$retry.' or cancel and refund the order').'.'];
             }
             if ($final) {
                 $cause=$contact??Labels::reason($op->safe_code, refundAction:true);

@@ -168,9 +168,14 @@ final class RenewalExecution
         $result = null; $failure = null; $token = $this->grants[$descriptor]['attempt'] ?? null;
         try { $result = $writer->renew($descriptor, $context); }
         catch (\Throwable $error) {
-            // Enom may already have renewed, so the reason is kept for staff, never the raw error.
+            // The registrar may already have renewed. Never record the raw error or interrupt reconciliation.
             $failure = $error instanceof SendFailure ? $error : null;
-            Log::warning('Domains renewal reply not recorded.', ['operation_id' => $id, 'exception_class' => $error::class] + ($failure?->facts() ?? []));
+            try {
+                Log::warning('Domains renewal reply not recorded.', [
+                    'operation_id' => $id, 'attempt_id' => $token?->attemptId,
+                    'registrar' => $descriptor->binding->registrarKey, 'exception_class' => $error::class,
+                ] + ($failure?->facts() ?? []));
+            } catch (\Throwable) { /* Preserve the attempt even when logging fails. */ }
         }
         finally { unset($this->grants[$descriptor]); }
         // A deferred reply record leaves the claim running; its lease ends and completion reads the registrar.

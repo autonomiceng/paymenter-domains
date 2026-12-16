@@ -116,8 +116,8 @@ final class AdmittedTransport implements DeadlineTransport
             $started = true;
             $sent=curl_exec($handle);$status=(int)curl_getinfo($handle,CURLINFO_RESPONSE_CODE);
             if($sent===false||$status!==200){
-                // Staff see only the fixed failure kind of a purchase, such as its HTTP status; never the body or URL.
-                if(in_array($command,['registerDomain','transferDomain'],true)){throw SendFailure::curl($sent===false?curl_errno($handle):0,$status,$timeoutMs);}
+                // Staff see only the fixed failure kind of a purchase or renewal, such as its HTTP status; never the body or URL.
+                if(in_array($command,['registerDomain','transferDomain','renewDomain'],true)){throw SendFailure::curl($sent===false?curl_errno($handle):0,$status,$timeoutMs);}
                 throw new \RuntimeException;
             }
             return new TransportResponse(200,$body);

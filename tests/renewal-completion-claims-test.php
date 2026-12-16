@@ -30,7 +30,7 @@ app('events')->listen(Illuminate\Log\Events\MessageLogged::class, static functio
 });
 $state->lost=true;$writes=$state->writes;same('uncertain',$engine->run($op->id,$writer)->state,'Missing reply remains uncertain');$attempt=\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($op->fresh())->identity();
 expect(\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($op->fresh())->sendFailure()===null, 'Unclassified failure retains no invented reason');
-same([['warning', ['operation_id' => $op->id, 'exception_class' => RuntimeException::class]]], $warnings, 'Unclassified failure logs only its type');
+same([['warning', ['operation_id' => $op->id, 'attempt_id' => renewalAttempt($op->fresh())->attempt()->token->attemptId, 'registrar' => $op->registrar_key, 'exception_class' => RuntimeException::class]]], $warnings, 'Unclassified failure logs its identity and type without the exception message');
 $clock->instant=$clock->now()->modify('+25 hours');$state->lost=false;$state->expiry='2028-10-18';$state->charge='8.00';
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);app()->instance(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class,$renewBindings);
 // Enom reads the domain on a lost reply before staff record its answer. The read alone cannot complete the renewal.

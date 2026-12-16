@@ -240,11 +240,11 @@ $before = count($wire->calls); same(Disposition::Unknown, $driver->quote(new Que
 $before = count($wire->calls);
 foreach (['<Transferable>true</Transferable>' => [true, null], '<Transferable>false</Transferable>' => [false, 'name_unavailable'], '<Transferable>unknown</Transferable>' => [null, 'registrar_read_failed'], '' => [null, 'registrar_read_failed']] as $property => [$eligible, $refusal]) {
     $wire->payloads['Check'] = '<Domains><Domain><Name>example.com</Name><RRPCode>211</RRPCode><IsPremium>0</IsPremium><IsPlatinum>0</IsPlatinum><IsEAP>0</IsEAP><Properties><MinRegYear>2</MinRegYear>'.$property.'</Properties></Domain></Domains>';
-    $facts = $driver->availability(new Query('example.com', Action::Transfer, 1), $context())->evidence();
-    same($eligible, $facts->available, 'Transfer needs explicit positive property');
+    $read = $driver->availability(new Query('example.com', Action::Transfer, 1), $context());
+    same($eligible, $read->evidence()->available, 'Transfer needs explicit positive property');
     // Only a stated no is a negative: unknown transferability must not end the order.
-    $held = null; try { WriteMoney::requireAvailable($facts); } catch (WriteHeld $e) { $held = $e->reason; }
-    same($refusal, $held, 'Transfer refusal matches what the registrar stated');
+    $held = null; try { WriteMoney::requireAvailable($read); } catch (WriteHeld $e) { $held = $e; }
+    same([$refusal, $eligible === null ? ['step' => 'availability', 'cause' => 'incomplete'] : null], [$held?->reason, $held?->read], 'Transfer refusal matches what the registrar stated');
 }
 $wire->payloads['Check'] = '<Domains><Domain><Name>example.com</Name><RRPCode>210</RRPCode><IsPremium>0</IsPremium><IsPlatinum>0</IsPlatinum><IsEAP>0</IsEAP><Properties><Transferable>true</Transferable></Properties></Domain></Domains>';
 same(false, $driver->availability(new Query('example.com', Action::Transfer, 1), $context())->evidence()->available, 'Unregistered name is not transferable');
