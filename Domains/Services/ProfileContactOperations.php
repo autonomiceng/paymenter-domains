@@ -2,8 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Environment,ReadNotSent};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LiveReservationLimit,ReadRefusal};
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\Environment;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,WriteReservation};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,AccountBindingMismatch,Money,RequestBudget,RequestContext,RequestDeadlineReached,RequestOrigin,SendState};
@@ -111,9 +111,10 @@ final class ProfileContactOperations
     private function readback(ProfileAttempt $step,Operation $op,RequestContext $ctx,array $parameters): string
     {
         $id=$step->providerId;$sent=false;
-        // A read that fails is a failed registrar check that retries; only a reply that differs is a contact problem.
+        // A sent read that fails is a failed registrar check that retries; only a reply that differs is a contact problem.
+        // Our own limits refuse before sending and keep the contact step's retry, so they never use up registrar read retries.
         try{$body=$ctx->withinRead($this->binding,function(int $remaining)use($id,&$sent):string {$sent=true;return $this->exchange('contactList',['contact_id'=>$id],$remaining);});}
-        catch(\Throwable $e){throw WriteHeld::checkFailed('contact',!$sent||$e instanceof ReadNotSent||$e instanceof LiveReservationLimit?'not_sent':'no_reply');}
+        catch(\Throwable $e){if(!$sent||$e instanceof ReadRefusal){throw $e;}throw WriteHeld::checkFailed('contact','no_reply');}
         try{$reply=self::reply($body,'contactList');}
         catch(\Throwable){$code=json_decode($body,true)['reply']['code']??null;throw WriteHeld::checkFailed('contact','error_reply',is_int($code)||is_string($code)?(string)$code:null);} // Only a numeric code is kept.
         RegistrationProfiles::requireReadback($reply,$parameters,$id);

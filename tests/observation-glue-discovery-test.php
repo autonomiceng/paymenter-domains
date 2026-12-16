@@ -15,7 +15,7 @@ $emptyGlueReply='{"request":{"operation":"listRegisteredNameServers","ip":"192.0
 $glueReply=$emptyGlueReply;$glueCalls=[];$glueError=null;
 $glueBinding=new AccountBinding('namesilo',1,Environment::Test,'synthetic-account');
 $glueWire=static function($origin,$command,$parameters,$timeout)use(&$glueReply,&$glueCalls,&$glueError):string {
- same('https://ote.namesilo.com/apibatch',$origin,'Glue observation stays on the TEST background route');
+ same(\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\Environment::Sandbox->url($command,true),$origin,'Glue observation uses the TEST background route for each read');
  expect($timeout>0&&$timeout<=25000,'Glue observation wire has a bounded deadline');$glueCalls[]=$command;
  if($command==='listRegisteredNameServers'){if($glueError){throw $glueError;}same(['domain'=>'example.com'],$parameters,'Glue read names the bound domain');return $glueReply;}
  $reply=['code'=>300,'detail'=>'synthetic']+match($command){
