@@ -98,7 +98,8 @@ jobs:
   offline:
     name: Offline PHP suites
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    # A cold cache miss builds, saves and then tests; leave room for a slow cache transfer.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
