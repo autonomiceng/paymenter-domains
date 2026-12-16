@@ -267,11 +267,10 @@ class WhatYouSell extends Page implements HasTable
     {
         if(!$this->canSync()){return;}
         try{$actor=(int)Auth::id();$server=(int)$this->account;
-            app(StaffSettingsWrites::class)->run(new Review($actor,$server,null,'import',Review::ticket($actor,$server,null,'import',$this->reviewStamp),''),[]);
+            SettingsActions::syncPrices($server,Review::ticket($actor,$server,null,'import',$this->reviewStamp));
         }catch(\Throwable){
             Notification::make()->danger()->title("Couldn't start sync")->body('Check the registrar account under Registrars, then try again.')->send();return;
         }
-        Notification::make()->success()->title('Price sync queued')->body('You can keep working. Sync progress shows on this page.')->send();
     }
     private static function tooMany(): string
     {return 'Edit selected saves '.self::MOST.' or fewer at a time. To sell every TLD you have not set yourself, use Default for new TLDs.';}

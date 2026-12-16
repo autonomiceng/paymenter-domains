@@ -5,12 +5,12 @@ namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState,Pricing,SalesSetup,TermSupport};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState,Pricing,SalesSetup,StaffCatalogue,TermSupport};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\SettingsCatalogue;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferTerms, ReviewedPublication};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness;
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\Fact, Presentation\Reader, Presentation\State, Renewal\BillingCalendar};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\Fact, Presentation\Reader, Presentation\StaffTime, Presentation\State, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 use Filament\Actions\{Action,ActionGroup};
 use Filament\Forms\Components\{Checkbox,Hidden,Radio,Select,Textarea,TextInput};
@@ -436,37 +436,43 @@ final class SettingsActions
     }
     /** A read that changes nothing gets a plain icon, not the warning triangle kept for changes that spend money or stop sales. */
     private const READ_ICON='heroicon-o-signal';
-    /** Sync prices for every accepted TLD of one account, from the TLD list header: one short question, no typed TLD and
-     * no reason. The audit records who synced, when and which TLDs. */
-    /** The Sync prices question: what it reads, and its share of our own daily call cap. */
-    private static function syncDescription(int $server): string|\Illuminate\Support\HtmlString { return self::description('import'); }
     /** Sync needs an account whose price list we can read. */
     public static function syncOffered(?Account $account): bool
     { return SettingsCatalogue::syncReadable($account); }
-    /** Sync reads every TLD on the account, so a TLD page's button says so: it never looks like a one-row sync. The result
-     * lands on the page staff are on, so the toast points there instead of promising a notice the worker doesn't send. */
+    /** Even on a TLD page, Sync prices reads every TLD on the account. */
     public static function syncAll(int $server,bool $named=false,?string $tld=null): Action
     {
         return Action::make('sync_prices_'.$server)->label(fn()=>'Sync prices'.($named?': '.(\App\Models\Server::find($server)?->name ?? 'Server #'.$server):''))->color('gray')
             ->visible(fn()=>self::canSee(Staff::POLICY)&&self::canSee(Review::permission('import'))&&self::syncOffered(Account::where('server_id',$server)->first()))
             ->requiresConfirmation()->modalHeading($tld===null?'Sync prices':'Sync prices for every TLD on this account?')
-            ->modalDescription(fn()=>$tld===null?self::syncDescription($server):'Gets current costs from the registrar for every TLD this account sells, not only .'.$tld.'. It runs in the background.')
+            ->modalDescription(fn()=>$tld===null?self::description('import'):'Gets current costs from the registrar for every TLD this account sells, not only .'.$tld.'. It runs in the background.')
             ->modalSubmitActionLabel('Sync prices')
             ->fillForm(fn()=>['review_key'=>Review::ticket((int)Auth::id(),$server,null,'import',Review::stamp($server,null))])
             ->schema([Hidden::make('review_key')])
-            ->action(function(#[\SensitiveParameter] array $data,$livewire)use($server,$tld){
+            ->action(function(#[\SensitiveParameter] array $data,$livewire)use($server){
                 try{
-                    SettingsCatalogue::queueSync((int)Auth::id(),$server,(string)($data['review_key']??''));
-                    Notification::make()->success()->title('Price sync queued')->body(self::syncQueued($tld))->send();
+                    self::syncPrices($server,(string)($data['review_key']??''));
                 }catch(\Throwable $error){
                     if(!$error instanceof \DomainException){\Illuminate\Support\Facades\Log::warning('Domains price sync failed.',['exception_class'=>$error::class]);}
                     Notification::make()->danger()->title("Couldn't sync prices")->body(\Paymenter\Extensions\Servers\Domains\Jobs\SyncPrices::isQueueRefusal($error)?$error->getMessage():self::refusal($error,'import',[],$server))->send();
                 }finally{$livewire->mountedActions=[];}
             });
     }
-    /** The queued toast: where the result shows. The worker sends no result notice, so it never promises one. */
-    public static function syncQueued(?string $tld): string
-    { return 'You can keep working. '.($tld===null?'Check sync progress on What you sell.':'Last updated on this page changes when it finishes.'); }
+    /** Manual sync keeps the account's retry delay. Report the saved result after the reviewed request. */
+    public static function syncPrices(int $server,string $key): void
+    {
+        SettingsCatalogue::queueSync((int)Auth::id(),$server,$key);
+        $progress=StaffCatalogue::routed()?->progress($server);
+        $failure=$progress['failure']??null;
+        $due=$progress['due_at']??null;
+        if($failure!==null&&($due===null||$due>app(Clock::class)->now()->getTimestamp())){
+            $next=$due===null?(TldFacts::syncStep($failure)??'Check this registrar account on Registrars.'):'Next update '.StaffTime::at((int)$due).'.';
+            $cause=strtok(TldFacts::currentCause($server,$failure),'.');
+            Notification::make()->warning()->title('Price sync delayed')->body($cause.'. '.$next)->send();
+            return;
+        }
+        Notification::make()->success()->title('Price sync queued')->send();
+    }
     /** Live preview: each sold term's cost, current price and the price saving would publish. */
     private static function preview(?int $tld,?array $rule): \Illuminate\Support\HtmlString
     {
