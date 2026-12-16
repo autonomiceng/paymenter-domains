@@ -9,7 +9,6 @@ use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Livewire\Attributes\Locked;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\DnsTemplateActions;
-use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailPage,Section};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Plain,Reader,State};
@@ -26,8 +25,7 @@ class ViewConfiguration extends RecordDetailPage
     public function mount(int|string $record): void{parent::mount($record);$this->revision=(int)$this->getRecord()->revision;}
     protected function head(): Head
     {
-        $r=$this->getRecord();
-        return Head::make((string)$r->name,Reader::Staff)->note($r->enabled?'This template is on.':'This template is off.');
+        return Head::make((string)$this->getRecord()->name,Reader::Staff);
     }
     public function getBreadcrumbs(): array{return [RoutingProfileResource::getUrl()=>'DNS templates',$this->getTitle()];}
     protected function actions(): array
@@ -56,11 +54,7 @@ class ViewConfiguration extends RecordDetailPage
         $reason = $r->enabled ? $refusal : null;
         $enabled = Row::make('Enabled', Value::plain($r->enabled ? Plain::On : Plain::Off, $reason))
             ->actions($this->enableAction(), $this->disableAction());
-        $controls = [$enabled];
-        if ($refusal && Staff::can(DnsTemplateWrites::MANAGE)) {
-            $controls[] = Row::make('Can delete', Value::plain(Plain::No, $refusal));
-        }
-        return [Section::make('Records', $records), Section::make('Template', $controls)];
+        return [Section::make('Template', [...$records, $enabled])];
     }
     protected function rail(): array
     {
@@ -75,7 +69,7 @@ class ViewConfiguration extends RecordDetailPage
         $trace = Trace::make(Reader::Staff);
         $events = Audit::rows('dns_profile',(int)$r->id,null,Sheet::RAIL_STEPS);
         foreach ($events as $event) {
-            $trace->step($event->kind === 'deployment_dns_default' ? 'Deployment template added' : 'Template saved', null, \Carbon\CarbonImmutable::parse($event->occurred_at,'UTC'));
+            $trace->step($event->kind === 'deployment_dns_default' ? 'Template added' : 'Template saved', null, \Carbon\CarbonImmutable::parse($event->occurred_at,'UTC'));
         }
         return [Section::make('Used by', [$new]),
             Section::make('History', $events->isEmpty() ? [] : [$trace], $events->isEmpty() ? 'No history yet.' : null)];

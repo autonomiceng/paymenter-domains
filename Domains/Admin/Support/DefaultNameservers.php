@@ -6,7 +6,6 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Auth;
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource;
 use Paymenter\Extensions\Servers\Domains\Models\DnsTemplate;
 use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites;
 use Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault;
@@ -18,16 +17,8 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
  * and stops when the domain transfers out. */
 final class DefaultNameservers
 {
-    public const TITLE='Default nameservers';
-    public const LINK='Change default nameservers';
     /** Names reserved for documentation and testing never resolve on the internet (RFC 2606, RFC 6761). */
     private const RESERVED=['test','example','invalid','localhost','example.com','example.net','example.org'];
-    /** The page that shows and changes the default, for staff who can open it. */
-    public static function url(): ?string
-    {
-        if(!RoutingProfileResource::canViewAny()){return null;}
-        try{return RoutingProfileResource::getUrl();}catch(\Throwable){return null;}
-    }
     /** Templates the default can use: on, readable and accepted by every connected registrar, so Save never refuses one.
      * Each shows its nameservers; one using reserved test names says so. @return array<int,string> */
     public static function options(): array
@@ -69,7 +60,7 @@ final class DefaultNameservers
                 abort_unless(Staff::canEditDefaultDns(),403);
                 try{SiteDnsDefault::save(Auth::user(),(int)$data['profile']);}
                 catch(\DomainException $e){Notification::make()->warning()->title($e->getMessage())->send();$action->halt();return;}
-                $saved();Notification::make()->title('Default nameservers saved')->success()->send();
+                $saved();Notification::make()->title('Template for new domains saved')->success()->send();
             });
     }
 }

@@ -6,15 +6,16 @@ require __DIR__.'/Support/staff-panel.php';
 use App\Models\{Server,Setting};
 use Illuminate\Support\Facades\{DB,Route};
 use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Admin\Pages\DnsResolver;
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource;
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource\Pages\ListConfiguration;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,DnsTemplate};
 use Paymenter\Extensions\Servers\Domains\Services\{Installation,SiteDnsDefault};
-use Paymenter\Extensions\Servers\Domains\Presentation\{State,Tone};
+use Paymenter\Extensions\Servers\Domains\Presentation\State;
 // Native lifecycle, encrypted account bindings and rendered Missing rows need the real installed fixture.
 $entry=new \Paymenter\Extensions\Servers\Domains\Domains([]);$entry->installed();
 $staff=staffUser(['admin.domains.view','admin.domains.dns.view','admin.domains.dns.manage']);
-staffPanel();$panel=\Filament\Facades\Filament::getCurrentPanel();$panel->pages([DnsResolver::class]);
-Route::name('filament.admin.')->prefix($panel->getPath())->group(fn()=>DnsResolver::registerRoutes($panel));
+staffPanel();$panel=\Filament\Facades\Filament::getCurrentPanel();$panel->resources([RoutingProfileResource::class]);
+Route::name('filament.admin.')->prefix($panel->getPath())->group(fn()=>RoutingProfileResource::registerRoutes($panel));
 app('router')->getRoutes()->refreshNameLookups();
 $connect=static function(string $registrar):void {
     $server=Server::create(['name'=>'Synthetic '.$registrar,'extension'=>'Domains','type'=>'server','enabled'=>true]);
@@ -30,9 +31,9 @@ $reject=static function(int $n,string $rule)use($names,$staff):void {
     same(null,SiteDnsDefault::profile(),'Normal installation refuses an incompatible deployment default: '.$rule);
     same(null,fixtureBusinessRaw(SiteDnsDefault::KEY),'Rejected deployment leaves the default unset');
     same($before,[DnsTemplate::count(),DB::table('domains_events')->count()],'Rejected deployment creates no template or audit');
-    $row=settingsRowValue(Livewire::actingAs($staff)->test(DnsResolver::class)->assertSee($rule)->html(),'Default nameservers');
-    same([State::NotSet->label(),Tone::Attention->value],[$row['word']??null,$row['tone']??null],'Rejected seed reads Not set on the actual settings row');
-    unset($row);gc_collect_cycles();gc_mem_caches();
+    $html=Livewire::actingAs($staff)->test(ListConfiguration::class)->assertSee($rule)->html();
+    same(State::NotSet->label(),panelRowValue($html,'New domains use'),'Rejected seed reads Not set on the New registrations row');
+    unset($html);gc_collect_cycles();gc_mem_caches();
 };
 $connect('namesilo');
 // This staff user cannot change the default nameservers, so the page keeps the cause and names who can fix it.

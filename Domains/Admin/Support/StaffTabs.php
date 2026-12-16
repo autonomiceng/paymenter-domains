@@ -14,7 +14,7 @@ final class StaffTabs
     {
         return self::items($active,['All domains'=>[DomainResource::canViewAny(),fn()=>DomainResource::getUrl('index')],
             'DNS templates'=>[RoutingProfileResource::canViewAny(),fn()=>RoutingProfileResource::getUrl('index')],
-            'DNS resolver'=>[DnsResolver::canAccess(),fn()=>DnsResolver::getUrl()]]);
+            'Settings'=>[DnsResolver::canAccess(),fn()=>DnsResolver::getUrl()]]);
     }
     /** @return list<NavigationItem> */
     public static function registrars(string $active): array

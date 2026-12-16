@@ -11,14 +11,15 @@ final class DnsResolverSettings
 {
     public const KEY = SettingsInventory::DNS_RESOLVER;
     public function __construct(private DohTransport $transport, private NativeDnsReader $native) {}
-    /** [endpoint, reason, forced]: forced means the server cannot use a custom resolver; otherwise a null endpoint is a Missing saved resolver. */
+    /** [endpoint, reason, forced]: forced means the server cannot use a custom resolver. With none saved, all three are
+     * empty and checks use the server's resolver; a reason with no endpoint means saved settings can't be read. */
     public function configuration(): array
     {
         if (getenv('SSLKEYLOGFILE')) { return [null, 'Turn off SSLKEYLOGFILE on the server to use a custom resolver.', true]; }
         if (!DohTransport::available()) { return [null, 'Install the PHP cURL extension to use a custom resolver.', true]; }
         try {
             $rows = Setting::whereNull('settingable_type')->whereNull('settingable_id')->where('key', self::KEY)->get();
-            if ($rows->isEmpty()) { return [null, "No resolver set. Checks use the server's resolver.", false]; }
+            if ($rows->isEmpty()) { return [null, null, false]; }
             if ($rows->count() !== 1 || !$rows[0]->encrypted || $rows[0]->type !== 'string' || !is_string($rows[0]->value)) { throw new \UnexpectedValueException; }
             $data = json_decode($rows[0]->value, true, 8, JSON_THROW_ON_ERROR);
             if (!is_array($data) || !is_string($data['url'] ?? null) || !is_string($data['ip'] ?? null)) { throw new \UnexpectedValueException; }
@@ -46,7 +47,7 @@ final class DnsResolverSettings
     public function check(): array
     {
         OperationClaims::outside(); [$endpoint, $reason] = $this->configuration();
-        if ($endpoint === null) { return ['ok' => false, 'message' => $reason]; }
+        if ($endpoint === null) { return ['ok' => false, 'message' => $reason ?? "No resolver set. Checks use the server's resolver."]; }
         $start = hrtime(true);
         $answer = (new DohDnsReader($endpoint, $this->transport))->read(new DnsQuery('example.com', 'A'), new DnsContext());
         $ms = (int) round((hrtime(true) - $start) / 1e6);
