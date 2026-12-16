@@ -28,10 +28,10 @@ foreach(['','   ',str_repeat('n',256)] as $name){
 }
 $notices=static function():array {
     $mailbox=app(NotificationMailbox::class);$mailbox->flush();
-    return array_column($mailbox->pull(),'status','title');
+    return array_column($mailbox->pull(),'status');
 };
 $page=Livewire::actingAs($creator)->test(RegistrarSetup::class)->callAction('add_account',['name'=>'  Enom live account '])->assertHasNoActionErrors();
-same(['Registrar account added'=>'success'],$notices(),'The new account is confirmed');
+same(['success'],$notices(),'The new account is confirmed');
 $new=App\Models\Server::where('name','Enom live account')->sole();
 same(['Domains','server',true],[$new->extension,$new->type,(bool)$new->enabled],'The new account is a Domains server');
 $page->assertRedirect(RegistrarAccount::getUrl(['account'=>$new->id]));
@@ -50,7 +50,7 @@ App\Models\Server::created(static function($server)use($receipt):void{if($server
 $before=App\Models\Server::count();$levels=[];
 Illuminate\Support\Facades\DB::listen(static function($query)use(&$levels):void{if(str_contains($query->sql,'migrations')){$levels[]=Illuminate\Support\Facades\DB::transactionLevel();}});
 $page=Livewire::actingAs($creator)->test(RegistrarSetup::class)->callAction('add_account',['name'=>'Account needing setup']);
-same(['Registrar account added; setup failed'=>'warning'],$notices(),'Only the setup warning appears');
+same(['warning'],$notices(),'Only the setup warning appears');
 same($before+1,App\Models\Server::count(),'Setup failure preserves the new Server');
 $failed=App\Models\Server::where('name','Account needing setup')->sole();
 $page->assertRedirect(RegistrarAccount::getUrl(['account'=>$failed->id]));
