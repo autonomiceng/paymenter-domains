@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\DomainStatus, Presentation\Missing, Presentation\RequestStatus, Presentation\StaffTime, Renewal\BillingCalendar};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\DomainStatus, Presentation\Missing, Presentation\RequestStatus, Presentation\StaffTime, Presentation\State, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Services\{DomainStates, ObligationAlerts, ObservationProjection, ObservationWork, OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
@@ -291,23 +291,25 @@ final class DomainDecisions
         if ($inputs['late']) { return StaffDomainStatus::late($shared); }
         return StaffDomainStatus::for($shared,$state,$d,$op,$inputs['alerts'],$inputs['renewal'],$inputs['waiting'],$inputs['orders_off']??false,$inputs['accounts']??null,$inputs['release']??null);
     }
-    /** The list's status tone. A stopped sync or a missing registrar account is a job for staff, as in the domain's head. */
-    public static function listTone(array $status, ?string $sync, bool $noAccount=false): string
-    { return $status['tone']==='success'&&($sync==='failed'||$noAccount)?'warning':$status['tone']; }
+    /** The domain's own state word, the same in the list's Status column and the domain page head (P-STA-11, P-JOB-1).
+     * A sync problem or a missing account is a job: the Note and the page notice say it, never the state. */
+    public static function state(array $status): State
+    { return State::tryFrom((string)($status['key']??''))??State::UnderReview; }
     /** The status reason, then the staff step, as sentences. */
     public static function statusLine(array $status): ?string
     { return implode(' ',array_map(StaffDomainStatus::sentence(...),array_filter([$status['reason'],$status['step']])))?:null; }
-    /** The Note in the Domains list: the status line, or what a sync problem needs. A stopped sync is amber (listTone), so the note always says it. $act: staff have a job here.
+    /** The Note in the Domains list: the status line, or what a sync problem needs. $act: staff have a job here, so the note is amber.
      * The Registrar column is hidden by default, so a missing registrar account leads the note.
      * @return array{text:?string,act:bool} */
-    public static function note(array $status, ?string $sync, bool $noAccount=false, ?Domain $d=null, ?bool $retrying=null): array
+    public static function note(array $status, ?string $sync, bool $noAccount=false, ?Domain $d=null): array
     {
-        // With no account nothing reads again, so a missing account adds no row query.
-        if ($noAccount) { $note=self::note($status,$sync,d:$d,retrying:false); return ['text'=>trim(self::NO_ACCOUNT.' '.$note['text']),'act'=>true]; }
-        $line=self::statusLine($status); $retrying??=$sync==='failed'&&$d!==null&&HoldingObservationWork::retryAt($d)!==null;
+        // With no account nothing reads again, so a missing account adds no row query and leads the note.
+        $line=self::statusLine($status); $retry=!$noAccount&&$sync==='failed'&&$d!==null?self::retrying($d):null;
         // A daily retry needs nothing from staff, so the row's own step stays first.
-        if ($line!==null) { return $sync==='failed'&&!str_contains($line,'Sync ')&&!$retrying?['text'=>'Sync stopped. '.$line,'act'=>true]:['text'=>$line,'act'=>$status['act']]; }
-        return match($sync) { 'failed'=>['text'=>self::stoppedSync($d,' on the domain',$retrying),'act'=>true],'paused'=>['text'=>'Sync paused.','act'=>false],default=>['text'=>null,'act'=>false] };
+        $note=match(true) { $line!==null=>$sync==='failed'&&!str_contains($line,'Sync ')&&$retry===null?['text'=>'Sync stopped. '.$line,'act'=>true]:['text'=>$line,'act'=>$status['act']],
+            $retry!==null=>['text'=>$retry,'act'=>false],$sync==='failed'=>['text'=>'Sync stopped. '.self::stoppedStep($d,' on the domain'),'act'=>true],
+            $sync==='paused'=>['text'=>'Sync paused.','act'=>false],default=>['text'=>null,'act'=>false] };
+        return $noAccount?['text'=>trim(self::NO_ACCOUNT.' '.$note['text']),'act'=>true]:$note;
     }
     public const ADD_CONTACTS='Add them with Edit';
     /** While changes are on hold, Contacts' Missing says what comes before Edit, not just Edit. */
@@ -383,13 +385,18 @@ final class DomainDecisions
     private const ASK_RESUME='Ask staff who can resume sync.';
     /** The Last sync value while a stopped read retries daily. The page drops it under the read notice, as it drops Read stopped. */
     public const COULDNT_READ="Couldn't read";
-    /** A stopped sync and its step. A failed read or timeout keeps retrying daily on its own (HoldingObservationWork::retryAt), so it says so,
-     * and Sync now is only a faster way. The next check time stays on the page notice: a reason carries no time. */
-    private static function stoppedSync(?Domain $d, string $where='', ?bool $retrying=null): string
+    /** What failed and when the next check is, while a failed read or timeout retries daily on its own (HoldingObservationWork::retryAt):
+     * "Sync failed at DNS records. Next check Dec 17, 2026." The one home for these words: the list Note, the page notice, alerts and
+     * Missing rows read it. Null when the stop needs staff. */
+    public static function retrying(Domain $d): ?string
     {
-        if ($retrying??($d!==null&&HoldingObservationWork::retryAt($d)!==null)) { return 'Retrying daily.'.(self::syncNow($d)?' Use Sync now'.$where.' to try at once.':''); }
-        return 'Sync stopped. '.self::stoppedStep($d,$where);
+        if (($at=HoldingObservationWork::retryAt($d))===null) { return null; }
+        $family=ReadProjection::failure($d,HoldingReadRetry::status($d))['failed_family'];
+        return 'Sync failed'.($family!==null?' at '.ReadProjection::family($family):'').'. Next check '.StaffTime::day(StaffTime::local($at)).'.';
     }
+    /** A stopped sync and its step, or what a daily retry failed at and when it tries next. */
+    private static function stoppedSync(?Domain $d, string $where=''): string
+    { return ($d!==null?self::retrying($d):null)??'Sync stopped. '.self::stoppedStep($d,$where); }
     /** The step for a stopped sync off the page notice, chosen as restart() does: Sync now when the page shows it, else Resume sync, else who can. */
     private static function stoppedStep(?Domain $d, string $where=''): string
     { return $d!==null&&self::syncNow($d)?'Use Sync now'.$where.'.':(self::canResume()?'Use Resume sync'.$where.'.':self::ASK_RESUME); }

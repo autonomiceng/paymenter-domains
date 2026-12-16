@@ -281,7 +281,9 @@ class ViewDomain extends RecordDetailPage
         $this->heldNotice=$suspected?null:$this->requestHold($d,$edits['request']);
         $heldIn=$this->heldNotice?null:($recordsHeld?'Registrar records':array_key_first($placed));
         $items=$this->noticeItems($d,$late,$heldIn);
-        $statusIn=$readNotice?'Read':(isset($placed['Registration'])?'Registration':(array_key_first($placed)??'Registrar records'));
+        // A daily retry is a notice about the records, at the top of Registrar records (P-NTC-5); other read problems hold the page.
+        $readIn=($this->notice()['retry']??false)?'Registrar records':'Read';
+        $statusIn=$readNotice?$readIn:(isset($placed['Registration'])?'Registration':(array_key_first($placed)??'Registrar records'));
         if ($requestStatus) {
             [$line,$requestLink]=RegistrarRows::line(DomainNotices::stepHtml($requestStatus,false),'request_status');
             $items['Registration'][]=[State::NeedsReview,$line,$requestLink];
@@ -290,9 +292,10 @@ class ViewDomain extends RecordDetailPage
         if ($suspected) { unset($items['Registrar records']); $items['Registration'][]=[State::UnderReview,DepartureChecks::PAUSED,null]; }
         $notices=[];
         foreach ($items as $title=>$list) {
+            $readHere=$readNotice&&$title===$readIn;
             // The head names the domain's state, so a notice in that same state gives only its cause, next step and link.
-            if ($title!=='Read'&&count($list)===1&&$list[0][0]===$this->headState()&&($line=\Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarRows::sentence($list[0][1]))!==null) { $notices[$title]=\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestRows::notice($line,null,$list[0][2]); continue; }
-            if (($row=DomainRows::notice(strtolower((string)preg_replace('/[^A-Za-z]+/','-',$title)),$list,'domain-'.$d->id.'-'.md5($title),$title==='Read'?$read:null))!==null) { $notices[$title]=$row; } }
+            if ($title!=='Read'&&!$readHere&&count($list)===1&&$list[0][0]===$this->headState()&&($line=\Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarRows::sentence($list[0][1]))!==null) { $notices[$title]=\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestRows::notice($line,null,$list[0][2]); continue; }
+            if (($row=DomainRows::notice(strtolower((string)preg_replace('/[^A-Za-z]+/','-',$title)),$list,'domain-'.$d->id.'-'.md5($title),$readHere?$read:null))!==null) { $notices[$title]=$row; } }
         $this->pageNotices=array_values(array_filter([$this->heldNotice,$notices['Read']??null]));
         if ($suspected && isset($notices['Registration'])) { $notices['Registration']->target(); }
         $this->heldNotice??=($suspected?(isset($placed['Registration'])?($notices['Registration']??null):null):($heldIn!==null?($notices[$heldIn]??null):null));
@@ -428,7 +431,7 @@ class ViewDomain extends RecordDetailPage
             $links=array_values(array_filter([$notice['action']??null,$notice['link']??null],fn(?array $l)=>$l!==null&&($l['url']??null)!==null));
             $state=match($notice['tone']??null){'danger'=>($notice['title']??null)===DomainDecisions::UNREADABLE?State::CouldntRead:State::Failed,'warning'=>$word->tone(Reader::Staff)===\Paymenter\Extensions\Servers\Domains\Presentation\Tone::Attention?$word:State::NeedsReview,default=>$word};
             $action=($notice['sync']??false)?Sheet::button($this->getAction('sync_now',false)):(isset($links[0])?Sheet::link('notice_link',$links[0]['label'],$links[0]['url']):null);
-            if ($notice['resume']??false) { $notice['title'].=$this->familyState()['staff_scope']; }
+            if (($notice['resume']??false)&&!($notice['retry']??false)) { $notice['title'].=$this->familyState()['staff_scope']; }
             if ($notice['restart']??false) {
                 $resume=$this->getAction('resume_observation',false);
                 if ($resume?->isVisible()) { $action=$resume; }

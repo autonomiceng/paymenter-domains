@@ -293,24 +293,35 @@ same(null,$sub($active,'Expires'),'Missing expiry leaves stopped-read recovery t
 DB::table('domains_domains')->where('id',$active->id)->update(['provider_expires_at'=>today()->addDays(120)->format('Y-m-d')]);
 Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable($active->domain)->assertSee('Sync stopped')->assertSeeHtml('data-domains-record="domain-'.$active->id.'"');
 $synced=Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable($active->domain)->instance();
-same(State::NeedsReview->label(),$synced->getTable()->getColumn('status')->record($synced->getTableRecords()->firstWhere('id',$active->id))->getState(),'A stopped sync asks staff to look');
-same('success',DomainDecisions::listTone(['tone'=>'success'],null),'A healthy row stays green in the list');same('danger',DomainDecisions::listTone(['tone'=>'danger'],'failed'),'A stopped sync never softens a worse status');
+// The Note cell's amber mark: staff must act on it (StatusMark::note).
+$noteMark=static function(string $html):array{$dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="UTF-8">'.$html);$x=new DOMXPath($dom);
+    return array_map(fn($n)=>[trim(preg_replace('/\s+/',' ',$n->textContent)),$n->getAttribute('data-domains-tone')],iterator_to_array($x->query('//table//*[contains(concat(" ",@class," ")," domains-note ")]')));};
+staffWordsAgree($viewer,$active);
+same(State::Active->label(),$synced->getTable()->getColumn('status')->record($synced->getTableRecords()->firstWhere('id',$active->id))->getState(),'A stopped sync keeps the record state');
+same('warn',$noteMark(Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable($active->domain)->html())[0][1]??null,'The amber Note asks staff to look');
 Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$active->id])->assertSee('The registrar read stopped.')->assertSee('Resume sync')->assertDontSee('Read stopped')->assertSee('Stopped after 5 attempts.')->assertDontSee('Cause: read_unavailable.');
 Auth::setUser($staff);$stoppedHead=DomainNotices::head($active->fresh(),DomainDecisions::status($active->fresh()));
 same('warning',$stoppedHead['tone'],'Active over a stopped sync turns amber');
 expect(str_contains((string)$stoppedHead['step'],'The registrar read stopped. Use Resume sync below.')&&!str_contains((string)$stoppedHead['step'],'data-domains-tone'),'The state is the one mark');
 Auth::setUser($viewer);expect(str_contains((string)DomainNotices::head($active->fresh(),DomainDecisions::status($active->fresh()))['step'],'Ask staff who can resume sync.'),'Without the right the step names who can');
-// A failed read past its quick retries reads again daily by itself. Staff who can resume but not sync get its time on the read notice,
-// with no restart step and no second Last sync row (read-selfheal R2).
+// A failed read past its quick retries reads again daily by itself. Staff who can resume but not sync read what failed and the next try,
+// on a notice at the top of Registrar records and in the list Note, with no restart step and no second Last sync row (read-selfheal R2, DB5).
 $retryAt=$timestamp+86400;
 DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'read_failed','tries'=>HoldingReadRetry::LIMIT,'due_at'=>$retryAt]);
 same($retryAt,HoldingObservationWork::retryAt($active->fresh()),'The exhausted read has a daily retry');
+$retrying=(string)DomainDecisions::retrying($active->fresh());
+expect(str_contains($retrying,Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::day(Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::local($retryAt))),'The retry sentence names the scheduled day');
 $retryHtml=Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$active->id])->assertSuccessful()->assertActionVisible('resume_observation')->assertActionHidden('sync_now')->html();
 $retryDom=new DOMDocument;@$retryDom->loadHTML('<?xml encoding="UTF-8">'.$retryHtml);$retryX=new DOMXPath($retryDom);
-$readNotice=$retryX->query('//*[@data-domains-row="notice"][contains(@id,"notice-read")]');
-same(1,$readNotice->length,'One read notice');
-expect(in_array($retryAt,array_map(fn($t)=>strtotime($t->getAttribute('datetime')),iterator_to_array($retryX->query('.//time',$readNotice->item(0)))),true),'The read notice carries the daily retry time');
+same(0,$retryX->query('//*[@data-domains-row="notice"][contains(@id,"notice-read")]')->length,'A daily retry holds no page notice');
+$readNotice=$retryX->query('//*[@data-domains-row="notice"][contains(@id,"notice-registrar-records")]');
+same(1,$readNotice->length,'One notice at the top of Registrar records');
+expect(str_contains(preg_replace('/\s+/',' ',$readNotice->item(0)->textContent),$retrying),'The records notice says what failed and the next try');
 expect(!str_contains($retryDom->saveHTML($readNotice->item(0)),'resume_observation'),'A daily retry has no restart step');
+$retryList=Livewire::actingAs($staff)->test(ListDomains::class)->searchTable($active->domain);
+same($retrying,$retryList->instance()->getTable()->getColumn('note')->record($retryList->instance()->getTableRecords()->firstWhere('id',$active->id))->getState(),'The list Note says the same words');
+same([rtrim($retrying,'.'),''],$noteMark($retryList->html())[0]??null,'The Note cell keeps what failed and the next check, not amber: a daily retry needs nothing from staff');
+staffWordsAgree($staff,$active);
 // DomainRows keys each fact row by its label's hash.
 same(0,$retryX->query('//*[@data-domains-row="fact"][contains(@id,"fact_'.md5('Last sync').'")]')->length,'The read notice leaves no second Last sync row');
 DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'read_unavailable','tries'=>5,'due_at'=>0]);

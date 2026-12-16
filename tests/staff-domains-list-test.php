@@ -23,6 +23,8 @@ $list=function(?callable $queries=null)use($viewer){
 $owner=App\Models\User::create(['first_name'=>'Ada','last_name'=>'Lovelace','email'=>'ada@example.test','password'=>'synthetic-password']);DB::table('domains_domains')->where('id',$active->id)->update(['user_id'=>$owner->id]);same(true,isset($list()[0]['customer']),'Customer column');
 Livewire::actingAs($viewer)->test(ListDomains::class)->assertSee('Search domain or customer')->searchTable($owner->first_name.' '.$owner->last_name)->assertCanSeeTableRecords([$active]);
 Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable('nobody-by-this-name')->assertCountTableRecords(0);
+// Each row's Status word is its record page's head word (P-STA-11).
+staffWordsAgree($viewer,$held,$active,$longHeld);
 // A long customer name can't widen the table: one line, cut at the end past about 24 characters, with the full name kept
 // in the cell's text (screen readers, copy, search) and in its title (hover).
 $long=str_repeat('Longname ',5).'Owner';DB::table('users')->where('id',$owner->id)->update(['first_name'=>$long,'last_name'=>'']);

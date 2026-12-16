@@ -52,15 +52,15 @@ class ListDomains extends RecordListPage
             // Whose domain it is comes next, as in the approved table, then what state it is in.
             Column::text('customer', 'Customer', fn (Domain $d): ?string => $d->user ? (trim($d->user->first_name.' '.$d->user->last_name) ?: $d->user->email) : null)
                 ->person()->searchable(fn (Builder $query, string $search): Builder => self::customerSearch($query, $search)),
-            Column::value('status', 'Status', fn (Domain $d): Value => Value::state($this->state($d), Reader::Staff, null, 'domain-'.$d->id)),
+            Column::value('status', 'Status', fn (Domain $d): Value => Value::state(DomainDecisions::state($this->status($d)), Reader::Staff, null, 'domain-'.$d->id)),
             Column::value('provider_expires_at', 'Expires', fn (Domain $d): ?Value => $this->expires($d))
                 ->sortable(fn (Builder $query, string $direction): Builder => $query->orderBy('provider_expires_at', $direction)),
             Column::value('auto_renew', 'Auto-renew', fn (Domain $d): ?Value => $this->renewal($d)),
             Column::value('server_id', 'Registrar', fn (Domain $d): Value => $d->server
                 ? Value::fact(Fact::names([$d->server->name.' #'.$d->server_id]), self::REGISTRARS[$d->registrar_key] ?? null)
                 : Value::state(State::NotConnected, Reader::Staff, DomainDecisions::NO_ACCOUNT))->optional(),
-            // Last, in the room left. The step comes first, so a cut note still shows it. A step that names a request opens it.
-            Column::note('note', 'Note', fn (Domain $d): ?string => $this->note($d)['text'])->names(fn (Domain $d): ?int => $this->status($d)['request'] ?? null)->link(fn (Domain $d): ?string => DomainNotices::requestUrl($this->status($d))),
+            // Last, in the room left. The step comes first, so a cut note still shows it, amber when staff must act. A step that names a request opens it.
+            Column::note('note', 'Note', fn (Domain $d): ?string => $this->note($d)['text'])->actWhen(fn (Domain $d): bool => $this->note($d)['act'])->names(fn (Domain $d): ?int => $this->status($d)['request'] ?? null)->link(fn (Domain $d): ?string => DomainNotices::requestUrl($this->status($d))),
         ];
     }
     protected function filters(): array
@@ -107,15 +107,6 @@ class ListDomains extends RecordListPage
         });
     }
     private function status(Domain $d): array { return DomainDecisions::status($d, $this->row($d)['inputs']); }
-    /** The status word follows the list tone: a row that would read Active but can't be synced reads Needs review. */
-    private function state(Domain $d): State
-    {
-        $status = $this->status($d); $row = $this->row($d);
-        // Sync stopped or no matching account: staff must look, and the note says what to fix.
-        if (DomainDecisions::listTone($status, $row['sync'], $row['noAccount']) !== $status['tone']) { return State::NeedsReview; }
-        // A hold for staff reads Under review, and the note says who held it.
-        return State::tryFrom((string) $status['key']) ?? State::UnderReview;
-    }
     private function note(Domain $d): array
     {
         $row = $this->row($d); $status = $this->status($d);

@@ -180,3 +180,21 @@ function panelNoticeLinks(string $html): array
     foreach((new DOMXPath($dom))->query('//div[@data-domains-row="notice"]//a[@href]') as $a){$links[]=$a->getAttribute('href');}
     return $links;
 }
+/** One word per domain (P-STA-11): every status mark on the Domains list is a State word, and each domain's row shows the
+ * word its record page head shows. A job such as a stopped sync goes in the Note and the page notice, never the word. */
+function staffWordsAgree(App\Models\User $user, Domain ...$domains): void
+{
+    $marks=static function(string $html): DOMXPath {$dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="utf-8"?>'.$html);return new DOMXPath($dom);};
+    $word=static fn(DOMXPath $x, string $path): ?string => ($n=$x->query($path)->item(0))===null?null:trim($n->textContent);
+    $words=array_map(fn($s)=>$s->label(),Paymenter\Extensions\Servers\Domains\Presentation\State::cases());
+    $list=$marks(Livewire\Livewire::actingAs($user)->test(DomainResource\Pages\ListDomains::class)->html());
+    foreach($list->query('//table//*[contains(concat(" ",@class," ")," domains-panel-st ")]') as $mark){
+        expect(in_array(trim($mark->textContent),$words,true),'A list status mark is a State word: '.trim($mark->textContent));
+    }
+    foreach($domains as $d){
+        $record='domain-'.$d->id;
+        $head=$word($marks(Livewire\Livewire::actingAs($user)->test(DomainResource\Pages\ViewDomain::class,['record'=>$d->id])->html()),'//*[@data-piece="head-line"]//*[@data-domains-record="'.$record.'"]');
+        expect($head!==null,'The record page head shows a word for '.$d->domain);
+        same($head,$word($list,'//table//*[@data-domains-record="'.$record.'"]'),'The list row shows the record page head word for '.$d->domain);
+    }
+}

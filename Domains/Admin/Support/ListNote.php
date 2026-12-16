@@ -16,7 +16,8 @@ final class ListNote
         '/^registrar balance is too low$/i' => 'Registrar balance too low',
     ];
     /** The first sentence, without its full stop. A leading "Sent.", "Not sent." or "Ready to send." (or "Not sent: ") is dropped, so the
-     * clause is the reason, not the bare status the Status column already shows. A leading "Sync stopped." gives way to the step after it. A request it names reads "Request #N needs a check". */
+     * clause is the reason, not the bare status the Status column already shows. A leading "Sync stopped." gives way to the step after it. A request it names reads "Request #N needs a check".
+     * What a daily retry failed at keeps its next check (DomainDecisions::retrying), since that is when it clears. */
     public static function clause(?string $text, ?int $request = null): ?string
     {
         $text = trim((string) $text);
@@ -31,6 +32,7 @@ final class ListNote
         // "Sync stopped." before the row's own step (an alert, a missing fact) gives way to that step; before only how to
         // restart it ("Use Sync now", "Use Resume sync", "Ask staff who can resume sync"), it is the clause.
         if (preg_match('/^Sync stopped\.$/', $first) === 1 && $rest !== '' && preg_match(self::RESTART, $rest) !== 1) { $first = preg_split('/(?<=[.!?])\s+/', $rest, 2)[0]; }
+        if (preg_match('/^Next check [A-Z][a-z]{2} \d{1,2}, \d{4}\./', $rest, $next) === 1) { $first .= ' '.$next[0]; }
         $first = rtrim($first, '.');
         $first = (string) preg_replace(array_keys(self::SHORT), array_values(self::SHORT), $first);
         if ($request !== null) { $first = (string) preg_replace('/^(?:Registrar request|Request)\b/', 'Request #'.$request, $first); }
