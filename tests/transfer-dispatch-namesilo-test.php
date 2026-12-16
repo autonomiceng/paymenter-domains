@@ -4,6 +4,9 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, OperationClaims, RefundProof};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\ProfileAttempt;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts;
+use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 
 $fixtureRetainedTransfer = true;
 require __DIR__.'/Support/transfer-dispatch-fixture.php';
@@ -46,4 +49,45 @@ $claim = DB::table('domains_operation_evidence')->where(['operation_id' => $clos
 $binding = json_decode(Illuminate\Support\Facades\Crypt::decryptString($claim->value('evidence')), true);
 $claim->update(['evidence' => Illuminate\Support\Facades\Crypt::encryptString(json_encode([...$binding, 'payload_digest' => str_repeat('0', 64)]))]);
 commerceReject(fn () => RefundProof::requireUnsent($closed, $closed->domain));
+// A transfer on its daily read retry: staff can still cancel it, and the auth code deadline still ends it. Neither later wake sends.
+$at = static function (DateTimeImmutable $instant) use ($clock, $ports): void {
+    $clock->instant = $instant; Carbon\Carbon::setTestNow($instant); Carbon\CarbonImmutable::setTestNow($instant); Illuminate\Support\Facades\Cache::flush();
+    activeCommerceFacts($instant, $instant->modify('+3 days'), $ports); activeCommerceCostObservations($instant, $instant->modify('+3 days'), $ports);
+};
+$due = static fn ($op) => Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult::continuation($op->fresh())?->dueAt;
+// One automatic retry, then the saved count skips to the last quick try; the next failure at $last schedules the daily retry.
+$toDaily = static function (string $name, ?Closure $last = null) use ($newTransfer, $makeTransfer, $state, &$engine, $claims, $clock, $at, $due): Paymenter\Extensions\Servers\Domains\Models\Operation {
+    $op = $newTransfer(placeholderComFixtureName($name), 1); $makeTransfer(1); $state->mode = ''; $state->contactReadLost = true;
+    $engine->execute($op->id);
+    foreach ([0, 1] as $try) {
+        if ($try === 1) {
+            $row = $op->fresh(); $policy = $row->policy; $policy['read_retries'] = BalanceRetries::READ_LIMIT - 1; $row->policy = $policy;
+            DB::table('domains_operations')->where('id', $op->id)->update(['policy' => $row->getAttributes()['policy']]);
+        }
+        $at($try === 1 && $last ? $last($op) : $clock->now()->setTimestamp($due($op)));
+        expect($claims->readmitBalance($op->id), $name.': retry '.($try + 1).' goes back by itself'); $makeTransfer(1); $engine->execute($op->id);
+    }
+    same(['held', 'registrar_read_failed', $clock->now()->getTimestamp() + BalanceRetries::DAILY_WAIT], [$op->fresh()->state, $op->fresh()->safe_code, $due($op)], $name.': the read retries daily');
+    $state->contactReadLost = false; $state->calls = [];
+    return $op;
+};
+$daily = $toDaily('transfer-daily-cancel-placeholder.com');
+same(['amount' => $daily->amount, 'currency' => 'USD'], $refunds->refundHeld($staff, $daily->id, 'customer_cancelled'), 'Staff cancel a transfer on its daily read retry');
+$credits = App\Models\Credit::where('user_id', $daily->domain->user_id)->sum('amount');
+$at($clock->now()->modify('+'.BalanceRetries::DAILY_WAIT.' seconds'));
+expect(!$claims->readmitBalance($daily->id), 'The cancelled transfer has no later wake');
+same(['rejected', [], $credits], [$daily->fresh()->state, $state->calls, App\Models\Credit::where('user_id', $daily->domain->user_id)->sum('amount')], 'A cancelled transfer sends nothing and is refunded once');
+// The last quick try fails half a day before the auth code deadline, so its daily wake lands after it.
+$late = $toDaily('transfer-daily-cutoff-placeholder.com', static fn ($op) => TransferInputs::deadline($op->fresh(), $clock->now())->modify('-12 hours'));
+$cutoff = TransferInputs::deadline($late->fresh(), $clock->now())->getTimestamp();
+$viewer = commerceUser(); $viewer->update(['role_id' => App\Models\Role::create(['name' => 'Transfer reads', 'permissions' => [Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW, 'admin.domains.manage']])->id]);
+Illuminate\Support\Facades\Auth::setUser($viewer); $notice = RequestFacts::notice($late->fresh());
+same(null, $notice['next_try'] ?? null, 'No next try is promised past the auth code deadline');
+foreach ([$notice['title'] ?? '', (string) RequestFacts::reason($late->fresh())] as $words) {
+    expect(str_contains($words, StaffTime::at($cutoff)) && !str_contains($words, StaffTime::at($due($late))), 'The detail and the list name the deadline instead of the next try');
+}
+$at($clock->now()->setTimestamp($due($late)));
+expect(!$claims->readmitBalance($late->id), 'The wake after the deadline does not readmit the transfer');
+same(['held', 'transfer_setup_review_required', false, []], [$late->fresh()->state, $late->fresh()->safe_code, BalanceRetries::pending($late->fresh()), $state->calls],
+    'The deadline ends the daily retry with nothing sent');
 echo "NameSilo transfer one-use dispatch and uncertainty passed.\n"; $nativeSuccessful=true;

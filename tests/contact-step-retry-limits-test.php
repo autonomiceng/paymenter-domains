@@ -87,8 +87,15 @@ Auth::login($staff);$held=$op->fresh();$notice=RequestFacts::notice($held);
 same([$due(),(int)$held->policy['read_retries'],$first],[$notice['next_try']??null,$notice['read_tries']??null,$notice['failing_since']??null],
     'The request shows the next try, the tries and when the contact read first failed');
 same('contact',RequestFacts::for($held)['read_failure']['step']??null,'The request names the failed contact read');
-Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$held->id])
-    ->assertSuccessful()->assertSee('Failing since');
+// The list says the same next try, and the page renders the tries and their start as data.
+expect(str_contains((string)RequestFacts::reason($held),Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at($due())),'The request list shows the next try');
+$page=Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$held->id])->assertSuccessful()->html();
+$dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="utf-8"?>'.$page);$rows=[];
+foreach((new DOMXPath($dom))->query('//*[@data-piece="row"][.//*[@data-domains-fact="count"]]') as $row){
+    $count=(new DOMXPath($dom))->query('.//*[@data-domains-fact="count"]',$row)->item(0)->textContent;$time=(new DOMXPath($dom))->query('.//time[@datetime]',$row)->item(0);
+    $rows[]=[(int)str_replace(',','',$count),$time?(new DateTimeImmutable($time->getAttribute('datetime')))->getTimestamp():null];
+}
+expect(in_array([(int)$held->policy['read_retries'],$first],$rows,true),'The page renders the tries and when the reads started failing');
 $sent->readFails=false;$clock->instant=$clock->now()->setTimestamp($due());
 expect($claims->readmitBalance($op->id),'The daily retry goes back by itself');
 $done=$execute($op->fresh());

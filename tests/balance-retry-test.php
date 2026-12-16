@@ -285,22 +285,37 @@ $cases['reads']=static function()use($fixed,$pin,$report):void {extract($fixed);
     }
     // Past the quick retries a failed read retries daily and pages nobody. Each try runs the full fresh preflight:
     // a healed price read sends once, and a name taken meanwhile meets its own refusal and is never sent.
-    foreach(['price'=>['priced',false,true,'registrar_price_missing',1,'pending'],'taken'=>['available',null,false,'registrar_read_failed',0,'held']] as $case=>[$edge,$broken,$healed,$code,$sends,$end]){
+    // A read that fails after a funds shortage starts its own streak: staff never see the shortage's date as the failure's start.
+    $advance(61);config(['domains.enom_writes.registration'=>true]);$op=$new(placeholderComFixtureName('retry-streak-placeholder.com'));
+    config(['domains.enom_writes.registration'=>false]);$state->query=OperationClaims::query($op,$op->domain);$state->price='6.00';
+    try {
+    $state->funds='1.00';$worker->operation($op->id);same('registrar_balance_insufficient',$op->fresh()->safe_code,'streak: the order first waits for funds');
+    $state->funds='100.00';$state->priced=false;$advance(900);$worker->operation($op->id);$worker->operation($op->id);
+    Illuminate\Support\Facades\Auth::setUser($staff);$notice=Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($op->fresh());
+    same(['registrar_price_missing',1,$clock->now()->getTimestamp()],[$op->fresh()->safe_code,$notice['read_tries']??null,$notice['failing_since']??null],'streak: the failed read dates from itself, not the shortage');
+    }catch(Throwable $e){$failures[]='streak: '.$e->getMessage();}
+    $state->priced=true;
+    // A healed quote above the paid price meets the price refusal.
+    foreach(['price'=>['priced',false,true,'registrar_price_missing',1,'pending','6.00'],'taken'=>['available',null,false,'registrar_read_failed',0,'held','6.00'],
+        'higher'=>['priced',false,true,'registrar_price_missing',0,'held','6.01']] as $case=>[$edge,$broken,$healed,$code,$sends,$end,$healedPrice]){
         $advance(61);config(['domains.enom_writes.registration'=>true]);$op=$new(placeholderComFixtureName('retry-daily-'.$case.'-placeholder.com'));
-        config(['domains.enom_writes.registration'=>false]);$state->query=OperationClaims::query($op,$op->domain);$state->funds='100.00';$state->price='6.00';$state->$edge=$broken;$noticeBefore=$notices();$before=$state->sends;
+        config(['domains.enom_writes.registration'=>false]);$state->query=OperationClaims::query($op,$op->domain);$state->funds='100.00';$state->price='6.00';$noticeBefore=$notices();$before=$state->sends;
         try {
-        $worker->operation($op->id);
+        $state->$edge=$broken;$worker->operation($op->id);$readAt=$clock->now()->getTimestamp();
         foreach(range(2,BalanceRetries::READ_LIMIT) as $count){$advance(21600);$worker->operation($op->id);same($count,$retried($op),$case.': each failed read counts');}
         same(['held',$code,true],[$op->fresh()->state,$op->fresh()->safe_code,BalanceRetries::pending($op->fresh())],$case.': past the quick retries the read keeps its cause and retries');
         same($clock->now()->getTimestamp()+BalanceRetries::DAILY_WAIT,$due($op),$case.': the next try is a day later');
         $advance(BalanceRetries::DAILY_WAIT);$worker->operation($op->id);
         same([BalanceRetries::READ_LIMIT+1,$clock->now()->getTimestamp()+BalanceRetries::DAILY_WAIT],[$retried($op),$due($op)],$case.': a daily read that fails tries again a day later');
         same(0,$notices()-$noticeBefore,$case.': a daily retry pages nobody');
-        $state->$edge=$healed;$advance(BalanceRetries::DAILY_WAIT);$worker->operation($op->id);$worker->operation($op->id);
+        Illuminate\Support\Facades\Auth::setUser($staff);
+        same([BalanceRetries::READ_LIMIT+1,$readAt],[Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($op->fresh())['read_tries']??null,
+            Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($op->fresh())['failing_since']??null],$case.': the tries count from the first failed read');
+        $state->$edge=$healed;$state->price=$healedPrice;$advance(BalanceRetries::DAILY_WAIT);$worker->operation($op->id);$worker->operation($op->id);
         same([$before+$sends,$end],[$state->sends,$op->fresh()->state],$case.': the healed read runs the full checks');
-        if($case==='taken'){same('name_unavailable',$op->fresh()->safe_code,'taken: a name taken meanwhile meets its own refusal');}
+        if($case!=='price'){same(['taken'=>'name_unavailable','higher'=>'registrar_price_increased'][$case],$op->fresh()->safe_code,$case.': a changed answer meets its own refusal');}
         }catch(Throwable $e){$failures[]='daily '.$case.': '.$e->getMessage();}
-        $state->available=true;$state->priced=true;
+        $state->available=true;$state->priced=true;$state->price='6.00';$state->funds='100.00';
     }
     $state->available=true;
     // A check with no reply keeps checking at the cap after the quick checks, pages nobody, and sends once when it heals.
