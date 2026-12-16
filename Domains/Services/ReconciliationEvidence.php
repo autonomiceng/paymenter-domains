@@ -88,12 +88,14 @@ final class ReconciliationEvidence
         if (!$order->query->matches($attempt->query) || !$order->binding->matches($attempt->binding)
             || !$domain || !$domain->binding->matches($attempt->binding) || $domain->name !== $attempt->query->name
             || ($attempt->providerReference !== null && $order->providerReference !== $attempt->providerReference)
-            || !$order->charge || $order->charge->currency !== 'USD' || !$date || !self::processedWithin($attempt, $date, $order->providerReference)
+            || !$order->charge || $order->charge->currency !== 'USD' || !$date || !self::processedWithin($attempt, $date, $order->providerReference, $now)
             || (!$attempt->executionFacts && !$history)
             || ($attempt->providerReference === null && !$history)
             || $domain->owned !== true || !$domain->expiry) { return null; }
-        // A captured unknown reply has no accepted charge: only the original authorized USD amount can settle it.
-        if ($attempt->executionFacts?->capturedUnknown() && (!$attempt->expectedCharge || $attempt->expectedCharge->currency !== 'USD'
+        $late = $date->precision === ExpiryPrecision::Instant && new \DateTimeImmutable($date->value) > $attempt->windowEnd;
+        if ($late && (!$attempt->expectedExpiry || $domain->providerAutoRenew !== false)) { return null; }
+        // A late renewal or an unknown charge must match the original authorized amount exactly.
+        if (($late || $attempt->executionFacts?->capturedUnknown()) && (!$attempt->expectedCharge || $attempt->expectedCharge->currency !== 'USD'
             || WriteMoney::compare($order->charge->amount, $attempt->expectedCharge->amount) !== 0)) { return null; }
         $expiry = substr($domain->expiry->value, 0, 10);
         $base = $attempt->beforeExpiry ? new \DateTimeImmutable($attempt->beforeExpiry->value) : $attempt->windowStart;
@@ -119,14 +121,14 @@ final class ReconciliationEvidence
             'expiry_precision' => $domain->expiry->precision->value, 'observed_corrections' => $domain->providerAutoRenew === false ? [] : ['auto_renew'], 'window_start' => $attempt->windowStart->format(DATE_ATOM),
             'window_end' => $attempt->windowEnd->format(DATE_ATOM)];
     }
-    /** Local = UTC + offset: some offset in [-12h, +14h] must fit the sealed window. */
-    public static function processedWithin(AttemptEvidence $attempt, DateEvidence $date, ?string $reference): bool
+    /** Local = UTC + offset: some offset in [-12h, +14h] must fit the sealed window. An instant may follow it only as latestOrder allows. */
+    public static function processedWithin(AttemptEvidence $attempt, DateEvidence $date, ?string $reference, ?\DateTimeImmutable $observed = null): bool
     {
         $zone = new \DateTimeZone('UTC');
         $start = $attempt->windowStart->setTimezone($zone); $end = $attempt->windowEnd->setTimezone($zone);
         if ($date->precision === ExpiryPrecision::Instant) {
             $instant = new \DateTimeImmutable($date->value);
-            return $instant >= $start && $instant <= $end;
+            return $instant >= $start && $instant <= $attempt->latestOrder($observed);
         }
         if ($date->precision !== ExpiryPrecision::Local || $date->source !== 'enom_order_bill_date'
             || $attempt->binding->registrarKey !== 'enom' || !$attempt->executionFacts

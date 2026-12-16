@@ -74,7 +74,7 @@ final readonly class PurchaseEvidence
             if (!$value->query->matches($attempt->query) || !$value->binding->matches($attempt->binding)) { return $this; }
             $captured = $attempt->providerReference !== null;
             $date = $value->processedAt;
-            $fits = $date && ReconciliationEvidence::processedWithin($attempt, $date, $ref);
+            $fits = $date && ReconciliationEvidence::processedWithin($attempt, $date, $ref, $at);
             if (!$captured && $date?->precision === ExpiryPrecision::Instant && !$fits) { return $this; }
             $bound = !$fact->ambiguous && $ref !== null && $fits && ($captured
                 ? $ref === $attempt->providerReference && $attempt->executionFacts !== null

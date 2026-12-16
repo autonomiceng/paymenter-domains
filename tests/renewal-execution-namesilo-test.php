@@ -4,9 +4,9 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Data\HistoryAcceptance;
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
-use Paymenter\Extensions\Servers\Domains\Services\{HistoryAcceptances, RegistrarCheck, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Data\{DateEvidence, DomainSnapshot, Evidence, ExpiryPrecision, HistoryAcceptance, Money, OrderEvidence};
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalAuthority};
+use Paymenter\Extensions\Servers\Domains\Services\{HistoryAcceptances, ReconciliationEvidence, RegistrarCheck, WriteFeatures};
 
 require __DIR__.'/Support/namesilo-renewal-fixture.php';
 // Management for the holding's automatic corrections, over a registrar whose auto-renew starts on.
@@ -79,14 +79,21 @@ for ($cycle=0;$cycle<2;$cycle++) {
     same('pending',$sentRenewal->state,'No-ID renewal acknowledged after all required reads recover without staff release');
     same(8,count($wire->commands),'Full status, margin, flags and balance repeated before send');
     same($year.'-10-18',$holding->fresh()->provider_expires_at->format('Y-m-d'),'Acknowledgement is not expiry');
-    if($cycle===0){$calls=$wire->calls;$unreadable=$completion->run($renewal->id);same([$calls,null],[$wire->calls,\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($unreadable,$clock->now(),true,true)],'No history means no wire or automatic wake');
+    // Without accepted renewal history: a Live deployment with no saved setting.
+    if($cycle===0){
+        $environment=config('domains.namesilo_account.environment');
+        config(['domains.namesilo_account.environment'=>'live']);
+        $calls=$wire->calls;$unreadable=$completion->run($renewal->id);same([$calls,null],[$wire->calls,\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($unreadable,$clock->now(),true,true)],'No history means no wire or automatic wake');
         // The local check cannot supply a registrar read time, even after the waiting period.
         $previous=$clock->instant;
         $clock->instant=$previous->modify('+25 hours');
         $notice=RegistrarCheck::step($unreadable);
         same(['enom_answer',null],[$notice['primary']??null,$notice['last_check']??null],'A local check does not count as a registrar read');
         $clock->instant=$previous;
-        same(null,Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::statusAction($unreadable),'An acknowledgement without order history offers no Check status');}$observeCompletedRenewal($year,(string)(902+$cycle));
+        same(null,Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::statusAction($unreadable),'An acknowledgement without order history offers no Check status');
+        config(['domains.namesilo_account.environment'=>$environment]);
+    }
+    $observeCompletedRenewal($year,(string)(902+$cycle));
     if($cycle===0){
         HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',900,86400,'namesilo_renewal_v1'));
         $ready=RenewalAttempt::of($renewal->fresh())->windowEnd()->getTimestamp()+900;
@@ -103,7 +110,27 @@ for ($cycle=0;$cycle<2;$cycle++) {
         $clock->instant=$clock->now()->setTimestamp($saved['next_at']);
         require __DIR__.'/Support/namesilo-renewal-readback.php';
     }
-    $completeRenewal($renewal);
+    if($cycle===1){
+        // The OTE renewal was dated three seconds after the send window. Require exact registrar evidence.
+        HistoryAcceptances::save(new HistoryAcceptance($binding,'UTC',120,86400,'namesilo_renewal_v1'));
+        $window=RenewalAttempt::of($renewal->fresh())->windowEnd();$end=$window->setTimezone(new DateTimeZone('UTC'));$clock->instant=$end->modify('+121 seconds');
+        $attempt=ReconciliationEvidence::attempt($renewal->fresh(),$holding->fresh(),$binding);
+        $listed=static fn(string $after,string $total='8.95',string $expiry='2029-10-18',bool $auto=false)=>ReconciliationEvidence::completion($attempt,new Evidence(
+            new DomainSnapshot($binding,$attempt->query->name,true,new DateEvidence($expiry,ExpiryPrecision::Date,'namesilo_domain'),$auto),
+            candidates:[new OrderEvidence($binding,$attempt->query,new Money($total,'USD'),'903',new DateEvidence($end->modify($after)->format(DATE_ATOM),ExpiryPrecision::Instant,'accepted_order_history','UTC'))],
+            historyComplete:true),$clock->now());
+        expect($listed('+3 seconds')!==null,'A late listed renewal with exact facts is proof');
+        foreach(['cost'=>$listed('+3 seconds','9.00'),'term'=>$listed('+3 seconds',expiry:'2030-10-18'),'auto_renew'=>$listed('+3 seconds',auto:true),'too_late'=>$listed('+121 seconds')] as $case=>$proof){
+            same(null,$proof,'A late listed renewal without exact facts stays for staff: '.$case);
+        }
+        $wire->historyDate=$end->modify('+3 seconds')->format('Y-m-d H:i:s');
+    }
+    $completed=$completeRenewal($renewal);
+    if($cycle===1){
+        same([$end->modify('+3 seconds')->format(DATE_ATOM),$window->format(DATE_ATOM),'903'],[RenewalAttempt::of($completed)->readProof()['processed_at']??null,
+            RenewalAttempt::of($completed)->readProof()['window_end']??null,$completed->provider_order_id],'The provider time and the original window are kept');
+        expect(RenewalAuthority::completed($completed,$holding->fresh(),$binding),'The late listed renewal anchors the next renewal');
+    }
 }
 same(2,$writes,'Repeated cycles send once each');
 $clock->instant=new DateTimeImmutable('2029-09-27T12:00:00Z'); $observeRenewal(); $bill=$billing->invoice($holding->id,$user);
