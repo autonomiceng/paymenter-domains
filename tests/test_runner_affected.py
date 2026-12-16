@@ -53,6 +53,13 @@ class AffectedTests(unittest.TestCase):
         self.assertEqual(self.pick('tests/other-3-test.php'), (['tests/other-3-test.php'], 1, []))
         self.assertEqual(self.pick('README.md'), ([], 0, []))
 
+    def test_every_change_tests_rank_first_unless_only_docs_changed(self):
+        every = {**MAP, 'every_change': ['tests/other-5-test.php']}
+        pick = lambda *files: affected.pick(list(files), every, self.tests, self.tests)
+        self.assertEqual(pick('Domains/Services/Clock.php'),
+                         (['tests/other-5-test.php', 'tests/billing-test.php', 'tests/clock-test.php'], 3, []))
+        self.assertEqual(pick('README.md'), ([], 0, []))
+
     def test_core_file_widens_to_the_whole_suite(self):
         ranked, count, notes = self.pick('scripts/test.py')
         self.assertEqual((sorted(ranked), count), (sorted(self.tests), 0))
@@ -118,7 +125,7 @@ class InstalledSelection(unittest.TestCase):
         for path, expected in cases.items():
             with self.subTest(path=path):
                 ranked, _, _ = affected.pick([path], selection, all_tests, native)
-                self.assertCountEqual(ranked, expected)
+                self.assertCountEqual(ranked, expected | {'tests/test_class_references.py'})
 
 
 def run_git(root, *args):

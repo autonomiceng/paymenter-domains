@@ -145,12 +145,6 @@ jobs:
           find Domains -type f -name '*.php' -print0 | xargs -0 -r -n1 php -l
           php tests/php83-compatibility-test.php
 
-  class-references:
-    name: Class references
-    uses: ./.github/workflows/native.yml
-    with:
-      files: tests/test_class_references.py
-
   native:
     name: Native
     uses: ./.github/workflows/native.yml

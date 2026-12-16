@@ -2,7 +2,8 @@
 """Pick the tests a change affects and split them into balanced shards.
 
 A test is affected when it is a changed file, names one through an import, class name, include or file
-mention (followed `depth` hops, from tests/affected.json), or is listed under `explicit`. A core file, or a
+mention (followed `depth` hops, from tests/affected.json), or is listed under `explicit`; `every_change`
+tests run for any change that reaches tests and are never capped out. A core file, or a
 shared file that reaches more than a quarter of all tests within two hops, widens the slice: every test of
 the suite for a core file, every test within two hops for a shared one. Widened slices are capped, keeping
 the narrow slice first and then the nearest hops; the scheduled full run covers the rest.
@@ -190,6 +191,7 @@ def pick(files, spec, all_tests, suite_tests):
     for path in files:
         if is_doc(path) or any(fnmatch(path, g) for g in spec['no_tests']):
             continue
+        direct += spec.get('every_change', [])
         direct += sorted(t for glob, listed in spec['explicit'].items() if fnmatch(path, glob) for t in listed)
         if path in all_tests:
             direct.append(path)
