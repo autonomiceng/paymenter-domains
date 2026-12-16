@@ -49,7 +49,7 @@ final class DomainObservation
         if(!\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::room(250)){throw new ReadDeferred('Runtime turn budget.');}
         $ctx=new RequestContext($binding,RequestOrigin::Background,$this->clock->now()->modify('+250 seconds'),new RequestBudget(25),$this->clock,$this->budget,stopOnReadFailure:true,readNameservers:true,current:$wireGuard,
             observationName:$recordEnabled && $seed->status==='active' && !$recordOverflow ? $seed->domain : null);
-        $snapshot=null; $transfer=TransferStatus::Unknown; $records=null; $failed=false; $recordFailed=false; $deferred=false; $failureCode=null; $capabilities=null; $failedFamily=null;
+        $snapshot=null; $transfer=TransferStatus::Unknown; $records=null; $failed=false; $recordFailed=false; $deferred=false; $failureCode=null; $failureDetail=null; $capabilities=null; $failedFamily=null;
         $recordHeld=ObservationRecords::held($seed) && !$readRecords;
         try {
             if($current){$current();}
@@ -63,7 +63,7 @@ final class DomainObservation
             if (!$snapshot&&$transfer===TransferStatus::Unknown) { throw new \DomainException(self::UNAVAILABLE); }
         } catch (ReadDeferred|EnomTestCallLimit $e) { throw $e; }
         catch (\Throwable $e) {
-            $failureCode=ReadFailure::code($e);
+            $failureCode=ReadFailure::code($e); $failureDetail=ReadFailure::detail($e);
             if (!in_array($seed->status,['active','grace','expired'],true)||(!$recordProtected&&$failureCode!=='domain_not_in_account')) { throw $e; }
             $snapshot=null; $transfer=TransferStatus::Unknown; $failed=true;
         }
@@ -84,14 +84,14 @@ final class DomainObservation
                     // A family the current delegation does not use is not expected, so it never holds the domain.
                     foreach ($records['not_applicable']??[] as $kind) { if (isset($capabilities['families'][$kind])) { $capabilities['families'][$kind]='unsupported'; } }
                     $failedFamily=$records['failed_family']??null;
-                    if (isset($records['failure_code'])) { $failureCode=ReadFailure::safe($records['failure_code']); }
+                    if (isset($records['failure_code'])) { $failureCode=ReadFailure::safe($records['failure_code']); $failureDetail=$records['failure_detail']??null; }
                     if ($this->clock->now()>=$ctx->deadline) { throw new \DomainException(self::DEADLINE_REACHED); }
                 } catch (ReadDeferred|EnomTestCallLimit) { $records=null; $deferred=true; }
                 catch (GlueDiscoveryLimit) { $records=null; $recordOverflow=true; }
-                catch (\Throwable $error) { $records=['glue'=>['state'=>'partial','records'=>$knownGlue]]; $recordFailed=true; $failureCode=ReadFailure::code($error); }
+                catch (\Throwable $error) { $records=['glue'=>['state'=>'partial','records'=>$knownGlue]]; $recordFailed=true; $failureCode=ReadFailure::code($error); $failureDetail=ReadFailure::detail($error); }
             }
         }
-        $code=FreshTransaction::run(function () use ($seed,$binding,$stamp,$snapshot,$transfer,$records,$failed,$recordFailed,$deferred,$recordOverflow,$recordHeld,$recordEnabled,$readRecords,$failureCode,$current,$credential,$capabilities,$failedFamily): string {
+        $code=FreshTransaction::run(function () use ($seed,$binding,$stamp,$snapshot,$transfer,$records,$failed,$recordFailed,$deferred,$recordOverflow,$recordHeld,$recordEnabled,$readRecords,$failureCode,$failureDetail,$current,$credential,$capabilities,$failedFamily): string {
             $l=HoldingLocks::take($seed,beforeCatalogue:$current); $this->available($l); $this->bindings->requireReadableLocked($l['server'],$l['account']);
             $binding->requireMatch(AccountBindings::binding($l['account']));
             if($current&&!hash_equals($credential,$this->bindings->holdingCredentialRevision($binding))){throw new ReadDeferred('Observation credentials changed.');}
@@ -101,7 +101,7 @@ final class DomainObservation
             if ($records!==null && count($records['glue']['records']??[])>GlueDiscoveryLimit::HOSTS) { $records=null; $recordOverflow=true; }
             if ($records!==null) {
                 try { ObservationRecords::save($l['domain'],$records,$this->clock->now(),$capabilities); }
-                catch (\DomainException $error) { $records=null;$recordFailed=true;$failureCode=ReadFailure::code($error); }
+                catch (\DomainException $error) { $records=null;$recordFailed=true;$failureCode=ReadFailure::code($error);$failureDetail=ReadFailure::detail($error); }
             }
             if ($snapshot || $transfer!==TransferStatus::Unknown) {
                 RenewalOwnership::observe($l['domain'],$snapshot,$this->clock->now());
@@ -111,9 +111,9 @@ final class DomainObservation
             $incomplete=$inventory===null?null:RecordInventory::firstIncomplete($inventory);
             $failedFamily??=$incomplete;
             if ($recordEnabled && !$recordHeld && ($recordOverflow || $recordFailed || ($records['glue']['read_failed']??false) || $incomplete!==null || ($records!==null && $inventory===null))) {
-                ObservationRecords::hold($l['domain'],$recordOverflow?'child_host_limit':($snapshot?->owned===false?'ownership_drift':(($records['glue']['read_failed']??false)&&$failedFamily==='glue'?'glue_unavailable':(($records['dns']['caa']??false)&&$failedFamily==='dns'?'caa_unsupported':'records_unavailable'))),$this->clock->now(),$failureCode,$failedFamily);
+                ObservationRecords::hold($l['domain'],$recordOverflow?'child_host_limit':($snapshot?->owned===false?'ownership_drift':(($records['glue']['read_failed']??false)&&$failedFamily==='glue'?'glue_unavailable':(($records['dns']['caa']??false)&&$failedFamily==='dns'?'caa_unsupported':'records_unavailable'))),$this->clock->now(),$failureCode,$failedFamily,$failureDetail);
             }
-            if ($failed) { ObservationRecords::failPrimary($l['domain'],$this->clock->now(),$failureCode); return $failureCode; }
+            if ($failed) { ObservationRecords::failPrimary($l['domain'],$this->clock->now(),$failureCode,$failureDetail); return $failureCode; }
             if ($snapshot?->owned===false && in_array($l['domain']->status,['active','grace','expired'],true)) { ObservationRecords::failPrimary($l['domain'],$this->clock->now(),'domain_not_in_account'); return 'domain_not_in_account'; }
             if ($deferred) { return 'read_deferred'; }
             $baseCode=$l['domain']->status==='transfer_pending'&&$transfer===TransferStatus::Pending?'healthy_pending':(in_array($l['domain']->status,['active','grace','expired'],true)&&!($l['domain']->observation['drift']??true)?'refreshed':'unresolved');

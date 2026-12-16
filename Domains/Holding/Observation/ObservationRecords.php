@@ -82,10 +82,10 @@ final class ObservationRecords
         $d->update(['observation'=>$p]);
     }
     /** Failure is separate from saved inventory and survives staff resume until new record evidence. */
-    public static function failPrimary(Domain $d, \DateTimeImmutable $now, string $code='read_failed'): void
+    public static function failPrimary(Domain $d, \DateTimeImmutable $now, string $code='read_failed', ?string $detail=null): void
     {
         $p=$d->observation??[];
-        $p['record_failure']=['identity'=>self::identity($d),'at'=>$now->format(DATE_ATOM),'code'=>$code];
+        $p['record_failure']=['identity'=>self::identity($d),'at'=>$now->format(DATE_ATOM),'code'=>$code]+($detail!==null?['detail'=>$detail]:[]);
         if (!self::held($d)) { $p['record_hold']=[...$p['record_failure'],'reason'=>$code]; }
         $d->update(['observation'=>$p]);
     }
@@ -142,11 +142,13 @@ final class ObservationRecords
             default=>null,
         };
     }
-    public static function hold(Domain $d, string $reason, \DateTimeImmutable $now, ?string $code=null, ?string $family=null): void
+    /** $detail is ReadFailure::detail: an unexpected error's class and place, saved only to diagnose it. */
+    public static function hold(Domain $d, string $reason, \DateTimeImmutable $now, ?string $code=null, ?string $family=null, ?string $detail=null): void
     {
         $p=$d->observation??[];
         $p['record_hold']=['identity'=>self::identity($d),'reason'=>$reason,'at'=>$now->format(DATE_ATOM)];
         if ($code!==null) { $p['record_hold']['code']=$code; }
+        if ($detail!==null) { $p['record_hold']['detail']=$detail; }
         if (in_array($family,['dns','srv','ds','glue','contacts','nameservers','flags'],true)) { $p['record_hold']['family']=$family; }
         $d->update(['observation'=>$p]);
     }

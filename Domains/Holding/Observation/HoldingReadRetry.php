@@ -24,7 +24,9 @@ final class HoldingReadRetry
     /** A registration or transfer in progress may not be in the account yet: a not-found read retries like a failed read, then stops. */
     public static function scheduled(Domain $d, string $code, int $tries): string
     { return $code==='domain_not_in_account'&&in_array($d->status,['registration_pending','transfer_pending'],true)&&$tries<self::LIMIT?'read_failed':$code; }
-    public static function delay(int $tries): int { return min(3600,60*(2**min(6,max(0,$tries-1)))); }
+    /** A read changes nothing at the registrar, so after the limit a transient failure keeps trying at the daily routine cadence.
+     * The work still counts as stopped, so staff see the alert until a read succeeds. */
+    public static function delay(int $tries): int { return $tries>=self::LIMIT?86400:min(3600,60*(2**min(6,max(0,$tries-1)))); }
     /** Partial supported reads can recover; known unsupported data and identity/configuration failures need review. */
     public static function retryableHold(Domain $d): bool
     {

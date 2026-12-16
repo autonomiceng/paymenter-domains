@@ -29,13 +29,13 @@ final class HoldingObservationWork
             'domain_id'=>$d->id,'generation'=>$d->authority_generation,'phase'=>self::phase($d),'due_at'=>$now->getTimestamp(),
             'safe_code'=>self::firstRecordRead($d)?self::INITIAL_READ:null]);
     }
-    /** Under holding locks, grant one read after the renewal settled this identity's expiry drift. */
+    /** Under holding locks, read again after the renewal settled this identity's expiry drift, with the normal retries for a failed read. */
     public static function renewed(Domain $d, \DateTimeImmutable $now): void
     {
         if(!Schema::hasTable('domains_observation_work')||ObservationRecords::held($d)){return;}
         $job=self::current($d)->lockForUpdate()->first();
         if(!$job||$job->safe_code!=='budget_exhausted'||self::reading($job,$now->getTimestamp())||$job->resumes>=20){return;}
-        self::current($d)->where('id',$job->id)->update(['tries'=>HoldingReadRetry::LIMIT-1,'resumes'=>$job->resumes+1,
+        self::current($d)->where('id',$job->id)->update(['tries'=>0,'resumes'=>$job->resumes+1,
             'claim'=>null,'lease_until'=>0,'safe_code'=>null,'due_at'=>$now->getTimestamp()]);
     }
     /**
@@ -247,7 +247,7 @@ final class HoldingObservationWork
             $now=$this->clock->now()->getTimestamp(); $q=DB::table('domains_observation_work')->where('server_id',$queue->server_id)
                 ->where('account_fingerprint',$queue->account_fingerprint)->where('due_at','<=',$now)->where('tries','<',28)->where('lease_until','<=',$now)
                 ->where(function($q){$q->whereNull('safe_code')->orWhereNotIn('safe_code',HoldingReadRetry::STOPPED)
-                    ->orWhere(fn($q)=>$q->whereIn('safe_code',HoldingReadRetry::TRANSIENT)->where('tries','<',HoldingReadRetry::LIMIT));});
+                    ->orWhereIn('safe_code',HoldingReadRetry::TRANSIENT);});
             // Acquisition completion marks its initial read before discovery. Select those jobs before the bounded
             // window so an older backlog cannot hide them. Due transient retries follow, before routine refreshes.
             // Work overdue by more than ROUTINE_WAIT ranks with initial reads by due time, so a steady stream of new
@@ -336,7 +336,8 @@ final class HoldingObservationWork
         $exhausted=$pending?(!$within||$tries>=28):(!$coreRead&&$tries>=5);
         $follow=($d->observation['followup']['state']??null)==='pending';
         DB::table('domains_observation_work')->where('id',$job->id)->where('claim',$job->claim)->update([
-            'claim'=>null,'lease_until'=>0,'tries'=>$coreRead?0:$tries,
+            // Transient work past the limit keeps its daily retries (HoldingReadRetry::delay), so its count stays at the limit.
+            'claim'=>null,'lease_until'=>0,'tries'=>$coreRead?0:(in_array($code,HoldingReadRetry::TRANSIENT,true)?min($tries,HoldingReadRetry::LIMIT):$tries),
             'due_at'=>$now+($pending?21600:($coreRead?($code==='refreshed'&&$follow?300:86400):HoldingReadRetry::delay($tries))),
             'safe_code'=>in_array($code,HoldingReadRetry::STOPPED,true)?$code:($exhausted?'budget_exhausted':$code)]);
     }

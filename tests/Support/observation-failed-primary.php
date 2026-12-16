@@ -72,7 +72,12 @@ foreach (['malformed','transport'] as $failure) {
     }
     same([],$state->calls,'Stale form attempts never write provider records');
     $clock->instant=$clock->now()->modify('+1 day');
-    same('idle',$failedWork->tick(2)[$d->server_id]['holding'],'Stopped work never retries automatically');
+    if($failure==='transport'){
+        // A read changes nothing at the registrar, so a transient stop tries again once a day; the stop stays until a read succeeds.
+        $observation->during=static function():void {throw new RuntimeException('Synthetic primary transport failure');};
+        same($failureCode,$failedWork->tick(2)[$d->server_id]['holding'],'A stopped transient read retries a day later on its own');
+        expect(ObservationRecords::stopped($d->fresh()),'A failed daily retry keeps the stop');$expectedCalls[]=ReadCommand::Info;$current=$d->fresh()->observation;
+    }else{same('idle',$failedWork->tick(2)[$d->server_id]['holding'],'Stopped work never retries automatically');}
     same($expectedCalls,$observation->calls,'No later successful primary calls');
     $observation->fault='';$failedWork->resume($failedJob->id,'staff_primary_resume');
     expect(!ObservationRecords::held($d->fresh()),'Resume releases hold for one new record attempt');

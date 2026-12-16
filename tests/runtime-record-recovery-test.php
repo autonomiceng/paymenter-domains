@@ -10,7 +10,9 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 // Current holds suppress automatic retries, and the note states the manual-resume prerequisite.
 $state->fault='GetHosts';DB::table('domains_observation_work')->where('id',$job->id)->update(['tries'=>4]);$dueRecords();$runtimePorts->initialManagedRecordObservations();expect(ObservationRecords::held($d->fresh()),'Failed native discovery creates current hold');
 $html=$page();same(1,storefrontDom($html)->query('//*[@data-piece="notice"]//a')->length,'One customer recovery action');
-$io=count($state->calls);$clock->instant=$clock->now()->modify('+1 day');$runtimePorts->initialManagedRecordObservations();same($io,count($state->calls),'Held producer never automatically retries');
+$io=count($state->calls);$clock->instant=$clock->now()->modify('+1 day');$runtimePorts->initialManagedRecordObservations();
+// A read changes nothing at the registrar, so the stopped family read tries again once a day; the hold stays until a read succeeds.
+same($io+1,count($state->calls),'A held family read retries a day later on its own');expect(ObservationRecords::held($d->fresh()),'A failed daily retry keeps the hold');
 $state->fault='';app(ObservationWork::class)->resume($job->id,'staff_records_resume');$runtimePorts->initialManagedRecordObservations();expect(!ObservationRecords::held($d->fresh())&&!ObservationRecords::stopped($d->fresh()),'Explicit scheduled resume recovers native producer');
 $p=$d->fresh()->observation;unset($p['records']);$d->fresh()->update(['observation'=>$p]);$html=$page();same(['Checking',''],[trim(storefrontDom($html)->query('//li[@id="dns"]//span[@data-record-family="dns"]')->item(0)?->textContent??''),trim(storefrontDom($html)->query('//li[@id="dns"]/span[@class="domains-row__v"]')->item(0)->textContent)],'Unheld unknown record says Checking once, beside the label');expect(!str_contains($html,'our team resumes'),'Unheld note has no false manual hold');
 $neutral=storefrontDom($html);
