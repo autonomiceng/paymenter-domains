@@ -757,7 +757,7 @@ def main(*, launch=False):
                         continue
                     argv = [sys.executable] if path.endswith('.py') else [php]
                     if kind == 'native' and path.endswith('.php') and env.get('DOMAINS_TEST_FIXTURE_COSTS') == '1':
-                        argv += ['-d', 'auto_prepend_file='+str(ROOT/'tests/Support/fixture-costs.php')]
+                        argv += ['-d', 'domains_fixture_costs=1']
                     commands.append((kind, [*argv, path]))
         if not commands:
             raise ValueError('No runnable suites selected.')

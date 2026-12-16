@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Adapted from Paymenter Enom, MIT, Copyright (c) 2026 Autonomic Engineering.
 set -euo pipefail
+root=$(cd "$(dirname "$(realpath "$0")")/.." && pwd)
 # Outside the runner, name the test file given, or every default suite when there is none.
 run='python3 scripts/test.py'
 for arg in "$@"; do if [[ $arg == tests/*-test.php ]]; then run+=" --only $arg"; break; fi; done
@@ -18,6 +19,6 @@ exec "$PAYMENTER_TEST_PHP" -n \
   -d "extension=${PAYMENTER_TEST_CURL_EXTENSION%/*}/tokenizer.so" \
   -d "extension=${PAYMENTER_TEST_CURL_EXTENSION%/*}/dom.so" "${extra[@]}" \
   -d allow_url_fopen=0 -d ffi.enable=0 -d domains_test_runner=1 \
-  -d zend.exception_ignore_args=1 \
+  -d zend.exception_ignore_args=1 -d "auto_prepend_file=$root/tests/Support/run-script.php" \
   -d disable_functions=curl_exec,curl_multi_exec,fsockopen,pfsockopen,stream_socket_client,stream_socket_server,socket_connect,socket_sendto,exec,system,passthru,shell_exec,popen,proc_open,pcntl_exec,mail \
   "$@"

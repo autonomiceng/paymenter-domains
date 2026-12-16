@@ -14,6 +14,7 @@
     "scripts/bootstrap.py",
     "tests/native-database.php",
     "scripts/php-test",
+    "tests/Support/run-script.php",
     "tests/suites.json",
     "Domains/routes/*",
     "Domains/database/migrations/*",
@@ -224,7 +225,8 @@
     "scripts/test.py": ["tests/test_runner.py"],
     "scripts/test_workers.py": ["tests/test_runner.py"],
     "tests/native-database.php": ["tests/test_runner.py"],
-    "scripts/php-test": ["tests/test_runner.py"]
+    "scripts/php-test": ["tests/test_runner.py"],
+    "tests/Support/run-script.php": ["tests/test_native_failure.py"]
   },
   "no_tests": ["*.md", "LICENSE", "*.png", "*.svg", "tests/Support/registrar-transfer-render.php", "tests/Support/dns-template-render.php", "tests/Support/request-order-unproven-render.php"]
 }
