@@ -87,6 +87,8 @@ Auth::login($staff);$held=$op->fresh();$notice=RequestFacts::notice($held);
 same([$due(),(int)$held->policy['read_retries'],$first],[$notice['next_try']??null,$notice['read_tries']??null,$notice['failing_since']??null],
     'The request shows the next try, the tries and when the contact read first failed');
 same('contact',RequestFacts::for($held)['read_failure']['step']??null,'The request names the failed contact read');
+Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$held->id])
+    ->assertSuccessful()->assertSee('Failing since');
 $sent->readFails=false;$clock->instant=$clock->now()->setTimestamp($due());
 expect($claims->readmitBalance($op->id),'The daily retry goes back by itself');
 $done=$execute($op->fresh());
