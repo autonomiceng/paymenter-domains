@@ -48,6 +48,9 @@ a :is(.domains-name-cell,.domains-list-note),a :is(.domains-name-cell,.domains-l
 /* A staff row is one line, 44px: 20px of text, 12px above and 11px below, and the 1px line between rows. */
 [data-domains-table] .fi-ta-row>td .fi-ta-text{padding-block:12px 11px}
 [data-domains-table] .fi-ta-row>td :is(.fi-ta-text,.fi-ta-text-item,.domains-panel-val){line-height:20px}
+[data-domains-table] .fi-ta-row:hover .domains-identity{text-decoration:underline;text-underline-offset:3px}
+[data-domains-table] .domains-identity .domains-panel-val>:not(.domains-panel-sub) :is(.domains-panel-fact,.domains-panel-plain),[data-domains-table] .domains-identity .domains-panel-val>:is(.domains-panel-fact,.domains-panel-plain){color:inherit;font-weight:inherit}
+.domains-form-end{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:12px;margin-top:24px}
 [data-domains-table] .fi-ta-header-cell{white-space:nowrap}
 /* A linked name or note keeps its full width while the row has room, and shortens with '...' only when it has none. */
 [data-domains-table] td:has(a .domains-list-note)>*{display:grid;grid-template-columns:minmax(0,max-content)}

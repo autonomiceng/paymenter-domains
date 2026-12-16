@@ -41,9 +41,7 @@
         x-init="$nextTick(() => { $el.focus({ preventScroll: true }); $el.scrollIntoView({ block: 'center' }) })">{{ $problem }}</p>
 @endif
 
-@if ($rows === [])
-    <x-filament::button type="button" wire:click="reviewChanges" wire:loading.attr="disabled">Review changes</x-filament::button>
-@else
+@if ($rows !== [])
     @php
         $names = \App\Models\Server::whereIn('id', [$server, ...array_filter(array_column($rows, 'seller_before')), ...array_column($rows, 'problem_account')])->pluck('name', 'id');
         $account = $names[$server] ?? 'Selected registrar account';
@@ -185,13 +183,22 @@
                 @endif
             </section>
         @endforeach
-        @if ($result === null && !isset($review['review_key']) && in_array('blocked', array_column($rows, 'status'), true))
-            <x-filament::button type="button" wire:click="reviewChanges" wire:loading.attr="disabled">Review again</x-filament::button>
-        @endif
         @if ($result)<x-filament::link :href="$page->catalogueUrl()">Back to TLDs &amp; pricing</x-filament::link>@endif
     </div>
 @endif
 @if (isset($review['review_key']))
     <div class="domains-space">{{ $page->confirmationForm }}</div>
+@endif
+{{-- The form ends with one row at the right: Cancel, then the next step. --}}
+@if ($result === null)
+    <div class="fi-ac domains-form-end">
+        {{ $page->cancelAction }}
+        @if (isset($review['review_key']))
+            @php $save = SalesSetupReview::saves($rows); @endphp
+            <x-filament::button type="button" wire:click="save" wire:loading.attr="disabled">Save {{ $save }} {{ $save === 1 ? 'TLD' : 'TLDs' }}</x-filament::button>
+        @elseif ($rows === [] || in_array('blocked', array_column($rows, 'status'), true))
+            <x-filament::button type="button" wire:click="reviewChanges" wire:loading.attr="disabled">{{ $rows === [] ? 'Review changes' : 'Review again' }}</x-filament::button>
+        @endif
+    </div>
 @endif
 </div>

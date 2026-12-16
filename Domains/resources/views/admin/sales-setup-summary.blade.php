@@ -1,7 +1,6 @@
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. --}}
 @php
     $counts = \Paymenter\Extensions\Servers\Domains\Admin\Support\SalesSetupReview::summary($page->review['rows'] ?? []);
-    $save = $counts['selling'] + $counts['checking'] + $counts['paused'] + $counts['ready'];
     $labels = [
         'selling' => 'Starts or stays for sale',
         'checking' => 'Checking first',
@@ -22,14 +21,6 @@
                 @endif
             @endforeach
         </dl>
-        @if ($save === 0)<p>Nothing to save.</p>@endif
-    @endif
-</div>
-<div class="fi-ac domains-actions">
-    {{ $page->cancelAction }}
-    @if (isset($page->review['review_key']))
-        <x-filament::button type="button" wire:click="save" wire:loading.attr="disabled">
-            Save {{ $save }} {{ $save === 1 ? 'TLD' : 'TLDs' }}
-        </x-filament::button>
+        @if (\Paymenter\Extensions\Servers\Domains\Admin\Support\SalesSetupReview::saves($page->review['rows'] ?? []) === 0)<p>Nothing to save.</p>@endif
     @endif
 </div>

@@ -66,8 +66,8 @@ trait BuildsList
         $notes = array_filter($columns, static fn (Column $c): bool => $c->isNote());
         return [[...array_values(array_diff_key($columns, $notes)), ...array_values($notes)], $filters];
     }
-    /** @param list<Column> $columns @param list<Filter> $filters */
-    private function standardTable(Table $table, array $columns, array $filters, string $noMatch): Table
+    /** @param list<Column> $columns @param list<Filter> $filters @param \Closure(array|Model):?string $url where a row opens */
+    private function standardTable(Table $table, array $columns, array $filters, string $noMatch, \Closure $url): Table
     {
         // The no-match line is read when the table draws, so a filter applied after the table was built names itself.
         $empty = $this->emptyLine()[0];$fallback = $noMatch;$noMatch = fn (): string => $this->emptyLine()[1] ?? $fallback;
@@ -78,10 +78,15 @@ trait BuildsList
         if (array_filter($columns, static fn (Column $c): bool => $c->fills()) !== []) {
             foreach ($columns as $i => $c) { if (!$c->fills()) { $built[$i]->width('1%')->extraAttributes(['class' => 'domains-nowrap'], merge: true); } }
         }
+        // A row that opens a record shows it on its identity cell, as a link (P-TBL-5); the other cells stay plain.
+        if (!$columns[0]->isNote()) {
+            $built[0]->color(static fn (array|Model $record): ?string => $url($record) === null ? null : 'primary')->weight(static fn (array|Model $record): ?string => $url($record) === null ? null : 'medium')
+                ->extraAttributes(['class' => 'domains-identity'], merge: true);
+        }
         $hidden = array_values(array_map(static fn (Column $c): string => $c->name, array_filter($columns, static fn (Column $c): bool => $c->isOptional())));
         $table = TableColumns::choose(EmptyTable::apply($table, $empty, $noMatch, next: $this->emptyAction()), $built, $hidden)
             ->filters(array_map(static fn (Filter $f) => $f->toFilter(), $filters))
-            ->paginated([25, 50, 100])->defaultPaginationPageOption(25);
+            ->paginated([25, 50, 100])->defaultPaginationPageOption(25)->recordUrl($url);
         $row = array_values($this->recordActions());
         foreach ($row as $action) { if (!$action instanceof Action && !$action instanceof ActionGroup) { throw new \InvalidArgumentException('A row action is a native Filament action.'); } }
         if (count($row) > 2) { throw new \InvalidArgumentException('A row has at most two actions; the rest go in an ActionGroup.'); }

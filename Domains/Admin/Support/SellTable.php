@@ -262,6 +262,7 @@ final class SellTable
         }
         if($sold==='off'||($saved['status']??null)===PriceList::TRANSFERS_OFF){return self::marked('Off','gray');}
         if($field==='profit'){return self::cellOf(null);}
+        if($step['unsupported']??false){return $field==='price'?self::marked(State::NotSupported->label(),'gray',$step['next']):self::cellOf(null);}
         if(($step['state']??null)==='off'){return [...self::marked('Off','gray'),...$step];}
         if(($state=self::progress($step))!==null){
             return [...self::marked($state['label'],$state['tone']),...$step];

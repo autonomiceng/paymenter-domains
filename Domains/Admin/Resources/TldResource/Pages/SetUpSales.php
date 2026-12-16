@@ -217,7 +217,7 @@ class SetUpSales extends RecordDetailPage
             ])->key('registrar')->extraAttributes(['x-data' => '', 'x-init' => <<<'JS'
                 $nextTick(() => {
                     const heading = $el.closest('[wire\\:id]')?.querySelector('h1')
-                    if (heading) { heading.tabIndex = -1; heading.focus() }
+                    if (heading) { heading.tabIndex = -1; heading.focus({ focusVisible: false }) }
                 })
                 JS], merge: true),
             Group::make([

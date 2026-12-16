@@ -76,7 +76,7 @@
 .domains .domains-row__a .domains-a, .domains .domains-card dd > .domains-a, .domains .domains-card__a .domains-a, .domains .domains-linkbtn { text-decoration: none; }
 .domains .domains-a:hover { text-decoration: underline; }
 @media (pointer: coarse), (max-width: 639px) { .domains .domains-row__a .domains-a, .domains .domains-card__a .domains-a, .domains .domains-linkbtn { display: inline-flex; align-items: center; min-height: 2.75rem; } }
-.domains .domains-row__a .domains-a:hover, .domains .domains-card dd > .domains-a:hover, .domains .domains-card__a .domains-a:hover, .domains .domains-linkbtn:hover { text-decoration: none; }
+.domains .domains-row__a .domains-a:is([data-dialog-open], .domains-linkbtn):hover { text-decoration: none; }
 .domains .domains-back { display: inline-flex; align-items: center; gap: .25rem; font-size: .875rem; color: var(--e-muted); min-height: 2rem; }
 .domains .domains-back:hover { color: var(--e-fg); }
 .domains .domains-stack > * + * { margin-top: 1rem; }
@@ -648,8 +648,8 @@
     .domains .domains-dns-inventory td::before { content: attr(data-label); color: var(--e-muted); font: 400 .8125rem var(--font-sans, sans-serif); }
 }
 .domains .domains-row__a { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .75rem; font-size: .8125rem; font-weight: 500; }
-/* Row actions are small outlined buttons; a link stays a link only when it leaves the page. */
-.domains .domains-row__a .domains-a { display: inline-flex; align-items: center; min-height: 2rem; padding: 0 .75rem; border: 1px solid var(--e-line); border-radius: .375rem; color: var(--e-fg); white-space: nowrap; }
+/* An edit in place (a ?edit= dialog link, or its disabled stand-in) is a small outlined button; every other row link stays a link. */
+.domains .domains-row__a .domains-a:is([data-dialog-open], .domains-linkbtn) { display: inline-flex; align-items: center; min-height: 2rem; padding: 0 .75rem; border: 1px solid var(--e-line); border-radius: .375rem; color: var(--e-fg); white-space: nowrap; }
 .domains .domains-sub { display: block; margin-top: .1875rem; font-size: .75rem; font-weight: 400; color: var(--e-muted); }
 .domains .domains-linkbtn { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
 .domains .domains-linkbtn:disabled { opacity: .5; cursor: not-allowed; }

@@ -2,7 +2,8 @@
 // Adapted from Enom 444f31c RequestsRelationManager; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DepartedHistory,Labels,RequestFacts,RequestRows,StaffDomainStatus,StaffReviewHistory};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{DepartedHistory,Facts,Labels,RequestFacts,RequestRows,Sheet,StaffDomainStatus,StaffReviewHistory};
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
@@ -91,12 +92,12 @@ final class DomainHistory
             // An order's first system hold is saved apart from staff_actions (StaffOperationReview::noteReturn).
             $first=$op->policy['first_hold']??null;
             if (is_array($first)&&($at=self::at($first['at']??null))!==null) {
-                $rows[]=['__key'=>'first-hold-'.$op->id,'__request'=>$op->id,'__order'=>0,'time'=>$at,'event'=>'Put on hold','sub'=>'Request #'.$op->id.' '.Labels::action($op->action),'status'=>null,'by'=>'System'];
+                $rows[]=['__key'=>'first-hold-'.$op->id,'__request'=>$op->id,'__order'=>0,'time'=>$at,'event'=>StaffReviewHistory::EVENTS['hold'],'sub'=>'Request #'.$op->id.' '.Labels::action($op->action),'status'=>null,'by'=>'System'];
             }
             foreach ($history as $i=>$action) {
                 // engine_hold: the system put the request back on hold, the same row the request History shows (StaffReviewHistory).
                 if (!is_array($action)||!in_array($action['action']??null,['hold','release','resume_observation','engine_hold','refund'],true)||($action['phase']??null)!=='completed') { continue; }
-                $rows[]=['__key'=>$action['action'].'-'.$op->id.'-'.$i,'__request'=>$op->id,'__order'=>$i+1,'time'=>self::at($action['at']??null),'event'=>match($action['action']){'hold'=>'Put on hold','release'=>'Hold released','resume_observation'=>'Sync resumed','engine_hold'=>'Back on hold','refund'=>'Cancelled'},
+                $rows[]=['__key'=>$action['action'].'-'.$op->id.'-'.$i,'__request'=>$op->id,'__order'=>$i+1,'time'=>self::at($action['at']??null),'event'=>StaffReviewHistory::event($op,$action),
                     'sub'=>'Request #'.$op->id.' '.Labels::action($op->action),'status'=>null,'by'=>$action['action']==='engine_hold'?'System':(is_string($action['actor_name']??null)&&$action['actor_name']!==''?$action['actor_name']:'Staff')];
             }
             try {
@@ -107,7 +108,7 @@ final class DomainHistory
                         // The return is timed when its money moved, automatic returns included.
                         $moved=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReturnOutcome::of($op,$original)->movedAt();
                         $rows[]=['__key'=>'refund-'.$op->id,'__request'=>$op->id,'__order'=>103,'time'=>$moved===null?null:(new \DateTimeImmutable())->setTimestamp($moved),
-                            'event'=>$summary[0]??'Credit added','sub'=>'Request #'.$op->id.' '.Labels::action($op->action).($limit===null?'':'. '.$limit),'status'=>null,'by'=>'System'];
+                            'event'=>$summary[0]??'Credit added','sub'=>'Request #'.$op->id.' '.Labels::action($op->action).($limit===null?'':'. '.$limit),'__note'=>$limit,'status'=>null,'by'=>'System'];
                     }
                 }
             } catch (\Throwable) { /* Unreadable payment evidence cannot hide the retained request history. */ }
@@ -151,15 +152,18 @@ final class DomainHistory
     public static function trace(Domain $domain, array $entries, ?int $request = null, ?string $said = null, array $renewals = []): \Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Trace
     {
         $off=self::ordersOff($domain); $trace=\Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Trace::make(\Paymenter\Extensions\Servers\Domains\Presentation\Reader::Staff);
-        foreach ($entries as $entry) {
+        foreach ($entries as $i=>$entry) {
             $row=self::row($entry,$domain,$off,self::renewal($entry,$renewals));
-            $sub=$row['sub']?StaffDomainStatus::sentence($row['sub']):null;
+            // A step about a request names it only as a link, under its time.
+            $about=is_array($entry)?$entry['__request']??null:null;
+            $link=$about===null?null:Sheet::link('rail_request_'.$i,'Request #'.$about,Facts::url(fn()=>OperationResource::getUrl('view',['record'=>$about])));
+            $sub=$about!==null?$entry['__note']??null:($row['sub']?StaffDomainStatus::sentence($row['sub']):null);
             if (self::repeatsHead($entry,$sub,$request,$said)) { $sub=null; }
             $label=$row['status']['label']??null;
             $state=$label===null?null:(\Paymenter\Extensions\Servers\Domains\Presentation\State::tryFrom(strtolower((string)preg_replace('/[^A-Za-z]+/','_',$label)))
                 ??($entry instanceof Operation&&$label==='In progress'?RequestRows::state(['label'=>$label],$entry):\Paymenter\Extensions\Servers\Domains\Presentation\State::UnderReview));
             $reason=RequestRows::sentence($sub);
-            $trace->step((string)$row['event'],$state,$row['time'],$row['by'],$reason!==null&&!\Paymenter\Extensions\Servers\Domains\Presentation\Fact::isWord($reason)?$reason:null);
+            $trace->step((string)$row['event'],$state,$row['time'],$row['by'],$reason!==null&&!\Paymenter\Extensions\Servers\Domains\Presentation\Fact::isWord($reason)?$reason:null,action:$link);
         }
         return $trace;
     }

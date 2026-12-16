@@ -293,11 +293,10 @@ class WhatYouSell extends Page implements HasTable
         $bindings=$this->bindings();
         if($bindings===[]){return [];}
         $all=fn()=>$this->account===self::ALL;$blocked=fn()=>$all()?['aria-disabled'=>'true','aria-description'=>'Choose one account to edit.']:[];
-        $sync=$all()
-            ?array_map(fn(int $server)=>SettingsActions::syncAll($server,true),array_keys($bindings))
+        // The head holds Sync prices and More; the store-wide settings live in More.
+        $sync=$all()?SettingsActions::syncMenu(array_keys($bindings))
             :[Action::make('sync_now')->label('Sync prices')->color('gray')->visible(fn()=>$this->canSync())->action(fn()=>$this->syncNow())];
-        return [
-            ...$sync,
+        return [...$sync,Sheet::more([
             SettingsActions::defaultPricing(),
             SettingsActions::newAccountLimits(),
             Action::make('rule')->label('Default for new TLDs')->color('gray')->visible(fn()=>$this->mayEdit()&&($all()||$this->binding()!==null))->disabled($all)->tooltip(fn()=>$blocked()['aria-description']??null)->extraAttributes($blocked)->modalSubmitActionLabel('Save terms')->modalFooterActions(self::cancelFirst())
@@ -324,7 +323,7 @@ class WhatYouSell extends Page implements HasTable
                     Notification::make()->success()->title('Saved')->send();
                 }),
             Action::make('csv')->label('Download CSV')->color('gray')->visible(fn()=>$this->canSeeCosts())->action(fn()=>$this->downloadCsv()),
-        ];
+        ])];
     }
     /** Export every account offer in the selected years, search, filters and exact focus. */
     public function downloadCsv(): \Symfony\Component\HttpFoundation\StreamedResponse

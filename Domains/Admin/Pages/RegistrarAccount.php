@@ -96,7 +96,7 @@ class RegistrarAccount extends DetailPage
         $all = [...$checks['failing'], ...$checks['passing']];
         // The title stays put; the count is a plain sentence under it, led by what needs staff.
         $failing = count($checks['failing']);
-        $note = $all === [] ? null : ($failing === 0 ? 'All '.count($all).' pass.' : $failing.' of '.count($all).' '.($failing === 1 ? 'needs' : 'need').' attention.');
+        $note = $all === [] ? null : ($failing === 0 ? 'All '.count($all).' checks OK.' : $failing.' of '.count($all).' need attention.');
         return [Section::make('System checks', [RegistrarRows::checks($all)], $note, 'system_checks')];
     }
     /** System checks for this account, failing first. @return array{failing:list<array>,passing:list<array>} */

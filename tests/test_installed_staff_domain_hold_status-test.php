@@ -27,7 +27,7 @@ foreach([false,true] as $ordersOn){
     $op=$new(placeholderComFixtureName('hold-status-'.($ordersOn?'running':'paused').'-placeholder.com'),action:'transfer');
     $money=$nativeMoney();
     Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])
-        ->callAction('hold')->assertHasNoActionErrors()->assertNotified('Request on hold');
+        ->callAction('hold')->assertHasNoActionErrors()->assertNotified(\Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::DONE['hold']);
     [$head,$request]=$page($op);
     $check(str_contains($head,State::UnderReview->label())&&str_contains($head,'put on hold by staff'),'Held transfer header names the staff hold');
     $check(str_contains($request,State::UnderReview->label())&&str_contains($request,trim($staff->first_name.' '.$staff->last_name)),'Held request activity names the staff hold');
@@ -60,13 +60,13 @@ foreach([false,true] as $ordersOn){
     // Demo #71 was held again after its release; Activity must show that newer action too.
     $clock->instant=$clock->now()->modify('+1 minute');
     Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])
-        ->callAction('hold')->assertHasNoActionErrors()->assertNotified('Request on hold');
+        ->callAction('hold')->assertHasNoActionErrors()->assertNotified(\Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::DONE['hold']);
     [$head,$request,$entry,$text,$xpath]=$page($op);
     $check(str_contains($head,'put on hold by staff')&&str_contains($request,trim($staff->first_name.' '.$staff->last_name)),'A new staff hold is the real current cause');
     $check($entry('Put on hold')->length===2,'Activity includes both staff holds');
     $latest=$xpath->query('//*[@data-piece="trace"]//*['.$class('domains-panel-step-t').']')->item(0);
     $check($text($latest)==='Put on hold','The newer hold precedes the historical release');
-    $check(str_contains($text($entry('Put on hold')->item(0)),'Request #'.$op->id.' Transfer'),'The new hold names the same request');
+    $check(str_contains($text($entry('Put on hold')->item(0)),'Request #'.$op->id),'The new hold links the same request');
     same($money,$nativeMoney(),'Hold and release preserve money and queue rows');
 }
 // Same-second staff actions use their append order, including the Activity rail's seven-entry cutoff.

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages;
 use App\Admin\Resources\{OrderResource, UserResource};
-use Filament\Actions\{Action, ActionGroup};
+use Filament\Actions\Action;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource, OperationResource};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{EnomAnswerAction, Facts, HistoryRecovery, Labels, ListNote, OperationActions, PaidUncertainty, RegistrarFacts, RequestFacts, RequestRows, Sheet, StaffReviewHistory, SupportDetails};
@@ -114,7 +114,7 @@ class ViewOperation extends RecordDetailPage
         Staff::requireView(); $op=$this->getRecord();
         [, $notice]=$this->review($op); $more=array_diff(self::MORE,[$notice['action']??null,$notice['payment_action']??null]);
         $actions=array_filter($this->operationActions(),fn(Action $a)=>in_array($a->getName(),$more,true));
-        return [ActionGroup::make(array_values($actions))->label('More')->button()->color('gray')];
+        return [Sheet::more($actions)];
     }
     public function refundAction(): Action { return $this->pageAction('refund'); }
     public function approve_chargeAction(): Action { return $this->pageAction('approve_charge'); }

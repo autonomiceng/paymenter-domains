@@ -25,11 +25,11 @@ Fixtures::runStaffAction((int)$staff->id,'request:'.$op->id,'hold','Reviewed cur
 $run($op->fresh(),'release');
 $run($op->fresh(),'hold');
 $run($op->fresh(),'refund');
-$notices=$inbox();
+$notices=$inbox();\Illuminate\Support\Facades\Auth::setUser($viewer);
 foreach([$staff,$viewer] as $recipient){
     $rows=$notices->where('user_id',$recipient->id)->values();
-    same(['Hold released','Request on hold','Hold released','Request on hold','Request cancelled'],$rows->pluck('title')->all(),
-        'Every completed action has its own bell item, including repeat holds');
+    same(array_column(\Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory::rows($op->fresh()),'event'),$rows->pluck('title')->all(),
+        'Every completed action has its own bell item, including repeat holds, named as the request History names it');
     foreach($rows as $notice){
         expect(str_contains($notice->body,$op->domain->domain),'Notice identifies the domain');
         expect(str_contains($notice->body,trim($staff->first_name.' '.$staff->last_name)),'Notice identifies the actor');

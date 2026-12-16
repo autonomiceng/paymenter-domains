@@ -30,15 +30,7 @@ final class StaffReviewHistory
             if ($phase==='read_requested'&&isset($done[$entry['key']??''])) { continue; }
             $contactUpdate=$action==='release'&&($entry['before']['reason']??null)==='contact_details_required';
             $confirmDomain=$action==='release'&&($entry['before']['reason']??null)==='new_account_review_required';
-            $event=match($action) {
-                'hold'=>'Put on hold', 'release'=>$contactUpdate?'Contact details updated':($confirmDomain?'Confirmed '.$op->domain->domain:'Hold released'),
-                'recheck'=>$phase==='read_failed'?'Status check failed':($phase==='read_requested'?'Status check requested':(isset($entry['check'])?\Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::words($entry['check'])['title']
-                    :(isset($entry['management_check'])?match($entry['management_check']['outcome']??(($entry['management_check']['confirmed']??false)===true?'confirmed':(($entry['after']['state']??null)==='rejected'?'failed':'unconfirmed'))){'confirmed'=>'Status check: change confirmed','failed'=>'Status check: failed',default=>'Status check: still unconfirmed'}:'Status check finished'))),
-                'resume_reads'=>'Status checks restarted', 'resume_observation'=>'Sync resumed',
-                'approve_charge'=>'Captured charge approved','disposition'=>'Request closed', 'mark_failed'=>'Marked as failed', 'refund'=>'Cancelled',
-                'credit'=>$op->funding_basis==='complimentary'?'Order closed':'Refund checked', 'replacement'=>'Renewal invoice reissued', 'engine_hold'=>'Back on hold',
-                default=>'Staff action',
-            };
+            $event=self::event($op,$entry);
             $date=null; $at=$entry['at']??null;
             if (is_string($at)) {
                 try { $date=\DateTimeImmutable::createFromFormat('!Y-m-d\TH:i:sP',$at); }
@@ -52,7 +44,7 @@ final class StaffReviewHistory
             $actionName=$contactUpdate?'Use updated account details':($confirmDomain?'Confirm '.$op->domain->domain:(StaffOperationReview::ACTIONS[$action]??null));
             $sub=is_string($reason)&&$reason!==''&&$reason!==$actionName&&(!$confirmDomain||$reason!=='Confirm order') ? $reason : null;
             if ($action==='engine_hold'&&$op->safe_code===ContactProfileHold::CODE&&($entry['reason']??null)===$op->safe_code) { $sub=null; }
-            if ($action==='release'&&($entry['before']['reason']??null)===ContactProfileHold::CODE&&($entry['automatic']??false)) { $event='Contact retry queued';$sub=null; }
+            if ($event==='Contact retry queued') { $sub=null; }
             $row=['time'=>self::time($date?:null),'event'=>$event,'sub'=>$sub,'by'=>$by];
             $sameCheck=$action==='recheck'&&$phase==='read_finished'&&isset($entry['check']);
             $check=$sameCheck?array_diff_key($entry['check'],array_flip(['at','read_at','started','order','next_at'])):null;
@@ -63,6 +55,23 @@ final class StaffReviewHistory
         }
         return $rows;
     }
+    /** Each staff action's word, the same on both rails, its toast and its bell notice. */
+    public const EVENTS=['hold'=>'Put on hold','release'=>'Hold released','resume_reads'=>'Status checks restarted','resume_observation'=>'Sync resumed','approve_charge'=>'Captured charge approved',
+        'disposition'=>'Request closed','mark_failed'=>'Marked as failed','refund'=>'Cancelled','credit'=>'Refund checked','replacement'=>'Renewal invoice reissued','engine_hold'=>'Back on hold'];
+    /** One saved staff action's word, from EVENTS or the release or check it records. */
+    public static function event(Operation $op, array $entry): string
+    {
+        $action=$entry['action']??null; $phase=$entry['phase']??null; $before=$entry['before']['reason']??null;
+        return match(true) {
+            $action==='release'&&$before===ContactProfileHold::CODE&&($entry['automatic']??false)=>'Contact retry queued',
+            $action==='release'&&$before==='contact_details_required'=>'Contact details updated',
+            $action==='release'&&$before==='new_account_review_required'=>'Confirmed '.$op->domain->domain,
+            $action==='credit'&&$op->funding_basis==='complimentary'=>'Order closed',
+            $action==='recheck'=>$phase==='read_failed'?'Status check failed':($phase==='read_requested'?'Status check requested':(isset($entry['check'])?\Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::words($entry['check'])['title']
+                :(isset($entry['management_check'])?match($entry['management_check']['outcome']??(($entry['management_check']['confirmed']??false)===true?'confirmed':(($entry['after']['state']??null)==='rejected'?'failed':'unconfirmed'))){'confirmed'=>'Status check: change confirmed','failed'=>'Status check: failed',default=>'Status check: still unconfirmed'}:'Status check finished'))),
+            default=>self::EVENTS[$action]??'Staff action',
+        };
+    }
     /** The whole story: created, sent and finished, in time order with the rows() above. A row with no time stays after the one before it. */
     public static function timeline(Operation $op, array $rows, ?RenewalAttempt $renewal = null): array
     {
@@ -72,7 +81,7 @@ final class StaffReviewHistory
         // A staff Cancelled or Marked as failed already says how this request ended.
         $ended=$op->completed_at&&in_array($op->state,['succeeded','rejected'],true)&&!array_intersect([$status['label'],'Marked as failed'],array_column($rows,'event'));
         $currentContact=$op->safe_code===ContactProfileHold::CODE&&($hold['reason']??null)===$op->safe_code;
-        $all=[$system($op->created_at,'Request created'),...($hold?[$system(new \DateTimeImmutable($hold['at']),'Put on hold',$currentContact?null:Labels::reason($hold['reason'],$op->funding_basis==='complimentary'))]:[]),...(($at=self::sentAt($op,$renewal))&&($sent=self::sendEvent($op,$renewal))?[$system($at,$sent)]:[]),...$rows,...($ended?[$system($op->completed_at,$status['label'],$status['reason'])]:[])];
+        $all=[$system($op->created_at,'Request created'),...($hold?[$system(new \DateTimeImmutable($hold['at']),self::EVENTS['hold'],$currentContact?null:Labels::reason($hold['reason'],$op->funding_basis==='complimentary'))]:[]),...(($at=self::sentAt($op,$renewal))&&($sent=self::sendEvent($op,$renewal))?[$system($at,$sent)]:[]),...$rows,...($ended?[$system($op->completed_at,$status['label'],$status['reason'])]:[])];
         $at=PHP_INT_MIN;
         $keyed=array_map(function(array $row)use(&$at){$at=$row['time']===null?$at:(int)strtotime($row['time']);return [$at,$row];},$all);
         usort($keyed,fn(array $a,array $b)=>$a[0]<=>$b[0]);

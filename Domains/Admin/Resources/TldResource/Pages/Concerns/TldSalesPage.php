@@ -3,12 +3,12 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\Concerns;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\TldHistory;
-use Filament\Actions\{Action,ActionGroup};
+use Filament\Actions\Action;
 use Filament\Navigation\NavigationItem;
 use Filament\Forms\Components\Hidden;
 use Filament\Notifications\Notification;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{RegistrarFacts,TldFacts,TldRegistrar,SettingsActions};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{RegistrarFacts,Sheet,TldFacts,TldRegistrar,SettingsActions};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
@@ -48,20 +48,20 @@ trait TldSalesPage
         }
         return $out;
     }
-    /** The head: the sales state once, and the one action that makes the TLD sellable as the primary button. */
+    /** The head: the sales state once, and the one action that makes the TLD sellable as the primary button. A registrar
+     * fix sits on the Registrar for new orders row instead, and Start selling waits in More while it can't run. */
     private function tldActions(): array
     {
-        $actions=$this->settings();$fix=$this->headFix();
-        if($this->registrarBlocked()&&$this->snap()['seller']===null){
-            $actions['seller']->label('Registrar choices')->modalHeading('Registrar choices');
-        }
-        // The dialog keeps the button's verb.
-        $verb=$this->sales()['reason']===TldFacts::NO_SELLER?'Choose registrar':'Change registrar';
-        $seller=$fix==='seller'?$actions['seller']->label($verb)->modalHeading($verb)->color('primary'):null;
+        $fix=$this->headFix();$start=$this->startSellingAction()->color($fix===null?'primary':'gray');$blocked=$this->sales()['reason']===TldFacts::NO_SELLER;
         // Every sales action is always registered; visibility picks the one that shows.
-        return array_values(array_filter([$this->startSellingAction()->color($fix===null?'primary':'gray'),$seller,$actions['override']->color($fix==='override'?'primary':'gray'),
-            ActionGroup::make(array_values(array_filter([$seller?null:$actions['seller'],$this->stopSellingAction()])))
-                ->label('More')->button()->color('gray')->dropdownTeleport()]));
+        return [...($blocked?[]:[$start]),$this->settings()['override']->color($fix==='override'?'primary':'gray'),
+            Sheet::more([$fix==='seller'?null:$this->sellerAction(),$blocked?$start:null,$this->stopSellingAction()])];
+    }
+    /** The registrar choice, named for what it does now. The page keeps it, so the row button and More open one dialog. */
+    public function sellerAction(): Action
+    {
+        $verb=match(true){$this->registrarBlocked()&&$this->snap()['seller']===null=>'Registrar choices',$this->sales()['reason']===TldFacts::NO_SELLER=>'Choose registrar',default=>'Change registrar'};
+        return $this->settings()['seller']->label($verb)->modalHeading($verb);
     }
     /** @return array{label:string,tone:string,reason:?string,invalid:bool,kind:?string} */
     private function sales(): array

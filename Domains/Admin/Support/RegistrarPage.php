@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use App\Models\Server;
-use Filament\Actions\{Action, ActionGroup};
+use Filament\Actions\Action;
 use Filament\Navigation\NavigationItem;
 use Livewire\Attributes\Locked;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarAccount, RegistrarHistory, RegistrarSetup};
@@ -68,8 +68,7 @@ trait RegistrarPage
     {
         $id = $this->account;$setup = fn (string $name) => SettingsActions::setup($id, $this->reviewStamp, $name);
         if (!$this->record()) { return [$setup('configure'), $setup('enroll_sandbox')]; }
-        return [...($this->record()->environment === 'test' && !$this->record()->processing_enabled ? [$setup('processing')->name('activate_test')->label('Activate')] : []), ActionGroup::make([$setup('configure')])
-            ->label('More')->button()->outlined()->color('gray')->size('sm')->icon('heroicon-m-chevron-down')->iconPosition('after')];
+        return [...($this->record()->environment === 'test' && !$this->record()->processing_enabled ? [$setup('processing')->name('activate_test')->label('Activate')] : []), Sheet::more([$setup('configure')])];
     }
     protected function afterActionCalled(Action $action): void
     {

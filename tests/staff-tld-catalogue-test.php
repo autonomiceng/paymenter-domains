@@ -77,6 +77,7 @@ $page=Livewire::actingAs($actor)->withQueryParams($scope)->test(WhatYouSell::cla
 expect($page->instance()->canEdit(),'A selected account retains its guarded terms action');
 $page->set('account',WhatYouSell::ALL);
 expect(!$page->instance()->canEdit(),'All accounts cannot use per-account terms edits');
+expect(count($page->instance()->getCachedHeaderActions())<=2,'The head holds one Sync prices and More, not a button per account');
 $page->assertCountTableRecords(1);
 $scopedPrice=$page->instance()->savedPrices()['rows'][0];
 same((int)$namesilo->id,$scopedPrice['id'],'Scoped prices use the same record as the row link');

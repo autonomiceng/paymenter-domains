@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Carbon\CarbonImmutable;
-use Filament\Actions\Action;
+use Filament\Actions\{Action,ActionGroup};
 use Filament\Schemas\Components\{Component,Group,Section};
 use Filament\Support\Enums\Width;
 use Illuminate\Contracts\Support\Htmlable;
@@ -38,6 +38,9 @@ final class Sheet
         if($key!==null){$section->key($key);}
         return $after?$section->afterHeader($after):$section;
     }
+    /** The one More menu a page head holds: gray, small, behind the kebab. Null items are left out. @param list<Action|null> $actions */
+    public static function more(array $actions): ActionGroup
+    { return ActionGroup::make(array_values(array_filter($actions)))->label('More')->button()->color('gray')->size('sm')->dropdownTeleport(); }
     /** Quiet by default. Pass danger for a stop. */
     public static function button(Action $action,string $color='gray'): Action
     { return $action->button()->outlined()->color($color)->size('sm'); }

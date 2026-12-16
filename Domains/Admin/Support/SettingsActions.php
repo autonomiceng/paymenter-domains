@@ -439,10 +439,13 @@ final class SettingsActions
     /** Sync needs an account whose price list we can read. */
     public static function syncOffered(?Account $account): bool
     { return SettingsCatalogue::syncReadable($account); }
-    /** Even on a TLD page, Sync prices reads every TLD on the account. */
+    /** One Sync prices button in a head: one account syncs, several open a menu of their names. @param list<int> $servers @return list<Action|ActionGroup> */
+    public static function syncMenu(array $servers): array
+    { return count($servers)<2?array_map(fn(int $s)=>self::syncAll($s),$servers):[ActionGroup::make(array_map(fn(int $s)=>self::syncAll($s,true),$servers))->label('Sync prices')->button()->color('gray')->icon('heroicon-m-chevron-down')->iconPosition('after')->dropdownTeleport()]; }
+    /** Even on a TLD page, Sync prices reads every TLD on the account. $named labels it with the account alone, as a Sync prices menu item. */
     public static function syncAll(int $server,bool $named=false,?string $tld=null): Action
     {
-        return Action::make('sync_prices_'.$server)->label(fn()=>'Sync prices'.($named?': '.(\App\Models\Server::find($server)?->name ?? 'Server #'.$server):''))->color('gray')
+        return Action::make('sync_prices_'.$server)->label(fn()=>$named?(\App\Models\Server::find($server)?->name ?? 'Server #'.$server):'Sync prices')->color('gray')
             ->visible(fn()=>self::canSee(Staff::POLICY)&&self::canSee(Review::permission('import'))&&self::syncOffered(Account::where('server_id',$server)->first()))
             ->requiresConfirmation()->modalHeading($tld===null?'Sync prices':'Sync prices for every TLD on this account?')
             ->modalDescription(fn()=>$tld===null?self::description('import'):'Gets current costs from the registrar for every TLD this account sells, not only .'.$tld.'. It runs in the background.')

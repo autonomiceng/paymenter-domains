@@ -30,9 +30,8 @@ use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 final class OperationActions
 {
-    /** Toast titles, named for the action. */
-    public const DONE=['approve_charge'=>'Captured charge approved','recheck'=>'Request reviewed','resume_reads'=>'Status checks restarted','resume_observation'=>'Sync resumed','hold'=>'Request on hold',
-        'release'=>'Hold released','disposition'=>'Request closed','mark_failed'=>'Marked as failed','refund'=>'Request cancelled','credit'=>'Refund checked','replacement'=>'Renewal invoice reissued'];
+    /** Toast titles: each action's history word. */
+    public const DONE=StaffReviewHistory::EVENTS+['recheck'=>'Request reviewed'];
     /** Money actions ask for a reason. Check status, Resume sync, Put on hold and Release hold run on click with the action name as the
      * recorded reason; every action still uses a one-use ticket bound to the page's review stamp, so a stale second click is refused.
      * Release hold asks first when it sends a purchase right away. */
