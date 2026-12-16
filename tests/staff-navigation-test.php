@@ -61,10 +61,11 @@ $tab=Livewire::actingAs($manager)->test(DnsResolver::class)->assertSuccessful();
 // No saved resolver: checks use the server's resolver, so the row reads Server default with no warning, and the fix sits
 // beside it once; nothing to test yet, no bootstrap IP.
 $once=fn($test,string $copy)=>same(1,substr_count(html_entity_decode(strip_tags($test->html()),ENT_QUOTES),$copy),'Said once: '.$copy);
-$tab->assertSee('Server default')->assertDontSee('Resolver IP address')->assertActionHidden('configure')->assertActionHidden('check')->assertDontSee('Test resolver');
+$serverDefault=function($test):void{$row=settingsRowValue($test->html(),'Resolver');same([\Paymenter\Extensions\Servers\Domains\Presentation\Plain::ServerDefault->label(),null],[$row['word']??null,$row['tone']??null],'No saved resolver reads as the server default, with no tone');};
+$serverDefault($tab);$tab->assertDontSee('Resolver IP address')->assertActionHidden('configure')->assertActionHidden('check')->assertDontSee('Test resolver');
 expect(!str_contains(resolverSectionText($tab->html()),\Paymenter\Extensions\Servers\Domains\Presentation\State::NotSet->label()),'No saved resolver has no missing state in its section');
 $once($tab,'Edit resolver');
-Livewire::actingAs($viewer)->test(DnsResolver::class)->assertSuccessful()->assertActionHidden('configure')->assertActionHidden('check')->assertDontSee('Edit resolver')->assertSee('Server default');
+$serverDefault(Livewire::actingAs($viewer)->test(DnsResolver::class)->assertSuccessful()->assertActionHidden('configure')->assertActionHidden('check')->assertDontSee('Edit resolver'));
 $edit=\Filament\Actions\Testing\TestAction::make('edit')->schemaComponent('sheet.sec-dns-resolver.row-resolver.row-resolver-actions','content');
 $modal=fn($test)=>html_entity_decode($test->html().implode('',$test->effects['partials']??[]),ENT_QUOTES);
 $invalid=Livewire::actingAs($manager)->test(DnsResolver::class)->mountAction($edit)->setActionData(['url'=>'http://resolver.example.org','ip'=>'127.0.0.1'])->callMountedAction()->assertHasActionErrors(['url','ip']);

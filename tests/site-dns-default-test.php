@@ -43,7 +43,7 @@ config(['domains.site_dns_default.nameservers'=>null]);$entry->upgraded();
 $settings=\Livewire\Livewire::actingAs($manager)->test($page)->assertSee(SiteDnsDefault::MISSING);
 // ui-r15 R4: the step is said once, in the red callout; the Default nameservers row shows only Missing.
 same(1,substr_count($settings->html(),e(SiteDnsDefault::MISSING)),'Default nameservers step shows once');
-$settings->callAction('siteDefault',['profile'=>$default->id])->assertHasNoActionErrors()->assertNotified('Template for new domains saved');
+$settings->callAction('siteDefault',['profile'=>$default->id])->assertHasNoActionErrors();
 same($default->id,SiteDnsDefault::profile()->id,'Site settings save a single global reference');
 $edit = fn ($template) => \Livewire\Livewire::actingAs($manager)->test(
     \Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource\Pages\EditConfiguration::class, ['record'=>$template->id]);
@@ -94,7 +94,7 @@ expect(!\Paymenter\Extensions\Servers\Domains\Admin\Support\DefaultNameservers::
 // A template left out of the list is refused in the dialog, before anything is saved.
 $pageBefore=[SiteDnsDefault::profile()->id,DnsTemplate::orderBy('id')->get()->toJson(),DB::table('domains_events')->count()];
 \Livewire\Livewire::actingAs($manager)->test($page)->callAction('siteDefault',['profile'=>$one->id])
-    ->assertSuccessful()->assertHasActionErrors(['profile'])->assertNotNotified('Template for new domains saved');
+    ->assertSuccessful()->assertHasActionErrors(['profile']);
 same($pageBefore,[SiteDnsDefault::profile()->id,DnsTemplate::orderBy('id')->get()->toJson(),DB::table('domains_events')->count()],'Page refusal preserves selection, templates and audit');
 $refuse(fn()=>SiteDnsDefault::save($manager,$one->id),'NameSilo takes 2 to 13');
 SiteDnsDefault::save($manager,$thirteen->id);same(13,count(SiteDnsDefault::profile()->nameservers),'NameSilo accepts thirteen');

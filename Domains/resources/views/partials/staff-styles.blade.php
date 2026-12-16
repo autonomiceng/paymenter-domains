@@ -209,6 +209,8 @@ td.domains-history-detail{min-width:20rem}
 @media(max-width:39.99rem){
   .domains-dialog.domains-template-dialog .fi-modal-footer .fi-modal-footer-actions{flex-direction:column;align-items:stretch}
   .domains-template-list .fi-ta-row>td:first-child .domains-panel-val{width:9rem}
+  /* The nameserver summary wraps inside the first screen, so its count reads without scrolling; Enabled scrolls in. */
+  .domains-template-list .fi-ta-cell-nameservers .domains-panel-val{white-space:normal;overflow-wrap:anywhere;max-width:calc(100vw - 14.5rem)}
 }
 /* Template usage and save effects have full sentences within a narrow rail. */
 .domains-template-detail .domains-rail .domains-panel-row{grid-template-columns:minmax(0,1fr) auto}
