@@ -30,6 +30,7 @@ async function run(states, {failure, instead = false} = {}) {
     rows.forEach((row, index) => { row.replaceWith = next => { rows[index] = next; }; });
     const list = {
         dataset: {domainsResults: '/check', requestKey: 'key', supportUrl: 'https://support.example.test/help', ...(instead ? {instead: '1'} : {})},
+        parentElement: {querySelector: () => ({dataset: {registerNone: 'example isn’t available in .com.'}})},
         addEventListener() {},
         querySelector: () => rows.find(row => row.dataset.busy) ?? null,
         querySelectorAll: selector => selector === '[data-domains-result]' ? rows
@@ -59,7 +60,7 @@ async function run(states, {failure, instead = false} = {}) {
 }
 async function announce(states) { return (await run(states)).text; }
 (async () => {
-    const none = 'None of these names are available';
+    const none = 'example isn’t available in .com.';
     for (const states of [['in_cart'], ['in_cart', 'taken']]) {
         const text = await announce(states);
         assert.ok(!text.includes(none), `${states}: a name in the cart reads as unavailable: ${text}`);

@@ -67,8 +67,10 @@
                             <button type="button" class="domains-btn domains-btn--secondary" data-register-retry>Retry</button></p></div>
                     @endif
                 </div>
-                <div data-register-none hidden>
-                    <p>None of these names are available. <a class="domains-a domains-a--alone domains-tap" href="#domains-name">Try another name</a></p>
+                @php($checked = collect($results)->map(fn ($row) => '.'.$row['tld']))
+                @php($noneLine = $sld.' isn’t available in '.$checked->take(3)->when($checked->count() > 3, fn ($list) => $list->push(($checked->count() - 3).' more'))->join(', ', ' and ').'.')
+                <div data-register-none="{{ $noneLine }}" hidden>
+                    <p>{{ $noneLine }} <a class="domains-a domains-a--alone domains-tap" href="#domains-name">Try another name</a></p>
                     @include('domains::storefront.ending-prices')
                 </div>
             </section>
