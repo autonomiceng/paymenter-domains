@@ -116,7 +116,7 @@ final class BalanceRetries
         $balance=BalanceReads::read($reader,$context,'preflight');$funds=$balance->evidence()->balance;
         $context->binding->requireMatch($balance->binding);
         if($balance->disposition!==Disposition::Accepted||$funds?->currency!=='USD'){
-            if(self::reads($op)>0){throw new WriteHeld('registrar_read_failed');}
+            if(self::reads($op)>0){throw WriteHeld::readFailed('balance',$balance,$funds&&$balance->disposition===Disposition::Accepted?'not_usd':null);}
             throw new ReadDeferred('Balance retry read unavailable.');
         }
         // Reprice when backoff reaches its six-hour cap; an old high quote must not starve an affordable order.

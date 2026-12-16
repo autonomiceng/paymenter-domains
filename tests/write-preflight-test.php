@@ -38,14 +38,17 @@ $freshBindings = new AccountBindings($registry); $features = new WriteFeatures(r
 $acceptance = new WriteAcceptance($enomBinding, true, true, 25,catalogue: $GLOBALS['caps']??null);
 $fresh = new RegistrationPreflight($freshBindings, $features, $acceptance);
 $ctx = static fn () => new RequestContext($enomBinding, RequestOrigin::Background, $clock->now()->modify('+60 seconds'), new RequestBudget(4), $clock);
-// Each refusal keeps its own cause, so staff are sent to the fix that works.
+// Each refusal keeps its own cause, so staff are sent to the fix that works; a failed read also names which check failed.
+$reads = ['currency' => ['step' => 'balance', 'cause' => 'not_usd'], 'balance' => ['step' => 'balance', 'cause' => 'incomplete'],
+    'available' => ['step' => 'availability', 'cause' => 'incomplete'], 'premium' => ['step' => 'availability', 'cause' => 'incomplete'],
+    'unanswered' => ['step' => 'availability', 'cause' => 'error_reply']];
 foreach (['precision' => 'registrar_balance_insufficient', 'low' => 'registrar_balance_insufficient', 'currency' => 'registrar_read_failed',
     'cost' => 'registrar_price_missing', 'stale' => 'registrar_price_missing', 'term' => 'registrar_price_missing',
     'balance' => 'registrar_read_failed', 'available' => 'registrar_read_failed', 'premium' => 'registrar_read_failed', 'unanswered' => 'registrar_read_failed',
     'taken' => 'name_unavailable', 'listed_premium' => 'premium_name', 'unsupported' => 'order_not_supported'] as $change => $reason) {
     $state->change = $change;
     try { $fresh->inspect($op, $op->domain, $ctx()); throw new LogicException('Preflight accepted: '.$change); }
-    catch (WriteHeld $held) { same($reason, $held->reason, 'Preflight cause: '.$change); }
+    catch (WriteHeld $held) { same([$reason, $reads[$change] ?? null], [$held->reason, $held->read], 'Preflight cause: '.$change); }
 }
 $state->change = '';
 // The final live quote must fit BOTH frozen limits, including fractions smaller than a cent.

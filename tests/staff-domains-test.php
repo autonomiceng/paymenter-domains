@@ -352,8 +352,7 @@ foreach(['Services','Staff/Requests','Staff/Settings','Catalogue/Pricing','Trans
     foreach(array_diff($inventory(file_get_contents($file->getPathname())),$excluded[$file->getBasename()]??[]) as $code){$emitted[$code][]=$file->getBasename();}
 }}
 // These services forward codes from closed vocabularies rather than emitting literals at the write.
-preg_match_all('/[\'"]([a-z][a-z0-9_]*)[\'"]/D',file_get_contents(dirname(__DIR__).'/Domains/Services/WriteHeld.php'),$holds);
-foreach($holds[1] as $code){$emitted[$code][]='WriteHeld whitelist';}
+foreach(\Paymenter\Extensions\Servers\Domains\Services\WriteHeld::REASONS as $code){$emitted[$code][]='WriteHeld whitelist';}
 $missing=array_diff_key($emitted,$mapped);ksort($missing);
 expect($missing===[],'Service reason codes need explicit staff mappings: '.json_encode($missing));
 echo 'Explicit staff reason mapping coverage: '.count($emitted)." codes.\n";

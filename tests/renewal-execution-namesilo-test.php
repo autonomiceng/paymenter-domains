@@ -79,11 +79,19 @@ for ($cycle=0;$cycle<2;$cycle++) {
     same('pending',$sentRenewal->state,'No-ID renewal acknowledged after all required reads recover without staff release');
     same(8,count($wire->commands),'Full status, margin, flags and balance repeated before send');
     same($year.'-10-18',$holding->fresh()->provider_expires_at->format('Y-m-d'),'Acknowledgement is not expiry');
-    if($cycle===0){$calls=$wire->calls;$unreadable=$completion->run($renewal->id);same([$calls,null],[$wire->calls,\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($unreadable,$clock->now(),true,true)],'No history means no wire or automatic wake');}$observeCompletedRenewal($year,(string)(902+$cycle));
+    if($cycle===0){$calls=$wire->calls;$unreadable=$completion->run($renewal->id);same([$calls,null],[$wire->calls,\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($unreadable,$clock->now(),true,true)],'No history means no wire or automatic wake');
+        // The local check cannot supply a registrar read time, even after the waiting period.
+        $previous=$clock->instant;
+        $clock->instant=$previous->modify('+25 hours');
+        $notice=RegistrarCheck::step($unreadable);
+        same(['enom_answer',null],[$notice['primary']??null,$notice['last_check']??null],'A local check does not count as a registrar read');
+        $clock->instant=$previous;
+        same(null,Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::statusAction($unreadable),'An acknowledgement without order history offers no Check status');}$observeCompletedRenewal($year,(string)(902+$cycle));
     if($cycle===0){
         HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',900,86400,'namesilo_renewal_v1'));
         $ready=RenewalAttempt::of($renewal->fresh())->windowEnd()->getTimestamp()+900;
-        same('renewal_completion',\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($renewal->fresh(),$clock->now(),true,true),'New history makes the attempt due');$before=RegistrarCheck::status($renewal->fresh());
+        same('renewal_completion',\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($renewal->fresh(),$clock->now(),true,true),'New history makes the attempt due');
+        same('recheck',Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::statusAction($renewal->fresh()),'Accepted history keeps Check status');$before=RegistrarCheck::status($renewal->fresh());
         $calls=$wire->calls;$early=$completion->run($renewal->id);
         $saved=$early->policy['status_check'];$after=RegistrarCheck::status($early);
         same([false,'deferred','scheduled',false],[

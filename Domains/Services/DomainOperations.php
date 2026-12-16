@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimi
 use Paymenter\Extensions\Servers\Domains\Contracts\{AdmittedRegistrarDriver, Clock, OperationPreflight, SealPreflight, WriteGate};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AdmittedOperation, Disposition, DriverResult, Money, RejectionBasis, ResultReason, SendState, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
+use Illuminate\Support\Facades\Log;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAuthority, AcquisitionResult, AcquisitionRetryProof, OperationAttempts, Operations};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
@@ -176,7 +177,15 @@ final class DomainOperations
             if ($op->acquisitionAttemptFacts()?->sealed()) { return $this->interrupted($op, $binding, $result); }
             return $this->claims->defer($op);
         } catch (WriteHeld $held) {
-            return $this->interrupted($op,$binding,$result,$held->reason,$held->cost);
+            if ($held->read) {
+                try {
+                    Log::warning('Domains registrar check failed.', [
+                        'operation_id' => (int) $op->id, 'attempt_id' => $op->acquisitionWorker?->attemptId,
+                        'registrar' => $op->registrar_key, 'action' => $op->action,
+                    ] + $held->read);
+                } catch (\Throwable) { /* The hold must still be recorded if the log is unavailable. */ }
+            }
+            return $this->interrupted($op,$binding,$result,$held->reason,$held->cost,read:$held->read);
         } catch (RuntimeIneligible $error) {
             return $this->interrupted($op, $binding, $result,
                 $error->reason === RuntimeReason::ProcessingOff ? 'processing' : null);
@@ -187,7 +196,7 @@ final class DomainOperations
             return $this->interrupted($op,$binding,$result,OperationClaims::fundingHold($op,$error)); // Completion never repeats a send.
         }
     }
-    private function interrupted(Operation $op,AccountBinding $binding,?DriverResult $result,?string $reason=null,?Money $cost=null,?\Paymenter\Extensions\Servers\Domains\Data\SendFailure $failure=null): Operation
+    private function interrupted(Operation $op,AccountBinding $binding,?DriverResult $result,?string $reason=null,?Money $cost=null,?\Paymenter\Extensions\Servers\Domains\Data\SendFailure $failure=null,?array $read=null): Operation
     {
         $unsent = $this->writer instanceof RegistrationBridge && ($this->writer->unconsumed((int) $op->id)
             || ($op->registrar_key === 'enom' && $result === null && $op->acquisitionWorker !== null
@@ -196,6 +205,6 @@ final class DomainOperations
         if($unsent){$result=new DriverResult($binding,Disposition::Rejected,
             SendState::DefinitelyUnsent,ResultReason::Unsent,
             rejectionBasis:RejectionBasis::DefinitelyUnsent);}
-        return $this->claims->finish($op,$result,$reason,$cost,locallyUnsent:$unsent,failure:$failure);
+        return $this->claims->finish($op,$result,$reason,$cost,locallyUnsent:$unsent,failure:$failure,read:$read);
     }
 }

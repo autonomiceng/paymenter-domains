@@ -263,12 +263,13 @@ $cases['reads']=static function()use($fixed,$pin,$report):void {extract($fixed);
         try {
         $worker->operation($op->id);$held=$op->fresh();
         same(['held',$code,'absent',1],[$held->state,$held->safe_code,($held->acquisitionAttempt()?->attempt() ?? [])['seal'],$retried($op)],$case.': refusal is proven unsent');
+        same(['read'=>['step'=>'availability','cause'=>'incomplete'],'balance_read'=>['step'=>'balance','cause'=>'incomplete']][$case]??null,$held->policy['read_failure']??null,$case.': the hold names the failed check');
         same($clock->now()->getTimestamp()+900,$due($op),$case.': first retry uses the balance backoff');
         $advance(900);$worker->operation($op->id);
         same(['held',$code,2],[$op->fresh()->state,$op->fresh()->safe_code,$retried($op)],$case.': still failing keeps its real cause');
         same($clock->now()->getTimestamp()+1800,$due($op),$case.': next retry backs off');
         $state->$edge=$healthy;$advance(1800);$worker->operation($op->id);$worker->operation($op->id);
-        same($before+1,$state->sends,$case.': a healed read sends once without a click');
+        same($before+1,$state->sends,$case.': a healed read sends once without a click');expect(!isset($op->fresh()->policy['read_failure']),$case.': a healed read drops the failed check');
         same([($held->acquisitionAttempt()?->attempt() ?? [])['claim_key'],$held->acquisitionAttempt()->claimFunding()],[($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['claim_key'],$op->fresh()->acquisitionAttempt()->claimFunding()],$case.': retry keeps the original claim audit');
         expect(!isset($op->fresh()->policy['staff_actions']),$case.': retry invents no staff history');
         same($noticeBefore,$notices(),$case.': a read that recovers pages nobody');

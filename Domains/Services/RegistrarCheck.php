@@ -205,27 +205,40 @@ final class RegistrarCheck
     { return isset($check['next_at']) ? 'The next check is at '.self::at((int) $check['next_at']).'.' : 'Contact support to review the original order.'; }
     private static function answerReady(array $check): bool
     { return (int)($check['answer_after']??0)<=app(Clock::class)->now()->getTimestamp(); }
-    private static function answerWords(array $check, bool $notice = false): array
+    /** The registrar's reply to the original order was lost, so its result is unknown. The words never say the registrar was
+     * asked or that a check read anything: staff ask whether the order went through and what it charged, then record that. */
+    private static function answerWords(array $check, ?Operation $op = null): array
     {
         $who = ($check['registrar'] ?? null) === 'Enom' ? 'Enom' : 'NameSilo';
-        $found = ($check['facts']['owned']??null)===true?'The domain was found in this registrar account. The original charge is still unconfirmed.':'';
         $ready = self::answerReady($check);
-        if (!$notice) {
+        if ($op === null) {
+            $found = ($check['facts']['owned']??null)===true?'The domain is in this registrar account. ':'';
             $wait = $ready ? '' : ' You can record '.$who.'’s answer after '.self::at((int)$check['answer_after']).'.';
-            return ['title'=>$who.' has not answered yet','body'=>trim('Ask '.$who.' to check this attempt. '.$found).$wait];
+            return ['title'=>'Still unconfirmed','body'=>$found.'Ask '.$who.' whether it processed the original order and what it charged.'.$wait];
         }
-        $what=$found?'the unconfirmed charge for the domain found in this account':'this unconfirmed order';
-        $ask='Ask '.$who.' to check '.$what;
-        if (!$ready) { return ['title'=>$ask.'.','answer_after'=>$check['answer_after']]; }
-        return ['title'=>$ask.'.','primary'=>'enom_answer','last_check'=>$check['at']??null,
-            'fallback'=>'Ask staff to record '.$who.'’s answer about '.$what.'.'];
+        [$kind,$did]=$op->action==='renew'?['renewal','renewed']:['registration','registered'];
+        $ask='Ask '.$who.' whether it '.$did.' the domain and what it charged.';
+        if (!$ready) { return ['title'=>$ask,'answer_after'=>$check['answer_after']]; }
+        return ['title'=>$ask,'primary'=>'enom_answer','last_check'=>$check['read_at']??null,
+            'fallback'=>'Ask staff to record '.$who.'’s answer about this '.$kind.'.'];
+    }
+    /** A NameSilo lost reply that no order history covers: Check status would read nothing, so only the registrar's answer
+     * settles it. A captured charge keeps its audited read. Read only. */
+    public static function nothingToRead(Operation $op): bool
+    {
+        if (!in_array($op->action, ['register', 'renew'], true) || self::readBeforeAnswer($op->registrar_key)) { return false; }
+        try {
+            if (CapturedChargeReview::hasProof($op)) { return false; }
+            $attempt = ReconciliationEvidence::attempt($op, $op->domain, AccountBindings::binding(Account::where('server_id', $op->server_id)->firstOrFail()));
+            return self::unreadable($op, $attempt, app(Clock::class)->now());
+        } catch (DecryptException|\DomainException|\Illuminate\Database\Eloquent\ModelNotFoundException|\JsonException) { return false; }
     }
     public static function step(Operation $op): ?array
     {
         $check = self::status($op);
         if ($check === null) { return null; }
         $outcome = $check['outcome'] ?? null;
-        if ($outcome === 'awaiting_answer') { return self::answerWords($check, true); }
+        if ($outcome === 'awaiting_answer') { return self::answerWords($check, $op); }
         if ($outcome === 'deferred' && ($check['reason']??null)!=='scheduled') {
             $cause=($check['reason']??null)==='send_guard'?'our sending settings paused this check':'we reached our check limit';
             if (isset($check['next_at'])) { return ['title'=>ucfirst($cause).'.','next_check'=>$check['next_at']]; }

@@ -34,6 +34,22 @@ final class RequestRows
         $fact = $value === null ? null : (Fact::host($value) ?? Fact::names([$value]));
         return $fact === null ? self::missing($cause ?? $sub) : Value::fact($fact, self::sentence($sub));
     }
+    /** Only the failed check on this hold. Older requests have no detail, and registrar text may contain account data. */
+    public static function failedCheck(array $failure): ?Row
+    {
+        $label = match ($failure['step'] ?? null) {
+            'availability' => 'Domain availability', 'price' => 'Registrar price', 'balance' => 'Registrar balance',
+            default => null,
+        };
+        $cause = match ($failure['cause'] ?? null) {
+            'incomplete' => 'Incomplete response', 'not_sent' => 'Check not sent', 'error_reply' => 'Unusable response',
+            'no_reply' => 'No usable reply', 'not_usd' => 'Balance must be in USD',
+            default => null,
+        };
+        $code = $failure['registrar_code'] ?? null;
+        $detail = is_string($code) && preg_match('/^[0-9]{3,9}$/D', $code) ? 'Registrar code '.$code : null;
+        return $label && $cause ? Row::make($label, self::text($cause, $detail)) : null;
+    }
     /** A moment, or the state its cause gives when none was saved. */
     public static function time(?\DateTimeInterface $at, string $cause): Value
     { return $at === null ? self::missing($cause) : Value::fact(Fact::date($at, Reader::Staff)); }

@@ -47,6 +47,9 @@ final class OperationActions
             if($readback=$name==='release'&&ContactProfileHold::awaitingReadback($op)){$label='Check now';}
             $confirmDomain=$name==='release'&&$op->safe_code==='new_account_review_required';
             if($confirmDomain){$label='Confirm '.$op->domain->domain;}
+            // A release after failed registrar reads sends the order that was never sent, so the button says that.
+            $retry=$name==='release'&&!$readback&&self::readRetry($op);
+            if($retry){$label='Retry '.self::KIND[$op->action];}
             $complimentaryClosure=$name==='credit'&&$op->funding_basis==='complimentary';
             if($complimentaryClosure){$label='Close order';}
             $ticket=fn()=>StaffOperationReview::ticket((int)Auth::id(),(int)$op->domain_id,(int)$op->id,$name,$stamp,app(Clock::class));
@@ -67,6 +70,7 @@ final class OperationActions
             if($name==='release'){
                 $action->disabled(fn()=>RequestHoldReasons::releaseBlocked($op)!==null)->tooltip(fn()=>RequestHoldReasons::releaseBlocked($op));
                 [$heading,$submit,$description]=self::releaseConfirmation($op,$account,$sends,$contactRecovery);
+                if($retry){$submit=$label;$heading=$heading==='Release hold?'?$label.'?':$heading;}
                 $action->requiresConfirmation()->modalIcon($readback?'heroicon-o-magnifying-glass':null)->modalHeading($heading)->modalSubmitActionLabel($submit)->modalWidth('lg')->modalDescription($description);
             }
             if(in_array($name,[...self::REASON,'release'],true)){
@@ -77,7 +81,7 @@ final class OperationActions
                 }
                 $action->schema($fields);
             }
-            $out[]=$action->action(function(array $data)use($op,$name,$label,$ticket,$contactRecovery,$complimentaryClosure,$confirmDomain){
+            $out[]=$action->action(function(array $data)use($op,$name,$label,$ticket,$contactRecovery,$complimentaryClosure,$confirmDomain,$retry){
                 try { $actor=Auth::user(); if(!$actor instanceof \App\Models\User){throw new \DomainException('Staff required.');}
                     $reason=in_array($name,self::REASON,true)?trim((string)($data['reason']??'')):$label;
                     app(StaffOperations::class)->run($actor,(int)$op->domain_id,(int)$op->id,$name,(string)($data['review_key']??($name==='release'?'':$ticket())),$reason);
@@ -85,7 +89,7 @@ final class OperationActions
                     $notification=Notification::make();
                     $check&&$check['title']!=='Registrar checked'?$notification->warning():$notification->success();
                     $queuedCheck=$name==='resume_reads'&&RequestFacts::delayedTransfer($op);
-                    $notification->title($check['title']??($queuedCheck?'Check requested':($confirmDomain?'Confirmed '.$op->domain->domain:($contactRecovery?'Contact details updated':($complimentaryClosure?'Order closed':self::DONE[$name])))))
+                    $notification->title($check['title']??($queuedCheck?'Check requested':($confirmDomain?'Confirmed '.$op->domain->domain:($contactRecovery?'Contact details updated':($complimentaryClosure?'Order closed':($retry?ucfirst(self::KIND[$op->action]).' queued':self::DONE[$name]))))))
                         ->body($check['body']??null)->send();
                 }catch(StaffReviewRefused $error){
                     ($error->getMessage()===StaffOperationReview::CHANGED?self::stale($name,$op->fresh()):Notification::make()->danger()->persistent()->title(self::FAILED)->body($error->getMessage()))->send();
@@ -128,7 +132,11 @@ final class OperationActions
     }
     /** What release queues: the request type, marked test on a test account. */
     private static function queueWords(Operation $op, Account $account): string
-    { return ($account->environment==='live'?'':'test ').['register'=>'registration','transfer'=>'transfer','renew'=>'renewal'][$op->action]; }
+    { return ($account->environment==='live'?'':'test ').self::KIND[$op->action]; }
+    public const KIND=['register'=>'registration','transfer'=>'transfer','renew'=>'renewal'];
+    /** Held before sending because registrar reads failed: releasing it retries the reads and sends the order. */
+    public static function readRetry(Operation $op): bool
+    { return $op->state==='held'&&isset(self::KIND[$op->action])&&in_array($op->safe_code,\Paymenter\Extensions\Servers\Domains\Services\BalanceRetries::READ_CODES,true); }
     public const FAILED="Couldn't update request";
     /** An old click: says what already happened. The page reloads after it. */
     public static function stale(string $action,Operation $op): Notification
@@ -240,6 +248,7 @@ final class OperationActions
     }
     public static function statusAction(Operation $op): ?string
     {
+        if (\Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::nothingToRead($op)) { return null; }
         $action=(!self::readLimit($op)||!in_array($op->action,['register','transfer','renew'],true))?'recheck':'resume_reads';
         return ($action==='recheck'||$op->action!=='renew'||self::relevant($action,$op))&&StaffOperationReview::historyAvailable($op,$action)?$action:null;
     }

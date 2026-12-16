@@ -187,9 +187,12 @@ class ViewOperation extends RecordDetailPage
         // A renewal waiting out Enom's repeat refusal goes at a fixed time; the notice says why, this row says when.
         if (($goes=\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait::until($op))!==null) { $review[]=Row::make('Goes to registrar',RequestRows::time($goes,Missing::NO_TIME)); }
         if (!($facts['unreadable']??false)) {
+            if (isset($facts['read_failure']) && ($failed = RequestRows::failedCheck($facts['read_failure']))) {
+                $review[] = $failed;
+            }
             $reply=$facts['registrar_reply']??$facts['send_failure']??null;
             if ($reply!==null||$answers||$check!==null||$copy!==null||$fail!==null||RequestFacts::answerState($op)==='unclear') {
-                $row=Row::make('Registrar reply',$reply === null ? self::noReply($op) : RequestRows::text($reply));
+                $row=Row::make('Registrar reply',$reply === null ? self::noReply($op, $facts['renewal_acknowledged'] ?? false) : RequestRows::text($reply));
                 // The notice holds one action (P-NTC-5), so copying the ticket details sits here, on the registrar's reply.
                 $replyActs=array_values(array_filter([$answers?Sheet::button($answer):$check,$fail,$copy]));
                 $review[]=$replyActs===[]?$row:$row->actions(...$replyActs);
@@ -305,15 +308,18 @@ class ViewOperation extends RecordDetailPage
         return [Section::make('History',[RequestRows::trace($steps)])];
     }
     /** What the stopped checks found before staff record the registrar's answer. */
-    private static function noReply(Operation $op): Value
+    private static function noReply(Operation $op, bool $acknowledged): Value
     {
         $check=\Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::status($op)??[];
-        $last=isset($check['at'])?\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at((int)$check['at']):null;
+        $last=isset($check['read_at'])?\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at((int)$check['read_at']):null;
         $history=$op->registrar_key==='enom'?'Enom’s order history':'the registrar';
         return match (RequestFacts::answerState($op)) {
             'unclear'=>RequestRows::text('No clear answer',trim(($n=(int)($op->action==='renew'?($op->policy['renewal_polls']??0):($op->policy['reconciliation']['polls']??0)))>0
                 ?$n.' '.($n===1?'check':'checks').' of '.$history.'.':'').($last?' Last read '.$last.'.':'')),
-            default=>Value::state(State::NotReadYet,Reader::Staff),
+            // A renewal can be acknowledged without an order number or a confirmed charge.
+            default=>($check['outcome']??null)==='awaiting_answer'
+                ? RequestRows::text($acknowledged ? 'Acknowledged' : 'No confirmation')
+                : Value::state(State::NotReadYet,Reader::Staff),
         };
     }
     /** A row whose value names a record gets the link to it. */
