@@ -69,7 +69,7 @@ final class Correlation
                     try { $date ??= new DateEvidence($reply->value('order_date'), ExpiryPrecision::Date, 'namesilo_order'); }
                     catch (\InvalidArgumentException|\TypeError) {} // No invented timezone for a naive timestamp.
                     if ($date?->precision === ExpiryPrecision::Instant
-                        && (new \DateTimeImmutable($date->value) < $attempt->windowStart || new \DateTimeImmutable($date->value) > $attempt->windowEnd)) {
+                        && (new \DateTimeImmutable($date->value) < $attempt->windowStart || new \DateTimeImmutable($date->value) > $attempt->latestOrder($context->now()))) {
                         if ($attempt->providerReference !== null) {
                             $context->sawAmbiguity(new OrderEvidence($attempt->binding, $attempt->query, providerReference: $id, processedAt: $date));
                         }

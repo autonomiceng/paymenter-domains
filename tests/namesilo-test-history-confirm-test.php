@@ -68,9 +68,11 @@ expect(array_key_exists('orderReference', $registration), 'Original registration
 same(null, $registration['orderReference'], 'Original reply stays without an order number');
 same(0, App\Models\Server::find($binding->serverId)->settings()->where('key', HistoryAcceptances::KEY)->count(), 'No history setting was saved');
 $before = $wire->calls; $reconcile->run($op->id); same($before, $wire->calls, 'No read after completion');
-// The built-in values apply only to TEST NameSilo registrations.
+// The built-in values apply only to TEST NameSilo registrations and renewals.
 expect(TestOrderHistory::acceptance($binding, Action::Register) !== null, 'TEST registration history is built in');
-same(null, TestOrderHistory::acceptance($binding, Action::Renew), 'Renewal history is not assumed');
+$renewal = TestOrderHistory::acceptance($binding, Action::Renew);
+same(['UTC', 120, 'namesilo_renewal_v1'], [$renewal?->timezone, $renewal?->lagSeconds, $renewal?->vocabulary], 'TEST renewal history is built in');
+same(null, TestOrderHistory::acceptance($binding, Action::Transfer), 'Transfer history is not assumed');
 same(null, TestOrderHistory::acceptance(new AccountBinding('namesilo', $binding->serverId, Environment::Live, $binding->fingerprint), Action::Register), 'Live history is never assumed');
 config(['domains.namesilo_account.environment' => 'live']);
 same(null, TestOrderHistory::acceptance($binding, Action::Register), 'A Live deployment never assumes TEST history');

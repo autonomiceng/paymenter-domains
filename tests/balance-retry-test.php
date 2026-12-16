@@ -33,11 +33,12 @@ $new=static function(...$args)use($checkout,$binding,$clock){
         ->update(['observed_at'=>$clock->now()->format('Y-m-d H:i:s'),'fresh_until'=>$clock->now()->modify('+1 day')->format('Y-m-d H:i:s')]);
     return $checkout(...$args);
 };
-$state=(object)['query'=>null,'price'=>'6.00','funds'=>'1.00','available'=>true,'priced'=>true,'readers'=>[],'sends'=>0,'rdap'=>0,'cap'=>false,'prewireCap'=>false,'afterwireCap'=>false];
+$state=(object)['query'=>null,'price'=>'6.00','funds'=>'1.00','available'=>true,'priced'=>true,'noReply'=>false,'readers'=>[],'sends'=>0,'rdap'=>0,'cap'=>false,'prewireCap'=>false,'afterwireCap'=>false];
 $registry=new RegistrarRegistry;
 $reader=static function(AccountBinding $b,array $c)use($clock,$state):FakeRegistrar {
         $quote=new QuoteEvidence($state->query,new Money($state->price,'USD'),CostUnit::TermTotal,'synthetic',$clock->now(),$clock->now()->modify('+120 seconds'));
-        $reader=new FakeRegistrar($b,new Capabilities($b,[]),new DriverResult($b,Disposition::Accepted,SendState::Sent,ResultReason::Acknowledged,
+        $reader=new FakeRegistrar($b,new Capabilities($b,[]),$state->noReply?new DriverResult($b,Disposition::Unknown,SendState::PossiblySent,ResultReason::Unresolved)
+            :new DriverResult($b,Disposition::Accepted,SendState::Sent,ResultReason::Acknowledged,
             new Evidence(quote:$state->priced?$quote:null,balance:$state->funds===null?null:new Money($state->funds,'USD'),available:$state->available,premium:false)));
         $reader->beforeRead=static function($method)use($state):void {if($method==='balance'&&$state->cap){Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::refuse();}};
         $state->readers[]=$reader;return $reader;
@@ -293,6 +294,30 @@ $cases['reads']=static function()use($fixed,$pin,$report):void {extract($fixed);
     same([$reads,$before],[$readCount(),$state->sends],'Exhausted reads make no more calls');
     }catch(Throwable $e){$failures[]='read limit: '.$e->getMessage();}
     $state->available=true;
+    // A check with no reply keeps checking at the cap after the quick checks, pages nobody, and sends once when it heals.
+    $noReply=static function(string $name)use($advance,$new,$state,$worker):Paymenter\Extensions\Servers\Domains\Models\Operation {
+        $advance(61);config(['domains.enom_writes.registration'=>true]);$op=$new(placeholderComFixtureName($name));
+        config(['domains.enom_writes.registration'=>false]);$state->query=OperationClaims::query($op,$op->domain);$state->funds='100.00';$state->noReply=true;
+        $worker->operation($op->id);return $op;
+    };
+    $op=$noReply('retry-no-reply-placeholder.com');$noticeBefore=$notices();$before=$state->sends;
+    try {
+    same('no_reply',$op->fresh()->policy['read_failure']['cause']??null,'The hold names a check with no reply');
+    foreach(range(2,BalanceRetries::READ_LIMIT+1) as $count){$advance(21600);$worker->operation($op->id);same($count,$retried($op),'Each check with no reply counts');}
+    expect(BalanceRetries::pending($op->fresh()),'No reply keeps checking after the quick checks');same(0,$notices()-$noticeBefore,'No page while a check is coming');
+    $state->noReply=false;$advance(21600);$worker->operation($op->id);$worker->operation($op->id);
+    same($before+1,$state->sends,'A healed check sends once without a click');
+    }catch(Throwable $e){$failures[]='no reply heals: '.$e->getMessage();}
+    $op=$noReply('retry-no-reply-limit-placeholder.com');$noticeBefore=$notices();$before=$state->sends;
+    try {
+    // One automatic readmission, then the saved count skips to the last slow checks.
+    $advance(21600);$worker->operation($op->id);$old=$op->fresh();$policy=$old->policy;$policy['read_retries']=BalanceRetries::READ_RECOVERY_LIMIT-2;$old->policy=$policy;
+    DB::table('domains_operations')->where('id',$op->id)->update(['policy'=>$old->getAttributes()['policy']]);
+    $advance(21600);$worker->operation($op->id);expect(BalanceRetries::pending($op->fresh()),'The last slow check is still coming');
+    $advance(21600);$worker->operation($op->id);
+    same([BalanceRetries::READ_RECOVERY_LIMIT,false,1,$before],[$retried($op),BalanceRetries::pending($op->fresh()),$notices()-$noticeBefore,$state->sends],'Slow checks stop at their bound, tell staff once and never send');
+    }catch(Throwable $e){$failures[]='no reply limit: '.$e->getMessage();}
+    $state->noReply=false;
     $report($failures);
 };
 // An old catch-all hold proves nothing. One fresh look, with no click, finds the real answer, and only then may this code mean what it says.

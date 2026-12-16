@@ -191,7 +191,7 @@ class ViewOperation extends RecordDetailPage
                 $review[] = $failed;
             }
             $reply=$facts['registrar_reply']??$facts['send_failure']??null;
-            if ($reply!==null||$answers||$check!==null||$copy!==null||$fail!==null||RequestFacts::answerState($op)==='unclear') {
+            if ($reply!==null||$answers||$check!==null||$copy!==null||$fail!==null||($facts['renewal_acknowledged']??false)||RequestFacts::answerState($op)==='unclear') {
                 $row=Row::make('Registrar reply',$reply === null ? self::noReply($op, $facts['renewal_acknowledged'] ?? false) : RequestRows::text($reply));
                 // The notice holds one action (P-NTC-5), so copying the ticket details sits here, on the registrar's reply.
                 $replyActs=array_values(array_filter([$answers?Sheet::button($answer):$check,$fail,$copy]));

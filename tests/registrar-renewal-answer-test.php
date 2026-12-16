@@ -39,6 +39,8 @@ $clock->instant=new DateTimeImmutable('2027-10-16T12:00:00Z');
 same('pending',$engine->run($renewal->id,$writer)->state,'No-ID acknowledged renewal is not completed');$renewal->refresh();$attempt=renewalRecord($renewal);
 $wire->historyId='902';$wire->expiry='2028-10-18';$wire->historyAction='renewal';$wire->historyDate='2027-10-16 05:00:01';
 $clock->instant=$clock->now()->modify('+25 hours');
+// Without accepted renewal history (a Live deployment with no saved setting) only the registrar's answer can place the order.
+$environment=config('domains.namesilo_account.environment');config(['domains.namesilo_account.environment'=>'live']);
 expect(RegistrarAnswers::eligible($renewal,$clock->now()),'A sealed no-ID NameSilo renewal can receive support evidence');
 $staff=commerceUser();$role=App\Models\Role::create(['name'=>'Renewal answers','permissions'=>['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer']]);$staff->update(['role_id'=>$role->id]);
 app()->instance(Clock::class,$clock);app()->instance(AccountBindings::class,$renewBindings);
@@ -59,5 +61,6 @@ same('succeeded',$completion->run($renewal->id)->state,'Exact readback completes
 expect(!in_array('listOrders',$wire->commands,true),'Exact order support uses no history enumeration');
 same('2028-10-18',$holding->fresh()->provider_expires_at->format('Y-m-d'),'Only read-confirmed expiry advances');
 expect(RenewalAuthority::completed($renewal->fresh(),$holding->fresh(),$binding),'Completed support renewal reconstructs its authority');
+config(['domains.namesilo_account.environment'=>$environment]);
 $engine->run($renewal->id,$writer);same(1,$writes,'Support recovery never dispatches the renewal twice');
 echo "Registrar renewal answer requires exact readback and never repeats a sent renewal.\n";$nativeSuccessful=true;

@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEv
     DomainSnapshot, DriverResult, Evidence, ExpiryPrecision, Money, NameserverEvidence, PrivacyMode, Query, QuoteEvidence, ReconciliationResult,
     RejectionBasis, RenewalEvidence, RenewalStatus, RequestContext, ResultReason, SendState, SystemClock, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{PriceSource, StatusRead};
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DomainName, Outcome, PurchaseMapping, RegistrarRequest as Request, RegistrarResult, ResponseParser};
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DomainName, Outcome, PurchaseMapping, RegistrarRequest as Request, RegistrarResult, ReplyState, ResponseParser};
 
 /** Named reads only. Construction/quotes do not prove provider identity, sale eligibility or renewal safety. */
 final class Driver implements RegistrarDriver, AvailabilityList
@@ -47,6 +47,7 @@ final class Driver implements RegistrarDriver, AvailabilityList
     }
     private function neutral(RegistrarResult $reply, Evidence $facts = new Evidence): DriverResult
     {
+        if ($reply->replyState === ReplyState::NotSent) { return $this->unsent(ResultReason::Unsent); }
         return $reply->outcome === Outcome::Success
             ? new DriverResult($this->binding(), Disposition::Accepted, SendState::Sent, ResultReason::Acknowledged, $facts)
             : $this->unknown($reply->code !== null ? SendState::Sent : SendState::PossiblySent, $reply->code===null?null:(string)$reply->code);

@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEv
     Evidence, ExecutionRecord, ExpiryPrecision, Money, Query, QuoteEvidence, RequestBudget, RequestContext, RequestOrigin, ResultReason,
     SendState, Support, RenewalStatus};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client, Driver};
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, Environment as WireEnvironment, PurchaseMapping,
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, Environment as WireEnvironment, PurchaseMapping, ReadNotSent,
     RegistrarRequest, RequestContext as WireContext, TransportResponse};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 
@@ -19,11 +19,13 @@ final class SyntheticNameSiloWire implements DeadlineTransport
     public array $calls = [];
     public array $fixtures;
     public bool $fail = false;
+    public bool $blocked = false;
     public function __construct() { $this->fixtures = json_decode(file_get_contents(__DIR__.'/fixtures/synthetic-success.json'), true, 32, JSON_THROW_ON_ERROR); }
     public function send(WireEnvironment $environment, WireContext $context, RegistrarRequest $request, string $apiKey): TransportResponse
     { throw new LogicException('Neutral reads must use their deadline.'); }
     public function sendWithin(WireEnvironment $environment, WireContext $context, RegistrarRequest $request, string $apiKey, int $timeoutMs): TransportResponse
     {
+        if ($this->blocked) { throw new ReadNotSent; }
         $this->calls[] = [$environment, $context, $request->command, $request->parameters(), $timeoutMs];
         if ($this->fail) { throw new RuntimeException('synthetic-private-key https://invalid.example/?key='.$apiKey); }
         return new TransportResponse(200, json_encode($this->fixtures[$request->command]));
@@ -58,6 +60,9 @@ same('free', $caps->privacy->value, 'Free privacy semantics, separate from TLD e
 $result = $driver->balance($context(1, 1750, RequestOrigin::Interactive));
 same('123.45', $result->evidence()->balance?->amount, 'Exact balance');
 same([WireEnvironment::Sandbox, WireContext::Interactive, 'getAccountBalance', [], 1750], end($wire->calls), 'Bound origin/environment/deadline');
+$wire->blocked = true;
+same(SendState::DefinitelyUnsent, $driver->balance($context())->sendState, 'A local refusal cannot extend an outage retry');
+$wire->blocked = false;
 $before = count($wire->calls);
 foreach ([$context(0), $context(1, 0)] as $refused) { same(Disposition::Unknown, $driver->balance($refused)->disposition, 'Context refusal unknown'); }
 $wrong = new RequestContext(new AccountBinding('namesilo', 14, Environment::Test, 'other'), RequestOrigin::Background,
