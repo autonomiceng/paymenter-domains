@@ -2,11 +2,11 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/native-paid-cases.php';
-use App\Models\{Credit,Invoice,InvoiceTransaction,Service};
+use App\Models\{Audit,Credit,Invoice,InvoiceTransaction,Service};
 use Illuminate\Support\Facades\{Auth,DB,Event,Http,Queue};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\StaffRefund;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview,StaffReviewRefused};
 use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, PricingRule};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, ContactRecovery, ContactSetup, Refunds};
@@ -79,9 +79,21 @@ Auth::setUser($actor);
 $key='staff:'.Illuminate\Support\Str::uuid();
 $q=StaffRefund::quote($actor,$bill->id,$payment->id,$key);
 $submit=fn()=>StaffRefund::decide($actor,$bill->id,$payment->id,$q['ticket'],[$unsent->invoice_item_id=>200],'Customer changed plans');
+$allocations=static fn()=>collect($gateway->receiptLedgerProjection($bill))->where('kind','allocation')->pluck('allocation_key')->all();
+// The staff audit is written after reservation, while the gateway's send still waits for commit.
+$reserved=null;
+Audit::creating(static function(Audit $audit)use(&$reserved,$allocations):void {
+    if ($audit->event==='ae_stripe_staff_refund' && $reserved===null) {
+        $reserved=$allocations();
+        throw new RuntimeException('Synthetic refund audit failure');
+    }
+});
+try { $submit(); throw new RuntimeException('Refund committed without its audit'); }
+catch (StaffReviewRefused) {}
+same([[$key],[],[],false],[$reserved,$allocations(),$posts,$committed],'Rollback removes the reservation without sending or closing the request');
 $decision=$submit();
 same($decision,$submit(),'Real gateway replay after posting');
-same([[true,200]],$posts,'One refund send after the request closure commits');
+same([[$key],[[true,200]]],[$allocations(),$posts],'Replay leaves one allocation and one send after the request closure commits');
 same(['refunded','paid',200,200,0,$amount-200],[$gateway->receiptReturnStatus($bill,$intent['id'],$key)['state'],$bill->fresh()->status,
     PricingRule::minor($payment->fresh()->refunded_amount),PricingRule::minor($bill->fresh()->remaining),$bill->adjustmentNotes()->count(),
     InvoiceMoney::staffCardLimit(InvoiceMoney::project($bill->id),$payment->id)],'Real posting changes cash once and leaves a paid invoice with the outstanding balance');

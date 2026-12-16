@@ -71,7 +71,7 @@ $demoTld=\Paymenter\Extensions\Servers\Domains\Models\Tld::where('server_id',$de
 same('15.99',\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing::own($demoTld)['fixed']['register'],'Fixed offer uses the native catalogue writer');
 same(false,\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($demoTld->catalogue_intent)['sell'],'Fixture cannot confer saleability from cost alone');
 // The TEST read distinguishes the two accounts selling the same ending. It never publishes.
-$console = new Illuminate\Console\Application(app(), app('events'), 'fixture');
+$console = (require __DIR__.'/Support/demo-console.php')();
 $readOffer = static function (int $server, string $ending) use ($console): array {
     same(0, $console->call('domains:test-facts', ['server' => $server, '--ending' => $ending]), 'Read one saved TEST offer');
     return json_decode($console->output(), true, 32, JSON_THROW_ON_ERROR)['offer'];

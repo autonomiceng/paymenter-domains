@@ -365,6 +365,24 @@ if($phase==='server-delete'){
     assertBooted();
     expect(Account::where('processing_enabled',true)->doesntExist(),'Boot keeps processing parked');
     if($phase==='verify-reinstall'){
+        $production = static fn () => new Illuminate\Console\Application(app(), app('events'), 'installed');
+        $commands = static function ($console): array {
+            $names = array_keys($console->all('domains'));
+            sort($names);
+            return $names;
+        };
+        $runtime = ['domains:native-expiry', 'domains:price-match'];
+        same($runtime, $commands($production()), 'Only production commands boot from the installed ZIP');
+        $demo = (require __DIR__.'/Support/demo-console.php')();
+        same([...$runtime, 'domains:test-configure', 'domains:test-enroll', 'domains:test-facts', 'domains:test-prepare',
+            'domains:test-proof', 'domains:test-purchase', 'domains:test-readiness', 'domains:test-refresh'],
+            $commands($demo), 'The demo console adds all eight commands to this instance');
+        same($runtime, $commands($production()), 'The demo leaves other consoles unchanged');
+        $previous = config('domains.enom_identity.environment');
+        config(['domains.enom_identity.environment'=>'test']);
+        same(0, $demo->call('domains:test-facts'), 'Read saved facts against installed classes');
+        expect(json_decode($demo->output(), true, 32, JSON_THROW_ON_ERROR)['accounts'] !== [], 'Read retained accounts');
+        config(['domains.enom_identity.environment'=>$previous]);
         require __DIR__.'/Support/installed-fresh.php';
         verifyInstalledFreshRetention($receipt);
         echo "Reinstalled contact and partial gateway return recovered without duplicate writes.\n";

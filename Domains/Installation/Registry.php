@@ -17,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSc
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema;
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\PublicQuotaSchema;
 
-/** The one ordered list of feature-owned table definitions and the identity of the code that defines them. */
+/** Current and historical table definitions in migration order, and the identity of their code. */
 final class Registry
 {
     public const BASELINE = '2026_11_23_000001_create_domains_schema';
@@ -37,11 +37,22 @@ final class Registry
         UserDeletionSchema::class,
         EnomLiveCallSchema::class,
     ];
-    /**
-     * The shape the baseline migration creates. Until the launch release it is the current shape. At launch it is
-     * frozen (docs/release-runbook.md); after that a change to SCHEMAS ships as a SchemaChange migration.
-     */
-    public const BASELINE_SCHEMAS = self::SCHEMAS;
+    /** November 2026 launch definitions. The baseline seeds no rows. Ship later changes as new SchemaChange migrations. */
+    public const BASELINE_SCHEMAS = [
+        Baseline\FoundationSchema::class,
+        Baseline\OperationSchema::class,
+        Baseline\OfferSchema::class,
+        Baseline\PriceSchema::class,
+        Baseline\ObservationSchema::class,
+        Baseline\ReminderSchema::class,
+        Baseline\RuntimeSchema::class,
+        Baseline\EventSchema::class,
+        Baseline\DnsTemplatesSchema::class,
+        Baseline\NativeIntentSchema::class,
+        Baseline\PublicQuotaSchema::class,
+        Baseline\UserDeletionSchema::class,
+        Baseline\EnomLiveCallSchema::class,
+    ];
 
     /** Domains tables present on the connection, without the connection prefix. */
     public static function tables(): array

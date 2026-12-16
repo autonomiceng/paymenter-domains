@@ -232,6 +232,7 @@ FROZEN_WAIT_CHECKPOINTS = {
 # 'waiting' is the stored wait wherever it appears, except as another vocabulary's ordinary word. Each such use is
 # listed here by file and count, with its meaning, and is added to that file's allowed wait literals.
 ORDINARY_WAITING = {
+    'Support/demo-console.php': (1, 'the TEST purchase outcome for every unfinished registration without a staff stop'),
     'customer-pending-change-rows-test.php': (2, 'the pending-change section that opens later'),
     'default-followers-preview-test.php': (3, 'the follower preview list of observations still to come'),
     'missing-next-step-test.php': (1, 'a customer view key proved absent'),

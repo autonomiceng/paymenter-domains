@@ -30,11 +30,10 @@ class StaffCard extends MoneyReceiptGateway
         }
         return $facts;
     }
-    public function refundPayment(Invoice $invoice,int $paymentId,string $key,int $minor,string $reason): array
+    public function refundPayment(Invoice $invoice,int $transactionId,string $key,int $minor,string $reason): array
     {
         self::$requests++;
-        $intent=$invoice->transactions()->findOrFail($paymentId)->transaction_id;
-        return $this->allocateReceiptReturn($invoice,$intent,$key,$minor+(int)self::$wrongAmount);
+        return parent::refundPayment($invoice,$transactionId,$key,$minor+(int)self::$wrongAmount,$reason);
     }
 }
 class_alias(StaffCard::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');

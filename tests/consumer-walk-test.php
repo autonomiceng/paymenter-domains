@@ -14,9 +14,8 @@ use Paymenter\Extensions\Servers\Domains\Tests\ConsumerFixtures as Fixtures;
 $name = placeholderComFixtureName('retained-placeholder.com');
 $purchase = Fixtures::retainedPurchase($name, 'walk');
 (new Domains)->installed(checkOnly:true);
-(new Domains)->boot(testConsoleOnly:true);
 config(['domains.enom_identity.environment'=>'test']);
-$console = new Illuminate\Console\Application(app(), app('events'), 'fixture');
+$console = (require __DIR__.'/Support/demo-console.php')();
 same(0, $console->call('domains:test-purchase', ['name'=>$name, 'user'=>$purchase['user_id']]), 'Read saved purchase');
 $receipt = json_decode($console->output(), true, 16, JSON_THROW_ON_ERROR);
 same(['completed', $purchase['service_id'], $purchase['invoice_id'], $purchase['order_id'], '2028-10-18'],

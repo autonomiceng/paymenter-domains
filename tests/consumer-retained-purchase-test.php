@@ -24,9 +24,8 @@ foreach (['invoice_id', 'paid_renewal_invoice_id', 'held_invoice_id'] as $key) {
     same('paid', Invoice::findOrFail($purchase[$key])->status, 'All three native receipts are settled');
 }
 (new Domains)->installed(checkOnly:true);
-(new Domains)->boot(testConsoleOnly:true);
 config(['domains.enom_identity.environment'=>'test']);
-$console = new Illuminate\Console\Application(app(), app('events'), 'fixture');
+$console = (require __DIR__.'/Support/demo-console.php')();
 same(0, $console->call('domains:test-proof', ['server'=>$purchase['server_id'], '--observe'=>true]), 'No scheduler work');
 $proof = json_decode($console->output(), true, 16, JSON_THROW_ON_ERROR);
 same(true, collect($proof['requests'])->sole('request', $purchase['held_request'])['never_sent'], 'Paid hold remains unsent');

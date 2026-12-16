@@ -69,8 +69,8 @@ DB::table('invoice_transactions')->where('id',$pending->id)->update(['status'=>'
 same(0,$alerts()->count(),'Automatic settlement resolves pending-payment attention');
 DB::table('invoice_transactions')->where('id',$pending->id)->update(['status'=>'processing']);$retirement->inspect($domain->id);
 same((int)$active->id,(int)$alerts()->sole()->id,'The same evidence reopens after automatic resolution');
-$staff->role->update(['permissions'=>['admin.domains.view','admin.domains.manage-policy','admin.invoices.view',\Paymenter\Extensions\Servers\Domains\Services\AcquisitionPaymentReviews::PERMISSION]]);
-$reviews=new \Paymenter\Extensions\Servers\Domains\Services\AcquisitionPaymentReviews($clock);
+$staff->role->update(['permissions'=>['admin.domains.view','admin.domains.manage-policy','admin.invoices.view',\Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionPaymentReviews::PERMISSION]]);
+$reviews=new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionPaymentReviews($clock);
 $reviews->review($staff,(int)$domain->id,$reviews->ticket($staff,(int)$domain->id),'Reviewed the same pending payment',true);
 $retirement->inspect($domain->id);same(0,$alerts()->count(),'Only an audited staff acknowledgement suppresses the same evidence');
 // G3: on a fully retired order, a receipt that grows after its credit is still uncovered money.

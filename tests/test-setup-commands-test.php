@@ -1,15 +1,15 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-// The installed TEST setup commands on the native console with a synthetic registrar: every guard refuses with its
+// The demo TEST setup commands on the native console with a synthetic registrar: every guard refuses with its
 // fix and changes nothing without echoing caller input, a repeated configure is a no-op, DNS tools change only through
 // their staff review, and readiness reads saved facts for the endings the catalogue sells without registrar reads.
 require __DIR__.'/Support/current-catalogue.php';
 use App\Models\{Role, Server, User};
-use Illuminate\Support\Facades\{Artisan, DB, Schema};
+use Illuminate\Support\Facades\{DB, Schema};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, Context, Edit, Intent, Query};
-use Paymenter\Extensions\Servers\Domains\Console\{TestConfigure, TestEnroll, TestPrepare, TestProof, TestReadiness};
+use Paymenter\Extensions\Servers\Domains\Tests\Console\{TestConfigure, TestEnroll, TestPrepare, TestProof, TestReadiness};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, DnsTemplate};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{RegistrarFactories, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
@@ -18,6 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 
+$demoConsole = require __DIR__.'/Support/demo-console.php';
 config(['domains.enom_identity.environment' => 'test']);
 $account = Account::where('registrar_key', 'enom')->orderBy('server_id')->firstOrFail();
 $server = (int) $account->server_id;
@@ -40,6 +41,12 @@ $before = $state();
 $configure = ['server' => (string) $server, '--staff' => $staff->email];
 
 app()['env'] = 'production';
+try {
+    $demoConsole();
+    throw new LogicException('Production opened the demo console');
+} catch (RuntimeException) {
+    // Refuse registration before running a command.
+}
 $refuses($run(TestConfigure::class, $configure, '{"token":"account-enom"}'), 'this site runs in production', 'run TEST setup only on a demo or local site', 'Production');
 app()['env'] = 'testing';
 config(['domains.enom_identity.environment' => 'live']);
@@ -95,10 +102,10 @@ same([true, 1, (int) $staff->id, true], [$dnsTools(), count($entry), $entry[0]['
 $before = $state();
 
 // Readiness on the native console reads saved facts only. This fixture installs Domains without booting its runtime.
-Artisan::registerCommand(new TestReadiness);
-$readiness = static function () use ($server, $staff): array {
-    $code = Artisan::call('domains:test-readiness', ['server' => $server, '--staff' => $staff->email, '--json' => true]);
-    return [$code, json_decode(trim(Artisan::output()), true, 16, JSON_THROW_ON_ERROR)];
+$console = $demoConsole();
+$readiness = static function () use ($server, $staff, $console): array {
+    $code = $console->call('domains:test-readiness', ['server' => $server, '--staff' => $staff->email, '--json' => true]);
+    return [$code, json_decode(trim($console->output()), true, 16, JSON_THROW_ON_ERROR)];
 };
 [$code, $facts] = $readiness();
 same($before, $state(), 'Readiness changes nothing and reads no registrar');

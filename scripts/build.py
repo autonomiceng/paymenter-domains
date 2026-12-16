@@ -144,6 +144,8 @@ def validate_runtime(members):
         raise ValueError('Runtime-referenced directory is missing: ' + ', '.join(sorted(roots - present)))
     for name, data in relative.items():
         safe_name(name)
+        if name.casefold().startswith('console/test'):
+            raise ValueError('Demo console commands cannot enter a release')
         if name not in LEGAL | {'Domains.php'} and ('/' not in name or name.split('/')[0] not in roots):
             raise ValueError('Member is outside the extension runtime layout')
         if name in BUNDLED:

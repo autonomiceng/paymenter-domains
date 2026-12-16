@@ -25,7 +25,9 @@ $referenceCreates=count(array_filter($verificationQueries,static fn(array $q):bo
 expect($referenceCreates<=100,'One verification uses at most 100 reference tables, got '.$referenceCreates);
 
 FoundationSchema::verify(); OperationSchema::verify();
-expect(DB::table('migrations')->where('migration', '2026_11_23_000001_create_domains_schema')->exists(), 'Native migration history recorded');
+same(1, DB::table('migrations')->where('migration', '2026_11_23_000001_create_domains_schema')->count(), 'Native migration history records the baseline once');
+same([], array_intersect(Registry::shape([Registry::BASELINE]), Registry::current()),
+    'Replaying the baseline never uses a current feature definition');
 foreach (Schema::getTableListing() as $table) {
     if (!str_starts_with($table, 'domains_')) { continue; }
     foreach (Schema::getIndexes($table) as $index) {
@@ -132,7 +134,7 @@ $entry = new Domains([]);
 $entry->uninstalled();
 $entry->installed();
 FoundationSchema::verify(); OperationSchema::verify();
-expect(DB::table('migrations')->where('migration', '2026_11_23_000001_create_domains_schema')->exists(), 'Native migration history recorded');
+same(1, DB::table('migrations')->where('migration', '2026_11_23_000001_create_domains_schema')->count(), 'Native migration history records the baseline once');
 foreach ($before as $table => $rows) { same($rows, DB::table($table)->orderBy('id')->get()->toJson(), 'Reinstall retains bytes: '.$table); }
 $operationTables = OperationSchema::tables();
 same($operationTables, array_values(array_intersect($operationTables, Registry::expectedTables())), 'The table inventory lists the operation tables');

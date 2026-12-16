@@ -21,8 +21,7 @@ $db::table('domains_operations')->where('id', $acquisition->id)->update([
 [$op] = $makeRenewal(placeholderComFixtureName('proof-sealed-renewal-placeholder.com'), paid: false);
 // The saved-work consumer registers commands in a plain console, without booting the runtime or native hooks.
 (new Domains)->installed(checkOnly: true);
-(new Domains)->boot(testConsoleOnly: true);
-$artisan = new Illuminate\Console\Application(app(), app('events'), 'fixture');
+$artisan = (require __DIR__.'/Support/demo-console.php')();
 $domain=$op->domain()->sole();
 same(1,$artisan->call('domains:test-purchase',['name'=>$domain->domain,'user'=>(int)$domain->user_id]),'Purchase refuses outside TEST');
 // Set the TEST identity after billing so the fixture's renewal gates stay as built.

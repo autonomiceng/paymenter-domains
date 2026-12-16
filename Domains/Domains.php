@@ -12,9 +12,8 @@ use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission,Runtime};
 #[ExtensionMeta(name: 'Domains', description: 'Sell and manage domains through supported registrars.', version: '0.1.0', author: 'Autonomic Engineering')]
 class Domains extends Server
 {
-    public function boot(bool $testConsoleOnly = false): void
+    public function boot(): void
     {
-        if ($testConsoleOnly) { \Paymenter\Extensions\Servers\Domains\Console\TestConsole::register(); return; }
         Runtime::register(); app(Runtime::class)->boot();
     }
     public function installed(bool $checkOnly = false): void

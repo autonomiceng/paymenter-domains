@@ -40,13 +40,12 @@ $completed=$completion->run($op->id);
 same('succeeded',$completed->state,'Captured renewal uses the same provider-local window');
 expect(\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority::completed($completed,$d->fresh(),$b),'Renewal local proof remains usable for the next cycle');
 // Both historical acquisition and current renewal settlement must survive independently.
-$artisan=\Illuminate\Support\Facades\Artisan::class;
-$artisan::registerCommand(new \Paymenter\Extensions\Servers\Domains\Console\TestPurchase);
+$artisan = (require __DIR__.'/Support/demo-console.php')();
 $priorEnvironment=config('domains.enom_identity.environment');
 config(['domains.enom_identity.environment'=>'test']);
 $receipt=static function()use($artisan,$d):array{
-    same(0,$artisan::call('domains:test-purchase',['name'=>$d->domain,'user'=>(int)$d->user_id]),'Read retained purchase');
-    return json_decode(trim($artisan::output()),true,16,JSON_THROW_ON_ERROR);
+    same(0,$artisan->call('domains:test-purchase',['name'=>$d->domain,'user'=>(int)$d->user_id]),'Read retained purchase');
+    return json_decode(trim($artisan->output()),true,16,JSON_THROW_ON_ERROR);
 };
 $registration=$d->operations()->where('action','register')->sole();
 same((int)$registration->invoice_id,$receipt()['proof']['invoice_id'],'A later renewal does not replace historical purchase payment');
