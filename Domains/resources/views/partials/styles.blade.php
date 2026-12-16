@@ -549,9 +549,9 @@
 .domains .domains-prose h2:first-child { margin-top: 0; }
 .domains .domains-help-nav { padding-bottom: 1.25rem; border-bottom: 1px solid var(--e-line); }
 .domains .domains-help-nav + h2 { margin-top: 1.25rem; }
-.domains .domains-prose p, .domains .domains-prose ul { margin-top: .625rem; max-width: 42rem; }
-.domains .domains-prose ul { padding-left: 1.25rem; list-style: disc; }
-.domains .domains-prose li + li { margin-top: .25rem; }
+.domains .domains-prose p, .domains .domains-prose ul:not(.domains-help-toc) { margin-top: .625rem; max-width: 42rem; }
+.domains .domains-prose ul:not(.domains-help-toc) { padding-left: 1.25rem; list-style: disc; }
+.domains .domains-prose ul:not(.domains-help-toc) li + li { margin-top: .25rem; }
 /* ---------- Domain page ---------- */
 .domains .domains-crumb { font-size: .8125rem; color: var(--e-muted); margin-bottom: .5rem; }
 .domains .domains-crumb a { color: var(--e-muted); text-decoration: none; }
