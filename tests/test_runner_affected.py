@@ -184,17 +184,6 @@ class PushChanges(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, 'cannot fetch the pushed-over commit'):
             affected.push_changes('1'*40)
 
-    def test_new_branch_compares_with_the_merge_base_of_main(self):
-        run_git(self.root, 'update-ref', 'refs/remotes/origin/main', self.base)
-        run_git(self.root, 'checkout', '-q', '-b', 'topic')
-        commit(self.root, 'Domains/Topic.php', '<?php\n')
-        run_git(self.root, 'checkout', '-q', 'main')
-        main_only = commit(self.root, 'Domains/Main.php', '<?php\n')
-        run_git(self.root, 'update-ref', 'refs/remotes/origin/main', main_only)
-        run_git(self.root, 'checkout', '-q', 'topic')
-        self.assertEqual(affected.push_changes('0'*40), ['Domains/Topic.php'])
-        self.assertEqual(affected.push_changes(''), ['Domains/Topic.php'])
-
 
 class StatusCheck(unittest.TestCase):
     """`Native / Status` is the one check a branch rule can require, whatever the shard count."""

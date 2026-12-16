@@ -1,7 +1,9 @@
 name: Repository checks
 
+# Pull requests run on their own event; a push runs only on main, so each commit runs once.
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
     inputs:

@@ -3,9 +3,10 @@
 `.github/workflows/native.yml` caches the pinned Paymenter v1.6.1 app, keyed on the commit, source tar hash and lock hash in
 `scripts/native.py`. On a miss it downloads and verifies the official archive and runs `composer install` from its lock. It then runs
 `scripts/test.py --only` over parallel shards.
-Pull requests run the native tests `scripts/affected.py` picks for their change. A push runs them for what it
-changed, compared tree to tree, so a force push or rollback still counts the changes it removes (a new branch: its
-change since main). A nightly run on main runs every native test and never blocks a pull request.
+Pull requests run the native tests `scripts/affected.py` picks for their change. A push to main runs them for what
+it changed, compared tree to tree, so a force push or rollback still counts the changes it removes. Pushes to other
+branches run nothing, so each pull request commit runs once; run the workflow by hand for a branch without one.
+A nightly run on main runs every native test and never blocks a pull request.
 
 Require the `Native / Status` check. Shard check names change with the plan; Status passes only when the plan
 succeeded and every shard passed, or the plan picked no tests.
