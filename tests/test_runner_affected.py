@@ -53,13 +53,6 @@ class AffectedTests(unittest.TestCase):
         self.assertEqual(self.pick('tests/other-3-test.php'), (['tests/other-3-test.php'], 1, []))
         self.assertEqual(self.pick('README.md'), ([], 0, []))
 
-    def test_every_change_tests_rank_first_unless_only_docs_changed(self):
-        every = {**MAP, 'every_change': ['tests/other-5-test.php']}
-        pick = lambda *files: affected.pick(list(files), every, self.tests, self.tests)
-        self.assertEqual(pick('Domains/Services/Clock.php'),
-                         (['tests/other-5-test.php', 'tests/billing-test.php', 'tests/clock-test.php'], 3, []))
-        self.assertEqual(pick('README.md'), ([], 0, []))
-
     def test_core_file_widens_to_the_whole_suite(self):
         ranked, count, notes = self.pick('scripts/test.py')
         self.assertEqual((sorted(ranked), count), (sorted(self.tests), 0))
@@ -93,6 +86,28 @@ class AffectedTests(unittest.TestCase):
 
 
 class InstalledSelection(unittest.TestCase):
+    def select(self, *files, cap=120):
+        manifest = affected.load_runner().manifest()
+        all_tests = {test for tests in manifest.values() for test in tests}
+        spec = json.loads(affected.MAP.read_text())
+        return affected.select(list(files), spec, all_tests, set(manifest['native']), cap), spec, all_tests, manifest
+
+    def test_class_references_never_takes_a_capped_plan_slot(self):
+        (tests, notes), spec, all_tests, manifest = self.select('Domains/Services/RuntimeWork.php')
+        ranked, count, _ = affected.pick(['Domains/Services/RuntimeWork.php'], spec, all_tests, set(manifest['native']))
+        self.assertGreater(len(ranked), 120)
+        self.assertIn('capped at 120', notes[-1])
+        self.assertEqual(len(tests), 121)
+        self.assertLessEqual(set(ranked[:120]), set(tests))
+        self.assertIn('tests/test_class_references.py', tests)
+
+    def test_any_change_but_docs_runs_class_references(self):
+        for path in ['tests/Support/dns-template-render.php', 'tests/Support/registrar-transfer-render.php',
+                     'tests/Support/request-order-unproven-render.php']:
+            with self.subTest(path=path):
+                self.assertEqual(self.select(path)[0], (['tests/test_class_references.py'], []))
+        self.assertEqual(self.select('docs/testing.md', 'README.md')[0], ([], []))
+
     def test_installed_harness_changes_select_their_native_tests(self):
         manifest = affected.load_runner().manifest()
         all_tests = {test for tests in manifest.values() for test in tests}
@@ -125,7 +140,7 @@ class InstalledSelection(unittest.TestCase):
         for path, expected in cases.items():
             with self.subTest(path=path):
                 ranked, _, _ = affected.pick([path], selection, all_tests, native)
-                self.assertCountEqual(ranked, expected | {'tests/test_class_references.py'})
+                self.assertCountEqual(ranked, expected)
 
 
 def run_git(root, *args):

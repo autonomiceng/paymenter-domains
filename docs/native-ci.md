@@ -15,8 +15,8 @@ succeeded and every shard passed, or the plan picked no tests.
 
 - Affected: a changed test, tests that use a changed file (class name, import, include or file mention) within
   `depth` hops, and `explicit` tests for the file.
-- Every change: `every_change` tests (the PHP class-reference check) run whenever a change reaches any test,
-  ahead of the cap.
+- Every change: `every_change` tests (the PHP class-reference check) run for any change but a docs-only one,
+  `no_tests` fixtures included, on top of the cap.
 - Widened: a `core` file adds the whole suite; a file that reaches more than a quarter of all tests within two hops
   adds every test within two hops.
 - Capped at 120 tests per pull request, affected tests first, then the nearest widened ones. The plan step names

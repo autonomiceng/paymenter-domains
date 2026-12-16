@@ -2,8 +2,8 @@
 """Pick the tests a change affects and split them into balanced shards.
 
 A test is affected when it is a changed file, names one through an import, class name, include or file
-mention (followed `depth` hops, from tests/affected.json), or is listed under `explicit`; `every_change`
-tests run for any change that reaches tests and are never capped out. A core file, or a
+mention (followed `depth` hops, from tests/affected.json), or is listed under `explicit`. `every_change`
+tests run on top of the cap for any change but a docs-only one, `no_tests` files included. A core file, or a
 shared file that reaches more than a quarter of all tests within two hops, widens the slice: every test of
 the suite for a core file, every test within two hops for a shared one. Widened slices are capped, keeping
 the narrow slice first and then the nearest hops; the scheduled full run covers the rest.
@@ -188,7 +188,6 @@ def pick(files, spec, all_tests, suite_tests):
     for path in files:
         if is_doc(path) or any(fnmatch(path, g) for g in spec['no_tests']):
             continue
-        direct += spec.get('every_change', [])
         direct += sorted(t for glob, listed in spec['explicit'].items() if fnmatch(path, glob) for t in listed)
         if path in all_tests:
             direct.append(path)
@@ -216,6 +215,14 @@ def capped(ranked, affected, cap):
         return sorted(ranked), None
     return sorted(ranked[:cap]), (f'capped at {cap} of {len(ranked)} ({affected} affected, {len(ranked)-affected} '
                                   f'widened), nearest first; the scheduled full run covers the other {len(ranked)-cap}')
+
+
+def select(files, spec, all_tests, suite_tests, cap):
+    """The capped affected plan plus `every_change` tests, which run for any change but a docs-only one."""
+    ranked, affected, notes = pick(files, spec, all_tests, suite_tests)
+    tests, note = capped(ranked, affected, cap)
+    every = [] if all(is_doc(path) for path in files) else spec.get('every_change', [])
+    return sorted(set(tests).union(t for t in every if t in suite_tests)), notes + ([note] if note else [])
 
 
 def shards(tests, size, limit, slow_names=()):
@@ -265,9 +272,7 @@ def main():
         else:
             files = push_changes(args.push) if args.push is not None else changed_files(args.base)
         spec = json.loads(MAP.read_text())
-        ranked, affected, notes = pick(files, spec, all_tests, suite_tests)
-        tests, note = capped(ranked, affected, args.cap)
-        notes += [note] if note else []
+        tests, notes = select(files, spec, all_tests, suite_tests, args.cap)
     plan = shards(tests, args.shard_size, args.max_shards, runner.SLOW_NATIVE)
     summary = (f'{args.suite}: {len(files)} changed file(s) -> {len(tests)} test(s) in {len(plan)} shard(s)'
                + ''.join(f'\n- {note}' for note in notes))
