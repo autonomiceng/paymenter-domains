@@ -22,7 +22,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain};
 use Paymenter\Extensions\Servers\Domains\Services\{ObligationAlerts, ObservationProjection};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingObservationWork, HoldingReadRetry, ObservationRecords};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 // Saving global settings reloads Paymenter settings from the table.
 App\Models\Setting::updateOrCreate(['key'=>'company_name','settingable_type'=>null,'settingable_id'=>null],['value'=>'Example Hosting','type'=>'string','encrypted'=>false]);config(['settings.company_name'=>'Example Hosting']);
@@ -300,6 +300,20 @@ Auth::setUser($staff);$stoppedHead=DomainNotices::head($active->fresh(),DomainDe
 same('warning',$stoppedHead['tone'],'Active over a stopped sync turns amber');
 expect(str_contains((string)$stoppedHead['step'],'The registrar read stopped. Use Resume sync below.')&&!str_contains((string)$stoppedHead['step'],'data-domains-tone'),'The state is the one mark');
 Auth::setUser($viewer);expect(str_contains((string)DomainNotices::head($active->fresh(),DomainDecisions::status($active->fresh()))['step'],'Ask staff who can resume sync.'),'Without the right the step names who can');
+// A failed read past its quick retries reads again daily by itself. Staff who can resume but not sync get its time on the read notice,
+// with no restart step and no second Last sync row (read-selfheal R2).
+$retryAt=$timestamp+86400;
+DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'read_failed','tries'=>HoldingReadRetry::LIMIT,'due_at'=>$retryAt]);
+same($retryAt,HoldingObservationWork::retryAt($active->fresh()),'The exhausted read has a daily retry');
+$retryHtml=Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$active->id])->assertSuccessful()->assertActionVisible('resume_observation')->assertActionHidden('sync_now')->html();
+$retryDom=new DOMDocument;@$retryDom->loadHTML('<?xml encoding="UTF-8">'.$retryHtml);$retryX=new DOMXPath($retryDom);
+$readNotice=$retryX->query('//*[@data-domains-row="notice"][contains(@id,"notice-read")]');
+same(1,$readNotice->length,'One read notice');
+expect(in_array($retryAt,array_map(fn($t)=>strtotime($t->getAttribute('datetime')),iterator_to_array($retryX->query('.//time',$readNotice->item(0)))),true),'The read notice carries the daily retry time');
+expect(!str_contains($retryDom->saveHTML($readNotice->item(0)),'resume_observation'),'A daily retry has no restart step');
+// DomainRows keys each fact row by its label's hash.
+same(0,$retryX->query('//*[@data-domains-row="fact"][contains(@id,"fact_'.md5('Last sync').'")]')->length,'The read notice leaves no second Last sync row');
+DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'read_unavailable','tries'=>5,'due_at'=>0]);
 // One rule for the request a page names: the one that needs staff, in the head and on the rows alike, and none when nothing does.
 Auth::setUser($staff);
 $request=static fn(string $key,string $state,string $code,array $more=[])=>$active->operations()->create(['server_id'=>$active->server_id,'registrar_key'=>$active->registrar_key,'account_fingerprint'=>$active->account_fingerprint,
