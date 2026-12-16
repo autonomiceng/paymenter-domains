@@ -323,7 +323,7 @@ final class RequestFacts
         if (RefundCandidates::waitsForStaff($op)) { $key='under_review'; }
         if ($key!==null) { [$status['label'],$status['tone']]=RequestStatus::SET[$key]; }
         if ($paid=self::paidWaiting($op,$accounts)) { [$status['label'],$status['tone']]=RequestStatus::SET['in_progress'];$status['reason']=$paid; }
-        // A scheduled check still settles the result by itself: Checking inside the normal time, Delayed after it (P-STA-8).
+        // A scheduled check still settles the result by itself: Checking inside the normal time, Delayed after it.
         if ($check!==null) { [$status['label'],$status['tone']]=[$check->label(),$check===State::Delayed?'warning':'info']; }
         try {
             if (($op->safe_code==='provider_auto_renew_unconfirmed'||\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::stoppedOrder($op))

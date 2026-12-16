@@ -32,9 +32,9 @@ final class HistoryTable
                     ->formatStateUsing(fn(string $state)=>$state===Missing::LABEL?$state:Sheet::moment($state))
                     ->color(fn($state)=>$state===Missing::LABEL?Missing::color(Missing::NO_TIME):'gray')->icon(fn($state)=>$state===Missing::LABEL?Missing::icon(Missing::NO_TIME):null)
                     ->description(fn($state)=>$state===Missing::LABEL?Missing::NO_TIME:null)),
-                // A change is a short event name: one complete line (P-TBL-7), so a narrow screen scrolls the table instead.
+                // A change is a short event name: one complete line, so a narrow screen scrolls the table instead.
                 OneLine::apply(TextColumn::make('change')->label('Change')),
-                // Long text: Detail wraps to 2 lines (P-TBL-8) at a readable width. Longer text is on hover, so a next step stays reachable.
+                // Long text: Detail wraps to 2 lines at a readable width. Longer text is on hover, so a next step stays reachable.
                 TextColumn::make('reason')->label('Detail')->wrap()->lineClamp(2)->placeholder('None')->tooltip(fn($state)=>OneLine::tip($state,88))->extraCellAttributes(['class'=>'domains-history-detail']),
                 TextColumn::make('by')->label('By'),
             ])->recordUrl(fn(array $record)=>$record['url']??null)->paginated([25,50,100])->defaultPaginationPageOption(25);

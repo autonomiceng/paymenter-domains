@@ -72,7 +72,7 @@ final class DomainStates
         $cycle = $in->cycle($d);
         if (!$cycle) { return []; }
         $check = $in->check($cycle);
-        $review = ['status' => 'review', ...(($check['tone'] ?? null) === 'info' ? ['check' => $check] : [])];
+        $review = ['status' => 'review', ...(($check['tone'] ?? null) === 'prog' ? ['check' => $check] : [])];
         $receiptRetired = RenewalCycles::receiptRetired($cycle);
         if (RenewalCycles::replacementCandidate($cycle, $d) && (!$receiptRetired || !$in->unproven($d))) {
             // A retired or refunded invoice permits a replacement only when billing's proof holds.

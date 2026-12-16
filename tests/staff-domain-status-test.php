@@ -295,7 +295,7 @@ foreach ([$offTransfer,$offChange] as $d) {
 $pol=$row('registration_pending','register','held','staff_review_required'); $polOp=$pol->operations()->sole();
 same(['Under review','warning'],array_values(array_intersect_key(RequestFacts::status($polOp),array_flip(['label','tone']))),'Staff request is Under review in amber');
 same(['Under review','warning'],[DomainDecisions::status($pol)['label'],DomainDecisions::status($pol)['tone']],'Staff domain is Under review in amber');
-same(['Under review','info'],array_slice(array_values(\Paymenter\Extensions\Servers\Domains\Presentation\StatusPill::of('registration_held')),0,2),'Customer domain stays Under review in blue');
+same(['Under review','prog'],array_slice(array_values(\Paymenter\Extensions\Servers\Domains\Presentation\StatusPill::of('registration_held')),0,2),'Customer domain stays Under review in blue');
 expect(\Paymenter\Extensions\Servers\Domains\Admin\Support\OperationQueries::status(Operation::query(),['on_hold'])->whereKey($polOp->id)->exists(),'Staff On hold filter includes registration hold');
 expect(!\Paymenter\Extensions\Servers\Domains\Admin\Support\OperationQueries::status(Operation::query(),['under_review'])->whereKey($polOp->id)->exists(),'Staff Under review filter excludes registration hold');
 // A transfer held by staff uses the same status/filter and retained actor as a registration hold.

@@ -44,7 +44,7 @@ final class DomainStatus
     public static function expiry(?int $days): array
     {
         $warning = BillingCalendar::expiryWarning($days);
-        return ['tone' => $days !== null && $days < 0 ? 'bad' : ($warning ? 'warn' : null),
+        return ['tone' => $days !== null && $days < 0 ? 'err' : ($warning ? 'warn' : null),
             'note' => $warning && $days > 0 ? 'In '.$days.($days === 1 ? ' day' : ' days') : null];
     }
     /** @return array{label:string,tone:string,reason:?string} */

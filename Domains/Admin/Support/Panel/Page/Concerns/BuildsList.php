@@ -27,7 +27,7 @@ trait BuildsList
     abstract protected function emptyLine(): array;
     /** Native bulk actions on the rows staff tick. Each checks its own permission when it runs. @return list<BulkAction> */
     protected function bulkActions(): array { return []; }
-    /** Native actions at the end of each row: at most two, then a menu (P-ACT-9). Each checks its own permission and
+    /** Native actions at the end of each row: at most two, then a menu. Each checks its own permission and
      * gets the row. @return list<Action|ActionGroup> */
     protected function recordActions(): array { return []; }
     /** The one next step an empty list offers, as a native action; the page decides when it shows. */
@@ -62,7 +62,7 @@ trait BuildsList
         foreach ($columns as $c) { if (!$c instanceof Column) { throw new \InvalidArgumentException('A list column is a Column.'); } }
         foreach ($filters as $f) { if (!$f instanceof Filter) { throw new \InvalidArgumentException('A list filter is a Filter.'); } }
         if ($columns === []) { throw new \InvalidArgumentException('A list has at least one column.'); }
-        // P-TBL-7: a note is the last column, so it takes only the room the other columns leave.
+        // A note is the last column, so it takes only the room the other columns leave.
         $notes = array_filter($columns, static fn (Column $c): bool => $c->isNote());
         return [[...array_values(array_diff_key($columns, $notes)), ...array_values($notes)], $filters];
     }

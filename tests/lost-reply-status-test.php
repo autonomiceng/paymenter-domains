@@ -30,7 +30,7 @@ $notice=storefrontDom($html)->query('//*[@role="status" and contains(@class,"dom
 expect($notice!==null,'Customer sees the uncertain registration notice');
 expect(!str_contains($html,'Ask Enom')&&!str_contains($html,'You can record'),'Customer view has no staff registrar instruction');
 expect($hasDeadline($notice->textContent),'Customer sees the real PT deadline');
-expect(str_contains($notice->getAttribute('class'),'domains-notice--info'),'Waiting for our registrar check asks no customer action');
+expect(str_contains($notice->getAttribute('class'),'domains-notice--prog'),'Waiting for our registrar check asks no customer action');
 // A renewal waiting on the registrar's answer is called a renewal, not a registration (renewal-uncertain R1).
 require_once __DIR__.'/Support/renewal-attempts.php';
 // Restore the original row afterwards.
@@ -45,5 +45,5 @@ same('uncertain',$result->state,'No fabricated completion');same(null,($result->
 // Once the usual wait is over, the customer notice still asks for nothing urgent; its words are checked on the page.
 $waitClock=app(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class);$waitClock->instant=(new DateTimeImmutable(($result->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']))->modify('+25 hours');
 $late=Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::forCustomer($result);
-same('info',$late['tone'],'A passed wait still asks the customer for nothing urgent');
+same('prog',$late['tone'],'A passed wait still asks the customer for nothing urgent');
 $nativeSuccessful=true;echo "Native local status stop explains next step and real PT time.\n";

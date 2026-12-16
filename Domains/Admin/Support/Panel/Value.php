@@ -69,7 +69,7 @@ final class Value implements Htmlable
     /** The Demo tag that belongs after the first line, beside the name it marks. */
     public function tagged(?\Illuminate\Support\HtmlString $tag): self
     { return $tag === null ? $this : new self($this->kind, $this->word, $this->tone, $this->fact, $this->sub, $this->reader, $this->record, $this->extra, $this->state, $this->subAt, $tag, $this->labelled, $this->note); }
-    /** The first line only, for a list cell (P-TBL-7) whose reason repeats on every row and is on the record's page. */
+    /** The first line only, for a list cell whose reason repeats on every row and is on the record's page. */
     public function line(): self
     { return new self($this->kind, $this->word, $this->tone, $this->fact, null, $this->reader, $this->record, [], $this->state, null, $this->tag); }
     public function toHtml(): string { return view('domains::components.panel.value', ['value' => $this])->render(); }

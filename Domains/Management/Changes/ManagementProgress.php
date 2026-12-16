@@ -117,7 +117,7 @@ final class ManagementProgress
         // What staff read in place of $text, which speaks to the customer.
         $outcome=$pending||$replaced||$op->state==='succeeded'?null:ManagementEvidence::outcome($op)??RequestStatus::UNCONFIRMED;
         $row=['id'=>(int)$op->id,'pending'=>$pending,'slow'=>$slow,'text'=>$text,'settled'=>$settled,'outcome'=>$outcome,'replaced'=>$replaced,
-            ...($refused?['tone'=>'bad','support'=>true]:[]),...($slow&&$unconfirmedEmail?['tone'=>'warning']:[])];
+            ...($refused?['tone'=>'err','support'=>true]:[]),...($slow&&$unconfirmedEmail?['tone'=>'warning']:[])];
         return $row;
     }
 

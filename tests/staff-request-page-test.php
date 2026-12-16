@@ -335,7 +335,7 @@ foreach (['on_hold'=>'Under review','in_progress'=>'Checking'] as $key=>$word) {
 }
 same([],$parity,'Every row the request Status filter keeps reads that status');
 ksort($seen); same(['off'=>['in_progress'],'on'=>['on_hold']],$seen,'The list reads the switches as they were when it started');
-// P-TBL-7: a note may shorten, so every nonempty note links to the record that shows it in full; an empty note is no link.
+// A note may shorten, so every nonempty note links to the record that shows it in full; an empty note is no link.
 $list=Livewire::actingAs(Auth::user())->test(ListOperations::class)->set('tableRecordsPerPage',100);$table=$list->instance()->getTable();$noteColumn=$table->getColumns()['note'];$cell=null;
 foreach ($list->instance()->getTableRecords() as $record) {
     $cell=$noteColumn->record($record);$text=trim(html_entity_decode(strip_tags((string)$cell->getState())));

@@ -1,6 +1,6 @@
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. The head of a domain store page (prices, register, transfer): the same customer
-     head as every other page (DESIGN.md P-LAY-12), with "Domains >" crumbs when the visitor has a domain list to go back to,
-     then one lede line. Register and Transfer share one title, "Get a domain", and their tab row (P-LAY-11). --}}
+     head as every other page, with "Domains >" crumbs when the visitor has a domain list to go back to,
+     then one lede line. Register and Transfer share one title, "Get a domain", and their tab row. --}}
 @php($listed = auth()->check() && \Paymenter\Extensions\Servers\Domains\Http\DomainList::reachable() && \Illuminate\Support\Facades\Route::has('domains.domains.index'))
 <div class="domains-store-head">
 @php($hasSteps = isset($step) && view()->exists('components.steps'))

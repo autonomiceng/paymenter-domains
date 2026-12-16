@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Filament\Actions\Action;
 use Filament\Tables\Table;
 /** A staff table carries data-piece="table"; its empty state draws inside it. An empty staff table says so in one short line,
- * with its next step as an action. A search or filter that hid the rows says so, with Clear filters (P-TBL-10). */
+ * with its next step as an action. A search or filter that hid the rows says so, with Clear filters. */
 final class EmptyTable
 {
     /** @param ?\Closure():?string $blocked a heading that takes over, such as rows that can't be read */

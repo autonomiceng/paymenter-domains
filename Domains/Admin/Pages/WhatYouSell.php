@@ -562,7 +562,7 @@ class WhatYouSell extends Page implements HasTable
                 ->visible(fn()=>$this->emptyHeading()===self::NOT_FOR_SALE)->action(fn()=>$this->removeTableFilter('for_sale')),
                 Action::make('clear')->label(fn()=>$this->show()!==null||$this->otherFilters()||$this->switchedOn('for_sale')?'Clear filters':'Clear search')->color('gray')
                 ->visible(fn()=>$this->narrowed()&&!$this->focused())->action(function():void {$this->removeTableFilters();$this->resetTableSearch();})])
-            // The heading and its next step read as one line (DESIGN.md P-TBL-10), so the empty state's Clear filters is the one clear button.
+            // The heading and its next step read as one line, so the empty state's Clear filters is the one clear button.
             ->filtersRemoveAllAction(fn(Action $action)=>$action->hidden(fn()=>$this->getTableRecords()->isEmpty()))
             // Merged, so the panel skin's table class stays and this head matches every other table.
             ->extraAttributes(['class'=>'domains-sell-table'],merge:true)

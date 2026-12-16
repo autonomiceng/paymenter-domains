@@ -149,7 +149,7 @@ class ViewDomain extends RecordDetailPage
         return [\Paymenter\Extensions\Servers\Domains\Admin\Support\DepartureConfirm::action($d),$this->approveComplimentaryCost($d),self::complimentaryRenewal($d),...(($this->notice()['sync']??false)?[]:[$this->sync_nowAction()]),...AcquisitionActions::make($d),...AcquisitionPaymentReview::actions($d),$this->customerView($d)];
     }
     /** A held order's Release hold and Cancel and refund, the same actions as its request page. They act on that request,
-     * so they sit on its own row under the Registration notice, which keeps its one link (P-NTC-5, P-ACT-9, P-ACT-11). */
+     * so they sit on its own row under the Registration notice, which keeps its one link. */
     private static function heldOrderRow(Domain $d): ?Row
     {
         $op=$d->operations()->whereIn('action',['register','transfer'])->where('authority_generation',$d->authority_generation)->where('account_fingerprint',$d->account_fingerprint)->where('state','held')->latest('id')->first();
@@ -293,7 +293,7 @@ class ViewDomain extends RecordDetailPage
         $this->pageNotices=array_values(array_filter([$this->heldNotice,$notices['Read']??null]));
         if ($suspected && isset($notices['Registration'])) { $notices['Registration']->target(); }
         $this->heldNotice??=($suspected?(isset($placed['Registration'])?($notices['Registration']??null):null):($heldIn!==null?($notices[$heldIn]??null):null));
-        // An open account hold opens Billing, with Release hold beside it (P-ACT-11), and Billing leads the page so the hold is seen first.
+        // An open account hold opens Billing, with Release hold beside it, and Billing leads the page so the hold is seen first.
         $money=$this->accountHolds($d); $this->transferHoldNotice=$money[0]??null;
         if ($money!==[]) { $placed=['Billing'=>$placed['Billing']??[]]+$placed; }
         $sections=[];
@@ -384,14 +384,14 @@ class ViewDomain extends RecordDetailPage
         if ($entries===[]) { return [Section::make('Activity',[Row::make('History',Value::state(State::NotSet,Reader::Staff,'No history yet.'))])]; }
         return [Section::make('Activity',[DomainHistory::trace($d,array_slice($entries,0,Sheet::RAIL_STEPS),DomainNotices::headRequest($d,$this->status(),$this->edits()['request'],$this->notice()),$this->said(),$renewals)])];
     }
-    /** Every open account hold in Billing, the first as its notice, each with Release hold when this reader may release it (P-ACT-11). @return list<Row> */
+    /** Every open account hold in Billing, the first as its notice, each with Release hold when this reader may release it. @return list<Row> */
     private function accountHolds(Domain $d): array
     { return \Paymenter\Extensions\Servers\Domains\Admin\Support\AccountMoneyHoldActions::notices($d,fn(string $name)=>($a=$this->cachedActions[$name]??null)?->isVisible()?$a:null); }
     /** The notice that says why changes are held, so the rows it blocks point to it. */
     private ?Row $heldNotice=null;
     private ?Row $transferHoldNotice=null;
     /** The request that holds changes, in its own word: Checking or Delayed while its checks are scheduled, Under review once
-     * staff must record the registrar's answer. Names both held sections and links the request (P-NTC-5 page form, P-ACT-8). */
+     * staff must record the registrar's answer. Names both held sections and links the request. */
     private function requestHold(Domain $d, ?int $request): ?Row
     {
         $op=$request===null?null:\Paymenter\Extensions\Servers\Domains\Models\Operation::find($request);

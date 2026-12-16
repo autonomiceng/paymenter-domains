@@ -366,7 +366,7 @@ class Storefront
         $wait = in_array($reason, ['transfer_creation_lock', 'transfer_previous_lock', 'transfer_pending'], true);
         $action = in_array($reason, ['transfer_locked', 'transfer_redemption', 'transfer_pending_delete'], true);
         return [...$base, 'status' => !$known ? 'transfer_unconfirmed' : ($wait ? 'transfer_wait' : 'transfer_refused'),
-            'refusalTone' => $reason === 'transfer_pending' ? 'info' : (($action || $wait) ? 'warn' : 'muted'), 'message' => $message, 'register' => $reason === 'transfer_not_registered',
+            'refusalTone' => $reason === 'transfer_pending' ? 'prog' : (($action || $wait) ? 'warn' : 'off'), 'message' => $message, 'register' => $reason === 'transfer_not_registered',
             'support' => !$known || in_array($reason, ['local_unavailable', 'ending', TransferPrecheck::ENDING_REFUSED, 'transfer_maximum_term', 'premium', 'premium_name'], true)];
     }
 

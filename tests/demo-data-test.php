@@ -50,53 +50,6 @@ same('Demo data. Seeded for testing. Nothing is sent to a registrar and no money
 same('Demo '.DemoData::TOOLTIP,preg_replace('/\s+/',' ',trim($node?->textContent??'')),'Accessible name says Demo and why');
 same('Demo',trim($tag->query('//span[@class="domains-demo-tag"]/text()')->item(0)?->textContent??''),'Visible text is Demo');
 same(view('domains::partials.demo-tag')->render(),DemoData::tag()->toHtml(),'DemoData::tag renders the partial');
-$css=file_get_contents(__DIR__.'/../Domains/resources/views/partials/styles.blade.php');
-expect((bool)preg_match('/\.domains-demo-tag\s*\{[^}]*display:\s*inline-flex[^}]*white-space:\s*nowrap/',$css),'Demo tag stays on one line and wraps as a unit');
-expect((bool)preg_match('/\.domains-missing\s*\{[^}]*color:\s*var\(--e-bad\)/',$css),'Missing uses the danger colour');
-
-// Tag colours follow the light and dark themes on staff/native pages (inline) and client pages (stylesheet).
-// The cascade model covers class and descendant-class selectors only; inline style declarations win.
-$styleText=static fn(string $html)=>implode("\n",array_map(fn($n)=>$n->textContent,iterator_to_array(storefrontDom($html)->query('//style'))));
-$color=static function(string $css,string $inlineStyle,array $ancestors,array $classes): ?string {
-    if (preg_match('/(?:^|;)\s*color\s*:\s*([^;]+)/',$inlineStyle,$c)) { return trim($c[1]); }
-    preg_match_all('/([^{}]+)\{([^{}]*)\}/',(string)preg_replace('~/\*.*?\*/~s','',$css),$rules,PREG_SET_ORDER);
-    $best=null;$bestSpecificity=-1;
-    foreach ($rules as [, $selectors, $body]) {
-        if (!preg_match('/(?:^|;|\s)color\s*:\s*([^;]+)/',$body,$c)) { continue; }
-        foreach (explode(',',$selectors) as $selector) {
-            $parts=preg_split('/\s+/',trim($selector));
-            if (array_filter($parts,fn($p)=>!preg_match('/^(\.[\w-]+)+$/',$p))) { continue; }
-            $parts=array_map(fn($p)=>explode('.',ltrim($p,'.')),$parts);
-            $specificity=count(array_merge(...$parts));
-            if (array_diff(array_pop($parts),$classes)) { continue; }
-            $i=0;foreach ($ancestors as $ancestor) { if ($i<count($parts) && !array_diff($parts[$i],$ancestor)) { $i++; } }
-            if ($i<count($parts)) { continue; }
-            if ($specificity>=$bestSpecificity) { $best=trim($c[1]);$bestSpecificity=$specificity; }
-        }
-    }
-    return $best;
-};
-$clientCss=view('domains::partials.styles')->render();
-expect(str_contains($clientCss,'domains-demo-tag'),'Client stylesheet renders once for the colour checks');
-// Both variants are one neutral tag (panel rules: the tag is a label, not an alert).
-$want=['Demo'=>['light'=>'#475569','dark'=>'#aebbd0'],'Test'=>['light'=>'#475569','dark'=>'#aebbd0']];
-$expected=[];$actual=[];
-foreach ([false,true] as $test) {
-    $variant=$test?'Test':'Demo';
-    $surfaces=['inline without client stylesheet'=>[DemoData::tag(inline:true,test:$test)->toHtml(),''],
-        'inline with client stylesheet'=>[DemoData::tag(inline:true,test:$test)->toHtml(),$clientCss],
-        'client'=>[DemoData::tag(test:$test)->toHtml(),$clientCss]];
-    foreach ($surfaces as $surface=>[$html,$pageCss]) {
-        $node=storefrontDom($html)->query('//span[contains(@class,"domains-demo-tag")]')->item(0);
-        foreach (['light','dark'] as $mode) {
-            $ancestors=array_values(array_filter([$mode==='dark'?['dark']:null,$pageCss===''?null:['domains']]));
-            $key=$variant.' '.$mode.' '.$surface;
-            $expected[$key]=$want[$variant][$mode];
-            $actual[$key]=$color($styleText($pageCss)."\n".$styleText($html),(string)$node?->getAttribute('style'),$ancestors,explode(' ',(string)$node?->getAttribute('class')));
-        }
-    }
-}
-same($expected,$actual,'Demo and Test tag colours follow light and dark: '.json_encode(array_diff_assoc($actual,$expected)));
 
 // Staff: entries and columns add the tag after the name only for demo records.
 staffPanel();

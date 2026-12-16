@@ -12,13 +12,13 @@
     $choices = $registration && $state === 'available' && !$replace ? $result['facts']->years() : [];
     $formId = 'domains-order-'.$result['domain'];
     [$label, $tone] = match ($state) {
-        'available' => ['Available', 'ok'], 'transferable' => $registration ? ['Taken', 'muted'] : ['Can transfer', 'ok'],
-        'transfer_quote' => ['By request', 'muted'],
-        'taken' => ['Taken', 'muted'], 'transfer_refused' => ['Can’t transfer', $result['refusalTone'] ?? 'muted'],
-        'transfer_wait' => ['Wait to transfer', $result['refusalTone'] ?? 'warn'], 'transfer_unconfirmed' => ['Couldn’t check', 'muted'],
-        'premium' => ['Premium name', 'muted'], 'held' => ['Not available', 'muted'],
+        'available' => ['Available', 'ok'], 'transferable' => $registration ? ['Taken', 'off'] : ['Can transfer', 'ok'],
+        'transfer_quote' => ['By request', 'off'],
+        'taken' => ['Taken', 'off'], 'transfer_refused' => ['Can’t transfer', $result['refusalTone'] ?? 'off'],
+        'transfer_wait' => ['Wait to transfer', $result['refusalTone'] ?? 'warn'], 'transfer_unconfirmed' => ['Couldn’t check', 'off'],
+        'premium' => ['Premium name', 'off'], 'held' => ['Not available', 'off'],
         'busy' => ['Try again in a moment', 'warn'],
-        'idle' => ['Checking', 'muted'], 'in_cart' => ['In your cart', 'ok'], default => ['Couldn’t check', $registration ? 'bad' : 'warn'],
+        'idle' => ['Checking', 'off'], 'in_cart' => ['In your cart', 'ok'], default => ['Couldn’t check', $registration ? 'err' : 'warn'],
     };
     $statusClass = 'domains-badge domains-status domains-tone-'.$tone;
     if (!$registration && in_array($state, ['error', 'transfer_unconfirmed'], true)) { $statusClass = 'domains-result-label'; }
@@ -30,7 +30,7 @@
             @if ($registration)
                 {{ \Paymenter\Extensions\Servers\Domains\Support\DemoData::label(false, true) }}
             @else
-                <span class="domains-badge domains-tone-muted">Test</span>
+                <span class="domains-badge domains-tone-off">Test</span>
             @endif
         @endif
     </div>
