@@ -62,7 +62,8 @@ class Row extends Component implements HasEmbeddedView
     {
         if (count($actions) > self::MAX_ACTIONS) { throw new \InvalidArgumentException('A row has at most '.self::MAX_ACTIONS.' actions.'); }
         if ($this->kind === 'notice' && count($actions) > 1) { throw new \InvalidArgumentException('A notice has at most one action.'); }
-        $this->controls = array_values($actions);
+        // One size for every row action, so no caller's button stands taller than its neighbours.
+        $this->controls = array_map(static fn (Action $action): Action => $action->size('sm'), array_values($actions));
         $this->holdBlocked();
         // The actions' key follows the row's key, so a row keyed after its actions still names them by its own key.
         return $this->schema($actions === [] ? [] : [Actions::make($this->controls)->key(fn (): string => $this->getKey(false).'-actions')]);

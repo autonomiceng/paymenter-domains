@@ -237,8 +237,7 @@ class ViewDomain extends RecordDetailPage
     { return Sheet::button(OperationActions::scheduledReads($this->getRecord())[0]??Action::make('resume_observation')->hidden()); }
     public function notice_reviewAction(): Action
     { return Sheet::button(NoticeReview::action($this->getRecord())); }
-    /** The sheet. An active domain leads with its registrar records, as in the approved mock; other states lead with
-     * registration and billing. */
+    /** The sheet: registrar records, then registration, renewal and billing, in every state. A state adds notices and rows. */
     protected function sections(): array
     {
         $this->cacheHoldingActions();
@@ -293,9 +292,8 @@ class ViewDomain extends RecordDetailPage
         $this->pageNotices=array_values(array_filter([$this->heldNotice,$notices['Read']??null]));
         if ($suspected && isset($notices['Registration'])) { $notices['Registration']->target(); }
         $this->heldNotice??=($suspected?(isset($placed['Registration'])?($notices['Registration']??null):null):($heldIn!==null?($notices[$heldIn]??null):null));
-        // An open account hold opens Billing, with Release hold beside it, and Billing leads the page so the hold is seen first.
+        // An open account hold opens Billing, with Release hold beside it.
         $money=$this->accountHolds($d); $this->transferHoldNotice=$money[0]??null;
-        if ($money!==[]) { $placed=['Billing'=>$placed['Billing']??[]]+$placed; }
         $sections=[];
         foreach ($placed as $title=>$labels) {
             $rows=[];
@@ -304,8 +302,7 @@ class ViewDomain extends RecordDetailPage
             $notice=$title==='Billing'&&$money!==[]?$money:array_filter([$notices[$title]??null]);
             $sections[]=Section::make($title,[...$notice,...($held?[$held]:[]),...$rows]);
         }
-        $records=[$this->recordFamilies($d,$facts,$edits,$notices['Registrar records']??null)];
-        return $d->status==='active'&&$money===[]?[...$records,...$sections]:[...$sections,...$records];
+        return [$this->recordFamilies($d,$facts,$edits,$notices['Registrar records']??null),...$sections];
     }
     /** @return array{0: ?int, 1: ?int} First definite absence and last definite recheck. */
     private static function departureReadTimes(Domain $d, ?int $latest): array
