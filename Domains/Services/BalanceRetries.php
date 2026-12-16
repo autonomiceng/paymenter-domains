@@ -51,10 +51,14 @@ final class BalanceRetries
     }
     public static function candidate(Operation $op): bool
     { return self::pending($op)&&AcquisitionRetryProof::balanceAdmissionReason($op)===null; }
+    /** A failed read, or our rate guard during its retry, retries on the read schedule. */
+    private static function readHold(Operation $op): bool
+    { return in_array($op->safe_code,self::READ_CODES,true)||self::reads($op)>0&&$op->safe_code==='write_rate_limited'; }
+    /** Transfers retry only failed reads, except Enom TEST transfers, which also wait for TEST funds. */
     private static function supported(Operation $op): bool
     {
-        return $op->action==='register'||$op->action==='transfer'&&$op->registrar_key==='enom'
-            &&Account::where('server_id',$op->server_id)->value('environment')==='test';
+        return $op->action==='register'||$op->action==='transfer'&&(self::readHold($op)||$op->registrar_key==='enom'
+            &&Account::where('server_id',$op->server_id)->value('environment')==='test');
     }
     /** Called with the domain and operation locked, after a definitely-unsent finish. */
     public static function held(Operation $op,\DateTimeImmutable $now,?Money $cost=null,bool $confirmedShortfall=false): bool
@@ -64,7 +68,7 @@ final class BalanceRetries
             || !self::supported($op) || !AcquisitionRetryProof::balanceRefusalRetryable($op)) { return false; }
         $retry=BalanceRetry::held($op,$now,$cost);
         // Tries cannot bound reads: a long balance wait says nothing about read health, and a balance answer proves it.
-        $reads=self::reads($op);$read=in_array($op->safe_code,self::READ_CODES,true)||$reads>0&&$op->safe_code==='write_rate_limited';
+        $reads=self::reads($op);$read=self::readHold($op);
         $reads=$read?$reads+1:(in_array($op->safe_code,self::BALANCE_CODES,true)?0:$reads);$stopped=$read&&$reads>=self::READ_LIMIT&&!self::slowReads($op,$reads);
         $policy=[...$op->policy,'balance_retry'=>$retry->record];unset($policy['read_retries']);if($reads>0){$policy['read_retries']=$reads;}
         Operations::apply($op, OperationEvent::Note, ['policy'=>$policy,'safe_code'=>$stopped&&$op->safe_code==='write_rate_limited'?'registrar_read_failed':$op->safe_code]);

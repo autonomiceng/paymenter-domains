@@ -99,15 +99,16 @@ same(['held','premium_name',1],[$r->state,$r->safe_code,count(($r->acquisitionAt
 $act($r,'refund');same('rejected',$r->fresh()->state,'Cancel works after a local deferral');
 expect(OperationTerminalProof::safe($r->fresh(),$r->domain->fresh()),'A deferral keeps the terminal proof');
 same(1,App\Models\Credit::where('user_id',$user->id)->where('currency_code','USD')->count(),'Credit stays on one row');
-// No automatic retry here, so the failed read has to keep a Release that works.
-$op=$newTransfer(placeholderComFixtureName('refuse-unsupported-placeholder.com'),1);$makeTransfer(1);$state->calls=[];$state->reads=0;$state->premium=null;$r=$engine->execute($op->id);$state->premium=false;
-same(['held','registrar_read_failed'],[$r->state,$r->safe_code],'An unsupported transfer keeps its read cause');expect(!BalanceRetries::pending($r),'No retry is promised for it');
-$act($r,'release');same('queued',$r->fresh()->state,'Release readmits a transfer with no automatic retry');same(($r->acquisitionAttempt()?->attempt() ?? [])['claim_key'],($r->fresh()->acquisitionAttempt()?->attempt() ?? [])['claim_key'],'Release keeps the claim audit');
-$makeTransfer(1);$state->premium=null;$r=$engine->execute($op->id);same(['held','registrar_read_failed'],[$r->state,$r->safe_code],'The released order really runs its checks again');$state->premium=false;
-// The same transfer as an old catch-all hold: no automatic look here, so the words and Release say so.
+// A failed transfer read retries by itself on the read schedule, as a registration's does.
+$op=$newTransfer(placeholderComFixtureName('refuse-read-placeholder.com'),1);$makeTransfer(1);$state->calls=[];$state->reads=0;$state->premium=null;$r=$engine->execute($op->id);$state->premium=false;
+same(['held','registrar_read_failed'],[$r->state,$r->safe_code],'A failed transfer read keeps its read cause');expect(BalanceRetries::pending($r),'The failed read retries by itself');
+// An old catch-all hold on a transfer gets no automatic look, so the words and Release say so.
+$op=$newTransfer(placeholderComFixtureName('refuse-legacy-placeholder.com'),1);$makeTransfer(1);$state->calls=[];$state->reads=0;$state->funds='1.00';$r=$engine->execute($op->id);$state->funds='100.00';
+same(['held','registrar_balance_insufficient'],[$r->state,$r->safe_code],'The transfer is held before any send');
 Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$op->id)->update(['safe_code'=>'write_acceptance_required']);$r=$op->fresh();
 Illuminate\Support\Facades\Auth::setUser($staff);$notice=RequestFacts::notice($r);same(['Not sent: reason not saved.','release',null],[$notice['title'],$notice['action'],$notice['link']??null],'An old hold with no automatic look claims no cause');
-$act($r,'release');$makeTransfer(1);$state->available=false;$r=$engine->execute($op->id);same(['held','name_unavailable'],[$r->state,$r->safe_code],'Release finds the real answer');$state->available=true;
+$act($r,'release');same('queued',$r->fresh()->state,'Release readmits the transfer');same(($r->acquisitionAttempt()?->attempt() ?? [])['claim_key'],($r->fresh()->acquisitionAttempt()?->attempt() ?? [])['claim_key'],'Release keeps the claim audit');
+$makeTransfer(1);$state->available=false;$r=$engine->execute($op->id);same(['held','name_unavailable'],[$r->state,$r->safe_code],'Release finds the real answer');$state->available=true;
 
 // A paid NameSilo transfer with a saved code can be reviewed during an open funds wait.
 $restoreWait = nativeFixtureCheckpoint();

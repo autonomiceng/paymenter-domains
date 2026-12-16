@@ -11,7 +11,7 @@ $assertTransferGuards(1);
 $assertTransferDispatch(1);
 // A contact read with no reply retries by itself on the read schedule, then sends without staff.
 $op = $newTransfer(placeholderComFixtureName('transfer-contact-read-retry-placeholder.com'), 1);
-$makeTransfer(1); $state->calls = []; $state->contactReadLost = true;
+$makeTransfer(1); $state->calls = []; $state->mode = ''; $state->contactReadLost = true;
 $held = $engine->execute($op->id); $state->contactReadLost = false;
 same(['held', 'registrar_read_failed', ['step' => 'contact', 'cause' => 'no_reply']],
     [$held->state, $held->safe_code, $held->policy['read_failure'] ?? null], 'A lost contact read holds as a failed check');
