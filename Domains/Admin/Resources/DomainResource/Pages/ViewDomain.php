@@ -237,7 +237,7 @@ class ViewDomain extends RecordDetailPage
     { return Sheet::button(OperationActions::scheduledReads($this->getRecord())[0]??Action::make('resume_observation')->hidden()); }
     public function notice_reviewAction(): Action
     { return Sheet::button(NoticeReview::action($this->getRecord())); }
-    /** The sheet: registrar records, then registration, renewal and billing, in every state. A state adds notices and rows. */
+    protected function sectionOrder(): array { return ['Departure','Registrar records','Registration','Renewal','Contacts and DNS','Billing']; }
     protected function sections(): array
     {
         $this->cacheHoldingActions();

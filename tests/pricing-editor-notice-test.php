@@ -74,7 +74,7 @@ $published=$prices();
 foreach($edit->get('data.plan') as $planKey=>$plan){foreach($plan['pricing'] as $priceKey=>$price){
     $edit->set('data.plan.'.$planKey.'.pricing.'.$priceKey.'.price','19.00');
 }}
-$edit->call('save');
+$edit->call('save')->assertSuccessful()->assertNotNotified('Price change refused');
 same($published,$prices(),'The read-only native plan editor keeps the published prices');
 // A fixed product setting is refused on the page as a notification and saves nothing.
 $edit=Livewire::actingAs($u)->test(App\Admin\Resources\ProductResource\Pages\EditProduct::class,['record'=>$product->id])->set('data.hidden',!$product->hidden);
@@ -82,7 +82,7 @@ $edit->call('save')->assertSuccessful()->assertNotified('Product change refused'
 same((bool)$product->hidden,(bool)$product->fresh()->hidden,'A refused product setting is not saved');
 // Product editors may lack Domains rights; the fix line must match fresh action permissions.
 $ask='Ask staff who can open this TLD';
-$direct='Open .'.$tlds[0]->tld;
+$direct='href="'.e(Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource::getUrl('view',['record'=>$tlds[0]->id])).'"';
 foreach([
     [[],true],
     [[Staff::POLICY],false],
@@ -97,8 +97,8 @@ foreach([
     Auth::setUser($u);$u->load('role');
     Illuminate\Support\Facades\DB::table('roles')->where('id',$u->role_id)->update(['permissions'=>json_encode(array_values(array_diff($permissions,$revoked)))]);
     $nativeNotice=$shown(PricingEditorNotice::render($product->fresh()));
-    expect(str_contains($nativeNotice,$canEdit?$direct:$ask),'Native recovery matches fresh edit permissions');
-    expect(!str_contains($nativeNotice,$canEdit?$ask:$direct),'Native recovery omits the unavailable instruction');
+    same(!in_array(Staff::VIEW,$revoked,true),str_contains($nativeNotice,$direct),'Staff who can view the TLD get its link');
+    same($canEdit?0:1,substr_count($nativeNotice,$ask),'Staff who cannot change its prices are told whom to ask, once');
     Illuminate\Support\Facades\DB::table('roles')->where('id',$u->role_id)->update(['permissions'=>json_encode($permissions)]);
 }
 $hosting=App\Models\Product::create(['name'=>'Ordinary','slug'=>'ordinary','category_id'=>$product->category_id,'allow_quantity'=>'combined']);

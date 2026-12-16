@@ -21,6 +21,8 @@ $on = Value::plain(Plain::On);
 expect($fails(static fn () => Row::make(' ', $on)), 'A row needs its label');
 expect($fails(static fn () => Row::make('Lock', $on)->actions($act('a'), $act('b'), $act('c'))), 'A row has at most two actions');
 expect(!$fails(static fn () => Row::make('Lock', $on)->actions($act('a'), $act('b'))), 'Two actions fit');
+$button = $act('held')->button(); Row::make('Held order', $on)->actions($button);
+same([Filament\Support\Enums\Size::Small, true], [$button->getSize(), $button->isOutlined()], 'Every row button is drawn small and outlined');
 expect($fails(static fn () => Row::notice('paused', $on)), 'A notice starts with a state');
 expect($fails(static fn () => Row::notice('paused', Value::state(State::OrdersPaused, Reader::Staff))->actions($act('a'), $act('b'))), 'A notice has one action');
 expect($fails(static fn () => Row::make('Lock', $on)->running($on)) && $fails(static fn () => Row::make('Lock', $on)->result(Value::fact(Fact::count(2)))), 'Live and result lines are states');

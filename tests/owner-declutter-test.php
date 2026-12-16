@@ -35,6 +35,8 @@ same(1,$dom->query('//dialog[@id="confirm-nameservers"]//div[dt="Current"][@hidd
 same(implode("\n",$siteServers),$dom->query('//form[@data-default-servers]')->item(0)?->getAttribute('data-default-servers'),'Default list ready to fill the textarea');
 $fill=$dom->query('//button[@data-fill-defaults]')->item(0);
 same(['submit','fill_site_default','1'],[$fill->getAttribute('type'),$fill->getAttribute('name'),$fill->getAttribute('value')],'Use site defaults resolves the explicit nameservers without script');
+preg_match('/\*\*(Use [^*]+ nameservers)\*\*/',(string)file_get_contents(Paymenter\Extensions\Servers\Domains\Services\OwnerHelp::path()),$named);
+expect(isset($named[1])&&preg_match('/\A'.str_replace('\.\.\.','.+',preg_quote($named[1],'/')).'\z/',trim($fill->textContent))===1,'Help names the fill button as the page draws it');
 expect($fill->hasAttribute('formnovalidate'),'Defaults can fill an empty field without attempting a save');
 same(1,$dom->query('//li[@id="nameservers"]//dialog[@id="edit-nameservers"]//button[contains(@class,"domains-btn--primary")][not(ancestor::dialog[@data-confirm-dialog])]')->length,'One primary Save button');
 same(0,$dom->query('//input[@name="use_default"]')->length,'No registrar-reset flag exists in the form');

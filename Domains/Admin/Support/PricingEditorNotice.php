@@ -92,8 +92,9 @@ final class PricingEditorNotice
                 $recovery=$step['next']?:null;
             }
         }
-        $fix=self::priceStep();
-        $open=$tld&&$fix===self::PRICE_STEP?Sheet::link('open_tld','Open .'.$tld->tld,TldResource::getUrl('view',['record'=>$tld->id]))->toHtml():null;
-        return view('domains::admin.pricing-editor-notice',['status'=>$status,'recovery'=>$recovery,'fix'=>$fix,'open'=>$open])->render();
+        // Anyone who can view the TLD gets its link; only staff who can't change its prices are told whom to ask.
+        $open=$tld&&TldResource::canView($tld)?Sheet::link('open_tld','Open .'.$tld->tld,TldResource::getUrl('view',['record'=>$tld->id]))->toHtml():null;
+        $ask=($fix=self::priceStep())===self::PRICE_STEP?null:$fix;
+        return view('domains::admin.pricing-editor-notice',['status'=>$status,'recovery'=>$recovery,'ask'=>$ask,'open'=>$open])->render();
     }
 }

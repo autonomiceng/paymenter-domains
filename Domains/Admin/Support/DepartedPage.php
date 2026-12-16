@@ -80,9 +80,7 @@ final class DepartedPage
         $service = Row::make('Service', Value::state(State::Cancelled, Reader::Staff, $d->domain.' registration, Service #'.$d->service_id.'.'))
             ->actions(Sheet::link('departed_service', 'Open service', $serviceUrl));
         $billing = Section::make('Billing', [...$holds, ...($customer ? [$customer] : []), $service]);
-        // An open account hold leads the page, so it is seen before the saved departure.
-        $saved = [Section::make('Departure', $rows), Section::make('Registration', $registration)];
-        return $holds === [] ? [...$saved, $billing] : [$billing, ...$saved];
+        return [Section::make('Departure', $rows), Section::make('Registration', $registration), $billing];
     }
     private static function staff(array $r): string
     {
