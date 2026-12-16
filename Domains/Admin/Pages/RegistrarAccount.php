@@ -13,6 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{AccountChecklist,LiveActivationAction,PaidUncertainty,PriceFreshnessAction,RegistrarFacts,RegistrarPage,RegistrarRows,SettingsActions,Sheet,TldFacts};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{DetailPage,Section};
 use Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness;
@@ -63,7 +64,9 @@ class RegistrarAccount extends DetailPage
     {
         Staff::requireView();$s = $this->server();$a = $this->record();
         if (!$a) {
-            return [Section::make('Account', [...$this->notice('account'), RegistrarRows::row(['label' => 'Registrar', 'value' => null, 'tone' => null, 'cause' => 'Account not set up yet. Use Connect account.']),
+            $checks = app(StaffSettingsWrites::class)->connectionAvailable();
+            $cause = $checks ? null : 'Ask your site admin to enable registrar connection checks.';
+            return [Section::make('Account', [...$this->notice('account'), Row::make('Registrar', Value::state(State::NotSet, Reader::Staff, $cause)),
                 Row::make('Domains', Value::fact(Fact::count(Domain::where('server_id', $s->id)->count())))], null, 'account')];
         }
         $rows = [...$this->checklist($a), 'WHOIS privacy' => self::whois($a)];
@@ -122,9 +125,6 @@ class RegistrarAccount extends DetailPage
             if ($label === AccountStatus::SET['not_selling'][0] && $status['reason'] !== null && $a) {
                 $items[] = [State::NotForSale, $status['reason'], AccountChecklist::notSelling($a, (string) $status['reason'])['buttons'][0] ?? null];
             }
-        }
-        // The catalogue gap concerns sales; a page with no account yet has only its Account section to say it in.
-        if ($section === ($a ? 'sales' : 'account')) {
             foreach (\Paymenter\Extensions\Servers\Domains\Admin\Support\CatalogueSalesNotice::lines() as $line) { $items[] = [State::NeedsReview, $line, null]; }
         }
         if ($section === 'paid-orders') {

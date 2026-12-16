@@ -40,7 +40,6 @@ class RegistrarSetup extends QueryListPage
         $resource=\App\Admin\Resources\ServerResource::class;
         if(self::resourceUrl($resource,'create')===null||!$resource::canCreate()){return [];}
         return [Action::make('add_account')->label('Add registrar account')->modalHeading('Add registrar account?')
-            ->modalDescription('Name the account. Next, on its page, use Connect account to choose the registrar and enter its API key.')
             ->schema([\Filament\Forms\Components\TextInput::make('name')->label('Name')->placeholder('Enom live account')->required()->maxLength(255)])
             ->modalSubmitActionLabel('Add')
             ->action(function(array $data)use($resource):void {
@@ -49,11 +48,11 @@ class RegistrarSetup extends QueryListPage
                 $server=Server::create(['name'=>$name,'extension'=>'Domains','type'=>'server','enabled'=>true]);
                 try{
                     \App\Helpers\ExtensionHelper::call($server,'enabled',[$server]);
-                    \Filament\Notifications\Notification::make()->success()->title('Registrar account added')->body('Use Connect account to finish.')->send();
+                    \Filament\Notifications\Notification::make()->success()->title('Registrar account added')->send();
                 }catch(\Throwable $e){
                     report($e);
                     \Filament\Notifications\Notification::make()->warning()->title('Registrar account added; setup failed')
-                        ->body('The account was saved. Ask your site admin to finish Domains setup, then use Connect account.')->send();
+                        ->body('Ask your site admin to finish Domains setup.')->send();
                 }
                 $this->redirect(RegistrarAccount::getUrl(['account'=>$server->id]));
             })];

@@ -114,7 +114,9 @@ fixtureClearBusinessChoice(SiteDnsDefault::KEY);DB::table('domains_dns_templates
 config(['domains.site_dns_default.nameservers'=>null]);
 \Livewire\Livewire::actingAs($viewer)->test($page)->assertSee('Ask staff who can change the default nameservers.')->assertDontSee('Choose a template in Domains > DNS templates');
 $empty=\Livewire\Livewire::actingAs($manager)->test($page)->mountAction('siteDefault')->call('$refresh');
-expect(str_contains(html_entity_decode(implode('', $empty->effects['partials']??[]).$empty->html(),ENT_QUOTES),'Lists templates that are on and that every connected registrar accepts. To add one, use Add DNS template.'),'Empty selector explains which templates it lists and how to add one');
+$picker=$empty->instance()->getSchema($empty->instance()->getMountedActionSchemaName())->getComponentByStatePath('profile');
+same([],$picker->getOptions(),'Disabled templates cannot be chosen for new domains');
+$empty->callMountedAction()->assertHasActionErrors(['profile'=>'required']);
 config(['domains.site_dns_default.nameservers'=>['invalid host','ns2.example.test']]);
 expect(str_contains((string)SiteDnsDefault::refusal(),'Create and turn on a compatible DNS template'),'An unusable deployment seed does not tell staff to edit a nonexistent saved template');
 // Too many valid deployment hosts is a count problem, not a hostname problem; registrar limits still apply below it.
