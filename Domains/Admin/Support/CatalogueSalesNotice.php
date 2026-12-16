@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\{Missing, Reader, State};
 /** One setup notice across the account and catalogue pages; no price, credential or provider reads. */
 final class CatalogueSalesNotice
 {
-    public const WHY = "NameSilo can't sell in the new catalogue yet. Add an Enom account to start selling.";
+    public const WHY = 'Enable an Enom or NameSilo account to sell domains.';
     /** True while the new catalogue is on and no connected registrar account can sell domains. */
     public static function needed(): bool
     {
@@ -37,5 +37,5 @@ final class CatalogueSalesNotice
             ->description(self::WHY)->columnSpanFull()] : [];
     }
     /** The same gap as sentences, for a page type's notice. @return list<string> */
-    public static function lines(): array { return self::needed() ? ['No account can sell domains. '.self::WHY] : []; }
+    public static function lines(): array { return self::needed() ? [self::WHY] : []; }
 }

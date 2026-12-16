@@ -130,7 +130,7 @@ final class DomainDecisions
                 $f['DNS records']=[...Facts::row($count.' '.($count===1?'record':'records'),sub:$srv?$srv.' SRV '.($srv===1?'record':'records').'.':null),'asOf'=>$sections['dns']['at']??null];
             } elseif ($enomDns) {
                 $limit=ObservationRecords::limitNotice($d);
-                $f['DNS records']=Facts::row($limit===null?Missing::NOT_READ:null,sub:$limit??(Staff::can('admin.domains.manage')?'Use Sync now to read them.':null));
+                $f['DNS records']=Facts::row($limit===null?Missing::NOT_READ:null,sub:$limit??(empty($families['initial_read_pending'])&&Staff::can('admin.domains.manage')?'Use Sync now to read them.':null));
             }
             $glue=$records['glue']??[];
             if ($glue) {

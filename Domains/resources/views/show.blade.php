@@ -13,8 +13,11 @@
     $state = $pill ? \Paymenter\Extensions\Servers\Domains\Presentation\CustomerValues::labelled($pill['label'], $pill['reason'] ?? null) : null;
     $authCode = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::authCode($domain, $support);
     $settings = array_values(array_filter(['flags', 'lock', 'privacy', 'auth_code_email', 'contacts', 'nameservers', 'dns', 'ds', 'srv', 'glue'], fn ($cap) => ($cap !== 'privacy' || \Paymenter\Extensions\Servers\Domains\Presentation\PrivacyVisibility::SHOWN) && (isset($domain->management[$cap]) || ($cap === 'nameservers' && $domain->syncPaused))
-        // Domain settings only says the settings were read. Once the read is full, the rows below show each one.
-        && !($cap === 'flags' && ($domain->management['flags']['family']['state'] ?? null) === 'complete' && ($domain->management['flags']['family_only'] ?? false))));
+        // The initial notice covers Domain settings. Once read, the rows below show each setting.
+        && !($cap === 'flags' && ($domain->management['flags']['family_only'] ?? false)
+            && (($domain->management['flags']['family']['state'] ?? null) === 'complete'
+                || (($domain->management['flags']['family']['initial_read_pending'] ?? false)
+                    && ($domain->management['flags']['family']['state'] ?? null) === 'unknown')))));
 @endphp
 @if ($departed ?? null)
 {{-- A confirmed departure (mocks 02, 02b, 02c): read-only, with the way back as the one action. --}}
@@ -90,7 +93,7 @@
 @if ($loop->first)
 @if (($recordFamilies ?? null) && $recordFamilies['stale'] && !($recordFamilies['initial_read_pending'] ?? false) && !$readHeld && !$unreadRows)<p class="domains-hint">Waiting for a registrar update.</p>@endif
 @if (($recordFamilies ?? null) && !$readHeld)@include('domains::partials.record-read-note', ['recordFamilies' => $recordFamilies])@endif
-@if ($readAt && !$readHeld)<p class="domains-hint">Checked @include('domains::partials.moment', ['at' => $readAt, 'dateOnly' => true, 'suffix' => '.'])</p>@endif
+@if ($readAt && !$readHeld && !(($recordFamilies['read_checking'] ?? false) && ($recordFamilies['read_running'] ?? false)))<p class="domains-hint">Checked @include('domains::partials.moment', ['at' => $readAt, 'dateOnly' => true, 'suffix' => '.'])</p>@endif
 @endif
 </x-slot:head>
 @if ($title === 'Ownership and transfer' && ($transferHeld = collect($domain->management)->first(fn($section) => isset($section['transferHeld']))))

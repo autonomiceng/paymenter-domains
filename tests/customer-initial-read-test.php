@@ -73,6 +73,17 @@ $work(['due_at'=>$now->getTimestamp()-600]);$queued=RecordFamilies::read($d,$now
 same(true,$queued['read_queued'],'A due read that has not started is queued');
 $staffLine=storefrontDom(view('domains::partials.record-families',['recordFamilies'=>$queued,'staff'=>true])->render())->query('//p[starts-with(normalize-space(.),"Next registrar read:")]');
 expect($staffLine->length===1&&str_contains($staffLine->item(0)->textContent,'Waiting its turn in the account’s read queue, due since'),'Staff read that a due read waits its turn');
+// After a complete read a due follow-up is quiet until a worker claims it. Staff have their own sync notice.
+foreach ([false,true] as $running) {
+    $work($running ? ['claim'=>str_repeat('r',32),'lease_until'=>$now->getTimestamp()+60] : []);
+    $follow=RecordFamilies::read($d,$now);
+    $follow['initial_read_pending']=false;
+    $follow['rows']=[['state'=>'complete']];
+    foreach ([false,true] as $staff) {
+        $followNote=view('domains::partials.record-read-note',['recordFamilies'=>$follow,'staff'=>$staff])->render();
+        same($running&&!$staff,trim(strip_tags($followNote))!=='','Only a running follow-up needs a customer progress note');
+    }
+}
 $work([]);
 $op=new Operation(['id'=>1,'action'=>'register','state'=>'succeeded','authority_generation'=>1,'account_fingerprint'=>$d->account_fingerprint,'payload'=>['nameservers'=>['ns1.example.net','ns2.example.net']],'policy'=>['reconciliation'=>['observed_corrections'=>['nameservers']]]]);
 same(false,RegistrationDns::pending($op,$d),'An unconfirmed registration warning does not ask for DNS repairs');

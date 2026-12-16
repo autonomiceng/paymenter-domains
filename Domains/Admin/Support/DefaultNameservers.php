@@ -8,6 +8,7 @@ use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource;
 use Paymenter\Extensions\Servers\Domains\Models\DnsTemplate;
+use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites;
 use Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 /** The default nameservers for new domains, shown and changed at the top of Domains > DNS templates, beside the templates they come from.
@@ -53,9 +54,17 @@ final class DefaultNameservers
         return Sheet::button(Action::make('siteDefault')->label('Change'))->modalHeading('Change template for new domains')
             ->modalDescription('New registrations get the nameservers of the template you choose. Transfers keep their own.')
             ->modalSubmitActionLabel('Save')
-            ->schema([Select::make('profile')->label('DNS template')->required()
-                ->default(fn()=>SiteDnsDefault::profile()?->id)->options(fn()=>self::options())
-                ->helperText('Lists templates that are on and that every connected registrar accepts. To add one, use Add DNS template.')])
+            ->schema(function():array {
+                $options=self::options();
+                $help=match(true){
+                    $options!==[]=>'Only enabled templates accepted by all connected registrars are listed.',
+                    !Staff::can(DnsTemplateWrites::MANAGE)=>'Ask staff who manage DNS templates to add or enable a compatible template.',
+                    !DnsTemplate::query()->exists()=>'Close this window and select Add DNS template. Enter at least two nameservers and enable the template.',
+                    default=>'Enable a DNS template with at least two nameservers or edit one to meet the registrar requirements.',
+                };
+                return [Select::make('profile')->label('DNS template')->required()
+                    ->default(fn()=>SiteDnsDefault::profile()?->id)->options($options)->helperText($help)];
+            })
             ->visible(fn()=>Staff::canEditDefaultDns())->action(function(array $data,Action $action)use($saved):void {
                 abort_unless(Staff::canEditDefaultDns(),403);
                 try{SiteDnsDefault::save(Auth::user(),(int)$data['profile']);}

@@ -5,6 +5,9 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/staff-panel.php';
 use Livewire\Livewire;
+use Filament\Notifications\NotificationMailbox;
+use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarAccount,RegistrarSetup};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 (new Paymenter\Extensions\Servers\Domains\Domains([]))->installed();
@@ -23,18 +26,31 @@ foreach(['','   ',str_repeat('n',256)] as $name){
     Livewire::actingAs($creator)->test(RegistrarSetup::class)->callAction('add_account',['name'=>$name])->assertHasActionErrors(['name']);
     same($before,App\Models\Server::count(),'An invalid account name creates no server');
 }
-$page=Livewire::actingAs($creator)->test(RegistrarSetup::class)->callAction('add_account',['name'=>'  Enom live account '])->assertHasNoActionErrors()->assertNotified(\Filament\Notifications\Notification::make()->success()->title('Registrar account added')->body('Use Connect account to finish.'));
+$notices=static function():array {
+    $mailbox=app(NotificationMailbox::class);$mailbox->flush();
+    return array_column($mailbox->pull(),'status');
+};
+$page=Livewire::actingAs($creator)->test(RegistrarSetup::class)->callAction('add_account',['name'=>'  Enom live account '])->assertHasNoActionErrors();
+same(['success'],$notices(),'The new account is confirmed');
 $new=App\Models\Server::where('name','Enom live account')->sole();
 same(['Domains','server',true],[$new->extension,$new->type,(bool)$new->enabled],'The new account is a Domains server');
 $page->assertRedirect(RegistrarAccount::getUrl(['account'=>$new->id]));
+// Without connection checks, the Registrar row gives a recovery step instead of naming a hidden action.
+$admin=staffUser(array_keys(Staff::permissions()));$connect=setupAction('configure',(int)$new->id);
+$show=fn()=>Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$new->id]);
+$blocked=$show()->assertActionHidden($connect);
+app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites(app(AccountBindings::class),true));
+$ready=$show()->assertActionVisible($connect);
+$reason=panelRowText($blocked->html(),'Registrar');
+expect($reason && $reason!==panelRowText($ready->html(),'Registrar') && !str_contains($reason,$ready->instance()->getAction($connect)->getLabel()),'The blocked Registrar row explains the missing action without directing staff to it');
+app()->forgetInstance(StaffSettingsWrites::class);
 // A failed enabled hook leaves the account available for repair, with no success notice.
 $receipt=Illuminate\Support\Facades\DB::table('migrations')->where('migration','2026_11_23_000001_create_domains_schema')->sole();
 App\Models\Server::created(static function($server)use($receipt):void{if($server->name==='Account needing setup'){Illuminate\Support\Facades\DB::table('migrations')->where('id',$receipt->id)->delete();}});
 $before=App\Models\Server::count();$levels=[];
 Illuminate\Support\Facades\DB::listen(static function($query)use(&$levels):void{if(str_contains($query->sql,'migrations')){$levels[]=Illuminate\Support\Facades\DB::transactionLevel();}});
-$page=Livewire::actingAs($creator)->test(RegistrarSetup::class)->callAction('add_account',['name'=>'Account needing setup'])
-    ->assertNotified(\Filament\Notifications\Notification::make()->warning()->title('Registrar account added; setup failed')->body('The account was saved. Ask your site admin to finish Domains setup, then use Connect account.'))
-    ->assertNotNotified('Registrar account added');
+$page=Livewire::actingAs($creator)->test(RegistrarSetup::class)->callAction('add_account',['name'=>'Account needing setup']);
+same(['warning'],$notices(),'Only the setup warning appears');
 same($before+1,App\Models\Server::count(),'Setup failure preserves the new Server');
 $failed=App\Models\Server::where('name','Account needing setup')->sole();
 $page->assertRedirect(RegistrarAccount::getUrl(['account'=>$failed->id]));

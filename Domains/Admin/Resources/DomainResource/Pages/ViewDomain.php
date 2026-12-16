@@ -476,7 +476,7 @@ class ViewDomain extends RecordDetailPage
     {
         $state=$this->familyState();
         $view=fn(string $part)=>Partial::make('domains::partials.record-families',['recordFamilies'=>$state,'staff'=>true,'part'=>$part,'readScheduling'=>!DomainDecisions::ended($d),'summarised'=>$this->recordsLate($d)],'record-families-'.$part);
-        $own=array_intersect_key($facts,array_flip(DomainDecisions::SECTIONS[self::HELD_SECTION]));$own['DS records']=\Paymenter\Extensions\Servers\Domains\Presentation\DsState::staff($d);
+        $own=array_intersect_key($facts,array_flip(DomainDecisions::SECTIONS[self::HELD_SECTION]));$own['DS records']=\Paymenter\Extensions\Servers\Domains\Presentation\DsState::staff($d,$state['initial_read_pending']);
         $rows=[...($notice?[$notice]:[]),$view('head'),...($this->departureSuspected()?$this->departureCheck():[])];$shown=[];
         // SRV has no row of its own in the facts, so its change line comes straight from the stored progress.
         $srv=DomainDecisions::progress($this->managementProgress(),'srv',DomainNotices::headRequest($d,$this->status(),$edits['request'],$this->notice()));

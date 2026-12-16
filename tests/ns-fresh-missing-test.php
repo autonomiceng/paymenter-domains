@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Domains;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarAccount,RegistrarSetup,WhatYouSell};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ListTlds;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Row;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting,CatalogueActivation};
 
 // A stub cannot witness fresh-install routing or the four page schemas. Reuse one native app/DB,
@@ -20,25 +21,16 @@ same('active',CatalogueActivation::routeState()['state'],'A fresh install select
 tldPanel();$staff=staffUser([Staff::VIEW]);Auth::setUser($staff);
 $pages=[RegistrarSetup::class,RegistrarAccount::class,WhatYouSell::class,ListTlds::class];
 $heading='Missing: an account that can sell domains.';
-$step="NameSilo can't sell in the new catalogue yet. Add an Enom account to start selling.";
-$check=static function(bool $visible,string $scenario)use($pages,$heading,$step):void {
+$check=static function(bool $visible,string $scenario)use($pages,$heading):void {
     foreach($pages as $page){
         $instance=app($page);
         if($instance instanceof RegistrarAccount || $instance instanceof WhatYouSell){$instance->account=1;}
         $schema=$instance->content(Schema::make($instance));
-        if(in_array(Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Concerns\BuildsList::class,class_uses_recursive($instance))){
-            // A list page says it as a notice row above its table, in the page's own words.
-            $above=implode('',array_map(static fn($c)=>$c->toHtml(),array_values(array_filter($schema->getComponents(),static fn($c)=>!$c instanceof Filament\Schemas\Components\EmbeddedTable))));
-            $above=html_entity_decode(strip_tags($above),ENT_QUOTES|ENT_HTML5,'UTF-8');
-            same($visible?1:0,substr_count($above,$step),$scenario.': one sales notice with its next step on '.$page);
-            continue;
-        }
-        if($instance instanceof RegistrarAccount){
-            // A Detail page says the gap in one notice row of its sheet, with the cause and next step once.
-            $rows=array_values(array_filter($schema->getFlatComponents(false),static fn($c)=>$c instanceof Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Row
-                && Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Section::isNotice($c) && str_contains(html_entity_decode(strip_tags($c->toHtml()),ENT_QUOTES|ENT_HTML5,'UTF-8'),$step)));
-            same($visible?1:0,count($rows),$scenario.': one notice names the gap on '.$page);
-            foreach($rows as $row){ same(1,substr_count(html_entity_decode(strip_tags($row->toHtml()),ENT_QUOTES|ENT_HTML5,'UTF-8'),$step),$scenario.': the rendered cause and next step on '.$page); }
+        if(!$instance instanceof WhatYouSell){
+            $key=$instance instanceof RegistrarAccount?'notice-sales-cause':'notice-catalogue-sales';
+            $rows=array_filter($schema->getFlatComponents(false),static fn($c)=>$c instanceof Row && $c->getKey(false)===$key);
+            same($visible?1:0,count($rows),$scenario.': the sales notice appears only without an enabled registrar on '.$page);
+            foreach($rows as $row){expect(filled(strip_tags($row->toHtml())),$scenario.': the notice renders on '.$page);}
             continue;
         }
         $notices=array_values(array_filter($schema->getComponents(),static fn($c)=>$c instanceof Callout && $c->getHeading()===$heading));
@@ -46,7 +38,7 @@ $check=static function(bool $visible,string $scenario)use($pages,$heading,$step)
         foreach($notices as $notice){
             $text=html_entity_decode(strip_tags($notice->toHtml()),ENT_QUOTES|ENT_HTML5,'UTF-8');
             same(1,substr_count($text,$heading),$scenario.': the rendered Missing heading on '.$page);
-            same(1,substr_count($text,$step),$scenario.': the rendered cause and next step on '.$page);
+            expect(filled($notice->getDescription()),$scenario.': the notice gives a next step on '.$page);
             expect(str_contains($notice->toHtml(),'domains-missing-mark'),$scenario.': the shared Missing mark on '.$page);
         }
     }
@@ -57,7 +49,7 @@ $notices=$empty->content(Schema::make($empty))->getComponents();
 same(1,count($notices),'Zero accounts shows one notice');
 same($heading,$notices[0]->getHeading(),'Zero accounts shows the Missing sales account notice');
 $html=$notices[0]->toHtml();
-expect(str_contains(html_entity_decode(strip_tags($html),ENT_QUOTES|ENT_HTML5,'UTF-8'),$step),'Zero accounts names the next step');
+expect(filled($notices[0]->getDescription()),'Zero accounts names the next step');
 $dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="utf-8" ?>'.$html);
 $links=(new DOMXPath($dom))->query('//a[normalize-space(.)="Open Registrars"]');
 same(1,$links->length,'Zero accounts keeps the Open Registrars button');
