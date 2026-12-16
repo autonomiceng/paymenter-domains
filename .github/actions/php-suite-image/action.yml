@@ -1,10 +1,20 @@
 name: PHP suite image
 description: >-
   Load the PHP suite image from the Actions cache, or build and cache it. The key is the recipe hash plus the
-  ISO week, so CI picks up new Debian PHP patches weekly without rebuilding in every job.
+  ISO week, so CI picks up new Debian PHP patches weekly without rebuilding in every job. Cache trouble only
+  costs a build.
 runs:
   using: composite
   steps:
+    - name: Pull Docker Hub images through Google's public mirror
+      shell: bash
+      run: |
+        set -eu
+        # Docker Hub refuses hosted runners at times; the daemon falls back to it when the mirror lacks a digest.
+        config=/etc/docker/daemon.json
+        { sudo cat "$config" 2>/dev/null || echo '{}'; } | jq '.["registry-mirrors"] |= ((. // []) | if index("https://mirror.gcr.io") then . else . + ["https://mirror.gcr.io"] end)' > "$RUNNER_TEMP/daemon.json"
+        sudo install -m 644 "$RUNNER_TEMP/daemon.json" "$config"
+        sudo systemctl restart docker
     - id: key
       shell: bash
       run: |
@@ -16,24 +26,41 @@ runs:
         } >> "$GITHUB_OUTPUT"
     - id: cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      env:
+        # A stalled download gives up early enough to build within the offline job's limit.
+        SEGMENT_DOWNLOAD_TIMEOUT_MINS: '2'
       with:
         path: ${{ steps.key.outputs.archive }}
         key: ${{ steps.key.outputs.key }}
-    - if: steps.cache.outputs.cache-hit == 'true'
-      shell: bash
-      env:
-        ARCHIVE: ${{ steps.key.outputs.archive }}
-      run: docker load --input "$ARCHIVE"
-    - if: steps.cache.outputs.cache-hit != 'true'
+    - id: load
+      if: steps.cache.outputs.cache-hit == 'true'
       shell: bash
       env:
         ARCHIVE: ${{ steps.key.outputs.archive }}
         TAG: ${{ steps.key.outputs.tag }}
       run: |
-        python3 scripts/bootstrap.py --download
-        docker save --output "$ARCHIVE" "$TAG"
+        if docker load --input "$ARCHIVE" && docker image inspect "$TAG" > /dev/null; then
+          echo ready=true >> "$GITHUB_OUTPUT"
+        else
+          echo "::warning::The cached PHP suite image did not load; building it instead."
+        fi
+    - if: steps.load.outputs.ready != 'true'
+      shell: bash
+      run: python3 scripts/bootstrap.py --download
+    - id: archive
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        ARCHIVE: ${{ steps.key.outputs.archive }}
+        TAG: ${{ steps.key.outputs.tag }}
+      run: |
+        if docker save --output "$ARCHIVE" "$TAG"; then
+          echo saved=true >> "$GITHUB_OUTPUT"
+        else
+          echo "::warning::Could not archive the PHP suite image; later jobs will build it."
+        fi
     # Jobs that miss together all build; the first to finish saves and the others only warn.
-    - if: steps.cache.outputs.cache-hit != 'true'
+    - if: steps.archive.outputs.saved == 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.key.outputs.archive }}
