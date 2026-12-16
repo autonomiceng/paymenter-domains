@@ -3,12 +3,14 @@
 {{-- Staff already read the queue state on the Next registrar read line, so they get only what that line does not say. --}}
 @php
     $staff ??= false;
+    // A due follow-up can be waiting in the queue. Staff already see the queue or the sync notice.
+    $checking = $recordFamilies['read_checking'] ?? false;
     $unread = !($recordFamilies['cancelled_without_records'] ?? false) && collect($recordFamilies['rows'] ?? [])->contains('state', 'unknown');
 @endphp
-@if ($unread || ($recordFamilies['read_checking'] ?? false))
+@if ($checking ? !$staff && ($unread || ($recordFamilies['read_running'] ?? false)) : $unread)
 @if (!$staff && ($recordFamilies['initial_read_pending'] ?? false))
 @unless (($notice['text'] ?? null) === \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::INITIAL_READ)<p class="domains-hint">{{ \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::INITIAL_READ }}</p>@endunless
-@elseif ($recordFamilies['read_checking'] ?? false)
+@elseif ($checking)
 <p class="domains-hint">{{ \Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value::state(\Paymenter\Extensions\Servers\Domains\Presentation\State::Checking, $staff ? \Paymenter\Extensions\Servers\Domains\Presentation\Reader::Staff : \Paymenter\Extensions\Servers\Domains\Presentation\Reader::Customer) }}</p>
 @elseif (!$staff && ($recordFamilies['next_read'] ?? null) && !($recordFamilies['read_cause'] ?? null) && !($recordFamilies['read_code'] ?? null) && !($recordFamilies['records_paused'] ?? false))
 <p class="domains-hint">Registrar read queued for @include('domains::partials.moment', ['at' => gmdate(DATE_ATOM, (int) $recordFamilies['next_read']), 'dateOnly' => true]).</p>

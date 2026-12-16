@@ -37,7 +37,7 @@ final class DsState
         }
         return $rows;
     }
-    public static function staff(Domain $d): array
+    public static function staff(Domain $d, bool $initialRead=false): array
     {
         if($d->status==='cancelled' && RecordFamilies::read($d,app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now())['cancelled_without_records']){
             // The Registrar records head says the registration was cancelled and there is nothing to check.
@@ -51,6 +51,7 @@ final class DsState
             $event=self::event($op,$d,true);$fact['value']=$event['state'];$fact['tone']=$event['tone'];
             $fact['progress']=['text'=>$event['text'],'request'=>$op->id,'waiting'=>$progress['pending']??false,'tone'=>$event['tone']];
         }
+        if($initialRead&&$records===null&&!isset($fact['progress'])){$fact['value']=Missing::NOT_READ;$fact['sub']=$refusal;}
         // A stopped read won't confirm DS records, so the row is a plain red Missing; the page notice names Resume sync.
         if($records===null&&!isset($fact['progress'])&&!self::off($d)&&ObservationWork::stopped($d)){$fact['value']=null;$fact['sub']=null;}
         return $fact;
