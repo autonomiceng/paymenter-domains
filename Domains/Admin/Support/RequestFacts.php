@@ -589,10 +589,16 @@ final class RequestFacts
             if (!$balancePending&&in_array($op->safe_code,BalanceRetries::READ_CODES,true)&&$contact===null&&$owes===null&&$recovery['blocked']===null
                 &&($releasable||($op->policy['read_retries']??0)>=BalanceRetries::READ_LIMIT)) {
                 $cause=$op->safe_code==='registrar_price_missing'?'A missing registrar price':'A failed registrar check';
+                $kind=OperationActions::KIND[$op->action]??'order';
+                $manual=$op->funding_basis==='complimentary'?'domain staff to retry the '.$kind:'billing staff to retry the '.$kind.' or cancel and refund the order';
+                // A registrar error usually means wrong account settings, and saving them restarts the checks (BalanceRetries::readRepaired).
+                if(BalanceRetries::readStopped($op)&&($op->policy['read_failure']['cause']??null)==='error_reply'){
+                    $message='A registrar error stopped automatic retries before the order was sent';
+                    return ['link'=>'registrars','link_label'=>'Open account']+$notice+['title'=>$message.', so correct the registrar account settings and the '.$kind.' retries on its own once Orders is on.',
+                        'fallback'=>$message.', so ask the site administrator to correct the registrar account settings, or ask '.$manual.'.'];
+                }
                 $message=$cause.' stopped automatic retries before the order was sent';
-                $retry='retry the '.(OperationActions::KIND[$op->action]??'order');
-                return $notice+['title'=>$message.'.',
-                    'fallback'=>$message.', so ask '.($op->funding_basis==='complimentary'?'domain staff to '.$retry:'billing staff to '.$retry.' or cancel and refund the order').'.'];
+                return $notice+['title'=>$message.'.','fallback'=>$message.', so ask '.$manual.'.'];
             }
             if ($final) {
                 $cause=$contact??Labels::reason($op->safe_code, refundAction:true);

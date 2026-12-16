@@ -45,7 +45,7 @@ $reader=static function(AccountBinding $b,array $c)use($clock,$state):FakeRegist
     };
 // A rejected key gets the registrar's error reply, with its code, on every read.
 $keyed=static function(AccountBinding $b,array $c)use($reader,$state):FakeRegistrar {
-    if($c['token']!=='rejected-key'){return $reader($b,$c);}
+    if(!str_starts_with($c['token'],'rejected')){return $reader($b,$c);}
     $rejected=new FakeRegistrar($b,new Capabilities($b,[]),new DriverResult($b,Disposition::Unknown,SendState::Sent,ResultReason::Unresolved,registrarCode:'401'));
     $state->readers[]=$rejected;return $rejected;
 };
@@ -303,15 +303,27 @@ $cases['reads']=static function()use($fixed,$pin,$report):void {extract($fixed);
     expect(!BalanceRetries::pending($op->fresh()),'Exhausted reads are no longer pending');same(1,$notices()-$noticeBefore,'Staff are told once');
     $alert=App\Models\Notification::where('user_id',$staff->id)->latest('id')->firstOrFail();
     same(['Registrar reads keep failing','Registration of '.$op->domain->domain.' stopped retrying.',route('filament.admin.resources.registrar-requests.view',['record'=>$op->id])],[$alert->title,$alert->body,$alert->url],'Read stop alert links to its request');
-    $reads=$readCount();$advance(21600);$worker->tickOperations();$worker->operation($op->id);
+    // Only the scheduler runs from here: each tick runs the jobs it queues for this order.
+    $tick=static function()use($advance,$worker,$op):void {
+        $advance(61);$mine=static fn($job)=>$job->operationId===$op->id;$seen=Queue::pushed(RunOperation::class,$mine)->count();$worker->tickOperations();
+        foreach(Queue::pushed(RunOperation::class,$mine)->slice($seen) as $job){$job->handle($worker);}
+    };
+    $orders=static fn(bool $on)=>DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>$on]);
+    // A key saved right after the stop pauses Orders, as a verified save does; nothing runs until Orders is back on.
+    $key('rejected-again');$orders(false);$reads=$readCount();$tick();
+    same([$reads,$before],[$readCount(),$state->sends],'A stop waits while Orders is off');
+    $orders(true);$tick();
+    same([$reads+1,'error_reply',false,2],[$readCount(),$op->fresh()->policy['read_failure']['cause']??null,BalanceRetries::pending($op->fresh()),$notices()-$noticeBefore],
+        'A changed key gets one fresh check, and a second stop tells staff again');
+    $reads=$readCount();$tick();$tick();
     same([$reads,$before],[$readCount(),$state->sends],'Exhausted reads make no more calls');
-    // Saving a working key fixes the cause: the next look readmits through the usual checks, with no click, and sends once.
-    $key($good);$worker->operation($op->id);$worker->operation($op->id);
+    // A working key, saved the same way, resumes the order with no click and sends once.
+    $key($good);$orders(false);$tick();$orders(true);$tick();$tick();
     same($before+1,$state->sends,'A changed key resumes the stopped registration and sends once');
-    $key('another-key');$advance(21600);$worker->tickOperations();$worker->operation($op->id);$key($good);
+    $key('another-key');$tick();$key($good);
     same($before+1,$state->sends,'A later key change cannot send it again');
     }catch(Throwable $e){$failures[]='read limit: '.$e->getMessage();}
-    $state->available=true;
+    $key($good);DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);$state->available=true;
     // A check with no reply keeps checking at the cap after the quick checks, pages nobody, and sends once when it heals.
     $noReply=static function(string $name)use($advance,$new,$state,$worker):Paymenter\Extensions\Servers\Domains\Models\Operation {
         $advance(61);config(['domains.enom_writes.registration'=>true]);$op=$new(placeholderComFixtureName($name));

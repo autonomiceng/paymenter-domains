@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Illuminate\Support\Facades\{DB,Schema};
-use Paymenter\Extensions\Servers\Domains\Data\{Action,BalanceRetry,DriverResult,Disposition,Money,RequestContext};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,BalanceRetry,DriverResult,Disposition,Money,RequestContext};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, OperationEvent, Operations};
 /** Scheduling and the cheap first read. Readmission itself belongs to OperationClaims' ordered financial locks. */
@@ -74,7 +74,9 @@ final class BalanceRetries
         if($read&&!$stopped||$retry->cost===null&&$op->safe_code!=='registrar_balance_insufficient'&&!$stopped){return true;} // A stored check alone proves no shortfall.
         // One durable alert and one native inbox receipt for this hold, regardless of retry count.
         if(Schema::hasTable('domains_obligation_alerts')){ObligationAlerts::record($op->domain,'operation_review',$now->getTimestamp(),(int)$op->id);}
-        $key=($stopped?'read-hold:':'balance-hold:').$op->operation_key.':'.$op->authority_generation.':'.$retry->record['held_at'];
+        // Each stop is its own admission, so a stop after an automatic or staff retry notifies again.
+        $key=($stopped?'read-hold:':'balance-hold:').$op->operation_key.':'.$op->authority_generation.':'.$retry->record['held_at']
+            .($stopped?':'.AcquisitionResult::window($op)?->authorityId:'');
         // The request page carries the next step and its actions.
         $line=\Paymenter\Extensions\Servers\Domains\Admin\Support\Labels::action($op->action).' of '.$op->domain->domain.($stopped?' stopped retrying.':' is waiting for registrar funds.');
         $id=(int)$op->id;
@@ -134,22 +136,24 @@ final class BalanceRetries
         if($retry->delay()<21600&&!WriteMoney::sufficient($funds,$cost)){throw new WriteHeld('registrar_balance_insufficient',$retry->cost);}
         return $balance;
     }
-    /** A registration whose reads stopped retrying. It waits for staff, or for a change to the account settings. */
+    /** A registration whose registrar checks stopped retrying. It waits for staff, or for a change to the account settings
+     * since its last failed check, whose settings revision the hold saved (AcquisitionResult::holdPreSeal). */
     public static function readStopped(Operation $op): bool
     {
-        return $op->state==='held'&&$op->action==='register'&&in_array($op->safe_code,self::READ_CODES,true)
-            &&self::reads($op)>=self::READ_LIMIT&&AcquisitionResult::continuation($op)?->lane===null;
+        return $op->state==='held'&&$op->action==='register'&&$op->safe_code==='registrar_read_failed'
+            &&array_key_exists('read_credential',$op->policy??[])&&self::reads($op)>=self::READ_LIMIT
+            &&AcquisitionResult::continuation($op)?->lane===null;
     }
     /** The revision holding reads use to wake after the account settings change. Null while they are unusable. */
-    public static function credential(Account $account): ?string
+    public static function credential(AccountBinding $binding): ?string
     {
-        try { return app(AccountBindings::class)->holdingCredentialRevision(AccountBindings::binding($account)); }
+        try { return app(AccountBindings::class)->holdingCredentialRevision($binding); }
         catch (\Exception) { return null; }
     }
-    /** Unlocked check: the first look notes the settings, and a later change wakes the stopped reads (OperationClaims::wakeRead). */
+    /** Unlocked check before OperationClaims::wakeRead: the settings changed since the last failed check. */
     public static function readRepaired(Operation $op, Account $account): bool
     {
-        return self::readStopped($op)&&(!array_key_exists('read_stop',$op->policy??[])
-            ||($credential=self::credential($account))!==null&&$credential!==$op->policy['read_stop']);
+        return self::readStopped($op)&&($credential=self::credential(AccountBindings::binding($account)))!==null
+            &&$credential!==$op->policy['read_credential'];
     }
 }
