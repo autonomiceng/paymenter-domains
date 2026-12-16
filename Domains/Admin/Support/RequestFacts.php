@@ -596,8 +596,8 @@ final class RequestFacts
                 if(BalanceRetries::readStopped($op)&&($op->policy['read_failure']['cause']??null)==='error_reply'){
                     $message='A registrar error stopped automatic retries before the order was sent';
                     $retry=$op->funding_basis==='complimentary'?'retry the '.$kind:'retry the '.$kind.' or cancel and refund the order';
-                    return ['link'=>'registrars','link_label'=>'Open account']+$notice+['title'=>$message.'. If the registrar account settings are wrong, correct them and the '.$kind.' retries on its own once Orders is on. Otherwise, '.$retry.'.',
-                        'fallback'=>$message.', so ask the site administrator to correct the registrar account settings, or ask '.$manual.'.'];
+                    return ['link'=>'registrars','link_label'=>'Open account']+$notice+['title'=>$message.', so correct the registrar account settings if they are wrong and the '.$kind.' retries on its own once Orders is on, or '.$retry.'.',
+                        'fallback'=>$message.', so ask the site administrator to check the registrar account settings, or ask '.$manual.'.'];
                 }
                 $message=$cause.' stopped automatic retries before the order was sent';
                 return $notice+['title'=>$message.'.','fallback'=>$message.', so ask '.$manual.'.'];
