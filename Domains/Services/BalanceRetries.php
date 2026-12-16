@@ -15,6 +15,8 @@ final class BalanceRetries
     public const READ_LIMIT=6;
     /** Then a paid registration whose check got no reply keeps checking at the six-hour cap for two more days. */
     public const READ_RECOVERY_LIMIT=self::READ_LIMIT+8;
+    /** Past those, a failed contact read keeps trying daily: reading changes nothing at the registrar, so code heals it, not staff. */
+    public const DAILY_WAIT=86400;
     public const INITIAL_CODES=[...self::BALANCE_CODES,...self::READ_CODES];
     /** Old builds saved failed reads and taken names under this code too, so a claimed hold proves nothing until one fresh look. */
     public const LEGACY_CODE='write_acceptance_required';
@@ -49,6 +51,8 @@ final class BalanceRetries
             &&$op->safe_code==='registrar_read_failed'&&($op->policy['read_failure']['cause']??null)==='no_reply'
             &&AcquisitionResult::window($op)?->origin===AcquisitionAdmission::Balance->value;
     }
+    private static function dailyRead(Operation $op): bool
+    { return $op->safe_code==='registrar_read_failed'&&($op->policy['read_failure']['step']??null)==='contact'; }
     public static function candidate(Operation $op): bool
     { return self::pending($op)&&AcquisitionRetryProof::balanceAdmissionReason($op)===null; }
     /** A failed read, or our rate guard during its retry, retries on the read schedule. */
@@ -69,12 +73,14 @@ final class BalanceRetries
         $retry=BalanceRetry::held($op,$now,$cost);
         // Tries cannot bound reads: a long balance wait says nothing about read health, and a balance answer proves it.
         $reads=self::reads($op);$read=self::readHold($op);
-        $reads=$read?$reads+1:(in_array($op->safe_code,self::BALANCE_CODES,true)?0:$reads);$stopped=$read&&$reads>=self::READ_LIMIT&&!self::slowReads($op,$reads);
+        $reads=$read?$reads+1:(in_array($op->safe_code,self::BALANCE_CODES,true)?0:$reads);
+        $quick=!$read||$reads<self::READ_LIMIT||self::slowReads($op,$reads);$stopped=!$quick&&!self::dailyRead($op);
         $policy=[...$op->policy,'balance_retry'=>$retry->record];unset($policy['read_retries']);if($reads>0){$policy['read_retries']=$reads;}
         Operations::apply($op, OperationEvent::Note, ['policy'=>$policy,'safe_code'=>$stopped&&$op->safe_code==='write_rate_limited'?'registrar_read_failed':$op->safe_code]);
         AcquisitionResult::schedule($op, $stopped ? null : AcquisitionLane::BalanceWait,
-            $stopped ? null : $now->getTimestamp() + $retry->delay(),
+            $stopped ? null : $now->getTimestamp() + ($quick ? $retry->delay() : self::DAILY_WAIT),
             $confirmedShortfall && !$stopped ? $now : null);
+        // A read that keeps retrying, daily included, asks nothing of staff; the request page shows its tries and next try.
         if($read&&!$stopped||$retry->cost===null&&$op->safe_code!=='registrar_balance_insufficient'&&!$stopped){return true;} // A stored check alone proves no shortfall.
         // One durable alert and one native inbox receipt for this hold, regardless of retry count.
         if(Schema::hasTable('domains_obligation_alerts')){ObligationAlerts::record($op->domain,'operation_review',$now->getTimestamp(),(int)$op->id);}
