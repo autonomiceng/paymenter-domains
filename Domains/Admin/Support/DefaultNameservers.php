@@ -59,7 +59,7 @@ final class DefaultNameservers
                 $help=match(true){
                     $options!==[]=>'Only enabled templates accepted by all connected registrars are listed.',
                     !Staff::can(DnsTemplateWrites::MANAGE)=>'Ask staff who manage DNS templates to turn on a compatible template.',
-                    default=>'Add or edit a DNS template with at least two nameservers that all connected registrars accept. Turn it on to use it here.',
+                    default=>'Enom and NameSilo need at least two nameservers. Enable a compatible DNS template to list it here.',
                 };
                 return [Select::make('profile')->label('DNS template')->required()
                     ->default(fn()=>SiteDnsDefault::profile()?->id)->options($options)->helperText($help)];
