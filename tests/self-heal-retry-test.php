@@ -93,6 +93,11 @@ $hold=$d->fresh()->observation['record_hold'];
 same('read_exception',$hold['code'],'The hold keeps the closed code');
 expect(preg_match('/^LogicException at self-heal-retry-test\.php:\d+$/D',$hold['detail']??'')===1,'The hold names the error class and place');
 expect(!str_contains(json_encode($d->fresh()->observation),'never saved'),'The error message is not saved');
+// A lookup that fails past the quick retries holds the records by itself, and the scheduler still reads it daily, so it is no stop for staff.
+$p=$d->fresh()->observation;unset($p['record_hold']);$d->fresh()->update(['observation'=>$p]);$q->update(['tries'=>HoldingReadRetry::LIMIT-1,'due_at'=>0]);
+$observation->during=static fn()=>throw new DomainException('Registrar read failed.');
+same('read_failed',$worker->turn($queue,$guard),'The last quick lookup retry fails');
+expect(HoldingObservationWork::stopped($d->fresh())&&HoldingObservationWork::retryAt($d->fresh())!==null,'A stopped lookup failure counts as a daily retry');
 // Legacy stopped work has no retry receipt. A repaired, verified account gets one recovery only.
 $p=$d->fresh()->observation;unset($p['read_retry']);$d->fresh()->update(['observation'=>$p]);$q->update(['safe_code'=>'configuration_unverified','tries'=>5]);$state->fault='';
 same('refreshed',$worker->turn($queue,$guard),'Legacy stop automatically resumes after configuration matches');

@@ -62,10 +62,12 @@ final class HoldingObservationWork
         $retry=in_array($job->safe_code,[null,self::INITIAL_READ],true)||in_array($job->safe_code,HoldingReadRetry::TRANSIENT,true);
         return ['wait'=>$first?'first':($retry?'retry':'next'),'due'=>(int)$job->due_at];
     }
-    /** When stopped transient work reads again by itself (HoldingReadRetry::delay), or null when the sync really stopped and needs staff. */
+    /** When stopped work reads again by itself, as claim() selects it: a failed read or timeout past the quick retries (HoldingReadRetry::delay),
+     * whatever lookup or record hold it left. Null when the stop needs staff. The list, page notice and records line all read this. */
     public static function retryAt(Domain $d): ?int
     {
-        if (!Schema::hasTable('domains_observation_work')||HoldingReadRetry::absent($d)||ObservationRecords::held($d)&&!HoldingReadRetry::retryableHold($d)) { return null; }
+        if (!Schema::hasTable('domains_observation_work')||!in_array($d->status,self::READ_STATUSES,true)||$d->adoptionPending()
+            ||TransferPolling::ownsObservation($d)||!ObservationEligibility::allows($d)) { return null; }
         $job=self::current($d,true)->orderByDesc('id')->first();
         if (!$job||!in_array($job->safe_code,HoldingReadRetry::TRANSIENT,true)||(int)$job->tries<HoldingReadRetry::LIMIT) { return null; }
         return ($next=self::nextRead($d))!==null&&$next['wait']==='retry'?$next['due']:null;

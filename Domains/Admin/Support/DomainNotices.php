@@ -120,7 +120,8 @@ final class DomainNotices
             if ($hold||(($records['notice']??null)&&DomainDecisions::registered($d))) {
                 if (($waits=ObservationWork::resumeBlocked($d))!==null) { return $withPayment(['title'=>$waits,'tone'=>'info','resume'=>true]); }
                 $sync=DomainDecisions::syncNow($d)&&empty($hold['directed']);
-                $restart=!$sync&&($hold['stopped']??false)&&empty($hold['directed']);
+                // Restart steps are only for stops that need staff; a scheduled daily retry needs none.
+                $restart=!$sync&&($hold['stopped']??false)&&empty($hold['directed'])&&empty($read['read_retry_at']);
                 return $withPayment(['title'=>$hold['text']??$read['read_cause'],'tone'=>'warning','resume'=>true,'sync'=>$sync,
                     'restart'=>$restart,'body'=>$restart&&!$records?DomainDecisions::restart($d):null]);
             }

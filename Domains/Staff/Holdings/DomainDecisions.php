@@ -381,7 +381,8 @@ final class DomainDecisions
             default=>$d->last_synced_at?self::NOT_RETURNED:Missing::fills('within a day')};
     }
     private const ASK_RESUME='Ask staff who can resume sync.';
-    private const COULDNT_READ="Couldn't read";
+    /** The Last sync value while a stopped read retries daily. The page drops it under the read notice, as it drops Read stopped. */
+    public const COULDNT_READ="Couldn't read";
     /** A stopped sync and its step. A failed read or timeout keeps retrying daily on its own (HoldingObservationWork::retryAt), so it says so,
      * and Sync now is only a faster way. The next check time stays on the page notice: a reason carries no time. */
     private static function stoppedSync(?Domain $d, string $where='', ?bool $retrying=null): string

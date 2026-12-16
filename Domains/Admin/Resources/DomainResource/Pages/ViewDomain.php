@@ -258,7 +258,7 @@ class ViewDomain extends RecordDetailPage
         $read=$this->familyState();
         $readAt=$late?$read['last_complete_at']:$read['at'];
         if ($readAt&&isset($facts['Last sync']['at'])&&$facts['Last sync']['sub']===null&&$facts['Last sync']['at']===strtotime($readAt)) { unset($facts['Last sync']); }
-        if ($readNotice&&in_array($facts['Last sync']['value']??null,[null,'Read stopped'],true)) { unset($facts['Last sync']); }
+        if ($readNotice&&in_array($facts['Last sync']['value']??null,[null,'Read stopped',DomainDecisions::COULDNT_READ],true)) { unset($facts['Last sync']); }
         if (!DomainDecisions::ended($d)&&!$read['last_complete_at']&&!$read['read_failed']&&!$read['cancelled_without_records']) {
             foreach (self::READ_FACTS as $label) {
                 if (!isset($facts[$label])||$facts[$label]['value']!==null) { continue; }
