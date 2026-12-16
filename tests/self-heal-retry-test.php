@@ -98,6 +98,7 @@ $p=$d->fresh()->observation;unset($p['record_hold']);$d->fresh()->update(['obser
 $observation->during=static fn()=>throw new DomainException('Registrar read failed.');
 same('read_failed',$worker->turn($queue,$guard),'The last quick lookup retry fails');
 expect(HoldingObservationWork::stopped($d->fresh())&&HoldingObservationWork::retryAt($d->fresh())!==null,'A stopped lookup failure counts as a daily retry');
+$d->fresh()->update(['status'=>'grace']);expect(HoldingReadRetry::status($d->fresh(),$clock->now())['read_retry_at']!==null,'A domain in grace shows its daily retry time');$d->fresh()->update(['status'=>'active']);
 // Legacy stopped work has no retry receipt. A repaired, verified account gets one recovery only.
 $p=$d->fresh()->observation;unset($p['read_retry']);$d->fresh()->update(['observation'=>$p]);$q->update(['safe_code'=>'configuration_unverified','tries'=>5]);$state->fault='';
 same('refreshed',$worker->turn($queue,$guard),'Legacy stop automatically resumes after configuration matches');
