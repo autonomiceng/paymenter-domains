@@ -159,7 +159,7 @@ final class InvoiceBalance
      * to the request whose adoption record names it. Released void allocations and dispute assessments come from their decision rows.
      * Anything that does not tie back to an operation, a payment or a decision needs review. Adds Domains credit and
      * recovered credit to each receipt.
-     * @return array{0:array<int,list<array>>,1:array<int,array<string,int>>,2:list<array>,3:array<string,array>} returns per operation (refund first,
+     * @return array{0:array<int,list<array>>,1:array<int,array<string,array{minor:int,credit_id:?int,at:mixed}>>,2:list<array>,3:array<string,array>} returns per operation (refund first,
      *   then late returns, then the closed-invoice return; 'at' is its Domains credit row's time), released {minor, credit_id,
      *   at: its decision's time} per operation and allocation key, dispute assessments, staff decisions keyed by allocation
      */
