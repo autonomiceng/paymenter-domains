@@ -15,7 +15,8 @@ final class BalanceRetries
     public const READ_LIMIT=6;
     /** Then a paid registration whose check got no reply keeps checking at the six-hour cap for two more days. */
     public const READ_RECOVERY_LIMIT=self::READ_LIMIT+8;
-    /** Past those, a failed contact read keeps trying daily: reading changes nothing at the registrar, so code heals it, not staff. */
+    /** Past those, a failed read keeps trying daily: reading changes nothing at the registrar, so code heals it, not staff.
+     * Each try runs the full fresh preflight, so a price or name that really changed still meets its own refusal. */
     public const DAILY_WAIT=86400;
     public const INITIAL_CODES=[...self::BALANCE_CODES,...self::READ_CODES];
     /** Old builds saved failed reads and taken names under this code too, so a claimed hold proves nothing until one fresh look. */
@@ -51,8 +52,6 @@ final class BalanceRetries
             &&$op->safe_code==='registrar_read_failed'&&($op->policy['read_failure']['cause']??null)==='no_reply'
             &&AcquisitionResult::window($op)?->origin===AcquisitionAdmission::Balance->value;
     }
-    private static function dailyRead(Operation $op): bool
-    { return $op->safe_code==='registrar_read_failed'&&($op->policy['read_failure']['step']??null)==='contact'; }
     public static function candidate(Operation $op): bool
     { return self::pending($op)&&AcquisitionRetryProof::balanceAdmissionReason($op)===null; }
     /** A failed read, or our rate guard during its retry, retries on the read schedule. */
@@ -74,24 +73,21 @@ final class BalanceRetries
         // Tries cannot bound reads: a long balance wait says nothing about read health, and a balance answer proves it.
         $reads=self::reads($op);$read=self::readHold($op);
         $reads=$read?$reads+1:(in_array($op->safe_code,self::BALANCE_CODES,true)?0:$reads);
-        $quick=!$read||$reads<self::READ_LIMIT||self::slowReads($op,$reads);$stopped=!$quick&&!self::dailyRead($op);
+        $quick=!$read||$reads<self::READ_LIMIT||self::slowReads($op,$reads);
         $policy=[...$op->policy,'balance_retry'=>$retry->record];unset($policy['read_retries']);if($reads>0){$policy['read_retries']=$reads;}
-        Operations::apply($op, OperationEvent::Note, ['policy'=>$policy,'safe_code'=>$stopped&&$op->safe_code==='write_rate_limited'?'registrar_read_failed':$op->safe_code]);
-        AcquisitionResult::schedule($op, $stopped ? null : AcquisitionLane::BalanceWait,
-            $stopped ? null : $now->getTimestamp() + ($quick ? $retry->delay() : self::DAILY_WAIT),
-            $confirmedShortfall && !$stopped ? $now : null);
-        // A read that keeps retrying, daily included, asks nothing of staff; the request page shows its tries and next try.
-        if($read&&!$stopped||$retry->cost===null&&$op->safe_code!=='registrar_balance_insufficient'&&!$stopped){return true;} // A stored check alone proves no shortfall.
+        Operations::apply($op, OperationEvent::Note, ['policy'=>$policy]);
+        AcquisitionResult::schedule($op, AcquisitionLane::BalanceWait, $now->getTimestamp() + ($quick ? $retry->delay() : self::DAILY_WAIT),
+            $confirmedShortfall ? $now : null);
+        // A read that keeps retrying asks nothing of staff; the request page shows what failed, its tries and the next try.
+        if($read||$retry->cost===null&&$op->safe_code!=='registrar_balance_insufficient'){return true;} // A stored check alone proves no shortfall.
         // One durable alert and one native inbox receipt for this hold, regardless of retry count.
         if(Schema::hasTable('domains_obligation_alerts')){ObligationAlerts::record($op->domain,'operation_review',$now->getTimestamp(),(int)$op->id);}
-        // Each stop is its own admission, so a stop after an automatic or staff retry notifies again.
-        $key=($stopped?'read-hold:':'balance-hold:').$op->operation_key.':'.$op->authority_generation.':'.$retry->record['held_at']
-            .($stopped?':'.AcquisitionResult::window($op)?->authorityId:'');
+        $key='balance-hold:'.$op->operation_key.':'.$op->authority_generation.':'.$retry->record['held_at'];
         // The request page carries the next step and its actions.
-        $line=\Paymenter\Extensions\Servers\Domains\Admin\Support\Labels::action($op->action).' of '.$op->domain->domain.($stopped?' stopped retrying.':' is waiting for registrar funds.');
+        $line=\Paymenter\Extensions\Servers\Domains\Admin\Support\Labels::action($op->action).' of '.$op->domain->domain.' is waiting for registrar funds.';
         $id=(int)$op->id;
         DB::afterCommit(static fn()=>\Paymenter\Extensions\Servers\Domains\Admin\Support\StaffAlert::send(
-            $stopped?'Registrar reads keep failing':'Registrar balance is too low',$line,'filament.admin.resources.registrar-requests.view',deliveryKey:$key,parameters:['record'=>$id]));
+            'Registrar balance is too low',$line,'filament.admin.resources.registrar-requests.view',deliveryKey:$key,parameters:['record'=>$id]));
         return true;
     }
     /** Our own rate guard proves nothing was sent, so nobody needs to act: it waits on the same timed retry as a balance hold. Called locked. */

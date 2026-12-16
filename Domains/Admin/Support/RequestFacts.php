@@ -417,7 +417,7 @@ final class RequestFacts
             if($reason){return rtrim(Labels::reason($reason,$op->funding_basis==='complimentary'),'.').'.';}
             if(BalanceRetries::legacyHold($op)){return Labels::LEGACY_BALANCE_RECHECK.'.';}
             if($op->safe_code==='registrar_balance_insufficient'){return BalanceRetries::MESSAGE;}
-            $reason=in_array($op->safe_code,BalanceRetries::READ_CODES,true)?(self::contactReadLine($op)??Labels::reason($op->safe_code))
+            $reason=in_array($op->safe_code,BalanceRetries::READ_CODES,true)?(self::readLine($op)??Labels::reason($op->safe_code))
                 :($op->safe_code==='write_rate_limited'?'Not sent: our request limit reached':'Not sent');
             return $reason.($nextTry===null?', automatic retry pending.':'.');
         }
@@ -447,13 +447,16 @@ final class RequestFacts
         return $op->state==='held' ? 'Ready to send.' : null;
     }
     /** When a timed retry runs next, in the viewer's time zone like every other time here. Nothing once it is due: the next tick takes it. */
-    /** A failed contact read, said as staff notes say a failed read: what failed and its saved cause. The next try is its own fact. */
-    private static function contactReadLine(Operation $op): ?string
+    /** A failed registrar read, said as staff notes say a failed read: which read and its saved cause. The next try is its own fact. */
+    private static function readLine(Operation $op): ?string
     {
+        if($op->safe_code==='registrar_price_missing'){return 'Price read failed: no price returned';}
         $failure=$op->policy['read_failure']??null;
-        if($op->safe_code!=='registrar_read_failed'||!is_array($failure)||($failure['step']??null)!=='contact'){return null;}
+        $read=$op->safe_code==='registrar_read_failed'&&is_array($failure)?match($failure['step']??null){
+            'availability'=>'Availability read','price'=>'Price read','balance'=>'Balance read','contact'=>'Contact read',default=>null}:null;
+        if($read===null){return null;}
         $cause=RequestRows::failedCause($failure);
-        return 'Contact read failed'.($cause===null?'':': '.lcfirst($cause));
+        return $read.' failed'.($cause===null?'':': '.lcfirst($cause));
     }
     /** How long a failed read has kept failing: its tries, and when the hold it retries from began. */
     private static function readRetry(Operation $op): array
@@ -633,7 +636,7 @@ final class RequestFacts
             if ($owes!==null) { return $notice+['title'=>$owes==='payment'?'Ask the customer to pay the invoice before the hold can be released.':'Ask the customer to enter the auth code on the order page.']; }
             if ($legacy) { return $notice+['title'=>rtrim($reason,'.').'.','fallback'=>$balancePending?null:'Ask domain staff to review the hold because the reason was not saved.']; }
             if ($balancePending) { return $notice+self::readRetry($op)+['title'=>$op->safe_code==='registrar_balance_insufficient'?BalanceRetries::MESSAGE
-                :(self::contactReadLine($op)??ListNote::clause(Labels::reason($op->safe_code))).'.']; }
+                :(self::readLine($op)??ListNote::clause(Labels::reason($op->safe_code))).'.']; }
             if ($reason===self::RETRY && $op->safe_code==='processing') { return $notice+['title'=>'Orders are back on for this account.',
                 'fallback'=>'Orders are back on, so ask domain staff to release the hold.']; }
             return $notice+RequestHoldReasons::notice($recovery,$reason,!($facts['release']??false)&&$recovery['blocked']===null);
