@@ -150,7 +150,8 @@ final readonly class RenewalAuthority
                 $p['processed_timezone'] ?? ($precision === ExpiryPrecision::Instant ? (new \DateTimeImmutable($p['processed_at']))->getTimezone()->getName() : null));
             if (($p['window_start'] ?? null) !== $attempt->windowStart->format(DATE_ATOM)
                 || ($p['window_end'] ?? null) !== $attempt->windowEnd->format(DATE_ATOM)
-                || !ReconciliationEvidence::processedWithin($attempt, $processed, $p['order_reference'] ?? null)) { return false; }
+                || !ReconciliationEvidence::processedWithin($attempt, $processed, $p['order_reference'] ?? null,
+                    settledLag: $p['source'] === 'accepted_history' ? ($p['history_lag'] ?? 0) : 0)) { return false; }
             if (in_array($p['source'],['captured_order','staff_answer'],true)) {
                 if(($p['source']==='staff_answer')!==($attempt->execution===\Paymenter\Extensions\Servers\Domains\Data\ExecutionRecord::StaffAnswer)){return false;}
                 if (!$attempt->executionFacts) { return false; }

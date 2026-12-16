@@ -112,7 +112,8 @@ final class ReconciliationEvidence
             if ($order->afterExpiry->precision === ExpiryPrecision::Instant && $domain->expiry->precision === ExpiryPrecision::Instant
                 && new \DateTimeImmutable($order->afterExpiry->value) != new \DateTimeImmutable($domain->expiry->value)) { return null; }
         }
-        return ['transfer_status' => $facts->transfer->value, 'base_expiry' => $attempt->beforeExpiry?->value, 'order_reference' => $order->providerReference, 'charge' => ['amount' => $order->charge->amount, 'currency' => 'USD'],
+        return [...($late ? ['history_lag' => $attempt->historyAcceptance->lagSeconds] : []),
+            'transfer_status' => $facts->transfer->value, 'base_expiry' => $attempt->beforeExpiry?->value, 'order_reference' => $order->providerReference, 'charge' => ['amount' => $order->charge->amount, 'currency' => 'USD'],
             'processed_at' => $date->value, 'processed_precision' => $date->precision->value,
             'processed_source' => $date->source, 'processed_timezone' => $date->timezone, 'expiry' => $expiry, 'provider_domain_id' => $domain->providerReference,
             'operation_key' => $attempt->operationKey, 'generation' => $attempt->authorityGeneration,
@@ -122,13 +123,13 @@ final class ReconciliationEvidence
             'window_end' => $attempt->windowEnd->format(DATE_ATOM)];
     }
     /** Local = UTC + offset: some offset in [-12h, +14h] must fit the sealed window. An instant may follow it only as latestOrder allows. */
-    public static function processedWithin(AttemptEvidence $attempt, DateEvidence $date, ?string $reference, ?\DateTimeImmutable $observed = null): bool
+    public static function processedWithin(AttemptEvidence $attempt, DateEvidence $date, ?string $reference, ?\DateTimeImmutable $observed = null, int $settledLag = 0): bool
     {
         $zone = new \DateTimeZone('UTC');
         $start = $attempt->windowStart->setTimezone($zone); $end = $attempt->windowEnd->setTimezone($zone);
         if ($date->precision === ExpiryPrecision::Instant) {
             $instant = new \DateTimeImmutable($date->value);
-            return $instant >= $start && $instant <= $attempt->latestOrder($observed);
+            return $instant >= $start && $instant <= $attempt->latestOrder($observed, $settledLag);
         }
         if ($date->precision !== ExpiryPrecision::Local || $date->source !== 'enom_order_bill_date'
             || $attempt->binding->registrarKey !== 'enom' || !$attempt->executionFacts

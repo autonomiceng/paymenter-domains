@@ -9,12 +9,15 @@ final readonly class AttemptEvidence
     /** No usable original order identity was retained, so only accepted history can place the order. */
     public function replyLost(): bool { return !$this->executionFacts || $this->providerReference === null; }
     /** Allow a delayed NameSilo renewal only within the accepted listing lag and at most two minutes. */
-    public function latestOrder(?\DateTimeImmutable $observed = null): \DateTimeImmutable
+    public function latestOrder(?\DateTimeImmutable $observed, int $settledLag = 0): \DateTimeImmutable
     {
         if ($this->binding->registrarKey !== 'namesilo' || $this->query->action !== Action::Renew
             || $this->providerReference !== null || $this->execution === ExecutionRecord::StaffAnswer
-            || !$this->historyAcceptance || ($observed && $observed <= $this->windowEnd)) { return $this->windowEnd; }
-        $limit = $this->windowEnd->modify('+'.min(120, $this->historyAcceptance->lagSeconds).' seconds');
+            || ($observed && $observed <= $this->windowEnd)) { return $this->windowEnd; }
+        // A settled renewal keeps the lag accepted at the time of the read, even if staff change the setting.
+        $lag = $observed ? ($this->historyAcceptance?->lagSeconds ?? 0) : $settledLag;
+        if ($lag <= 0) { return $this->windowEnd; }
+        $limit = $this->windowEnd->modify('+'.min(120, $lag).' seconds');
         return $observed ? min($observed, $limit) : $limit;
     }
     public function __construct(public AccountBinding $binding, public Query $query, public string $operationKey,
