@@ -3,7 +3,7 @@
 - `python3 scripts/bootstrap.py --download` builds the pinned PHP suite image, including native modules.
 - `python3 scripts/bootstrap.py` (also accepts `--native`) checks for the prepared image offline.
 - `scripts/test.py`: registered offline suites and lint; optional `--suite`, private JSON receipts.
-- `scripts/php-test`: runner-only wrapper disabling network/process functions; any uncaught throw fails the run and names its file.
+- `scripts/php-test`: runner-only wrapper disabling network/process functions; an uncaught throw in the test or a support file it requires fails the run and names its file; a throw in a shutdown callback still relies on the completion check.
 - `scripts/affected.py`: tests a change affects and their CI shards, from `tests/affected.json`.
 - `scripts/native.py`: pinned pristine dependency guard and disposable fixture copy; no downloads.
 - `scripts/build.py`: synthetic package boundary support; current foundation lacks an entry point.
