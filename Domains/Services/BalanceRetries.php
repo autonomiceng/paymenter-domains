@@ -13,6 +13,8 @@ final class BalanceRetries
     /** A failed read or missing price proves nothing about the order, so it retries here before anyone is asked. */
     public const READ_CODES=['registrar_read_failed','registrar_price_missing'];
     public const READ_LIMIT=6;
+    /** Then a paid registration whose check got no reply keeps checking at the six-hour cap for two more days. */
+    public const READ_RECOVERY_LIMIT=self::READ_LIMIT+8;
     public const INITIAL_CODES=[...self::BALANCE_CODES,...self::READ_CODES];
     /** Old builds saved failed reads and taken names under this code too, so a claimed hold proves nothing until one fresh look. */
     public const LEGACY_CODE='write_acceptance_required';
@@ -40,6 +42,13 @@ final class BalanceRetries
         return AcquisitionResult::continuation($op)?->lane?->ownsBalance() === true;
     }
     private static function reads(Operation $op): int {return (int)($op->policy['read_retries']??0);}
+    /** Only a check with no reply at all shows a passing outage, and only the automatic chain continues: a staff retry or an older stop stays manual. */
+    private static function slowReads(Operation $op,int $reads): bool
+    {
+        return $reads<self::READ_RECOVERY_LIMIT&&$op->action==='register'&&$op->funding_basis==='paid_invoice'
+            &&$op->safe_code==='registrar_read_failed'&&($op->policy['read_failure']['cause']??null)==='no_reply'
+            &&AcquisitionResult::window($op)?->origin===AcquisitionAdmission::Balance->value;
+    }
     public static function candidate(Operation $op): bool
     { return self::pending($op)&&AcquisitionRetryProof::balanceAdmissionReason($op)===null; }
     private static function supported(Operation $op): bool
@@ -56,7 +65,7 @@ final class BalanceRetries
         $retry=BalanceRetry::held($op,$now,$cost);
         // Tries cannot bound reads: a long balance wait says nothing about read health, and a balance answer proves it.
         $reads=self::reads($op);$read=in_array($op->safe_code,self::READ_CODES,true)||$reads>0&&$op->safe_code==='write_rate_limited';
-        $reads=$read?$reads+1:(in_array($op->safe_code,self::BALANCE_CODES,true)?0:$reads);$stopped=$read&&$reads>=self::READ_LIMIT;
+        $reads=$read?$reads+1:(in_array($op->safe_code,self::BALANCE_CODES,true)?0:$reads);$stopped=$read&&$reads>=self::READ_LIMIT&&!self::slowReads($op,$reads);
         $policy=[...$op->policy,'balance_retry'=>$retry->record];unset($policy['read_retries']);if($reads>0){$policy['read_retries']=$reads;}
         Operations::apply($op, OperationEvent::Note, ['policy'=>$policy,'safe_code'=>$stopped&&$op->safe_code==='write_rate_limited'?'registrar_read_failed':$op->safe_code]);
         AcquisitionResult::schedule($op, $stopped ? null : AcquisitionLane::BalanceWait,
