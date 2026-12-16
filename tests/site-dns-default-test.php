@@ -43,7 +43,7 @@ fixtureClearBusinessChoice(SiteDnsDefault::KEY);
 config(['domains.site_dns_default.nameservers'=>null]);$entry->upgraded();
 $settings=\Livewire\Livewire::actingAs($manager)->test($page)->assertSee(SiteDnsDefault::MISSING);
 // ui-r15 R4: the step is said once, in the red callout; the Default nameservers row shows only Missing.
-same(1,substr_count($settings->html(),'Choose a template in Domains &gt; DNS templates'),'Default nameservers step shows once');
+same(1,substr_count($settings->html(),e(SiteDnsDefault::MISSING)),'Default nameservers step shows once');
 $settings->callAction('siteDefault',['profile'=>$default->id])->assertHasNoActionErrors()->assertNotified('Default nameservers saved');
 same($default->id,SiteDnsDefault::profile()->id,'Site settings save a single global reference');
 $edit = fn ($template) => \Livewire\Livewire::actingAs($manager)->test(
@@ -112,7 +112,7 @@ try{SiteDnsDefault::validateRegistrars(['invalid host','ns2.example.test']);expe
 catch(DomainException $e){expect(str_contains(strtolower($e->getMessage()),'hostname')&&!str_contains($e->getMessage(),'takes 2 to'),'Hostname refusal explains the relevant rule');}
 fixtureClearBusinessChoice(SiteDnsDefault::KEY);DB::table('domains_dns_templates')->update(['enabled'=>false]);
 config(['domains.site_dns_default.nameservers'=>null]);
-\Livewire\Livewire::actingAs($viewer)->test($page)->assertSee('Ask staff who can change the default nameservers.')->assertDontSee('Choose a template in Domains > DNS templates');
+\Livewire\Livewire::actingAs($viewer)->test($page)->assertSee('Ask staff who can change the default nameservers.')->assertDontSee(SiteDnsDefault::MISSING);
 $empty=\Livewire\Livewire::actingAs($manager)->test($page)->mountAction('siteDefault')->call('$refresh');
 $picker=$empty->instance()->getSchema($empty->instance()->getMountedActionSchemaName())->getComponentByStatePath('profile');
 same([],$picker->getOptions(),'Disabled templates cannot be chosen for new domains');
