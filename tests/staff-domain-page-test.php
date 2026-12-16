@@ -227,6 +227,8 @@ DB::table('domains_domains')->where('id',$active->id)->update(['provider_expires
 $pending=DomainDecisions::for($held);
 expect(!isset($pending['Next invoice'])&&!isset($pending['Expires']),'Pending transfer hides expiry and next invoice');
 same(['Under review','Old registrar needs approval. Check request #'.$held->operations()->sole()->id.'.'],[DomainDecisions::status($held)['label'],DomainDecisions::statusLine(DomainDecisions::status($held))],'Held transfer pill and next step');
+$heldDom=storefrontDom(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$held->id])->assertSee('Old registrar needs approval')->html());
+same(1,substr_count($heldDom->evaluate('string(/)'),'Under review')-substr_count($heldDom->evaluate('string(//*[@data-piece="rail"])'),'Under review'),'A held domain says Under review once, in its head; the rail keeps its own events');
 same([null,'Customer account not found. Check the Users page.'],[$value($held,'Customer'),$sub($held,'Customer')],'Deleted customer is Missing with its cause');
 
 // Renewal settings.

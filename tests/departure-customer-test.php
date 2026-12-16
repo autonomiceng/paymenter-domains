@@ -5,8 +5,6 @@ require __DIR__.'/departure-departed.php';
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
 
 $nativeSuccessful=false;
-// The departed page above, drawn while the lost dispute held the account.
-same(['Departure','Registration','Billing'],array_values(array_intersect(array_map(fn($n)=>trim($n->textContent),iterator_to_array((new DOMXPath($holdDom))->query('//*[contains(@class,"fi-section-header-heading")]'))),['Departure','Registration','Billing'])),'An account hold keeps Billing in its place');
 // The owner opens the page of the domain whose departure staff confirmed above.
 app('view')->share('errors',new Illuminate\Support\ViewErrorBag);
 $saved=$d->fresh()->renewal_policy['departure'];

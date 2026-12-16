@@ -88,7 +88,7 @@ class ViewDomain extends RecordDetailPage
     {
         Staff::requireView(); $d=$this->getRecord();
         $head=Head::make((string)$d->domain,Reader::Staff)->domain()->tag(DemoData::is($d),DomainDecisions::test($d))
-            ->state(State::tryFrom((string)($this->status()['key']??''))??State::UnderReview,'domain-'.$d->id);
+            ->state($this->headState(),'domain-'.$d->id);
         // A confirmed departure names its saved reason and who confirmed it (mock 07).
         if (($r=DepartedPage::record($d))!==null) { [$note,$confirmed]=DepartedPage::head($d,$r); $head->note($note); return $confirmed===null?$head:$head->detail($confirmed); }
         if (!$this->departureSuspected()) { return $head; }
@@ -110,6 +110,7 @@ class ViewDomain extends RecordDetailPage
     private function departureSuspected(): bool
     { try { return isset($this->record)&&DepartureChecks::suspected($this->getRecord()); } catch (\Illuminate\Contracts\Encryption\DecryptException) { return false; } }
     private function edits(): array { return $this->edits??=DomainEditActions::for($this->getRecord()); }
+    private function headState(): State { return State::tryFrom((string)($this->status()['key']??''))??State::UnderReview; }
     private function status(): array { return $this->domainStatus??=DomainDecisions::status($this->getRecord()); }
     private function notice(): ?array { if ($this->notice===false) { $this->notice=DomainNotices::notice($this->getRecord(),$this->familyState()); } return $this->notice; }
     private function facts(?string $shownAlert=null): array
@@ -288,7 +289,10 @@ class ViewDomain extends RecordDetailPage
         $items[$statusIn]=[...($suspected?[]:$this->statusItems(isset($requestLink))),...($items[$statusIn]??[])];
         if ($suspected) { unset($items['Registrar records']); $items['Registration'][]=[State::UnderReview,DepartureChecks::PAUSED,null]; }
         $notices=[];
-        foreach ($items as $title=>$list) { if (($row=DomainRows::notice(strtolower((string)preg_replace('/[^A-Za-z]+/','-',$title)),$list,'domain-'.$d->id.'-'.md5($title),$title==='Read'?$read:null))!==null) { $notices[$title]=$row; } }
+        foreach ($items as $title=>$list) {
+            // The head names the domain's state, so a notice in that same state gives only its cause, next step and link.
+            if ($title!=='Read'&&count($list)===1&&$list[0][0]===$this->headState()&&($line=\Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarRows::sentence($list[0][1]))!==null) { $notices[$title]=\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestRows::notice($line,null,$list[0][2]); continue; }
+            if (($row=DomainRows::notice(strtolower((string)preg_replace('/[^A-Za-z]+/','-',$title)),$list,'domain-'.$d->id.'-'.md5($title),$title==='Read'?$read:null))!==null) { $notices[$title]=$row; } }
         $this->pageNotices=array_values(array_filter([$this->heldNotice,$notices['Read']??null]));
         if ($suspected && isset($notices['Registration'])) { $notices['Registration']->target(); }
         $this->heldNotice??=($suspected?(isset($placed['Registration'])?($notices['Registration']??null):null):($heldIn!==null?($notices[$heldIn]??null):null));
