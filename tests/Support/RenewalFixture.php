@@ -37,10 +37,10 @@ final class RenewalFixture
             $writer = OperationWriter::at($now);
             $token = $writer->claim($op->id, StepKey::renew(), $now->modify('+60 seconds'));
             Operations::apply($op, OperationEvent::Claim);
+            Operations::apply($op, OperationEvent::Seal);
             $terms = new SealTerms($op->transition_revision, hash('sha256', $op->operation_key),
                 new Money('8.120000', 'USD'), 'ordinary', $now->modify('+60 seconds'));
             check($writer->seal($token, $terms, ['domain' => $domain->domain]) === Transition::Applied, 'Seal');
-            Operations::apply($op, OperationEvent::Seal);
             check($writer->consumeGrant($token) === Transition::Applied, 'Send grant');
         });
     }
@@ -50,6 +50,7 @@ final class RenewalFixture
         $op = Operation::sole();
         [, $attempts] = OperationAttempts::stamp([$op->id]);
         $attempt = collect($attempts)->sole();
+        check(Operations::worker($op) !== null, 'Pending renewal retains the sealed worker revision');
         $admission = OperationAttempts::sealedEvidence($op->id, StepKey::renew(), 'admission');
         check($op->state === 'pending' && $attempt['send_state'] === 'possibly_sent' && $attempt['grant_consumed_at']
             && $admission['evidence']['domain'] === 'restore.invalid', 'Sealed attempt and readable evidence');
