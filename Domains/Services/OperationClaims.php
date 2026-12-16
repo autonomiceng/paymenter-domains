@@ -75,6 +75,24 @@ final class OperationClaims
         });
     }
 
+    /** Changed account settings wake stopped reads once, as for holdings, while balance readmission would pass.
+     * Any other hold keeps its code and waits for staff. The first look only notes the settings. */
+    public function wakeRead(int $id): bool
+    {
+        return $this->locked($id,function($op,$domain,$all,$funding,$server,$account):bool {
+            if(!$account->processing_enabled||!BalanceRetries::readStopped($op)){return false;}
+            $credential=BalanceRetries::credential($account);$policy=$op->policy;$seen=array_key_exists('read_stop',$policy);
+            if($seen&&($credential===null||$credential===$policy['read_stop'])){return false;}
+            $policy['read_stop']=$credential;
+            $wake=$seen&&AcquisitionRetryProof::balanceAdmissionReason($op,$funding->initialFacts($domain)+['account'=>$account,'operations'=>$all],
+                requireLockedProcessing: fn () => $this->authority->requireProcessingLocked($server, $account))===null;
+            if($wake){unset($policy['read_retries']);} // A full set of quick retries, then it stops again for this revision.
+            Operations::apply($op, OperationEvent::Note, ['policy'=>$policy]);
+            if($wake){AcquisitionResult::schedule($op, AcquisitionLane::BalanceWait, $this->clock->now()->getTimestamp());}
+            return $wake;
+        });
+    }
+
     public function readmitOrdersOff(int $id): bool
     {
         return $this->locked($id,function($op,$domain,$all,$funding,$server,$account):bool {

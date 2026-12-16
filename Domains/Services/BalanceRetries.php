@@ -134,4 +134,22 @@ final class BalanceRetries
         if($retry->delay()<21600&&!WriteMoney::sufficient($funds,$cost)){throw new WriteHeld('registrar_balance_insufficient',$retry->cost);}
         return $balance;
     }
+    /** A registration whose reads stopped retrying. It waits for staff, or for a change to the account settings. */
+    public static function readStopped(Operation $op): bool
+    {
+        return $op->state==='held'&&$op->action==='register'&&in_array($op->safe_code,self::READ_CODES,true)
+            &&self::reads($op)>=self::READ_LIMIT&&AcquisitionResult::continuation($op)?->lane===null;
+    }
+    /** The revision holding reads use to wake after the account settings change. Null while they are unusable. */
+    public static function credential(Account $account): ?string
+    {
+        try { return app(AccountBindings::class)->holdingCredentialRevision(AccountBindings::binding($account)); }
+        catch (\Exception) { return null; }
+    }
+    /** Unlocked check: the first look notes the settings, and a later change wakes the stopped reads (OperationClaims::wakeRead). */
+    public static function readRepaired(Operation $op, Account $account): bool
+    {
+        return self::readStopped($op)&&(!array_key_exists('read_stop',$op->policy??[])
+            ||($credential=self::credential($account))!==null&&$credential!==$op->policy['read_stop']);
+    }
 }

@@ -43,7 +43,13 @@ $reader=static function(AccountBinding $b,array $c)use($clock,$state):FakeRegist
         $reader->beforeRead=static function($method)use($state):void {if($method==='balance'&&$state->cap){Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::refuse();}};
         $state->readers[]=$reader;return $reader;
     };
-$registry->register('enom',['token'],new class implements AccountVerifier {public function verify(Environment $e,#[SensitiveParameter] array $c):string{return $c['token'];}},$reader,registrationPreflightFactory:$reader);
+// A rejected key gets the registrar's error reply, with its code, on every read.
+$keyed=static function(AccountBinding $b,array $c)use($reader,$state):FakeRegistrar {
+    if($c['token']!=='rejected-key'){return $reader($b,$c);}
+    $rejected=new FakeRegistrar($b,new Capabilities($b,[]),new DriverResult($b,Disposition::Unknown,SendState::Sent,ResultReason::Unresolved,registrarCode:'401'));
+    $state->readers[]=$rejected;return $rejected;
+};
+$registry->register('enom',['token'],new class implements AccountVerifier {public function verify(Environment $e,#[SensitiveParameter] array $c):string{return $c['token'];}},$keyed,registrationPreflightFactory:$keyed);
 $freshBindings=new AccountBindings($registry);
 app()->instance(AccountBindings::class,$freshBindings);app()->instance(OperationClaims::class,new OperationClaims($freshBindings,$clock));
 $offline=static fn()=>throw new LogicException('No network in balance retry tests');
@@ -279,9 +285,16 @@ $cases['reads']=static function()use($fixed,$pin,$report):void {extract($fixed);
     }
     // Retries stop at the limit, and staff are told once.
     $advance(61);config(['domains.enom_writes.registration'=>true]);$op=$new(placeholderComFixtureName('retry-limit-placeholder.com'));
-    config(['domains.enom_writes.registration'=>false]);$state->query=OperationClaims::query($op,$op->domain);$state->available=null;$noticeBefore=$notices();$before=$state->sends;
+    // Saves a key as a verified settings save does.
+    $server=App\Models\Server::findOrFail($account->server_id);$good=json_decode($server->settings()->where('key','domains_credentials')->sole()->value,true)['token'];
+    $key=static function(string $token)use($server,$account):void {
+        foreach(['domains_credentials'=>json_encode(['token'=>$token]),'domains_verified_credentials'=>hash_hmac('sha256',$account->account_fingerprint.json_encode(['token'=>$token]),(string)config('app.key'))] as $name=>$value){
+            $row=$server->settings()->where('key',$name)->sole();$row->encrypted=true;$row->value=$value;$row->save();
+        }
+    };
+    config(['domains.enom_writes.registration'=>false]);$state->query=OperationClaims::query($op,$op->domain);$key('rejected-key');$noticeBefore=$notices();$before=$state->sends;
     try {
-    $worker->operation($op->id);
+    $worker->operation($op->id);same('error_reply',$op->fresh()->policy['read_failure']['cause']??null,'A rejected key gets an error reply');
     foreach(range(2,BalanceRetries::READ_LIMIT) as $count){
         same(0,$notices()-$noticeBefore,'No page while a retry is coming');
         $advance(21600);$worker->operation($op->id);same($count,$retried($op),'Each failed read counts');
@@ -292,6 +305,11 @@ $cases['reads']=static function()use($fixed,$pin,$report):void {extract($fixed);
     same(['Registrar reads keep failing','Registration of '.$op->domain->domain.' stopped retrying.',route('filament.admin.resources.registrar-requests.view',['record'=>$op->id])],[$alert->title,$alert->body,$alert->url],'Read stop alert links to its request');
     $reads=$readCount();$advance(21600);$worker->tickOperations();$worker->operation($op->id);
     same([$reads,$before],[$readCount(),$state->sends],'Exhausted reads make no more calls');
+    // Saving a working key fixes the cause: the next look readmits through the usual checks, with no click, and sends once.
+    $key($good);$worker->operation($op->id);$worker->operation($op->id);
+    same($before+1,$state->sends,'A changed key resumes the stopped registration and sends once');
+    $key('another-key');$advance(21600);$worker->tickOperations();$worker->operation($op->id);$key($good);
+    same($before+1,$state->sends,'A later key change cannot send it again');
     }catch(Throwable $e){$failures[]='read limit: '.$e->getMessage();}
     $state->available=true;
     // A check with no reply keeps checking at the cap after the quick checks, pages nobody, and sends once when it heals.
