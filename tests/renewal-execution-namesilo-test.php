@@ -129,7 +129,8 @@ for ($cycle=0;$cycle<2;$cycle++) {
     if($cycle===1){
         same([$end->modify('+3 seconds')->format(DATE_ATOM),$window->format(DATE_ATOM),'903'],[RenewalAttempt::of($completed)->readProof()['processed_at']??null,
             RenewalAttempt::of($completed)->readProof()['window_end']??null,$completed->provider_order_id],'The provider time and the original window are kept');
-        expect(RenewalAuthority::completed($completed,$holding->fresh(),$binding),'The late listed renewal anchors the next renewal');
+        HistoryAcceptances::save(new HistoryAcceptance($binding,'UTC',1,86400,'namesilo_renewal_v1'));
+        expect(RenewalAuthority::completed($completed,$holding->fresh(),$binding),'Shortening the history lag does not invalidate a settled renewal');
     }
 }
 same(2,$writes,'Repeated cycles send once each');
