@@ -8,8 +8,9 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAdmissionOutcome, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 /** A paid order held before purchase at its contact step goes back to the queue by itself, through the same checks as
- * staff Release. Orders off resumes whenever Orders are on; other causes get a few spaced tries. Then the hold stays for
- * staff, with Cancel and refund. Nothing here cancels or refunds. */
+ * staff Release. Orders off resumes whenever Orders are on; other causes get a few spaced tries. A contactAdd that got no
+ * answer gets one retry a day later, like a failed registrar read. Then the hold stays for staff, with Cancel and refund.
+ * Nothing here cancels or refunds. */
 final class ContactStepRetries
 {
     /** Seconds to wait before each automatic try, counted from the order's first attempt, then from the last try. */
@@ -17,8 +18,11 @@ final class ContactStepRetries
     public static function candidate(Operation $op): bool
     {
         return $op->state==='held'&&in_array($op->safe_code,ContactProfileHold::HOLDS,true)
-            && (ContactProfileHold::unsent($op,retry:true) || ContactProfileHold::awaitingReadback($op));
+            && (ContactProfileHold::unsent($op,retry:true) || ContactProfileHold::awaitingReadback($op) || ContactProfileHold::unansweredRetry($op));
     }
+    /** What stops the automatic retry; staff Release reads ContactProfileHold::releaseBlocked, which never allows an unanswered step. */
+    public static function blocked(Operation $op): ?string
+    { return ContactProfileHold::unansweredRetry($op)?null:ContactProfileHold::releaseBlocked($op); }
     /** Automatic tries spent on causes other than Orders off. */
     public static function tries(Operation $op): int
     {
@@ -31,7 +35,7 @@ final class ContactStepRetries
     public static function schedule(Operation $op,\DateTimeImmutable $now): bool
     {
         if (!self::candidate($op) || $op->safe_code === 'processing') { return false; }
-        $wait = self::WAITS[self::tries($op)] ?? null;
+        $wait = ContactProfileHold::unanswered($op) ? BalanceRetries::DAILY_WAIT : self::WAITS[self::tries($op)] ?? null;
         AcquisitionResult::schedule($op, $wait === null ? null : AcquisitionLane::ContactWait,
             $wait === null ? null : $now->getTimestamp() + $wait);
         return true;
@@ -57,7 +61,7 @@ final class ContactStepRetries
             $retry = AcquisitionResult::continuation($op, true);
             $policy=self::released($op,(string)$op->safe_code,$now);
             if ($policy === null || $retry?->lane !== AcquisitionLane::ContactWait || !$retry->due($now)) { return false; }
-            try{$op->setRelation('domain',$l['domain']);HeldRelease::require($op,$l,$now);}catch(\Exception){return false;}
+            try{$op->setRelation('domain',$l['domain']);HeldRelease::require($op,$l,$now,automatic:true);}catch(\Exception){return false;}
             return AcquisitionResult::admit($op, AcquisitionAdmission::ContactRetry, $op->acquisitionAttemptFacts()?->token, $clock,
                 static fn (): array => ['safe_code'=>null,'policy'=>$policy])
                 === AcquisitionAdmissionOutcome::Applied;

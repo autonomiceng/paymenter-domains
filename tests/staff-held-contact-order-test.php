@@ -3,7 +3,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResult,OperationWriter,ProfileAttempt,SealTerms,StepKey,Transition,WireOutcome};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionLane,AcquisitionResult,OperationWriter,ProfileAttempt,SealTerms,StepKey,Transition,WireOutcome};
 require __DIR__.'/Support/namesilo-registration-fixture.php';
 require_once __DIR__.'/Support/staff-panel.php';
 require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
@@ -20,7 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Money,SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
-use Paymenter\Extensions\Servers\Domains\Services\{ContactProfileHold,ContactStepRetries,ReadDeferred,DomainOperations,OperationClaims,ProfileContactOperations,Refunds,RegistrationProfiles,WriteAcceptance,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries,ContactProfileHold,ContactStepRetries,ReadDeferred,DomainOperations,OperationClaims,ProfileContactOperations,Refunds,RegistrationProfiles,WriteAcceptance,WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperations,StaffOperationWrites};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
@@ -40,10 +40,17 @@ $changed='This request changed. Reload the page and try again.';$original='This 
 
 // The order's own contact grant, as the installed runtime gives it: a local cap refusal stops before any send.
 $grants=new OfflineProfileReservation($binding);
-$sent=(object)['contactAdd'=>0,'registerDomain'=>0,'unlisted'=>false,'lost'=>false,'reads'=>[]];
+$sent=(object)['contactAdd'=>0,'registerDomain'=>0,'unlisted'=>false,'lost'=>false,'reads'=>[],'made'=>false,'lists'=>0];
 $wire=static function($origin,$command,$parameters,$timeout)use($exchange,$sent,$grants):string {
-    if($command==='contactAdd'){$grants->consumed=true;$sent->contactAdd++;if($sent->lost){throw new RuntimeException('Synthetic lost contact response');}}
+    if($command==='contactAdd'){$grants->consumed=true;$sent->contactAdd++;
+        // made: NameSilo created the contact and only its reply was lost.
+        if($sent->lost){if($sent->made){$exchange($origin,$command,$parameters,$timeout);}throw new RuntimeException('Synthetic lost contact response');}}
     if($command==='registerDomain'){$sent->registerDomain++;}
+    if($command==='contactList'&&$parameters===[]){$sent->lists++;
+        $list=json_decode($exchange($origin,$command,$parameters,$timeout),true);
+        if($sent->made){$list['reply']['contact'][]=json_decode($exchange($origin,$command,['contact_id'=>'made'],$timeout),true)['reply']['contact'];}
+        return json_encode($list);
+    }
     if($command==='contactList'&&$parameters!==[]&&$sent->unlisted){
         $sent->reads[]=$parameters;
         return '{"request":{"operation":"contactList"},"reply":{"code":300,"contact":[]}}';
@@ -446,25 +453,80 @@ same([$before[0]+1,$before[1]+1],[$sent->contactAdd,$sent->registerDomain],'The 
 same(0,ContactStepRetries::tries($sentAfter->fresh()),'Waiting for Orders spends no automatic try');
 echo "A queued contact retry with an elapsed window needs a fresh admission.\n";
 
-// NameSilo never answers the contact request (request #57, Dec 17). The purchase was never sent, so nothing was bought:
-// staff get one bell notice and Cancel and refund on both pages, never a retry, and the notice clears once the order ends.
-$op=$order('held-contact-unanswered-placeholder.com');$viaGateway($op,'receipt_held_contact_unanswered');
-$link=route('filament.admin.resources.registrar-requests.view',['record'=>$op->id]);
+// NameSilo never answers the contact request (request #57, Dec 17). The purchase was never sent, so nothing was bought.
+// The order retries the contact step once, a day later like a failed registrar read; staff keep Cancel and refund, never Release.
+$unanswered=static function(string $name,bool $made)use($order,$viaGateway,$sent,$execute,$clock,$staff):Operation {
+    $op=$order($name);$viaGateway($op,'receipt_'.str_replace('-','_',strtok($name,'.')));
+    $sent->lost=true;$sent->made=$made;$held=$execute($op)->fresh();$sent->lost=false;$clock->instant=$clock->now()->modify('+60 seconds');Auth::login($staff);
+    same(['held',ContactProfileHold::CODE,'uncertain','absent'],[$held->state,$held->safe_code,ProfileAttempt::load($op->id)->state(),
+        ($held->acquisitionAttempt()?->attempt() ?? [])['seal']],'The contact step got no answer and the purchase was never sealed');
+    same(AcquisitionLane::ContactWait,AcquisitionResult::continuation($held)?->lane,'One automatic retry is scheduled');
+    return $held;
+};
+$retried=static function(Operation $held)use($clock,$execute,$staff,$fixturePorts):Operation {
+    expect(!ContactStepRetries::readmit($held->id,$clock),'The retry waits a day');
+    $clock->instant=$clock->now()->modify('+'.BalanceRetries::DAILY_WAIT.' seconds');
+    // The daily catalogue refresh keeps provider facts and costs current, as on a running site.
+    activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'),$fixturePorts);activeCommerceCostObservations($clock->now(),$clock->now()->modify('+30 days'),$fixturePorts);
+    expect(ContactStepRetries::readmit($held->id,$clock),'The due retry queues the order');
+    $done=$execute($held->fresh())->fresh();Auth::login($staff);return $done;
+};
+$before=[$sent->contactAdd,$sent->registerDomain,MoneyReceiptGateway::$sends,$sent->lists];
+$held=$unanswered('held-contact-unanswered-placeholder.com',false);
+$link=route('filament.admin.resources.registrar-requests.view',['record'=>$held->id]);
 $bell=static fn()=>App\Models\Notification::where('user_id',$staff->id)->where('url',$link)->get(['id','read_at']);
-$sent->lost=true;$before=[$sent->contactAdd,$sent->registerDomain,MoneyReceiptGateway::$sends];
-$held=$execute($op)->fresh();$sent->lost=false;$clock->instant=$clock->now()->modify('+60 seconds');Auth::login($staff);
-same(['held',ContactProfileHold::CODE,'uncertain','absent',null],[$held->state,$held->safe_code,ProfileAttempt::load($op->id)->state(),
-    ($held->acquisitionAttempt()?->attempt() ?? [])['seal'],AcquisitionResult::continuation($held)?->lane],'The contact step got no answer, the purchase was never sealed and no retry is scheduled');
+same($clock->now()->getTimestamp()-60+BalanceRetries::DAILY_WAIT,RequestFacts::notice($held)['next_check']??null,'Staff see when the retry runs');
+same(State::Checking,RequestRows::state(RequestFacts::status($held),$held),'The request waits on its retry');
 same([false,true],[$actions($held,$staff)['release']->isVisible(),$actions($held,$staff)['refund']->isVisible()],'The request page offers Cancel and refund, not Release');
 Auth::login($staff);same([['refund',false]],$heldControls($held->domain->fresh()),'The domain page offers Cancel and refund on the held order row');
+$refused(fn()=>$run($held,'release'),'Staff cannot run the retry',ContactProfileHold::RETRY_UNANSWERED);
+same(0,$bell()->count(),'No bell notice while the retry is scheduled');
+// NameSilo holds no contact with these details and the second contactAdd gets no answer either.
+$sent->lost=true;$held=$retried($held);$sent->lost=false;
+same(['held',ContactProfileHold::CODE,'uncertain',null],[$held->state,$held->safe_code,ProfileAttempt::load($held->id)->state(),
+    AcquisitionResult::continuation($held)?->lane],'The retry got no answer either, and nothing more is scheduled');
+same([$before[0]+2,$before[1],$before[3]+1],[$sent->contactAdd,$sent->registerDomain,$sent->lists],'The retry looked for the contact once, sent one more contact request and no purchase');
+same(ContactProfileHold::RETRIED_UNANSWERED,ContactProfileHold::releaseBlocked($held),'Staff see that the retry happened');
 same('refund',RequestFacts::notice($held)['action']??null,'Cancel and refund is the primary step');
-$refused(fn()=>$run($held,'release'),'The writer never retries the unanswered contact step',ContactProfileHold::RETRY_UNANSWERED);
-same([false],$bell()->map(fn($n)=>$n->read_at!==null)->all(),'Staff get one unread bell notice for the held order');$notice=$bell()->sole();
+$clock->instant=$clock->now()->modify('+2 days');
+expect(!ContactStepRetries::readmit($held->id,$clock),'There is no second retry');
+DB::transaction(static function()use($held,$clock):void {
+    Operation::whereKey($held->id)->lockForUpdate()->firstOrFail();
+    same(Transition::Stale,(new OperationWriter($clock))->retryProfile(ProfileAttempt::load($held->id,true)->facts->token,$clock->now()->modify('+60 seconds'),[]),
+        'The saved retry refuses another');
+});
+same([false],$bell()->map(fn($n)=>$n->read_at!==null)->all(),'Staff get one unread bell notice once the retry is spent');$notice=$bell()->sole();
 $run($held->fresh(),'refund');
-same(['rejected','original_payment',$before[0]+1,$before[1],$before[2]+1],[$op->fresh()->state,MoneyFacts::returnOf($op->fresh())['to']??null,
-    $sent->contactAdd,$sent->registerDomain,MoneyReceiptGateway::$sends],'Cancel and refund returns the payment once; only the one contact request was ever sent');
+same(['rejected','original_payment',$before[0]+2,$before[1],$before[2]+1],[$held->fresh()->state,MoneyFacts::returnOf($held->fresh())['to']??null,
+    $sent->contactAdd,$sent->registerDomain,MoneyReceiptGateway::$sends],'Cancel and refund returns the payment once; two contact requests and no purchase');
 expect($notice->fresh()->read_at!==null,'The bell notice clears once the order is cancelled');
-echo "An unanswered contact step can be cancelled and refunded.\n";
+echo "An unanswered contact step retries once, then can be cancelled and refunded.\n";
+
+// NameSilo made the contact but its reply was lost: the retry adopts it, sends no second contactAdd and buys once.
+$before=[$sent->contactAdd,$sent->registerDomain,$sent->lists];
+$done=$retried($unanswered('held-contact-adopted-placeholder.com',true));$sent->made=false;
+same([$before[0]+1,$before[1]+1,$before[2]+1],[$sent->contactAdd,$sent->registerDomain,$sent->lists],'One contact request, one contact list read and one purchase');
+same('verified',ProfileAttempt::load($done->id)->state(),'The adopted contact was read back like a created one');
+expect($done->state!=='held','The registration went on');
+echo "The retry adopts the contact NameSilo already made.\n";
+
+// NameSilo holds no matching contact: the retry sends the contactAdd again and buys once.
+$before=[$sent->contactAdd,$sent->registerDomain,$sent->lists];
+$done=$retried($unanswered('held-contact-resent-placeholder.com',false));
+same([$before[0]+2,$before[1]+1,$before[2]+1],[$sent->contactAdd,$sent->registerDomain,$sent->lists],'Two contact requests, one list read and one purchase');
+expect($done->state!=='held','The registration went on');
+echo "The retry resends the contact when none matches.\n";
+
+// A worker that saved the retry and stopped before sending: the next worker takes the saved claim, never a second retry.
+$held=$unanswered('held-contact-restart-placeholder.com',false);$before=[$sent->contactAdd,$sent->registerDomain,$sent->lists];
+DB::transaction(static function()use($held,$clock):void {
+    $row=Operation::whereKey($held->id)->lockForUpdate()->firstOrFail();$step=ProfileAttempt::load($held->id,true);
+    expect((new OperationWriter($clock))->retryProfile($step->facts->token,$clock->now()->modify('+60 seconds'),
+        ['payload_digest'=>$step->payloadDigest,'parent_claim'=>$step->parentClaim]) instanceof Paymenter\Extensions\Servers\Domains\Operations\Authority\AttemptToken,'The first worker saved the retry');
+});
+$done=$retried($held->fresh());
+same([$before[0]+1,$before[1]+1,$before[2]+1],[$sent->contactAdd,$sent->registerDomain,$sent->lists],'The next worker sent one contact request and bought once');
+echo "A restarted retry sends the contact step at most once.\n";
 
 // A contact hold with nothing sent retries by itself a few spaced times, then stays for staff. It never cancels or refunds.
 $op=$resetHeld();$viaGateway($op,'receipt_held_contact_auto_retry');

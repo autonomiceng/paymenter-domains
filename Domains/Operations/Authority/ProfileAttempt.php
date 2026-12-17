@@ -15,6 +15,8 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 final readonly class ProfileAttempt
 {
     public const READBACK = 'profile_readback';
+    /** The step's one retry after a contactAdd with no answer (OperationWriter::retryProfile). */
+    public const RETRY = 'profile_retry';
 
     private function __construct(public string $payloadDigest, public string $parentClaim, public AttemptFacts $facts,
         public ?string $replySource, public ?string $providerId, public ?\DateTimeImmutable $receivedAt,
@@ -62,6 +64,13 @@ final readonly class ProfileAttempt
         };
     }
 
-    /** The contactAdd left here: its one grant was spent before the exchange. */
+    /** The step used its one grant: its contactAdd left here, or its retry adopted a matching contact. */
     public function dispatched(): bool { return $this->facts->grantConsumedAt !== null; }
+
+    /** The step already spent its one retry, so a second unanswered contactAdd stays for staff. */
+    public static function retried(int $operationId, bool $lock = false): bool
+    {
+        return DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $operationId, 'attempt_id' => null, 'kind' => self::RETRY])
+            ->when($lock, fn ($q) => $q->lockForUpdate())->exists();
+    }
 }

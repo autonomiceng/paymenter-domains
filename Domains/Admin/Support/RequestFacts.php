@@ -91,10 +91,11 @@ final class RequestFacts
                 $out['contact_recovery']=match($blocked){
                     ContactProfileHold::RETRY_BLOCKED=>'The order details no longer match the saved contact.',
                     ContactProfileHold::RETRY_ENDED=>'The contact request ended without a usable contact.',
-                    ContactProfileHold::RETRY_UNANSWERED=>$blocked,
+                    ContactProfileHold::RETRY_UNANSWERED,ContactProfileHold::RETRIED_UNANSWERED=>$blocked,
                     default=>'Ask the site administrator to enable NameSilo contact creation.',
                 };
-                $out['contact_refund']=in_array($blocked,[ContactProfileHold::RETRY_BLOCKED,ContactProfileHold::RETRY_ENDED,ContactProfileHold::RETRY_UNANSWERED],true);
+                $out['contact_refund']=$blocked!==null&&in_array($blocked,[ContactProfileHold::RETRY_BLOCKED,ContactProfileHold::RETRY_ENDED,
+                    ContactProfileHold::RETRY_UNANSWERED,ContactProfileHold::RETRIED_UNANSWERED],true);
             }
             if (($grants->manage || $grants->metadata) && $op->state === 'held' && $op->safe_code === 'registrar_read_failed'
                 && is_array($p['read_failure'] ?? null)) {
@@ -314,14 +315,17 @@ final class RequestFacts
     /** Why an unsent order waits on the registrar, one sentence the request Review and the domain notice both say; null when its reason says it. */
     public static function heldCause(Operation $op): ?string
     {
-        if (self::contactReadback($op)!==null) { return ContactStepRetries::exhausted($op)?'Automatic checks stopped without confirming the contact.':self::CONTACT_WAIT; }
+        if (self::contactReadback($op)!==null) {
+            if (!ContactProfileHold::awaitingReadback($op)) { return ContactProfileHold::RETRY_UNANSWERED.' It retries once by itself.'; }
+            return ContactStepRetries::exhausted($op)?'Automatic checks stopped without confirming the contact.':self::CONTACT_WAIT;
+        }
         if ($op->state!=='held'||!in_array($op->safe_code,BalanceRetries::READ_CODES,true)||BalanceRetries::pending($op)
             ||!OperationActions::relevant('release',$op)&&($op->policy['read_retries']??0)<BalanceRetries::READ_LIMIT) { return null; }
         return ($op->safe_code==='registrar_price_missing'?'A missing registrar price':'A failed registrar check').' stopped automatic retries before the order was sent.';
     }
     private static function contactReadback(Operation $op): ?AcquisitionContinuation
     {
-        return ContactProfileHold::awaitingReadback($op) && RequestReads::account($op)['account']?->processing_enabled
+        return (ContactProfileHold::awaitingReadback($op) || ContactProfileHold::unansweredRetry($op)) && RequestReads::account($op)['account']?->processing_enabled
             ? AcquisitionResult::continuation($op) : null;
     }
     public static function status(Operation $op, bool $ordersOff=true, ?Domain $d=null, ?StaffGrants $grants=null, ?array $accounts=null): array
@@ -604,7 +608,7 @@ final class RequestFacts
             $stopped=ContactStepRetries::exhausted($op);
             return ['title'=>self::heldCause($op),
                 'fallback'=>$stopped?'Ask domain staff to retry failed contact checks or cancel and refund.':null,
-                'action'=>'release','payment_action'=>'refund','next_check'=>$next,'last_check'=>$op->acquisitionAttemptFacts()?->releasedAt?->getTimestamp()];
+                'action'=>ContactProfileHold::awaitingReadback($op)?'release':null,'payment_action'=>'refund','next_check'=>$next,'last_check'=>$op->acquisitionAttemptFacts()?->releasedAt?->getTimestamp()];
         }
         if ($op->state==='held') {
             $reason=$facts['reason']??null; $nextTry=self::nextTry($op);

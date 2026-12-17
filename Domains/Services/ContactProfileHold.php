@@ -19,6 +19,7 @@ final class ContactProfileHold
     public const RETRY_BLOCKED='The contact step cannot be retried with these order details. Cancel and refund this order.';
     public const RETRY_ENDED='This contact step has ended and cannot be retried. Cancel and refund this order.';
     public const RETRY_UNANSWERED='NameSilo did not confirm the contact step, and nothing was bought.';
+    public const RETRIED_UNANSWERED='NameSilo did not confirm the contact step after one automatic retry, and nothing was bought.';
     /** A saved step cannot be reopened or send different details. The offer and writer give the same cause. */
     public static function releaseBlocked(Operation $op): ?string
     {
@@ -30,7 +31,7 @@ final class ContactProfileHold
                 return 'Contact creation is off on this site; the site administrator must enable NameSilo contact creation before this order can retry.';
             }
         }
-        if (!$retry && self::unanswered($op)) { return self::RETRY_UNANSWERED; }
+        if (!$retry && self::unanswered($op)) { return ProfileAttempt::retried((int) $op->id) ? self::RETRIED_UNANSWERED : self::RETRY_UNANSWERED; }
         if ($retry || !self::unsent($op)) { return null; }
         try{$matches=self::row($op,false)?->payloadDigest===OperationClaims::payloadDigest($op);}catch(\DomainException){$matches=false;}
         return $matches?self::RETRY_ENDED:self::RETRY_BLOCKED;
@@ -82,7 +83,7 @@ final class ContactProfileHold
             if (!self::bound($row, $op, checkPayload: !$forReturn || $saved, cleared: $cleared)) { return false; }
             return ($saved && ($op->safe_code !== self::CODE || self::awaitingReadback($op)))
                 || (self::unsentContact($row) && ($forReturn || !$row->dispatched()))
-                || ($forReturn && $row->state() === 'uncertain' && self::purchaseUnsent($op));
+                || ($row->state() === 'uncertain' && self::purchaseUnsent($op) && ($forReturn || !ProfileAttempt::retried((int) $op->id, $lock)));
         } catch (\Illuminate\Database\QueryException|\Illuminate\Contracts\Encryption\DecryptException|\JsonException|\DomainException) { return false; }
     }
 
@@ -120,10 +121,16 @@ final class ContactProfileHold
     }
 
     /** NameSilo never replied to the contact step and the purchase was never sent: nothing was bought. A reply may have
-     * created a spare contact, so the step is never sent again, but the payment can go back. */
+     * created a contact, so the one retry first adopts a matching one; staff can still return the payment. */
     public static function unanswered(Operation $op): bool
     {
         return self::purchaseUnsent($op)&&self::boundRow($op,false)?->state()==='uncertain';
+    }
+
+    /** The unanswered step still has its one automatic retry (ContactStepRetries). Staff Release stays refused. */
+    public static function unansweredRetry(Operation $op): bool
+    {
+        return self::unanswered($op) && !ProfileAttempt::retried((int) $op->id, DB::transactionLevel() > 0);
     }
 
     /** A paid order whose purchase step never left: unsealed, definitely unsent, with no worker and no registrar order. */
