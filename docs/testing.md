@@ -636,7 +636,7 @@ only the former checks a debit after the first core read. Domains does not check
 is separately verified. `tests/test_checkout_lock_order_mariadb.py`
 holds a checkout on its customer row while Record answer and contact recovery wait on it.
 `tests/test_user_deletion_mariadb.py` holds a receipt's invoice: deletion waits, then
-refuses the retained customer. Both table prefixes are exercised.
+refuses the retained customer. Lock proofs run on prefixed tables only; the schema files run with and without a prefix.
 
 `registration-nameservers-test.php` runs both registrars through the real registration preflight
 and native claim/finish path with a synthetic writer. Empty hosts, excessive counts and invalid

@@ -26,7 +26,7 @@ def expose(view, source, *, writable=False):
         read_only(str(target), True)
 
 
-def launch(view, writable, argv):
+def launch(view, vendor, writable, argv):
     php = Path(argv[0])
     mount('tmpfs', str(view), 'tmpfs', MS_NOSUID | MS_NODEV, 'mode=0700')
     for name in HOST_RUNTIME:
@@ -43,6 +43,10 @@ def launch(view, writable, argv):
         expose(view, runtime)
     for path in writable:
         expose(view, path, writable=True)
+        # Show the verified release's dependencies, read only, at the app's own path: Composer's class map is relative to it.
+        if vendor and (path/'vendor').is_dir():
+            mount(str(vendor), str(view/(path/'vendor').relative_to('/')), None, MS_BIND)
+            read_only(str(view/(path/'vendor').relative_to('/')), True)
     if socket := os.environ.get('DB_SOCKET'):
         if not Path(socket).is_socket():
             raise ValueError('Expected the owned MariaDB socket.')
@@ -60,4 +64,5 @@ def launch(view, writable, argv):
 
 if __name__ == '__main__':
     separator = sys.argv.index('--')
-    launch(Path(sys.argv[1]), map(Path, sys.argv[2:separator]), sys.argv[separator+1:])
+    view, vendor, *writable = sys.argv[1:separator]
+    launch(Path(view), vendor and Path(vendor), map(Path, writable), sys.argv[separator+1:])

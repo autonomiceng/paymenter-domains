@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-from test_schema_mariadb import ROOT, read_barrier, run, worker_logs
+from test_schema_mariadb import PREFIXED, ROOT, read_barrier, run, worker_logs
 
 
 def exercise(command, php_args, env, scratch):
@@ -37,7 +37,7 @@ def exercise(command, php_args, env, scratch):
         raise AssertionError('Real user row lock wait was not observed')
     if read_barrier(barriers/'receipt-lock-wait') != 'proved':
         raise AssertionError('Deletion did not wait on the receipt invoice')
-    refunds = refund_contention(command, php_args, env, scratch) if env['SCHEMA_PREFIX'] == '' else None
+    refunds = refund_contention(command, php_args, env, scratch)
     return {'complete': True, 'prefix': env['SCHEMA_PREFIX'], 'intent_first': True,
             'checkout_first_lock_wait': True, 'older_repeatable_read': True, 'receipt_invoice_wait': True, 'refund_contention': refunds, 'real_provider_calls': 0}
 
@@ -70,7 +70,7 @@ def refund_contention(command, php_args, env, scratch):
 
 if __name__ == '__main__':
     try:
-        result = run(exercise=exercise)
+        result = run(exercise=exercise, prefixes=PREFIXED)
         raise SystemExit(77 if result.get('skipped') else (0 if result['complete'] else 1))
     except Exception as error:
         print(type(error).__name__+': '+str(error), file=sys.stderr)
