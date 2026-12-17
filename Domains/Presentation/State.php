@@ -39,7 +39,7 @@ enum State: string implements HasLabel
     case Cancelled = 'cancelled';
     #[Entry([State::Cancelled, State::Deleted], 'A domain that left our registrar for another registrar or account. Cancelled ends a record we still hold and Deleted is gone from the registry.', 'Approved departure mock r1, Nov 15, 2026.')]
     case TransferredAway = 'transferred_away';
-    #[Entry([State::Cancelled, State::TransferredAway], 'A domain deleted at the registry. Cancelled ends a record on purpose and Transferred away moved elsewhere.', 'DESIGN.md P-STA-3 off words. Approved departure mock r1, Nov 15, 2026.')]
+    #[Entry([State::Cancelled, State::TransferredAway], 'A domain deleted at the registry. Cancelled ends a record on purpose and Transferred away moved elsewhere.', 'DESIGN.md Panels, words for ended records. Approved departure mock r1, Nov 15, 2026.')]
     case Deleted = 'deleted';
     #[Entry([State::NotReadYet, State::CouldntRead], 'A provider sent a code we have not mapped, and the code shows under it. The value was read, so neither Not read yet nor Couldn\'t read fits.', 'Backups\' existing word, shared by every repo. DESIGN.md Panels, Nov 12, 2026.')]
     case NotRecognized = 'not_recognized';

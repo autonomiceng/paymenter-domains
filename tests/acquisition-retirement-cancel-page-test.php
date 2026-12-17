@@ -22,7 +22,7 @@ same(['unpaid','Awaiting payment','Invoice not paid'],$orderWords(),'An open ord
 DB::table('services')->where('id',$open->service_id)->update(['status'=>'cancelled']);
 same(['cancelled','Cancelled','Order cancelled'],$orderWords(),'A cancelled service with an open invoice offers no payment and reads as a plain cancel');
 $calm=$owned->present($open->domain->fresh());same(true,$calm->order['unpaid']??null,'The unpaid cancel is marked as nothing charged');
-$note=Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::notice($calm);same(['info','This order was cancelled. Nothing was charged.',null],[$note['tone']??null,$note['text']??null,$note['action']??null],'The page says nothing was charged and asks for nothing');
+$note=Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::notice($calm);same(['prog','This order was cancelled. Nothing was charged.',null],[$note['tone']??null,$note['text']??null,$note['action']??null],'The page says nothing was charged and asks for nothing');
 DB::table('services')->where('id',$open->service_id)->update(['status'=>'pending']);DB::table('domains_native_intents')->insert(['service_id'=>$open->service_id,'kind'=>'cancellation','created_at'=>now()]);
 same(['cancelled','Cancelled','Order cancelled'],$orderWords(),'A retained cancellation intent counts as cancelled');
 // A successful or in-flight payment prevents the unpaid-cancel message even before invoice status catches up.

@@ -89,7 +89,7 @@ $check(preg_match('/^0\b/',trim($countDom->query('//li[@id="dns"]/span[@class="d
 $dnsTimes=$countDom->query('//*[@id="dns"]//time[@datetime]');
 $same([[substr($dnsAt,0,10),true]],array_map(fn($n)=>[(new DateTimeImmutable($n->getAttribute('datetime'),new DateTimeZone('UTC')))->format('Y-m-d'),trim($n->textContent)!==''],iterator_to_array($dnsTimes)),'The DNS row shows its own saved check time');
 // r16: a domain that ended without a registration has no expiry to show, so Renewal says nothing rather than Expires None.
-$ended=new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(name:'example.com',status:'Cancelled',tone:'muted',expiry:null,renewal:'',renewalPrice:null,actions:['show'=>'/domains/1'],progress:[],setup:[],transfer:[],management:[],testEnvironment:false,order:['state'=>'cancelled','credit'=>'10.99']);
+$ended=new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(name:'example.com',status:'Cancelled',tone:'off',expiry:null,renewal:'',renewalPrice:null,actions:['show'=>'/domains/1'],progress:[],setup:[],transfer:[],management:[],testEnvironment:false,order:['state'=>'cancelled','credit'=>'10.99']);
 $endedHtml=view('domains::partials.owner-renew',['domain'=>$ended,'summary'=>null,'support'=>null])->render();
 $same([false,false],[str_contains($endedHtml,'Expires'),str_contains($endedHtml,'None')],'An ended domain shows no Expires None');
 $unknown=new Domain(['domain'=>'example.com','registrar_key'=>'enom','server_id'=>1,'authority_generation'=>1,'account_fingerprint'=>str_repeat('a',64),'observation'=>[]]);

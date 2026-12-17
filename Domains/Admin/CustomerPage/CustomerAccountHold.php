@@ -41,7 +41,7 @@ final class CustomerAccountHold extends Component implements HasActions,HasSchem
     public function content(Schema $schema): Schema
     {
         $rows=Staff::can()?AccountMoneyHoldActions::customerNotices($this->customer,fn(string $name)=>($a=$this->cachedActions[$name]??null)?->isVisible()?$a:null):[];
-        // The page form of a notice (P-NTC-5): one edge in the state's tone around the hold notice and any later holds.
+        // The page form of a notice: one edge in the state's tone around the hold notice and any later holds.
         return $schema->components($rows===[]?[]:[Group::make($rows)->extraAttributes(['class'=>'domains-page-notice','data-piece'=>'page-notice','role'=>'status'])]);
     }
     /** Read the holds again after Release hold, so a released hold leaves the page in the same request. */

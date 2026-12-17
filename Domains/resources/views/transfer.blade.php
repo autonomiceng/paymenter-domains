@@ -17,11 +17,11 @@
 @include('domains::partials.notices', ['fieldKeys' => ['domain'], 'summary' => false])
 @if (!$online || $quote)
 <div class="domains-notice domains-transfer-request" role="status">
-    <span class="domains-notice__mark domains-status domains-tone-muted" aria-hidden="true"></span>
+    <span class="domains-notice__mark domains-status domains-tone-off" aria-hidden="true"></span>
     <div class="domains-notice__tx">
         @if (!$online && $error)
             <p>{{ $error }}</p>
-            @if ($desk)<a class="domains-a domains-tap" href="{{ $desk }}">Contact support</a>@endif
+            @if ($desk)<a class="domains-a domains-a--alone domains-tap" href="{{ $desk }}">Contact support</a>@endif
         @elseif ($quote && $desk)
             <p><strong>{{ $sld !== null ? $sld.'.'.$preferred : 'Transfers by request' }}</strong></p>
             <p>{{ \Paymenter\Extensions\Servers\Domains\Presentation\TransferWay::QUOTE_NOTE }}</p>
@@ -30,7 +30,7 @@
             <p>Transfers aren’t available right now.</p>
         @endif
         @if (!$online && collect($rows)->contains(fn ($row) => (bool) $row['terms']))
-            <p><a class="domains-a domains-tap" href="{{ route('domains.domains.search') }}">Register a new domain instead</a></p>
+            <p><a class="domains-a domains-a--alone domains-tap" href="{{ route('domains.domains.search') }}">Register a new domain instead</a></p>
         @endif
     </div>
 </div>
@@ -47,7 +47,7 @@
 @if ($results)
 <ul class="domains-results" data-mode="transfer" data-support-url="{{ \Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl() }}" data-domains-results="{{ route('domains.domains.check') }}" data-request-key="{{ $checkKey }}">@foreach ($results as $result)@include('domains::partials.result', ['first' => true, 'result' => [...$result, 'transferPage' => true]])@endforeach</ul>
 @endif
-{{-- Steps are a trace (DESIGN.md P-MRK-2); the prices are their own section beside them, not inside the steps. --}}
+{{-- Steps are a trace; the prices are their own section beside them, not inside the steps. --}}
 <x-domains::customer.split>
 <x-domains::customer.section id="domains-before" title="Before you start" note="Do these at your current registrar.">
 {{-- Steps to do, in order, so they are numbered (not a history trace). --}}

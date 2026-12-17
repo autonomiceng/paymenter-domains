@@ -20,7 +20,6 @@
 .domains-missing--calm{color:var(--panel-fg-3,var(--gray-500));font-weight:500}
 .domains-missing__cause{margin-inline-start:.5rem;color:var(--panel-fg-2,var(--gray-500))}
 .domains-note{min-width:14rem;max-width:24rem;overflow-wrap:anywhere}
-.domains-narrow{max-width:12rem}
 .domains-price-notices{display:grid;gap:.5rem;margin-block-end:.75rem;white-space:normal;overflow-wrap:anywhere}
 .domains-sell-table .fi-ta-table td .fi-ta-text-has-descriptions{display:flex;flex-direction:row;align-items:center;gap:6px;padding-block-end:9px}
 .domains-sell-table .fi-ta-table td .fi-ta-text-has-descriptions.fi-align-end{justify-content:end}
@@ -30,7 +29,7 @@
 .domains-price-preview table :is(th,td){text-align:end;white-space:nowrap;padding:.375rem .5rem}
 .domains-price-preview table th:first-child{text-align:start}
 @media(max-width:639px){.domains-price-preview table :is(th,td){padding-inline:.25rem}.domains-price-preview table th{white-space:normal}}
-/* P-TBL-7: columns size to content. Values and people's names stay whole on one line, and only a linked
+/* Columns size to content. Values and people's names stay whole on one line, and only a linked
    name or note shortens with "..." (the record it opens shows it in full). */
 .domains-line{display:block;white-space:nowrap}
 /* A person's name stays on one line and stops at about 24 characters with '...'; the cell's title holds the full name. */
@@ -44,17 +43,19 @@ a :is(.domains-name-cell,.domains-list-note),a :is(.domains-name-cell,.domains-l
 @media(max-width:39.99rem){a .domains-name-whole,a .domains-name-whole>.fi-ta-text-item,.domains-name-whole,.domains-name-whole>.fi-ta-text-item{white-space:normal;overflow:visible;text-overflow:clip}.domains-name-whole .domains-dn{display:inline-block;white-space:normal;overflow-wrap:break-word}.domains-name-whole .domains-dn-head{overflow:visible}}
 .fi-ta-text-item:is(.domains-cut,.domains-line,.domains-name-cell):not(.fi-bulleted li.fi-ta-text-item),:is(.domains-cut,.domains-line,.domains-name-cell)>.fi-ta-text-item:not(.fi-bulleted li.fi-ta-text-item){display:block}
 [data-domains-table] .fi-ta-table{table-layout:auto;width:100%}
-/* P-TBL-7: a staff row is one line, 44px: 20px of text, 12px above and 11px below, and the 1px line between rows. */
+/* The pinned cells' background: the skin's card, else stock Filament's table surface. */
+[data-domains-table]{--domains-surface:var(--panel-card,#fff)}[data-domains-table]:where(.dark *){--domains-surface:var(--panel-card,var(--gray-900))}
+/* A staff row is one line, 44px: 20px of text, 12px above and 11px below, and the 1px line between rows. */
 [data-domains-table] .fi-ta-row>td .fi-ta-text{padding-block:12px 11px}
 [data-domains-table] .fi-ta-row>td :is(.fi-ta-text,.fi-ta-text-item,.domains-panel-val){line-height:20px}
 [data-domains-table] .fi-ta-header-cell{white-space:nowrap}
-/* P-TBL-7: a linked name or note keeps its full width while the row has room, and shortens with '...' only when it has none. */
+/* A linked name or note keeps its full width while the row has room, and shortens with '...' only when it has none. */
 [data-domains-table] td:has(a .domains-list-note)>*{display:grid;grid-template-columns:minmax(0,max-content)}
-/* P-TBL-12: narrower than the default columns, the table scrolls inside its surface. The identity column stays put, and
+/* Narrower than the default columns, the table scrolls inside its surface. The identity column stays put, and
    once the rows have scrolled under it, it casts an edge shadow. Browsers without scroll timelines skip the shadow. */
 [data-domains-table] .fi-ta-content-ctn{overflow-x:auto}
 @media(max-width:1279px){[data-domains-table] .fi-ta-table{width:max-content;min-width:100%}}
-/* P-TBL-7: every column but Note sizes to its content on one line. Note is the last column and takes only the room left:
+/* Every column but Note sizes to its content on one line. Note is the last column and takes only the room left:
    it shortens with '...' and the reveal shows it in full. A domain name caps itself (DomainName::cell). */
 @media(min-width:1280px){[data-domains-table] td.domains-note-cell{width:100%;min-width:8rem}}
 @media(max-width:1279px){[data-domains-table] td.domains-note-cell>*{max-width:24rem}}
@@ -63,8 +64,8 @@ a :is(.domains-name-cell,.domains-list-note),a :is(.domains-name-cell,.domains-l
 [data-domains-table] .fi-ta-cell .domains-list-note{margin-block:0}
 td.domains-history-detail{min-width:20rem}
 [data-domains-table] .domains-note{min-width:0;max-width:none}
-[data-domains-table] :is(.fi-ta-row>td,.fi-ta-table>thead>tr>th):first-child{position:sticky;inset-inline-start:0;z-index:1;background:var(--panel-card,#111B36)}
-[data-domains-table] :is(.fi-ta-row>td,.fi-ta-table>thead>tr>th):first-child:has(input[type=checkbox])+:is(td,th){position:sticky;inset-inline-start:44px;z-index:1;background:var(--panel-card,#111B36)}
+[data-domains-table] :is(.fi-ta-row>td,.fi-ta-table>thead>tr>th):first-child{position:sticky;inset-inline-start:0;z-index:1;background:var(--domains-surface)}
+[data-domains-table] :is(.fi-ta-row>td,.fi-ta-table>thead>tr>th):first-child:has(input[type=checkbox])+:is(td,th){position:sticky;inset-inline-start:44px;z-index:1;background:var(--domains-surface)}
 @keyframes domains-edge{from{box-shadow:none}to{box-shadow:8px 0 8px -8px rgb(0 0 0/.6)}}
 @supports (animation-timeline:scroll()){
  [data-domains-table] :is(.fi-ta-row>td,.fi-ta-table>thead>tr>th):first-child:not(:has(input[type=checkbox])),
@@ -86,28 +87,26 @@ td.domains-history-detail{min-width:20rem}
     .domains-panel-page-head .fi-breadcrumbs a::after{content:"";position:absolute;inset:0 min(0px,(100% - 44px)/2)}
 }
 .domains-small{font-size:.75rem;opacity:.75}
-.domains-quiet{opacity:.75}
-.domains-strong{font-weight:500}
 .domains-nowrap{white-space:nowrap}
 .domains-blocked{opacity:.6;cursor:not-allowed}
 .domains-row-target{scroll-margin-top:5rem;box-shadow:inset 2px 0 var(--primary-500);background:color-mix(in srgb,var(--primary-500) 10%,transparent)}
 /* Shared customer mark shapes, resolved through native panel and optional skin tokens. */
-.domains-status { display:inline-flex;align-items:center;--domains-fg:var(--panel-fg,inherit);--domains-quiet:var(--panel-fg-3,var(--gray-400));--domains-ok:var(--success-500);--domains-info:var(--panel-cyan,var(--info-500));--domains-warn:var(--panel-warn,var(--warning-500));--domains-bad:var(--panel-err,var(--danger-500));color:var(--domains-fg) }
-.domains-status { gap: .4375rem; padding: 0; border-radius: 0; font-size: inherit; font-weight: 500; line-height: inherit; background: none; --domains-mark: var(--domains-quiet); }
+.domains-status { display:inline-flex;align-items:center;--domains-fg:var(--panel-fg,inherit);--domains-off:var(--panel-fg-3,var(--gray-400));--domains-ok:var(--success-500);--domains-prog:var(--panel-cyan,var(--info-500));--domains-warn:var(--panel-warn,var(--warning-500));--domains-err:var(--panel-err,var(--danger-500));color:var(--domains-fg) }
+.domains-status { gap: .4375rem; padding: 0; border-radius: 0; font-size: inherit; font-weight: 500; line-height: inherit; background: none; --domains-mark: var(--domains-off); }
 .domains-status::before { width: 14px; height: 16px; flex: none; border-radius: 0; background: var(--domains-mark);
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 18'%3E%3Cpath d='M8 1 15 5v8l-7 4-7-4V5z' fill='none' stroke='black' stroke-width='1.4' stroke-linejoin='round'/%3E%3Cpath d='M5.6 9h4.8' stroke='black' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; }
 .domains-status.domains-tone-ok { color: var(--domains-fg); --domains-mark: var(--domains-ok); }
-.domains-status.domains-tone-info { --domains-mark: var(--domains-info); }
+.domains-status.domains-tone-prog { --domains-mark: var(--domains-prog); }
 .domains-status.domains-tone-warn { --domains-mark: var(--domains-warn); }
-.domains-status.domains-tone-bad { --domains-mark: var(--domains-bad); }
+.domains-status.domains-tone-err { --domains-mark: var(--domains-err); }
 .domains-status.domains-tone-ok::before { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 18'%3E%3Cmask id='m'%3E%3Crect width='16' height='18' fill='white'/%3E%3Cpath d='M4.9 9.3 7 11.4l4.1-4.7' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/mask%3E%3Cpath mask='url(%23m)' d='M8 1 15 5v8l-7 4-7-4V5z' stroke='black' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E"); }
-.domains-status.domains-tone-info::before { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 18'%3E%3Cpath d='M8 1 15 5v8l-7 4-7-4V5z' fill='none' stroke='black' stroke-width='1.4' stroke-linejoin='round'/%3E%3Ccircle cx='8' cy='9' r='2'/%3E%3C/svg%3E"); }
+.domains-status.domains-tone-prog::before { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 18'%3E%3Cpath d='M8 1 15 5v8l-7 4-7-4V5z' fill='none' stroke='black' stroke-width='1.4' stroke-linejoin='round'/%3E%3Ccircle cx='8' cy='9' r='2'/%3E%3C/svg%3E"); }
 .domains-status.domains-tone-warn::before { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 18'%3E%3Cmask id='m'%3E%3Crect width='16' height='18' fill='white'/%3E%3Cpath d='M8 5.4v4.2' stroke='black' stroke-width='1.7' stroke-linecap='round'/%3E%3Ccircle cx='8' cy='12.4' r='1.1'/%3E%3C/mask%3E%3Cpath mask='url(%23m)' d='M8 1 15 5v8l-7 4-7-4V5z' stroke='black' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E"); }
-.domains-status.domains-tone-bad::before { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 18'%3E%3Cmask id='m'%3E%3Crect width='16' height='18' fill='white'/%3E%3Cpath d='M5.7 6.7l4.6 4.6M10.3 6.7l-4.6 4.6' stroke='black' stroke-width='1.7' stroke-linecap='round'/%3E%3C/mask%3E%3Cpath mask='url(%23m)' d='M8 1 15 5v8l-7 4-7-4V5z' stroke='black' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.domains-status.domains-tone-err::before { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 18'%3E%3Cmask id='m'%3E%3Crect width='16' height='18' fill='white'/%3E%3Cpath d='M5.7 6.7l4.6 4.6M10.3 6.7l-4.6 4.6' stroke='black' stroke-width='1.7' stroke-linecap='round'/%3E%3C/mask%3E%3Cpath mask='url(%23m)' d='M8 1 15 5v8l-7 4-7-4V5z' stroke='black' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 .domains-status::before { content:"" }
 .domains-status.domains-tone-warn { color:var(--domains-warn) }
-.domains-status.domains-tone-bad { color:var(--domains-bad) }
-.domains-status.domains-tone-muted { color:var(--domains-quiet);--domains-mark:var(--domains-quiet) }
+.domains-status.domains-tone-err { color:var(--domains-err) }
+.domains-status.domains-tone-off { color:var(--domains-off);--domains-mark:var(--domains-off) }
 /* Shared Blade facts and tables use the same sheet structure as native Filament rows.
    These neutral fallbacks also work without a panel skin. */
 .domains-sec .domains{min-width:0}
@@ -131,9 +130,6 @@ td.domains-history-detail{min-width:20rem}
 .domains-table th{padding:8px 12px;text-align:start;white-space:nowrap;font-weight:500}
 .domains-table td{padding:8px 12px;vertical-align:top}
 .domains-table tbody tr{border-top:1px solid color-mix(in srgb,currentColor 20%,transparent)}
-.domains-table tbody tr.domains-table-note{border-top:0}
-.domains-table tr.domains-table-note td{padding-top:0}
-.domains-table-tag{margin-inline-start:6px;padding:1px 6px;border-radius:4px;border:1px solid currentColor;font-size:11px;opacity:.8;white-space:nowrap}
 .domains-space{margin-top:.75rem}
 .domains-list{list-style:disc;padding-inline-start:1.25rem}
 .domains-scroll{max-height:24rem;overflow:auto}
@@ -166,13 +162,13 @@ td.domains-history-detail{min-width:20rem}
 @media(min-width:40rem){:where(.domains-panel-row){grid-template-columns:156px minmax(0,1fr) auto}:where(.domains-panel-row-k){grid-column:auto}}
 :where(.domains-panel-row[data-domains-row=notice]){grid-template-columns:minmax(0,1fr) auto}
 /* A hold on the whole page is one notice under the page head: its state mark and a 1px edge in the state's tone, no
-   tint (P-NTC-5). The edge replaces the row's divider. Real specificity, so a skin's notice divider can't draw inside it. */
+   tint. The edge replaces the row's divider. Real specificity, so a skin's notice divider can't draw inside it. */
 .domains-page-notice{--domains-edge:var(--panel-line,color-mix(in srgb,currentColor 20%,transparent));border:1px solid var(--domains-edge);border-radius:8px;background:var(--panel-card,transparent)}
 .domains-page-notice:has(.domains-panel-st[data-domains-tone=prog]){--domains-edge:var(--panel-cyan,var(--info-500))}
 .domains-page-notice:has(.domains-panel-st[data-domains-tone=warn]){--domains-edge:var(--panel-warn,var(--warning-500))}
 .domains-page-notice:has(.domains-panel-st[data-domains-tone=err]){--domains-edge:var(--panel-err,var(--danger-500))}
 .domains-page-notice .domains-panel-row[data-domains-row=notice]{border:0}
-/* Below 640px a notice's action goes under its sentence, from where the sentence starts, at full touch size (P-NTC-5).
+/* Below 640px a notice's action goes under its sentence, from where the sentence starts, at full touch size.
    Real specificity, so a skin's two-column row can't keep it beside the sentence. */
 @media(max-width:39.99rem){.domains-panel-row[data-domains-row=notice]{grid-template-columns:minmax(0,1fr);row-gap:10px}
 .domains-panel-row[data-domains-row=notice]>.domains-panel-row-a,.domains-panel-row[data-domains-row=notice]>.domains-panel-row-a .fi-ac{grid-column:1/-1;justify-content:flex-start;justify-self:start}
@@ -195,18 +191,6 @@ td.domains-history-detail{min-width:20rem}
 :where(.domains-panel-step-w){font-weight:500;white-space:nowrap}
 :where(.domains-panel-step-a){display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:4px}:where(.domains-panel-step-a:empty){display:none}
 :where(.domains-panel-partial){display:block;min-width:0;overflow-wrap:anywhere}
-:where(.domains-hp-sum){display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}:where(.domains-hp-line){display:block}:where(.domains-hp-err){color:var(--panel-danger,#F87171)}
-@media(max-width:39.99rem){.domains-hp>.domains-panel-row-v{display:contents}.domains-hp .domains-hp-line{grid-column:1/-1}}
-.domains-hp-dlg{margin:auto;width:min(480px,calc(100vw - 32px));max-height:calc(100dvh - 32px);padding:20px;border-radius:12px;background:var(--panel-card,#111B36);color:inherit;border:1px solid var(--panel-line-soft,color-mix(in srgb,currentColor 20%,transparent))}
-.domains-hp-dlg::backdrop{background:rgb(0 0 0/.6)}
-.domains-hp-dlg-h,.domains-hp-all,.domains-hp-foot{display:flex;align-items:center;justify-content:space-between;gap:12px}.domains-hp-dlg-h h2{font-size:1.125rem;font-weight:600}
-.domains-hp-search,.domains-hp-all,.domains-hp-eff,.domains-hp-err-line{margin-top:12px}.domains-hp-solo{justify-content:flex-end}.domains-hp-foot{justify-content:flex-end;margin-top:16px}
-.domains-hp-list{max-height:320px;overflow:auto;margin-top:4px;border-top:1px solid var(--panel-line-soft,color-mix(in srgb,currentColor 20%,transparent))}
-.domains-hp-ck{display:flex;align-items:center;gap:12px;min-height:44px}.domains-hp-hidden{margin-inline-start:auto}.domains-hp-gap{width:16px;flex:none}
-.domains-hp-searching .domains-hp-nm,.domains-hp-searching .domains-hp-nm *{font-weight:400}.domains-hp-searching .domains-hp-nm b{font-weight:700}
-/* The search field has its own clear button, so hide the native one. */
-.domains-hp-dlg input[type=search]::-webkit-search-cancel-button,.domains-hp-dlg input[type=search]::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}
-.domains-hp-clr{display:grid;place-items:center;min-width:44px;min-height:44px}.domains-hp-none{padding:12px 0}
 .fi-modal-window.domains-template-dialog{width:100%;max-width:30rem}
 .fi-modal-window.domains-template-dialog .fi-modal-footer-actions{justify-content:flex-end}
 .domains-template-editor{padding:clamp(1rem,2vw,1.5rem)}

@@ -6,8 +6,8 @@ How each setting on a domain page works. Changes show in History once the regist
 
 Nameservers decide where your website and email are hosted. Your DNS provider or hosting company tells you which nameservers to use.
 
-- Enter 2 to 13 hostnames, one per line, such as ns1.example.com. Some domains allow 12.
-- **Use site default nameservers** fills in the saved site DNS default. Set up your domain with that DNS provider before saving. This does not enable DNS record editing here; that requires confirmed registrar DNS hosting.
+- Enter at least 2 hostnames, one per line, such as ns1.example.com. The form shows how many your domain allows.
+- The **Use ... nameservers** button fills in our default nameservers. Set up your domain with that DNS provider before saving. This does not enable DNS record editing here; that requires confirmed registrar DNS hosting.
 - Before saving, we show the current and new nameservers so you can check them.
 - Changes can take up to 48 hours to reach everyone.
 
@@ -19,7 +19,7 @@ Glue records register your own nameservers, like ns1.example.com, with their IP 
 
 - Add one record for each nameserver hostname and IP address.
 - To change an IP address, update the record. To stop using a nameserver, delete it.
-- Glue records are read when support uses Sync now and before a change. The date shows when they were read. Some registrars can only check known hostnames, so other glue records may exist there.
+- Glue records are read before each change. The date shows when they were last read. Some registrars can only check known hostnames, so other glue records may exist there.
 
 Deleting a glue record that domains still use can stop those domains from resolving.
 

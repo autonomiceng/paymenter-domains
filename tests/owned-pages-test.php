@@ -11,7 +11,7 @@ foreach ([0,1] as $i) {
     $dto=$owners->present($d);$snapshots[]=$dto;
     $unavailable=(new Paymenter\Extensions\Servers\Domains\Services\OwnedDomains($clock,new Paymenter\Extensions\Servers\Domains\Services\OwnerPorts))->present($d);
     same([],$unavailable->management,'Unavailable capability port grants no management form');expect(!isset($unavailable->actions['setup']),'Unavailable capability port offers no setup form');
-    same(['Awaiting payment','info','Invoice not paid'],[$dto->status,$dto->tone,$dto->statusReason],'Native unpaid transfer is explicit');
+    same(['Awaiting payment','prog','Invoice not paid'],[$dto->status,$dto->tone,$dto->statusReason],'Native unpaid transfer is explicit');
     same(null,$dto->transfer['deadline'],'Unpaid order has no invented UTC cutoff');
     expect($dto->transfer['open'],'Unsent unpaid transfer accepts code');
     same([],$dto->management,'Pending transfers have focused setup, without management forms');

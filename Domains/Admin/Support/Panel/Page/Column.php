@@ -33,7 +33,7 @@ final class Column
     private function __construct(public readonly string $name, public readonly string $label, public readonly string $kind, public bool $searchable = false, public bool $sortable = false) {}
     /** Plain text that stays complete: the row's own field, or what $text returns for the row. @param ?\Closure(array|Model):?string $text */
     public static function text(string $name, string $label, ?\Closure $text = null): self { $c = new self($name, $label, 'text'); $c->text = $text; return $c; }
-    /** A note: the step a row needs as one short clause (ListNote), last in the row, shortening with '...' (P-TBL-7). */
+    /** A note: the step a row needs as one short clause (ListNote), last in the row, shortening with '...'. */
     public static function note(string $name, string $label, \Closure $text): self { $c = new self($name, $label, 'note'); $c->text = $text; return $c; }
     /** A domain name: one line up to the cap, then cut in the middle so the TLD stays (DomainName::cell). A demo record shows its Demo tag. */
     public static function domain(string $name, string $label, bool $demoTag = true): self { $c = new self($name, $label, 'domain'); $c->tag = $demoTag; return $c; }
@@ -59,7 +59,7 @@ final class Column
     /** The Demo tag beside the cell's first line when the record $of returns for the row is demo data, such as the account a TLD row belongs to. */
     public function demoOf(\Closure $of): self { $this->demoOf = $of; return $this; }
     public function demo(): self { $this->demo = true; return $this; }
-    /** Money and counts: right aligned, tabular and never cut (P-TBL-9). */
+    /** Money and counts: right aligned, tabular and never cut. */
     public function end(): self { $this->end = true; return $this; }
     /** Staff can show it from the Columns menu; it starts hidden. */
     /** Shown while $show says so, read on every render, such as a column only readers with a grant see. */
@@ -67,7 +67,7 @@ final class Column
     /** A note that says what staff must do, marked amber on the rows where $act returns true. */
     public function actWhen(\Closure $act): self { $this->act = $act; return $this; }
     public function optional(): self { $this->optional = true; return $this; }
-    /** This column takes the table's spare width and the others size to their content (P-TBL-7), so a list with few
+    /** This column takes the table's spare width and the others size to their content, so a list with few
      * columns doesn't spread them across a wide page. */
     public function fill(): self { $this->fill = true; return $this; }
     public function fills(): bool { return $this->fill; }

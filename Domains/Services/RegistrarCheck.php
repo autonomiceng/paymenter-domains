@@ -329,16 +329,16 @@ final class RegistrarCheck
         if (($check['outcome'] ?? null) !== 'awaiting_answer') { return self::words($check, $op->state === 'succeeded', Reader::Customer); }
         $kind = match ($op->action) { 'transfer' => 'transfer', 'renew' => 'renewal', default => 'registration' };
         $confirming = 'We’re confirming this '.$kind.' with the registrar.';
-        // Customers read dates only (DESIGN.md P-TYP-9): the day the wait ends, in Pacific time like the rest of the site.
+        // Customers read dates only: the day the wait ends, in Pacific time like the rest of the site.
         $after = 'Contact support if it’s still pending after '.StaffTime::day(StaffTime::local((int)($check['answer_after']??0))).'.';
         // brief: the same facts beside a step the customer still has, without saying there is nothing to do.
-        return ['title'=>ucfirst($kind).' pending','body'=>$confirming.' You don’t need to do anything. '.$after,'brief'=>$confirming.' '.$after,'tone'=>'info'];
+        return ['title'=>ucfirst($kind).' pending','body'=>$confirming.' You don’t need to do anything. '.$after,'brief'=>$confirming.' '.$after,'tone'=>'prog'];
     }
     public static function for(Operation $op): array { return self::words(self::status($op), $op->state === 'succeeded'); }
     private static function lateForCustomer(Operation $op): array
     {
         $kind = match ($op->action) { 'transfer' => 'transfer', 'renew' => 'renewal', default => 'registration' };
         $said = 'We’re confirming this '.$kind.' with the registrar. It’s taking longer than usual. Contact support and we’ll check it.';
-        return ['title'=>ucfirst($kind).' pending','body'=>$said,'brief'=>$said,'tone'=>'info','asks'=>true];
+        return ['title'=>ucfirst($kind).' pending','body'=>$said,'brief'=>$said,'tone'=>'prog','asks'=>true];
     }
 }

@@ -12,7 +12,7 @@
 @endif
 @php $summary = ($summary ?? true) && $hasFieldErrors; @endphp
 @if ($general->isNotEmpty() || $summary)
-    <div class="domains-notice domains-notice--bad" role="alert"><x-ri-error-warning-fill aria-hidden="true" />
+    <div class="domains-notice domains-notice--err" role="alert"><x-ri-error-warning-fill aria-hidden="true" />
         <div>
             @foreach ($general as $message)<p>{{ $message }}</p>@endforeach
             @if ($summary)<p>{{ $general->isEmpty() ? 'Check the highlighted fields below.' : 'Also check the highlighted fields below.' }}</p>@endif

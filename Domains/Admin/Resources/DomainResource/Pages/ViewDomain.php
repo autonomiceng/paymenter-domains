@@ -88,7 +88,7 @@ class ViewDomain extends RecordDetailPage
     {
         Staff::requireView(); $d=$this->getRecord();
         $head=Head::make((string)$d->domain,Reader::Staff)->domain()->tag(DemoData::is($d),DomainDecisions::test($d))
-            ->state(State::tryFrom((string)($this->status()['key']??''))??State::UnderReview,'domain-'.$d->id);
+            ->state($this->headState(),'domain-'.$d->id);
         // A confirmed departure names its saved reason and who confirmed it (mock 07).
         if (($r=DepartedPage::record($d))!==null) { [$note,$confirmed]=DepartedPage::head($d,$r); $head->note($note); return $confirmed===null?$head:$head->detail($confirmed); }
         if (!$this->departureSuspected()) { return $head; }
@@ -110,6 +110,7 @@ class ViewDomain extends RecordDetailPage
     private function departureSuspected(): bool
     { try { return isset($this->record)&&DepartureChecks::suspected($this->getRecord()); } catch (\Illuminate\Contracts\Encryption\DecryptException) { return false; } }
     private function edits(): array { return $this->edits??=DomainEditActions::for($this->getRecord()); }
+    private function headState(): State { return State::tryFrom((string)($this->status()['key']??''))??State::UnderReview; }
     private function status(): array { return $this->domainStatus??=DomainDecisions::status($this->getRecord()); }
     private function notice(): ?array { if ($this->notice===false) { $this->notice=DomainNotices::notice($this->getRecord(),$this->familyState()); } return $this->notice; }
     private function facts(?string $shownAlert=null): array
@@ -149,7 +150,7 @@ class ViewDomain extends RecordDetailPage
         return [\Paymenter\Extensions\Servers\Domains\Admin\Support\DepartureConfirm::action($d),$this->approveComplimentaryCost($d),self::complimentaryRenewal($d),...(($this->notice()['sync']??false)?[]:[$this->sync_nowAction()]),...AcquisitionActions::make($d),...AcquisitionPaymentReview::actions($d),$this->customerView($d)];
     }
     /** A held order's Release hold and Cancel and refund, the same actions as its request page. They act on that request,
-     * so they sit on its own row under the Registration notice, which keeps its one link (P-NTC-5, P-ACT-9, P-ACT-11). */
+     * so they sit on its own row under the Registration notice, which keeps its one link. */
     private static function heldOrderRow(Domain $d): ?Row
     {
         $op=$d->operations()->whereIn('action',['register','transfer'])->where('authority_generation',$d->authority_generation)->where('account_fingerprint',$d->account_fingerprint)->where('state','held')->latest('id')->first();
@@ -237,8 +238,7 @@ class ViewDomain extends RecordDetailPage
     { return Sheet::button(OperationActions::scheduledReads($this->getRecord())[0]??Action::make('resume_observation')->hidden()); }
     public function notice_reviewAction(): Action
     { return Sheet::button(NoticeReview::action($this->getRecord())); }
-    /** The sheet. An active domain leads with its registrar records, as in the approved mock; other states lead with
-     * registration and billing. */
+    protected function sectionOrder(): array { return ['Departure','Registrar records','Registration','Renewal','Contacts and DNS','Billing']; }
     protected function sections(): array
     {
         $this->cacheHoldingActions();
@@ -289,13 +289,15 @@ class ViewDomain extends RecordDetailPage
         $items[$statusIn]=[...($suspected?[]:$this->statusItems(isset($requestLink))),...($items[$statusIn]??[])];
         if ($suspected) { unset($items['Registrar records']); $items['Registration'][]=[State::UnderReview,DepartureChecks::PAUSED,null]; }
         $notices=[];
-        foreach ($items as $title=>$list) { if (($row=DomainRows::notice(strtolower((string)preg_replace('/[^A-Za-z]+/','-',$title)),$list,'domain-'.$d->id.'-'.md5($title),$title==='Read'?$read:null))!==null) { $notices[$title]=$row; } }
+        foreach ($items as $title=>$list) {
+            // The head names the domain's state, so a notice in that same state gives only its cause, next step and link.
+            if ($title!=='Read'&&count($list)===1&&$list[0][0]===$this->headState()&&($line=\Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarRows::sentence($list[0][1]))!==null) { $notices[$title]=\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestRows::notice($line,null,$list[0][2]); continue; }
+            if (($row=DomainRows::notice(strtolower((string)preg_replace('/[^A-Za-z]+/','-',$title)),$list,'domain-'.$d->id.'-'.md5($title),$title==='Read'?$read:null))!==null) { $notices[$title]=$row; } }
         $this->pageNotices=array_values(array_filter([$this->heldNotice,$notices['Read']??null]));
         if ($suspected && isset($notices['Registration'])) { $notices['Registration']->target(); }
         $this->heldNotice??=($suspected?(isset($placed['Registration'])?($notices['Registration']??null):null):($heldIn!==null?($notices[$heldIn]??null):null));
-        // An open account hold opens Billing, with Release hold beside it (P-ACT-11), and Billing leads the page so the hold is seen first.
+        // An open account hold opens Billing, with Release hold beside it.
         $money=$this->accountHolds($d); $this->transferHoldNotice=$money[0]??null;
-        if ($money!==[]) { $placed=['Billing'=>$placed['Billing']??[]]+$placed; }
         $sections=[];
         foreach ($placed as $title=>$labels) {
             $rows=[];
@@ -304,8 +306,7 @@ class ViewDomain extends RecordDetailPage
             $notice=$title==='Billing'&&$money!==[]?$money:array_filter([$notices[$title]??null]);
             $sections[]=Section::make($title,[...$notice,...($held?[$held]:[]),...$rows]);
         }
-        $records=[$this->recordFamilies($d,$facts,$edits,$notices['Registrar records']??null)];
-        return $d->status==='active'&&$money===[]?[...$records,...$sections]:[...$sections,...$records];
+        return [$this->recordFamilies($d,$facts,$edits,$notices['Registrar records']??null),...$sections];
     }
     /** @return array{0: ?int, 1: ?int} First definite absence and last definite recheck. */
     private static function departureReadTimes(Domain $d, ?int $latest): array
@@ -384,14 +385,14 @@ class ViewDomain extends RecordDetailPage
         if ($entries===[]) { return [Section::make('Activity',[Row::make('History',Value::state(State::NotSet,Reader::Staff,'No history yet.'))])]; }
         return [Section::make('Activity',[DomainHistory::trace($d,array_slice($entries,0,Sheet::RAIL_STEPS),DomainNotices::headRequest($d,$this->status(),$this->edits()['request'],$this->notice()),$this->said(),$renewals)])];
     }
-    /** Every open account hold in Billing, the first as its notice, each with Release hold when this reader may release it (P-ACT-11). @return list<Row> */
+    /** Every open account hold in Billing, the first as its notice, each with Release hold when this reader may release it. @return list<Row> */
     private function accountHolds(Domain $d): array
     { return \Paymenter\Extensions\Servers\Domains\Admin\Support\AccountMoneyHoldActions::notices($d,fn(string $name)=>($a=$this->cachedActions[$name]??null)?->isVisible()?$a:null); }
     /** The notice that says why changes are held, so the rows it blocks point to it. */
     private ?Row $heldNotice=null;
     private ?Row $transferHoldNotice=null;
     /** The request that holds changes, in its own word: Checking or Delayed while its checks are scheduled, Under review once
-     * staff must record the registrar's answer. Names both held sections and links the request (P-NTC-5 page form, P-ACT-8). */
+     * staff must record the registrar's answer. Names both held sections and links the request. */
     private function requestHold(Domain $d, ?int $request): ?Row
     {
         $op=$request===null?null:\Paymenter\Extensions\Servers\Domains\Models\Operation::find($request);

@@ -12,9 +12,11 @@ use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionOffers,HookRegistr
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource;
 /** Persistent consequences before and after edits, including Paymenter's native plan repeater. */
 final class PricingEditorNotice
 {
+    private const PRICE_STEP='Open this TLD in TLDs & pricing, use Edit prices and save.';
     /** Only the native product editor. The TLD page head already says whether the TLD is for sale and what fixes it. */
     private const SCOPES=[\App\Admin\Resources\ProductResource\Pages\EditProduct::class=>'getRecord'];
     public static function boot(): void
@@ -26,6 +28,8 @@ final class PricingEditorNotice
             $scopes[]=$scope;
         }
         if($scopes===[]||!HookRegistration::claim(FilamentView::getFacadeRoot(),self::class)){return;}
+        // Domains publishes these plans, so the native plan editor reads only: no edit can be typed and then refused.
+        \Filament\Forms\Components\Repeater::configureUsing(static fn($repeater)=>$repeater->disabled(static fn($component,$record)=>$component->getRelationshipName()==='plans'&&self::managed($record)));
         FilamentView::registerRenderHook(PanelsRenderHook::PAGE_HEADER_WIDGETS_BEFORE,static function():string {
             $page=\Livewire\Livewire::current();
             if($page instanceof \App\Admin\Resources\ProductResource\Pages\EditProduct){return self::render($page->getRecord());}
@@ -56,12 +60,16 @@ final class PricingEditorNotice
     }
     public static function priceStep(): string
     {
-        return StaffGrants::step('Open this TLD in TLDs & pricing, use Edit prices and save.',Staff::VIEW,Staff::POLICY,
+        return StaffGrants::step(self::PRICE_STEP,Staff::VIEW,Staff::POLICY,
             StaffSettingsReview::permission('publish'),[StaffSettingsReview::permission('override'),StaffSettingsReview::permission('remove_override')]);
     }
+    /** @var array<int,bool> */
+    private static array $managed=[];
+    private static function managed(mixed $record): bool
+    { return $record instanceof Product&&(self::$managed[(int)$record->getKey()]??=NativeIdentity::productRows(NativeIdentity::rows($record))); }
     public static function render(mixed $record): string
     {
-        if(!$record instanceof Product||!NativeIdentity::productRows(NativeIdentity::rows($record))){return '';}
+        if(!self::managed($record)){return '';}
         $id=$record->settings()->where('key',SettingsInventory::TLD_ID)->value('value');
         $tld=Tld::where('server_id',$record->server_id)->find($id);
         $status=[];$recovery=null;
@@ -84,6 +92,9 @@ final class PricingEditorNotice
                 $recovery=$step['next']?:null;
             }
         }
-        return view('domains::admin.pricing-editor-notice',['status'=>$status,'recovery'=>$recovery,'fix'=>self::priceStep()])->render();
+        // Anyone who can view the TLD gets its link; only staff who can't change its prices are told whom to ask.
+        $open=$tld&&TldResource::canView($tld)?Sheet::link('open_tld','Open .'.$tld->tld,TldResource::getUrl('view',['record'=>$tld->id]))->toHtml():null;
+        $ask=($fix=self::priceStep())===self::PRICE_STEP?null:$fix;
+        return view('domains::admin.pricing-editor-notice',['status'=>$status,'recovery'=>$recovery,'ask'=>$ask,'open'=>$open])->render();
     }
 }

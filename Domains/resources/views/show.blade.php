@@ -8,8 +8,8 @@
     $pill = \Paymenter\Extensions\Servers\Domains\Presentation\StatusPill::owned($domain, $summary ?? null);
     // The status reason is said once: the page notice already gives it, so the line under the status would repeat it.
     if ($pill && $notice && filled($pill['reason'] ?? null) && str_contains(strtolower($notice['text']), strtolower(rtrim($pill['reason'], '.')))) { $pill['reason'] = null; }
-    // Work that is ours (a cyan or green head) is said once, by the notice; an amber or red head keeps its reason (P-STA-11).
-    if ($pill && $notice && !in_array($pill['tone'] ?? null, ['warn', 'bad'], true)) { $pill['reason'] = null; }
+    // Work that is ours (a cyan or green head) is said once, by the notice; an amber or red head keeps its reason.
+    if ($pill && $notice && !in_array($pill['tone'] ?? null, ['warn', 'err'], true)) { $pill['reason'] = null; }
     $state = $pill ? \Paymenter\Extensions\Servers\Domains\Presentation\CustomerValues::labelled($pill['label'], $pill['reason'] ?? null) : null;
     $authCode = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::authCode($domain, $support);
     $settings = array_values(array_filter(['flags', 'lock', 'privacy', 'auth_code_email', 'contacts', 'nameservers', 'dns', 'ds', 'srv', 'glue'], fn ($cap) => ($cap !== 'privacy' || \Paymenter\Extensions\Servers\Domains\Presentation\PrivacyVisibility::SHOWN) && (isset($domain->management[$cap]) || ($cap === 'nameservers' && $domain->syncPaused))

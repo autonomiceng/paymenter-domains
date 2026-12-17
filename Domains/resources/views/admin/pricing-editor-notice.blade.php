@@ -1,14 +1,9 @@
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. --}}
 <div role="status">
 <x-filament::section>
-    <div class="fi-prose">
-        <p>{{ \Paymenter\Extensions\Servers\Domains\Admin\Support\HelpHint::beside('<strong>Domain prices are set in TLDs & pricing</strong>', 'A price change here is not saved. '.$fix, 'About price changes') }}</p>
-        @if ($status)
-            <p>@foreach ($status as $action => $available)@unless ($loop->first)<br>@endunless<strong>{{ $action }}: {{ $available ? 'For sale' : 'Not for sale' }}</strong>@endforeach</p>
-            @if (! ($status['Registration'] ?? true))
-                <p>{{ $recovery ?? $fix }}</p>
-            @endif
-        @endif
-    </div>
+    <div class="domains-panel-row" data-domains-row="notice"><div class="domains-panel-row-v">Domain prices are set in TLDs & pricing.@if ($ask) {{ $ask }}@endif</div><div class="domains-panel-row-a">{!! $open !!}</div></div>
+    @foreach ($status as $action => $available)
+        <div class="domains-panel-row"><div class="domains-panel-row-k">{{ $action }}</div><div class="domains-panel-row-v">{{ \Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value::state($available ? \Paymenter\Extensions\Servers\Domains\Presentation\State::ForSale : \Paymenter\Extensions\Servers\Domains\Presentation\State::NotForSale, \Paymenter\Extensions\Servers\Domains\Presentation\Reader::Staff, $action === 'Registration' && ! $available ? $recovery : null) }}</div></div>
+    @endforeach
 </x-filament::section>
 </div>

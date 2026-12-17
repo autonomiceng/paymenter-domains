@@ -10,12 +10,12 @@ require_once __DIR__.'/stored-waits.php';
     \Illuminate\Support\Facades\DB::table('domains_operations')->where('id', $op->id)->update(['state' => 'succeeded']);
     $late = \Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::LATE;
     $cases = [
-        'active' => ['Active', 'ok', null], 'adoption_pending' => ['Under review', 'info', 'Import not confirmed'],
-        'registration_pending' => ['Pending registration', 'info', null], 'transfer_pending' => ['Pending transfer', 'info', null],
-        'registration_rejected' => ['Failed', 'bad', 'Registration did not finish'], 'transfer_rejected' => ['Failed', 'bad', 'Transfer did not finish'],
-        'needs_review' => ['Under review', 'info', null], 'expired' => ['Expired', 'bad', $late], 'grace' => ['Expired', 'bad', $late],
-        'redemption' => ['Redemption', 'bad', $late], 'cancelled' => ['Cancelled', 'muted', null],
-        'unknown_status' => ['Under review', 'info', null],
+        'active' => ['Active', 'ok', null], 'adoption_pending' => ['Under review', 'prog', 'Import not confirmed'],
+        'registration_pending' => ['Pending registration', 'prog', null], 'transfer_pending' => ['Pending transfer', 'prog', null],
+        'registration_rejected' => ['Failed', 'err', 'Registration did not finish'], 'transfer_rejected' => ['Failed', 'err', 'Transfer did not finish'],
+        'needs_review' => ['Under review', 'prog', null], 'expired' => ['Expired', 'err', $late], 'grace' => ['Expired', 'err', $late],
+        'redemption' => ['Redemption', 'err', $late], 'cancelled' => ['Cancelled', 'off', null],
+        'unknown_status' => ['Under review', 'prog', null],
     ];
     foreach ($cases as $state => $expected) {
         $d = $base->fresh(); $d->status = $state; $d->provider_expires_at = $clock->now()->modify('+200 days');
@@ -25,14 +25,14 @@ require_once __DIR__.'/stored-waits.php';
     }
     $d = $base->fresh(); $d->provenance = 'adoption_pending'; $d->status = 'active';
     $dto = $quiet->present($d, false);
-    same(['Under review', 'info', 'Import not confirmed'], [$dto->status, $dto->tone, $dto->statusReason], 'D3 adoptionPending provenance takes precedence');
+    same(['Under review', 'prog', 'Import not confirmed'], [$dto->status, $dto->tone, $dto->statusReason], 'D3 adoptionPending provenance takes precedence');
     foreach (['register', 'transfer'] as $action) {
         foreach ([['state' => 'held'], ['state' => 'uncertain'], StoredWait::seed('payment')] as $row) {
             \Illuminate\Support\Facades\DB::table('domains_operations')->where('id', $op->id)->update(['action' => $action, ...$row]); $state = $row['state'];
             $d = $base->fresh(); $d->status = 'needs_review';
-            $expected = $row === StoredWait::seed('payment') ? ['Awaiting payment', 'info', 'Invoice not paid']
-                : ($action === 'register' ? [$state === 'held' ? 'Under review' : 'Pending registration', 'info', null]
-                : ['Under review', 'info', $state === 'held' ? 'Transfer on hold' : 'Transfer not confirmed']);
+            $expected = $row === StoredWait::seed('payment') ? ['Awaiting payment', 'prog', 'Invoice not paid']
+                : ($action === 'register' ? [$state === 'held' ? 'Under review' : 'Pending registration', 'prog', null]
+                : ['Under review', 'prog', $state === 'held' ? 'Transfer on hold' : 'Transfer not confirmed']);
             $dto = $quiet->present($d, false);
             same($expected, [$dto->status, $dto->tone, $dto->statusReason], 'D3 operation label/tone: '.$action.' '.$state);
         }
@@ -49,7 +49,7 @@ require_once __DIR__.'/stored-waits.php';
     $instant = $clock->now(); $expiry = $instant->setTime(0, 0)->modify('+1 day');
     // An adoption without a record keeps renewal off, so the day before expiry asks the customer to act.
     // The expiry date itself reads Expires today; the next UTC date reads Expired.
-    foreach (['-1 second' => ['Action required', 'warn'], 'now' => ['Expires today', 'warn'], '+1 second' => ['Expires today', 'warn'], '+1 day' => ['Expired', 'bad']] as $offset => $expected) {
+    foreach (['-1 second' => ['Action required', 'warn'], 'now' => ['Expires today', 'warn'], '+1 second' => ['Expires today', 'warn'], '+1 day' => ['Expired', 'err']] as $offset => $expected) {
         $clock->instant = $expiry->modify($offset);
         $d = $base->fresh(); $d->status = 'active'; $d->provenance = 'adopted'; $d->provider_expires_at = $expiry;
         $dto = $quiet->present($d, false);

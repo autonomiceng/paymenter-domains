@@ -12,9 +12,9 @@
     $showTerms = collect($rows)->contains(fn($row) => $termRange($row['terms']) !== '1 year');
     $online = static fn (array $row) => $row['transfer'] !== null;
     $transferHasState = collect($rows)->contains(static fn ($row) => !$online($row));
-    // Not for sale is a state with its hollow gray mark, never bare words (DESIGN.md P-AVL-6).
+    // Not for sale is a state with its hollow gray mark, never bare words.
     $notForSale = fn (?string $reason = null) => \Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value::state(\Paymenter\Extensions\Servers\Domains\Presentation\State::NotForSale, \Paymenter\Extensions\Servers\Domains\Presentation\Reader::Customer, $reason);
-    // Every test TLD keeps its Test tag, on mixed and all-test pages alike (P-LAY-12).
+    // Every test TLD keeps its Test tag, on mixed and all-test pages alike.
     // A price staff haven't set is Not set, with what to do (DESIGN.md glossary): not a failed read.
     $askFirst = \Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value::state(\Paymenter\Extensions\Servers\Domains\Presentation\State::NotSet, \Paymenter\Extensions\Servers\Domains\Presentation\Reader::Customer, \Paymenter\Extensions\Servers\Domains\Presentation\Missing::ASK_FIRST);
 @endphp

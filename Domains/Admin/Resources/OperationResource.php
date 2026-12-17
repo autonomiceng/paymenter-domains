@@ -39,7 +39,7 @@ class OperationResource extends Resource
         return NavigationCount::read('requests',fn()=>OperationQueries::status(static::getEloquentQuery(),self::NEEDS_STAFF)->count());
     }
     public static function getNavigationBadgeUrl(): string { return static::getUrl('index',['filters'=>['status'=>['values'=>self::NEEDS_STAFF]]]); }
-    public static function getNavigationBadgeTooltip(): ?string { $n = static::getNavigationBadge() ?? '0'; return 'Registrar requests, '.$n.($n === '1' ? ' needs' : ' need').' staff action'; }
+    public static function getNavigationBadgeTooltip(): ?string { $n = static::getNavigationBadge() ?? '0'; return $n.($n === '1' ? ' registrar request waits' : ' registrar requests wait').' on staff'; }
     public static function getNavigationBadgeColor(): string { return 'warning'; }
     /** Demo requests keep the Demo tag; a row whose saved data can't be read still lists. */
     public static function demo(Operation $op): bool { try { return DemoData::is($op); } catch (\Throwable) { return false; } }

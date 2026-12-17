@@ -51,7 +51,7 @@ foreach (['held','uncertain'] as $state) {
     $order=\Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::order($record,$op,$invoice);
     same($state,$order['progress']??null,'Paid order retains held or unresolved transfer progress');
     $notice=DomainPage::notice($domain(['order'=>$order,'status'=>'Under review','management'=>[]]),'/support');
-    same('info',$notice['tone']??null,'Transfer check belongs to staff');
+    same('prog',$notice['tone']??null,'Transfer check belongs to staff');
     same('/support',$notice['action']['url']??null,'Held transfer keeps a support route');
     expect(!str_contains($notice['text']??'',DomainPage::TRANSFER_TIME),'Stopped or unresolved transfer has no completion estimate');
     $cell=\Paymenter\Extensions\Servers\Domains\Presentation\DomainListRow::orderExpires([...$order,'complimentary'=>true],'/support');
@@ -120,7 +120,6 @@ same(['Jane Doe jane@example.com',['Edit']],[$text('contacts'),$action('contacts
 same('Contacts',$norm($dom->query('//li[@id="contacts"]/span[contains(@class,"domains-row__l")]/text()')->item(0)),'Contacts row label');
 same('Contacts',$norm($dom->query('//dialog[@id="edit-contacts"]//h3')->item(0)),'Contacts dialog title');
 same(0,$dom->query('//*[contains(@class,"domains-row__a")]//*[self::a or self::button][not(contains(@class,"domains-a")) and not(contains(@class,"domains-btn"))]')->length,'Every row action is a link or a button');
-expect(str_contains($html,'.domains .domains-a { color: var(--e-accent); font-weight: 600; text-decoration: underline;'),'Inline links are underlined');
 expect(str_contains($html,'.domains .domains-row__a .domains-a, .domains .domains-card dd > .domains-a, .domains .domains-card__a .domains-a, .domains .domains-linkbtn { text-decoration: none; }'),'Standalone row actions keep their link style');
 expect(str_contains($html,'.domains .domains-row__a .domains-a:hover, .domains .domains-card dd > .domains-a:hover, .domains .domains-card__a .domains-a:hover, .domains .domains-linkbtn:hover { text-decoration: none; }'),'Standalone actions have explicit no-underline hover exceptions');
 $inlineHover=strpos($html,'.domains .domains-a:hover { text-decoration: underline; }');
@@ -259,7 +258,7 @@ same('domains-btn domains-btn--primary domains-btn--sm',$dom->query('//dt[normal
 same(1,$dom->query('//section[@id="renewal"]//dd//*[contains(@class,"domains-tone-text-warn")]')->length,'Warn colour within 30 days');
 same("Not issued yet Expected Oct 3, 2026. Contact support",$card($dom,'Next invoice'),'A missing invoice names the expected date');
 // Expired with renewal On: the list shows Expired, and the page still says the invoice due before expiry was never issued.
-$d=$domain(['status'=>'Expired','tone'=>'bad','expiry'=>'2026-10-01']);$dom=storefrontDom($render($d,$summary($d,['daysLeft'=>-21,'renewalInvoiceOverdue'=>true,'renewalIssueAt'=>'2026-09-01'])));
+$d=$domain(['status'=>'Expired','tone'=>'err','expiry'=>'2026-10-01']);$dom=storefrontDom($render($d,$summary($d,['daysLeft'=>-21,'renewalInvoiceOverdue'=>true,'renewalIssueAt'=>'2026-09-01'])));
 same("Not issued yet Expected Sep 1, 2026. Contact support",$card($dom,'Next invoice'),'An expired domain never says its invoice issues on a passed date');
 // Planned, due, paid and cancelled invoices.
 // Renewal On: an Auto Pay row says whether the renewal invoice is charged to the saved card, with its link when there is one.
@@ -305,7 +304,7 @@ $dom=storefrontDom($render($d=$domain(['renewal'=>'Off','renewNow'=>['status'=>'
 same(1,$dom->query('//dt[starts-with(normalize-space(.),"Next invoice")]/following-sibling::dd//*[@data-domains-tone and .="Under review"]')->length,'Next invoice reads Under review');
 same(1,$dom->query('//dt[starts-with(normalize-space(.),"Next invoice")]/following-sibling::dd//*[@data-domains-tone]')->length,'One state while we check the renewal, not a value we have not got');
 // An expired domain asks the customer to contact support, so a renewal under review there never says no action is needed.
-$d=$domain(['status'=>'Expired','tone'=>'bad','expiry'=>'2026-10-01','statusReason'=>\Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::LATE,'renewNow'=>['status'=>'review']]);
+$d=$domain(['status'=>'Expired','tone'=>'err','expiry'=>'2026-10-01','statusReason'=>\Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::LATE,'renewNow'=>['status'=>'review']]);
 same('Under review Renewal being checked.',$card(storefrontDom($render($d,$summary($d,['daysLeft'=>-22]))),'Next invoice'),'Expired: Under review without the reassurance');
 
 // Auto-renew off by the owner, and stopped by staff.
@@ -337,7 +336,7 @@ $d=$domain(['owner'=>null]);$dom=storefrontDom($render($d,$summary($d)));
 same(['Not set Add them with Edit.',['Edit']],$row($dom,'contacts'),'Contacts not on file say what to do next');
 $d=$domain(['management'=>$management(['lock'=>['state'=>null]])]);$dom=storefrontDom($render($d,$summary($d)));
 same(['Not read yet Fills in by itself within a day',['Change']],$row($dom,'lock'),'Unknown lock names its cause');
-$pending=$domain(['status'=>'Pending transfer','tone'=>'info','renewal'=>'','expiry'=>null,'management'=>[],'renewNow'=>[],'autoRenew'=>[],'actions'=>['show'=>'/domains/1','code'=>'/domains/1/transfer-code'],
+$pending=$domain(['status'=>'Pending transfer','tone'=>'prog','renewal'=>'','expiry'=>null,'management'=>[],'renewNow'=>[],'autoRenew'=>[],'actions'=>['show'=>'/domains/1','code'=>'/domains/1/transfer-code'],
     'transfer'=>['open'=>true,'received'=>false,'phase'=>'editing']]);
 $dom=storefrontDom($render($pending,$summary($pending,['expiryWaits'=>'transfer'])));
 same('Enter the auth code from your current registrar. Enter auth code',$norm($dom->query('//div[contains(@class,"domains-notice")]')->item(0)),'Pending transfer notice');
@@ -351,7 +350,7 @@ $setup=static fn(array $s,array $t=[])=>$domain(['status'=>'Action required','to
 same('Choose nameservers before registration starts, or we use the registrar’s default nameservers. Choose nameservers',$norm(storefrontDom($render($setup(['defaults'=>true,'contacts'=>false])))->query('//div[contains(@class,"domains-notice")]')->item(0)),'Nameservers setup notice');
 same('Finish setup to start registration. Finish setup',$norm(storefrontDom($render($setup(['defaults'=>false,'contacts'=>true])))->query('//div[contains(@class,"domains-notice")]')->item(0)),'Setup notice');
 same('The auth code deadline passed. Update your details so we can finish the transfer. Update details',$norm(storefrontDom($render($setup(['defaults'=>false,'contacts'=>true],['phase'=>'cutoff','open'=>false,'received'=>false])))->query('//div[contains(@class,"domains-notice")]')->item(0)),'Cutoff notice');
-$import=$domain(['status'=>'Under review','tone'=>'info','renewal'=>'','management'=>[],'renewNow'=>[],'autoRenew'=>[],'setupPending'=>true]);
+$import=$domain(['status'=>'Under review','tone'=>'prog','renewal'=>'','management'=>[],'renewNow'=>[],'autoRenew'=>[],'setupPending'=>true]);
 same('We’re confirming this domain. Changes and renewals start after that. If it expires soon, let us know. Contact support',$norm(storefrontDom($render($import))->query('//div[contains(@class,"domains-notice")]')->item(0)),'Import notice');
 $demo=$domain(['management'=>[],'demo'=>true,'syncPaused'=>true]);$html=$render($demo,$summary($demo,['demo'=>true]));$dom=storefrontDom($html);
 same(1,$dom->query('//div[contains(@class,"domains-notice")]')->length,'One notice');

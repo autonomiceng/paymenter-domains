@@ -27,7 +27,7 @@ $listInvoice=static function(array $r):string {
 $pageInvoice=static function(?array $r):string {
     if ($r===null) { return 'other'; }
     if ($r['missing']??false) { return match (true) { ($r['cause']??null)==='Invoice cancelled' => 'cancelled', str_starts_with((string)($r['cause']??''),'Not issued yet') => 'missing', default => 'other' }; }
-    return match (true) { ($r['tone']??null)==='info' => 'review', $r['value']==='Paid' => 'paid', $r['value']==='Renewal did not finish' => 'closed', default => 'other' };
+    return match (true) { ($r['tone']??null)==='prog' => 'review', $r['value']==='Paid' => 'paid', $r['value']==='Renewal did not finish' => 'closed', default => 'other' };
 };
 $views=static function()use($d,$user,$clock,$owners,$listInvoice,$pageInvoice):array {
     // The same reads the Domains list and the domain page make: listed() for the rows, present() and one() for the page.

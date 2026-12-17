@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
-/** The Auto-renew row's visible line: how the renewal is paid, with amount, method and date when known (P-WRD-2, P-WRD-3).
+/** The Auto-renew row's visible line: how the renewal is paid, with amount, method and date when known.
  * Staff and customers read the same words. Dates come from the saved billing calendar, never guessed from expiry. */
 final class RenewalPayment
 {

@@ -268,7 +268,7 @@
             if (row.dataset.registerTile !== undefined) { row.hidden = true; return; }
             const status = row.querySelector('.domains-result__status');
             status.replaceChildren(); const badge = document.createElement('span');
-            badge.className = list.dataset.mode === 'transfer' ? 'domains-result-label' : 'domains-badge domains-status domains-tone-bad'; badge.textContent = 'Couldn’t check'; status.append(badge);
+            badge.className = list.dataset.mode === 'transfer' ? 'domains-result-label' : 'domains-badge domains-status domains-tone-err'; badge.textContent = 'Couldn’t check'; status.append(badge);
             row.querySelector('.domains-result__price').replaceChildren();
             const message = row.querySelector('.domains-result__note'); message.textContent = note;
             if (list.dataset.supportUrl && !/expired|Too many/.test(note)) {

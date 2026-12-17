@@ -3,7 +3,7 @@ $inventory ??= \Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies
 $reportsTtl ??= collect($inventory)->contains(fn ($record) => isset($record['ttl']));
 $readOnly=static fn(array $record)=>$record['type']==='CAA' || (isset($section['types']) && !in_array($record['type'], $section['types'], true)) || empty($section['actions']);
 // A column every row would fill with the same word says nothing: a row says Read-only only when some rows can be edited and some can't,
-// and TTL shows only when the registrar reported one. The note below says the rest once (DESIGN.md P-WRD-3, P-AVL-1).
+// and TTL shows only when the registrar reported one. The note below says the rest once.
 $mixed=count(array_filter($inventory,$readOnly))>0 && count(array_filter($inventory,$readOnly))<count($inventory);
 @endphp
 @if ($inventory)
