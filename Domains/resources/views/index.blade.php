@@ -15,7 +15,7 @@
     }
     if (($filterCounts['inactive']??0)>0 || $filter === 'inactive') { $tabs[]=['Inactive',$filterCounts['inactive']??0,$url(['status'=>'inactive','page'=>null]),$filter==='inactive']; }
 @endphp
-<div class="container mt-14 mb-10"><div class="domains">
+<div class="container mt-14"><div class="domains">
 @include('domains::partials.styles')
 <x-domains::customer.head title="Domains">
 <x-slot:actions>@if ($total > 0 && ($transfersOffered ?? false))<a class="domains-btn domains-btn--secondary" href="{{ route('domains.domains.transfer') }}">Transfer a domain</a>@endif @if ($total > 0)<a class="domains-btn domains-btn--primary" href="{{ route('domains.domains.search') }}">Register a domain</a>@endif</x-slot:actions>

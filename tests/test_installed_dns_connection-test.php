@@ -10,18 +10,17 @@ use Filament\Infolists\Components\TextEntry;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarSetup,RegistrarAccount,RegistrarHistory};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{RoutingProfileResource};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource\Pages\ListConfiguration;
-use Paymenter\Extensions\Servers\Domains\Admin\Pages\DnsResolver;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,DnsTemplate};
 use Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault;
-use Paymenter\Extensions\Servers\Domains\Presentation\{State,Tone};
+use Paymenter\Extensions\Servers\Domains\Presentation\State;
 // The installed fixture exercises native pages, encrypted account/domain rows and the real settings action.
 // Synthetic verified bindings replace only external authentication; no provider call or credential is used.
 config(['domains.site_dns_default.nameservers'=>['ns01.connection.test']]);
 $entry=new \Paymenter\Extensions\Servers\Domains\Domains([]);$entry->installed();
 $staff=staffUser(array_keys(Staff::permissions()));
 staffPanel();$panel=\Filament\Facades\Filament::getCurrentPanel();$panel->resources([RoutingProfileResource::class]);
-$pages=[DnsResolver::class,RegistrarSetup::class,RegistrarAccount::class,RegistrarHistory::class];$panel->pages($pages);
+$pages=[RegistrarSetup::class,RegistrarAccount::class,RegistrarHistory::class];$panel->pages($pages);
 Route::name('filament.admin.')->prefix($panel->getPath())->group(function()use($panel,$pages):void {
     RoutingProfileResource::registerRoutes($panel);foreach($pages as$page){$page::registerRoutes($panel);}
 });app('router')->getRoutes()->refreshNameLookups();
@@ -49,9 +48,9 @@ $dnsRow=static function(string $html):array {
 };
 $assertMissing=static function(Account $account,string $rule)use($staff,$row,$dnsRow):void {
     // Account first: it must show the problem immediately after connect, without revisiting settings or upgrading.
-    // DNS resolver settings draws it as a panel row: Not set, in the attention tone.
-    $settings=settingsRowValue(Livewire::actingAs($staff)->test(DnsResolver::class)->assertSee($rule)->html(),'Default nameservers');
-    same([State::NotSet->label(),Tone::Attention->value],[$settings['word']??null,$settings['tone']??null],'DNS resolver settings says the newly incompatible default is not set');
+    // DNS templates keeps the saved template's name and says above it, in a Not set notice, why new domains can't use it.
+    $notice=panelNoticeText(Livewire::actingAs($staff)->test(ListConfiguration::class)->assertSee($rule)->html());
+    expect(str_contains($notice,State::NotSet->label())&&str_contains($notice,$rule),'DNS templates says the newly incompatible default is not set');
     foreach([[RegistrarAccount::class,['account'=>$account->server_id]]]as[$class,$params]){
         $page=Livewire::actingAs($staff)->test($class,$params)->assertSee($rule);
         if($class===RegistrarAccount::class){
@@ -70,10 +69,10 @@ $select=static function(DnsTemplate $profile,array $accounts,string $oldRule)use
     Livewire::actingAs($staff)->test(ListConfiguration::class)->callAction('siteDefault',['profile'=>$profile->id])->assertHasNoActionErrors();
     same($profile->id,SiteDnsDefault::profile()?->id,'Staff selection is the only default change');
     same($domains,Domain::orderBy('id')->get()->toJson(),'Selecting a default never changes existing domain nameservers');
-    foreach([[DnsResolver::class,[]],...array_map(fn($a)=>[RegistrarAccount::class,['account'=>$a->server_id]],$accounts)]as[$class,$params]){
+    foreach([[ListConfiguration::class,[]],...array_map(fn($a)=>[RegistrarAccount::class,['account'=>$a->server_id]],$accounts)]as[$class,$params]){
         $page=Livewire::actingAs($staff)->test($class,$params)->assertDontSee($oldRule);
-        // DNS resolver settings draws it as a panel row; the account page keeps its entry.
-        if($class===DnsResolver::class){same($profile->name,settingsRowValue($page->html(),'Default nameservers')['word']??null,'Valid staff choice is the DNS resolver settings default');continue;}
+        // DNS templates draws it as a panel row; the account page keeps its entry.
+        if($class===ListConfiguration::class){same($profile->name,panelRowValue($page->html(),'New domains use'),'Valid staff choice is the DNS templates default');continue;}
         // The account page names what new domains get, with its nameservers and Change, as in the approved mock.
         if($class===RegistrarAccount::class){
             $dns=$dnsRow($page->html());

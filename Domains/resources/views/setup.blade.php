@@ -14,7 +14,7 @@
         ['label' => 'Active'],
     ];
 @endphp
-<div class="container mt-14 mb-10"><div class="domains">
+<div class="container mt-14"><div class="domains">
 @include('domains::partials.styles')
 <x-domains::customer.head title="Finish setup" :back="[$domain->name, $domain->actions['show']]" :demo="$domain->demo" :test="$domain->testEnvironment" />
 @include('domains::partials.notices', ['fieldKeys' => ['nameservers', 'privacy', 'contact']])

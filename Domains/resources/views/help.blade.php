@@ -1,5 +1,5 @@
 @component('layouts.app', ['title' => 'Domain help', 'sidebar' => true])
-<div class="container mt-14 mb-10"><div class="domains">
+<div class="container mt-14"><div class="domains">
 @include('domains::partials.styles')
 <x-domains::customer.head title="Domain help" :crumbs="[['Domains', route('domains.domains.index')], ['Domain help', null]]" />
 {{-- One sheet: the contents line, then every topic. --}}

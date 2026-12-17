@@ -36,7 +36,6 @@ $templates=\Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileR
 $panel=\Filament\Facades\Filament::getCurrentPanel();$panel->resources([$templates]);
 \Illuminate\Support\Facades\Route::name('filament.admin.')->prefix($panel->getPath())->group(fn()=>$templates::registerRoutes($panel));
 app('router')->getRoutes()->refreshNameLookups();
-$settingsPage=\Paymenter\Extensions\Servers\Domains\Admin\Pages\DnsResolver::class;
 $page=\Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource\Pages\ListConfiguration::class;
 \Livewire\Livewire::actingAs($viewer)->test($page)->assertActionHidden('siteDefault')->assertActionDoesNotExist('editDefault');
 fixtureClearBusinessChoice(SiteDnsDefault::KEY);
@@ -44,7 +43,7 @@ config(['domains.site_dns_default.nameservers'=>null]);$entry->upgraded();
 $settings=\Livewire\Livewire::actingAs($manager)->test($page)->assertSee(SiteDnsDefault::MISSING);
 // ui-r15 R4: the step is said once, in the red callout; the Default nameservers row shows only Missing.
 same(1,substr_count($settings->html(),e(SiteDnsDefault::MISSING)),'Default nameservers step shows once');
-$settings->callAction('siteDefault',['profile'=>$default->id])->assertHasNoActionErrors()->assertNotified('Default nameservers saved');
+$settings->callAction('siteDefault',['profile'=>$default->id])->assertHasNoActionErrors();
 same($default->id,SiteDnsDefault::profile()->id,'Site settings save a single global reference');
 $edit = fn ($template) => \Livewire\Livewire::actingAs($manager)->test(
     \Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource\Pages\EditConfiguration::class, ['record'=>$template->id]);
@@ -68,7 +67,7 @@ $before=[DnsTemplate::orderBy('id')->get()->toJson(),DB::table('domains_events')
 $stale->call('save')->assertNoRedirect();
 same($before,[DnsTemplate::orderBy('id')->get()->toJson(),DB::table('domains_events')->count(),\Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites::inventoryRevision()],'Changed default refuses a stale edit without updating either template');
 SiteDnsDefault::save($manager,$default->id);
-\Livewire\Livewire::actingAs($manager)->test($settingsPage)->assertSee('ns1.edited.test, ns2.edited.test');
+same(['ns1.edited.test','ns2.edited.test'],SiteDnsDefault::profile()->nameservers,'Choosing the edited template again uses its edited nameservers');
 $default=$default->fresh();
 // Connected registrar rules also apply while processing is paused. No provider verification or send is faked here:
 // privileged immutable bindings supply only the native relationship used by these local policy writes.
@@ -95,7 +94,7 @@ expect(!\Paymenter\Extensions\Servers\Domains\Admin\Support\DefaultNameservers::
 // A template left out of the list is refused in the dialog, before anything is saved.
 $pageBefore=[SiteDnsDefault::profile()->id,DnsTemplate::orderBy('id')->get()->toJson(),DB::table('domains_events')->count()];
 \Livewire\Livewire::actingAs($manager)->test($page)->callAction('siteDefault',['profile'=>$one->id])
-    ->assertSuccessful()->assertHasActionErrors(['profile'])->assertNotNotified('Default nameservers saved');
+    ->assertSuccessful()->assertHasActionErrors(['profile']);
 same($pageBefore,[SiteDnsDefault::profile()->id,DnsTemplate::orderBy('id')->get()->toJson(),DB::table('domains_events')->count()],'Page refusal preserves selection, templates and audit');
 $refuse(fn()=>SiteDnsDefault::save($manager,$one->id),'NameSilo takes 2 to 13');
 SiteDnsDefault::save($manager,$thirteen->id);same(13,count(SiteDnsDefault::profile()->nameservers),'NameSilo accepts thirteen');

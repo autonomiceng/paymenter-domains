@@ -8,7 +8,7 @@
     $crumbs = $replace ? [['Cart', route('cart')], [$title, null]] : (!$hasSteps && $listed ? [['Domains', route('domains.domains.index')], [$title, null]] : []);
 @endphp
 @component('layouts.app', ['title' => $tabs ? 'Register - Get a domain' : $title, 'sidebar' => !$guest, 'spa' => false, 'description' => 'Search for a domain name and see prices for every TLD we sell.'])
-<div class="container mt-14 mb-10">
+<div class="container mt-14">
 <div class="domains domains-registration">
     @include('domains::partials.styles')
     @include('domains::partials.test-banner', ['test' => $testEnvironment])
@@ -67,8 +67,12 @@
                             <button type="button" class="domains-btn domains-btn--secondary" data-register-retry>Retry</button></p></div>
                     @endif
                 </div>
-                <div data-register-none hidden>
-                    <p>None of these names are available. <a class="domains-a domains-a--alone domains-tap" href="#domains-name">Try another name</a></p>
+                @php($checked = collect($results)->map(fn ($row) => '.'.$row['tld']))
+                {{-- Up to five checked endings are all named, so this never says "and N more" above the price strip's own count.
+                     The list stays on one line; the sentence wraps around it. --}}
+                @php($checkedList = $checked->count() > 5 ? $checked->take(4)->push(($checked->count() - 4).' more')->join(', ', ' and ') : $checked->join(', ', ' and '))
+                <div data-register-none="{{ $sld }} isn’t available in {{ $checkedList }}." hidden>
+                    <p>{{ $sld }} isn’t available in <span class="domains-nowrap">{{ $checkedList }}</span>. <a class="domains-a domains-a--alone domains-tap" href="#domains-name">Try another name</a></p>
                     @include('domains::storefront.ending-prices')
                 </div>
             </section>

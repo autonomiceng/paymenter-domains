@@ -201,10 +201,16 @@ td.domains-history-detail{min-width:20rem}
 .fi-modal-window.domains-template-dialog .fi-modal-footer-actions{justify-content:flex-end}
 .domains-template-editor{padding:clamp(1rem,2vw,1.5rem)}
 .domains-template-editor-footer{justify-content:flex-end;padding:1rem}
+/* Template names end where the New registrations value starts (24px padding + 156px label + 16px gap = 196px, less
+   the cells' 20px and 6px padding), so Nameservers lines up under it. Long names wrap. Enabled keeps a gutter. */
+.domains-template-list .fi-ta-row>td:first-child .domains-panel-val{width:164px;white-space:normal;overflow-wrap:anywhere}
+.domains-template-list .fi-ta-header-cell-enabled,.domains-template-list .fi-ta-cell-enabled .fi-ta-text{padding-inline-start:24px}
 /* The shared table pins its first cell. Leave room on a phone for the cells scrolling past it. */
 @media(max-width:39.99rem){
   .domains-dialog.domains-template-dialog .fi-modal-footer .fi-modal-footer-actions{flex-direction:column;align-items:stretch}
-  .domains-template-list .fi-ta-row>td:first-child .domains-panel-val{max-width:9rem;white-space:normal;overflow-wrap:anywhere}
+  .domains-template-list .fi-ta-row>td:first-child .domains-panel-val{width:9rem}
+  /* The nameserver summary wraps inside the first screen, so its count reads without scrolling; Enabled scrolls in. */
+  .domains-template-list .fi-ta-cell-nameservers .domains-panel-val{white-space:normal;overflow-wrap:anywhere;max-width:calc(100vw - 14.5rem)}
 }
 /* Template usage and save effects have full sentences within a narrow rail. */
 .domains-template-detail .domains-rail .domains-panel-row{grid-template-columns:minmax(0,1fr) auto}

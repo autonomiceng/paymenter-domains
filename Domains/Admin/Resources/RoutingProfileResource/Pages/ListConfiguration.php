@@ -34,7 +34,7 @@ class ListConfiguration extends RecordListPage
         $default = SiteDnsDefault::profile();
         $canEdit = Staff::canEditDefaultDns();
         $problem = SiteDnsDefault::refusal($canEdit) ?? ($default ? null : ($canEdit ? SiteDnsDefault::MISSING : SiteDnsDefault::ASK));
-        $value = $default ? Value::fact(Fact::names([$default->name]), self::nameservers($default->nameservers).'. Transfers keep their own.')
+        $value = $default ? Value::fact(Fact::names([$default->name]), 'Transfers keep their own nameservers.')
             : Value::state(State::NotSet, Reader::Staff, $problem);
         return [Section::make('New registrations', [
             ...($default && $problem ? [Row::notice('default-nameservers', Value::state(State::NotSet, Reader::Staff, $problem))] : []),
@@ -52,9 +52,9 @@ class ListConfiguration extends RecordListPage
     {
         // Saved references that cannot be used are marked too, matching the guard that keeps them.
         return [
-            Column::value('name','Template',fn(DnsTemplate $p): Value=>Value::fact(Fact::names([$p->name]),$this->mark((int)$p->id)))->fill(),
+            Column::value('name','Template',fn(DnsTemplate $p): Value=>Value::fact(Fact::names([$p->name]),$this->mark((int)$p->id))),
             // A retained template the editor would refuse reads Couldn't read, the same check as its detail page.
-            Column::value('nameservers','Nameservers',fn(DnsTemplate $p): Value=>($r=$p->readProfile())?Value::fact(Fact::names([self::nameservers($r->nameservers)])):Value::state(State::CouldntRead,Reader::Staff)),
+            Column::value('nameservers','Nameservers',fn(DnsTemplate $p): Value=>($r=$p->readProfile())?Value::fact(Fact::names([self::nameservers($r->nameservers)])):Value::state(State::CouldntRead,Reader::Staff))->fill(),
             Column::value('enabled','Enabled',fn(DnsTemplate $p): Value=>Value::plain($p->enabled?Plain::On:Plain::Off)),
         ];
     }

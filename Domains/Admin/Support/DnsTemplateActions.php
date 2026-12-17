@@ -85,7 +85,7 @@ final class DnsTemplateActions
     {
         return self::action(0, 0, 'save', 'Add DNS template', self::templateFields())
             ->beforeFormFilled(fn($livewire)=>$livewire->createRevision=Writes::inventoryRevision())
-            ->modalDescription(self::ONE_PER_LINE)->modalWidth(Width::Medium)->modalSubmitActionLabel('Save');
+            ->modalWidth(Width::Medium)->modalSubmitActionLabel('Save');
     }
 
     public static function canEditTemplate(DnsTemplate $row): bool

@@ -5,13 +5,13 @@ namespace Paymenter\Extensions\Servers\Domains\Admin\Pages;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DefaultNameservers,HelpHint,Sheet,StaffTabs};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{HelpHint,StaffTabs};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Row,SettingsRow,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{SettingsPage,Section};
 use Paymenter\Extensions\Servers\Domains\Dns\DohEndpoint;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Plain,Reader,State};
-use Paymenter\Extensions\Servers\Domains\Services\{ContactStepRetries, DnsResolverSettings, FundsWaits, SiteDnsDefault};
+use Paymenter\Extensions\Servers\Domains\Services\{ContactStepRetries, DnsResolverSettings, FundsWaits};
 use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites;
 class DnsResolver extends SettingsPage
 {
@@ -20,7 +20,7 @@ class DnsResolver extends SettingsPage
     protected static ?string $slug='dns-resolver';
     public static function canAccess(): bool{return Staff::can(DnsTemplateWrites::VIEW);}
     public function mount(): void{abort_unless(self::canAccess(),403);}
-    public function getSubNavigation(): array{return StaffTabs::domains('DNS resolver');}
+    public function getSubNavigation(): array{return StaffTabs::domains('Settings');}
     private static function requireManage(): void{abort_unless(self::canAccess()&&Staff::can(DnsTemplateWrites::MANAGE),403);}
     /** One resolver form: in the header once a resolver is saved, otherwise as the fix in the Resolver row. */
     private function edit(string $name): Action
@@ -54,11 +54,12 @@ class DnsResolver extends SettingsPage
     {
         $tries=count(ContactStepRetries::WAITS);
         return Section::make('Automatic actions',[
-            SettingsRow::make('Name taken',Value::plain(Plain::On,'The customer gets account credit on the next check. The same goes for premium names and names the registrar refuses.')),
+            SettingsRow::make('Name taken',Value::plain(Plain::AccountCredit,'On the next check. Also premium names and names the registrar refuses.')),
             SettingsRow::make('Registrar balance short',Value::fact(Fact::waits([FundsWaits::WAIT_DAYS*86400]),'Then the customer gets account credit.')),
             // General on purpose (Ilya, Nov 14, 2026): today only a contact step feeds it (ContactStepRetries::candidate).
-            SettingsRow::make('Held by our checks',Value::fact(Fact::waits(ContactStepRetries::WAITS),'Orders our own checks stopped before they reached the registrar, such as when the contact details couldn\'t be set up. We try '.$tries.' more times, then the order waits for staff to release it, or cancel and refund it.')),
-            SettingsRow::make('Orders turned on',Value::plain(Plain::On,'Held orders go back to the queue when Orders turn on.')),
+            SettingsRow::make('Stopped by our checks',Value::fact(Fact::waits(ContactStepRetries::WAITS),'Retried '.$tries.' times, then staff release it, or cancel and refund it.'))
+                ->help('Orders our checks stop before they reach the registrar, such as when contact details couldn\'t be set up.'),
+            SettingsRow::make('Orders turned back on',Value::plain(Plain::BackToQueue)),
         ],null,'automatic-actions');
     }
     protected function head(): Head { return Head::make('Domains', Reader::Staff); }
@@ -67,22 +68,17 @@ class DnsResolver extends SettingsPage
     {
         abort_unless(self::canAccess(),403);
         [$endpoint,$reason,$forced]=app(DnsResolverSettings::class)->configuration();
-        $default=SiteDnsDefault::profile();$staff=Reader::Staff;
-        $canEdit=Staff::canEditDefaultDns();$refusal=SiteDnsDefault::refusal($canEdit);
+        $staff=Reader::Staff;
         $fix=Staff::can(DnsTemplateWrites::MANAGE)?$this->edit('edit')->link():null;
-        $missingDefault=!$default||$refusal;
-        $nameservers=SettingsRow::make(DefaultNameservers::TITLE,$refusal===null&&$default?Value::fact(Fact::names([$default->name]),implode(', ',$default->nameservers).'.'):Value::state(State::NotSet,$staff,$refusal??'New domains have no nameservers to use.'))
-            ->actions(Sheet::link('defaults',$canEdit?'Change':'View',DefaultNameservers::url())->extraAttributes(['aria-label'=>($canEdit?'Change':'View').' default nameservers in DNS templates']));
-        $resolver=SettingsRow::make('Resolver',$endpoint?Value::fact(Fact::names([$endpoint->host])):($forced?Value::plain(Plain::ServerDefault):Value::state(State::NotSet,$staff,$reason)))
+        // No saved resolver is a choice, not a fault: checks use the server's resolver. Only unreadable settings warn.
+        $resolver=SettingsRow::make('Resolver',$endpoint?Value::fact(Fact::names([$endpoint->host])):($forced||$reason===null?Value::plain(Plain::ServerDefault):Value::state(State::NotSet,$staff,$reason)))
             ->help("If the resolver fails, checks retry once with the server's resolver.");
         if(!$endpoint&&!$forced&&$fix!==null){$resolver->actions($fix);}
         return [
             Section::make('Registrar settings',[
-                ...($missingDefault?[Row::notice('default-nameservers',Value::state(State::NotSet,$staff,$refusal??SiteDnsDefault::fix($canEdit)))]:[]),
-                $nameservers,
-                SettingsRow::make('Registrar refresh',Value::plain(Plain::Daily,'Reads domain facts daily. Sync now reads DNS, SRV, DS and glue.'))
+                SettingsRow::make('Registrar refresh',Value::plain(Plain::Daily,'Sync now also reads DNS, SRV, DS and glue.'))
                     ->help('Registrar changes come from the registrar only.'),
-                SettingsRow::make('Registrar read failure emails',Value::plain(Plain::None,'Shown on the domain page.')),
+                SettingsRow::make('Read failure emails',Value::plain(Plain::None,'Failures show on the domain page.')),
             ]),
             $this->automaticActions(),
             Section::make('DNS resolver',[

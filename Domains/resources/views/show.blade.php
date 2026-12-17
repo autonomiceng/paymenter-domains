@@ -1,5 +1,5 @@
 @component('layouts.app', ['title' => $domain->name, 'sidebar' => true])
-<div class="container mt-14 mb-10"><div class="domains">
+<div class="container mt-14"><div class="domains">
 @include('domains::partials.styles')
 @php
     $support = ($summary ?? null)?->urls['support'] ?? \Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl();

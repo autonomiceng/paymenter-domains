@@ -219,7 +219,7 @@
     });
     document.querySelectorAll('[data-domains-results]').forEach(list => {
         const registration = list.dataset.registerResults !== undefined;
-        const none = registration ? list.parentElement.querySelector('[data-register-none]') : null;
+        const none = list.parentElement?.querySelector('[data-register-none]');
         const failed = list.querySelector('[data-register-failed]');
         // A hidden suggestion keeps its result, so a failed check is never counted as taken.
         const unchecked = () => [...list.querySelectorAll('[data-domains-result]')].filter(row => ['error', 'busy'].includes(row.dataset.state));
@@ -260,7 +260,7 @@
             if (live) live.textContent = (available ? available + ' of ' + (states.length - count) + ' names are available.'
                 + (inCart ? ' ' + inCart + (inCart === 1 ? ' is' : ' are') + ' in your cart.' : '')
                 : count ? '' : states.includes('in_cart') ? 'Already in your cart. Try a different name, or go to your cart.'
-                : 'None of these names are available. Try a different name.')
+                : none.dataset.registerNone + ' Try a different name.')
                 + (count && (!failed || failed.hidden) ? (available ? ' ' : '') + notice + ' ' + reason : '');
         };
         const fail = (row, note) => {
