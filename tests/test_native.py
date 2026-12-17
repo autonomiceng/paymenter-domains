@@ -79,7 +79,7 @@ class NativeGuardTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp, mock.patch.dict(os.environ):
             ae, root = Path(temp)/'ae', Path(temp)/'domains'
             for name, text in {'extension/AeStripe/AeStripe.php': '<?php', 'extension/AeStripe/run.sh': '',
-                               '.github/workflows/ci.yml': 'codeload.github.com/Paymenter/Paymenter/tar.gz/'+native.COMMIT}.items():
+                               'paymenter.version': (Path(native.__file__).parents[1]/'paymenter.version').read_text()}.items():
                 (ae/name).parent.mkdir(parents=True, exist_ok=True); (ae/name).write_text(text)
             (ae/'extension/AeStripe/run.sh').chmod(0o755); root.mkdir()
             # The fixture repository ignores the caller's Git location, so a hook's GIT_DIR never receives its commit.

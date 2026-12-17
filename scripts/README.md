@@ -17,7 +17,7 @@ Run the same check as CI with the [native fixture](../docs/testing.md#offline-na
 checkout containing the commit pinned in `scripts/native.py`:
 
 ```sh
-PAYMENTER_TEST_APP=/path/to/paymenter-1.6.1 DOMAINS_TEST_AE=/path/to/paymenter-stripe python3 scripts/test.py --only tests/test_class_references.py
+PAYMENTER_TEST_APP=/path/to/paymenter DOMAINS_TEST_AE=/path/to/paymenter-stripe python3 scripts/test.py --only tests/test_class_references.py
 ```
 
 The check resolves imports and static class names in Domains and test PHP, including compiled Blade views.

@@ -100,13 +100,14 @@ and the original uncompressed tar at `.paymenter-source.tar`. Use the download a
 `.github/workflows/native.yml` to prepare it.
 
 ```sh
-PAYMENTER_TEST_APP=/canonical/path/to/paymenter-1.6.1 scripts/test.py
+PAYMENTER_TEST_APP=/canonical/path/to/paymenter scripts/test.py
 ```
 
-The dependency guard pins Paymenter v1.6.1 commit `252cafa9d7fb10e5bf9b7185ad0718ed9a16c4d2` and lock SHA-256
-`89c94866efab3e702f619098d8fc172d8279a577bba5077fd31e3921d880e6a4`.
+The dependency guard checks the pinned Paymenter release in `paymenter.version`: its commit, the SHA-256 of its
+uncompressed official source tar and the SHA-256 of its `composer.lock`. `scripts/paymenter_pin.py` documents the keys
+and fails, in the runner suite, on any other tracked file that repeats one of them.
 It verifies every upstream archive file and installed package name/version/dist reference, rejecting .env/cached config/symlinks.
-The guard also pins the uncompressed official source tar SHA-256 `6b57464a641af8d2f023065ec4c06ab4af061100f4d2f0b4022b793bbbd9b1e6`. No source substitutions are permitted.
+No source substitutions are permitted.
 Vendor fingerprints prove runtime source immutability, not independent archive authentication of every dependency. Source dependencies are never written.
 
 The runner copies source/vendor to a private disposable fixture, uses synthetic environment values,
@@ -400,12 +401,12 @@ Supply the key through `NAMESILO_SANDBOX_API_KEY` in the environment. No credent
 
 ```sh
 # Offline guards; with PAYMENTER_TEST_APP this also exercises the actual registration path.
-PAYMENTER_TEST_APP=/canonical/path/to/paymenter-1.6.1 scripts/ote-contract.sh --self-test
+PAYMENTER_TEST_APP=/canonical/path/to/paymenter scripts/ote-contract.sh --self-test
 # Check the UTC clock before each authorized run.
 date -u
 scripts/ote-contract.sh --read
 date -u
-PAYMENTER_TEST_APP=/canonical/path/to/paymenter-1.6.1 scripts/ote-contract.sh --write
+PAYMENTER_TEST_APP=/canonical/path/to/paymenter scripts/ote-contract.sh --write
 ```
 
 Both live flags refuse 18:00–21:00 UTC, with another check before every request and after
@@ -534,7 +535,7 @@ Stopped scheduled-read coverage includes a domain-read failure while processing 
 
 ## Supported PHP
 
-Runtime source targets PHP 8.3 and 8.4, matching Paymenter 1.6.1. The offline runner uses
+Runtime source targets PHP 8.3 and 8.4, matching the pinned Paymenter release. The offline runner uses
 Debian’s PHP 8.4 packages. A separate CI job parses every shipped
 PHP file on PHP 8.3 and runs `tests/php83-compatibility-test.php`.
 The token guard also runs with offline lint and the registered runner suite. It rejects
@@ -572,8 +573,8 @@ refuse converter paths, tampering, unsafe names, symlinks, collisions and oversi
 
 ### Native archive lifecycle acceptance
 
-The native suite verifies the built ZIP before passing an upload copy to Paymenter
-1.6.1's real UploadExtensionService. A second disposable app copy uses installed files
+The native suite verifies the built ZIP before passing an upload copy to the pinned
+Paymenter's real UploadExtensionService. A second disposable app copy uses installed files
 without the source-tree runtime autoloader. The suite image includes `php8.4-zip` and its libzip dependency.
 Fresh-process boot checks migration history, installed classes/pages/routes and one scheduler.
 Same-ZIP reinstall and file-removal/reinstall via native Install preserve
@@ -605,7 +606,7 @@ Operation clock regressions cover elapsed fall-back boundaries and native dateti
 ## Opt-in MariaDB suite
 
 Run MariaDB separately through the local suite limiter, by suite name or exact MariaDB test paths.
-Set `TMPDIR` to a private scratch root, `PAYMENTER_TEST_APP` to the pristine pinned 1.6.1
+Set `TMPDIR` to a private scratch root, `PAYMENTER_TEST_APP` to the pristine pinned Paymenter
 archive (with vendor and `.paymenter-source.tar`), and `CONVERSION_MARIADB_PHP` to a supported host PHP with
 `pdo_mysql`; then run
 `python3 scripts/test.py --suite mariadb`. No installed application or provider is used.

@@ -8,13 +8,14 @@ require_once __DIR__.'/default-rule.php';
 require_once __DIR__.'/accounts.php';
 require_once __DIR__.'/catalogue-columns.php';
 require_once __DIR__.'/assertions.php';
+require_once __DIR__.'/paymenter-pin.php';
 $nativeSuccessful=false;
 register_shutdown_function(static function()use(&$nativeSuccessful):void {if(!$nativeSuccessful){exit(1);}});
 $fixture=(string)getenv('PAYMENTER_TEST_FIXTURE');
 expect($fixture!==''&&realpath($fixture)===$fixture&&is_file($fixture.'/.domains-fixture.json')&&!file_exists($fixture.'/.env'),'Disposable pristine fixture required');
 $marker=json_decode(file_get_contents($fixture.'/.domains-fixture.json'),true,8,JSON_THROW_ON_ERROR);
-same('252cafa9d7fb10e5bf9b7185ad0718ed9a16c4d2',$marker['commit']??null,'Pinned Paymenter source');
-same('89c94866efab3e702f619098d8fc172d8279a577bba5077fd31e3921d880e6a4',hash_file('sha256',$fixture.'/composer.lock'),'Pinned native dependency lock');
+same(paymenterPin()['PAYMENTER_COMMIT'],$marker['commit']??null,'Pinned Paymenter source');
+same(paymenterPin()['PAYMENTER_LOCK_SHA256'],hash_file('sha256',$fixture.'/composer.lock'),'Pinned native dependency lock');
 foreach(['APP_ENV'=>'testing','APP_KEY'=>'base64:'.base64_encode(str_repeat('t',32)),
     'APP_URL'=>'http://domains-tests.invalid','DB_CONNECTION'=>'sqlite','DB_DATABASE'=>getenv('PACKAGE_DATABASE'),
     'CACHE_STORE'=>'array','QUEUE_CONNECTION'=>'sync','SESSION_DRIVER'=>'array','MAIL_MAILER'=>'array','TELEMETRY_ENABLED'=>'false'] as $key=>$value){

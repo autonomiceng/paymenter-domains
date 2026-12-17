@@ -23,9 +23,11 @@ _suite_spec = importlib.util.spec_from_file_location('domains_php_suite', Path(_
 _suite = importlib.util.module_from_spec(_suite_spec)
 _suite_spec.loader.exec_module(_suite)
 
-COMMIT = '252cafa9d7fb10e5bf9b7185ad0718ed9a16c4d2'
-ARCHIVE_SHA256 = '6b57464a641af8d2f023065ec4c06ab4af061100f4d2f0b4022b793bbbd9b1e6'
-LOCK_SHA256 = '89c94866efab3e702f619098d8fc172d8279a577bba5077fd31e3921d880e6a4'
+_pin_spec = importlib.util.spec_from_file_location('domains_paymenter_pin', Path(__file__).with_name('paymenter_pin.py'))
+_pin = importlib.util.module_from_spec(_pin_spec)
+_pin_spec.loader.exec_module(_pin)
+PIN = _pin.read()
+COMMIT, ARCHIVE_SHA256, LOCK_SHA256 = PIN['PAYMENTER_COMMIT'], PIN['PAYMENTER_SOURCE_SHA256'], PIN['PAYMENTER_LOCK_SHA256']
 # The AE Stripe commit whose published contracts native tests load. This line is the only AE pin.
 AE_COMMIT = '007d5bd63e332c5217510fee18819ef65bdc31e4'
 AE_FIX = ('set DOMAINS_TEST_AE to a paymenter-stripe checkout that has AE_COMMIT in scripts/native.py, as '
@@ -293,8 +295,12 @@ def ae_source(root):
                                   env=dict(_suite.host_environment(), GIT_NO_LAZY_FETCH='1')).stdout
         try:
             archive, tree = git('archive', '--format=tar', AE_COMMIT, 'extension/AeStripe'), git('rev-parse', AE_COMMIT+':extension/AeStripe')
-            pins = set(re.findall(r'codeload\.github\.com/Paymenter/Paymenter/tar\.gz/([a-f0-9]{40})\b',
-                                  git('show', AE_COMMIT+':.github/workflows/ci.yml').decode()))
+            try:
+                pins = {_pin.parse(git('show', AE_COMMIT+':paymenter.version').decode())['PAYMENTER_COMMIT']}
+            except subprocess.CalledProcessError:
+                # AE commits before paymenter.version name the pin only in CI. Delete once AE_COMMIT has the file.
+                pins = set(re.findall(r'codeload\.github\.com/Paymenter/Paymenter/tar\.gz/([a-f0-9]{40})\b',
+                                      git('show', AE_COMMIT+':.github/workflows/ci.yml').decode()))
         except (OSError, subprocess.SubprocessError) as error:
             raise ValueError('Cannot export AE '+AE_COMMIT+' from DOMAINS_TEST_AE='+checkout+': '+AE_FIX+'.') from error
         pair.parent.mkdir(exist_ok=True)
