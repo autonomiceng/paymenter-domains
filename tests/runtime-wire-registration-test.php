@@ -119,7 +119,8 @@ $profile=$runRegistration($profile);
 same('verified',ProfileAttempt::load($profile->id)->state(),'Recovery verifies the saved contact');
 same([['contactAdd'],['contactList',['contact_id'=>'101']],['contactList',['contact_id'=>'101']],['registerDomain']],$profileCalls,'Recovery reads the saved ID before the one purchase');
 // A sent contact read that fails is a failed registrar check: the balance retry reads the saved ID again before the one purchase.
-$cart=commerceCart($user);commerceAdd($cart,$native->product($tlds[1],'register'),'contact-read-retry-placeholder.com');commerceCheckout($user,$cart);$retry=\Paymenter\Extensions\Servers\Domains\Models\Domain::where('domain','contact-read-retry-placeholder.com')->sole()->operations()->sole();
+$cart=commerceCart($user);commerceAdd($cart,$native->product($tlds[1],'register'),'contact-read-retry-placeholder.com');
+checkedAttempt([1],fn()=>commerceCheckout($user,$cart),fn()=>[\Paymenter\Extensions\Servers\Domains\Models\Domain::where('domain','contact-read-retry-placeholder.com')->sole()->operations()->count()],'Checkout issues the one registration');$retry=\Paymenter\Extensions\Servers\Domains\Models\Domain::where('domain','contact-read-retry-placeholder.com')->sole()->operations()->sole();
 Illuminate\Support\Facades\DB::table('invoices')->where('id',$retry->invoice_id)->update(['status'=>'paid']);App\Models\InvoiceTransaction::create(['invoice_id'=>$retry->invoice_id,'amount'=>$retry->amount,'fee'=>'0.00','status'=>'succeeded']);
 $retryCalls=[];$retryContact=[];$lostReads=1;
 $makeEngine($bindingFor(1),function($origin,$command,$params)use(&$retryCalls,&$retryContact,&$lostReads){
