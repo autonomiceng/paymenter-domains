@@ -107,7 +107,7 @@ same('read_failed',$worker->turn($queue,$guard),'The last quick lookup retry fai
 expect(HoldingObservationWork::stopped($d->fresh())&&HoldingReadRetry::status($d->fresh(),$clock->now())['read_retry_at']!==null,'A stopped lookup failure counts as a daily retry');
 $d->fresh()->update(['status'=>'grace']);expect(HoldingReadRetry::status($d->fresh(),$clock->now())['read_retry_at']!==null,'A domain in grace shows its daily retry time');
 // A domain in grace reads no record family, so its next successful lookup of this identity ends the failure, its hold and the retry by itself.
-$failing=$observation->during;$observation->during=null;$clock->instant=$clock->now()->setTimestamp((int)(clone $q)->value('due_at'));
+$clock->instant=$clock->now()->setTimestamp((int)(clone $q)->value('due_at'));
 same('refreshed',$worker->turn($queue,$guard),'The next lookup in grace succeeds');
 $healed=$d->fresh();$read=HoldingReadRetry::status($healed,$clock->now());
 same([false,false,null,false,0],[isset($healed->observation['record_failure']),ObservationRecords::held($healed),$read['read_retry_at'],HoldingObservationWork::stopped($healed),(int)(clone $q)->value('tries')],
@@ -116,7 +116,7 @@ same([false,false,null,false,0],[isset($healed->observation['record_failure']),O
 ObservationRecords::hold($healed,'records_unavailable',$clock->now(),'read_failed','srv');
 same(['refreshed',true],[HoldingReadRetry::result($d->fresh(),'refreshed'),ObservationRecords::held($d->fresh())],'In grace a family hold stays and leaves the lookup a success');
 $d->fresh()->update(['status'=>'active']);same('read_failed',HoldingReadRetry::result($d->fresh(),'refreshed'),'An active domain retries its held family');
-$p=$d->fresh()->observation;unset($p['record_hold']);$d->fresh()->update(['observation'=>$p]);$observation->during=$failing;
+$p=$d->fresh()->observation;unset($p['record_hold']);$d->fresh()->update(['observation'=>$p]);
 // Legacy stopped work has no retry receipt. A repaired, verified account gets one recovery only.
 $p=$d->fresh()->observation;unset($p['read_retry']);$d->fresh()->update(['observation'=>$p]);$q->update(['safe_code'=>'configuration_unverified','tries'=>5]);$state->fault='';
 same('refreshed',$worker->turn($queue,$guard),'Legacy stop automatically resumes after configuration matches');
@@ -165,6 +165,8 @@ $state->fault='';$syncNow();same([null,null,0],$outcome(),'A successful Sync now
 expect(!isset($d->fresh()->observation['read_retry']['since']),'No start is left for a later failure to continue');
 $state->fault='GetDomainSRVHosts';same('read_failed',$scheduledRead(),'The next scheduled read fails');$started=$clock->now()->format(DATE_ATOM);
 same([$started,1,1],$outcome(),'A failure after a successful Sync now starts a new streak');
+// The registrar fixture uses this once, so each failing lookup sets it again.
+$state->fault='';$failing=static fn()=>throw new DomainException('Registrar read failed.');
 $observation->during=$failing;$syncNow();same([$started,2,2],$outcome(),'A lookup that fails in Sync now counts too');
 $observation->during=$failing;$syncNow(static fn()=>false);same([$started,3,3],$outcome(),'So does one that fails while record checks are closed');
 for($i=4;$i<=HoldingReadRetry::LIMIT+1;$i++){$observation->during=$failing;$syncNow();}
