@@ -50,7 +50,7 @@ $checkLink = static function (string $html) use ($request): void {
 };
 $checkLink($pendingPage->html());
 $pendingPage->assertSee('Registration not confirmed by the registrar.')->assertSee('Check request #'.$request->id)
-    ->assertSee('Error 545 - Name server does not exist')->assertDontSee('No read queued')->assertDontSee('Registrar reads keep failing')
+    ->assertSee('Error 545 - Name server does not exist')->assertDontSee('No read queued')
     ->assertDontSee('The registrar read failed.')->assertActionHidden('resume_observation');
 Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$pending->id])->assertDontSee('Error 545 - Name server does not exist');
 // Unreadable request data keeps the notice and its request link, whether reading it throws or returns unreadable.

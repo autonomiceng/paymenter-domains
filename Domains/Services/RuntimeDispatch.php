@@ -99,10 +99,6 @@ final readonly class RuntimeDispatch
             if (!app(OperationClaims::class)->readmitOrdersOff($id)) { return null; }
             $op->refresh();
         }
-        if (BalanceRetries::readRepaired($op, $account)) {
-            if (!app(OperationClaims::class)->wakeRead($id)) { return null; }
-            $op->refresh();
-        }
         if (self::statusWork($op) || $op->completed_at !== null) { return [$op, null]; }
         $continuation = AcquisitionResult::continuation($op);
         if (FundsWaits::deadlinePassed($continuation?->deadlineAt, $instant)) { return null; }

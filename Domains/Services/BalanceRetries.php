@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Illuminate\Support\Facades\{DB,Schema};
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,BalanceRetry,DriverResult,Disposition,Money,RequestContext};
+use Paymenter\Extensions\Servers\Domains\Data\{Action,BalanceRetry,DriverResult,Disposition,Money,RequestContext};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, OperationEvent, Operations};
 /** Scheduling and the cheap first read. Readmission itself belongs to OperationClaims' ordered financial locks. */
@@ -142,25 +142,5 @@ final class BalanceRetries
         $cost=$retry->cost??new Money('0.000001','USD');
         if($retry->delay()<21600&&!WriteMoney::sufficient($funds,$cost)){throw new WriteHeld('registrar_balance_insufficient',$retry->cost);}
         return $balance;
-    }
-    /** A registration whose registrar checks stopped retrying. It waits for staff, or for a change to the account settings
-     * since its last failed check, whose settings revision the hold saved (AcquisitionResult::holdPreSeal). */
-    public static function readStopped(Operation $op): bool
-    {
-        return $op->state==='held'&&$op->action==='register'&&$op->safe_code==='registrar_read_failed'
-            &&array_key_exists('read_credential',$op->policy??[])&&self::reads($op)>=self::READ_LIMIT
-            &&AcquisitionResult::continuation($op)?->lane===null;
-    }
-    /** The revision holding reads use to wake after the account settings change. Null while they are unusable. */
-    public static function credential(AccountBinding $binding): ?string
-    {
-        try { return app(AccountBindings::class)->holdingCredentialRevision($binding); }
-        catch (\Exception) { return null; }
-    }
-    /** Unlocked check before OperationClaims::wakeRead: the settings changed since the last failed check. */
-    public static function readRepaired(Operation $op, Account $account): bool
-    {
-        return self::readStopped($op)&&($credential=self::credential(AccountBindings::binding($account)))!==null
-            &&$credential!==$op->policy['read_credential'];
     }
 }

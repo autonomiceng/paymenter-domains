@@ -627,14 +627,6 @@ final class RequestFacts
             if (($message=self::heldCause($op))!==null&&$contact===null&&$owes===null&&$recovery['blocked']===null) {
                 $kind=OperationActions::KIND[$op->action]??'order';
                 $manual=$op->funding_basis==='complimentary'?'domain staff to retry the '.$kind:'billing staff to retry the '.$kind.' or cancel and refund the order';
-                // A registrar error often means wrong account settings, and saving them restarts the checks (BalanceRetries::readRepaired).
-                // It can also be a registrar-side fault, so the manual route stays in the same notice.
-                if(BalanceRetries::readStopped($op)&&($op->policy['read_failure']['cause']??null)==='error_reply'){
-                    $message='A registrar error stopped automatic retries before the order was sent';
-                    $retry=$op->funding_basis==='complimentary'?'retry the '.$kind.' manually or,':'retry the '.$kind.' manually, cancel and refund the order, or,';
-                    return ['link'=>'registrars','link_label'=>'Open account']+$notice+['title'=>'After '.lcfirst($message).', you can '.$retry.' if the registrar account settings are wrong, correct them and turn Orders back on to resume automatic retries.',
-                        'fallback'=>$message.', so ask the site administrator to check the registrar account settings, or ask '.$manual.'.'];
-                }
                 return $notice+['title'=>$message,'fallback'=>rtrim($message,'.').', so ask '.$manual.'.'];
             }
             if ($final) {
