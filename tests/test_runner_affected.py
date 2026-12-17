@@ -86,6 +86,28 @@ class AffectedTests(unittest.TestCase):
 
 
 class InstalledSelection(unittest.TestCase):
+    def select(self, *files, cap=120):
+        manifest = affected.load_runner().manifest()
+        all_tests = {test for tests in manifest.values() for test in tests}
+        spec = json.loads(affected.MAP.read_text())
+        return affected.select(list(files), spec, all_tests, set(manifest['native']), cap), spec, all_tests, manifest
+
+    def test_class_references_never_takes_a_capped_plan_slot(self):
+        (tests, notes), spec, all_tests, manifest = self.select('Domains/Services/RuntimeWork.php')
+        ranked, count, _ = affected.pick(['Domains/Services/RuntimeWork.php'], spec, all_tests, set(manifest['native']))
+        self.assertGreater(len(ranked), 120)
+        self.assertIn('capped at 120', notes[-1])
+        self.assertEqual(len(tests), 121)
+        self.assertLessEqual(set(ranked[:120]), set(tests))
+        self.assertIn('tests/test_class_references.py', tests)
+
+    def test_any_change_but_docs_runs_class_references(self):
+        for path in ['tests/Support/dns-template-render.php', 'tests/Support/registrar-transfer-render.php',
+                     'tests/Support/request-order-unproven-render.php']:
+            with self.subTest(path=path):
+                self.assertEqual(self.select(path)[0], (['tests/test_class_references.py'], []))
+        self.assertEqual(self.select('docs/testing.md', 'README.md')[0], ([], []))
+
     def test_installed_harness_changes_select_their_native_tests(self):
         manifest = affected.load_runner().manifest()
         all_tests = {test for tests in manifest.values() for test in tests}
@@ -176,17 +198,6 @@ class PushChanges(unittest.TestCase):
     def test_unknown_pushed_over_commit_fails_closed(self):
         with self.assertRaisesRegex(SystemExit, 'cannot fetch the pushed-over commit'):
             affected.push_changes('1'*40)
-
-    def test_new_branch_compares_with_the_merge_base_of_main(self):
-        run_git(self.root, 'update-ref', 'refs/remotes/origin/main', self.base)
-        run_git(self.root, 'checkout', '-q', '-b', 'topic')
-        commit(self.root, 'Domains/Topic.php', '<?php\n')
-        run_git(self.root, 'checkout', '-q', 'main')
-        main_only = commit(self.root, 'Domains/Main.php', '<?php\n')
-        run_git(self.root, 'update-ref', 'refs/remotes/origin/main', main_only)
-        run_git(self.root, 'checkout', '-q', 'topic')
-        self.assertEqual(affected.push_changes('0'*40), ['Domains/Topic.php'])
-        self.assertEqual(affected.push_changes(''), ['Domains/Topic.php'])
 
 
 class StatusCheck(unittest.TestCase):

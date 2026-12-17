@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Execution;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{Action, Disposition, ExpiryPrecision, Query, RenewalCode, RenewalDecision, RenewalRequest, RenewalStatus, RequestBudget, RequestContext, RequestOrigin, SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{Action, Disposition, ExpiryPrecision, Query, RenewalCode, RenewalDecision, RenewalRequest, RenewalStatus, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceReads, EntryDeadline, OperationClaims, ReadDeferred, Runtime, WriteMoney};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
@@ -39,7 +39,7 @@ final readonly class RenewalAdmission
             $query = new Query($name, Action::Renew, $request->years);
             $assessment = $reader->renewalAssessment($query, $context); $binding->requireMatch($assessment->binding);
             $facts = $assessment->evidence(); $status = $facts->renewal;
-            if ($assessment->disposition !== Disposition::Accepted && $assessment->sendState === SendState::PossiblySent) { throw new RenewalRefused(RenewalCode::Reads); }
+            if ($assessment->unread()) { throw new RenewalRefused(RenewalCode::Reads); }
             // Provider state alone never establishes local authority or a safe restoration path.
             if (in_array($status, [RenewalStatus::Redemption, RenewalStatus::ExtendedRedemption], true)) { throw new RenewalRefused(RenewalCode::Restore); }
             if ($status === RenewalStatus::Ineligible) { throw new RenewalRefused(RenewalCode::Term); }
@@ -63,7 +63,7 @@ final readonly class RenewalAdmission
             $cost = WriteMoney::cost($facts->quote, $query, $started, $this->clock->now());
             if (!$cost) { throw new RenewalRefused(RenewalCode::Cost); }
             $flags = $reader->readRenewalDomain($name, $context); $binding->requireMatch($flags->binding);
-            if ($flags->disposition !== Disposition::Accepted) { throw new RenewalRefused($flags->sendState === SendState::PossiblySent ? RenewalCode::Reads : RenewalCode::Owner); }
+            if ($flags->disposition !== Disposition::Accepted) { throw new RenewalRefused($flags->unread() ? RenewalCode::Reads : RenewalCode::Owner); }
             $this->owned($flags->evidence()->domain, $request, $binding, $name);
             if ($binding->registrarKey === 'namesilo' && $flags->evidence()->domain->active !== true) { throw new RenewalRefused(RenewalCode::State); }
             if ($flags->evidence()->domain->expiry != $facts->domain->expiry) { throw new RenewalRefused(RenewalCode::Anchor); }

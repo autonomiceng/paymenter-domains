@@ -15,6 +15,8 @@ $dnsFault=false;$nsCalls=[];
 $dsReply='{"request":{"operation":"dnsSecListRecords","ip":"192.0.2.10"},"reply":{"code":300,"detail":"You have not created any DS records for this domain yet."}}';
 $nsExchange=static function($origin,$cmd,$p,$timeout)use($managementExchange,&$dnsRows,&$dnsFault,&$nsCalls,&$dsReply):string {
  $nsCalls[]=$cmd;
+ // NameSilo's batch route refuses DNS reads (OTE, 2026-12-16), so a background read must use /api.
+ if($cmd!=='listRegisteredNameServers'&&str_starts_with($cmd,'dns')){same('https://ote.namesilo.com/api',$origin,'DNS reads use /api');}
  if($cmd==='dnsListRecords'){return $dnsFault?'{}':json_encode(['request'=>['operation'=>$cmd],'reply'=>['code'=>300,'detail'=>'ok','resource_record'=>$dnsRows]]);}
  if($cmd==='dnsSecListRecords'){return $dsReply;}
  if($cmd==='listRegisteredNameServers'){return '{"request":{"operation":"listRegisteredNameServers","ip":"192.0.2.10"},"reply":{"code":300,"detail":"success"}}';}

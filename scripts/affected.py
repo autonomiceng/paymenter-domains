@@ -2,7 +2,8 @@
 """Pick the tests a change affects and split them into balanced shards.
 
 A test is affected when it is a changed file, names one through an import, class name, include or file
-mention (followed `depth` hops, from tests/affected.json), or is listed under `explicit`. A core file, or a
+mention (followed `depth` hops, from tests/affected.json), or is listed under `explicit`. `every_change`
+tests run on top of the cap for any change but a docs-only one, `no_tests` files included. A core file, or a
 shared file that reaches more than a quarter of all tests within two hops, widens the slice: every test of
 the suite for a core file, every test within two hops for a shared one. Widened slices are capped, keeping
 the narrow slice first and then the nearest hops; the scheduled full run covers the rest.
@@ -42,15 +43,12 @@ def has_commit(revision):
                           capture_output=True).returncode == 0
 
 
-def push_changes(before, main_ref='origin/main', remote='origin'):
-    """Paths a push changed, compared tree to tree.
+def push_changes(before, remote='origin'):
+    """Paths a push to main changed, compared tree to tree.
 
     A merge base would hide a force push or rollback: when HEAD is an ancestor of `before`, the merge base is
-    HEAD and nothing looks changed. A commit a force push dropped is fetched by id. A new branch (all-zero
-    `before`) is compared with the merge base of `main_ref`.
+    HEAD and nothing looks changed. A commit a force push dropped is fetched by id.
     """
-    if not before.strip('0'):
-        return changed_files(main_ref)
     if not has_commit(before):
         subprocess.run(['git', 'fetch', '--quiet', '--no-tags', '--filter=blob:none', remote, before], cwd=ROOT,
                        capture_output=True)
@@ -219,6 +217,14 @@ def capped(ranked, affected, cap):
                                   f'widened), nearest first; the scheduled full run covers the other {len(ranked)-cap}')
 
 
+def select(files, spec, all_tests, suite_tests, cap):
+    """The capped affected plan plus `every_change` tests, which run for any change but a docs-only one."""
+    ranked, affected, notes = pick(files, spec, all_tests, suite_tests)
+    tests, note = capped(ranked, affected, cap)
+    every = [] if all(is_doc(path) for path in files) else spec.get('every_change', [])
+    return sorted(set(tests).union(t for t in every if t in suite_tests)), notes + ([note] if note else [])
+
+
 def shards(tests, size, limit, slow_names=()):
     """Split into at most `limit` shards of about `size` tests, slow and installed tests spread first."""
     if not tests:
@@ -237,12 +243,11 @@ def main():
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument('--base', help='Pick tests for changes since the merge base with this ref.')
     source.add_argument('--push', metavar='BEFORE', help='Pick tests for what a push changed since BEFORE '
-                        '(tree to tree, so force pushes count; all zeros: a new branch, against --main).')
+                        '(tree to tree, so force pushes count).')
     source.add_argument('--verdict', nargs=3, metavar=('PLAN', 'COUNT', 'TESTS'),
                         help='Exit 0 when the plan job result, its count and the test jobs result pass.')
     source.add_argument('--files', nargs='*', help='Pick tests for these changed paths.')
     source.add_argument('--all', action='store_true', help='Every test in the suite.')
-    parser.add_argument('--main', default='origin/main', help='Main branch ref for --push on a new branch.')
     parser.add_argument('--suite', default='native')
     parser.add_argument('--cap', type=int, default=120, help='Most tests one change runs; nearest tests are kept first.')
     parser.add_argument('--shard-size', type=int, default=20)
@@ -265,11 +270,9 @@ def main():
         if args.files is not None:
             files = sorted(set(args.files))
         else:
-            files = push_changes(args.push, args.main) if args.push is not None else changed_files(args.base)
+            files = push_changes(args.push) if args.push is not None else changed_files(args.base)
         spec = json.loads(MAP.read_text())
-        ranked, affected, notes = pick(files, spec, all_tests, suite_tests)
-        tests, note = capped(ranked, affected, args.cap)
-        notes += [note] if note else []
+        tests, notes = select(files, spec, all_tests, suite_tests, args.cap)
     plan = shards(tests, args.shard_size, args.max_shards, runner.SLOW_NATIVE)
     summary = (f'{args.suite}: {len(files)} changed file(s) -> {len(tests)} test(s) in {len(plan)} shard(s)'
                + ''.join(f'\n- {note}' for note in notes))

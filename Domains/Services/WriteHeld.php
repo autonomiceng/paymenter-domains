@@ -30,7 +30,12 @@ final class WriteHeld extends \DomainException
             $code !== null || $result->sendState === SendState::Sent => 'error_reply',
             default => 'no_reply',
         };
-        if (!in_array($step, ['availability', 'price', 'balance'], true) || !in_array($cause, ['incomplete', 'not_sent', 'error_reply', 'no_reply', 'not_usd'], true)) {
+        return self::checkFailed($step, $cause, $code);
+    }
+    public static function checkFailed(string $step, string $cause, ?string $code = null): self
+    {
+        if ($code !== null && !preg_match('/^[0-9]{3,9}$/D', $code)) { $code = null; }
+        if (!in_array($step, ['availability', 'price', 'balance', 'contact'], true) || !in_array($cause, ['incomplete', 'not_sent', 'error_reply', 'no_reply', 'not_usd'], true)) {
             throw new \InvalidArgumentException('Invalid read failure.');
         }
         return new self('registrar_read_failed', read: ['step' => $step, 'cause' => $cause] + ($code !== null ? ['registrar_code' => $code] : []));

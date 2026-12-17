@@ -77,8 +77,9 @@ class Management extends ManagementProtocol
     {
         if (in_array($request->action, ['contacts','contact_profile'], true)) { $this->contactsAllowed($request->name, $request->domainId); }
     }
-    protected function origin(RequestContext $context): string
-    { return ($this->binding->environment === \Paymenter\Extensions\Servers\Domains\Data\Environment::Live ? Environment::Live : Environment::Sandbox)->origin().($context->origin === RequestOrigin::Interactive ? '/api' : '/apibatch'); }
+    protected function origin(RequestContext $context, string $command): string
+    { return ($this->binding->environment === \Paymenter\Extensions\Servers\Domains\Data\Environment::Live ? Environment::Live : Environment::Sandbox)
+        ->url($command, $context->origin !== RequestOrigin::Interactive); }
     protected function readCommands(): array { return ['getDomainInfo','contactList','listRegisteredNameServers','dnsListRecords','dnsSecListRecords']; }
     protected function validateRead(string $command, #[\SensitiveParameter] array $p): void
     {

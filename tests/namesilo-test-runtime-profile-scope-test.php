@@ -20,8 +20,11 @@ function curl_setopt_array($h,array $options):bool {$GLOBALS['profileOptions']=a
 function curl_exec($h):bool {
     $url=$GLOBALS['profileOptions'][CURLOPT_URL];parse_str(parse_url($url,PHP_URL_QUERY),$p);
     $command=basename(parse_url($url,PHP_URL_PATH));unset($p['key'],$p['version'],$p['type']);
-    same('https://ote.namesilo.com/apibatch/'.$command,strtok($url,'?'),'Installed TEST factory keeps the fixed background route');
-    $GLOBALS['profilePhysical'][]=$command;$body=($GLOBALS['profileReply'])($command,$p);
+    $GLOBALS['profilePhysical'][]=$command;
+    // OTE's batch route refuses the contact calls with code 107 (2026-12-16); its /api answers them.
+    $body=in_array(strtok($url,'?'),['https://ote.namesilo.com/apibatch/contactAdd','https://ote.namesilo.com/apibatch/contactList'],true)
+        ?'{"request":{"operation":null,"ip":"192.0.2.10"},"reply":{"code":"107","detail":"Invalid API operation"}}':($GLOBALS['profileReply'])($command,$p);
+    same('https://ote.namesilo.com/'.(in_array($command,['contactAdd','contactList'],true)?'api':'apibatch').'/'.$command,strtok($url,'?'),'Installed TEST factory keeps the background route, except the contact calls OTE refuses there');
     return ($GLOBALS['profileOptions'][CURLOPT_WRITEFUNCTION])($h,$body)===strlen($body);
 }
 function curl_getinfo($h,int $option):int {return 200;}
@@ -91,7 +94,8 @@ foreach($orders as [$route,$mode,$id]){
         $purchaseGrant->reserve($mapping->command,$mapping->parameters(),new Money('6.00','USD'));
         $ctx=new RequestContext($binding,RequestOrigin::Background,$clock->now()->modify('+120 seconds'),new RequestBudget(25),$clock);
         try{$profiles->prepare($op,$ctx);}catch(WriteHeld $error){$held=$error->reason;}
-        same($mode==='ok'?null:'contact_profile_proof_required',$held,'Only verified '.$op->action.' contacts leave preparation without a hold: '.$mode);
+        // A failed contact read is a failed registrar check that retries, not a contact problem.
+        same(match($mode){'ok'=>null,'readfail'=>'registrar_read_failed',default=>'contact_profile_proof_required'},$held,'Only verified '.$op->action.' contacts leave preparation without a hold: '.$mode);
         expect($writer->unconsumed((int)$op->id),'Contact preparation preserves the purchase grant: '.$mode);
         same($mode==='ok',$profiles->hasProof($op),'Only successful creation and readback retain profile proof');
     });

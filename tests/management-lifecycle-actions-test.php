@@ -36,7 +36,7 @@ $free=new class($driver->capabilities()->binding,static function($origin,$comman
     protected function readCommands():array{return ['read'];}
     protected function validateRead(string $command,#[\SensitiveParameter] array $parameters):void{if($parameters!==[]){throw new \DomainException('Invalid synthetic read.');}}
     protected function writeCommand(string $action):string{return 'toggle';}
-    protected function origin(RequestContext $c):string{return 'https://synthetic.invalid/'.$c->origin->value;}
+    protected function origin(RequestContext $c, string $command):string{return 'https://synthetic.invalid/'.$c->origin->value;}
     protected function apply(ManagementRequest $r,RequestContext $c):\Paymenter\Extensions\Servers\Domains\Data\ManagementResult{$this->write($r,$c,'toggle',$r->payload());return $this->observe($r,$c);}
     public function observe(ManagementRequest $r,RequestContext $c):\Paymenter\Extensions\Servers\Domains\Data\ManagementResult{return new \Paymenter\Extensions\Servers\Domains\Data\ManagementResult($this->read($r,$c,'read',[])===($r->payload()['enabled']?'1':'0'));}
 };

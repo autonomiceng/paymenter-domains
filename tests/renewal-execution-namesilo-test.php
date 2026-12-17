@@ -32,11 +32,12 @@ same(null,$produceCorrection(),'No correction is due before the renewal');
 for ($cycle=0;$cycle<2;$cycle++) {
     $year = 2027+$cycle;
     $renewal = $paidRenewal($year);
-    if($cycle===0){ foreach([1,2,3,4] as $nth){
-        $remaining=$nth; $failRead=static function($command)use(&$failRead,&$remaining,$wire){ if(--$remaining===0){ throw new RuntimeException('Synthetic transport outage'); } $wire->during=$failRead; };
-        $wire->during=$failRead; same('queued',$engine->run($renewal->id,$writer)->state,'Required NameSilo read'.$nth.' outage stays retryable');
+    // A lost reply and a connection that failed before sending both leave the renewal queued for its next read.
+    if($cycle===0){ foreach([1,2,3,4] as $nth){ foreach([RuntimeException::class,Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\ReadNotSent::class] as $failure){
+        $remaining=$nth; $failRead=static function($command)use(&$failRead,&$remaining,$wire,$failure){ if(--$remaining===0){ throw new $failure('Synthetic transport outage'); } $wire->during=$failRead; };
+        $wire->during=$failRead; same('queued',$engine->run($renewal->id,$writer)->state,'Required NameSilo read'.$nth.' outage stays retryable: '.$failure);
         same(0,$writes,'No write during required subread outage'); $wire->during=null; Cache::flush();
-    } $wire->commands=[]; }
+    } } $wire->commands=[]; }
     if($cycle===0){
         require_once __DIR__.'/Support/staff-panel.php';
         $staff=staffUser(['admin.domains.view','admin.domains.manage','admin.domains.operations.release']);

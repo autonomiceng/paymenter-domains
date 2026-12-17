@@ -171,7 +171,7 @@ final class Driver implements RegistrarDriver, AvailabilityList
         if ($domain?->expiry && $reply->value('status') === 'Active'
             && $domain->expiry->value >= $today->modify('+'.self::ORDINARY_EXPIRY_MARGIN_DAYS.' days')->format('Y-m-d')) {
             $quote = $this->quote($query, $context);
-            if ($quote->disposition !== Disposition::Accepted && $quote->sendState === SendState::PossiblySent) { return $quote; }
+            if ($quote->unread()) { return $quote; }
             if ($quote->disposition === Disposition::Accepted && $quote->evidence()->quote) {
                 $q = $quote->evidence()->quote;
                 // The margin must still hold when the engine finishes its unlocked read window.

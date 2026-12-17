@@ -35,13 +35,12 @@ final class Ds
         return (int) $value;
     }
 
-    /** Null means the batch route lacks this read. Change planning and proof still require explicit lists. */
-    public static function inventory(#[\SensitiveParameter] string $body, ?RequestOrigin $observation = null): ?array
+    /** Change planning and proof still require explicit lists. */
+    public static function inventory(#[\SensitiveParameter] string $body, ?RequestOrigin $observation = null): array
     {
         $unknown = ['state' => 'unknown', 'records' => []];
         try {
             $reply = self::reply($body, 'dnsSecListRecords', $observation);
-            if ($reply === null) { return null; }
             $rows = $reply['ds_record'] ?? null;
             if (!is_array($rows)) { return $unknown; }
             $complete = !array_diff(array_keys($reply), ['code', 'detail', 'ds_record']) && count($rows) <= 50;
@@ -143,7 +142,7 @@ final class Ds
         }
     }
 
-    private static function reply(#[\SensitiveParameter] string $body, string $operation, ?RequestOrigin $observation = null): ?array
+    private static function reply(#[\SensitiveParameter] string $body, string $operation, ?RequestOrigin $observation = null): array
     {
         if (strlen($body) > 1048576) { throw new \DomainException; }
         self::uniqueKeys($body);
@@ -155,8 +154,6 @@ final class Ds
             || !is_string($data->reply->detail ?? null)) { throw new \DomainException; }
         $reply = (array) $data->reply;
         $code = $reply['code'] ?? null;
-        if ($observation === RequestOrigin::Background && $data->request->operation === null
-            && is_string($data->request->ip ?? null) && in_array($code, [107, '107'], true) && count($reply) === 2) { return null; }
         if ($data->request->operation !== $operation || !in_array($code, [300, '300'], true)) { throw new \DomainException; }
         if ($observation !== null && count($reply) === 2 && $reply['detail'] === 'You have not created any DS records for this domain yet.') {
             $reply['ds_record'] = [];

@@ -14,7 +14,7 @@ $nsNew = static function ($name) use ($nsProduct, $user) {
 $binding = $bindingFor(1);
 $exchange = static function ($origin, $command, $parameters, $timeout) use ($registration): string {
     same(0, Illuminate\Support\Facades\DB::transactionLevel(), 'All profile/purchase/follow-up work outside locks');
-    same('https://ote.namesilo.com/apibatch', $origin, 'Fixed batch route'); expect($timeout > 0 && $timeout <= 25000, 'Bounded request');
+    expect(in_array($origin, ['https://ote.namesilo.com/api', 'https://ote.namesilo.com/apibatch'], true), 'Fixed OTE origin; each wire test checks its route'); expect($timeout > 0 && $timeout <= 25000, 'Bounded request');
     if($command==='contactList'&&$parameters===[]){return json_encode(['request'=>['operation'=>'contactList'],'reply'=>['code'=>300,'contact'=>[['contact_id'=>'900','default_profile'=>'1','email'=>'expected@example.com']]]]);}
     $registration->calls[] = $command; $reply = ['code' => 300, 'detail' => 'synthetic'];
     if ($command === 'contactAdd') { $registration->profile = $parameters; $reply['contact_id'] = (string) ++$registration->id; }

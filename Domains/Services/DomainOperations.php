@@ -120,6 +120,8 @@ final class DomainOperations
         if (!$claim) { return Operation::findOrFail($id); }
         [$op, $domain, $binding] = $claim;
         $result = null;
+        // The settings the checks below use. A failed check saves it, so only a later change wakes a stop.
+        $credential = BalanceRetries::credential($binding);
         try {
             if($testPurchase!==null){$binding->requireMatch($testPurchase);}
             $deadline = $entry->modify('+'.(RunOperation::EXECUTION_SECONDS - RunOperation::FINISH_SECONDS).' seconds');
@@ -185,7 +187,7 @@ final class DomainOperations
                     ] + $held->read);
                 } catch (\Throwable) { /* The hold must still be recorded if the log is unavailable. */ }
             }
-            return $this->interrupted($op,$binding,$result,$held->reason,$held->cost,read:$held->read);
+            return $this->interrupted($op,$binding,$result,$held->reason,$held->cost,read:$held->read===null?null:$held->read+['credential'=>$credential]);
         } catch (RuntimeIneligible $error) {
             return $this->interrupted($op, $binding, $result,
                 $error->reason === RuntimeReason::ProcessingOff ? 'processing' : null);

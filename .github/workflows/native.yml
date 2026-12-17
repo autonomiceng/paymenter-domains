@@ -65,7 +65,7 @@ jobs:
           elif [[ $EVENT == pull_request ]]; then
             args=(--base "$PR_BASE")
           elif [[ $EVENT == push ]]; then
-            # What the push changed, force pushes included; a new branch: its change since main.
+            # What the push to main changed, force pushes and rollbacks included.
             args=(--push "$BEFORE")
           else
             args=(--base origin/main)

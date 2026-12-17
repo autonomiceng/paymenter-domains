@@ -43,7 +43,7 @@ $limitedPorts=new Paymenter\Extensions\Servers\Domains\Services\OwnerPorts(stati
     protected function readCommands():array {return [];}
     protected function validateRead(string $command,array $parameters):void {throw new LogicException('No I/O');}
     protected function writeCommand(string $action):string {throw new LogicException('No I/O');}
-    protected function origin(Paymenter\Extensions\Servers\Domains\Data\RequestContext $c):string {throw new LogicException('No I/O');}
+    protected function origin(Paymenter\Extensions\Servers\Domains\Data\RequestContext $c, string $command):string {throw new LogicException('No I/O');}
 });
 $limited=new Paymenter\Extensions\Servers\Domains\Services\OwnedDomains($clock,$limitedPorts,$management,$ownerBilling);
 $dto=$limited->present($d->fresh(),true);

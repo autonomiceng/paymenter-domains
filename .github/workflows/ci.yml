@@ -1,7 +1,9 @@
 name: Repository checks
 
+# Pull requests run on their own event; a push runs only on main, so each commit runs once.
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -144,12 +146,6 @@ jobs:
           php -r 'exit(PHP_VERSION_ID >= 80300 && PHP_VERSION_ID < 80400 ? 0 : 1);'
           find Domains -type f -name '*.php' -print0 | xargs -0 -r -n1 php -l
           php tests/php83-compatibility-test.php
-
-  class-references:
-    name: Class references
-    uses: ./.github/workflows/native.yml
-    with:
-      files: tests/test_class_references.py
 
   native:
     name: Native

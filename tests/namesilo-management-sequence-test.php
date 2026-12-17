@@ -20,6 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{OwnedDomains,OwnerPorts,Owner
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 $originalManagementExchange=$managementExchange;
 $managementExchange=static fn($origin,$cmd,$p,$ms)=>$originalManagementExchange(str_replace('https://www.namesilo.com','https://ote.namesilo.com',$origin),$cmd,$p,$ms);
+$ms->live=true; // A live binding keeps every call on the batch route; the wrapper only swaps the host.
 $originalHolding=$holding;
 $holding=static function($label)use($originalHolding,&$binding,$managementExchange){[$d,,$op]=$originalHolding($label);return [$d,new Management($binding,$managementExchange),$op];};
 
