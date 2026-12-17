@@ -91,7 +91,9 @@ foreach($faults as $field=>[$save,$break,$put]){
             $check(str_contains($row['sub'],'DS evidence cannot be read'),'Unreadable policy has the staff DS explanation');
         }else{$same($readable,$row['status']['label'],'Unreadable funding leaves the DS row as it was');}
         $activity=Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::trace($held,[$unreadable])->toEmbeddedHtml();
-        $check(substr_count($activity,'<li')===1&&str_contains($activity,(string)$unreadable->id),'Unreadable '.$field.' still produces an Activity step');
+        // The reason can name the request too, so the attribution is read from its own element.
+        $dom=new DOMDocument();@$dom->loadHTML($activity);$about=(new DOMXPath($dom))->query('//li//span[contains(@class,"domains-panel-step-r")]');
+        $check(substr_count($activity,'<li')===1&&$about->length===1&&str_contains($about->item(0)->textContent,'Request #'.$unreadable->id.' '),'Unreadable '.$field.' still produces an Activity step for its request');
     }catch(Illuminate\Contracts\Encryption\DecryptException){$check(false,'Unreadable '.$field.' broke staff History and Activity');}
     $put($raw);
 }
