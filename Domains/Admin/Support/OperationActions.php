@@ -275,7 +275,8 @@ final class OperationActions
         return ($order?'Cancels this order and its service':'Cancels this unsent request')
             .($minor>0?'. Refunds '.MoneyDisplay::charge($minor).'.':', then refunds what is left of the payment.')
             .(ContactProfileHold::awaitingReadback($op)?' NameSilo received the contact but never received the registration.':
-                ($order?' Nothing was sent to '.PaidUncertainty::registrar($op).', so there is no registrar cost.':''));
+                (ContactProfileHold::unanswered($op)?' '.ContactProfileHold::RETRY_UNANSWERED:
+                ($order?' Nothing was sent to '.PaidUncertainty::registrar($op).', so there is no registrar cost.':'')));
     }
     /** Cancel and refund commits the cancel before any money moves. When the refund then fails, say both facts and the
      * retry, which reuses the same refund. Null when the cancel did not commit or the refund has finished. */
