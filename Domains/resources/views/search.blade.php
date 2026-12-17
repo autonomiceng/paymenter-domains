@@ -68,8 +68,9 @@
                     @endif
                 </div>
                 @php($checked = collect($results)->map(fn ($row) => '.'.$row['tld']))
-                {{-- The capped list stays on one line; the sentence wraps around it. --}}
-                @php($checkedList = $checked->take(3)->when($checked->count() > 3, fn ($list) => $list->push(($checked->count() - 3).' more'))->join(', ', ' and '))
+                {{-- Up to five checked endings are all named, so this never says "and N more" above the price strip's own count.
+                     The list stays on one line; the sentence wraps around it. --}}
+                @php($checkedList = $checked->count() > 5 ? $checked->take(4)->push(($checked->count() - 4).' more')->join(', ', ' and ') : $checked->join(', ', ' and '))
                 <div data-register-none="{{ $sld }} isn’t available in {{ $checkedList }}." hidden>
                     <p>{{ $sld }} isn’t available in <span class="domains-nowrap">{{ $checkedList }}</span>. <a class="domains-a domains-a--alone domains-tap" href="#domains-name">Try another name</a></p>
                     @include('domains::storefront.ending-prices')
