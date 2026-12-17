@@ -27,8 +27,9 @@ foreach([0,1] as $i){
 }
 // A complimentary transfer whose contact read still fails at its auth code deadline closes by itself: nothing sent, nothing to return.
 $state->calls=[];$op=$newTransfer(placeholderComFixtureName('comp-transfer-cutoff-placeholder.com'),1,false);
-$state->quote=$op->cost['estimated'];$makeTransfer(1);$state->contactReadLost=true;$held=$engine->execute($op->id);$state->contactReadLost=false;
-same(['held','registrar_read_failed'],[$held->state,$held->safe_code],'The complimentary transfer waits on its read retry');
+$state->quote=$op->cost['estimated'];$makeTransfer(1);$state->contactReadLost=true;
+$held=checkedAttempt(['held','registrar_read_failed',[]],fn()=>$engine->execute($op->id),fn($held)=>[$held->state,$held->safe_code,
+    array_values(array_intersect($state->calls,['TP_CreateOrder','transferDomain']))],'The complimentary transfer waits on its read retry with nothing sent');$state->contactReadLost=false;
 $cutoff=Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs::deadline($held,$clock->now())->modify('+60 seconds');
 $clock->instant=$cutoff;Carbon\Carbon::setTestNow($cutoff);Carbon\CarbonImmutable::setTestNow($cutoff);Illuminate\Support\Facades\Cache::flush();
 activeCommerceFacts($cutoff,$cutoff->modify('+3 days'),$ports);activeCommerceCostObservations($cutoff,$cutoff->modify('+3 days'),$ports);
