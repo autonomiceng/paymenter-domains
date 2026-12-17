@@ -139,7 +139,7 @@ final class ReceiptReturns
             $credited=$waived->contains('id',$op->id);
             $share=$credited?0:(InvoiceMoney::lineShares($invoice,$money['T'],$waived->pluck('invoice_item_id')->all())[$op->invoice_item_id]??0);
             return max(0,min(($credited?self::lineDebt($op):$share)-$outcome->returned(),$money['held']-$money['T']+$share));
-        }catch(\Throwable){return null;}
+        }catch(\Exception){return null;}
     }
     public static function retryableLine(Operation $op): bool
     {
