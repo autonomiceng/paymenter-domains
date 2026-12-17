@@ -23,8 +23,7 @@ final class CurlTransport implements Transport
             $handle = curl_init();
             if ($handle === false) { throw new \RuntimeException('Registrar transport unavailable.'); }
             $options = [
-                CURLOPT_URL => $environment === Environment::Live
-                    ? 'https://reseller.enom.com/interface.asp' : 'https://resellertest.enom.com/interface.asp',
+                CURLOPT_URL => $environment->origin(),
                 CURLOPT_POST => true,
                 CURLOPT_POSTFIELDS => http_build_query(['Command' => $command->value, 'UID' => $uid,
                     'PW' => $token, 'ResponseType' => $command->responseType()] + $parameters, '', '&', PHP_QUERY_RFC3986),

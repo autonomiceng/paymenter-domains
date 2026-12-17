@@ -44,7 +44,7 @@ translate:
 - Setup and limits: [verification](docs/testing.md). Build the suite image once with
   `python3 scripts/bootstrap.py --download`.
 - One file: `scripts/test.py --only tests/<file>`. Native tests also need `PAYMENTER_TEST_APP` set to a pristine
-  Paymenter 1.6.1 archive with vendor, and `DOMAINS_TEST_AE` set to a paymenter-stripe checkout that has
+  copy of the pinned Paymenter release (see `paymenter.version`) with vendor, and `DOMAINS_TEST_AE` set to a paymenter-stripe checkout that has
   `AE_COMMIT` from `scripts/native.py`.
 - The tests a change affects: `python3 scripts/affected.py --base origin/main --suite <suite>` for each suite in
   `tests/suites.json` plus `native`; pass the listed paths to `--only`. `--base` sees committed changes only; for

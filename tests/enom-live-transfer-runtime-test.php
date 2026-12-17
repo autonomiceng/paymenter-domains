@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLive, EnomLiveCallSchema};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCalls;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferReadBudget;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
@@ -38,7 +38,7 @@ foreach(['config','acceptance','calls','spend'] as $missing){
     if($missing==='calls'){config(['domains.enom_live.accounts.live-uid.daily_call_cap'=>1]);}
     if($missing==='spend'){config(['domains.enom_live.accounts.live-uid.daily_spend_limit_usd'=>'0.00']);}
     if(in_array($missing,['config','acceptance'],true)){
-        try{$exchange(EnomLive::route(),'TP_CreateOrder',[],25000);throw new RuntimeException('Physical transfer should refuse');}catch(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit){}
+        try{$exchange(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\Environment::Live->origin(),'TP_CreateOrder',[],25000);throw new RuntimeException('Physical transfer should refuse');}catch(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit){}
         same(0,$credentialReads,'Physical transfer refuses before credentials: '.$missing);
     }
     $run();

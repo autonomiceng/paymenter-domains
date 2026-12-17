@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Data\SaleSelection;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
 use Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\Environment as WireEnvironment;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer as Policy;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 
@@ -29,7 +29,7 @@ $deny(fn()=>TransferPrecheck::rules($selection));
 $accept=static function(string $key,array $protocol)use($server,$binding):void {
     $server->settings()->updateOrCreate(['key'=>$key],['encrypted'=>true,'type'=>'string','value'=>json_encode(['fingerprint'=>$binding->fingerprint,...$protocol],JSON_THROW_ON_ERROR)]);
 };
-$protocol=['route'=>EnomLive::route(),'command'=>'TP_CreateOrder','interval'=>25];
+$protocol=['route'=>WireEnvironment::Live->origin(),'command'=>'TP_CreateOrder','interval'=>25];
 $accept(Policy::KEY,$protocol);expect(!Policy::accepted($binding),'TEST acceptance cannot authorize Live');
 $accept('domains_enom_live_transfer',[...$protocol,'route'=>'https://resellertest.enom.com/interface.asp']);expect(!Policy::accepted($binding),'TEST route cannot authorize Live');
 $deny(fn()=>$write('test_transfer',['accept'=>true,'verified'=>true]));

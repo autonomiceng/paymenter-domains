@@ -110,7 +110,7 @@ final class RegistrarRegistry
         if ($binding->environment !== Environment::Test || isset($this->boundReaders[$binding->fingerprint])
             || ($this->entries[$binding->registrarKey][8] ?? null) !== Environment::Test) { return null; }
         return match ($binding->registrarKey) {
-            'enom' => \Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory::originFor(Environment::Test),
+            'enom' => \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\Environment::Test->origin(),
             'namesilo' => \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\Environment::Sandbox->origin(),
         };
     }

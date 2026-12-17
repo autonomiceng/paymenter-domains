@@ -16,6 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as R
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\Environment as WireEnvironment;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRegistration, EnomTestRenewal};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLiveCalls, EnomTestCalls, EnomTestCallLimit};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
@@ -90,10 +91,10 @@ $typedRefusal=static function(callable $work):void {try{$work();throw new LogicE
 $wireBefore=count($GLOBALS['enomWire']['forms']);
 foreach(['catalogue'=>['management','GetBalance'],'registration'=>['registration','ModifyNS'],'renewal'=>['renewal','Extend'],'management'=>['management','SetRegLock']] as $action=>[$role,$command]){
     config(['domains.enom_live.'.$action=>false]);$beforeCredentials=$credentialReads;
-    $typedRefusal(fn()=>$exchange($role)(EnomLive::route(),$command,[],25000));same($beforeCredentials,$credentialReads,'Physical action opt-out refuses before credentials');
+    $typedRefusal(fn()=>$exchange($role)(WireEnvironment::Live->origin(),$command,[],25000));same($beforeCredentials,$credentialReads,'Physical action opt-out refuses before credentials');
     config(['domains.enom_live.'.$action=>true]);
 }
-foreach(['renewal'=>'Extend','management'=>'SetRegLock'] as $role=>$command){$typedRefusal(fn()=>$exchange($role)(EnomLive::route(),$command,[],25000));}
+foreach(['renewal'=>'Extend','management'=>'SetRegLock'] as $role=>$command){$typedRefusal(fn()=>$exchange($role)(WireEnvironment::Live->origin(),$command,[],25000));}
 config(['domains.enom_live.accounts'=>['live-uid'=>[...$accountConfig,'daily_call_cap'=>0]]]);
 $typedRefusal(fn()=>Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter::transport()->send(Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\Environment::Live,Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand::Balance,[],'live-uid','LIVE-SECRET-TOKEN',25000));
 config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);$typedRefusal(fn()=>EnomLiveCalls::read('unbound-live-uid'));
@@ -137,7 +138,7 @@ config(['domains.enom_live.accounts'=>['live-uid'=>[...$accountConfig,'fingerpri
 expect(!$ports->accepted($a->fresh()),'Wrong account binding refuses composition');
 config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);
 try{EnomLive::account(new AccountBinding('enom',$server->id,Environment::Test,'live-uid'));throw new LogicException('TEST account must be refused live');}catch(DomainException $error){same('Live Enom account required.',$error->getMessage(),'TEST environment refused before account resolution');}
-foreach([[$binding,'https://resellertest.enom.com/interface.asp'],[new AccountBinding('enom',$server->id,Environment::Test,'live-uid'),EnomLive::route()]] as [$routeBinding,$route]){expect(!Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory::acceptsRegistrationProtocol($routeBinding,['batch_route'=>true,'route'=>$route,'interval_seconds'=>25]),'Crossed TEST/LIVE route refuses compiled protocol');}
+foreach([[$binding,'https://resellertest.enom.com/interface.asp'],[new AccountBinding('enom',$server->id,Environment::Test,'live-uid'),WireEnvironment::Live->origin()]] as [$routeBinding,$route]){expect(!Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory::acceptsRegistrationProtocol($routeBinding,['batch_route'=>true,'route'=>$route,'interval_seconds'=>25]),'Crossed TEST/LIVE route refuses compiled protocol');}
 // A retained TEST identity cannot be rebound through a different live server.
 $testServer=Server::create(['name'=>'Retained TEST','type'=>'server','extension'=>'Domains','enabled'=>true]);
 Account::withVerifiedBindingWrite(fn()=>Account::create(['server_id'=>$testServer->id,'registrar_key'=>'enom','environment'=>'test','stable_identity'=>'live-uid']));

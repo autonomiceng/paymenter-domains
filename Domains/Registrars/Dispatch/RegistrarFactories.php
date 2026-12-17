@@ -43,7 +43,7 @@ final class RegistrarFactories
     public static function purchaseOrigin(AccountBinding $binding): string
     {
         return match ($binding->registrarKey) {
-            'enom' => Enom\RuntimeFactory::originFor($binding->environment),
+            'enom' => Enom\Api\Environment::from($binding->environment->value)->origin(),
             'namesilo' => ($binding->environment === Environment::Live ? NameSilo\Api\Environment::Live
                 : NameSilo\Api\Environment::Sandbox)->origin().'/apibatch',
         };

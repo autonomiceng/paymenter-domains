@@ -15,7 +15,7 @@ final class EnomTestManagement
     public static function enabled(AccountBinding $b): bool
     { if($b->registrarKey==='namesilo'){return NameSiloFeatureSettings::enabled($b,'management');} return EnomLive::enabled($b,'management') || (config('domains.enom_writes.management')===true && TestCatalogue::testDeployment($b) && TestCatalogue::enabled($b)); }
     public static function protocol(?AccountBinding $b=null): array
-    { return ['route'=>$b?->environment===\Paymenter\Extensions\Servers\Domains\Data\Environment::Live?EnomLive::route():'https://resellertest.enom.com/interface.asp','commands'=>array_map(static fn($c)=>$c->value,[\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ManagementCommand::Nameservers,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ManagementCommand::Lock,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ManagementCommand::Contacts,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ManagementCommand::Email,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ManagementCommand::Dns,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ManagementCommand::Srv,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ManagementCommand::DsAdd,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ManagementCommand::DsDelete,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ManagementCommand::AutoRenew]),'interval'=>\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::REQUEST_SECONDS]; }
+    { return ['route'=>Accounts::enomRoute($b),'commands'=>array_map(static fn($c)=>$c->value,[\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ManagementCommand::Nameservers,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ManagementCommand::Lock,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ManagementCommand::Contacts,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ManagementCommand::Email,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ManagementCommand::Dns,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ManagementCommand::Srv,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ManagementCommand::DsAdd,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ManagementCommand::DsDelete,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ManagementCommand::AutoRenew]),'interval'=>\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::REQUEST_SECONDS]; }
     public static function accepted(AccountBinding $b): bool
     { if($b->registrarKey==='namesilo'){return NameSiloFeatureSettings::accepted($b,'management');}
         return self::enabled($b)&&($b->environment!==\Paymenter\Extensions\Servers\Domains\Data\Environment::Live||EnomLiveActivation::current($b))&&self::stored($b);
@@ -30,7 +30,7 @@ final class EnomTestManagement
             if($value===self::consent($b)){return true;}
             // Recognize receipts issued before account-level consent. Never compare them to the evolving protocol.
             $legacy=['fingerprint'=>$b->fingerprint,
-                'route'=>$b->environment===\Paymenter\Extensions\Servers\Domains\Data\Environment::Live?'https://reseller.enom.com/interface.asp':'https://resellertest.enom.com/interface.asp',
+                'route'=>Accounts::enomRoute($b),
                 'commands'=>['ModifyNS','SetRegLock','Contacts','SynchAuthInfo','SetHosts','SetDomainSRVHosts','AddDnsSec','DeleteDnsSec'],'interval'=>25];
             if($value===$legacy){return true;}
             $legacy['commands'][]='SetRenew';

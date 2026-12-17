@@ -142,6 +142,18 @@ class InstalledSelection(unittest.TestCase):
                 ranked, _, _ = affected.pick([path], selection, all_tests, native)
                 self.assertCountEqual(ranked, expected)
 
+    def test_paymenter_pin_change_selects_the_installed_and_upgrade_tests(self):
+        printed = subprocess.run([sys.executable, str(ROOT/'scripts/affected.py'), '--files', 'paymenter.version'],
+                                 check=True, capture_output=True, text=True).stdout
+        selected = {test for line in printed.splitlines() if line.startswith('shard ')
+                    for test in line.split(': ', 1)[1].split()}
+        upgrade = {'tests/native-identity-inventory-test.php', 'tests/paymenter-upgrade-tripwire-test.php',
+                   'tests/test_installed_app_isolation.py'}
+        installed = {test for test in affected.load_runner().manifest()['native']
+                     if test.startswith(('tests/test_installed_package', 'tests/test_installed_namesilo_enrollment'))}
+        # Every change outside docs also runs the class reference check.
+        self.assertEqual(selected, upgrade | installed | {'tests/test_class_references.py'})
+
 
 def run_git(root, *args):
     return subprocess.run(['git', '-C', str(root), '-c', 'user.name=t', '-c', 'user.email=t@example.com', *args],
