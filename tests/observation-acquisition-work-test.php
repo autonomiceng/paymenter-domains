@@ -47,7 +47,7 @@ foreach($unsent as $u){
     expect(!ObservationWork::stopped($u),'Old false failure is not a current sync stop');
     try{$observer->run($u->id);expect(false,'Unsent direct read must defer');}catch(\Paymenter\Extensions\Servers\Domains\Services\ReadDeferred){}
 }
-same([],ObservationWork::stoppedIds(collect($unsent)),'Batched sync status also ignores old unsent failures');
+$reads=new Paymenter\Extensions\Servers\Domains\Holding\Observation\ReadStates($unsent);same([],array_filter($unsent,fn($u)=>$reads->of($u)->stopped),'Batched sync status also ignores old unsent failures');
 $work->tick(2);same($calls,count($observation->calls),'Retained unsent work and direct reads spend no provider reads');
 same(0,DB::table('domains_observation_work')->whereIn('domain_id',array_map(fn($d)=>$d->id,$unsent))->count(),'Old unsent queue diagnostics are removed, not permanently stopped');
 same($money,$nativeMoney(),'Exclusion changes no invoices, payments or jobs');

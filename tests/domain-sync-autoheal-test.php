@@ -67,7 +67,8 @@ for($try=1;$try<=HoldingReadRetry::LIMIT;$try++){
     if($try<HoldingReadRetry::LIMIT){same(null,DomainNotices::notice($d->fresh()),'No warning before retries finish');}
     $due();
 }
-$state->calls=[];same('idle',$worker->turn($queue,$guard),'Exhausted work stays stopped');same([],$state->calls,'Exhaustion sends no more reads');
+same('read_failed',$worker->turn($queue,$guard),'Exhausted work retries a day later on its own');
+same([HoldingReadRetry::LIMIT,true],[(int)$work()->tries,HoldingObservationWork::stopped($d->fresh())],'The warning stays while the daily retry still fails');
 $notice=DomainNotices::notice($d->fresh());
 same(['flags',true],[$d->fresh()->observation['record_hold']['family'],$notice['sync']],'Exhaustion leaves one authorized recovery for the failed settings');
 same(null,$notice['body'],'No duplicate recovery instruction');

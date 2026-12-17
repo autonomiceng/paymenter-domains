@@ -15,6 +15,14 @@ final class ReadFailure
         'catalogue_call_capacity','catalogue_evidence_missing','catalogue_evidence_invalid','catalogue_import_failed','catalogue_interrupted'];
     public static function safe(mixed $code): string
     { return in_array($code,self::CODES,true)?$code:'read_exception'; }
+    /** For an unexpected read error only: its class and where our code or a library threw it, never its message. */
+    public static function detail(\Throwable $error): ?string
+    {
+        if (self::code($error)!=='read_exception') { return null; }
+        $class=new \ReflectionClass($error);
+        // An anonymous error class is named by the class it extends.
+        return ($class->isAnonymous()?$class->getParentClass():$class)->getShortName().' at '.basename($error->getFile()).':'.$error->getLine();
+    }
     public static function code(\Throwable $error, string $fallback='read_exception'): string
     {
         if ($error instanceof CatalogueImportFailure) { return $error->failureCode; }

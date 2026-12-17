@@ -125,6 +125,22 @@ final class ReceiptReturns
         return $outcome->pending()>0?0:max(0,self::lineDebt($op)-$outcome->returned());
     }
 
+    /** What Cancel and refund will return to the payment, read before it runs as creditRejectedLocked posts it: the line's share once
+     * credited, less earlier returns, within what the payments hold. Null when the invoice is not paid or its money can't be read. */
+    public static function closingRefund(Operation $op): ?int
+    {
+        try{
+            $invoice=Invoice::with(['items','adjustmentNotes'])->find($op->invoice_id);
+            if($invoice?->status!=='paid'){return null;}
+            $money=InvoiceMoney::project((int)$invoice->id);$outcome=ReturnOutcome::of($op,$money);
+            if($money['invalidDebt']||$outcome->pending()>0){return null;}
+            $waived=Operation::where('invoice_id',$invoice->id)->get()->filter(fn(Operation $peer)=>InvoiceMoney::waiverNote($peer,$invoice)!==null);
+            // The closure credits this line first (InvoiceMoney::waive), which takes its share off the invoice total.
+            $credited=$waived->contains('id',$op->id);
+            $share=$credited?0:(InvoiceMoney::lineShares($invoice,$money['T'],$waived->pluck('invoice_item_id')->all())[$op->invoice_item_id]??0);
+            return max(0,min(($credited?self::lineDebt($op):$share)-$outcome->returned(),$money['held']-$money['T']+$share));
+        }catch(\Exception){return null;}
+    }
     public static function retryableLine(Operation $op): bool
     {
         try{

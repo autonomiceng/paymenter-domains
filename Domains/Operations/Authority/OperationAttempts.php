@@ -18,6 +18,9 @@ final class OperationAttempts
     /** What evidenceMany() gives for a row that no longer decrypts. */
     public const UNREADABLE = ['unreadable' => true];
 
+    /** The claim evidence purchaseSend() checks for each attempt. */
+    public const CLAIM_KINDS = ['claim', 'admission', 'test_capacity', 'capacity'];
+
     public static function definitelyUnsent(AttemptFacts $attempt): bool
     {
         return $attempt->sendState === SendState::DefinitelyUnsent
@@ -28,10 +31,11 @@ final class OperationAttempts
     public static function unresolvedRead(AttemptFacts $attempt): bool
     { return $attempt->readToken !== null || $attempt->readUntil !== null || $attempt->readUnresolved; }
 
-    public static function releasedUnsent(AttemptFacts $attempt, bool $lock = false): bool
+    /** $ledger: the rows a list read for the whole page (SendLedger), in place of reads for this attempt. */
+    public static function releasedUnsent(AttemptFacts $attempt, bool $lock = false, ?SendLedger $ledger = null): bool
     {
         return self::orderedRelease($attempt)
-            && ($attempt->sealed() ? self::locallyRefused($attempt, $lock) : self::unsealedUnsent($attempt, $lock));
+            && ($attempt->sealed() ? self::locallyRefused($attempt, $lock, $ledger) : self::unsealedUnsent($attempt, $lock, $ledger));
     }
 
     private static function orderedRelease(AttemptFacts $attempt): bool
@@ -40,51 +44,58 @@ final class OperationAttempts
             && $attempt->releasedAt !== null && $attempt->releasedAt >= $attempt->claimedAt;
     }
 
-    public static function unsealedUnsent(AttemptFacts $attempt, bool $lock): bool
+    public static function unsealedUnsent(AttemptFacts $attempt, bool $lock, ?SendLedger $ledger = null): bool
     {
         return !$attempt->sealed() && self::definitelyUnsent($attempt)
-            && !self::hasAcquisitionSettlementEvidence($attempt->token, $lock, unsealed: true);
+            && !($ledger ? $ledger->settled($attempt, unsealed: true) : self::hasAcquisitionSettlementEvidence($attempt->token, $lock, unsealed: true));
     }
 
     /** Only the transport's durable local refusal proves the physical grant was unused. */
-    public static function locallyRefused(AttemptFacts $attempt, bool $lock = false): bool
+    public static function locallyRefused(AttemptFacts $attempt, bool $lock = false, ?SendLedger $ledger = null): bool
     {
         if (!$attempt->sealed() || $attempt->claimedAt === null || $attempt->sealedAt < $attempt->claimedAt
             || !self::definitelyUnsent($attempt)) { return false; }
         $token = $attempt->token;
-        $reply = self::evidence($token->operationId, $token->attemptId, 'reply', $lock);
+        $evidence = static fn (string $kind): ?array => $ledger ? $ledger->first($token, $kind) : self::evidence($token->operationId, $token->attemptId, $kind, $lock);
+        $reply = $evidence('reply');
         if (($reply['source'] ?? null) !== 'local_refusal' || ($reply['outcome'] ?? null) !== 'unsent'
             || !is_string($reply['recorded_at'] ?? null)) { return false; }
         $at = new \DateTimeImmutable($reply['recorded_at']);
         $grant = $attempt->grantConsumedAt;
         return $at >= $attempt->sealedAt && ($grant === null || $grant >= $attempt->sealedAt && $grant < $attempt->dispatchUntil && $at >= $grant)
             && (!$attempt->released || $attempt->releasedAt >= $at)
-            && !self::hasAcquisitionSettlementEvidence($token, $lock)
-            && self::evidence($token->operationId, $token->attemptId, 'decision', $lock) === null;
+            && !($ledger ? $ledger->settled($attempt) : self::hasAcquisitionSettlementEvidence($token, $lock))
+            && $evidence('decision') === null;
     }
 
-    /** Every predecessor must be released with its own negative send proof. */
+    /** Every predecessor must be released with its own negative send proof. An unlocked read decides from the ledger rows a list
+     * loaded for its page (Operation::loadAcquisitionAttempts with sends), so a request's history is read once per page, not per check. */
     public static function purchaseSend(Operation $op, ?bool $lock = null): PurchaseSendDecision
     {
         $lock ??= DB::transactionLevel() > 0;
         $unresolved = new PurchaseSendDecision(PurchaseSendState::Unresolved);
         $key = AcquisitionAttempt::key($op->action);
         if (!$key || !$op->exists || !$op->id) { return $unresolved; }
+        $ledger = $lock ? null : $op->sendLedger();
+        if ($ledger !== null && $ledger->key != $key) { $ledger = null; }
 
         try {
             if ($op->provider_order_id !== null || $op->confirmed_expires_at !== null
                 || array_intersect_key($op->cost ?? [], ['actual' => true, 'execution' => true])
                 || array_key_exists('dispatch_attempted_at', $op->operationPolicy())) { return $unresolved; }
             $id = (int) $op->id;
-            $step = $op->acquisitionStepAbsent() ? null : self::step($id, $key, $lock);
-            $rows = $step ? DB::table(OperationSchema::ATTEMPTS)->where('step_id', $step->id)
-                ->orderBy('ordinal')->when($lock, fn ($q) => $q->lockForUpdate())->get()->all() : [];
+            if ($ledger) { [$step, $rows] = [$ledger->step, $ledger->rows]; }
+            else {
+                $step = $op->acquisitionStepAbsent() ? null : self::step($id, $key, $lock);
+                $rows = $step ? DB::table(OperationSchema::ATTEMPTS)->where('step_id', $step->id)
+                    ->orderBy('ordinal')->when($lock, fn ($q) => $q->lockForUpdate())->get()->all() : [];
+            }
             if (($step->current_attempt_id ?? null) !== null
                 && (int) $step->current_attempt_id !== (int) (end($rows)->id ?? 0)) { return $unresolved; }
 
             if (!$rows) { return new PurchaseSendDecision(PurchaseSendState::NeverClaimed); }
 
-            $evidence = self::evidenceMany([$id], ['claim', 'admission', 'test_capacity', 'capacity'], $lock, [$id => (int) $step->id])[$id] ?? [];
+            $evidence = $ledger ? $ledger->claims : self::evidenceMany([$id], self::CLAIM_KINDS, $lock, [$id => (int) $step->id])[$id] ?? [];
             $prior = $origin = null;
             foreach ($rows as $index => $row) {
                 $facts = self::facts($id, $step, $row);
@@ -114,11 +125,11 @@ final class OperationAttempts
 
                 if ($facts->current) {
                     $state = $facts->sealed() ? PurchaseSendState::LocalRefusal : PurchaseSendState::PreSeal;
-                    if ($facts->released || !($facts->sealed() ? self::locallyRefused($facts, $lock) : self::unsealedUnsent($facts, $lock))) {
+                    if ($facts->released || !($facts->sealed() ? self::locallyRefused($facts, $lock, $ledger) : self::unsealedUnsent($facts, $lock, $ledger))) {
                         return $unresolved;
                     }
                 } else {
-                    if (!self::releasedUnsent($facts, $lock)) { return $unresolved; }
+                    if (!self::releasedUnsent($facts, $lock, $ledger)) { return $unresolved; }
                     $state = PurchaseSendState::Released;
                 }
                 $prior = $facts;

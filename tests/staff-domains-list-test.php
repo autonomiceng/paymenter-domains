@@ -16,13 +16,27 @@ $viewer=staffUser([Staff::VIEW]);Auth::setUser($viewer);
 $list=function(?callable $queries=null)use($viewer){
     DB::flushQueryLog();DB::enableQueryLog();$page=Livewire::actingAs($viewer)->test(ListDomains::class)->assertSuccessful();
     $log=DB::getQueryLog();DB::disableQueryLog();DB::flushQueryLog();
-    $instance=$page->instance();return [$instance->getTable()->getColumns(),$instance->getTableRecords()->keyBy('id'),count($log),$log];
+    $instance=$page->instance();return [$instance->getTable()->getColumns(),$instance->getTableRecords()->keyBy('id'),count($log),$log,$instance];
 };
 
 // Customer has its own column, and search finds a full name.
 $owner=App\Models\User::create(['first_name'=>'Ada','last_name'=>'Lovelace','email'=>'ada@example.test','password'=>'synthetic-password']);DB::table('domains_domains')->where('id',$active->id)->update(['user_id'=>$owner->id]);same(true,isset($list()[0]['customer']),'Customer column');
 Livewire::actingAs($viewer)->test(ListDomains::class)->assertSee('Search domain or customer')->searchTable($owner->first_name.' '.$owner->last_name)->assertCanSeeTableRecords([$active]);
 Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable('nobody-by-this-name')->assertCountTableRecords(0);
+// Each row's Status word is its record page's head word (P-STA-11).
+staffWordsAgree($viewer,$held,$active,$longHeld);
+// Needs attention lists a stopped sync that needs staff, never one that reads again daily by itself.
+$processing=Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$active->server_id)->value('processing_enabled');
+Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$active->server_id)->update(['processing_enabled'=>true]);
+$work=DB::table('domains_observation_work')->insertGetId(['server_id'=>$active->server_id,'account_fingerprint'=>$active->account_fingerprint,'domain_id'=>$active->id,
+    'generation'=>$active->authority_generation,'due_at'=>Carbon\CarbonImmutable::now()->getTimestamp()+86400,'safe_code'=>'read_failed','tries'=>Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::LIMIT]);
+$attention=static function()use($viewer):Illuminate\Support\Collection{$page=Livewire::actingAs($viewer)->test(ListDomains::class)->filterTable('alerts',true);
+    return $page->set('tableDeferredFilters',$page->get('tableFilters'))->call('applyTableFilters')->instance()->getTableRecords()->pluck('id');};
+expect(Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::status($active->fresh())['read_retry_at']!==null,'The exhausted read retries daily');
+expect(!$attention()->contains($active->id),'A daily retry is not in Needs attention');
+DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'read_unavailable']);
+expect($attention()->contains($active->id),'A stop that needs staff is in Needs attention');
+DB::table('domains_observation_work')->where('id',$work)->delete();Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$active->server_id)->update(['processing_enabled'=>$processing]);
 // A long customer name can't widen the table: one line, cut at the end past about 24 characters, with the full name kept
 // in the cell's text (screen readers, copy, search) and in its title (hover).
 $long=str_repeat('Longname ',5).'Owner';DB::table('users')->where('id',$owner->id)->update(['first_name'=>$long,'last_name'=>'']);
@@ -106,7 +120,12 @@ foreach (['test'=>true,'live'=>false] as $environment=>$paused) {
 config(['domains.enom_identity.environment'=>'test']);
 same(false,DemoData::syncPaused($active->fresh()),'A real account is never demo paused');
 
-// The list query count does not grow with rows on the page.
+// The list query count does not grow with rows on the page, stopped syncs that retry daily included. Enom Test mode reads only accepted accounts, so it is off here.
+Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$active->server_id)->update(['processing_enabled'=>true]);config(['domains.enom_identity.environment'=>'live']);
+$retry=static fn(int $id)=>DB::table('domains_observation_work')->insert(['server_id'=>$active->server_id,'account_fingerprint'=>$active->account_fingerprint,'domain_id'=>$id,
+    'generation'=>$active->authority_generation,'due_at'=>Carbon\CarbonImmutable::now()->getTimestamp()+86400,'safe_code'=>'read_failed','tries'=>Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::LIMIT]);
+$retry($active->id);
+expect(Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::status($active->fresh())['read_retry_at']!==null,'The measured page has a daily retry');
 [, $records,$before]=$list();$rows=count($records);
 $clone=function(string $table,int $id,array $changes):int{$row=(array)DB::table($table)->where('id',$id)->first();unset($row['id']);return (int)DB::table($table)->insertGetId([...$row,...$changes]);};
 foreach ([$held,$active,$demo] as $source) { for ($i=0;$i<4;$i++) {
@@ -114,25 +133,30 @@ foreach ([$held,$active,$demo] as $source) { for ($i=0;$i<4;$i++) {
     foreach (DB::table('domains_operations')->where('domain_id',$source->id)->pluck('id') as $op) {
         $clone('domains_operations',(int)$op,['domain_id'=>$id,'service_id'=>$source->service_id+100*($i+1),'operation_key'=>'extra-'.$i.'-'.$op]);
     }
+    if ($source===$active) { $retry($id); }
 } }
 [, $records,$after]=$list();
 same($rows+12,count($records),'Twelve more rows on the same page');
-same($before,$after,'No queries per additional row');
-// A loaded missing or mismatched account stays missing without another query per row.
-[, , ,$queries]=$list();$accountReads=static fn($log)=>count(array_filter($log,fn($q)=>str_contains($q['query'],'from "domains_accounts"')));
-$beforeMissing=$accountReads($queries);$missing=[];
-foreach(['absent','mismatched'] as $fault){for($i=0;$i<3;$i++){
+same($before,$after,'No queries per additional row, four more daily retries included');
+DB::table('domains_observation_work')->where('server_id',$active->server_id)->where('safe_code','read_failed')->delete();
+Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$active->server_id)->update(['processing_enabled'=>$processing]);config(['domains.enom_identity.environment'=>'test']);
+// A loaded missing or mismatched account stays missing without another query per row, stopped reads included.
+$accountReads=static fn($log)=>count(array_filter($log,fn($q)=>str_contains($q['query'],'from "domains_accounts"')));
+$missing=[];
+for($i=0;$i<3;$i++){foreach(['absent','mismatched'] as $fault){
     $name=$fault.$i.'.example.test';$changes=['domain'=>$name,'reservation_name'=>$name,'sld'=>$fault.$i,'tld'=>'example.test','service_id'=>6000+count($missing)];
     $changes[$fault==='absent'?'server_id':'account_fingerprint']=$fault==='absent'?999999:str_repeat('e',64);
     $id=$clone('domains_domains',$demo->id,$changes);$missing[]=$id;
-    if($i===0){$row=Domain::findOrFail($id);DB::table('domains_observation_work')->insert(['domain_id'=>$id,'server_id'=>$row->server_id,
+    if($i<2){$row=Domain::findOrFail($id);DB::table('domains_observation_work')->insert(['domain_id'=>$id,'server_id'=>$row->server_id,
         'account_fingerprint'=>$row->account_fingerprint,'generation'=>$row->authority_generation,'phase'=>'holding','due_at'=>0,'safe_code'=>'read_failed','tries'=>Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::LIMIT]);}
-}}
-[$columns,$records,,$queries]=$list();same($rows+18,count($records),'Missing-account controls are on the same rendered page');
+}if($i===0){[, , ,$queries]=$list();$beforeMissing=$accountReads($queries);}}
+[$columns,$records,,$queries,$listPage]=$list();same($rows+18,count($records),'Missing-account controls are on the same rendered page');
 same($beforeMissing,$accountReads($queries),'Missing or mismatched accounts do not add row queries');
-foreach($missing as $i=>$id){$row=$records[$id];
-    same($i%3===0?'failed':null,DomainDecisions::sync($row),'Direct callers still lazily read the identity and stopped state');
-    same(DomainDecisions::NO_ACCOUNT.($i%3===0?' Sync stopped. Ask staff who can resume sync.':''),$columns['note']->record($row)->getState(),'Missing accounts never falsely pause demo sync');
+foreach($missing as $i=>$id){$row=$records[$id];$sync=$i<4?'failed':null;
+    same($sync,DomainDecisions::sync($row),'Direct callers still lazily read the identity and stopped state');
+    $decided=(fn(Domain $d):array=>$this->row($d))->call($listPage,$row);
+    same([$sync,true,null],[$decided['sync'],$decided['note']['act'],$decided['note']['next']],'Missing accounts never falsely pause demo sync: a stopped read is stopped, staff act, no next check');
+    expect(str_starts_with((string)$columns['note']->record($row)->getState(),DomainDecisions::NO_ACCOUNT),'The Note leads with the missing account');
 }
 // A long name cuts in the middle and keeps its TLD; hover and screen readers get the full name, and copy reads it once.
 $full='shop-test-fc9d1234567b02d.com';$doc=new DOMDocument();$doc->loadHTML('<?xml encoding="utf-8"?>'.Paymenter\Extensions\Servers\Domains\Presentation\DomainName::cell($full)->toHtml());$x=new DOMXPath($doc);

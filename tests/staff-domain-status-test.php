@@ -265,14 +265,15 @@ same(['Action required','Auto-renew off'],array_values(array_intersect_key(Domai
 expect(in_array($soon->id,$ids('action_required'),true),'The status filter reads auto-renew off');
 // A list row is amber when its sync stopped, so its note says so too. The same request on a healthy domain stays as it is.
 $job=['reason'=>null,'step'=>'Registrar request needs a check. Check request #9.','act'=>true,'request'=>9];
-same(['text'=>'Sync stopped. Registrar request needs a check. Check request #9.','act'=>true],DomainDecisions::note($job,'failed'),'A stopped sync is in the note');
-same(['text'=>'Registrar request needs a check. Check request #9.','act'=>true],DomainDecisions::note($job,null),'No stopped sync, no mention');
+$stoppedNote=DomainDecisions::note($job,'failed');$healthyNote=DomainDecisions::note($job,null);
+same([DomainDecisions::statusLine($job),true,null],[$healthyNote['text'],$healthyNote['act'],$healthyNote['next']],'No stopped sync, no mention');
+same([true,null,true],[$stoppedNote['act'],$stoppedNote['next'],$stoppedNote['text']!==$healthyNote['text']&&str_ends_with((string)$stoppedNote['text'],$healthyNote['text'])],'A stopped sync is in the note, the request step stays and no next check is set');
 same('Sync stopped after a failed check. Use Resume sync below.',DomainDecisions::note(['reason'=>null,'step'=>'Sync stopped after a failed check. Use Resume sync below.','act'=>true,'request'=>null],'failed')['text'],'A step about the sync does not say it twice');
-// The Registrar column is hidden by default, so a missing registrar account shows in the Note, amber like the domain's head.
+// The Registrar column is hidden by default, so a missing registrar account shows in the amber Note; the Status keeps the record state.
 $orphan=$row('active','transfer','succeeded'); DB::table('domains_domains')->where('id',$orphan->id)->update(['account_fingerprint'=>str_repeat('0',64)]);
 $page=$caseList();
 $columns=$page->instance()->getTable()->getColumns(); $record=$page->instance()->getTableRecords()->keyBy('id')[$orphan->id];
-same(['Registrar account not found. Check Registrars.',State::NeedsReview->label()],[$columns['note']->record($record)->getState(),$columns['status']->record($record)->getState()],'The list says the registrar account is missing and asks staff to look');
+same([DomainDecisions::NO_ACCOUNT,State::Active->label()],[$columns['note']->record($record)->getState(),$columns['status']->record($record)->getState()],'The list keeps the record state, and the Note says the registrar account is missing');
 // An ended domain places no orders, so a saved pause on it says nothing. A live one still says it.
 $pausedPolicy=['automatic_spend_paused'=>true];
 $ended=$row('cancelled','register','rejected','acquisition_cancelled_unpaid'); $ended->forceFill(['renewal_policy'=>$pausedPolicy])->saveQuietly();
@@ -400,7 +401,7 @@ $d=$row('active',null,null);Paymenter\Extensions\Servers\Domains\Holding\Observa
 same(0,DB::table('domains_observation_work')->where('domain_id',$d->id)->count(),'The held domain has no work row');
 expect(Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::stopped($d),'The domain page reads the hold without a job as stopped');
 expect(DomainQueries::alerting(Domain::whereKey($d->id))->exists(),'The open alerts count includes the hold without a job');
-expect(isset(Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::stoppedIds(collect([$d]))[$d->id]),'The list reads the hold without a job as stopped');
+expect((new Paymenter\Extensions\Servers\Domains\Holding\Observation\ReadStates([$d]))->of($d)->stopped,'The list reads the hold without a job as stopped');
 $sweep($d);expect($observation($d),'The sweep records the hold without a job');
 // The sweep uses the reader's retry limit and stopped codes: a retry still queued is clear, a stopped incomplete read is not.
 $d=$row('active',null,null);Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::queueInitial($d,$instant);
@@ -412,7 +413,7 @@ $sweep($d);expect($observation($d),'A stopped incomplete read is a stopped sync'
 // The list and the count read held domains in a fixed number of queries per page, never per domain.
 $records='Paymenter\\Extensions\\Servers\\Domains\\Holding\\Observation\\ObservationRecords';
 $heldPage=collect(range(1,3))->map(function()use($row,$records,$instant){$h=$row('active',null,null);$records::hold($h,'caa_unsupported',$instant);return $h->fresh();});
-$queries=static function(Illuminate\Support\Collection $page)use($records):int{DB::enableQueryLog();DB::flushQueryLog();$records::stoppedIds($page);$n=count(DB::getQueryLog());DB::disableQueryLog();return $n;};
+$queries=static function(Illuminate\Support\Collection $page):int{$reads=new Paymenter\Extensions\Servers\Domains\Holding\Observation\ReadStates($page);DB::enableQueryLog();DB::flushQueryLog();foreach($page as $h){$reads->of($h);}$n=count(DB::getQueryLog());DB::disableQueryLog();return $n;};
 same($queries($heldPage->take(1)),$queries($heldPage),'Three held domains read in the same number of queries as one');
 // Disabled record reads need recovery only without a next read; active holdings and transient retries keep theirs.
 $heldWork=collect();$stoppedExpected=[];
@@ -424,18 +425,18 @@ foreach ([['grace','records_disabled',true],['active','read_failed',false],['act
     $stoppedExpected[$h->id]=$stopped;
     same($stopped,Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::status($h)['next_read']===null,'The fixture stops only when no next read is scheduled');
 }
-DB::enableQueryLog();DB::flushQueryLog();$stoppedIds=$records::stoppedIds($heldWork);$heldWorkQueries=count(DB::getQueryLog());DB::disableQueryLog();
+$heldReads=new Paymenter\Extensions\Servers\Domains\Holding\Observation\ReadStates($heldWork);$heldWorkQueries=$queries($heldWork);
 same($queries($heldWork->take(1)),$heldWorkQueries,'Held domains with current work use the same query count for one or three domains');
 expect($heldWorkQueries<=$queries($heldPage),'Current work stays within the existing held-page query bound');
 foreach ($heldWork as $h) {
     same($stoppedExpected[$h->id],$records::stopped($h),'Disabled records stop a held domain only without a next read');
-    same($stoppedExpected[$h->id],isset($stoppedIds[$h->id]),'The stopped list preserves scheduled reads for disabled records and retries below the limit');
+    same($stoppedExpected[$h->id],$heldReads->of($h)->stopped,'The stopped list preserves scheduled reads for disabled records and retries below the limit');
 }
 // A held grace domain with its retry queued is read again by the scheduler, so sync has not stopped.
 $d=$row('grace',null,null);Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::queueInitial($d,$instant);
 Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::current($d)->update(['safe_code'=>'read_failed','tries'=>1,'due_at'=>$timestamp+600]);
 $records::hold($d,'caa_unsupported',$instant);$d=$d->fresh();
-expect(!$records::stopped($d)&&!isset($records::stoppedIds(collect([$d]))[$d->id]),'A held grace domain with its retry queued has not stopped sync');
+expect(!$records::stopped($d),'A held grace domain with its retry queued has not stopped sync');
 $d=$row('registration_pending','register','held','staff_review_required');
 expect(DomainQueries::alerting(Domain::whereKey($d->id))->exists(),'A visible staff task counts even before a saved alert is written');
 $table=Livewire::actingAs($viewer)->test(ListDomains::class)->instance()->getTable();

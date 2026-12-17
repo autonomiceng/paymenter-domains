@@ -49,7 +49,10 @@ final class DomainNotices
      * @return array{tone:string,step:string|HtmlString|null} */
     public static function head(Domain $d, array $status, ?int $held=null, array|false|null $notice=false): array
     {
-        if ($notice===false) { $notice=self::notice($d); } $request=self::headRequest($d,$status,$held,$notice);
+        if ($notice===false) { $notice=self::notice($d); }
+        // A daily retry is a job with its own row, not the domain's state (P-JOB-1), so the head keeps its own word and step.
+        if ($notice['retry']??false) { $notice=self::paymentNotice($d); }
+        $request=self::headRequest($d,$status,$held,$notice);
         // A stopped read names its request beside any invoice link late money added: staff need both.
         if (($notice['resume']??false)&&$request) { $notice['action']=['label'=>'Check request #'.$request,'url'=>self::requestUrl(['request'=>$request])]; }
         // A danger notice, such as unreadable saved data, is red whatever the status says. Otherwise the mark keeps its
@@ -120,8 +123,11 @@ final class DomainNotices
             if ($hold||(($records['notice']??null)&&DomainDecisions::registered($d))) {
                 if (($waits=ObservationWork::resumeBlocked($d))!==null) { return $withPayment(['title'=>$waits,'tone'=>'info','resume'=>true]); }
                 $sync=DomainDecisions::syncNow($d)&&empty($hold['directed']);
-                $restart=!$sync&&($hold['stopped']??false)&&empty($hold['directed']);
-                return $withPayment(['title'=>$hold['text']??$read['read_cause'],'tone'=>'warning','resume'=>true,'sync'=>$sync,
+                // Restart steps are only for stops that need staff. A read that retries by itself, quickly or daily, needs none: its notice says
+                // what failed, with the next check as its own time, at the top of Registrar records, with Sync now as the faster way.
+                $retry=empty($hold['directed'])&&!empty($read['read_retry_at']);
+                $restart=!$sync&&($hold['stopped']??false)&&empty($hold['directed'])&&!$retry;
+                return $withPayment(['title'=>$hold['text']??$read['read_cause'],'tone'=>'warning','resume'=>true,'sync'=>$sync,'retry'=>$retry,
                     'restart'=>$restart,'body'=>$restart&&!$records?DomainDecisions::restart($d):null]);
             }
         }

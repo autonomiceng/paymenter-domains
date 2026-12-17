@@ -2,9 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
-use Illuminate\Database\Query\Builder;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\{DepartureChecks, FreshTransaction, ObservationProjection, ReadFailure};
+use Paymenter\Extensions\Servers\Domains\Services\{FreshTransaction, ObservationProjection, ReadFailure};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 /** Read-only recovery policy. It grants no financial or registrar-write authority. */
 final class HoldingReadRetry
@@ -16,15 +15,15 @@ final class HoldingReadRetry
     private const OVERDUE_GRACE_SECONDS=30*60;
     public const STOPPED_CAUSE='The registrar read stopped.';
     public const STOPPED=['read_unavailable','budget_exhausted','superseded','records_incomplete',...ReadFailure::CODES];
-    public static function stoppedQuery(Builder $q): Builder
-    {
-        return $q->where(fn($q)=>$q->whereIn('safe_code',array_values(array_diff(self::STOPPED,self::TRANSIENT)))
-            ->orWhere(fn($q)=>$q->whereIn('safe_code',self::TRANSIENT)->where('tries','>=',self::LIMIT)));
-    }
+    /** Work the scheduler won't read again within its quick retries. A failed read or timeout past the limit still reads daily (delay()). */
+    public static function stopped(object $job): bool
+    { return in_array($job->safe_code,self::STOPPED,true)&&(!in_array($job->safe_code,self::TRANSIENT,true)||(int)$job->tries>=self::LIMIT); }
     /** A registration or transfer in progress may not be in the account yet: a not-found read retries like a failed read, then stops. */
     public static function scheduled(Domain $d, string $code, int $tries): string
     { return $code==='domain_not_in_account'&&in_array($d->status,['registration_pending','transfer_pending'],true)&&$tries<self::LIMIT?'read_failed':$code; }
-    public static function delay(int $tries): int { return min(3600,60*(2**min(6,max(0,$tries-1)))); }
+    /** A read changes nothing at the registrar, so after the limit a transient failure keeps trying at the daily routine cadence.
+     * The work still counts as stopped, so staff see the alert until a read succeeds. */
+    public static function delay(int $tries): int { return $tries>=self::LIMIT?86400:min(3600,60*(2**min(6,max(0,$tries-1)))); }
     /** Partial supported reads can recover; known unsupported data and identity/configuration failures need review. */
     public static function retryableHold(Domain $d): bool
     {
@@ -37,27 +36,23 @@ final class HoldingReadRetry
     public static function result(Domain $d,string $code): string
     {
         if($code!=='refreshed'||!ObservationRecords::held($d)){return $code;}
+        // Only an active domain reads its record families (DomainObservation), so elsewhere a family hold waits for that read and the lookup stays a success.
+        if($d->status!=='active'&&!ObservationRecords::primaryHold($d->observation['record_hold'])){return $code;}
         if(self::retryableHold($d)){return 'read_failed';}
         $held=$d->observation['record_hold'];
         return in_array($held['code']??null,ReadFailure::CODES,true)?$held['code']:'records_incomplete';
     }
-    /** Staff completion updates only idle current work or its own manual lease, never another live lease or financial job. */
-    public static function completedManually(Domain $seed, string $code='refreshed', ?string $claim=null): void
+    /** Records a completed Sync now read (HoldingObservationWork::record) on idle current work or its own manual lease, never another live lease or financial job. */
+    public static function completedManually(Domain $seed, string $code='refreshed', ?string $claim=null, ?string $credential=null): void
     {
-        if(!in_array($code,['refreshed','domain_not_in_account'],true)){throw new \InvalidArgumentException('Invalid manual read result.');}
         if(!\Illuminate\Support\Facades\Schema::hasTable('domains_observation_work')){return;}
-        FreshTransaction::run(function()use($seed,$code,$claim):void {
+        FreshTransaction::run(function()use($seed,$code,$claim,$credential):void {
             $locked=HoldingLocks::take($seed);$d=$locked['domain'];
             if(ObservationRecords::identity($seed)!==ObservationRecords::identity($d)){return;}
             if($code==='domain_not_in_account'&&(($d->observation['record_failure']['identity']??null)!==ObservationRecords::identity($d)||($d->observation['record_failure']['code']??null)!==$code)){return;}
-            $now=app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->getTimestamp();
-            $q=HoldingObservationWork::current($d)->where(fn($q)=>$q->whereNull('claim')->orWhere('lease_until','<=',$now)->when($claim!==null&&$claim!=='',fn($q)=>$q->orWhere('claim',$claim)));
-            $job=(clone $q)->lockForUpdate()->first();if(!$job){return;}
-            $result=self::result($d,$code);$partial=$code==='refreshed'&&$result!==$code;
-            $tries=$partial?(int)$job->tries+1:0;
-            $q->update(['tries'=>$tries,'claim'=>null,'lease_until'=>0,'safe_code'=>$result,
-                'due_at'=>$now+($partial?self::delay($tries):($code==='refreshed'&&($d->observation['followup']['state']??null)==='pending'?300:86400)),
-                ...(DepartureChecks::suspected($d)?DepartureChecks::schedule($d,$now):[])]);
+            $at=app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now();
+            $q=HoldingObservationWork::current($d)->where(fn($q)=>$q->whereNull('claim')->orWhere('lease_until','<=',$at->getTimestamp())->when($claim!==null&&$claim!=='',fn($q)=>$q->orWhere('claim',$claim)));
+            if($job=(clone $q)->lockForUpdate()->first()){HoldingObservationWork::record($d,$job,$q,$code,$credential,$at);}
         });
     }
     /** This identity's confirmed not-found read, unless a later read of the same identity proved ownership. Other read failures are never absence. */
@@ -82,28 +77,44 @@ final class HoldingReadRetry
         $owned=$time($facts['at']??null); $before=$time($at);
         return $owned!==null&&$before!==null&&$owned>$before;
     }
+    /** status()'s read_code for current work with this safe code, from saved data alone: a proved absence comes first. */
+    public static function readCode(Domain $d, ?string $safeCode): ?string
+    {
+        if (self::absent($d)) { return 'domain_not_in_account'; }
+        $code=in_array($safeCode,self::STOPPED,true)?$safeCode:null;
+        // A later read proved ownership, so the stopped job no longer means absence. A held family keeps its own diagnostic.
+        return $code==='domain_not_in_account'&&self::absenceSuperseded($d)?(ObservationRecords::held($d)?'records_incomplete':null):$code;
+    }
     public static function status(Domain $d, ?\DateTimeImmutable $now=null): array
     {
-        $job=\Illuminate\Support\Facades\Schema::hasTable('domains_observation_work')?HoldingObservationWork::current($d,true)->orderByDesc('id')->first():null;
+        $read=ReadStates::read($d);$job=$read->job;
         $eligible=$d->status==='active'&&!$d->adoptionPending()&&ObservationEligibility::allows($d);
-        $stopped=$job&&self::stoppedQuery(HoldingObservationWork::current($d,true))->exists();
-        $code=$job&&in_array($job->safe_code,self::STOPPED,true)?$job->safe_code:null;
-        if (self::absent($d)) { $code='domain_not_in_account'; $stopped=true; }
-        // A later read proved ownership, so the stopped job no longer means absence. A held family keeps its own diagnostic.
-        elseif ($code==='domain_not_in_account'&&self::absenceSuperseded($d)) { $code=ObservationRecords::held($d)?'records_incomplete':null; }
+        $stopped=$job&&self::stopped($job);
+        $code=self::readCode($d,$job?->safe_code);
+        if (self::absent($d)) { $stopped=true; }
         $now??=app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now();
         $running=$job&&HoldingObservationWork::reading($job,$now->getTimestamp());
+        // The failed-read streak (HoldingObservationWork::streak): since when, and how many reads failed, past the capped tries.
+        $streak=$code&&$job&&($d->observation['read_retry']['work_id']??null)===(int)$job->id?$d->observation['read_retry']:[];
         return ['read_running'=>$running,'read_review'=>$eligible&&$code!==null&&in_array($code,['read_failed','read_deadline','read_no_evidence'],true)&&($stopped||($job->tries??0)>=self::LIMIT||($job->resumes??0)>0),
             'records_paused'=>$job?->safe_code==='records_disabled',
             'read_overdue'=>$eligible&&$job&&!$stopped&&$job->due_at+self::OVERDUE_GRACE_SECONDS<$now->getTimestamp()&&!$running,
             'next_read'=>$eligible&&$job&&!$stopped?(int)$job->due_at:null,'read_stopped'=>(bool)$stopped,
+            // A failed read reads again by itself: within its quick retries at the work's due time, then daily.
+            'read_retry_at'=>$read->nextCheck??($eligible&&$job&&!$stopped&&in_array($code,self::TRANSIENT,true)?(int)$job->due_at:null),
             'read_code'=>$code,'read_failed_at'=>$code?($d->observation['read_retry']['at']??$d->observation['record_failure']['at']??null):null,'read_attempts'=>(int)($job->tries??0),
-            'read_cause'=>match($code){'read_failed'=>'The registrar read failed.','read_deadline'=>'The registrar read timed out.',
-                'configuration_unverified'=>'The registrar account configuration is not verified.',
-                'binding_mismatch','read_identity_changed'=>'The registrar account or domain identity changed.',
-                'encryption_unavailable'=>'Saved registrar data could not be decrypted.',
-                'records_incomplete'=>'The registrar did not return a complete supported record family.',
-                'domain_not_in_account'=>'Domain is not in the registrar account.',
-                null=>null,default=>self::STOPPED_CAUSE}];
+            'read_since'=>$streak['since']??null,'read_failures'=>isset($streak['failures'])?(int)$streak['failures']:null,
+            'read_cause'=>self::cause($code)];
+    }
+    /** Why the current work failed or stopped, by its safe code. */
+    public static function cause(?string $code): ?string
+    {
+        return match($code){'read_failed'=>'The registrar read failed.','read_deadline'=>'The registrar read timed out.',
+            'configuration_unverified'=>'The registrar account configuration is not verified.',
+            'binding_mismatch','read_identity_changed'=>'The registrar account or domain identity changed.',
+            'encryption_unavailable'=>'Saved registrar data could not be decrypted.',
+            'records_incomplete'=>'The registrar did not return a complete supported record family.',
+            'domain_not_in_account'=>'Domain is not in the registrar account.',
+            null=>null,default=>self::STOPPED_CAUSE};
     }
 }

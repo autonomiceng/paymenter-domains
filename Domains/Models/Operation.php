@@ -7,7 +7,7 @@ namespace Paymenter\Extensions\Servers\Domains\Models;
 use Illuminate\Database\Eloquent\{Builder, Model};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementAttempt;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionResult, AttemptFacts, AttemptToken, OperationAttempts, OperationSchema, OperationWriter};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionResult, AttemptFacts, AttemptToken, OperationAttempts, OperationSchema, OperationWriter, SendLedger};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 
 class Operation extends Model
@@ -27,6 +27,8 @@ class Operation extends Model
     private string|false|null $terminalSnapshot = null;
     private string|false|null $closeSnapshot = null;
     private bool $noAcquisitionStep = false;
+    /** The send ledger a list read for its page; null reads it now (OperationAttempts::purchaseSend). */
+    private ?SendLedger $sendLedger = null;
 
     protected $table = 'domains_operations';
     protected $guarded = [];
@@ -136,9 +138,17 @@ class Operation extends Model
         return $this->acquisitionAttempt;
     }
 
-    /** Batch acquisition facts for list readers. Date-only readers need no encrypted evidence. */
-    public static function loadAcquisitionAttempts(iterable $operations, bool $withEvidence = true, bool $lock = false): void
+    public function sendLedger(): ?SendLedger { return $this->sendLedger; }
+
+    /** Batch acquisition facts for list readers. Date-only readers need no encrypted evidence.
+     * $sends: also read each request's send ledger, for a list that decides whether its requests were sent (StaffDomainInputs). */
+    public static function loadAcquisitionAttempts(iterable $operations, bool $withEvidence = true, bool $lock = false, bool $sends = false): void
     {
+        $operations = is_array($operations) ? $operations : iterator_to_array($operations, false);
+        if ($sends && !$lock) {
+            $ledgers = SendLedger::read($operations);
+            foreach ($operations as $op) { $op->sendLedger = $ledgers[(int) $op->id] ?? null; }
+        }
         $pending = $terminal = [];
         foreach ($operations as $op) {
             if ($withEvidence && $op->terminalProof === null && $op->terminalSnapshot === null && $op->state === 'rejected' && $op->getRawOriginal('id') !== null
@@ -175,6 +185,7 @@ class Operation extends Model
         $this->terminalProof = null;
         $this->terminalSnapshot = null;
         $this->noAcquisitionStep = false;
+        $this->sendLedger = null;
     }
 
     public function setRawAttributes(array $attributes, $sync = false)

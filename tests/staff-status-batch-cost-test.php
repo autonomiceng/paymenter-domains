@@ -1,0 +1,162 @@
+<?php
+// MIT, Copyright (c) 2026 Autonomic Engineering. Offline query counts, not a latency benchmark.
+// Staff status for a page of 200 domains (the Services list batch, the Domains list and its Needs attention filter) reads a fixed
+// number of queries, however long each request's attempt history and however many stopped syncs retry daily.
+declare(strict_types=1);
+require __DIR__.'/native-app.php';
+require __DIR__.'/Support/staff-panel.php';
+require_once __DIR__.'/Support/stored-waits.php';
+use App\Models\Invoice;
+use Illuminate\Support\Facades\{Auth, DB, Schema};
+use Livewire\Livewire;
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ListDomains;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\StaffDomainInputs;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry;
+use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, OperationAttempts, OperationEvent, Operations, OperationWriter, StepKey, Transition};
+use Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainQueries};
+
+$instant=new DateTimeImmutable(NATIVE_FIXTURE_INSTANT);
+staffPanel(); [$namesilo, $seed]=staffData(); $viewer=staffUser([Staff::VIEW]); Auth::setUser($viewer);
+Schema::disableForeignKeyConstraints();
+// Reads run and retry daily only while Orders are on.
+Account::whereIn('server_id',[$seed->server_id,$namesilo->server_id])->update(['processing_enabled'=>true]);
+$n=0;
+$request=static function(Domain $d, string $action, string $state, ?string $code=null, array $extra=[]) use ($seed, &$n): Operation {
+    $n++;
+    $op=$seed->operations()->sole()->replicate()->fill(['domain_id'=>$d->id,'service_id'=>$d->service_id,'authority_generation'=>$d->authority_generation,
+        'server_id'=>$d->server_id,'registrar_key'=>$d->registrar_key,'account_fingerprint'=>$d->account_fingerprint,
+        'operation_key'=>'batch-request-'.$n,'action'=>$action,'state'=>$state,'safe_code'=>$code,'policy'=>[],'payload'=>[],'cost'=>[],...MoneyFacts::blank(),...$extra]);
+    $op->save(); return $op;
+};
+// The list sorts by name: the requests and stopped syncs come first, on its first page of 100.
+$domains=0;
+$domain=static function(string $group, string $status, ?string $action=null, ?string $state=null, ?string $code=null, ?Domain $from=null) use ($seed, $request, &$domains): Domain {
+    $domains++; $label='batch-'.$group.'-'.str_pad((string)$domains,3,'0',STR_PAD_LEFT);
+    $d=($from??$seed)->replicate()->fill(['domain'=>$label.'.example.com','sld'=>$label,'service_id'=>3000+$domains,'status'=>$status]); $d->save();
+    DB::table('services')->insert(['id'=>$d->service_id,'user_id'=>$d->user_id,'order_id'=>1,'product_id'=>1,'plan_id'=>1,'status'=>'active','quantity'=>1,'price'=>'5.00','currency_code'=>'USD']);
+    if ($action) { $request($d,$action,$state,$code); }
+    return $d->fresh();
+};
+// A paid order the worker tried and released again and again before sending, as a rate-limited order does on the demo.
+$at=$instant->modify('-20 days');
+$retried=static function(Operation $op, int $times) use (&$at): void {
+    for ($i=0;$i<$times;$i++) {
+        $start=$at; $at=$at->modify('+10 minutes');
+        DB::transaction(static function() use ($op,$start): void {
+            $token=OperationWriter::at($start)->claim((int)$op->id,AcquisitionAttempt::key($op->action),$start->modify('+300 seconds'),['digest'=>hash('sha256',$op->operation_key),'funding'=>[]]);
+            same(Transition::Applied,OperationWriter::at($start->modify('+60 seconds'))->releasePreSeal($token),'Fixture: the attempt is released unsent');
+        });
+    }
+};
+$paid=static function(Operation $op): void {
+    $invoice=Invoice::withoutEvents(fn()=>Invoice::create(['user_id'=>$op->domain->user_id,'currency_code'=>'USD','status'=>'paid','due_at'=>now()]));
+    $op->forceFill(['invoice_id'=>$invoice->id])->saveQuietly();
+};
+// A stopped sync: a failed read or timeout past the quick retries reads again daily by itself; read_unavailable needs staff.
+$due=Carbon\CarbonImmutable::now()->getTimestamp()+86400;
+$stopped=static function(Domain $d, string $code) use ($due): void {
+    DB::table('domains_observation_work')->insert(['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint,'domain_id'=>$d->id,
+        'generation'=>$d->authority_generation,'due_at'=>$due,'safe_code'=>$code,'tries'=>HoldingReadRetry::LIMIT]);
+};
+
+// Requests with history: paid registrations queued again after released tries, held ones staff must check, renewals.
+$histories=[];
+foreach (range(1,6) as $i) { $d=$domain('a','registration_pending','register','queued'); $op=$d->latestAcquisition; $paid($op); $histories[]=$op; }
+foreach (range(1,3) as $i) {
+    $d=$domain('a','registration_pending','register','held','staff_review_required'); $op=$d->latestAcquisition; $paid($op); $histories[]=$op;
+    ObligationAlerts::record($d,'operation_review',$instant->getTimestamp(),(int)$op->id);
+}
+foreach ($histories as $op) { $retried($op,2); }
+// NameSilo orders held at the contact step, whose saved step the release checks read again and again.
+$contacts=[];
+foreach (range(1,2) as $i) {
+    $d=$domain('a','registration_pending','register','held','processing',$namesilo); $op=$d->latestAcquisition; $paid($op); $retried($op,1);
+    // The contact step names its order's claim as the worker does.
+    $parent=Operation::withAcquisitionStep()->findOrFail($op->id)->acquisitionAttempt()->claimKey();
+    DB::transaction(static fn()=>OperationWriter::at($at)->claim((int)$op->id,StepKey::profile(),$at->modify('+300 seconds'),['payload_digest'=>hash('sha256','contacts-'.$op->id),'parent_claim'=>$parent]));
+    $contacts[]=$op;
+}
+// Renewals billed and not yet paid: each on its own pending invoice line, after an earlier renewal that completed.
+foreach (range(1,6) as $i) {
+    $d=$domain('a','active','transfer','succeeded'); $request($d,'renew','succeeded');
+    $invoice=Invoice::withoutEvents(fn()=>Invoice::create(['user_id'=>$d->user_id,'currency_code'=>'USD','status'=>'pending','due_at'=>now()]));
+    $line=$invoice->items()->create(['quantity'=>1,'price'=>'15.00','description'=>'Renewal']);
+    $op=$request($d,'renew','queued',extra:['invoice_id'=>$invoice->id,'invoice_item_id'=>$line->id,'funding_basis'=>'paid_invoice','base_expires_at'=>$d->provider_expires_at->format('Y-m-d')]);
+    Operations::apply($op,OperationEvent::Wait);
+    StoredWait::unpaid($op,'pending')->check('Fixture: the renewal waits for its unpaid invoice');
+}
+// Stopped syncs: a failed read and a timeout retry daily, three need staff, and five more start retrying later. Each retry but the timeout still
+// has the alert an earlier inspection raised.
+$retrying=[$domain('b','active','transfer','succeeded'),$domain('b','active','transfer','succeeded')];
+$stopped($retrying[0],'read_failed'); $stopped($retrying[1],'read_deadline');
+ObligationAlerts::record($retrying[0],'observation_review',$instant->getTimestamp());
+$needStaff=array_map(fn()=>$domain('b','active','transfer','succeeded'),range(1,3));
+foreach ($needStaff as $d) { $stopped($d,'read_unavailable'); }
+$later=array_map(fn()=>$domain('b','active','transfer','succeeded'),range(1,5));
+// The rest of the page: ordinary active domains.
+while ($domains<200) { $domain('z','active','transfer','succeeded'); }
+$page=static fn()=>Domain::where('domain','like','batch-%')->with(['latestAcquisition'=>fn($q)=>$q->withAcquisitionStep()])->orderBy('id')->get();
+same(200,$page()->count(),'Fixture: one batch of 200 domains');
+
+// Queries, what the read gave, and how many read a contact step.
+$count=static function(Closure $run): array {
+    DB::flushQueryLog(); DB::enableQueryLog();
+    try { $out=$run(); $log=DB::getQueryLog(); return [count($log),$out,count(array_filter($log,fn(array $q)=>in_array('contact_profile',$q['bindings'],true)))]; }
+    finally { DB::disableQueryLog(); DB::flushQueryLog(); }
+};
+// As Reads::staffServiceStatuses and DomainQueries read it: the page's inputs once, then each domain's status.
+$batch=static function() use ($page): array {
+    $domains=$page(); $inputs=StaffDomainInputs::for($domains); $out=[];
+    foreach ($domains as $d) { $out[$d->id]=DomainDecisions::status($d,$inputs[$d->id]); }
+    return $out;
+};
+$list=static function() use ($viewer): array {
+    $page=Livewire::actingAs($viewer)->test(ListDomains::class)->update(updates:['tableSearch'=>'batch-','tableRecordsPerPage'=>100])->assertSuccessful();
+    $columns=$page->instance()->getTable()->getColumns(); $out=[];
+    foreach ($page->instance()->getTableRecords() as $d) { $out[$d->id]=[$columns['status']->record($d)->getState(),$columns['note']->record($d)->getState()]; }
+    return $out;
+};
+$attention=static fn()=>DomainQueries::alerting(Domain::query()->where('domain','like','batch-%'))->orderBy('id')->pluck('id')->all();
+$measure=static function() use ($count,$batch,$list,$attention): array {
+    $batch(); // Warm framework caches once, as a page draw does.
+    return ['batch'=>$count($batch),'list'=>$count($list),'attention'=>$count($attention)];
+};
+
+$short=$measure();
+// Longer histories and more daily retries: every request tried again ten times, five more syncs stopped and retrying.
+foreach ($histories as $op) { $retried($op,10); }
+foreach ($later as $d) { $stopped($d,'read_failed'); ObligationAlerts::record($d,'observation_review',$instant->getTimestamp()); }
+$long=$measure();
+$queries=static fn(array $m)=>array_map(fn(array $r)=>$r[0],$m);
+echo 'Staff status batch queries for 200 domains: '.json_encode(['short history'=>$queries($short),'long history'=>$queries($long),'contact step reads'=>$long['batch'][2]])."\n";
+same(100,count($long['list'][1]),'Fixture: the list draws a page of 100');
+$ids=static fn(array $domains)=>array_map(fn(Domain $d)=>$d->id,$domains); $daily=$ids([...$retrying,...$later]);
+$own=[]; foreach ($page() as $d) { $own[$d->id]=HoldingReadRetry::status($d)['read_retry_at']; }
+same(array_fill_keys($daily,$due),array_filter($own),'Fixture: seven syncs read again daily, each at its own next check');
+same([],array_intersect($daily,$long['attention'][1]),'A daily retry is not in Needs attention');
+same([],array_diff($ids($needStaff),$long['attention'][1]),'A stop that needs staff is');
+same($queries($short),$queries($long),'Status reads do not grow with request history, daily sync retries or their saved alerts');
+$shared=static fn(int $id)=>RecordFamilies::read(Domain::findOrFail($id),$instant);
+same('read_deadline',$shared($retrying[1]->id)['failure_code'],'The timeout keeps its own code');
+foreach ($daily as $id) { same($shared($id)['read_cause'],$long['list'][1][$id][1],'The list gives the reason the domain and customer pages give'); }
+// One ProfileAttempt::load per order reads the step twice (the step, then its latest attempt).
+expect($long['batch'][2]<=2*count($contacts),'Each order\'s contact step is read once per page, actual step queries: '.$long['batch'][2]);
+// What is left is read per open request (its holding and account for the release check), never per domain or per attempt.
+expect($long['batch'][0]<=140,'Staff status for 200 domains reads at most 140 queries, actual: '.$long['batch'][0]);
+
+// The batch says what each domain's own read says.
+$fresh=[]; foreach ($page() as $d) { $fresh[$d->id]=DomainDecisions::status($d->fresh()); }
+same($fresh,$long['batch'][1],'The page batch gives each domain the status its own read gives');
+// A request's send history read for the page decides as a read of that request alone.
+$requests=Operation::withAcquisitionStep()->whereIn('id',array_map(fn(Operation $op)=>$op->id,[...$histories,...$contacts]))->get()->all();
+Operation::loadAcquisitionAttempts($requests,sends:true);
+foreach ($requests as $op) {
+    $paged=OperationAttempts::purchaseSend($op); $own=OperationAttempts::purchaseSend(Operation::withAcquisitionStep()->findOrFail($op->id));
+    expect($own->state===$paged->state&&$own->latest?->token==$paged->latest?->token,'Request #'.$op->id.' reads the same send decision from the page ledger');
+}
+echo "Staff status batch: a fixed query count per 200 domains, the same words as each domain's own read.\n";
+$nativeSuccessful=true;

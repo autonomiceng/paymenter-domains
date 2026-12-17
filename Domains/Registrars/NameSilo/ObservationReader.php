@@ -38,6 +38,8 @@ final class ObservationReader extends Management
         try {
             if ($records) {
                 $out['dns']=Dns::inventory($this->read($r,$c,'dnsListRecords',['domain'=>$r->name]),$r->name);
+                // Separate lines, so a saved failure detail tells an unreadable or refused reply from rows we could not read.
+                if ($out['dns']['state']==='unknown') { throw new \DomainException('DNS reply unreadable.'); }
                 if ($out['dns']['state']!=='complete') { throw new \DomainException('DNS incomplete.'); }
                 $family='ds';$out['ds']=Ds::inventory($this->read($r,$c,'dnsSecListRecords',['domain'=>$r->name]),$c->origin);
                 if ($out['ds']['state']!=='complete') { throw new \DomainException('DS incomplete.'); }
@@ -48,7 +50,7 @@ final class ObservationReader extends Management
                 // NameSilo omits hosts on a successful empty list. Management reads still require an explicit list.
                 $out['glue']=['state'=>'complete','records'=>array_key_exists('hosts',$reply)?Glue::records($reply,$r->name):[]];
             } catch (ReadRefusal $e) { throw $e; }
-            catch (\Throwable $e) { $out['failure_code']=ReadFailure::code($e);$out['failed_family']=$family; }
+            catch (\Throwable $e) { $out['failure_code']=ReadFailure::code($e);$out['failure_detail']=ReadFailure::detail($e);$out['failed_family']=$family; }
             $family='contacts';$roles=['registrant'=>'registrant','admin'=>'administrative','tech'=>'technical','auxbilling'=>'billing'];
             $contacts=[];$cache=[];
             foreach ($roles as $role=>$wire) {
@@ -70,7 +72,7 @@ final class ObservationReader extends Management
             }
             $out['settings']['contacts']['state']='complete';
         } catch (ReadRefusal $e) { throw $e; }
-        catch (\Throwable $e) { $out['failure_code']??=ReadFailure::code($e);$out['failed_family']??=$family; }
+        catch (\Throwable $e) { if (!isset($out['failure_code'])) { $out=[...$out,'failure_code'=>ReadFailure::code($e),'failure_detail'=>ReadFailure::detail($e),'failed_family'=>$family]; } }
         return $out;
     }
     private function contact(array $reply,string $id): array

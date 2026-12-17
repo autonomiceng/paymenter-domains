@@ -82,7 +82,7 @@ final class Management extends ManagementProtocol
                 $v=$this->get($r,$c,$command); $c->requireReadSuccess($v->status==='success');
                 $out[$kind]=['state'=>'complete','records'=>ManagementRead::records($v,$kind)];
             } catch (\Paymenter\Extensions\Servers\Domains\Services\ReadDeferred|\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit $e) { throw $e; }
-            catch (\Throwable $error) { $out['failure_code']=\Paymenter\Extensions\Servers\Domains\Services\ReadFailure::code($error); if ($error instanceof CaaRecords) { $out[$kind]['caa']=true; } return $out; } // Stop at first failure; never retry a failed wire.
+            catch (\Throwable $error) { $out['failure_code']=\Paymenter\Extensions\Servers\Domains\Services\ReadFailure::code($error); $out['failure_detail']=\Paymenter\Extensions\Servers\Domains\Services\ReadFailure::detail($error); if ($error instanceof CaaRecords) { $out[$kind]['caa']=true; } return $out; } // Stop at first failure; never retry a failed wire.
         }
         $limit=max(0,min(13,$maxGlueReads,$c->budget->remaining()-$reservedReads));
         foreach (array_slice($knownGlue,0,$limit,true) as $host=>$prior) {
@@ -91,7 +91,7 @@ final class Management extends ManagementProtocol
                 if ($ip!==null) { \Paymenter\Extensions\Servers\Domains\Services\ManagementPayload::publicIp($ip); $out['glue']['records'][$host]=$ip; } else { unset($out['glue']['records'][$host]); }
                 $out['glue']['checked'][]=$host;
             } catch (\Paymenter\Extensions\Servers\Domains\Services\ReadDeferred|\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit $e) { throw $e; }
-            catch (\Throwable $error) { $out['failure_code']=\Paymenter\Extensions\Servers\Domains\Services\ReadFailure::code($error); $out['glue']['read_failed']=true; break; } // Retain partial history, never infer absence.
+            catch (\Throwable $error) { $out['failure_code']=\Paymenter\Extensions\Servers\Domains\Services\ReadFailure::code($error); $out['failure_detail']=\Paymenter\Extensions\Servers\Domains\Services\ReadFailure::detail($error); $out['glue']['read_failed']=true; break; } // Retain partial history, never infer absence.
         }
         $candidates=array_keys($knownGlue);
         $out['glue']['candidates']=[...array_slice($candidates,$limit),...array_slice($candidates,0,$limit)];

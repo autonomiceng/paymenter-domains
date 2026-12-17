@@ -13,11 +13,10 @@ use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementCorrections;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingReadRetry,ReadStates};
 /** Safe durable staff inbox; expiry/account/generation/obligation distinguish once-only alerts. */
 final class ObligationAlerts
 {
@@ -183,10 +182,11 @@ final class ObligationAlerts
         }
         catch(\Throwable){return self::UNKNOWN;}
     }
-    /** Sync stopped for this holding's current identity, by the detail rule (ObservationRecords::stopped). */
-    public static function observation(Domain $d):string
+    /** Sync stopped for this holding's current identity and needs staff (ReadState::needsStaff). A stop that reads again daily by itself raises
+     * nothing and closes an open alert. $reads: the page's read states (StaffDomainInputs), else the domain reads its own. */
+    public static function observation(Domain $d, ?ReadStates $reads=null):string
     {
-        try{return ObservationRecords::stopped($d)?self::ACTIVE:self::CLEAR;}catch(\Throwable){return self::UNKNOWN;}
+        try{$read=$reads?$reads->of($d):ReadStates::read($d);return !$read->readable?self::UNKNOWN:($read->needsStaff()?self::ACTIVE:self::CLEAR);}catch(\Throwable){return self::UNKNOWN;}
     }
     /** Waits the system clears by itself, so no one has a step to take yet. The request keeps every fact, and when the wait
      * runs out the next inspection raises the same alert. Anything unproven alerts: an uncertain transfer may not have been accepted.
@@ -208,11 +208,11 @@ final class ObligationAlerts
             &&(($review['transfer_status']??null)==='pending'||$first);
     }
     /** Existing detail-only cleanups that need additional encrypted evidence. Releases are already removed by open().
-     * Anything we can't read stays live. */
-    public static function outdated(object $alert,?Operation $op,Collection $operations,Domain $d):bool
+     * Anything we can't read stays live. $reads: as observation(). */
+    public static function outdated(object $alert,?Operation $op,Collection $operations,Domain $d,?ReadStates $reads=null):bool
     {
         if($alert->code===RenewalOwnership::REVIEW){try{return !HoldingReadRetry::absent($d);}catch(\Exception){return false;}}
-        if($alert->code==='observation_review'){return self::observation($d)===self::CLEAR;}
+        if($alert->code==='observation_review'){return self::observation($d,$reads)===self::CLEAR;}
         if(!$op){return false;}
         if(in_array($alert->code,self::PRICE,true)){return self::price($op,$d,$alert->code)===self::CLEAR;}
         if(in_array($alert->code,self::REVIEW,true)&&self::settledRenewal($op,$d)&&!self::flagged($op,$operations,$d)){return true;}

@@ -9,6 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Services\{NativeCancellation, ObligationAlerts, OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ReadStates;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 /** What the staff status and the Registration card read beyond the domain row, in one batch per page.
  * Hides nothing from history: the alert rows stay until an inspection closes them. */
@@ -18,9 +19,10 @@ final class StaffDomainInputs
     private const OPEN_RENEWAL=['waiting','queued','pending','held','uncertain'];
     /** @param iterable<Domain> $domains
      * @param ?array $ordersOff an OperationQueries::ordersOffAccounts() snapshot, shared with the list's Status filter. Null reads it when a row needs it.
-     * @return array<int,array{alerts:list<array{code:string,request:?int,failed:bool}>,late:bool,renewal:?Operation,off:?bool,invoice:?Invoice,closed:bool,waiting:?Operation,orders_off:bool,accounts:?array}> by domain id.
+     * @return array<int,array{alerts:list<array{code:string,request:?int,failed:bool}>,late:bool,renewal:?Operation,off:?bool,invoice:?Invoice,closed:bool,waiting:?Operation,orders_off:bool,accounts:?array,reads:ReadStates}> by domain id.
      * off: automatic renewal is off, null when its saved data can't be read. invoice and closed: what OwnedDomains::order reads. waiting: the newest request not finished.
      * orders_off: Orders are off for the account of a queued registration or transfer request. accounts: the snapshot the row's note and step read.
+     * reads: the page's registrar read states (ReadStates), read once if a row asks.
      * $release: for the alert count, which needs only whether staff must act. Each row then carries release, the page's registrar accounts and
      * request invoice statuses read once, and RequestFacts::readyMessage skips its wording-only reads, so the count reads a fixed number of queries per page. */
     public static function for(iterable $domains, ?array $ordersOff=null, bool $release=false): array
@@ -45,7 +47,9 @@ final class StaffDomainInputs
         $waiting=($release?$operations->flatten(1)->filter(fn(Operation $op)=>in_array($op->state,[...StaffDomainStatus::MOVING,'held','uncertain'],true))
             :Operation::withAcquisitionStep()->whereIn('domain_id',$ids)->whereIn('state',[...StaffDomainStatus::MOVING,'held','uncertain'])->orderBy('id')->get())->keyBy('domain_id');
         $requests=[...$domains->pluck('latestAcquisition')->filter()->all(),...$operations->flatten(1)->all(),...$waiting->all()];
-        Operation::loadAcquisitionAttempts($requests);
+        // Each request's send history is read once here: the status rules ask whether it was sent many times per row.
+        Operation::loadAcquisitionAttempts($requests, sends: true);
+        $reads=new ReadStates($domains);
         $accounts=$release?['accounts'=>self::accounts([...$domains->all(),...$requests]),'invoices'=>self::invoiceStatuses($requests)]:null;
         $inputs=[];
         foreach ($domains as $d) {
@@ -55,7 +59,7 @@ final class StaffDomainInputs
             try { $off=RenewalStop::stopped(['domain'=>$d,'cancel'=>$stops]); } catch (\Throwable) { $off=null; }
             $invoice=$invoices->get($d->latestAcquisition?->invoice_id);
             $live=$rows->reject(fn(object $a)=>$a->code==='renewal_unpaid'&&$replaced||$a->code==='observation_review'&&(DomainDecisions::ended($d)||$d->status==='departed')
-                ||ObligationAlerts::outdated($a,$a->operation_id===null?null:$ops->firstWhere('id',(int)$a->operation_id),$ops,$d));
+                ||ObligationAlerts::outdated($a,$a->operation_id===null?null:$ops->firstWhere('id',(int)$a->operation_id),$ops,$d,$reads));
             $inputs[$d->id]=['alerts'=>$live->map(function(object $a)use($ops):array {
                     $request=$a->operation_id===null?null:(int)$a->operation_id;
                     $op=$request===null?null:$ops->firstWhere('id',$request);
@@ -66,7 +70,7 @@ final class StaffDomainInputs
                 'late'=>$rows->contains('code','acquisition_late_money'),
                 'renewal'=>$current&&in_array($current->state,self::OPEN_RENEWAL,true)?$current:null,'off'=>$off,
                 'invoice'=>(int)$invoice?->user_id===(int)$d->user_id?$invoice:null,'closed'=>OwnedDomains::closed($statuses->get($d->service_id),$stops->isNotEmpty()),'waiting'=>$waiting->get($d->id),
-                'orders_off'=>$queued->has($d->getKey())&&OperationQueries::ordersOff($d->latestAcquisition,$ordersOff),'accounts'=>$ordersOff,
+                'orders_off'=>$queued->has($d->getKey())&&OperationQueries::ordersOff($d->latestAcquisition,$ordersOff),'accounts'=>$ordersOff,'reads'=>$reads,
                 ...($accounts?['release'=>$accounts]:[])];
         }
         return $inputs;

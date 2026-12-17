@@ -118,7 +118,8 @@ final class RecordFamilies
             &&$status['next_read']!==null&&!$status['read_overdue'];
         $stopped=$status['read_stopped']||$status['resume'];
         $failed=!$absence&&!$notYet&&!$cancelled&&($stopped||$status['read_code']||$status['failed_family']||!empty($status['primary']));
-        $status['notice']=$failed?State::Failed:(!$absence&&!$notYet&&!$cancelled&&$status['read_overdue']?State::OutOfDate:null);
+        // A failed read still in its quick retries is waiting on the registrar, so it reads Checking; red stays for a stop.
+        $status['notice']=$failed?(!$stopped&&$status['read_retry_at']!==null?State::Checking:State::Failed):(!$absence&&!$notYet&&!$cancelled&&$status['read_overdue']?State::OutOfDate:null);
         $confirmed=$failed&&$readable?ReadProjection::confirmed($d,$now):[];
         $status['switches']=array_intersect_key($confirmed,array_flip(['locked','privacy','auto_renew']));
         $outside=$status['families']['dns']['expectation']==='unsupported';

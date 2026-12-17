@@ -14,7 +14,6 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{Column, Filte
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Plain, Reader, State};
 use Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionCommit;
 /** Domains > Domains, a List page: every domain with its status, next step, customer, expiry, renewal and registrar. */
 class ListDomains extends RecordListPage
@@ -52,15 +51,15 @@ class ListDomains extends RecordListPage
             // Whose domain it is comes next, as in the approved table, then what state it is in.
             Column::text('customer', 'Customer', fn (Domain $d): ?string => $d->user ? (trim($d->user->first_name.' '.$d->user->last_name) ?: $d->user->email) : null)
                 ->person()->searchable(fn (Builder $query, string $search): Builder => self::customerSearch($query, $search)),
-            Column::value('status', 'Status', fn (Domain $d): Value => Value::state($this->state($d), Reader::Staff, null, 'domain-'.$d->id)),
+            Column::value('status', 'Status', fn (Domain $d): Value => Value::state(DomainDecisions::state($this->status($d)), Reader::Staff, null, 'domain-'.$d->id)),
             Column::value('provider_expires_at', 'Expires', fn (Domain $d): ?Value => $this->expires($d))
                 ->sortable(fn (Builder $query, string $direction): Builder => $query->orderBy('provider_expires_at', $direction)),
             Column::value('auto_renew', 'Auto-renew', fn (Domain $d): ?Value => $this->renewal($d)),
             Column::value('server_id', 'Registrar', fn (Domain $d): Value => $d->server
                 ? Value::fact(Fact::names([$d->server->name.' #'.$d->server_id]), self::REGISTRARS[$d->registrar_key] ?? null)
                 : Value::state(State::NotConnected, Reader::Staff, DomainDecisions::NO_ACCOUNT))->optional(),
-            // Last, in the room left. The step comes first, so a cut note still shows it. A step that names a request opens it.
-            Column::note('note', 'Note', fn (Domain $d): ?string => $this->note($d)['text'])->names(fn (Domain $d): ?int => $this->status($d)['request'] ?? null)->link(fn (Domain $d): ?string => DomainNotices::requestUrl($this->status($d))),
+            // Last, in the room left. The step comes first, so a cut note still shows it, amber when staff must act. A step that names a request opens it.
+            Column::note('note', 'Note', fn (Domain $d): ?string => $this->note($d)['text'])->actWhen(fn (Domain $d): bool => $this->note($d)['act'])->names(fn (Domain $d): ?int => $this->status($d)['request'] ?? null)->link(fn (Domain $d): ?string => DomainNotices::requestUrl($this->status($d))),
         ];
     }
     protected function filters(): array
@@ -92,7 +91,10 @@ class ListDomains extends RecordListPage
     public function rendering(): void
     {
         $this->getTable()->getColumn('note')->formatStateUsing(function(?string $state,Domain $record) {
-            if (!\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::suspected($record)) { return \Paymenter\Extensions\Servers\Domains\Admin\Support\ListNote::clause($state,$this->status($record)['request']??null); }
+            if (!\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::suspected($record)) {
+                $clause=\Paymenter\Extensions\Servers\Domains\Admin\Support\ListNote::clause($state,$this->status($record)['request']??null); $next=$this->note($record)['next'];
+                return $next===null?$clause:new \Illuminate\Support\HtmlString(e($clause).'. '.view('domains::components.panel.fact',['fact'=>Fact::date($next,Reader::Staff,'Next check')])->render());
+            }
             $cause=DomainDecisions::alertCause('departure_review',$record);$delayed=\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::attention($record,app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->getTimestamp())['state']==='delayed';
             return new \Illuminate\Support\HtmlString(($delayed?Value::state(State::Delayed,Reader::Staff,'Check the departure. Expires '.(Fact::day($record->provider_expires_at)?->text??'unknown').'.'):Value::fact(Fact::entered($cause)))->toHtml());
         });
@@ -106,29 +108,15 @@ class ListDomains extends RecordListPage
             }
         });
     }
-    private function status(Domain $d): array { return DomainDecisions::status($d, $this->row($d)['inputs']); }
-    /** The status word follows the list tone: a row that would read Active but can't be synced reads Needs review. */
-    private function state(Domain $d): State
-    {
-        $status = $this->status($d); $row = $this->row($d);
-        // Sync stopped or no matching account: staff must look, and the note says what to fix.
-        if (DomainDecisions::listTone($status, $row['sync'], $row['noAccount']) !== $status['tone']) { return State::NeedsReview; }
-        // A hold for staff reads Under review, and the note says who held it.
-        return State::tryFrom((string) $status['key']) ?? State::UnderReview;
-    }
-    private function note(Domain $d): array
-    {
-        $row = $this->row($d); $status = $this->status($d);
-        // The departure alert leads with Delayed after two days; repeating the domain reason would hide it in the short cell.
-        if (($status['alert'] ?? null) === 'departure_review') { $status['reason'] = null; }
-        return DomainDecisions::note($status, $row['sync'], $row['noAccount'], $d);
-    }
+    /** Several cells show each row's status and Note, so both are decided once per row (row()). */
+    private function status(Domain $d): array { return $this->row($d)['status']; }
+    private function note(Domain $d): array { return $this->row($d)['note']; }
     /** A registered domain without a saved expiry reads Not read yet or Couldn't read, on one line: why is on the domain page. */
     private function expires(Domain $d): ?Value
     {
         if (($day = Fact::day($d->provider_expires_at)) !== null) { return Value::fact($day); }
         if (!DomainDecisions::registered($d)) { return null; }
-        $cause = DomainDecisions::unread($d, $this->row($d)['sync']);
+        $cause = DomainDecisions::unread($d, $this->row($d)['sync'], $this->row($d)['read']);
         return Value::state(Missing::needsNothing($cause) ? State::NotReadYet : State::CouldntRead, Reader::Staff);
     }
     /** Renewal applies until the domain has ended, so pending and under-review rows show it too. A pending import bills nothing until import. */
@@ -143,7 +131,7 @@ class ListDomains extends RecordListPage
         return Value::plain(Plain::Off);
     }
     /** 'off': true when automatic renewal is off, null when its saved data cannot be read. 'accountOff': the account's Renewals
-     * switch is off. 'sync': DomainDecisions::sync(). 'noAccount': no registrar account matches. */
+     * switch is off. 'sync': DomainDecisions::sync(). 'read': its ReadState. 'noAccount': no registrar account matches. 'status' and 'note': DomainDecisions::status() and note(). */
     private function row(Domain $record): array
     {
         $records = $this->getTableRecords();
@@ -153,7 +141,6 @@ class ListDomains extends RecordListPage
             $page = collect(method_exists($records, 'items') ? $records->items() : $records->all())->filter(fn ($r) => $r instanceof Domain);
             if (!$page->contains('id', $record->id)) { $page = collect([$record]); }
             $accounts = Account::whereIn('server_id', $page->pluck('server_id')->unique()->values()->all())->get();
-            $stopped = ObservationRecords::stoppedIds($page);
             $inputs = StaffDomainInputs::for($page, $this->orders());
             $accountOff = [];
             foreach ($page as $d) {
@@ -162,7 +149,13 @@ class ListDomains extends RecordListPage
                 // One switch read per account on the page, by the domain page's rule.
                 $byServer = $accounts->first(fn (Account $a) => (int) $a->server_id === (int) $d->server_id && $a->registrar_key === $d->registrar_key);
                 $off = $d->billing_managed && $byServer ? ($accountOff[$byServer->id] ??= DomainDecisions::accountRenewalsOff($d, $byServer)) : false;
-                $cached[$d->id] = ['inputs' => $inputs[$d->id], 'off' => $inputs[$d->id]['off'], 'accountOff' => $off, 'sync' => DomainDecisions::sync($d, $account, isset($stopped[$d->id]), accountLoaded: true), 'noAccount' => $account === null];
+                $read = $inputs[$d->id]['reads']->of($d);
+                $sync = DomainDecisions::sync($d, $account, $read->stopped, accountLoaded: true);
+                $status = DomainDecisions::status($d, $inputs[$d->id]);
+                // The departure alert leads with Delayed after two days; repeating the domain reason would hide it in the short cell.
+                $noted = ($status['alert'] ?? null) === 'departure_review' ? [...$status, 'reason' => null] : $status;
+                $cached[$d->id] = ['off' => $inputs[$d->id]['off'], 'accountOff' => $off, 'sync' => $sync, 'read' => $read, 'noAccount' => $account === null, 'status' => $status,
+                    'note' => DomainDecisions::note($noted, $sync, $account === null, $d, $read)];
             }
             $this->rows[$records] = $cached;
         }

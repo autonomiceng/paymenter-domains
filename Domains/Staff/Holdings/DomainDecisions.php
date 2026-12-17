@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingReadRetry,ReadProjection};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingReadRetry,ReadProjection,ReadState,ReadStates};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainNotices,Facts,RegistrarFacts,StaffDomainInputs,StaffDomainStatus};
@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\DomainStatus, Presentation\Missing, Presentation\RequestStatus, Presentation\StaffTime, Renewal\BillingCalendar};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\DomainStatus, Presentation\Missing, Presentation\RequestStatus, Presentation\StaffTime, Presentation\State, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Services\{DomainStates, ObligationAlerts, ObservationProjection, ObservationWork, OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
@@ -89,12 +89,12 @@ final class DomainDecisions
     {
         Staff::requireView();
         $pending=$d->adoptionPending(); $registered=self::registered($d);
-        $account=self::account($d); $sync=self::sync($d,$account,accountLoaded:true); $paused=$sync==='paused'; $f=[];
+        $account=self::account($d); $read=ReadStates::read($d); $sync=self::sync($d,$account,$read->stopped,accountLoaded:true); $paused=$sync==='paused'; $f=[];
         try { $observation=$d->observation??[]; $policy=$d->renewal_policy??[]; } catch (\Throwable) { $observation=$policy=null; }
         if ($registered) {
             $expiry=$d->provider_expires_at?->format('Y-m-d');
             if ($pending) { $expiry??=is_string($policy['source_expiry']??null)?$policy['source_expiry']:null; }
-            $f['Expires']=Facts::row($expiry?StaffTime::day($expiry):null,sub:$pending&&$expiry?'From the old record. Not synced yet.':($expiry?null:self::unread($d,$sync)));
+            $f['Expires']=Facts::row($expiry?StaffTime::day($expiry):null,sub:$pending&&$expiry?'From the old record. Not synced yet.':($expiry?null:self::unread($d,$sync,$read)));
         }
         $registrar=['enom'=>'Enom','namesilo'=>'NameSilo'][$d->registrar_key]??null;
         $f['Registrar']=$account&&$registrar ? Facts::row(\App\Models\Server::whereKey($d->server_id)->value('name')??$registrar,
@@ -105,7 +105,7 @@ final class DomainDecisions
         if ($registered && $observation!==null) {
             $facts=$observation['facts']??null;
             $facts=is_array($facts)&&ObservationProjection::matches($d,$facts)?$facts:[];
-            $unread=self::unread($d,$sync);
+            $unread=self::unread($d,$sync,$read);
             // A current not-found read or ownership hold outranks older ownership facts; other read failures leave them as they were.
             // A strictly newer ownership read of the same identity answers membership, while the hold keeps its own notice until records are read again.
             // Retained renewal proof also checks the provider reference, unlike generic observation facts.
@@ -116,7 +116,7 @@ final class DomainDecisions
             // Before the first registrar read, the customer page says Checking (RecordFamilies initial_read_pending); the staff row waits too.
             try { $first=!$pending&&!$d->last_synced_at&&(($families??\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d,app(Clock::class)->now()))['initial_read_pending']??false); }
             catch (\Throwable) { $first=false; }
-            try { $contact=OwnedDomains::owner(OwnedDomains::contacts($d)); $none=$pending?self::unread($d,$sync):($first?Missing::fills('after the first registrar read'):(Staff::can('admin.domains.manage')?self::ADD_CONTACTS:'Ask the customer to add them on the domain page')); }
+            try { $contact=OwnedDomains::owner(OwnedDomains::contacts($d)); $none=$pending?$unread:($first?Missing::fills('after the first registrar read'):(Staff::can('admin.domains.manage')?self::ADD_CONTACTS:'Ask the customer to add them on the domain page')); }
             catch (\Throwable) { $contact=null; $none=self::UNREADABLE; }
             $f['Contacts']=Facts::row($contact['name']??null,sub:$contact['email']??$none);
             $nameservers=OwnedDomains::storedNameservers($d);
@@ -149,7 +149,7 @@ final class DomainDecisions
         // An ended domain won't sync again, so it keeps its last read and shows no row without one.
         if (!self::unconfirmedRegistration($d)&&($registered||$job||$d->last_synced_at)&&(!self::ended($d)||$d->last_synced_at)) { $f['Last sync']=match(true) {
             $paused=>Facts::row('Paused',sub:'Demo registrar is off while Enom Test mode is on',tone:'warning'),
-            $sync==='failed'=>Facts::row('Read stopped',tone:'danger'),
+            $sync==='failed'=>Facts::row($read->nextCheck!==null?self::COULDNT_READ:'Read stopped',tone:'danger'),
             default=>['at'=>$d->last_synced_at?->getTimestamp(),...Facts::row($d->last_synced_at ? StaffTime::at($d->last_synced_at->getTimestamp()) : null,
                 sub:$job&&HoldingObservationWork::reading($job,app(Clock::class)->now()->getTimestamp())
                     ?($d->last_synced_at?'Syncing now':Missing::fills('when this sync finishes'))
@@ -267,7 +267,7 @@ final class DomainDecisions
                 continue;
             }
             $fact=$f[$row];
-            if ($code==='observation_review'&&(str_ends_with((string)$fact['sub'],'Stopped until resumed.')||($resumeNotice&&$fact['value']==='Read stopped'))) { continue; }
+            if ($code==='observation_review'&&(str_ends_with((string)$fact['sub'],'Stopped until resumed.')||($resumeNotice&&in_array($fact['value'],['Read stopped',self::COULDNT_READ],true)))) { continue; }
             if ($fact['sub']!==null&&$fact['sub']!==$cause) { $fact['plain']??=StaffDomainStatus::sentence($fact['sub']); }
             $fact['sub']=$fact['sub']===null||$fact['sub']===$cause?$cause:StaffDomainStatus::sentence($fact['sub']).' '.$cause;
             $fact['tone']=$fact['tone']==='danger'?'danger':$tone; $fact['alert']=true;
@@ -291,21 +291,42 @@ final class DomainDecisions
         if ($inputs['late']) { return StaffDomainStatus::late($shared); }
         return StaffDomainStatus::for($shared,$state,$d,$op,$inputs['alerts'],$inputs['renewal'],$inputs['waiting'],$inputs['orders_off']??false,$inputs['accounts']??null,$inputs['release']??null);
     }
-    /** The list's status tone. A stopped sync or a missing registrar account is a job for staff, as in the domain's head. */
-    public static function listTone(array $status, ?string $sync, bool $noAccount=false): string
-    { return $status['tone']==='success'&&($sync==='failed'||$noAccount)?'warning':$status['tone']; }
+    /** The domain's own state word, the same in the list's Status column and the domain page head (P-STA-11, P-JOB-1).
+     * A sync problem or a missing account is a job: the Note and the page notice say it, never the state. */
+    public static function state(array $status): State
+    { return State::tryFrom((string)($status['key']??''))??State::UnderReview; }
     /** The status reason, then the staff step, as sentences. */
     public static function statusLine(array $status): ?string
     { return implode(' ',array_map(StaffDomainStatus::sentence(...),array_filter([$status['reason'],$status['step']])))?:null; }
-    /** The Note in the Domains list: the status line, or what a sync problem needs. A stopped sync is amber (listTone), so the note always says it. $act: staff have a job here.
-     * The Registrar column is hidden by default, so a missing registrar account leads the note.
-     * @return array{text:?string,act:bool} */
-    public static function note(array $status, ?string $sync, bool $noAccount=false, ?Domain $d=null): array
+    /** The Note in the Domains list: the status line, or what a sync problem needs. $act: staff have a job here, so the note is amber.
+     * 'next': when a failed read this note gives the reason for reads again by itself, a time the list shows after it.
+     * The Registrar column is hidden by default, so a missing registrar account leads the note. $read: the domain's read state, else read here.
+     * @return array{text:?string,act:bool,next:?int} */
+    public static function note(array $status, ?string $sync, bool $noAccount=false, ?Domain $d=null, ?ReadState $read=null): array
     {
-        if ($noAccount) { $note=self::note($status,$sync,d:$d); return ['text'=>trim(self::NO_ACCOUNT.' '.$note['text']),'act'=>true]; }
+        $line=self::statusLine($status); $retry=self::retry($sync,$noAccount,$d,$read);
+        $act=self::acts($status,$sync,$noAccount,$retry!==null);
+        // A daily retry needs nothing from staff, so the row's own step stays first.
+        $text=match(true) { $line!==null=>$sync==='failed'&&!str_contains($line,'Sync ')&&$retry===null?'Sync stopped. '.$line:$line,
+            $retry!==null=>$retry->reason,$sync==='failed'=>'Sync stopped. '.self::stoppedStep($d,' on the domain'),
+            $sync==='paused'=>'Sync paused.',default=>null };
+        return ['text'=>$noAccount?trim(self::NO_ACCOUNT.' '.$text):$text,'act'=>$act,'next'=>$line===null?$retry?->nextCheck:null];
+    }
+    /** Whether the Note asks staff to act (note()'s act), without its words: the Needs attention filter and count read only this. */
+    public static function act(array $status, ?string $sync, bool $noAccount=false, ?Domain $d=null, ?ReadState $read=null): bool
+    { return self::acts($status,$sync,$noAccount,self::retry($sync,$noAccount,$d,$read)!==null); }
+    /** $retries: a stopped sync retries daily, which needs nothing from staff. */
+    private static function acts(array $status, ?string $sync, bool $noAccount, bool $retries): bool
+    {
+        if ($noAccount) { return true; }
         $line=self::statusLine($status);
-        if ($line!==null) { return $sync==='failed'&&!str_contains($line,'Sync ')?['text'=>'Sync stopped. '.$line,'act'=>true]:['text'=>$line,'act'=>$status['act']]; }
-        return match($sync) { 'failed'=>['text'=>'Sync stopped. '.self::stoppedStep($d,' on the domain'),'act'=>true],'paused'=>['text'=>'Sync paused.','act'=>false],default=>['text'=>null,'act'=>false] };
+        return match(true) { $line!==null=>$sync==='failed'&&!str_contains($line,'Sync ')&&!$retries||$status['act'], $retries=>false, default=>$sync==='failed' };
+    }
+    /** The read state of a stopped sync that reads again daily by itself. With no account nothing reads again, so a missing account adds no row query. */
+    private static function retry(?string $sync, bool $noAccount, ?Domain $d, ?ReadState $read): ?ReadState
+    {
+        if ($noAccount||$sync!=='failed'||$d===null) { return null; }
+        $read??=ReadStates::read($d); return $read->nextCheck===null?null:$read;
     }
     public const ADD_CONTACTS='Add them with Edit';
     /** While changes are on hold, Contacts' Missing says what comes before Edit, not just Edit. */
@@ -368,17 +389,19 @@ final class DomainDecisions
         if (self::ended($d)||$d->status==='departed') { return null; }
         if(!$accountLoaded){$account??=self::account($d);}
         if ($account&&DemoData::syncPaused($d,$account)) { return 'paused'; }
-        return !self::unconfirmedRegistration($d)&&($stopped??isset(ObservationRecords::stoppedIds(collect([$d]))[$d->id]))?'failed':null;
+        return !self::unconfirmedRegistration($d)&&($stopped??ReadStates::read($d)->stopped)?'failed':null;
     }
     /** A value the last registrar read left out. The staff domain page says it once, above the sheet, when the read is late. */
     public const NOT_RETURNED='Registrar did not return it. Check the domain at the registrar.';
-    /** Why a value read from the registrar is Missing. */
-    public static function unread(Domain $d, ?string $sync): string
+    /** Why a value read from the registrar is Missing: after a stopped sync, what failed while it reads again daily, else the step. */
+    public static function unread(Domain $d, ?string $sync, ReadState $read): string
     {
-        return $d->adoptionPending()?Missing::fills('after import'):match($sync) {'paused'=>Missing::fills('when sync resumes'),'failed'=>'Sync stopped. '.self::stoppedStep($d),
+        return $d->adoptionPending()?Missing::fills('after import'):match($sync) {'paused'=>Missing::fills('when sync resumes'),'failed'=>$read->nextCheck!==null?$read->reason:'Sync stopped. '.self::stoppedStep($d),
             default=>$d->last_synced_at?self::NOT_RETURNED:Missing::fills('within a day')};
     }
     private const ASK_RESUME='Ask staff who can resume sync.';
+    /** The Last sync value while a stopped read retries daily. The page drops it under the read notice, as it drops Read stopped. */
+    public const COULDNT_READ="Couldn't read";
     /** The step for a stopped sync off the page notice, chosen as restart() does: Sync now when the page shows it, else Resume sync, else who can. */
     private static function stoppedStep(?Domain $d, string $where=''): string
     { return $d!==null&&self::syncNow($d)?'Use Sync now'.$where.'.':(self::canResume()?'Use Resume sync'.$where.'.':self::ASK_RESUME); }

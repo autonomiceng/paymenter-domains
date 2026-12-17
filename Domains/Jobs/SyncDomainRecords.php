@@ -96,16 +96,22 @@ final class SyncDomainRecords implements ShouldQueue,ShouldBeUnique
                     if (!HoldingObservationWork::ownsManual($work,$claim,$clock->now())) { $lost=true; throw new ReadDeferred('Manual read lease lost.'); }
                 };
                 $before=self::recordFacts($d);
-                $result=$observer->run($this->domain,$this->generation,$this->fingerprint,readRecords:true,current:$current);
+                $credential=null;
+                try{$result=$observer->run($this->domain,$this->generation,$this->fingerprint,readRecords:true,current:$current,attempted:static function(?string $revision)use(&$credential):void{$credential=$revision;});}
+                catch(\Throwable $error){
+                    // While record checks are closed a failed lookup is thrown instead of returned. It still counts as a failed read.
+                    $code=ReadFailure::code($error);if(!$lost&&in_array($code,HoldingReadRetry::TRANSIENT,true)){HoldingReadRetry::completedManually($d,$code,$claim,$credential);}
+                    throw $error;
+                }
                 if($this->departure){$this->departure=false;app(\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::class)->registry($d->fresh());}
+                if($result!=='read_deferred'){HoldingReadRetry::completedManually($d,$result,$claim,$credential);}
                 if ($result==='records_disabled') { $this->notice('Records not read','Record checks are paused or not set up for this registrar account. Check the DNS, nameservers and contacts row on the registrar account page, then use '.$retryAction.'.'); return; }
                 $failed=ObservationRecords::held($d->refresh())||in_array($result,ReadFailure::CODES,true)||$result==='read_deferred';
-                if($result==='refreshed'){HoldingReadRetry::completedManually($d,claim:$claim);}
                 $retry=HoldingReadRetry::status($d);
                 if($failed&&HoldingReadRetry::retryableHold($d)&&!$retry['read_stopped']&&$retry['next_read']!==null){
                     $this->notice('Sync retry scheduled','Some settings could not be read; sync will retry automatically.');return;
                 }
-                if ($result==='domain_not_in_account') { HoldingReadRetry::completedManually($d,$result,$claim); $this->notice("Couldn't read all records",'Domain is not in the registrar account. Check the assigned account or complete the transfer there, then use '.$again.'.'); return; }
+                if ($result==='domain_not_in_account') { $this->notice("Couldn't read all records",'Domain is not in the registrar account. Check the assigned account or complete the transfer there, then use '.$again.'.'); return; }
                 if (!$failed&&$result!=='refreshed') { $this->notice('Sync needs a check','The registrar read finished, but its facts differ from the saved domain. Check the domain and its open request.'); return; }
                 if ($failed) { $this->notice("Couldn't read all records",ObservationRecords::limitNotice($d)??'Open the domain and check the sync notice, then try '.$retryAction.'.'); }
                 else {

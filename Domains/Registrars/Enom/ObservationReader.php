@@ -50,7 +50,7 @@ final class ObservationReader implements ReadPort
             $facts=['locked'=>$locked,'auto_renew'=>$auto,'privacy'=>$privacy['enabled']];
             $out['settings']['flags']=['state'=>in_array(null,$facts,true)?'partial':'complete','facts'=>$facts];
         } catch (ReadDeferred|EnomTestCallLimit $e) { throw $e; }
-        catch (\Throwable $e) { $out['failure_code']=ReadFailure::code($e);$out['failed_family']=$family; }
+        catch (\Throwable $e) { $out['failure_code']=ReadFailure::code($e);$out['failure_detail']=ReadFailure::detail($e);$out['failed_family']=$family; }
         return $out;
     }
     private function get(ManagementRequest $r,RequestContext $c,R $command): ProtocolResult

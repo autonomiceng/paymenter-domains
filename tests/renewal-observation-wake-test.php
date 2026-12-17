@@ -34,7 +34,7 @@ foreach (['expiry','hard-stop','foreign-facts','other-drift','record-hold','fore
             same(false,$d->fresh()->observation['drift'],'Confirmed renewal recomputes expiry drift');
             $job=HoldingObservationWork::current($d)->sole();
             same(null,$job->safe_code,'Expiry-only budget stop wakes');
-            same(4,(int)$job->tries,'Only one additional attempted read is available');
+            same(0,(int)$job->tries,'The woken read keeps the normal retries');
             same($clock->now()->getTimestamp(),(int)$job->due_at,'Read is due now');
             $once=json_encode($job);$completion->run($op->id);
             same($once,json_encode(HoldingObservationWork::current($d)->sole()),'Repeated completion cannot requeue again');

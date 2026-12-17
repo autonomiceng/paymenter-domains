@@ -27,7 +27,12 @@ final class Fact
         $text = trim((string) $value);
         return $text === '' ? null : new self('text', $text);
     }
-    public static function count(int $count): self { return new self('count', number_format($count)); }
+    /** @param ?string $label Label before the number, as a time's: "Attempts 7." */
+    public static function count(int $count, ?string $label = null): self
+    {
+        if ($label !== null && (trim($label) === '' || self::isWord(trim($label)))) { throw new \InvalidArgumentException('A count label is a few words, never a state or plain word.'); }
+        return new self('count', number_format($count), label: $label === null ? null : trim($label));
+    }
     public static function money(?string $decimal, string $currency = 'USD', bool $code = false): ?self
     { return self::moneyText(MoneyDisplay::exact($decimal, $currency, $code)); }
     public static function moneyText(?string $text): ?self

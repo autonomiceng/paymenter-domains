@@ -10,24 +10,42 @@ final class ReadProjection
 {
     public static function failure(Domain $d, array $job): array
     {
+        [$failure,$hold,$family]=self::current($d);
+        $time=static fn($at)=>is_int($at)?$at:strtotime($at??'');
+        $current=$hold??$failure; $when=max($time($job['read_failed_at']??null),$time($current['at']??null));
+        $read=self::cause($d,$job['read_code'],$job['read_cause']??null,($job['read_retry_at']??null)!==null);
+        // An unexpected error's class and place (ReadFailure::detail). A closed code adds nothing to the reason staff read.
+        $error=$current['detail']??null;
+        return ['read_failed_at'=>$when?gmdate(DATE_ATOM,$when):null,'failed_family'=>$family,'read_cause'=>$read['reason'],'hold_reason'=>$hold['reason']??null,
+            'primary'=>$failure!==null&&$hold===null,'read_error'=>is_string($error)?$error:null,'failure_code'=>$read['code']];
+    }
+    /** What failed and the one reason every reader gets for it, staff and customers alike (P-STA-7), from saved data and the work's own code and
+     * cause (HoldingReadRetry). It carries no time. $retries: the work reads again daily by itself, so it did not stop.
+     * @return array{code:?string,reason:?string} */
+    public static function cause(Domain $d, ?string $workCode, ?string $workCause, bool $retries): array
+    {
+        [$failure,$hold,$family]=self::current($d); $code=($hold??$failure)['code']??$workCode;
+        $reason=match(true) {
+            $workCode&&!in_array($workCode,['records_incomplete','read_failed','read_deadline','read_no_evidence','read_exception'],true)=>$workCause,
+            $family!==null&&$retries=>"Couldn't read ".self::family($family).' from the registrar.',
+            $family!==null=>'The check stopped at '.self::family($family).'.',
+            $code==='read_deadline'=>'The registrar read timed out.',
+            $code==='read_failed'||$failure!==null&&$hold===null=>'The registrar read failed.',
+            $hold!==null=>'The registrar read didn’t finish.',
+            default=>$workCause,
+        };
+        return ['code'=>is_string($code)?$code:null,'reason'=>$reason];
+    }
+    /** This identity's primary read failure, the record hold when it is newer, and the family that hold failed at.
+     * @return array{0:?array,1:?array,2:?string} */
+    private static function current(Domain $d): array
+    {
         $failure=$d->observation['record_failure']??null;
         if (($failure['identity']??null)!==ObservationRecords::identity($d)) { $failure=null; }
         $hold=ObservationRecords::held($d)?$d->observation['record_hold']:null;
         $time=static fn($at)=>is_int($at)?$at:strtotime($at??'');
         if ($failure && (!$hold || $time($failure['at']??null)>=$time($hold['at']??null))) { $hold=null; }
-        $reason=$hold['reason']??null; $family=$hold['family']??($reason==='glue_unavailable'?'glue':null);
-        $current=$hold??$failure; $primary=$failure!==null&&$hold===null;
-        $code=$current['code']??$job['read_code'];
-        $when=max($time($job['read_failed_at']??null),$time($current['at']??null));
-        $cause=match(true) {
-            $job['read_code']&&!in_array($job['read_code'],['records_incomplete','read_failed','read_deadline','read_no_evidence','read_exception'],true)=>$job['read_cause'],
-            $family!==null=>'The check stopped at '.self::family($family).'.',
-            $code==='read_deadline'=>'The registrar read timed out.',
-            $code==='read_failed'||$primary=>'The registrar read failed.',
-            $hold!==null=>'The registrar read didn’t finish.',
-            default=>$job['read_cause']??null,
-        };
-        return ['read_failed_at'=>$when?gmdate(DATE_ATOM,$when):null,'failed_family'=>$family,'read_cause'=>$cause,'hold_reason'=>$reason,'primary'=>$primary];
+        return [$failure,$hold,$hold['family']??(($hold['reason']??null)==='glue_unavailable'?'glue':null)];
     }
     public static function family(string $kind): string
     {
