@@ -117,6 +117,11 @@ expect(array_filter($problems, static fn ($c) => $c['fix'] === '') === [], 'Ever
 expect(is_int($facts['refresh_units']), 'Readiness counts the next refresh reads');
 same(['ok'], array_column(array_filter($facts['checks'], static fn ($c) => $c['check'] === 'dns_tools'), 'status'), 'Readiness checks the DNS tools setting prepare turns on');
 same(['com'], array_column($facts['endings'], 'ending'), 'Readiness reads the ending the account sells');
+// Current facts that rule out registration leave no storefront offer, so readiness and refresh stop waiting on the ending.
+$com = Tld::where(['server_id' => $server, 'tld' => 'com'])->sole(); $comFacts = $com->catalogue_facts;
+$com->update(['catalogue_facts' => \Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::json([...json_decode($comFacts, true), 'autoRenewOnly' => true])]);
+same([], array_column($readiness()[1]['endings'], 'ending'), 'Readiness leaves out .com once its facts allow automatic renewal only');
+$com->update(['catalogue_facts' => $comFacts]);
 
 // Stopped renewals end sales of .com by the catalogue's sold rule even though its seller still takes registrations.
 $binding = AccountBindings::binding($account);

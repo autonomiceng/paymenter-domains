@@ -7,11 +7,12 @@ use App\Models\User;
 use Illuminate\Support\Facades\{Auth, DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, OfferScheduler, OfferState, SalesSetup, SalesSetupDraft, StaffCatalogue, TermSupport};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, SalesPolicy, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, RegistrarRegistry};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, Storefront};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, SiteDnsDefault, Storefront};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
@@ -39,16 +40,22 @@ final class TestSetup
         Auth::setUser($staff);
     }
 
-    /** Endings this account sells now, by the catalogue's sold rule; no provider reads. */
+    /**
+     * Endings this account sells now, by the catalogue's sold rule; no provider reads. An ending whose current registrar
+     * facts rule out registration has no storefront offer to check, so it is left out until its facts change.
+     */
     public function selected(): array
     {
         $b = $this->binding;
         $policies = DB::table('domains_sales_policies')->where(['server_id' => $this->server, 'account_fingerprint' => $b->fingerprint, 'registrar_key' => $b->registrarKey])
             ->where(static fn ($q) => $q->where('register_enabled', true)->orWhere('transfer_enabled', true))->orderBy('id')->get()->keyBy('tld');
         $defaults = OfferState::decode(Account::where('server_id', $this->server)->value('catalogue_defaults'));
+        [$now, $dns] = [app(Clock::class)->now(), SiteDnsDefault::serves($b->registrarKey)];
         return Tld::where(['server_id' => $this->server, 'registrar_key' => $b->registrarKey, 'account_fingerprint' => $b->fingerprint])
             ->whereIn('tld', $policies->keys())->orderBy('id')->get()
-            ->filter(static fn (Tld $tld) => OfferState::sold($b, $tld, $defaults, $policies[$tld->tld]))->pluck('tld')->values()->all();
+            ->filter(static fn (Tld $tld) => OfferState::sold($b, $tld, $defaults, $policies[$tld->tld])
+                && OfferTerms::termsBlock(OfferState::facts($tld->catalogue_facts), $b->registrarKey, $tld->tld, true, TermSupport::MAX_YEARS, false, $now, $dns) === null)
+            ->pluck('tld')->values()->all();
     }
 
     /** Estimated provider reads for the next refresh: facts that expire while it runs add reads not counted here. */
