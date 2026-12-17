@@ -109,27 +109,40 @@ final class TestSetup
      * after turning on TEST transfers. Endings this account already sells are widened, not skipped, so a rerun restores
      * the full catalogue. An ending whose terms refuse transfers sells registration alone. Set up sales refuses an
      * unpriced ending or one the registrar facts rule out; each stays listed with the reason staff see. No provider
-     * reads: the catalogue worker reads the facts each new sale lacks. A TLD that a live account also offers is refused
-     * before any write, because publishing it would requote the live offer too.
+     * reads: the catalogue worker reads the facts each new sale lacks.
      */
     public function sellAll(): array
     {
         $this->requireRights(self::SELL_ACTIONS);
-        if (!RegistrarRegistry::settings($this->binding)->purchaseAccepted('transfer')) {
-            $this->write('test_transfer', ['accept' => true, 'verified' => true], reason: 'Sell the full '.$this->label().' catalogue');
-        }
+        $setup = SalesSetup::routed() ?? throw new \DomainException('The catalogue is not active. Finish Domains installation first');
+        return $this->applySale($setup, $this->salePlan());
+    }
+
+    /**
+     * The whole sale, decided before any write: the endings to sell, the endings another account sells, and the refusals.
+     * Set up sales republishes every offer of a TLD it changes, so a feed TLD a live account also offers is refused first,
+     * whoever sells it.
+     */
+    private function salePlan(): array
+    {
         $b = $this->binding;
         $feed = Tld::where(['server_id' => $this->server, 'registrar_key' => $b->registrarKey, 'account_fingerprint' => $b->fingerprint])->orderBy('tld')->pluck('tld')->all();
+        $live = Tld::whereIn('server_id', Account::where('environment', '!=', 'test')->select('server_id'))->whereIn('tld', $feed)->distinct()->pluck('tld')->all();
         $sellers = SalesPolicy::whereIn('tld', $feed)->pluck('server_id', 'tld');
-        $mine = array_values(array_filter($feed, fn (string $tld): bool => (int) ($sellers[$tld] ?? $this->server) === $this->server));
-        // Set up sales republishes every offer of a TLD it changes, so a TLD a live account also offers is left alone.
-        $live = Tld::whereIn('server_id', Account::where('environment', '!=', 'test')->select('server_id'))->whereIn('tld', $mine)->distinct()->pluck('tld')->all();
-        $mine = array_values(array_diff($mine, $live));
-        $out = ['saved' => [], 'unchanged' => [], 'other_seller' => array_values(array_diff($feed, $mine, $live)),
-            'refused' => array_fill_keys($live, self::LIVE_OFFER)];
-        $setup = SalesSetup::routed() ?? throw new \DomainException('The catalogue is not active. Finish Domains installation first');
+        $open = array_diff($feed, $live);
+        $sell = array_values(array_filter($open, fn (string $tld): bool => (int) ($sellers[$tld] ?? $this->server) === $this->server));
+        return ['sell' => $sell, 'other_seller' => array_values(array_diff($open, $sell)), 'refused' => array_fill_keys($live, self::LIVE_OFFER)];
+    }
+
+    /** Makes the plan's writes. With nothing to sell, TEST transfers and the staff history stay as they are. */
+    private function applySale(SalesSetup $setup, array $plan): array
+    {
+        $out = ['saved' => [], 'unchanged' => [], 'other_seller' => $plan['other_seller'], 'refused' => $plan['refused']];
+        if ($plan['sell'] !== [] && !RegistrarRegistry::settings($this->binding)->purchaseAccepted('transfer')) {
+            $this->write('test_transfer', ['accept' => true, 'verified' => true], reason: 'Sell the full '.$this->label().' catalogue');
+        }
         $registerOnly = [];
-        foreach (array_chunk($mine, self::SALES_BATCH) as $batch) { $registerOnly = [...$registerOnly, ...$this->sell($setup, $batch, true, $out)]; }
+        foreach (array_chunk($plan['sell'], self::SALES_BATCH) as $batch) { $registerOnly = [...$registerOnly, ...$this->sell($setup, $batch, true, $out)]; }
         foreach (array_chunk($registerOnly, self::SALES_BATCH) as $batch) { $this->sell($setup, $batch, false, $out); }
         ksort($out['refused']);
         return $out;

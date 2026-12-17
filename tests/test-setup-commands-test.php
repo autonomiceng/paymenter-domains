@@ -7,10 +7,13 @@ declare(strict_types=1);
 // full catalogue widens what an account sells.
 require __DIR__.'/Support/current-catalogue.php';
 use App\Models\{Role, Server, User};
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\{DB, Schema};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, Context, Edit, Intent, Query, StaffCatalogue};
 use Paymenter\Extensions\Servers\Domains\Tests\Console\{TestCatalogue, TestConfigure, TestEnroll, TestPrepare, TestProof, TestReadiness};
+use Paymenter\Extensions\Servers\Domains\Audit\Audit;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TestSetup;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, DnsTemplate, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{RegistrarFactories, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
@@ -202,23 +205,29 @@ $transfers = static fn (Account $account): bool => RegistrarRegistry::settings(A
 $writes->run(new StaffSettingsReview((int) $staff->id, (int) $fresh->id, null, 'test_transfer', StaffSettingsReview::ticket((int) $staff->id,
     (int) $fresh->id, null, 'test_transfer', StaffSettingsReview::stamp((int) $fresh->id, null)), 'Synthetic transfers off'), ['accept' => false]);
 same([[true, false, 1], false], [$sale($fresh, 'net'), $transfers($ote)], 'Prepare sold .net for one-year registration and transfers are off');
-// A .net offer on the live account on this site keeps .net untouched: publishing it would requote the live offer.
+// A retained site with TEST transfers off, where a live account also offers every TEST ending: .net, which NameSilo TEST
+// sells, and .org, which the live account sells. Nothing is sold, so prices, settings and staff history stay as they are,
+// and both endings give the live reason, not "sold by another account".
 $liveAccount = Account::where('server_id', $live->id)->sole();
-$liveNet = Tld::where(['server_id' => $fresh->id, 'tld' => 'net'])->sole()->replicate()->fill(['server_id' => $live->id, 'registrar_key' => 'enom',
-    'account_fingerprint' => $liveAccount->account_fingerprint]);
-$liveNet->save();
-$livePrice = (array) DB::table('domains_prices')->where(['server_id' => $fresh->id, 'tld' => 'net'])->orderBy('id')->first();
-$livePrice = DB::table('domains_prices')->insertGetId([...array_diff_key($livePrice, ['id' => 0]), 'server_id' => $live->id, 'registrar_key' => 'enom',
-    'account_fingerprint' => $liveAccount->account_fingerprint]);
-$liveRevisions = static fn (): array => [DB::table('domains_prices')->where('id', $livePrice)->value('revision'), $liveNet->fresh()->catalogue_revision];
-$revisions = $liveRevisions();
+$liveOffer = ['server_id' => $live->id, 'registrar_key' => 'enom', 'account_fingerprint' => $liveAccount->account_fingerprint];
+$copy = static fn (Model $row, array $fill): Model => tap($row->replicate()->forceFill($fill))->save();
+$netTld = Tld::where(['server_id' => $fresh->id, 'tld' => 'net'])->sole();
+$overlap = [$liveNet = $copy($netTld, $liveOffer), $copy($netTld, ['tld' => 'org']), $copy($netTld, ['tld' => 'org'] + $liveOffer)];
+$copyRow = static fn (string $table, array $fill): int => DB::table($table)->insertGetId([...array_diff_key((array) DB::table($table)
+    ->where(['server_id' => $fresh->id, 'tld' => 'net'])->orderBy('id')->first(), ['id' => 0]), ...$fill]);
+$livePolicy = $copyRow('domains_sales_policies', ['tld' => 'org'] + $liveOffer);
+$livePrice = $copyRow('domains_prices', $liveOffer);
+$untouched = static fn (): array => [$sale($fresh, 'net'), $transfers($ote), DB::table('domains_prices')->where('id', $livePrice)->value('revision'),
+    $liveNet->fresh()->catalogue_revision, $state(), DB::table(Audit::TABLE)->count()];
+$before = $untouched();
 [$code, $out] = $run(TestCatalogue::class, $enroll);
-same([[true, false, 1], $revisions], [$sale($fresh, 'net'), $liveRevisions()], '.net and the live offer\'s price revisions stay as they were');
-$sold = json_decode($out, true, flags: JSON_THROW_ON_ERROR);
-same([0, 0, ['net'], true], [$code, $sold['saved'], array_keys($sold['refused']), str_contains($sold['refused']['net'], 'live registrar account')],
-    'The full catalogue lists .net, which a live account also offers, with the reason: '.$out);
+same($before, $untouched(), 'TEST transfers, settings, staff history and both .net offers stay as they were');
+same([0, 0, 0, ['net' => TestSetup::LIVE_OFFER, 'org' => TestSetup::LIVE_OFFER]],
+    [$code, ...array_values(array_intersect_key(json_decode($out, true, flags: JSON_THROW_ON_ERROR), array_flip(['saved', 'other_seller', 'refused'])))],
+    'The full catalogue refuses .net and .org because a live account also offers them: '.$out);
+DB::table('domains_sales_policies')->where('id', $livePolicy)->delete();
 DB::table('domains_prices')->where('id', $livePrice)->delete();
-$liveNet->delete();
+foreach ($overlap as $row) { $row->delete(); }
 [$code, $out] = $run(TestCatalogue::class, $enroll);
 same([0, ['server_id' => (int) $fresh->id, 'registrar' => 'namesilo', 'saved' => 1, 'unchanged' => 0, 'other_seller' => 0, 'refused' => []]],
     [$code, json_decode($out, true, flags: JSON_THROW_ON_ERROR)], 'The full catalogue saves .net: '.$out);
