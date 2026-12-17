@@ -25,11 +25,11 @@ final class DomainQueries
     }
     /** Rows whose visible Note asks staff to act, including a stopped sync or a missing account without an alert row.
      * The account page's count, the Open alerts filter and the menu badge all use this one rule.
-     * It asks only whether staff must act, so it reads a fixed number of queries per 200 rows (StaffDomainInputs $release), plus a
-     * retry check for each stopped sync: one that reads again daily by itself needs no one (DomainDecisions::retrying). */
+     * It asks only whether staff must act (DomainDecisions::act), so it reads a fixed number of queries per 200 rows (StaffDomainInputs $release),
+     * daily sync retries included: a stopped sync that reads again daily by itself needs no one. */
     public static function alerting(Builder $q): Builder
     {
-        return self::rows($q,fn(array $status,array $inputs,Domain $d)=>DomainDecisions::note($status,$inputs['sync'],$inputs['no_account'],$d)['act'],release:true);
+        return self::rows($q,fn(array $status,array $inputs,Domain $d)=>DomainDecisions::act($status,$inputs['sync'],$inputs['no_account'],$d,$inputs['retries']),release:true);
     }
     /** Rows whose staff status (DomainDecisions::status) and its inputs pass $keep. */
     private static function rows(Builder $q, \Closure $keep, ?array $ordersOff=null, bool $release=false): Builder

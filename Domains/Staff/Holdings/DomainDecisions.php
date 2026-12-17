@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingReadRetry,ReadProjection};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingReadRetry,ReadProjection,ReadRetries};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainNotices,Facts,RegistrarFacts,StaffDomainInputs,StaffDomainStatus};
@@ -235,9 +235,10 @@ final class DomainDecisions
             return $account!==null&&!\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::on(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account));
         } catch (\Exception) { return false; }
     }
-    /** Safe cause text shared by the domain page and the list. Unknown saved kinds still need review. With the domain, a stopped sync names the control these staff have. */
-    public static function alertCause(string $code, ?Domain $d=null): string
-    { if($code==='departure_review'&&$d){$a=\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::attention($d,app(Clock::class)->now()->getTimestamp());return ($a['state']==='delayed'?'Delayed. ':'').'Check the departure. Not in our registrar account. Expires '.(\Paymenter\Extensions\Servers\Domains\Presentation\Fact::day($a['expiry'])?->text??'unknown').'.';} return $code==='observation_review'?self::stoppedSync($d):(ObligationAlerts::LABELS[$code]??'Domain alert needs review.'); }
+    /** Safe cause text shared by the domain page and the list. Unknown saved kinds still need review. With the domain, a stopped sync names the control these staff have.
+     * $retries: the page's daily retries (StaffDomainInputs), else the domain reads its own. */
+    public static function alertCause(string $code, ?Domain $d=null, ?ReadRetries $retries=null): string
+    { if($code==='departure_review'&&$d){$a=\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::attention($d,app(Clock::class)->now()->getTimestamp());return ($a['state']==='delayed'?'Delayed. ':'').'Check the departure. Not in our registrar account. Expires '.(\Paymenter\Extensions\Servers\Domains\Presentation\Fact::day($a['expiry'])?->text??'unknown').'.';} return $code==='observation_review'?self::stoppedSync($d,retries:$retries):(ObligationAlerts::LABELS[$code]??'Domain alert needs review.'); }
     /** Puts each cause under its row, collecting causes without a row on the Open alerts row. */
     private static function alerts(Domain $d, array $f, array|false|null $notice, ?string $shownAlert): array
     {
@@ -250,7 +251,7 @@ final class DomainDecisions
         foreach (array_unique(array_column($rows,'code')) as $code) {
             // A request beside a stopped read and a late payment each have their own notice.
             if ($code===$shownAlert||$code==='acquisition_late_money'||$code==='observation_review'&&self::unconfirmedRegistration($d)) { continue; }
-            [$row,$tone]=self::ALERTS[$code]??[null,'warning']; $cause=self::alertCause($code,$d);
+            [$row,$tone]=self::ALERTS[$code]??[null,'warning']; $cause=self::alertCause($code,$d,$inputs['retries']);
             // The row sends staff to the same place the head would.
             $request=in_array($code,['operation_review','held_obligation'],true)?array_values(array_filter($rows,fn(array $a)=>$a['code']===$code&&$a['request']!==null))[0]['request']??null:null;
             if ($request!==null) {
@@ -289,7 +290,7 @@ final class DomainDecisions
         [$state,$reason]=OwnedDomains::orderStatus(DomainStates::managed($d,$op,BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'),app(Clock::class)->now()),(bool)$inputs['off']),$d,$order);
         $shared=['key'=>DomainStatus::key($state),...DomainStatus::for($state,$reason)];
         if ($inputs['late']) { return StaffDomainStatus::late($shared); }
-        return StaffDomainStatus::for($shared,$state,$d,$op,$inputs['alerts'],$inputs['renewal'],$inputs['waiting'],$inputs['orders_off']??false,$inputs['accounts']??null,$inputs['release']??null);
+        return StaffDomainStatus::for($shared,$state,$d,$op,$inputs['alerts'],$inputs['renewal'],$inputs['waiting'],$inputs['orders_off']??false,$inputs['accounts']??null,$inputs['release']??null,$inputs['retries']??null);
     }
     /** The domain's own state word, the same in the list's Status column and the domain page head (P-STA-11, P-JOB-1).
      * A sync problem or a missing account is a job: the Note and the page notice say it, never the state. */
@@ -299,18 +300,31 @@ final class DomainDecisions
     public static function statusLine(array $status): ?string
     { return implode(' ',array_map(StaffDomainStatus::sentence(...),array_filter([$status['reason'],$status['step']])))?:null; }
     /** The Note in the Domains list: the status line, or what a sync problem needs. $act: staff have a job here, so the note is amber.
-     * The Registrar column is hidden by default, so a missing registrar account leads the note.
+     * The Registrar column is hidden by default, so a missing registrar account leads the note. $retries: the page's daily retries (StaffDomainInputs).
      * @return array{text:?string,act:bool} */
-    public static function note(array $status, ?string $sync, bool $noAccount=false, ?Domain $d=null): array
+    public static function note(array $status, ?string $sync, bool $noAccount=false, ?Domain $d=null, ?ReadRetries $retries=null): array
     {
-        // With no account nothing reads again, so a missing account adds no row query and leads the note.
-        $line=self::statusLine($status); $retry=!$noAccount&&$sync==='failed'&&$d!==null?self::retrying($d):null;
+        $line=self::statusLine($status); $retry=self::retry($sync,$noAccount,$d,$retries);
+        $act=self::acts($status,$sync,$noAccount,$retry!==null);
         // A daily retry needs nothing from staff, so the row's own step stays first.
-        $note=match(true) { $line!==null=>$sync==='failed'&&!str_contains($line,'Sync ')&&$retry===null?['text'=>'Sync stopped. '.$line,'act'=>true]:['text'=>$line,'act'=>$status['act']],
-            $retry!==null=>['text'=>$retry,'act'=>false],$sync==='failed'=>['text'=>'Sync stopped. '.self::stoppedStep($d,' on the domain'),'act'=>true],
-            $sync==='paused'=>['text'=>'Sync paused.','act'=>false],default=>['text'=>null,'act'=>false] };
-        return $noAccount?['text'=>trim(self::NO_ACCOUNT.' '.$note['text']),'act'=>true]:$note;
+        $text=match(true) { $line!==null=>$sync==='failed'&&!str_contains($line,'Sync ')&&$retry===null?'Sync stopped. '.$line:$line,
+            $retry!==null=>self::retryLine($d,$retry),$sync==='failed'=>'Sync stopped. '.self::stoppedStep($d,' on the domain'),
+            $sync==='paused'=>'Sync paused.',default=>null };
+        return ['text'=>$noAccount?trim(self::NO_ACCOUNT.' '.$text):$text,'act'=>$act];
     }
+    /** Whether the Note asks staff to act (note()'s act), without its words: the Needs attention filter and count read only this. */
+    public static function act(array $status, ?string $sync, bool $noAccount=false, ?Domain $d=null, ?ReadRetries $retries=null): bool
+    { return self::acts($status,$sync,$noAccount,self::retry($sync,$noAccount,$d,$retries)!==null); }
+    /** $retries: a stopped sync retries daily, which needs nothing from staff. */
+    private static function acts(array $status, ?string $sync, bool $noAccount, bool $retries): bool
+    {
+        if ($noAccount) { return true; }
+        $line=self::statusLine($status);
+        return match(true) { $line!==null=>$sync==='failed'&&!str_contains($line,'Sync ')&&!$retries||$status['act'], $retries=>false, default=>$sync==='failed' };
+    }
+    /** When a stopped sync on the list retries daily. With no account nothing reads again, so a missing account adds no row query. */
+    private static function retry(?string $sync, bool $noAccount, ?Domain $d, ?ReadRetries $retries): ?array
+    { return !$noAccount&&$sync==='failed'&&$d!==null?($retries?$retries->retry($d):HoldingObservationWork::retry($d)):null; }
     public const ADD_CONTACTS='Add them with Edit';
     /** While changes are on hold, Contacts' Missing says what comes before Edit, not just Edit. */
     public static function whileHeld(array $facts, ?string $first): array
@@ -388,17 +402,19 @@ final class DomainDecisions
     /** What failed and when the next check is, while a failed read or timeout retries daily on its own (HoldingObservationWork::retryAt):
      * "Sync failed at DNS records. Next check Dec 17, 2026." The one home for these words: the list Note, the page notice, alerts and
      * Missing rows read it. Null when the stop needs staff. */
-    public static function retrying(Domain $d): ?string
+    public static function retrying(Domain $d, ?ReadRetries $retries=null): ?string
+    { return ($retry=$retries?$retries->retry($d):HoldingObservationWork::retry($d))===null?null:self::retryLine($d,$retry); }
+    /** @param array{due:int,code:string} $retry */
+    private static function retryLine(Domain $d, array $retry): string
     {
-        if (($at=HoldingObservationWork::retryAt($d))===null) { return null; }
-        $read=ReadProjection::failure($d,HoldingReadRetry::status($d));
+        $read=ReadProjection::retried($d,$retry['code']);
         $what=match(true){$read['failed_family']!==null=>'Sync failed at '.ReadProjection::family($read['failed_family']).'.',
             $read['failure_code']==='read_deadline'=>'Sync timed out.',default=>'Sync failed.'};
-        return $what.' Next check '.StaffTime::day(StaffTime::local($at)).'.';
+        return $what.' Next check '.StaffTime::day(StaffTime::local($retry['due'])).'.';
     }
     /** A stopped sync and its step, or what a daily retry failed at and when it tries next. */
-    private static function stoppedSync(?Domain $d, string $where=''): string
-    { return ($d!==null?self::retrying($d):null)??'Sync stopped. '.self::stoppedStep($d,$where); }
+    private static function stoppedSync(?Domain $d, string $where='', ?ReadRetries $retries=null): string
+    { return ($d!==null?self::retrying($d,$retries):null)??'Sync stopped. '.self::stoppedStep($d,$where); }
     /** The step for a stopped sync off the page notice, chosen as restart() does: Sync now when the page shows it, else Resume sync, else who can. */
     private static function stoppedStep(?Domain $d, string $where=''): string
     { return $d!==null&&self::syncNow($d)?'Use Sync now'.$where.'.':(self::canResume()?'Use Resume sync'.$where.'.':self::ASK_RESUME); }

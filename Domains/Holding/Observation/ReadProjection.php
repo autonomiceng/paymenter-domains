@@ -10,12 +10,9 @@ final class ReadProjection
 {
     public static function failure(Domain $d, array $job): array
     {
-        $failure=$d->observation['record_failure']??null;
-        if (($failure['identity']??null)!==ObservationRecords::identity($d)) { $failure=null; }
-        $hold=ObservationRecords::held($d)?$d->observation['record_hold']:null;
+        [$failure,$hold,$family]=self::current($d);
         $time=static fn($at)=>is_int($at)?$at:strtotime($at??'');
-        if ($failure && (!$hold || $time($failure['at']??null)>=$time($hold['at']??null))) { $hold=null; }
-        $reason=$hold['reason']??null; $family=$hold['family']??($reason==='glue_unavailable'?'glue':null);
+        $reason=$hold['reason']??null;
         $current=$hold??$failure; $primary=$failure!==null&&$hold===null;
         $code=$current['code']??$job['read_code'];
         $when=max($time($job['read_failed_at']??null),$time($current['at']??null));
@@ -33,6 +30,25 @@ final class ReadProjection
         $error=$current!==null?($current['detail']??$current['code']??null):null;
         return ['read_failed_at'=>$when?gmdate(DATE_ATOM,$when):null,'failed_family'=>$family,'read_cause'=>$cause,'hold_reason'=>$reason,'primary'=>$primary,
             'read_error'=>is_string($error)?$error:null,'failure_code'=>is_string($code)?$code:null];
+    }
+    /** failure()'s failed_family and failure_code for work that retries daily (HoldingObservationWork::retry), from saved data and the
+     * work's safe code alone. @return array{failed_family:?string,failure_code:?string} */
+    public static function retried(Domain $d, string $safeCode): array
+    {
+        [$failure,$hold,$family]=self::current($d);
+        $code=($hold??$failure)['code']??HoldingReadRetry::readCode($d,$safeCode);
+        return ['failed_family'=>$family,'failure_code'=>is_string($code)?$code:null];
+    }
+    /** This identity's primary read failure, the record hold when it is newer, and the family that hold failed at.
+     * @return array{0:?array,1:?array,2:?string} */
+    private static function current(Domain $d): array
+    {
+        $failure=$d->observation['record_failure']??null;
+        if (($failure['identity']??null)!==ObservationRecords::identity($d)) { $failure=null; }
+        $hold=ObservationRecords::held($d)?$d->observation['record_hold']:null;
+        $time=static fn($at)=>is_int($at)?$at:strtotime($at??'');
+        if ($failure && (!$hold || $time($failure['at']??null)>=$time($hold['at']??null))) { $hold=null; }
+        return [$failure,$hold,$hold['family']??(($hold['reason']??null)==='glue_unavailable'?'glue':null)];
     }
     public static function family(string $kind): string
     {

@@ -106,14 +106,9 @@ class ListDomains extends RecordListPage
             }
         });
     }
-    private function status(Domain $d): array { return DomainDecisions::status($d, $this->row($d)['inputs']); }
-    private function note(Domain $d): array
-    {
-        $row = $this->row($d); $status = $this->status($d);
-        // The departure alert leads with Delayed after two days; repeating the domain reason would hide it in the short cell.
-        if (($status['alert'] ?? null) === 'departure_review') { $status['reason'] = null; }
-        return DomainDecisions::note($status, $row['sync'], $row['noAccount'], $d);
-    }
+    /** Several cells show each row's status and Note, so both are decided once per row (row()). */
+    private function status(Domain $d): array { return $this->row($d)['status']; }
+    private function note(Domain $d): array { return $this->row($d)['note']; }
     /** A registered domain without a saved expiry reads Not read yet or Couldn't read, on one line: why is on the domain page. */
     private function expires(Domain $d): ?Value
     {
@@ -134,7 +129,7 @@ class ListDomains extends RecordListPage
         return Value::plain(Plain::Off);
     }
     /** 'off': true when automatic renewal is off, null when its saved data cannot be read. 'accountOff': the account's Renewals
-     * switch is off. 'sync': DomainDecisions::sync(). 'noAccount': no registrar account matches. */
+     * switch is off. 'sync': DomainDecisions::sync(). 'noAccount': no registrar account matches. 'status' and 'note': DomainDecisions::status() and note(). */
     private function row(Domain $record): array
     {
         $records = $this->getTableRecords();
@@ -153,7 +148,12 @@ class ListDomains extends RecordListPage
                 // One switch read per account on the page, by the domain page's rule.
                 $byServer = $accounts->first(fn (Account $a) => (int) $a->server_id === (int) $d->server_id && $a->registrar_key === $d->registrar_key);
                 $off = $d->billing_managed && $byServer ? ($accountOff[$byServer->id] ??= DomainDecisions::accountRenewalsOff($d, $byServer)) : false;
-                $cached[$d->id] = ['inputs' => $inputs[$d->id], 'off' => $inputs[$d->id]['off'], 'accountOff' => $off, 'sync' => DomainDecisions::sync($d, $account, isset($stopped[$d->id]), accountLoaded: true), 'noAccount' => $account === null];
+                $sync = DomainDecisions::sync($d, $account, isset($stopped[$d->id]), accountLoaded: true);
+                $status = DomainDecisions::status($d, $inputs[$d->id]);
+                // The departure alert leads with Delayed after two days; repeating the domain reason would hide it in the short cell.
+                $noted = ($status['alert'] ?? null) === 'departure_review' ? [...$status, 'reason' => null] : $status;
+                $cached[$d->id] = ['off' => $inputs[$d->id]['off'], 'accountOff' => $off, 'sync' => $sync, 'noAccount' => $account === null, 'status' => $status,
+                    'note' => DomainDecisions::note($noted, $sync, $account === null, $d, $inputs[$d->id]['retries'])];
             }
             $this->rows[$records] = $cached;
         }

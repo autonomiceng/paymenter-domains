@@ -32,7 +32,7 @@ final class ContactProfileHold
         }
         if (!$retry && self::unanswered($op)) { return self::RETRY_UNANSWERED; }
         if ($retry || !self::unsent($op)) { return null; }
-        try{$matches=ProfileAttempt::load((int)$op->id)?->payloadDigest===OperationClaims::payloadDigest($op);}catch(\DomainException){$matches=false;}
+        try{$matches=self::row($op,false)?->payloadDigest===OperationClaims::payloadDigest($op);}catch(\DomainException){$matches=false;}
         return $matches?self::RETRY_ENDED:self::RETRY_BLOCKED;
     }
     private static function registrationHold(Operation $op): bool
@@ -86,9 +86,11 @@ final class ContactProfileHold
         } catch (\Illuminate\Database\QueryException|\Illuminate\Contracts\Encryption\DecryptException|\JsonException|\DomainException) { return false; }
     }
 
+    /** An unlocked read uses the contact step a list read for its page (SendLedger). */
     private static function row(Operation $op, bool $lock): ?ProfileAttempt
     {
         if ($lock) { Operation::whereKey($op->id)->lockForUpdate()->firstOrFail(['id']); }
+        elseif (($ledger = $op->sendLedger()) !== null) { return $ledger->profile(); }
         return ProfileAttempt::load((int) $op->id, $lock);
     }
 

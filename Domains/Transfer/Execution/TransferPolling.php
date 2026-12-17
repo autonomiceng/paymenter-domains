@@ -13,11 +13,14 @@ final class TransferPolling
         return $op->action==='transfer' && $op->acquisitionAttempt()?->sealed()
             && in_array($op->state,['pending','uncertain'],true);
     }
-    public static function ownsObservation(Domain $domain): bool
+    /** $operations: the domain's requests when a page read them, else they are read now. */
+    public static function ownsObservation(Domain $domain, ?\Illuminate\Support\Collection $operations=null): bool
     {
-        return $domain->status==='transfer_pending' && $domain->operations()->where('action','transfer')
-            ->where('authority_generation',$domain->authority_generation)->where('account_fingerprint',$domain->account_fingerprint)
-            ->get()->contains(fn($op)=>self::applies($op));
+        if ($domain->status!=='transfer_pending') { return false; }
+        $operations??=$domain->operations()->where('action','transfer')
+            ->where('authority_generation',$domain->authority_generation)->where('account_fingerprint',$domain->account_fingerprint)->get();
+        return $operations->contains(fn($op)=>$op->action==='transfer'&&$op->authority_generation===$domain->authority_generation
+            &&$op->account_fingerprint===$domain->account_fingerprint&&self::applies($op));
     }
     public static function expected(Operation $op): bool
     {

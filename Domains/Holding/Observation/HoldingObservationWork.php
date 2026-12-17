@@ -47,15 +47,20 @@ final class HoldingObservationWork
     public static function nextRead(Domain $d): ?array
     {
         if (!Schema::hasTable('domains_observation_work')) { return null; }
-        $account=Account::where('server_id',$d->server_id)->first();
-        if(!$account||!$account->processing_enabled||$account->account_fingerprint!==$d->account_fingerprint
-            ||!\App\Models\Server::whereKey($d->server_id)->where('enabled',true)->where('extension','Domains')->exists()){return null;}
+        return self::nextReadFrom($d,Account::where('server_id',$d->server_id)->first(),
+            fn():bool=>\App\Models\Server::whereKey($d->server_id)->where('enabled',true)->where('extension','Domains')->exists(),
+            fn():?object=>self::current($d,true)->orderByDesc('id')->first());
+    }
+    /** nextRead() from the domain's account, whether its server is on, and its current work, read when needed. */
+    private static function nextReadFrom(Domain $d, ?Account $account, \Closure $serverOn, \Closure $current): ?array
+    {
+        if(!$account||!$account->processing_enabled||$account->account_fingerprint!==$d->account_fingerprint||!$serverOn()){return null;}
         try {
             $binding=AccountBindings::binding($account);
             if((TestCatalogue::testDeployment($binding)||EnomLive::deployment($binding))
                 &&!EnomTestManagement::accepted($binding)){return null;}
         } catch (\Exception) { return null; }
-        $job=self::current($d,true)->orderByDesc('id')->first();
+        $job=$current();
         if ($job===null||$job->safe_code==='records_disabled') { return null; }
         $first=in_array($job->safe_code,[null,self::INITIAL_READ],true)&&(int)$job->resumes===0
             &&((int)$job->tries===0||((int)$job->tries===1&&self::reading($job,app(Clock::class)->now()->getTimestamp())));
@@ -65,17 +70,52 @@ final class HoldingObservationWork
     /** When stopped work reads again by itself, as claim() selects it: a failed read or timeout past the quick retries (HoldingReadRetry::delay),
      * whatever lookup or record hold it left. Null when the stop needs staff. The list, page notice and records line all read this. */
     public static function retryAt(Domain $d): ?int
+    { return self::retry($d)['due']??null; }
+    /** retryAt() and the safe code of the stopped work that retries. @return array{due:int,code:string}|null */
+    public static function retry(Domain $d): ?array
     {
         if (!Schema::hasTable('domains_observation_work')||!in_array($d->status,self::READ_STATUSES,true)||$d->adoptionPending()
             ||TransferPolling::ownsObservation($d)||!ObservationEligibility::allows($d)) { return null; }
         $job=self::current($d,true)->orderByDesc('id')->first();
         if (!$job||!in_array($job->safe_code,HoldingReadRetry::TRANSIENT,true)||(int)$job->tries<HoldingReadRetry::LIMIT) { return null; }
-        return ($next=self::nextRead($d))!==null&&$next['wait']==='retry'?$next['due']:null;
+        return ($next=self::nextRead($d))!==null&&$next['wait']==='retry'?['due'=>$next['due'],'code'=>$job->safe_code]:null;
     }
     /** The failed-read streak this job's automatic retries carry: its first failure (since) and real count (failures), apart from
      * the capped tries. A first failure, a staff resume, a success or another stop starts it again. */
     private static function streak(array $prior, int $work): array
     { return ($prior['work_id']??null)===$work&&is_string($prior['since']??null)?['since'=>$prior['since'],'failures'=>(int)($prior['failures']??0)]:[]; }
+    /** retry() for a page of domains in a fixed number of reads: their stopped transient work, then the accounts, servers and
+     * acquisition requests of those that may retry. @return array<int,array{due:int,code:string}> for each domain that retries daily */
+    public static function retries(\Illuminate\Support\Collection $domains): array
+    {
+        if (!Schema::hasTable('domains_observation_work')) { return []; }
+        $domains=$domains->filter(fn(Domain $d)=>in_array($d->status,self::READ_STATUSES,true)&&!$d->adoptionPending())->keyBy('id');
+        if ($domains->isEmpty()) { return []; }
+        // A holding has one work row per generation and phase, so the current row is the one that matches its binding.
+        $jobs=DB::table('domains_observation_work')->whereIn('domain_id',$domains->keys())->whereIn('safe_code',HoldingReadRetry::TRANSIENT)
+            ->where('tries','>=',HoldingReadRetry::LIMIT)->get()->filter(fn($r)=>self::isCurrent($r,$domains[(int)$r->domain_id]))->keyBy('domain_id');
+        if ($jobs->isEmpty()) { return []; }
+        $retrying=$domains->only($jobs->keys()->all());
+        $pending=$retrying->whereIn('status',['registration_pending','transfer_pending']);
+        $operations=$pending->isEmpty()?collect():Operation::whereIn('domain_id',$pending->keys())->whereIn('action',['register','transfer'])->get()->groupBy('domain_id');
+        $servers=$retrying->pluck('server_id')->unique()->values();
+        $accounts=Account::whereIn('server_id',$servers)->get()->keyBy('server_id');
+        $on=\App\Models\Server::whereIn('id',$servers)->where('enabled',true)->where('extension','Domains')->pluck('id')->flip();
+        $at=[];
+        foreach ($retrying as $id=>$d) {
+            $ops=$operations->get($id,collect());
+            if (TransferPolling::ownsObservation($d,$ops)||!ObservationEligibility::allows($d,$ops)) { continue; }
+            $next=self::nextReadFrom($d,$accounts->get($d->server_id),fn():bool=>$on->has($d->server_id),fn():object=>$jobs[$id]);
+            if ($next!==null&&$next['wait']==='retry') { $at[$id]=['due'=>$next['due'],'code'=>$jobs[$id]->safe_code]; }
+        }
+        return $at;
+    }
+    /** The work row is this holding's current work (current()). */
+    private static function isCurrent(object $r, Domain $d): bool
+    {
+        return (int)$r->domain_id===(int)$d->id&&(int)$r->server_id===(int)$d->server_id&&$r->account_fingerprint===$d->account_fingerprint
+            &&(int)$r->generation===(int)$d->authority_generation&&$r->phase===self::readPhase($d);
+    }
     /** Only the current binding, generation and follow-up phase can stop this holding. */
     public static function stopped(Domain $d): bool
     {
@@ -88,9 +128,7 @@ final class HoldingObservationWork
         if ($domains->isEmpty()||!Schema::hasTable('domains_observation_work')) { return []; }
         $rows=HoldingReadRetry::stoppedQuery(DB::table('domains_observation_work')->whereIn('domain_id',$domains->pluck('id')))
             ->get(['domain_id','server_id','account_fingerprint','generation','phase']);
-        $stopped=$domains->filter(fn(Domain $d)=>$rows->contains(fn($r)=>(int)$r->domain_id===(int)$d->id&&(int)$r->server_id===(int)$d->server_id
-            &&$r->account_fingerprint===$d->account_fingerprint&&(int)$r->generation===(int)$d->authority_generation&&$r->phase===self::readPhase($d)))
-            ->values();
+        $stopped=$domains->filter(fn(Domain $d)=>$rows->contains(fn($r)=>self::isCurrent($r,$d)))->values();
         $pending=$stopped->whereIn('status',['registration_pending','transfer_pending']);
         $operations=$pending->isEmpty()?collect():Operation::whereIn('domain_id',$pending->pluck('id'))->whereIn('action',['register','transfer'])->get()->groupBy('domain_id');
         return $stopped->filter(fn(Domain $d)=>ObservationEligibility::allows($d,$operations->get($d->id,collect())))->pluck('id')->flip()->all();

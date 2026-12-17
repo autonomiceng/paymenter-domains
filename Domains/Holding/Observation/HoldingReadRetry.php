@@ -86,15 +86,21 @@ final class HoldingReadRetry
         $owned=$time($facts['at']??null); $before=$time($at);
         return $owned!==null&&$before!==null&&$owned>$before;
     }
+    /** status()'s read_code for current work with this safe code, from saved data alone: a proved absence comes first. */
+    public static function readCode(Domain $d, ?string $safeCode): ?string
+    {
+        if (self::absent($d)) { return 'domain_not_in_account'; }
+        $code=in_array($safeCode,self::STOPPED,true)?$safeCode:null;
+        // A later read proved ownership, so the stopped job no longer means absence. A held family keeps its own diagnostic.
+        return $code==='domain_not_in_account'&&self::absenceSuperseded($d)?(ObservationRecords::held($d)?'records_incomplete':null):$code;
+    }
     public static function status(Domain $d, ?\DateTimeImmutable $now=null): array
     {
         $job=\Illuminate\Support\Facades\Schema::hasTable('domains_observation_work')?HoldingObservationWork::current($d,true)->orderByDesc('id')->first():null;
         $eligible=$d->status==='active'&&!$d->adoptionPending()&&ObservationEligibility::allows($d);
         $stopped=$job&&self::stoppedQuery(HoldingObservationWork::current($d,true))->exists();
-        $code=$job&&in_array($job->safe_code,self::STOPPED,true)?$job->safe_code:null;
-        if (self::absent($d)) { $code='domain_not_in_account'; $stopped=true; }
-        // A later read proved ownership, so the stopped job no longer means absence. A held family keeps its own diagnostic.
-        elseif ($code==='domain_not_in_account'&&self::absenceSuperseded($d)) { $code=ObservationRecords::held($d)?'records_incomplete':null; }
+        $code=self::readCode($d,$job?->safe_code);
+        if (self::absent($d)) { $stopped=true; }
         $now??=app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now();
         $running=$job&&HoldingObservationWork::reading($job,$now->getTimestamp());
         // The failed-read streak (HoldingObservationWork::streak): since when, and how many reads failed, past the capped tries.

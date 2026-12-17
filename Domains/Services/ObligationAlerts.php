@@ -185,9 +185,9 @@ final class ObligationAlerts
     }
     /** Sync stopped for this holding's current identity, by the detail rule (ObservationRecords::stopped), and needs staff. A stop that
      * reads again daily by itself (HoldingObservationWork::retryAt) heals without them, so it raises nothing and closes an open alert. */
-    public static function observation(Domain $d):string
+    public static function observation(Domain $d, ?\Paymenter\Extensions\Servers\Domains\Holding\Observation\ReadRetries $retries=null):string
     {
-        try{return ObservationRecords::stopped($d)&&\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::retryAt($d)===null?self::ACTIVE:self::CLEAR;}catch(\Throwable){return self::UNKNOWN;}
+        try{return ObservationRecords::stopped($d)&&($retries?$retries->at($d):\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::retryAt($d))===null?self::ACTIVE:self::CLEAR;}catch(\Throwable){return self::UNKNOWN;}
     }
     /** Waits the system clears by itself, so no one has a step to take yet. The request keeps every fact, and when the wait
      * runs out the next inspection raises the same alert. Anything unproven alerts: an uncertain transfer may not have been accepted.
@@ -210,10 +210,11 @@ final class ObligationAlerts
     }
     /** Existing detail-only cleanups that need additional encrypted evidence. Releases are already removed by open().
      * Anything we can't read stays live. */
-    public static function outdated(object $alert,?Operation $op,Collection $operations,Domain $d):bool
+    /** $retries: the page's daily sync retries (StaffDomainInputs), else the domain reads its own. */
+    public static function outdated(object $alert,?Operation $op,Collection $operations,Domain $d,?\Paymenter\Extensions\Servers\Domains\Holding\Observation\ReadRetries $retries=null):bool
     {
         if($alert->code===RenewalOwnership::REVIEW){try{return !HoldingReadRetry::absent($d);}catch(\Exception){return false;}}
-        if($alert->code==='observation_review'){return self::observation($d)===self::CLEAR;}
+        if($alert->code==='observation_review'){return self::observation($d,$retries)===self::CLEAR;}
         if(!$op){return false;}
         if(in_array($alert->code,self::PRICE,true)){return self::price($op,$d,$alert->code)===self::CLEAR;}
         if(in_array($alert->code,self::REVIEW,true)&&self::settledRenewal($op,$d)&&!self::flagged($op,$operations,$d)){return true;}
