@@ -303,25 +303,29 @@ foreach($orders as $action=>$scenarios){
             'The contact failure holds the funded purchase without sealing it');
         expect(!OperationActions::relevant('release',$op)&&!ContactStepRetries::readmit($op->id,$clock),
             'A terminal contact cannot be readmitted after acceptance is restored');
-        $offered=OperationActions::relevant('refund',$op);
-        $creditBefore=$creditMinor();$ticket=$refundTicket($op);$refusal=null;
+        $creditBefore=$creditMinor();$refusal=null;
+        if($scenario==='lost'){
+            // Once NameSilo shows the domain, the purchase may have gone through: no close and no return.
+            $op->domain->update(['provider_domain_id'=>'synthetic-provider-id']);
+            try{$cancel($op->fresh(),$refundTicket($op->fresh()));}catch(OperationRefused $e){$refusal=$e->reason;}
+            same([false,OperationFailure::ProviderEvidence,'held',0],[OperationActions::relevant('refund',$op->fresh()),$refusal,$op->fresh()->state,$creditMinor()-$creditBefore],
+                'Staff cannot close or return payment once the purchase may have been sent');
+            $op->domain->update(['provider_domain_id'=>null]);$op->refresh();$refusal=null;
+        }
+        // A possibly sent contact with no purchase sent bought nothing, so staff can close and return payment once.
+        $offered=OperationActions::relevant('refund',$op);$ticket=$refundTicket($op);
         try{$cancel($op,$ticket);}catch(OperationRefused $e){$refusal=$e->reason;}
         $current=$op->fresh();
-        if($scenario==='lost'){
-            same([false,OperationFailure::ProviderEvidence,'held',0],[$offered,$refusal,$current->state,$creditMinor()-$creditBefore],
-                'Staff cannot close or return payment after a possibly sent contact');
-        }else{
-            if($refusal===null){
-                try{$cancel($current,$ticket);throw new \LogicException('A completed cancellation ticket cannot replay');}
-                catch(StaffReviewRefused){}
-            }
-            $return=\MoneyFacts::returnOf($current)??[];
-            $closedResults[$action]=[$offered,$refusal?->value,$current->state,$current->domain->status,
-                Service::findOrFail($current->service_id)->status,$return['minor']??null,$return['currency']??null,
-                $return['to']??null,$creditMinor()-$creditBefore,array_key_exists('epp',$current->payload)];
-            $expectedClosures[$action]=[true,null,'rejected',$action==='register'?'registration_rejected':'transfer_rejected',
-                Service::STATUS_CANCELLED,PricingRule::minor($op->amount),'USD','account_credit',PricingRule::minor($op->amount),false];
+        if($refusal===null){
+            try{$cancel($current,$ticket);throw new \LogicException('A completed cancellation ticket cannot replay');}
+            catch(StaffReviewRefused){}
         }
+        $return=\MoneyFacts::returnOf($current)??[];
+        $closedResults[$action.' '.$scenario]=[$offered,$refusal?->value,$current->state,$current->domain->status,
+            Service::findOrFail($current->service_id)->status,$return['minor']??null,$return['currency']??null,
+            $return['to']??null,$creditMinor()-$creditBefore,array_key_exists('epp',$current->payload)];
+        $expectedClosures[$action.' '.$scenario]=[true,null,'rejected',$action==='register'?'registration_rejected':'transfer_rejected',
+            Service::STATUS_CANCELLED,PricingRule::minor($op->amount),'USD','account_credit',PricingRule::minor($op->amount),false];
         same($physical,array_slice($GLOBALS['liveCalls'],$before),'Staff disposition and retry checks make no extra registrar calls');
         same([$row->state(),$row->facts->token->attemptId,$row->facts->sendState],[ProfileAttempt::load($id)->state(),ProfileAttempt::load($id)->facts->token->attemptId,ProfileAttempt::load($id)->facts->sendState],'Staff disposition retains the original contact evidence');
     }
@@ -333,7 +337,7 @@ $expected=array_fill_keys([
 ],[true,true,0]);
 $expected+=array_fill_keys(['register contact during final check','transfer contact during final check'],
     ['contact_profile_proof_required','unsent','definitely_unsent',[]]);
-same($expectedClosures,$closedResults,'Unconsumed contact grants allow one exact staff return for each funded purchase');
+same($expectedClosures,$closedResults,'Each funded purchase that was never sent allows one exact staff return');
 same($expected,$results,'Live withdrawal leaves grants unconsumed and contacts definitely unsent: '.json_encode($results));
 $toggleFeature('transfer')(false);
 same(TransferStatus::Pending,$reader->reconcile($attempt, $context(), StatusRead::Poll)->result()->evidence()->transfer,'Transfer withdrawal retains bound recovery polling');
