@@ -83,8 +83,9 @@
 .domains .domains-tile__price { display: contents; text-align: right; font-variant-numeric: tabular-nums; line-height: 1.25rem; }
 .domains .domains-tile__price strong { display: block; font-size: 1rem; font-weight: 700; }
 .domains .domains-tile__price small { grid-column: 2; white-space: nowrap; font-size: .75rem; color: var(--e-muted); }
-/* The verb takes the host theme's link look (beco-text-link), underlined while its tile is hovered. */
-.domains .domains-tile__verb { grid-area: 2 / 1; font-size: .875rem; }
+/* The verb reads as a link, underlined while its tile is hovered; a host theme may restyle .domains-tile__verb. */
+.domains .domains-tile__verb { grid-area: 2 / 1; font-size: .875rem; text-decoration: underline transparent; text-underline-offset: 2px; }
+.domains .domains-tile:hover .domains-tile__verb { text-decoration-color: currentColor; }
 @media (prefers-reduced-motion: no-preference) {
     .domains .domains-tile:not(:has(form)) { animation: domains-tile-wait 1.4s ease-in-out infinite alternate; }
     @keyframes domains-tile-wait { to { opacity: .45; } }
