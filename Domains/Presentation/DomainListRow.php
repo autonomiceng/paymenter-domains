@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Services\ComplimentaryAccounts};
+use Paymenter\Extensions\Servers\Domains\{Admin\Support\Panel\Value, Money\MoneyDisplay, Services\ComplimentaryAccounts};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
 /** Cells of the client Domains list, derived from the registration summary. */
 final class DomainListRow
@@ -34,6 +34,38 @@ final class DomainListRow
             'failed' => ['missing' => true, 'cause' => ucfirst($word).' did not finish', 'fix' => Missing::support($support)],
             default => null,
         };
+    }
+    /** The list tab a row sits under, or null while its status is not resolved. */
+    public static function tab(DomainSummary $s): ?string
+    { return $s->statusState === null ? null : DomainStatus::tab(StatusPill::key($s->statusState)); }
+    /** The status tabs as [label, count, url, selected]: All, each tab with domains or selected, Inactive last (mock 03).
+     * $url takes the status query value. */
+    public static function tabs(array $counts, string $filter, \Closure $url): array
+    {
+        $tabs = ['' => ['All domains', $counts[''] ?? 0, $url(null), $filter === '']];
+        foreach (DomainStatus::SET as $key => [$label]) {
+            $tab = DomainStatus::tab($key);
+            if (!isset($tabs[$tab]) && (($counts[$tab] ?? 0) > 0 || $filter === $tab)) { $tabs[$tab] = [$tab === 'inactive' ? 'Inactive' : $label, $counts[$tab] ?? 0, $url($tab), $filter === $tab]; }
+        }
+        return array_values($tabs);
+    }
+    /** Display values for one visible row. An ended domain has no expiry or auto-renew with us. */
+    public static function cells(DomainSummary $s): array
+    {
+        $cells = ['status' => CustomerValues::status($s->statusState, $s->statusReason), 'expiresText' => null, 'fix' => null, 'invoice' => null, 'invoiceFix' => null, 'renewAt' => null];
+        if (self::tab($s) === 'inactive') { return [...$cells, 'expires' => Value::plain(Plain::NotApplicable), 'renew' => Value::plain(Plain::NotApplicable)]; }
+        $expires = self::expires($s); $renewal = self::renewal($s); $day = Fact::day($s->expiry);
+        $invoice = match (true) {
+            $renewal['invoiceMissing'] => CustomerValues::notIssued(null),
+            (bool) ($renewal['noteState'] ?? null) => Value::state(State::UnderReview, Reader::Customer),
+            default => null,
+        };
+        return [...$cells, 'expiresText' => $expires['value'] ?? null, 'invoice' => $invoice,
+            'expires' => match (true) { $expires['missing'] => CustomerValues::unread($expires['cause']), isset($expires['value']) || $day === null => null, default => Value::fact($day, $expires['note']) },
+            'fix' => $expires['missing'] ? ($expires['fix'] ?? null) : null,
+            'renew' => $renewal['value'] === '' ? null : Value::plain($renewal['value'] === 'Off' ? Plain::Off : Plain::On, $invoice === null && $renewal['note'] && !($renewal['at'] ?? null) ? $renewal['note'] : null),
+            'invoiceFix' => $invoice && $renewal['invoiceMissing'] && ($renewal['invoiceFix']['url'] ?? null) ? $renewal['invoiceFix'] : null,
+            'renewAt' => $invoice === null && ($renewal['at'] ?? null) ? ['note' => $renewal['note'], 'at' => $renewal['at']] : null];
     }
     /** A date with its tone (bad once passed, warn on the expiry day and within 30 days) and "In N days", or a pending registration, or Missing with its cause or fix. */
     public static function expires(DomainSummary $s): array

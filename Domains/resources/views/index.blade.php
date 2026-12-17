@@ -5,15 +5,9 @@
     $url=fn($changes)=>route('domains.domains.index',array_filter([...$params,...$changes],fn($v)=>$v!==null&&$v!==''));
     $order=fn($key)=>$sort===$key?'ascending':($sort==='-'.$key?'descending':'none');
     $sorted=fn($key)=>$url(['sort'=>$sort===$key?'-'.$key:($key==='expiry'?null:$key),'page'=>null]);
-    $row=\Paymenter\Extensions\Servers\Domains\Presentation\DomainListRow::class; $values=\Paymenter\Extensions\Servers\Domains\Presentation\CustomerValues::class;
-    $value=\Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value::class; $fact=\Paymenter\Extensions\Servers\Domains\Presentation\Fact::class; $plain=\Paymenter\Extensions\Servers\Domains\Presentation\Plain::class;
+    $row=\Paymenter\Extensions\Servers\Domains\Presentation\DomainListRow::class;
     $noMatch='No domains match '.($search!==''?'"'.$search.'"':'this filter').'.';
-    $tabs=[['All domains',$filterCounts['']??0,$url(['status'=>null,'page'=>null]),$filter==='']];
-    foreach (\Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::SET as $key => [$label]) {
-        if (in_array($key,\Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::INACTIVE,true)) { continue; }
-        if (($filterCounts[$key]??0)>0 || $filter === $key) { $tabs[]=[$label,$filterCounts[$key]??0,$url(['status'=>$key,'page'=>null]),$filter===$key]; }
-    }
-    if (($filterCounts['inactive']??0)>0 || $filter === 'inactive') { $tabs[]=['Inactive',$filterCounts['inactive']??0,$url(['status'=>'inactive','page'=>null]),$filter==='inactive']; }
+    $tabs=$row::tabs($filterCounts,$filter,fn($status)=>$url(['status'=>$status,'page'=>null]));
 @endphp
 <div class="container mt-14"><div class="domains">
 @include('domains::partials.styles')
@@ -31,31 +25,13 @@
 @if ($domains->isEmpty())<x-domains::customer.list-empty :text="$noMatch"><a class="domains-a" href="{{ route('domains.domains.index') }}">Show all domains</a></x-domains::customer.list-empty>@else
 <div class="domains-tablewrap"><table class="domains-tbl domains-stackable domains-list"><thead><tr><th scope="col" aria-sort="{{ $order('name') }}"><a href="{{ $sorted('name') }}">Domain</a></th><th scope="col">Status</th><th scope="col" aria-sort="{{ $order('expiry') }}"><a href="{{ $sorted('expiry') }}">Expires</a></th><th scope="col">Auto-renew</th></tr></thead><tbody>
 @foreach ($domains as $domain)
-@php
-    $expires=$row::expires($domain); $renewal=$row::renewal($domain);
-    $status=$values::status($domain->statusState, $domain->statusReason);
-    $expiresValue=match (true) {
-        $expires['missing'] => $values::unread($expires['cause']),
-        isset($expires['value']) => null,
-        $fact::day($domain->expiry) !== null => $value::fact($fact::day($domain->expiry), $expires['note']),
-        default => null,
-    };
-    $invoice=match (true) {
-        $renewal['invoiceMissing'] => $values::notIssued(null),
-        (bool) ($renewal['noteState'] ?? null) => $value::state(\Paymenter\Extensions\Servers\Domains\Presentation\State::UnderReview, \Paymenter\Extensions\Servers\Domains\Presentation\Reader::Customer),
-        default => null,
-    };
-    $fix=$expires['missing'] ? ($expires['fix'] ?? null) : null;
-    // An ended domain has no expiry or auto-renew with us.
-    $ended=$domain->statusState!==null&&in_array(\Paymenter\Extensions\Servers\Domains\Presentation\StatusPill::key($domain->statusState),\Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::INACTIVE,true);
-    if ($ended) { [$expiresValue,$fix,$invoice,$renewal]=[$value::plain($plain::NotApplicable),null,null,['value'=>'','note'=>null,'at'=>null,'invoiceMissing'=>false]]; $expires=['missing'=>false]; }
-@endphp
+@php $c=$row::cells($domain); @endphp
 <tr class="domains-linkrow"><td class="domains-name-cell"><a class="domains-domain domains-row-link domains-wrap" href="{{ $domain->urls['detail'] }}">{{ $domain->name }}</a>{{ \Paymenter\Extensions\Servers\Domains\Support\DemoData::label($domain->demo, $domain->testEnvironment) }}</td>
-<td class="domains-cell-wide" data-label="Status">{{ $status }}</td>
-<td class="domains-cell-wide" data-label="Expires">@if ($expiresValue){{ $expiresValue }}@elseif (isset($expires['value']))<span class="domains-cell-main">{{ $expires['value'] }}</span>@endif @if (is_array($fix) && ($fix['url'] ?? null)) <a class="{{ ($fix['button'] ?? false) ? 'domains-btn domains-btn--primary domains-btn--sm' : 'domains-a' }}" href="{{ $fix['url'] }}">{{ $fix['label'] }}</a>@elseif (is_array($fix) && ($fix['label'] ?? null)) <span class="domains-cell-sub">{{ $fix['label'] }}</span>@endif</td>
-<td class="domains-cell-wide" data-label="Auto-renew">@if ($ended){{ $value::plain($plain::NotApplicable) }}@elseif ($renewal['value'] !== ''){{ $value::plain($renewal['value'] === 'Off' ? $plain::Off : $plain::On, $invoice === null && $renewal['note'] && !($renewal['at'] ?? null) ? $renewal['note'] : null) }}@endif
-@if ($invoice) <span class="domains-cell-sub">Next invoice:</span>{{ $invoice }}@if ($renewal['invoiceMissing'] && ($renewal['invoiceFix']['url'] ?? null)) <a class="domains-a" href="{{ $renewal['invoiceFix']['url'] }}">{{ $renewal['invoiceFix']['label'] }}</a>@endif
-@elseif ($renewal['at'] ?? null) <span class="domains-cell-sub">{{ $renewal['note'] }} @include('domains::partials.moment', ['at' => $renewal['at']]).</span>@endif</td></tr>
+<td class="domains-cell-wide" data-label="Status">{{ $c['status'] }}</td>
+<td class="domains-cell-wide" data-label="Expires">@if ($c['expires']){{ $c['expires'] }}@elseif ($c['expiresText'] !== null)<span class="domains-cell-main">{{ $c['expiresText'] }}</span>@endif @if (is_array($c['fix']) && ($c['fix']['url'] ?? null)) <a class="{{ ($c['fix']['button'] ?? false) ? 'domains-btn domains-btn--primary domains-btn--sm' : 'domains-a' }}" href="{{ $c['fix']['url'] }}">{{ $c['fix']['label'] }}</a>@elseif (is_array($c['fix']) && ($c['fix']['label'] ?? null)) <span class="domains-cell-sub">{{ $c['fix']['label'] }}</span>@endif</td>
+<td class="domains-cell-wide" data-label="Auto-renew">@if ($c['renew']){{ $c['renew'] }}@endif
+@if ($c['invoice']) <span class="domains-cell-sub">Next invoice:</span>{{ $c['invoice'] }}@if ($c['invoiceFix']) <a class="domains-a" href="{{ $c['invoiceFix']['url'] }}">{{ $c['invoiceFix']['label'] }}</a>@endif
+@elseif ($c['renewAt']) <span class="domains-cell-sub">{{ $c['renewAt']['note'] }} @include('domains::partials.moment', ['at' => $c['renewAt']['at']]).</span>@endif</td></tr>
 @endforeach
 </tbody></table></div>
 <x-domains::customer.pager :page="$domains" :per-page="$perPage" :hidden="array_diff_key($params, ['per_page' => 1])" :action="route('domains.domains.index')" />

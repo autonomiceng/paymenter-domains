@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus;
+use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow,DomainStatus};
 use Paymenter\Extensions\Servers\Domains\Services\{DomainSummaries,Storefront};
 use Paymenter\Extensions\Servers\Domains\Services\OwnedDomains;
 /** Owner pages; creation and writes have distinct controllers. Dormant until39. */
@@ -14,20 +14,15 @@ final readonly class OwnedDomainController
     public function index(Request $request)
     {
         $raw=$request->query('q');$search=is_string($raw)?trim(substr($raw,0,253)):'';
-        $raw=$request->query('status');$filter=is_string($raw)&&(isset(DomainStatus::SET[$raw])||$raw==='inactive')?$raw:'';
-        // Older links name one ended status, such as ?status=cancelled; they open the Inactive tab that now holds it.
-        if (in_array($filter,DomainStatus::INACTIVE,true)) { $filter='inactive'; }
+        $raw=$request->query('status');$filter=is_string($raw)&&(isset(DomainStatus::SET[$raw])||$raw==='inactive')?DomainStatus::tab($raw):'';
         $sort=in_array($request->query('sort'),['expiry','-expiry','name','-name'],true)?$request->query('sort'):'expiry';
         $perPage=in_array((int)$request->query('per_page'),[25,50,100],true)?(int)$request->query('per_page'):25;
         // One list: registered domains and pending orders. Status depends on the order, renewal stops
         // and expiry, not only the status column, so chips, filters and sorting work on resolved rows.
         $rows=(new DomainSummaries())->listed($request->user(),now('UTC')->getTimestamp());
-        $key=fn($row)=>$row->statusState===null?null:\Paymenter\Extensions\Servers\Domains\Presentation\StatusPill::key($row->statusState);
-        // Ended domains (cancelled, transferred away, deleted) share the Inactive tab. All lists and counts every domain, so
-        // the tab counts add up (mock 03).
-        $tab=fn($row)=>in_array($k=$key($row),DomainStatus::INACTIVE,true)?'inactive':$k;
-        $filterCounts=[''=>count($rows),...array_count_values(array_filter(array_map($tab,array_values($rows))))];
-        $rows=$filter===''?$rows:array_filter($rows,fn($row)=>($filter==='inactive'?$tab($row):$key($row))===$filter);
+        // All lists and counts every domain, so the tab counts add up (mock 03).
+        $filterCounts=[''=>count($rows),...array_count_values(array_filter(array_map(DomainListRow::tab(...),array_values($rows))))];
+        $rows=$filter===''?$rows:array_filter($rows,fn($row)=>DomainListRow::tab($row)===$filter);
         if ($search!=='') { $rows=array_filter($rows,fn($row)=>str_contains(strtolower($row->name),strtolower($search))); }
         $desc=$sort[0]==='-';$rows=array_values($rows);
         usort($rows,function($a,$b)use($sort,$desc){
