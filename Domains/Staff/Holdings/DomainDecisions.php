@@ -391,8 +391,10 @@ final class DomainDecisions
     public static function retrying(Domain $d): ?string
     {
         if (($at=HoldingObservationWork::retryAt($d))===null) { return null; }
-        $family=ReadProjection::failure($d,HoldingReadRetry::status($d))['failed_family'];
-        return 'Sync failed'.($family!==null?' at '.ReadProjection::family($family):'').'. Next check '.StaffTime::day(StaffTime::local($at)).'.';
+        $read=ReadProjection::failure($d,HoldingReadRetry::status($d));
+        $what=match(true){$read['failed_family']!==null=>'Sync failed at '.ReadProjection::family($read['failed_family']).'.',
+            $read['failure_code']==='read_deadline'=>'Sync timed out.',default=>'Sync failed.'};
+        return $what.' Next check '.StaffTime::day(StaffTime::local($at)).'.';
     }
     /** A stopped sync and its step, or what a daily retry failed at and when it tries next. */
     private static function stoppedSync(?Domain $d, string $where=''): string

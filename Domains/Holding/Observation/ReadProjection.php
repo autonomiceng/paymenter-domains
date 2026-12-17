@@ -29,7 +29,10 @@ final class ReadProjection
             $hold!==null=>'The registrar read didn’t finish.',
             default=>$job['read_cause']??null,
         };
-        return ['read_failed_at'=>$when?gmdate(DATE_ATOM,$when):null,'failed_family'=>$family,'read_cause'=>$cause,'hold_reason'=>$reason,'primary'=>$primary];
+        // The safe error the reader saved: an unexpected error's class and place (ReadFailure::detail), else its closed code.
+        $error=$current!==null?($current['detail']??$current['code']??null):null;
+        return ['read_failed_at'=>$when?gmdate(DATE_ATOM,$when):null,'failed_family'=>$family,'read_cause'=>$cause,'hold_reason'=>$reason,'primary'=>$primary,
+            'read_error'=>is_string($error)?$error:null,'failure_code'=>is_string($code)?$code:null];
     }
     public static function family(string $kind): string
     {

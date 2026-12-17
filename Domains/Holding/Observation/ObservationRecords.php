@@ -89,6 +89,20 @@ final class ObservationRecords
         if (!self::held($d)) { $p['record_hold']=[...$p['record_failure'],'reason'=>$code]; }
         $d->update(['observation'=>$p]);
     }
+    /** A lookup of this identity proved ownership and read no records, so a primary failure and the hold it made are over, on
+     * every read status. A family hold saved by a records read stays until that family reads (HoldingReadRetry::result). */
+    public static function confirmed(Domain $d): void
+    {
+        $p=$d->observation??[];$identity=self::identity($d);$failed=($p['record_failure']['identity']??null)===$identity;
+        $primary=self::held($d)&&self::primaryHold($p['record_hold']);
+        if (!$failed&&!$primary) { return; }
+        if ($failed) { unset($p['record_failure']); }
+        if ($primary) { unset($p['record_hold']); }
+        $d->update(['observation'=>$p]);
+    }
+    /** failPrimary() copies its failure into the hold with the code as the reason; a family hold names a reason of its own. */
+    public static function primaryHold(array $hold): bool
+    { return isset($hold['code'])&&($hold['reason']??null)===$hold['code']&&!isset($hold['family']); }
     /** Staff recovery is needed for either a record hold or stopped current scheduled reads. */
     public static function stopped(Domain $d): bool
     { return ObservationWork::stopped($d)||self::heldStopped($d); }

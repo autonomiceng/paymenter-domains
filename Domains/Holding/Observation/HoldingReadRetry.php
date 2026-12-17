@@ -39,6 +39,8 @@ final class HoldingReadRetry
     public static function result(Domain $d,string $code): string
     {
         if($code!=='refreshed'||!ObservationRecords::held($d)){return $code;}
+        // Only an active domain reads its record families (DomainObservation), so elsewhere a family hold waits for that read and the lookup stays a success.
+        if($d->status!=='active'&&!ObservationRecords::primaryHold($d->observation['record_hold'])){return $code;}
         if(self::retryableHold($d)){return 'read_failed';}
         $held=$d->observation['record_hold'];
         return in_array($held['code']??null,ReadFailure::CODES,true)?$held['code']:'records_incomplete';
@@ -95,12 +97,15 @@ final class HoldingReadRetry
         elseif ($code==='domain_not_in_account'&&self::absenceSuperseded($d)) { $code=ObservationRecords::held($d)?'records_incomplete':null; }
         $now??=app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now();
         $running=$job&&HoldingObservationWork::reading($job,$now->getTimestamp());
+        // The failed-read streak (HoldingObservationWork::streak): since when, and how many reads failed, past the capped tries.
+        $streak=$code&&$job&&($d->observation['read_retry']['work_id']??null)===(int)$job->id?$d->observation['read_retry']:[];
         return ['read_running'=>$running,'read_review'=>$eligible&&$code!==null&&in_array($code,['read_failed','read_deadline','read_no_evidence'],true)&&($stopped||($job->tries??0)>=self::LIMIT||($job->resumes??0)>0),
             'records_paused'=>$job?->safe_code==='records_disabled',
             'read_overdue'=>$eligible&&$job&&!$stopped&&$job->due_at+self::OVERDUE_GRACE_SECONDS<$now->getTimestamp()&&!$running,
             'next_read'=>$eligible&&$job&&!$stopped?(int)$job->due_at:null,'read_stopped'=>(bool)$stopped,
             'read_retry_at'=>$stopped&&$job&&in_array($job->safe_code,self::TRANSIENT,true)?HoldingObservationWork::retryAt($d):null,
             'read_code'=>$code,'read_failed_at'=>$code?($d->observation['read_retry']['at']??$d->observation['record_failure']['at']??null):null,'read_attempts'=>(int)($job->tries??0),
+            'read_since'=>$streak['since']??null,'read_failures'=>isset($streak['failures'])?(int)$streak['failures']:null,
             'read_cause'=>match($code){'read_failed'=>'The registrar read failed.','read_deadline'=>'The registrar read timed out.',
                 'configuration_unverified'=>'The registrar account configuration is not verified.',
                 'binding_mismatch','read_identity_changed'=>'The registrar account or domain identity changed.',

@@ -72,6 +72,10 @@ final class HoldingObservationWork
         if (!$job||!in_array($job->safe_code,HoldingReadRetry::TRANSIENT,true)||(int)$job->tries<HoldingReadRetry::LIMIT) { return null; }
         return ($next=self::nextRead($d))!==null&&$next['wait']==='retry'?$next['due']:null;
     }
+    /** The failed-read streak this job's automatic retries carry: its first failure (since) and real count (failures), apart from
+     * the capped tries. A first failure, a staff resume, a success or another stop starts it again. */
+    private static function streak(array $prior, int $work): array
+    { return ($prior['work_id']??null)===$work&&is_string($prior['since']??null)?['since'=>$prior['since'],'failures'=>(int)($prior['failures']??0)]:[]; }
     /** Only the current binding, generation and follow-up phase can stop this holding. */
     public static function stopped(Domain $d): bool
     {
@@ -169,7 +173,7 @@ final class HoldingObservationWork
             $l=HoldingLocks::take($seed,$review?->actorId); $current((int)$seed->server_id); $review?->check($l); $d=$l['domain']; $q=DB::table('domains_observation_work')->where('id',$id); $job=(clone $q)->lockForUpdate()->firstOrFail();
             if ($job->domain_id!=$d->id||$job->server_id!=$d->server_id||$job->phase!==self::phase($d)||(int)$job->generation!==$d->authority_generation||$job->account_fingerprint!==$d->account_fingerprint||self::reading($job,$this->clock->now()->getTimestamp())||$job->resumes>=20) { throw new \DomainException('Read resume unavailable.'); }
             if ($blocked=ObservationWork::resumeBlocked($d)) { throw new StaffReviewRefused($blocked); }
-            $p=$d->observation??[]; unset($p['record_hold']); $p['resumptions']=[...($p['resumptions']??[]),['work_id'=>$id,'reason'=>$reason,'at'=>$this->clock->now()->format(DATE_ATOM)]];
+            $p=$d->observation??[]; unset($p['record_hold'],$p['read_retry']['since'],$p['read_retry']['failures']); $p['resumptions']=[...($p['resumptions']??[]),['work_id'=>$id,'reason'=>$reason,'at'=>$this->clock->now()->format(DATE_ATOM)]];
             $d->update(['observation'=>$p]); $q->update(['resumes'=>$job->resumes+1,'tries'=>0,'claim'=>null,'safe_code'=>null,'due_at'=>$this->clock->now()->getTimestamp()]); $review?->record($l);
         });
     }
@@ -245,7 +249,7 @@ final class HoldingObservationWork
         catch(\Throwable){return;}
         $p=$d->observation??[];$prior=$p['read_retry']??[];
         if(($prior['work_id']??null)===(int)$job->id&&($prior['credential']??null)===$credential){return;}
-        $p['read_retry']=['work_id'=>(int)$job->id,'credential'=>$credential,'auto_resumed'=>true,'at'=>$this->clock->now()->format(DATE_ATOM)];
+        $p['read_retry']=['work_id'=>(int)$job->id,'credential'=>$credential,'auto_resumed'=>true,'at'=>$this->clock->now()->format(DATE_ATOM),...self::streak($prior,(int)$job->id)];
         $p['resumptions']=[...($p['resumptions']??[]),['work_id'=>(int)$job->id,'reason'=>'configuration_restored','at'=>$this->clock->now()->format(DATE_ATOM)]];
         $d->update(['observation'=>$p]);
         self::current($d)->where('id',$job->id)->update(['tries'=>0,'resumes'=>$job->resumes+1,'claim'=>null,'safe_code'=>null,'due_at'=>$now]);
@@ -329,9 +333,14 @@ final class HoldingObservationWork
             try{$a=Account::where('server_id',$d->server_id)->sole();$verifiedCredential=app(AccountBindings::class)->holdingCredentialRevision(AccountBindings::binding($a));}catch(\Throwable){}
             // A broken or replaced configuration must remain eligible for recovery after repair.
             $credential=$credential!==null&&$credential===$verifiedCredential?$credential:null;
+            $streak=self::streak($prior,(int)$job->id);
             $p['read_retry']=['work_id'=>(int)$job->id,'credential'=>$credential,'at'=>$this->clock->now()->format(DATE_ATOM),
-                'auto_resumed'=>($prior['work_id']??null)===$job->id?($prior['auto_resumed']??false):false];
+                'auto_resumed'=>($prior['work_id']??null)===$job->id?($prior['auto_resumed']??false):false,
+                'since'=>$streak['since']??$this->clock->now()->format(DATE_ATOM),'failures'=>($streak['failures']??0)+1];
             $d->update(['observation'=>$p]);
+        } elseif(isset($d->observation['read_retry']['since'])) {
+            // A success or a stop that is not a failed read ends the streak.
+            $p=$d->observation;unset($p['read_retry']['since'],$p['read_retry']['failures']);$d->update(['observation'=>$p]);
         }
         if(DepartureChecks::suspected($d)){
             $p=$d->observation;if($job->safe_code==='departure_recheck'){$p['departure_check']['rechecked']=true;$d->update(['observation'=>$p]);}
