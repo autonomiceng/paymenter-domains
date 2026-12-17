@@ -251,18 +251,19 @@ final class RequestFacts
         try {
             if (self::delayedTransfer($op)) { return 'Transfer is taking too long.'; }
             if(self::automaticTransfer($op)){return self::AUTO_TRANSFER;}
-            if(self::pastCutoff($op)){return 'Auth code deadline passed.'.($op->funding_basis==='complimentary'?' Closes automatically.':' Cancel and refund.');}
+            if(self::pastCutoff($op,invoices:$release['invoices']??null)){return 'Auth code deadline passed.'.($op->funding_basis==='complimentary'?' Closes automatically.':' Cancel and refund.');}
             return ($op->state==='held'||$op->state==='queued'&&$ordersOff?self::readyMessage($op,$accounts,$release):null)
                 ??self::paidWaiting($op,$accounts)??Labels::requestStatus($op,grants:$grants)['reason']??self::paidMoving($op);
         }
         catch (\Throwable) { return Labels::requestStatus($op,grants:$grants)['reason']; }
     }
     /** A held transfer its auth code deadline ended, claimed or not, with nothing sent: staff cancel it. Sent or unknown
-     * outcomes keep the unconfirmed notice. */
-    private static function pastCutoff(Operation $op, bool $blockedCode=false): bool
+     * outcomes keep the unconfirmed notice. The deadline is checked first, so list rows that are not late transfers read
+     * nothing more, and a list passes its invoice statuses ($invoices, as StaffDomainInputs::invoiceStatuses). */
+    private static function pastCutoff(Operation $op, bool $blockedCode=false, ?array $invoices=null): bool
     {
-        if ($op->state!=='held' || !($op->safe_code==='transfer_setup_review_required'||$blockedCode
-            ||$op->safe_code==='staff_review_required'&&OperationActions::customerOwes($op)==='code') || !OperationActions::transferCutoff($op)) { return false; }
+        if ($op->state!=='held' || !OperationActions::transferCutoff($op) || !($op->safe_code==='transfer_setup_review_required'||$blockedCode
+            ||$op->safe_code==='staff_review_required'&&OperationActions::customerOwes($op,$invoices)==='code')) { return false; }
         try { \Paymenter\Extensions\Servers\Domains\Services\RefundProof::requireUnsent($op,$op->domain); return true; } catch (\DomainException) { return false; }
     }
     /** Staff holds on purchases use Under review on the rail, list and request page. */
