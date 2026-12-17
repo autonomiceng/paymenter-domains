@@ -41,6 +41,8 @@ final class DomainStatus
     ];
     /** Ended domains: the customer list groups them under Inactive, outside the default list. */
     public const INACTIVE = ['cancelled', 'transferred_away', 'deleted'];
+    /** The customer list tab a status key sits under: ended keys share Inactive, so older ?status=cancelled links open it. */
+    public static function tab(?string $key): ?string { return in_array($key, self::INACTIVE, true) ? 'inactive' : $key; }
     public static function expiry(?int $days): array
     {
         $warning = BillingCalendar::expiryWarning($days);

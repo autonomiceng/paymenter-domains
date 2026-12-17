@@ -3,6 +3,9 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api;
 
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
+
+/** The Domains catalogue admits the name and its sold ending before any mapping; mappings check syntax only. */
 final class PurchaseMapping implements \JsonSerializable
 {
     private readonly \SensitiveParameterValue $payload;
@@ -34,20 +37,20 @@ final class PurchaseMapping implements \JsonSerializable
     public static function renew(string $domain, int $years, bool $privacy): self
     {
         self::years($years);
-        $parts = DomainName::parse($domain);
-        if ($parts['tld'] === 'us' && $privacy) { throw new \InvalidArgumentException('Privacy unavailable for .us.'); }
-        return new self('renewDomain', ['domain' => $parts['domain'], 'years' => $years, 'auto_renew' => 0, 'private' => (int) $privacy]);
+        $domain = CanonicalName::normalize($domain);
+        if (self::us($domain) && $privacy) { throw new \InvalidArgumentException('Privacy unavailable for .us.'); }
+        return new self('renewDomain', ['domain' => $domain, 'years' => $years, 'auto_renew' => 0, 'private' => (int) $privacy]);
     }
 
     private static function purchase(string $domain, bool $privacy, string $contactId, array $nameservers, ?UsNexus $nexus): array
     {
-        $parts = DomainName::parse($domain);
+        $domain = CanonicalName::normalize($domain);
         self::id($contactId);
-        if (($parts['tld'] === 'us' && ($nexus === null || $privacy)) || ($parts['tld'] !== 'us' && $nexus !== null)) {
+        if ((self::us($domain) && ($nexus === null || $privacy)) || (!self::us($domain) && $nexus !== null)) {
             throw new \InvalidArgumentException('Explicit .us eligibility and no privacy are required only for .us.');
         }
-        $servers = self::nameservers($nameservers,$parts['domain']);
-        $parameters = ['domain' => $parts['domain'], 'contact_id' => $contactId, 'auto_renew' => 0, 'private' => (int) $privacy] + $servers;
+        $servers = self::nameservers($nameservers, $domain);
+        $parameters = ['domain' => $domain, 'contact_id' => $contactId, 'auto_renew' => 0, 'private' => (int) $privacy] + $servers;
         if ($nexus !== null) { $parameters += ['usnc' => $nexus->category, 'usap' => $nexus->purpose]; }
         return $parameters;
     }
@@ -58,7 +61,7 @@ final class PurchaseMapping implements \JsonSerializable
         if (!array_is_list($nameservers) || count($nameservers) < 2 || count($nameservers) > 13) {
             throw new \InvalidArgumentException('Supply between 2 and 13 nameservers.');
         }
-        $zone=$domain===null?null:DomainName::parse($domain)['domain'];
+        $zone = $domain === null ? null : CanonicalName::normalize($domain);
         $parameters = []; $seen = [];
         foreach ($nameservers as $index => $host) {
             if (!is_string($host) || strlen($host) > 253 || !str_contains($host, '.') || filter_var($host, FILTER_VALIDATE_IP) !== false
@@ -78,6 +81,8 @@ final class PurchaseMapping implements \JsonSerializable
         }
         return $parameters;
     }
+
+    private static function us(string $domain): bool { return str_ends_with($domain, '.us'); }
 
     private static function years(int $years): void
     {

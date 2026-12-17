@@ -11,7 +11,6 @@ use Paymenter\Extensions\Servers\Domains\Data\Query;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\DomainName;
 use Paymenter\Extensions\Servers\Domains\Services\{DomainReservations, FoundationSchema};
 
 FoundationSchema::install();
@@ -28,7 +27,6 @@ $reject = static function (callable $call): void {
 };
 foreach ([' X.COM. ' => 'x.com', 'A.CO.UK' => 'a.co.uk', placeholderComFixtureName((str_repeat('a',51).'-placeholder').'.com') => placeholderComFixtureName((str_repeat('a',51).'-placeholder').'.com')] as $input => $name) {
     same($name, CanonicalName::normalize($input), 'Canonical normalization');
-    same($name, DomainName::parse($input, ['com', 'co.uk'])['domain'], 'Provider shares canonical parser');
     Query::requireName($name);
 }
 foreach (['x.com..', "x.com\n", 'é.com', 'xn--bcher-kva.com', 'ab--cd.com', '-x.com', 'x-.com',
