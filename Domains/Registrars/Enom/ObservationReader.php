@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 use Paymenter\Extensions\Servers\Domains\Contracts\ObservationReader as ReadPort;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,ManagementRequest,RequestContext};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand as R,ResponseParser,ProtocolResult};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as WireEnvironment,ReadCommand as R,ResponseParser,ProtocolResult};
 use Paymenter\Extensions\Servers\Domains\Services\{OperationClaims,ReadDeferred,ReadFailure};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
 /** Dormant read-only composition over the accepted identity/record discovery contract. */
@@ -56,7 +56,7 @@ final class ObservationReader implements ReadPort
     private function get(ManagementRequest $r,RequestContext $c,R $command): ProtocolResult
     {
         $parts=explode('.',$r->name,2);$p=['SLD'=>$parts[0],'TLD'=>$parts[1]];$command->validate($p);
-        $origin=$this->binding->environment->value==='live'?'https://reseller.enom.com/interface.asp':'https://resellertest.enom.com/interface.asp';
+        $origin=WireEnvironment::from($this->binding->environment->value)->origin();
         OperationClaims::outside();$this->binding->requireMatch($r->binding);$this->binding->requireMatch($c->binding);
         $observed=$c->observationReply($r->name,$command->value);
         if ($observed!==null) { return $observed; }

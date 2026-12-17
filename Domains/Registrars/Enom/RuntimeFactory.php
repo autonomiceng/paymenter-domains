@@ -6,7 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,SendFailure};
 use Paymenter\Extensions\Servers\Domains\Registrars\CurlExchange;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ManagementCommand,ReadCommand,RegistrationCommand,ResponseParser};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as WireEnvironment,ManagementCommand,ReadCommand,RegistrationCommand,ResponseParser};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,OperationClaims,Runtime,RuntimeComposition,WriteAcceptance,WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
@@ -38,7 +38,7 @@ final class RuntimeFactory
     public static function registrationAcceptance(AccountBinding $binding): array
     {
         $test=$binding->registrarKey==='enom'&&$binding->environment===Environment::Test;
-        $route=self::originFor($binding->environment);
+        $route=WireEnvironment::from($binding->environment->value)->origin();
         return [
             'route'=>$route,
             'batch_route'=>$test||\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::enabled($binding,'catalogue'),
@@ -148,10 +148,7 @@ final class RuntimeFactory
         };
     }
 
-    private function origin(): string { return self::originFor($this->binding->environment); }
-
-    public static function originFor(Environment $environment): string
-    { return $environment===Environment::Live?'https://reseller.enom.com/interface.asp':'https://resellertest.enom.com/interface.asp'; }
+    private function origin(): string { return WireEnvironment::from($this->binding->environment->value)->origin(); }
 
     private function command(string $role,string $command): RegistrationCommand|ManagementCommand|ReadCommand
     {

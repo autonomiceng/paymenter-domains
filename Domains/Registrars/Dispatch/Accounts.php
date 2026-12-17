@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Environme
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{CataloguePreview, TransferState};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\RegistrationCommand;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as WireEnvironment, RegistrationCommand};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{AccountGuard, ActivationEvidence, CredentialAuthenticator};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomLiveActivation, EnomTestManagement,
     NameSiloFeatureSettings, StorefrontCatalogueCache, TestCatalogue};
@@ -88,9 +88,13 @@ final readonly class Accounts
     private static function purchaseEvidence(AccountBinding $b, string $feature): array
     { return ['fingerprint' => $b->fingerprint, ...self::enomPurchaseProtocol($b, $feature)]; }
 
+    /** The Enom endpoint for an account, or the TEST endpoint before an account is chosen. */
+    public static function enomRoute(?AccountBinding $b): string
+    { return ($b?->environment === Environment::Live ? WireEnvironment::Live : WireEnvironment::Test)->origin(); }
+
     public static function enomPurchaseProtocol(?AccountBinding $b, string $feature): array
     {
-        return ['route' => $b?->environment === Environment::Live ? EnomLive::route() : 'https://resellertest.enom.com/interface.asp',
+        return ['route' => self::enomRoute($b),
             'command' => ($feature === 'renewal' ? RegistrationCommand::Renew : RegistrationCommand::Transfer)->value,
             'interval' => RunOperation::REQUEST_SECONDS];
     }
