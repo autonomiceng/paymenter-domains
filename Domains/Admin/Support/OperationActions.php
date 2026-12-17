@@ -57,7 +57,7 @@ final class OperationActions
                 ->visible(fn()=>Staff::can(StaffOperationReview::permission($name))&&self::relevant($name,$op));
             if(in_array($name,[...self::REASON,'disposition'],true)){
                 $action->requiresConfirmation()->modalHeading($name==='disposition'?$label:$label.'?')->modalSubmitActionLabel($label)->modalWidth('lg')
-                    ->modalDescription($complimentaryClosure?'Closes this complimentary order and its service. Nothing is charged or credited.':($name==='refund'?self::refundWords($op):self::description($name)));
+                    ->modalDescription($complimentaryClosure?'Closes this complimentary order and its service. Nothing is charged or credited.':($name==='refund'?fn()=>self::refundWords($op):self::description($name)));
                 // A destructive confirm is red wherever the action is shown, including as a notice button. Filament passes the
                 // confirm button only as $action; any other name gets this action itself, whose button reopens the dialog.
                 if($name==='refund'){$action->modalCancelActionLabel('Keep order')->modalSubmitAction(fn(Action $action)=>$action->color('danger'));}
@@ -268,11 +268,12 @@ final class OperationActions
         if(TransferPolling::expected($op)){return false;}
         return ($p['renewal_polls']??0)>=\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation::POLL_LIMIT||($p['reconciliation']['polls']??0)>=\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation::POLL_LIMIT;
     }
-    /** Cancel and refund promises no amount: the refund decides it from the payment, and the request shows what it recorded. */
+    /** Cancel and refund names the amount the refund will post (ReceiptReturns::closingRefund), else what is left of the payment. */
     public static function refundWords(Operation $op): string
     {
-        $order=in_array($op->action,['register','transfer'],true);
-        return ($order?'Cancels this order and its service':'Cancels this unsent request').', then refunds what is left of the payment.'
+        $order=in_array($op->action,['register','transfer'],true); $minor=ReceiptReturns::closingRefund($op);
+        return ($order?'Cancels this order and its service':'Cancels this unsent request')
+            .($minor>0?'. Refunds '.MoneyDisplay::charge($minor).' to the original payment.':', then refunds what is left of the payment.')
             .(ContactProfileHold::awaitingReadback($op)?' NameSilo received the contact but never received the registration.':
                 ($order?' Nothing was sent to '.PaidUncertainty::registrar($op).', so there is no registrar cost.':''));
     }

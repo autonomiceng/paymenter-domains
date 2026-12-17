@@ -241,6 +241,8 @@ $viaGateway($op,'receipt_held_contact_refund');
 MoneyReceiptGateway::$lost=false;MoneyReceiptGateway::$outcome='refunded';$sends=MoneyReceiptGateway::$sends;
 $words=OperationActions::refundWords($op);
 expect(str_contains($words,'Nothing was sent to NameSilo, so there is no registrar cost.'),'The confirm says there is no registrar cost');
+$promised=Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::closingRefund($op);
+expect($promised>0&&str_contains($words,Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge($promised)),'The confirm names the refund amount');
 $seenAtRefund=null;
 MoneyReceiptGateway::$onAllocated=static function()use($op,&$seenAtRefund,$serviceStatus):void {
     $seenAtRefund=[$op->fresh()->state,$serviceStatus($op),$op->domain->fresh()->status];
@@ -248,6 +250,7 @@ MoneyReceiptGateway::$onAllocated=static function()use($op,&$seenAtRefund,$servi
 $key=$ticket($op,'refund');$run($op,'refund',$key);
 same(['rejected',App\Models\Service::STATUS_CANCELLED,'registration_rejected'],$seenAtRefund,'The order and its service were cancelled before the refund was sent');
 same(['rejected','refund_approved','original_payment'],[$op->fresh()->state,$op->fresh()->safe_code,MoneyFacts::returnOf($op->fresh())['to']],'Refund goes to the original payment');
+same($promised,MoneyFacts::returnOf($op->fresh())['minor'],'The refund posts the amount the confirm named');
 same($sends+1,MoneyReceiptGateway::$sends,'One refund');
 $history=$op->fresh()->policy['staff_actions'];
 same(['refund','contact_profile_proof_required','rejected'],[end($history)['action'],end($history)['before']['reason'],end($history)['after']['state']],'Cancel and refund writes one audit row');
