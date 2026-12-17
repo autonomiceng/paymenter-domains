@@ -3,14 +3,15 @@
 declare(strict_types=1);
 // The demo TEST setup commands on the native console with a synthetic registrar: every guard refuses with its
 // fix and changes nothing without echoing caller input, a repeated configure is a no-op, DNS tools change only through
-// their staff review, and readiness reads saved facts for the endings the catalogue sells without registrar reads.
+// their staff review, readiness reads saved facts for the endings the catalogue sells without registrar reads, and the
+// full catalogue widens what an account sells.
 require __DIR__.'/Support/current-catalogue.php';
 use App\Models\{Role, Server, User};
 use Illuminate\Support\Facades\{DB, Schema};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, Context, Edit, Intent, Query};
-use Paymenter\Extensions\Servers\Domains\Tests\Console\{TestConfigure, TestEnroll, TestPrepare, TestProof, TestReadiness};
-use Paymenter\Extensions\Servers\Domains\Models\{Account, DnsTemplate};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, Context, Edit, Intent, Query, StaffCatalogue};
+use Paymenter\Extensions\Servers\Domains\Tests\Console\{TestCatalogue, TestConfigure, TestEnroll, TestPrepare, TestProof, TestReadiness};
+use Paymenter\Extensions\Servers\Domains\Models\{Account, DnsTemplate, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{RegistrarFactories, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
@@ -184,6 +185,28 @@ same(0, $code, 'NameSilo purchase readiness with the installed TEST runtime: '.$
 $facts = json_decode($out, true, flags: JSON_THROW_ON_ERROR);
 same(['namesilo', $ote->account_fingerprint, ['net']], [$facts['registrar'], $facts['account_fingerprint'], array_column($facts['endings'], 'ending')],
     'Readiness names the same account and its sold ending');
+
+// Selling the full catalogue turns TEST transfers back on and widens the ending NameSilo already sells, from registration
+// at one year to registration and transfer at every term, with no registrar reads. A rerun changes nothing, and an
+// account whose transfers this site cannot turn on refuses with the reason and changes nothing.
+$sale = static function (Server $server, string $ending): array {
+    $tld = Tld::where(['server_id' => $server->id, 'tld' => $ending])->sole(); $catalogue = StaffCatalogue::routed();
+    return [$catalogue->setting($tld, 'register'), $catalogue->setting($tld, 'transfer'), $catalogue->setting($tld, 'max_years')];
+};
+$transfers = static fn (Account $account): bool => RegistrarRegistry::settings(AccountBindings::binding($account->fresh()))->purchaseAccepted('transfer');
+$writes->run(new StaffSettingsReview((int) $staff->id, (int) $fresh->id, null, 'test_transfer', StaffSettingsReview::ticket((int) $staff->id,
+    (int) $fresh->id, null, 'test_transfer', StaffSettingsReview::stamp((int) $fresh->id, null)), 'Synthetic transfers off'), ['accept' => false]);
+same([[true, false, 1], false], [$sale($fresh, 'net'), $transfers($ote)], 'Prepare sold .net for one-year registration and transfers are off');
+[$code, $out] = $run(TestCatalogue::class, $enroll);
+same([0, ['server_id' => (int) $fresh->id, 'registrar' => 'namesilo', 'saved' => 1, 'unchanged' => 0, 'other_seller' => 0, 'refused' => []]],
+    [$code, json_decode($out, true, flags: JSON_THROW_ON_ERROR)], 'The full catalogue saves .net: '.$out);
+same([[true, true, 10], true], [$sale($fresh, 'net'), $transfers($ote)], '.net sells registration at every term and transfers, with TEST transfers on');
+$before = $state();
+$rerun = json_decode($run(TestCatalogue::class, $enroll)[1], true, flags: JSON_THROW_ON_ERROR);
+same([0, 1, $before], [$rerun['saved'], $rerun['unchanged'], $state()], 'A rerun finds .net unchanged and changes nothing');
+[$code, $out] = $run(TestCatalogue::class, $configure);
+expect($code === 1 && str_contains($out, 'TEST transfer deployment is unavailable. Fix:'), 'Enom without the TEST transfer deployment refuses with the reason: '.trim($out));
+same($before, $state(), 'The refused Enom run changes nothing');
 config(['domains.namesilo_test.catalogue' => false]);
 same(1, $run(TestReadiness::class, $check)[0], 'A previously prepared account is unavailable without its TEST runtime');
 same(['getPrices'], $GLOBALS['nsPhysical'], 'Only preparation reads the account feed');

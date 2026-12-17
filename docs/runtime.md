@@ -139,6 +139,11 @@ reviewed staff writers in the name of `--staff=<email>`.
   DNS tools, the TEST renewal and management reviews, owner renewal requests and processing, and sells each named
   ending with no seller yet. With `--first-free` it sells only the first named ending that no other account has as its
   seller, paused sales included, and prints which one.
+- `domains:test-catalogue <server>` turns on TEST transfers and sets up sales for every ending in the account feed that
+  no other account sells: registration and transfer at every term, or registration alone where the terms refuse
+  transfers. Endings it already sells are widened, so a rerun restores the full catalogue. It makes no registrar
+  requests; the catalogue worker reads the facts new sales lack. It prints one JSON summary listing each refused ending
+  with its reason. Run it for each TEST account; the first run claims endings both accounts price.
 - `domains:test-refresh <server>` reads the account feed and each sold ending's facts once; a failed, deferred or
   busy read refuses and is not retried.
 - `domains:test-readiness <server> [--json]` reports saved facts and one check per setup step without registrar
