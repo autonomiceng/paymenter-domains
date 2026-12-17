@@ -59,8 +59,10 @@ def hashes(root):
 
 # Admission lives only in this runner process, never in a caller-supplied disk cache.
 # Full inventory walks still reject links/additions/removals. Size and mtime detect writes,
-# inode/device replacement. ctime is left out: a chmod, chown or link elsewhere on a shared
-# release tree changes it without changing a byte, and must not refuse another run's scan.
+# inode/device replacement. The digest cache key also keeps ctime, so a same-size write that
+# restores mtime is hashed again. The in-flight check leaves ctime out: a chmod, chown or link
+# elsewhere on a shared release tree changes it without changing a byte, and must not refuse
+# another run's scan.
 _VENDOR_ADMISSIONS = {}
 _VENDOR_WATCHES = {}
 _VENDOR_LOCK = threading.RLock()
@@ -100,9 +102,11 @@ def _vendor_inventory(root):
                 if entry.is_dir(follow_symlinks=False):
                     pending.append((entry.path, name+'/'))
                 elif entry.is_file(follow_symlinks=False):
-                    stamp = identity(entry.stat(follow_symlinks=False))
+                    st = entry.stat(follow_symlinks=False)
+                    stamp = identity(st)
+                    key = stamp + (st.st_ctime_ns,)
                     cached = previous.get(name)
-                    if cached is not None and cached[0] == stamp:
+                    if cached is not None and cached[0] == key:
                         digest = cached[1]
                     else:
                         with open(entry.path, 'rb') as handle:
@@ -111,7 +115,7 @@ def _vendor_inventory(root):
                             digest = hashlib.file_digest(handle, 'sha256').hexdigest()
                             if identity(os.fstat(handle.fileno())) != stamp:
                                 raise ValueError('Dependency changed during admission.')
-                    admitted[name] = cached if cached is not None and cached[0] == stamp else (stamp, digest)
+                    admitted[name] = key, digest
                     result[name] = digest
     # Publish only after a complete successful inventory; no partial admission is trusted.
     _VENDOR_ADMISSIONS[str(root)] = admitted
