@@ -293,6 +293,22 @@ $cases['reads']=static function()use($fixed,$pin,$report):void {extract($fixed);
     $state->funds='100.00';$state->priced=false;$advance(900);$worker->operation($op->id);$worker->operation($op->id);
     Illuminate\Support\Facades\Auth::setUser($staff);$notice=Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($op->fresh());
     same(['registrar_price_missing',1,$clock->now()->getTimestamp()],[$op->fresh()->safe_code,$notice['read_tries']??null,$notice['failing_since']??null],'streak: the failed read dates from itself, not the shortage');
+    // A local review ends the streak: once the account is back, the next failed read counts from one again.
+    $advance($due($op)-$clock->now()->getTimestamp());$worker->operation($op->id);$worker->operation($op->id);same(2,$retried($op),'streak: a second failed read counts');
+    App\Models\Server::whereKey($op->server_id)->update(['enabled'=>false]);$advance($due($op)-$clock->now()->getTimestamp());$worker->operation($op->id);
+    same('balance_retry_authority_changed',$op->fresh()->safe_code,'streak: an unavailable account goes to local review');
+    App\Models\Server::whereKey($op->server_id)->update(['enabled'=>true]);$advance($due($op)-$clock->now()->getTimestamp());$worker->operation($op->id);$worker->operation($op->id);
+    $notice=Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($op->fresh());
+    same(['registrar_price_missing',1,$clock->now()->getTimestamp()],[$op->fresh()->safe_code,$notice['read_tries']??null,$notice['failing_since']??null],'streak: after the review the failed read counts from one, dated now');
+    // A daily try past the funds deadline is not promised, and the schedule predicts no outcome.
+    $deadline=AcquisitionResult::continuation($op->fresh())->deadlineAt;$row=$op->fresh();$p=$row->policy;$p['read_retries']=BalanceRetries::READ_LIMIT-1;$row->policy=$p;
+    DB::table('domains_operations')->where('id',$op->id)->update(['policy'=>$row->getAttributes()['policy']]);
+    $advance($deadline-43200-$clock->now()->getTimestamp());$worker->operation($op->id);$worker->operation($op->id);
+    expect(is_int($deadline)&&$due($op)>$deadline,'streak: the daily try falls past the funds deadline');
+    $notice=Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($op->fresh());same(null,$notice['next_try']??null,'streak: no try is promised past the funds deadline');
+    foreach([$notice['title']??'',(string)Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::reason($op->fresh())] as $words){
+        expect(!str_contains($words,Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at($deadline))&&!str_contains($words,Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at($due($op))),'streak: the detail and the list predict nothing past the funds deadline');
+    }
     }catch(Throwable $e){$failures[]='streak: '.$e->getMessage();}
     $state->priced=true;
     // A healed quote above the paid price meets the price refusal.

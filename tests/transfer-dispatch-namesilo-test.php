@@ -84,10 +84,13 @@ $viewer = commerceUser(); $viewer->update(['role_id' => App\Models\Role::create(
 Illuminate\Support\Facades\Auth::setUser($viewer); $notice = RequestFacts::notice($late->fresh());
 same(null, $notice['next_try'] ?? null, 'No next try is promised past the auth code deadline');
 foreach ([$notice['title'] ?? '', (string) RequestFacts::reason($late->fresh())] as $words) {
-    expect(str_contains($words, StaffTime::at($cutoff)) && !str_contains($words, StaffTime::at($due($late))), 'The detail and the list name the deadline instead of the next try');
+    expect(!str_contains($words, StaffTime::at($cutoff)) && !str_contains($words, StaffTime::at($due($late))), 'The detail and the list predict nothing past the deadline');
 }
 $at($clock->now()->setTimestamp($due($late)));
 expect(!$claims->readmitBalance($late->id), 'The wake after the deadline does not readmit the transfer');
 same(['held', 'transfer_setup_review_required', false, []], [$late->fresh()->state, $late->fresh()->safe_code, BalanceRetries::pending($late->fresh()), $state->calls],
     'The deadline ends the daily retry with nothing sent');
+$notice = RequestFacts::notice($late->fresh());
+same(['Auth code deadline passed.', 'refund', 'Auth code deadline passed. Cancel and refund.'], [$notice['title'] ?? null, $notice['action'] ?? null, RequestFacts::reason($late->fresh())],
+    'The detail and the list show the auth code deadline and its cancel step, not the setup review');
 echo "NameSilo transfer one-use dispatch and uncertainty passed.\n"; $nativeSuccessful=true;
