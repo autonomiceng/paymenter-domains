@@ -21,7 +21,7 @@
     <div class="domains-notice__tx">
         @if (!$online && $error)
             <p>{{ $error }}</p>
-            @if ($desk)<a class="domains-a domains-tap" href="{{ $desk }}">Contact support</a>@endif
+            @if ($desk)<a class="domains-a domains-a--alone domains-tap" href="{{ $desk }}">Contact support</a>@endif
         @elseif ($quote && $desk)
             <p><strong>{{ $sld !== null ? $sld.'.'.$preferred : 'Transfers by request' }}</strong></p>
             <p>{{ \Paymenter\Extensions\Servers\Domains\Presentation\TransferWay::QUOTE_NOTE }}</p>
@@ -30,7 +30,7 @@
             <p>Transfers aren’t available right now.</p>
         @endif
         @if (!$online && collect($rows)->contains(fn ($row) => (bool) $row['terms']))
-            <p><a class="domains-a domains-tap" href="{{ route('domains.domains.search') }}">Register a new domain instead</a></p>
+            <p><a class="domains-a domains-a--alone domains-tap" href="{{ route('domains.domains.search') }}">Register a new domain instead</a></p>
         @endif
     </div>
 </div>

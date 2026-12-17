@@ -16,7 +16,7 @@
         @if ($hasSteps)<x-dynamic-component component="steps" :at="$replace ? 2 : 1" />@endif
         <x-domains::customer.head :title="$title" :crumbs="$crumbs">
             @if ($endings)
-                <x-slot:actions><a class="domains-a domains-tap" href="{{ route('domains.domains.pricing') }}">All prices</a></x-slot:actions>
+                <x-slot:actions><a class="domains-a domains-a--alone domains-tap" href="{{ route('domains.domains.pricing') }}">All prices</a></x-slot:actions>
             @endif
         </x-domains::customer.head>
         @if (($replace['name'] ?? null) && $replace['name'] !== ($results[0]['domain'] ?? null))
@@ -68,7 +68,7 @@
                     @endif
                 </div>
                 <div data-register-none hidden>
-                    <p>None of these names are available. <a class="domains-a domains-tap" href="#domains-name">Try another name</a></p>
+                    <p>None of these names are available. <a class="domains-a domains-a--alone domains-tap" href="#domains-name">Try another name</a></p>
                     @include('domains::storefront.ending-prices')
                 </div>
             </section>

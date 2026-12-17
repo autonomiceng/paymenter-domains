@@ -65,9 +65,9 @@
         @elseif (!$registration && $current && isset($result['price']))
             @include('domains::storefront.transfer-terms')
         @elseif ($state === 'transfer_quote')
-            @include('domains::storefront.transfer-support', ['class' => 'domains-a domains-tap'])
+            @include('domains::storefront.transfer-support', ['class' => 'domains-a domains-a--alone domains-tap'])
         @elseif ($state === 'in_cart' && !$current)
-            <a class="domains-a domains-tap" href="{{ route('cart') }}">Go to cart</a>
+            <a class="domains-a domains-a--alone domains-tap" href="{{ route('cart') }}">Go to cart</a>
         @elseif (in_array($state, ['error', 'busy', 'transfer_unconfirmed'], true))
             <button type="button" class="domains-btn domains-btn--secondary" data-domains-retry aria-label="Retry {{ $result['domain'] }}">Retry</button>
         @endif

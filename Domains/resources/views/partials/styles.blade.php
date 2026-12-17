@@ -62,14 +62,17 @@
 }
 .domains [hidden] { display: none !important; }
 .domains > * + * { margin-top: 1.5rem; }
+/* Each view's style tag comes first, so the first thing shown starts at the top like the host page's own title. */
+.domains > style:first-child + * { margin-top: 0; }
 .domains :is(a, button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--e-accent); outline-offset: 2px; }
 .domains .domains-i { width: 1rem; height: 1rem; flex: none; }
 .domains .domains-muted { color: var(--e-muted); }
 .domains .domains-small { font-size: .8125rem; line-height: 1.25rem; }
 .domains .domains-num { font-variant-numeric: tabular-nums; }
 .domains .domains-nowrap { white-space: nowrap; }
-.domains .domains-a { color: var(--e-accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-/* Standalone action links stay plain; links inside a sentence are underlined. */
+.domains .domains-a { color: var(--e-accent); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+/* Standalone action links stay plain until hovered (domains-a--alone marks one in markup); links inside a sentence are underlined. */
+.domains .domains-a--alone { text-decoration: none; }
 .domains .domains-row__a .domains-a, .domains .domains-card dd > .domains-a, .domains .domains-card__a .domains-a, .domains .domains-linkbtn { text-decoration: none; }
 .domains .domains-a:hover { text-decoration: underline; }
 @media (pointer: coarse), (max-width: 639px) { .domains .domains-row__a .domains-a, .domains .domains-card__a .domains-a, .domains .domains-linkbtn { display: inline-flex; align-items: center; min-height: 2.75rem; } }
