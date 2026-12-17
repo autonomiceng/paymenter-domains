@@ -273,6 +273,8 @@ final class TestCatalogue extends TestCommand
     protected function work(Server $server): int
     {
         $account = TestPrepare::nameSiloAccount($server) ?? $this->enomAccount($server);
+        // A Set up sales review of 25 endings peaks near the CLI's default 128M (Enom TEST, Dec 17).
+        ini_set('memory_limit', '512M');
         $this->step = 'setting up sales for every ending';
         $sold = (new TestSetup($account, $this->staff()))->sellAll();
         $this->line(json_encode(['server_id' => (int) $server->id, 'registrar' => $account->registrar_key, 'saved' => count($sold['saved']),
