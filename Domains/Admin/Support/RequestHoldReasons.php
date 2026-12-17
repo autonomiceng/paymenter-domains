@@ -57,8 +57,9 @@ final class RequestHoldReasons
             default=>$domain+['step'=>'check the request history on the domain page','blocked'=>'Review the request history on the domain page before retrying.'],
         };
         if (ComplimentaryCosts::awaitingApproval($op)) { $fix=$domain+['blocked'=>'Registrar cost needs approval on the domain page.']; }
-        if (!isset($fix['blocked']) && $account && $op->state==='held' && ContactStepRetries::waitsForOrders($op,(bool)$account->processing_enabled)) {
-            $fix=$orders+['blocked'=>self::ORDERS_FIRST];
+        // A contact retry still ahead also waits only for Orders; staff Release keeps its own refusal.
+        if ((!isset($fix['blocked']) || $fix['blocked']===$profile) && $account && $op->state==='held' && ContactStepRetries::waitsForOrders($op,(bool)$account->processing_enabled)) {
+            $fix=$orders+['blocked'=>$fix['blocked']??self::ORDERS_FIRST];
         }
         if (isset($fix['feature']) && $account) {
             $feature=match($op->action){'register'=>'registration','transfer'=>'transfer','renew'=>'renewal',default=>'management'};

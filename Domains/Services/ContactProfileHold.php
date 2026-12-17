@@ -18,8 +18,12 @@ final class ContactProfileHold
     ];
     public const RETRY_BLOCKED='The contact step cannot be retried with these order details. Cancel and refund this order.';
     public const RETRY_ENDED='This contact step has ended and cannot be retried. Cancel and refund this order.';
-    public const RETRY_UNANSWERED='NameSilo did not confirm the contact step, and nothing was bought.';
+    // Staff words for an unanswered contact step. The request page and the Release refusal say the cause; the Cancel and
+    // refund confirm adds only UNANSWERED_REFUND to its amount, since the page already gives the cause.
+    public const RETRY_UNANSWERED='NameSilo did not confirm the contact step, so the system retries it once.';
+    public const RETRY_WAITS_FOR_ORDERS='NameSilo did not confirm the contact step, so the system retries it after Orders are back on.';
     public const RETRIED_UNANSWERED='NameSilo did not confirm the contact step after one automatic retry, and nothing was bought.';
+    public const UNANSWERED_REFUND='Nothing was bought.';
     /** A saved step cannot be reopened or send different details. The offer and writer give the same cause. */
     public static function releaseBlocked(Operation $op): ?string
     {

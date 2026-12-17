@@ -44,7 +44,7 @@ final class ContactStepRetries
      * off for its account. Pages say Orders paused for it, and the tick holds it as Orders off. $ordersOn: a page's own read. */
     public static function waitsForOrders(Operation $op,?bool $ordersOn=null): bool
     {
-        return self::candidate($op)&&ContactProfileHold::releaseBlocked($op)===null
+        return self::candidate($op)&&self::blocked($op)===null
             &&!($ordersOn??(bool)\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->value('processing_enabled'));
     }
     public static function readmit(int $id,Clock $clock): bool

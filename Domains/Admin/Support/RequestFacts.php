@@ -87,15 +87,15 @@ final class RequestFacts
                 default => !$op->managementAttempt()?->recorded(),
             };
             if($op->state==='held'&&$op->safe_code===ContactProfileHold::CODE
-                &&($blocked=ContactProfileHold::releaseBlocked($op))!==null){
+                &&($blocked=ContactStepRetries::blocked($op))!==null){
                 $out['contact_recovery']=match($blocked){
                     ContactProfileHold::RETRY_BLOCKED=>'The order details no longer match the saved contact.',
                     ContactProfileHold::RETRY_ENDED=>'The contact request ended without a usable contact.',
-                    ContactProfileHold::RETRY_UNANSWERED,ContactProfileHold::RETRIED_UNANSWERED=>$blocked,
+                    ContactProfileHold::RETRIED_UNANSWERED=>$blocked,
                     default=>'Ask the site administrator to enable NameSilo contact creation.',
                 };
                 $out['contact_refund']=$blocked!==null&&in_array($blocked,[ContactProfileHold::RETRY_BLOCKED,ContactProfileHold::RETRY_ENDED,
-                    ContactProfileHold::RETRY_UNANSWERED,ContactProfileHold::RETRIED_UNANSWERED],true);
+                    ContactProfileHold::RETRIED_UNANSWERED],true);
             }
             if (($grants->manage || $grants->metadata) && $op->state === 'held' && $op->safe_code === 'registrar_read_failed'
                 && is_array($p['read_failure'] ?? null)) {
@@ -316,7 +316,7 @@ final class RequestFacts
     public static function heldCause(Operation $op): ?string
     {
         if (self::contactReadback($op)!==null) {
-            if (!ContactProfileHold::awaitingReadback($op)) { return ContactProfileHold::RETRY_UNANSWERED.' It retries once by itself.'; }
+            if (!ContactProfileHold::awaitingReadback($op)) { return ContactProfileHold::unansweredCause($op); }
             return ContactStepRetries::exhausted($op)?'Automatic checks stopped without confirming the contact.':self::CONTACT_WAIT;
         }
         if ($op->state!=='held'||!in_array($op->safe_code,BalanceRetries::READ_CODES,true)||BalanceRetries::pending($op)
@@ -410,7 +410,7 @@ final class RequestFacts
             $on=self::ordersOn($op,$held,$accounts);
             if (ContactStepRetries::candidate($op)) {
                 $now=app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now();
-                try { HeldRelease::require($op,HeldRelease::readFacts($op),$now); }
+                try { HeldRelease::require($op,HeldRelease::readFacts($op),$now,automatic:true); }
                 catch (\Throwable) {
                     if($op->action==='transfer'&&(!($deadline=\Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs::deadline($op,$now))||$now>=$deadline)){
                         return 'Not sent. This hold can’t be released. Cancel and refund it.';
@@ -640,7 +640,13 @@ final class RequestFacts
                 return $notice+['title'=>$cause,'fallback'=>rtrim($cause,'.').', so ask '.($op->funding_basis==='complimentary'?'domain staff to cancel':'billing staff to cancel and refund').' the order.'];
             }
             if ($approval) { return $notice+['title'=>$facts['approval']??'Ask domain staff with spending approval to review the price increase.']; }
-            if ($fix===self::ORDERS_SWITCH) { return $notice+['title'=>self::orders($facts['orders']??false)]; }
+            if ($fix===self::ORDERS_SWITCH) {
+                // A contact retry still ahead waits only for Orders: it keeps its time, and Cancel and refund stays by the invoice.
+                $retry=ContactProfileHold::unansweredRetry($op)?AcquisitionResult::continuation($op):null;
+                return $notice+($retry?->lane===AcquisitionLane::ContactWait
+                    ?['title'=>ContactProfileHold::RETRY_WAITS_FOR_ORDERS,'next_check'=>$retry->dueAt,'payment_action'=>'refund']
+                    :['title'=>self::orders($facts['orders']??false)]);
+            }
             if ($contact!==null) { return $notice+['title'=>$contact]; }
             if ($owes!==null) { return $notice+['title'=>$owes==='payment'?'Ask the customer to pay the invoice before the hold can be released.':'Ask the customer to enter the auth code on the order page.']; }
             if ($legacy) { return $notice+['title'=>rtrim($reason,'.').'.','fallback'=>$balancePending?null:'Ask domain staff to review the hold because the reason was not saved.']; }
