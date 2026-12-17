@@ -86,6 +86,10 @@ same([$streakStart,6],$streak(),'A second daily failure advances the real count 
 same(0,$alerts(),'A failing daily retry still asks nothing of staff');
 $q->update(['safe_code'=>'read_unavailable']);same(1,$alerts(),'A stop that needs staff raises one alert');
 $q->update(['safe_code'=>'read_failed']);same(0,$alerts(),'Once the stop retries daily again, the sweep closes its alert');
+// A hold no read clears keeps its alert through the daily retry, which staff still see scheduled.
+$kept=$d->fresh()->observation;ObservationRecords::hold($d->fresh(),'caa_unsupported',$clock->now(),'read_failed','dns');
+same([1,true],[$alerts(),\Paymenter\Extensions\Servers\Domains\Holding\Observation\ReadStates::read($d->fresh())->nextCheck!==null],'An unsupported-record hold keeps the alert beside its daily retry time');
+$d->fresh()->update(['observation'=>$kept]);same(0,$alerts(),'Without that hold the daily retry closes the alert again');
 $state->fault='';$clock->instant=$clock->now()->setTimestamp((int)(clone $q)->value('due_at'));
 same('refreshed',$worker->turn($queue,$guard),'A later daily retry heals the stopped sync');
 expect(!HoldingObservationWork::stopped($d->fresh())&&!ObservationRecords::held($d->fresh()),'Success clears the stop and the failed family');

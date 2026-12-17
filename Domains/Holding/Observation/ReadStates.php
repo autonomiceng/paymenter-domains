@@ -42,7 +42,8 @@ final class ReadStates
                     ?HoldingObservationWork::nextReadFrom($d,$accounts->get($d->server_id),fn():bool=>$on->has($d->server_id),fn():object=>$job):null;
                 if ($next===null) { return new ReadState($job,true,true); }
                 $code=HoldingReadRetry::readCode($d,$job->safe_code); $read=ReadProjection::cause($d,$code,HoldingReadRetry::cause($code),true);
-                return new ReadState($job,true,true,$next['due'],$read['code'],$read['reason']);
+                return new ReadState($job,true,true,$next['due'],$read['code'],$read['reason'],
+                    staffHold:ObservationRecords::held($d)&&!HoldingReadRetry::retryableHold($d));
             // Stopped work still counts as stopped: the list and Needs attention keep it.
             } catch (DecryptException) { return new ReadState($job,$stopped->has($d->id),$stopped->has($d->id),readable:false); }
         })->all();

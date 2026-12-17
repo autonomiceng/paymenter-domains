@@ -107,7 +107,8 @@ final class DomainObservation
                 RenewalOwnership::observe($l['domain'],$snapshot,$this->clock->now());
                 ObservationProjection::save($l['domain'],$snapshot,$transfer,$this->clock->now());
                 // A records read in this run settles the failure itself: complete clears it, incomplete keeps it with the family hold.
-                if (!$failed&&$snapshot?->owned===true&&$records===null&&!$recordFailed) { ObservationRecords::confirmed($l['domain']); }
+                // A deferred or overflowed records read proves nothing, so the failure stays for the next read.
+                if (!$failed&&$snapshot?->owned===true&&$records===null&&!$recordFailed&&!$deferred&&!$recordOverflow) { ObservationRecords::confirmed($l['domain']); }
             }
             $inventory=$records===null?null:ObservationRecords::current($l['domain'],$this->clock->now());
             $incomplete=$inventory===null?null:RecordInventory::firstIncomplete($inventory);

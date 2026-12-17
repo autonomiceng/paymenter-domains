@@ -121,6 +121,10 @@ $limiter=new class implements \Paymenter\Extensions\Servers\Domains\Contracts\Re
 };
 same('read_deferred',(new DomainObservation($readBindings,$clock,$limiter,$ports))->run($d->id,readRecords:true),'Quota defers only record stage');
 same('2028-10-18',$d->fresh()->observation['facts']['expiry'],'Successful domain facts saved on record deferral');same($priorInventory,$d->fresh()->observation['records'],'Deferred record stage leaves inventory untouched');
+// A deferred records read reads no records, so a saved failure waits for the next records read.
+ObservationRecords::failPrimary($d->fresh(),$clock->now());$failure=$d->fresh()->observation['record_failure'];$limiter->reads=0;
+same('read_deferred',(new DomainObservation($readBindings,$clock,$limiter,$ports))->run($d->id,readRecords:true),'Quota defers the record stage again');
+same($failure,$d->fresh()->observation['record_failure']??null,'A deferred records read keeps the saved failure');
 $observation->years=1;$clock->instant=$clock->now()->modify('+61 seconds');$observer->run($d->id,readRecords:true);
 // An exact not-found read outranks older ownership facts until a strictly newer read of the same identity proves ownership.
 $readJob=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::current($d)->sole();
