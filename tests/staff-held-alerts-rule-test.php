@@ -9,7 +9,6 @@ use Illuminate\Support\Facades\{Auth, Cache, DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{ListDomains, ViewDomain};
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
@@ -43,7 +42,7 @@ foreach ([$released, $unreleased] as $d) {
     $html=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$d->id])->assertSuccessful()->html();
     $text=preg_replace('/\s+/',' ',html_entity_decode(strip_tags($html),ENT_QUOTES)); preg_match_all('/>\s*Check request #(\d+)\s*</',$html,$links);
     $links=array_map('intval',$links[1]); $dom=new DOMDocument;@$dom->loadHTML($html);
-    $step=(new DOMXPath($dom))->query('//*[@data-piece="trace"]/li[.//a[@href="'.OperationResource::getUrl('view',['record'=>$renewals[$d->id]]).'"]]')->item(0)?->textContent??'';
+    $step=(new DOMXPath($dom))->query('//*[@data-piece="trace"]/li[contains(.,"#'.$renewals[$d->id].' ")]')->item(0)?->textContent??'';
     $details[]=$d->id===$released->id
         ?['held alert'=>str_contains($text,$cause)||in_array($renewals[$d->id],$links,true)]
         :['links'=>$links,'renewal held in rail'=>str_contains($step,State::UnderReview->label())];

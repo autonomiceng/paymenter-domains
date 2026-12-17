@@ -2,8 +2,7 @@
 // Adapted from Enom 444f31c RequestsRelationManager; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DepartedHistory,Facts,Labels,RequestFacts,RequestRows,Sheet,StaffDomainStatus,StaffReviewHistory};
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{DepartedHistory,Labels,RequestFacts,RequestRows,Sheet,StaffDomainStatus,StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
@@ -124,7 +123,7 @@ final class DomainHistory
         }
         if($dsAction&&!$idle){
             $ds=\Paymenter\Extensions\Servers\Domains\Presentation\DsState::event($entry,$domain,true);
-            return ['time'=>$entry->created_at,'event'=>'Request created','sub'=>$ds['text'],'status'=>['label'=>$ds['state'],'tone'=>$ds['tone']],'by'=>self::requester($entry,$domain)];
+            return ['time'=>$entry->created_at,'event'=>StaffReviewHistory::CREATED,'sub'=>$ds['text'],'status'=>['label'=>$ds['state'],'tone'=>$ds['tone']],'by'=>self::requester($entry,$domain)];
         }
         $status=RequestFacts::status($entry,$ordersOff,$domain);
         $reason=$status['reason'];
@@ -133,38 +132,33 @@ final class DomainHistory
         if($entry->completed_at!==null&&in_array($entry->state,['succeeded','rejected'],true)
             &&$status['label']===Labels::requestStatus($entry)['label']){$status=null;}
         // A request's own row is its opening event, as its History says it.
-        return ['time'=>$entry->created_at,'event'=>'Request created','sub'=>$reason,'status'=>$status,'by'=>self::requester($entry,$domain)];
+        return ['time'=>$entry->created_at,'event'=>StaffReviewHistory::CREATED,'sub'=>$reason,'status'=>$status,'by'=>self::requester($entry,$domain)];
     }
-    /** The rows a page lists from entries(): all of them on the History tab, the newest $limit on the rail. A request gives its name once,
-     * on its opening event or else its oldest row here, and that name is the page's one link to it unless the page already has the link
-     * ($linked). When several requests are listed, every other event names its request by number, as plain text.
-     * $said is the page's status line, which names request $request: that request's reason is not said again. Every status keeps its word.
-     * @return list<array{time:?\DateTimeInterface,event:string,sub:?string,status:?array,by:string,opens:bool,about:?string,url:?string}> */
-    public static function rows(Domain $domain, array $entries, ?int $request = null, ?string $said = null, array $linked = [], ?int $limit = null): array
+    /** The rows a page lists from entries(): all of them on the History tab, the newest $limit on the rail. Each row gives the request it
+     * belongs to, by id and name. $said is the page's status line, which names request $request: that request's reason is not said again.
+     * Every status keeps its word.
+     * @return list<array{time:?\DateTimeInterface,event:string,sub:?string,status:?array,by:string,request:?int,about:?string}> */
+    public static function rows(Domain $domain, array $entries, ?int $request = null, ?string $said = null, ?int $limit = null): array
     {
-        $off=self::ordersOff($domain); $names=[]; $opens=[]; $shown=array_slice($entries,0,$limit);
+        $off=self::ordersOff($domain); $names=[];
         foreach ($entries as $e) { if ($e instanceof Operation) { $names[$e->id]='Request #'.$e->id.' '.Labels::action($e->action); } }
-        $ids=array_map(static fn(Operation|array $e): ?int=>$e instanceof Operation?(int)$e->id:($e['__request']??null),$shown);
-        foreach ($ids as $i=>$id) { if ($id!==null&&!($shown[$opens[$id]??$i] instanceof Operation&&isset($opens[$id]))) { $opens[$id]=$i; } }
-        return array_map(static function(Operation|array $entry,?int $id,int $i)use($domain,$off,$names,$opens,$request,$said,$linked): array {
-            $row=self::row($entry,$domain,$off); $first=$id!==null&&$opens[$id]===$i;
+        return array_map(static function(Operation|array $entry)use($domain,$off,$names,$request,$said): array {
+            $row=self::row($entry,$domain,$off); $id=$entry instanceof Operation?(int)$entry->id:($entry['__request']??null);
             $sub=$row['sub']?StaffDomainStatus::sentence($row['sub']):null;
             if ($sub!==null&&$said!==null&&$entry instanceof Operation&&$id===$request&&str_contains($said,$sub)) { $sub=null; }
-            $url=$first?Facts::url(fn()=>OperationResource::getUrl('view',['record'=>$id])):null;
-            return [...$row,'sub'=>$sub,'opens'=>$first,'about'=>$first?$names[$id]:($id!==null&&count($opens)>1?'Request #'.$id:null),'url'=>in_array($url,$linked,true)?null:$url];
-        },$shown,$ids,array_keys($shown));
+            return [...$row,'sub'=>$sub,'request'=>$id,'about'=>$id===null?null:$names[$id]];
+        },array_slice($entries,0,$limit));
     }
-    /** The rail: the newest rows() as a panel trace. A step's word comes from its request status; a staff note or sync event has no state of its own.
-     * The rail is narrow, so an event after the opening one gives only its request's number. */
-    public static function trace(Domain $domain, array $entries, ?int $request = null, ?string $said = null, array $linked = []): \Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Trace
+    /** The rail: the newest rows() as a panel trace. A step's word comes from its request status; a staff note or sync event has no state of its own. */
+    public static function trace(Domain $domain, array $entries, ?int $request = null, ?string $said = null): \Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Trace
     {
         $trace=\Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Trace::make(\Paymenter\Extensions\Servers\Domains\Presentation\Reader::Staff);
-        foreach (self::rows($domain,$entries,$request,$said,$linked,Sheet::RAIL_STEPS) as $i=>$row) {
+        foreach (self::rows($domain,$entries,$request,$said,Sheet::RAIL_STEPS) as $i=>$row) {
             $entry=$entries[$i]; $label=$row['status']['label']??null;
             $state=$label===null?null:(\Paymenter\Extensions\Servers\Domains\Presentation\State::tryFrom(strtolower((string)preg_replace('/[^A-Za-z]+/','_',$label)))
                 ??($entry instanceof Operation&&$label==='In progress'?RequestRows::state(['label'=>$label],$entry):\Paymenter\Extensions\Servers\Domains\Presentation\State::UnderReview));
             $reason=RequestRows::sentence($row['sub']);
-            $trace->step((string)$row['event'],$state,$row['time'],$row['by'],$reason!==null&&!\Paymenter\Extensions\Servers\Domains\Presentation\Fact::isWord($reason)?$reason:null,about:$row['opens']||$row['about']===null?$row['about']:strstr($row['about'],'#'),url:$row['url']);
+            $trace->step((string)$row['event'],$state,$row['time'],$row['by'],$reason!==null&&!\Paymenter\Extensions\Servers\Domains\Presentation\Fact::isWord($reason)?$reason:null,about:$row['about']);
         }
         return $trace;
     }

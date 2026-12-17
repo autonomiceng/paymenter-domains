@@ -306,9 +306,7 @@ class ViewDomain extends RecordDetailPage
             $notice=$title==='Billing'&&$money!==[]?$money:array_filter([$notices[$title]??null]);
             $sections[]=Section::make($title,[...$notice,...($held?[$held]:[]),...$rows]);
         }
-        $sheet=[$this->recordFamilies($d,$facts,$edits,$notices['Registrar records']??null),...$sections];
-        $this->sheetUrls=array_merge(...array_map(static fn($row)=>$row instanceof Row?$row->urls():[],array_merge($this->pageNotices,...array_column($sheet,'rows'))));
-        return $sheet;
+        return [$this->recordFamilies($d,$facts,$edits,$notices['Registrar records']??null),...$sections];
     }
     /** @return array{0: ?int, 1: ?int} First definite absence and last definite recheck. */
     private static function departureReadTimes(Domain $d, ?int $latest): array
@@ -380,15 +378,12 @@ class ViewDomain extends RecordDetailPage
         $outcome=\Paymenter\Extensions\Servers\Domains\Admin\Support\DepartureConfirm::allowed()?array_values(array_filter(array_intersect_key(\Paymenter\Extensions\Servers\Domains\Admin\Support\DepartureConfirm::rows($d),['name'=>1,'email'=>1]))):[];
         return [$step->key('row-departure-next-step'),Row::make('First read',$first)->key('row-first-read'),Row::make('Recheck',$recheck)->actions($this->cachedActions['check_departure']??$this->check_departureAction()),Row::make('Public registry',$registryValue),...$outcome];
     }
-    /** Every link the sheet placed, so the rail does not link the same request again. @var list<string> */
-    private array $sheetUrls=[];
     /** The rail: the newest history, with the History tab holding the rest. */
     protected function rail(): array
     {
         $d=$this->getRecord(); $entries=DomainHistory::entries($d);
         if ($entries===[]) { return [Section::make('Activity',[Row::make('History',Value::state(State::NotSet,Reader::Staff,'No history yet.'))])]; }
-        $head=DomainNotices::headRequest($d,$this->status(),$this->edits()['request'],$this->notice());
-        return [Section::make('Activity',[DomainHistory::trace($d,$entries,$head,$this->said(),$this->sheetUrls)])];
+        return [Section::make('Activity',[DomainHistory::trace($d,$entries,DomainNotices::headRequest($d,$this->status(),$this->edits()['request'],$this->notice()),$this->said())])];
     }
     /** Every open account hold in Billing, the first as its notice, each with Release hold when this reader may release it. @return list<Row> */
     private function accountHolds(Domain $d): array

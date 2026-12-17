@@ -14,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
  * come from its RenewalAttempt, read once per page and passed in. */
 final class StaffReviewHistory
 {
+    public const CREATED = 'Request created';
     public const SENT = 'Sent to registrar';
     /** History rows in recorded order: time (an ISO 8601 instant the page shows in the viewer's zone, or null for Missing), event, reason sub-line and who.
      * Null when the saved history can't be read. A check's request and result phases show as one row; its row carries the read's time as 'read'. */
@@ -87,7 +88,7 @@ final class StaffReviewHistory
         $status=Labels::requestStatus($op);
         // A staff cancel or Marked as failed already says how this request ended.
         $ended=$op->completed_at&&in_array($op->state,['succeeded','rejected'],true)&&!array_intersect([$status['label'],self::EVENTS['refund'],self::EVENTS['mark_failed']],array_column($rows,'event'));
-        $all=[$system($op->created_at,'Request created'),...(($hold=self::firstHold($op))?[$hold]:[]),...(($at=self::sentAt($op,$renewal))&&($sent=self::sendEvent($op,$renewal))?[$system($at,$sent)]:[]),...$rows,...($ended?[$system($op->completed_at,$status['label'],$status['reason'])]:[])];
+        $all=[$system($op->created_at,self::CREATED),...(($hold=self::firstHold($op))?[$hold]:[]),...(($at=self::sentAt($op,$renewal))&&($sent=self::sendEvent($op,$renewal))?[$system($at,$sent)]:[]),...$rows,...($ended?[$system($op->completed_at,$status['label'],$status['reason'])]:[])];
         $at=PHP_INT_MIN;
         $keyed=array_map(function(array $row)use(&$at){$at=$row['time']===null?$at:(int)strtotime($row['time']);return [$at,$row];},$all);
         usort($keyed,fn(array $a,array $b)=>$a[0]<=>$b[0]);

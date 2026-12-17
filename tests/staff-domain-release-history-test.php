@@ -60,18 +60,18 @@ $rowsIn=static function(string $html,string $list='//tbody/tr'):array{
     $dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="utf-8" ?>'.$html);
     $x=new DOMXPath($dom);$text=static fn(DOMNode $n)=>trim(preg_replace('/\s+/',' ',$n->textContent));
     return array_map(fn(DOMNode $row)=>['text'=>implode(' ',array_map($text,iterator_to_array($x->query('./td|./div',$row)))),'links'=>array_map(fn(DOMNode $a)=>$a->getAttribute('href'),iterator_to_array($x->query('.//a[@href]',$row)))],iterator_to_array($x->query($list)));};
-$historyRows=static function(int $domain)use($rowsIn):array{
+$historyRows=static function(int $domain,string $search='')use($rowsIn):array{
     $managers=Livewire::actingAs(Auth::user())->test(ViewDomain::class,['record'=>$domain])->assertSuccessful()->instance()->getRelationManagers();
     $config=array_values(array_filter($managers,fn($m)=>$m instanceof \Filament\Resources\RelationManagers\RelationManagerConfiguration&&$m->relationManager===RequestsRelationManager::class));
     same(1,count($config),'The domain page configures its History tab');
-    return $rowsIn(Livewire::actingAs(Auth::user())->test(RequestsRelationManager::class,['ownerRecord'=>\Paymenter\Extensions\Servers\Domains\Models\Domain::findOrFail($domain),'pageClass'=>ViewDomain::class,...$config[0]->getProperties()])->assertSuccessful()->html());};
-// A request's own row is the one that links it.
-$rowOf=static fn(array $rows,int $request)=>array_column(array_filter($rows,fn(array $row)=>in_array(OperationResource::getUrl('view',['record'=>$request]),$row['links'],true)),'text');
+    return $rowsIn(Livewire::actingAs(Auth::user())->test(RequestsRelationManager::class,['ownerRecord'=>\Paymenter\Extensions\Servers\Domains\Models\Domain::findOrFail($domain),'pageClass'=>ViewDomain::class,...$config[0]->getProperties()])->searchTable($search)->assertSuccessful()->html());};
+// A request's own row is the oldest one that opens it.
+$rowOf=static fn(array $rows,int $request)=>array_slice(array_column(array_filter($rows,fn(array $row)=>in_array(OperationResource::getUrl('view',['record'=>$request]),$row['links'],true)),'text'),-1);
 Auth::setUser($viewer);
-$releasedRows=$historyRows($released->domain_id);$releasedRow=$rowOf($releasedRows,$released->id);same(1,count($releasedRow),'History lists the released request once: '.json_encode($releasedRows));
+$releasedRows=$historyRows($released->domain_id);$releasedRow=$rowOf($releasedRows,$released->id);same(1,count($releasedRow),'History lists the released request: '.json_encode($releasedRows));
 expect(str_contains($releasedRow[0],'Under review'),'History keeps the released request status: '.$releasedRow[0]);
 expect(!str_contains($releasedRow[0],$reason),'History does not repeat the head reason: '.$releasedRow[0]);
-$heldRow=$rowOf($historyRows($releaseOps[1]->domain_id),$releaseOps[1]->id);same(1,count($heldRow),'History lists the held request once');
+$heldRow=$rowOf($historyRows($releaseOps[1]->domain_id),$releaseOps[1]->id);same(1,count($heldRow),'History lists the held request');
 expect(str_contains($heldRow[0],'Under review'),'The retained hold keeps its status in History: '.$heldRow[0]);
 // Another request with the same words is not the one the head names, so it keeps them.
 $other=$released->domain->operations()->create(['server_id'=>$released->server_id,'registrar_key'=>$released->registrar_key,'account_fingerprint'=>$released->account_fingerprint,
@@ -82,14 +82,13 @@ expect(str_contains($page,$reason),'The head still names the released request re
 $rows=$historyRows($released->domain_id);
 expect(!str_contains($rowOf($rows,$released->id)[0],$reason),'History still leaves out the head reason for the request it names');
 expect(str_contains($rowOf($rows,$other->id)[0]??'',$reason),'Another request keeps its own reason in History: '.($rowOf($rows,$other->id)[0]??'missing'));
-// A page links each request once, and every event says which request it is about.
-$url=static fn(int $id)=>OperationResource::getUrl('view',['record'=>$id]);
+// Every event says which request it is about. A History row opens that request, and a search for it finds all its rows.
+$about=static fn(array $event)=>preg_match('/#(\d+)\b/',$event['text'],$m)===1?(int)$m[1]:null;
 foreach (['History'=>$rows,'Activity'=>$rowsIn($page,'//*[@data-piece="trace"]/li')] as $place=>$events) {
-    $about=array_map(static fn(array $event)=>preg_match('/#(\d+)\b/',$event['text'],$m)===1?(int)$m[1]:null,$events);
-    same([$released->id=>3,$other->id=>1],array_count_values($about),$place.' names the request of every event');
-    $links=array_merge(...array_column($place==='History'?$rows:$rowsIn($page,'//body'),'links'));
-    foreach ([$released->id,$other->id] as $id) { same(1,count(array_keys($links,$url($id),true)),$place.' links request '.$id.' once'); }
+    same([$released->id=>3,$other->id=>1],array_count_values(array_map($about,$events)),$place.' names the request of every event');
 }
+foreach ($rows as $row) { same([OperationResource::getUrl('view',['record'=>$about($row)])],array_values(array_unique($row['links'])),'A History row opens its own request: '.$row['text']); }
+same(array_fill(0,3,$released->id),array_map($about,$historyRows($released->domain_id,'#'.$released->id)),'A search for a request finds every event about it');
 DB::table('domains_operations')->where('id',$other->id)->delete();
 // The page keeps History mounted while the head polls. The browser sends the page poll and the mounted History tab in one
 // update request, so History must follow a head that changed after it was mounted.
@@ -105,7 +104,7 @@ $orders(false);
 app('livewire')->flushState();
 [$pageSnapshot,$pageEffects]=app('livewire')->update($pageSnapshot,[],[['path'=>'','method'=>'pollManagement','params'=>[]]]);
 [$tabSnapshot,$tabEffects]=app('livewire')->update($tabSnapshot,[],[]);
-$polledRow=$rowOf($rowsIn($tabEffects['html']??''),$released->id);same(1,count($polledRow),'The mounted History tab lists the released request once');
+$polledRow=$rowOf($rowsIn($tabEffects['html']??''),$released->id);same(1,count($polledRow),'The mounted History tab lists the released request');
 expect(str_contains($polledRow[0],'Under review')&&!str_contains($polledRow[0],$reason),'The mounted History tab follows the new head: '.$polledRow[0]);
 // A later History-only request, such as a search or a page change, keeps the head the poll passed.
 app('livewire')->flushState();

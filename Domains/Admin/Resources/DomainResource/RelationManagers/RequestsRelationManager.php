@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Re
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{HistoryTable,StaffDomainStatus};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
@@ -28,14 +29,15 @@ class RequestsRelationManager extends RelationManager
         $domain=$this->getOwnerRecord();
         return HistoryTable::apply($table,fn()=>self::rows($domain,$this->headRequest,$this->headSaid),'No history yet')->heading(null)->recordAction(null);
     }
-    /** DomainHistory::rows() as table rows: Detail gives the request, its status and the reason.
+    /** DomainHistory::rows() as table rows: Detail gives the request, its status and the reason, and the row opens that request.
      * @return list<array{time:?string,change:string,about:?string,reason:?string,by:string,url:?string}> */
     private static function rows(Domain $domain, ?int $request, ?string $said): array
     {
         return array_map(static function(array $row): array {
             $detail=array_filter([$row['status']['label']??null,$row['sub']]);
             return ['time'=>$row['time']?gmdate(DATE_ATOM,$row['time']->getTimestamp()):null,'change'=>$row['event'],'about'=>$row['about'],
-                'reason'=>implode('. ',array_filter([$row['about'],implode(' ',array_map(StaffDomainStatus::sentence(...),$detail))]))?:null,'by'=>$row['by'],'url'=>$row['url']];
+                'reason'=>implode('. ',array_filter([$row['about'],implode(' ',array_map(StaffDomainStatus::sentence(...),$detail))]))?:null,'by'=>$row['by'],
+                'url'=>$row['request']===null?null:OperationResource::getUrl('view',['record'=>$row['request']])];
         },DomainHistory::rows($domain,DomainHistory::entries($domain),$request,$said));
     }
 }

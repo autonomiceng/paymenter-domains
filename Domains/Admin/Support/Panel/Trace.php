@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Reader, State};
  * (a check's fix, the list it opens); the page registers it as always and the step only places it. */
 final class Trace extends Component implements HasEmbeddedView
 {
-    /** @var list<array{label:string,state:?State,at:?Fact,by:?string,reason:?string,record:?string,action:?Action,about:?string,url:?string}> */
+    /** @var list<array{label:string,state:?State,at:?Fact,by:?string,reason:?string,record:?string,action:?Action,about:?string}> */
     private array $steps = [];
     final public function __construct(private Reader $reader) {}
     public static function make(Reader $reader): self
@@ -26,13 +26,13 @@ final class Trace extends Component implements HasEmbeddedView
     /** $label is the event as history names it ("Renewal sent to Enom TEST"). $state is null for an event with no
      * state of its own. $by is who did it ("the customer",
      * "Ilya"). $reason is a sentence with no time. $record names the step, so a skin sweeps it only on a real change. $action is
-     * the step's one action or link. $about names the record the event belongs to, beside when and who; $url makes that name a link. */
-    public function step(string $label, ?State $state, int|\DateTimeInterface|null $at = null, ?string $by = null, ?string $reason = null, ?string $record = null, ?Action $action = null, ?string $about = null, ?string $url = null): self
+     * the step's one action or link. $about names the record the event belongs to, beside when and who. */
+    public function step(string $label, ?State $state, int|\DateTimeInterface|null $at = null, ?string $by = null, ?string $reason = null, ?string $record = null, ?Action $action = null, ?string $about = null): self
     {
         if (trim($label) === '') { throw new \InvalidArgumentException('A step needs its label.'); }
         if ($reason !== null && (trim($reason) === '' || Fact::isWord($reason))) { throw new \InvalidArgumentException('A reason is a sentence, never a state or plain word.'); }
         $this->steps[] = ['label' => $label, 'state' => $state, 'at' => $at === null ? null : Fact::date($at, $this->reader),
-            'by' => $by === null || trim($by) === '' ? null : trim($by), 'reason' => $reason, 'record' => $record, 'action' => $action, 'about' => $about, 'url' => $url];
+            'by' => $by === null || trim($by) === '' ? null : trim($by), 'reason' => $reason, 'record' => $record, 'action' => $action, 'about' => $about];
         $acts = [];
         foreach ($this->steps as $i => $step) { if ($step['action'] !== null) { $acts[] = Actions::make([$step['action']])->key('step-'.$i.'-actions'); } }
         return $acts === [] ? $this : $this->schema($acts);
