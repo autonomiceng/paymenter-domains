@@ -31,11 +31,14 @@ final class ContactProfileHold
                 return 'Contact creation is off on this site; the site administrator must enable NameSilo contact creation before this order can retry.';
             }
         }
-        if (!$retry && self::unanswered($op)) { return ProfileAttempt::retried((int) $op->id) ? self::RETRIED_UNANSWERED : self::RETRY_UNANSWERED; }
+        if (!$retry && self::unanswered($op)) { return self::unansweredCause($op); }
         if ($retry || !self::unsent($op)) { return null; }
         try{$matches=self::row($op,false)?->payloadDigest===OperationClaims::payloadDigest($op);}catch(\DomainException){$matches=false;}
         return $matches?self::RETRY_ENDED:self::RETRY_BLOCKED;
     }
+    /** Why an unanswered contact step holds the order, and whether its one automatic retry already ran. */
+    public static function unansweredCause(Operation $op): string
+    { return ProfileAttempt::retried((int) $op->id) ? self::RETRIED_UNANSWERED : self::RETRY_UNANSWERED; }
     private static function registrationHold(Operation $op): bool
     {
         return $op->state === 'held' && $op->safe_code === self::CODE && $op->action === 'register' && $op->funding_basis === 'paid_invoice';

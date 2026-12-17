@@ -487,6 +487,7 @@ same(['held',ContactProfileHold::CODE,'uncertain',null],[$held->state,$held->saf
     AcquisitionResult::continuation($held)?->lane],'The retry got no answer either, and nothing more is scheduled');
 same([$before[0]+2,$before[1],$before[3]+1],[$sent->contactAdd,$sent->registerDomain,$sent->lists],'The retry looked for the contact once, sent one more contact request and no purchase');
 same(ContactProfileHold::RETRIED_UNANSWERED,ContactProfileHold::releaseBlocked($held),'Staff see that the retry happened');
+expect(str_contains(OperationActions::refundWords($held),ContactProfileHold::RETRIED_UNANSWERED),'The Cancel and refund confirm says the retry happened');
 same('refund',RequestFacts::notice($held)['action']??null,'Cancel and refund is the primary step');
 $clock->instant=$clock->now()->modify('+2 days');
 expect(!ContactStepRetries::readmit($held->id,$clock),'There is no second retry');

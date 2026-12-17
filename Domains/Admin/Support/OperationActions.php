@@ -276,7 +276,7 @@ final class OperationActions
         return ($order?'Cancels the order':'Cancels this unsent request')
             .' and refunds '.($minor>0?MoneyDisplay::charge($minor):'what is left of the payment').'.'
             .(ContactProfileHold::awaitingReadback($op)?' NameSilo received the contact but never received the registration.':
-                (ContactProfileHold::unanswered($op)?' '.ContactProfileHold::RETRY_UNANSWERED:
+                (ContactProfileHold::unanswered($op)?' '.ContactProfileHold::unansweredCause($op):
                 ($order?' Nothing went to '.PaidUncertainty::registrar($op).'.':'')));
     }
     /** Cancel and refund commits the cancel before any money moves. When the refund then fails, say both facts and the
