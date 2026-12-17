@@ -7,8 +7,8 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{AvailabilityList, Clock, Reg
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEvidence, Capabilities, CostUnit, DateEvidence, Disposition,
     DomainSnapshot, DriverResult, Evidence, ExpiryPrecision, Money, NameserverEvidence, PrivacyMode, Query, QuoteEvidence, ReconciliationResult,
     RejectionBasis, RenewalEvidence, RenewalStatus, RequestContext, ResultReason, SendState, SystemClock, TransferStatus};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{PriceSource, StatusRead};
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DomainName, Outcome, PurchaseMapping, RegistrarRequest as Request, RegistrarResult, ReplyState, ResponseParser};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, PriceSource, StatusRead};
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Outcome, PurchaseMapping, RegistrarRequest as Request, RegistrarResult, ReplyState, ResponseParser};
 
 /** Named reads only. Construction/quotes do not prove provider identity, sale eligibility or renewal safety. */
 final class Driver implements RegistrarDriver, AvailabilityList
@@ -105,7 +105,7 @@ final class Driver implements RegistrarDriver, AvailabilityList
         $reply = $this->read(Request::prices(), $context);
         if ($reply->outcome !== Outcome::Success) { return $this->neutral($reply); }
         $rows = $reply->catalogueRows();
-        try { $parts = DomainName::parse($query->name, array_keys($rows)); }
+        try { $parts = CanonicalName::parse($query->name, array_keys($rows)); }
         catch (\InvalidArgumentException) { return $this->unknown(SendState::Sent); }
         try {
             if (!\Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport::annualBilling($parts['tld'])) { return $this->unknown(SendState::Sent); }

@@ -5,7 +5,8 @@ require __DIR__.'/bootstrap.php';
 // Exercise redaction even when the host includes arguments in exception traces.
 ini_set('zend.exception_ignore_args', '0');
 
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DomainName, Environment, Outcome, RegistrarClient,
+use Paymenter\Extensions\Servers\Domains\Services\AcquisitionSetup;
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Environment, Outcome, RegistrarClient,
     RegistrarRequest as Request, PurchaseMapping as Purchase, ResponseParser, RejectionScope, RequestContext, Transport, TransportResponse, UsNexus, CurlTransport};
 
 // Keep provider origins centralized, including hostnames assembled from string fragments.
@@ -252,14 +253,6 @@ expect(!str_contains(rendered($response), $key), 'Transport response diagnostics
 $error = throws(fn () => new RegistrarClient("test-api-key\n", Environment::Live, new FakeTransport('')), 'Invalid key must fail');
 expect(!str_contains($error->getMessage().print_r($error->getTrace(), true).$error->getTraceAsString().json_encode($error->getTrace(), JSON_THROW_ON_ERROR), 'test-api-key'), 'Credential validation exception redacted');
 
-foreach (['EXAMPLE.COM', ' example.com '] as $domain) {
-    same('example.com', DomainName::parse($domain)['domain'], 'ASCII normalization');
-}
-foreach (['https://example.com', 'a.example.com', 'éxample.com', 'xn--example.com',
-    'ab--example.com', '-example.com', 'example-.com', 'example..com', 'example.invalid',
-    str_repeat('a', 64).'.com', "example.com\0"] as $domain) {
-    throws(fn () => DomainName::parse($domain), 'Invalid/IDN domain rejected');
-}
 same('example.org', Request::availability(['Example.ORG', 'example.org'], false)->parameters()['domains'], 'Deduplicated domains');
 same(['registration_domains' => 2], Request::prices(2)->parameters(), 'Account pricing quantity');
 same([], Request::prices()->parameters(), 'No retail/default quantity flag sent');
@@ -289,6 +282,16 @@ expect(!str_contains(rendered($transfer), 'synthetic&+auth'), 'Request debug/ser
 $nexus = new UsNexus('C11', 'P3');
 same('C11', Purchase::register('example.us', 1, false, '123', $ns, $nexus)->parameters()['usnc'], '.us category mapped');
 same('P3', Purchase::transfer('example.us', 'synthetic-auth', false, '123', $ns, $nexus)->parameters()['usap'], '.us purpose mapped');
+// The Domains catalogue decides which endings are sold, so checkout and every mapping take any ending the account sells.
+foreach (['example.xyz', 'example.co.uk'] as $name) {
+    same($ns, AcquisitionSetup::nameservers('namesilo', $ns, $name), 'Checkout nameserver check accepts a sold ending');
+    $register = Purchase::register($name, 2, false, '123', $ns);
+    same(['registerDomain', $name, 2], [$register->command, $register->parameters()['domain'], $register->parameters()['years']], 'Sold ending registers');
+    same($name, Purchase::transfer($name, 'synthetic-auth', false, '123', $ns)->parameters()['domain'], 'Sold ending transfers');
+    same($name, Purchase::renew($name, 1, false)->parameters()['domain'], 'Sold ending renews');
+    $inZone = throws(fn () => AcquisitionSetup::nameservers('namesilo', ['ns1.'.$name, 'ns2.example.net'], $name), 'In-zone nameservers refused');
+    same('Purchase nameservers must be outside the purchased domain.', $inZone->getMessage(), 'Nameserver refusal names its own cause');
+}
 foreach ([fn () => Purchase::register('example.us', 1, false, '123', $ns),
     fn () => Purchase::register('example.us', 1, true, '123', $ns, $nexus),
     fn () => Purchase::register('example.com', 0, false, '123', $ns),
