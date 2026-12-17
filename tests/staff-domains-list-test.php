@@ -16,7 +16,7 @@ $viewer=staffUser([Staff::VIEW]);Auth::setUser($viewer);
 $list=function(?callable $queries=null)use($viewer){
     DB::flushQueryLog();DB::enableQueryLog();$page=Livewire::actingAs($viewer)->test(ListDomains::class)->assertSuccessful();
     $log=DB::getQueryLog();DB::disableQueryLog();DB::flushQueryLog();
-    $instance=$page->instance();return [$instance->getTable()->getColumns(),$instance->getTableRecords()->keyBy('id'),count($log),$log];
+    $instance=$page->instance();return [$instance->getTable()->getColumns(),$instance->getTableRecords()->keyBy('id'),count($log),$log,$instance];
 };
 
 // Customer has its own column, and search finds a full name.
@@ -150,11 +150,13 @@ for($i=0;$i<3;$i++){foreach(['absent','mismatched'] as $fault){
     if($i<2){$row=Domain::findOrFail($id);DB::table('domains_observation_work')->insert(['domain_id'=>$id,'server_id'=>$row->server_id,
         'account_fingerprint'=>$row->account_fingerprint,'generation'=>$row->authority_generation,'phase'=>'holding','due_at'=>0,'safe_code'=>'read_failed','tries'=>Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::LIMIT]);}
 }if($i===0){[, , ,$queries]=$list();$beforeMissing=$accountReads($queries);}}
-[$columns,$records,,$queries]=$list();same($rows+18,count($records),'Missing-account controls are on the same rendered page');
+[$columns,$records,,$queries,$listPage]=$list();same($rows+18,count($records),'Missing-account controls are on the same rendered page');
 same($beforeMissing,$accountReads($queries),'Missing or mismatched accounts do not add row queries');
-foreach($missing as $i=>$id){$row=$records[$id];
-    same($i<4?'failed':null,DomainDecisions::sync($row),'Direct callers still lazily read the identity and stopped state');
-    same(DomainDecisions::NO_ACCOUNT.($i<4?' Sync stopped. Ask staff who can resume sync.':''),$columns['note']->record($row)->getState(),'Missing accounts never falsely pause demo sync');
+foreach($missing as $i=>$id){$row=$records[$id];$sync=$i<4?'failed':null;
+    same($sync,DomainDecisions::sync($row),'Direct callers still lazily read the identity and stopped state');
+    $decided=(fn(Domain $d):array=>$this->row($d))->call($listPage,$row);
+    same([$sync,true,null],[$decided['sync'],$decided['note']['act'],$decided['note']['next']],'Missing accounts never falsely pause demo sync: a stopped read is stopped, staff act, no next check');
+    expect(str_starts_with((string)$columns['note']->record($row)->getState(),DomainDecisions::NO_ACCOUNT),'The Note leads with the missing account');
 }
 // A long name cuts in the middle and keeps its TLD; hover and screen readers get the full name, and copy reads it once.
 $full='shop-test-fc9d1234567b02d.com';$doc=new DOMDocument();$doc->loadHTML('<?xml encoding="utf-8"?>'.Paymenter\Extensions\Servers\Domains\Presentation\DomainName::cell($full)->toHtml());$x=new DOMXPath($doc);

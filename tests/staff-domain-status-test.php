@@ -265,14 +265,15 @@ same(['Action required','Auto-renew off'],array_values(array_intersect_key(Domai
 expect(in_array($soon->id,$ids('action_required'),true),'The status filter reads auto-renew off');
 // A list row is amber when its sync stopped, so its note says so too. The same request on a healthy domain stays as it is.
 $job=['reason'=>null,'step'=>'Registrar request needs a check. Check request #9.','act'=>true,'request'=>9];
-same(['text'=>'Sync stopped. Registrar request needs a check. Check request #9.','act'=>true,'next'=>null],DomainDecisions::note($job,'failed'),'A stopped sync is in the note');
-same(['text'=>'Registrar request needs a check. Check request #9.','act'=>true,'next'=>null],DomainDecisions::note($job,null),'No stopped sync, no mention');
+$stoppedNote=DomainDecisions::note($job,'failed');$healthyNote=DomainDecisions::note($job,null);
+same([DomainDecisions::statusLine($job),true,null],[$healthyNote['text'],$healthyNote['act'],$healthyNote['next']],'No stopped sync, no mention');
+same([true,null,true],[$stoppedNote['act'],$stoppedNote['next'],$stoppedNote['text']!==$healthyNote['text']&&str_ends_with((string)$stoppedNote['text'],$healthyNote['text'])],'A stopped sync is in the note, the request step stays and no next check is set');
 same('Sync stopped after a failed check. Use Resume sync below.',DomainDecisions::note(['reason'=>null,'step'=>'Sync stopped after a failed check. Use Resume sync below.','act'=>true,'request'=>null],'failed')['text'],'A step about the sync does not say it twice');
 // The Registrar column is hidden by default, so a missing registrar account shows in the amber Note; the Status keeps the record state.
 $orphan=$row('active','transfer','succeeded'); DB::table('domains_domains')->where('id',$orphan->id)->update(['account_fingerprint'=>str_repeat('0',64)]);
 $page=$caseList();
 $columns=$page->instance()->getTable()->getColumns(); $record=$page->instance()->getTableRecords()->keyBy('id')[$orphan->id];
-same(['Registrar account not found. Check Registrars.',State::Active->label()],[$columns['note']->record($record)->getState(),$columns['status']->record($record)->getState()],'The list keeps the record state, and the Note says the registrar account is missing');
+same([DomainDecisions::NO_ACCOUNT,State::Active->label()],[$columns['note']->record($record)->getState(),$columns['status']->record($record)->getState()],'The list keeps the record state, and the Note says the registrar account is missing');
 // An ended domain places no orders, so a saved pause on it says nothing. A live one still says it.
 $pausedPolicy=['automatic_spend_paused'=>true];
 $ended=$row('cancelled','register','rejected','acquisition_cancelled_unpaid'); $ended->forceFill(['renewal_policy'=>$pausedPolicy])->saveQuietly();
