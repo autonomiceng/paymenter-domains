@@ -18,7 +18,7 @@ final class ContactProfileHold
     ];
     public const RETRY_BLOCKED='The contact step cannot be retried with these order details. Cancel and refund this order.';
     public const RETRY_ENDED='This contact step has ended and cannot be retried. Cancel and refund this order.';
-    public const RETRY_UNANSWERED='NameSilo did not reply to the contact step and nothing was bought, so Cancel and refund is safe.';
+    public const RETRY_UNANSWERED='NameSilo did not confirm the contact step, and nothing was bought.';
     /** A saved step cannot be reopened or send different details. The offer and writer give the same cause. */
     public static function releaseBlocked(Operation $op): ?string
     {

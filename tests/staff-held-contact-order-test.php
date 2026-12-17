@@ -447,7 +447,7 @@ echo "A queued contact retry with an elapsed window needs a fresh admission.\n";
 // staff get one bell notice and Cancel and refund on both pages, never a retry, and the notice clears once the order ends.
 $op=$order('held-contact-unanswered-placeholder.com');$viaGateway($op,'receipt_held_contact_unanswered');
 $link=route('filament.admin.resources.registrar-requests.view',['record'=>$op->id]);
-$bell=static fn()=>App\Models\Notification::where('user_id',$staff->id)->where('url',$link)->where('title','Registrar request needs a check')->get(['read_at'])->map(fn($n)=>$n->read_at!==null)->all();
+$bell=static fn()=>App\Models\Notification::where('user_id',$staff->id)->where('url',$link)->get(['id','read_at']);
 $sent->lost=true;$before=[$sent->contactAdd,$sent->registerDomain,MoneyReceiptGateway::$sends];
 $held=$execute($op)->fresh();$sent->lost=false;$clock->instant=$clock->now()->modify('+60 seconds');Auth::login($staff);
 same(['held',ContactProfileHold::CODE,'uncertain','absent',null],[$held->state,$held->safe_code,ProfileAttempt::load($op->id)->state(),
@@ -456,18 +456,18 @@ same([false,true],[$actions($held,$staff)['release']->isVisible(),$actions($held
 Auth::login($staff);same([['refund',false]],$heldControls($held->domain->fresh()),'The domain page offers Cancel and refund on the held order row');
 same('refund',RequestFacts::notice($held)['action']??null,'Cancel and refund is the primary step');
 $refused(fn()=>$run($held,'release'),'The writer never retries the unanswered contact step',ContactProfileHold::RETRY_UNANSWERED);
-same([false],$bell(),'Staff get one unread bell notice for the held order');
+same([false],$bell()->map(fn($n)=>$n->read_at!==null)->all(),'Staff get one unread bell notice for the held order');$notice=$bell()->sole();
 $run($held->fresh(),'refund');
 same(['rejected','original_payment',$before[0]+1,$before[1],$before[2]+1],[$op->fresh()->state,MoneyFacts::returnOf($op->fresh())['to']??null,
     $sent->contactAdd,$sent->registerDomain,MoneyReceiptGateway::$sends],'Cancel and refund returns the payment once; only the one contact request was ever sent');
-same([true],$bell(),'The bell notice clears once the order is cancelled');
+expect($notice->fresh()->read_at!==null,'The bell notice clears once the order is cancelled');
 echo "An unanswered contact step can be cancelled and refunded.\n";
 
 // A contact hold with nothing sent retries by itself a few spaced times, then stays for staff. It never cancels or refunds.
 $op=$resetHeld();$viaGateway($op,'receipt_held_contact_auto_retry');
 $money=[$nativeMoney(),$serviceStatus($op),MoneyReceiptGateway::$sends];$before=[$sent->contactAdd,$sent->registerDomain];
 expect(!ContactStepRetries::readmit($op->id,$clock),'The first automatic try waits');
-$autoBell=static fn()=>App\Models\Notification::where('user_id',$staff->id)->where('title','Registrar request needs a check')->where('url',route('filament.admin.resources.registrar-requests.view',['record'=>$op->id]))->count();
+$autoBell=static fn()=>App\Models\Notification::where('user_id',$staff->id)->where('url',route('filament.admin.resources.registrar-requests.view',['record'=>$op->id]))->count();
 same(0,$autoBell(),'No bell notice while automatic tries remain');
 foreach(ContactStepRetries::WAITS as $i=>$wait){
     $clock->instant=$clock->now()->modify('+'.$wait.' seconds');
