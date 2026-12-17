@@ -97,8 +97,9 @@ final class StaffReviewHistory
     /** An order's first system hold, saved apart from staff_actions (StaffOperationReview::noteReturn), as a History row. */
     public static function firstHold(Operation $op): ?array
     {
-        try { $hold=$op->policy['first_hold']??null; $at=new \DateTimeImmutable($hold['at']??''); } catch (\Throwable) { return null; }
+        try { $hold=$op->policy['first_hold']??null; } catch (\Throwable) { $hold=null; }
         if (!is_array($hold)||!is_string($hold['at']??null)) { return null; }
+        try { $at=new \DateTimeImmutable($hold['at']); } catch (\DateMalformedStringException) { return null; }
         $current=$op->safe_code===ContactProfileHold::CODE&&($hold['reason']??null)===$op->safe_code;
         return ['time'=>self::time($at),'event'=>self::EVENTS['hold'],'sub'=>$current?null:Labels::reason($hold['reason']??null,$op->funding_basis==='complimentary'),'by'=>'System'];
     }

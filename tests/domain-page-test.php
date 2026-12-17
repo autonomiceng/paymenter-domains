@@ -121,9 +121,9 @@ same('Contacts',$norm($dom->query('//li[@id="contacts"]/span[contains(@class,"do
 same('Contacts',$norm($dom->query('//dialog[@id="edit-contacts"]//h3')->item(0)),'Contacts dialog title');
 same(0,$dom->query('//*[contains(@class,"domains-row__a")]//*[self::a or self::button][not(contains(@class,"domains-a")) and not(contains(@class,"domains-btn"))]')->length,'Every row action is a link or a button');
 expect(str_contains($html,'.domains .domains-row__a .domains-a, .domains .domains-card dd > .domains-a, .domains .domains-card__a .domains-a, .domains .domains-linkbtn { text-decoration: none; }'),'Standalone row actions keep their link style');
-expect(str_contains($html,'.domains .domains-row__a .domains-a:hover, .domains .domains-card dd > .domains-a:hover, .domains .domains-card__a .domains-a:hover, .domains .domains-linkbtn:hover { text-decoration: none; }'),'Standalone actions have explicit no-underline hover exceptions');
+expect(str_contains($html,'.domains .domains-row__a .domains-a:is([data-dialog-open], .domains-linkbtn):hover { text-decoration: none; }'),'In-place row buttons have an explicit no-underline hover exception; other row links underline like links');
 $inlineHover=strpos($html,'.domains .domains-a:hover { text-decoration: underline; }');
-$actionHover=strpos($html,'.domains .domains-row__a .domains-a:hover, .domains .domains-card dd > .domains-a:hover, .domains .domains-card__a .domains-a:hover, .domains .domains-linkbtn:hover { text-decoration: none; }');
+$actionHover=strpos($html,'.domains .domains-row__a .domains-a:is([data-dialog-open], .domains-linkbtn):hover { text-decoration: none; }');
 expect($inlineHover!==false&&$actionHover!==false&&$actionHover>$inlineHover,'Action hover exceptions follow the inline rule so equal-specificity link buttons keep no underline');
 // Filled button text: stock Paymenter dark sets the inverted text colour to grey (1.46:1 on primary), so buttons use their own tokens.
 expect(!str_contains($html,'var(--color-inverted'),'Button text never uses the theme inverted text colour');

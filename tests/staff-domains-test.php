@@ -206,8 +206,8 @@ $heldRequest=$held->operations()->sole();
 DB::table('domains_operations')->where('domain_id',$active->id)->update(['domain_id'=>$held->id,'safe_code'=>'PRIVATE-FORGED-CODE']);
 $activity=Livewire::actingAs($viewer)->test(RequestsRelationManager::class,['ownerRecord'=>$held,'pageClass'=>ViewDomain::class]);
 $activity->assertCountTableRecords(2);
-same([ViewOperation::getUrl(['record'=>$heldRequest])],$activity->instance()->getTableRecords()->pluck('url')->filter()->values()->all(),
-    'History links only the request belonging to this holding');
+same([ViewOperation::getUrl(['record'=>$heldRequest])],$activity->instance()->getTableRecords()->pluck('url')->filter()->unique()->values()->all(),
+    'History rows link only the request belonging to this holding');
 expect(!str_contains($activity->html(),'PRIVATE-FORGED'),'Foreign service/account/generation activity excluded');
 Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>999999])->assertStatus(404);
 $customer=staffUser([]); $customer->update(['role_id'=>null]);
