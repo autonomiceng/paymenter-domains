@@ -283,7 +283,7 @@ $nexus = new UsNexus('C11', 'P3');
 same('C11', Purchase::register('example.us', 1, false, '123', $ns, $nexus)->parameters()['usnc'], '.us category mapped');
 same('P3', Purchase::transfer('example.us', 'synthetic-auth', false, '123', $ns, $nexus)->parameters()['usap'], '.us purpose mapped');
 // The Domains catalogue decides which endings are sold, so checkout and every mapping take any ending the account sells.
-foreach (['example.xyz', 'example.co.uk'] as $name) {
+foreach (['fixture.test', 'fixture.co.test'] as $name) {
     same($ns, AcquisitionSetup::nameservers('namesilo', $ns, $name), 'Checkout nameserver check accepts a sold ending');
     $register = Purchase::register($name, 2, false, '123', $ns);
     same(['registerDomain', $name, 2], [$register->command, $register->parameters()['domain'], $register->parameters()['years']], 'Sold ending registers');
