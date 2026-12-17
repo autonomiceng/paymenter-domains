@@ -30,7 +30,7 @@ $notice=storefrontDom($html)->query('//*[@role="status" and contains(@class,"dom
 expect($notice!==null,'Customer sees the uncertain registration notice');
 expect(!str_contains($html,'Ask Enom')&&!str_contains($html,'You can record'),'Customer view has no staff registrar instruction');
 expect($hasDeadline($notice->textContent),'Customer sees the real PT deadline');
-expect(str_contains($notice->getAttribute('class'),'domains-notice--prog'),'Waiting for our registrar check asks no customer action');
+expect($notice->getElementsByTagName('a')->length===0&&$notice->getElementsByTagName('button')->length===0,'Waiting for our registrar check asks no customer action');
 // A renewal waiting on the registrar's answer is called a renewal, not a registration (renewal-uncertain R1).
 require_once __DIR__.'/Support/renewal-attempts.php';
 // Restore the original row afterwards.

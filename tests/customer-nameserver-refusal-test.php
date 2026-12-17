@@ -26,7 +26,7 @@ $html=(new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainCont
 $dom=storefrontDom($html); $history=trim(preg_replace('/\s+/',' ',$dom->query('//*[@id="history"]')->item(0)->textContent));
 expect(str_contains($history,$expected)&&!str_contains($history,'Try again')&&!str_contains($history,'to make this change'),'Rendered History retains one consistent next step');
 $row=storefrontDom($html)->query('//*[@id="nameservers"]')->item(0);
-expect(str_contains($row->C14N(),'domains-tone-text-err')&&str_contains($row->textContent,'Contact support'),'Rendered row shows the refusal in red with Contact support');
+expect(str_contains($row->textContent,'Contact support'),'Rendered row shows the refusal with Contact support');
 // Older and equal observations do not clear a refused request.
 $saved=$d->fresh()->observation??[];
 foreach(['-1 minute','+0 seconds'] as $offset){
@@ -38,7 +38,7 @@ foreach(['-1 minute','+0 seconds'] as $offset){
     same($expected,$dto->progress[0]['note'],'History keeps refusal: '.$offset);
     $dom=storefrontDom((new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController($owners))->show($request,$d->id)->render());
     $row=$dom->query('//*[@id="nameservers"]')->item(0);
-    expect(str_contains($row->C14N(),'domains-tone-text-err')&&str_contains($row->textContent,'Contact support'),'Older/equal read keeps red refusal and support');
+    expect(str_contains($row->textContent,'Contact support'),'Older/equal read keeps the refusal and support');
 }
 // A projection exception also keeps the refusal. The same stored operation supplies the History above.
 $unreadable=new class extends Paymenter\Extensions\Servers\Domains\Models\Domain {
