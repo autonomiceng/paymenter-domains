@@ -1,6 +1,7 @@
 # MIT, Copyright (c) 2026 Autonomic Engineering.
 """Lexical helpers for PHP source: blank comments and strings, find delimiters, statement bounds and literal array keys."""
 
+from functools import cache
 import re
 
 STRING = r"'(?:\\.|[^'\\])*'" + r'|"(?:\\.|[^"\\])*"'
@@ -12,10 +13,13 @@ def blank(match):
     return ' ' * len(text) if '\n' not in text else re.sub(r'[^\n]', ' ', text)
 
 
+# Several checks scan each file, so its blanked text is kept.
+@cache
 def code_only(source):
     return LEXICAL.sub(lambda match: match[0] if match[0][0] in "'\"" else blank(match), source)
 
 
+@cache
 def without_strings(source):
     return re.sub(STRING, blank, source)
 

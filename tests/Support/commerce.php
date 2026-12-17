@@ -19,9 +19,11 @@ function commerceFixture(bool $eligible = false, ?Closure $activation = null, En
     if (class_exists(FixtureSetup::class, false)) { $fixtureTimer = new FixtureSetup; }
     if(!app()->bound(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)){app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new \Paymenter\Extensions\Servers\Domains\Tests\FakeClock(new DateTimeImmutable('2026-10-18T12:00:00Z')));}
     if (!$active) { throw new LogicException('Final package fixtures require active commerce.'); }
-    $standard = $freshOperation && $eligible && $activation === null && $environment === Environment::Test
+    // Whether a call is $eligible changes only its fake driver, so every standard call starts from the same catalogue.
+    $standard = $activation === null && $environment === Environment::Test
         && $ending === 'com' && $authorize === null && $registrars === ['enom', 'namesilo'] && $nameSiloLocal && $identities === [];
-    $installed ??= InstalledCommerceFixture::prepare($standard ? ($fundedRegistration ? 'FUNDED' : 'OPERATION') : null);
+    $snapshot = match (true) { !$standard => null, !$freshOperation || !$eligible => 'CATALOGUE', $fundedRegistration => 'FUNDED', default => 'OPERATION' };
+    $installed ??= InstalledCommerceFixture::prepare($snapshot);
     $installed->consume();
     $catalogue = $installed->catalogue;
     app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Services\Runtime::class);app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Services\RuntimePorts::class);
@@ -65,7 +67,7 @@ function commerceFixture(bool $eligible = false, ?Closure $activation = null, En
         $reads->calls = $catalogue['reads'];
         $tlds = array_map(static fn (array $row) => (new Tld)->newFromBuilder($row), $catalogue['tlds']);
     }
-    return ['restoredOperation' => $catalogue !== null, 'restoredRegistration' => $catalogue['funded'] ?? false, ...compact('bindings','prices','native','now','tlds','reads','clock','ports','caps','offers'), 'fixturePorts' => $ports, 'fixtureClock' => $clock];
+    return ['restoredOperation' => $catalogue !== null && $snapshot !== 'CATALOGUE', 'restoredRegistration' => $catalogue['funded'] ?? false, ...compact('bindings','prices','native','now','tlds','reads','clock','ports','caps','offers'), 'fixturePorts' => $ports, 'fixtureClock' => $clock];
 }
 
 function seedCommerceCatalogue(AccountBindings $bindings, ?\Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts $ports,
