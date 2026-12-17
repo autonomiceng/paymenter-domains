@@ -12,6 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\Li
 use Paymenter\Extensions\Servers\Domains\Admin\Support\StaffDomainInputs;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, OperationAttempts, OperationWriter, StepKey, Transition};
 use Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
@@ -55,9 +56,10 @@ $paid=static function(Operation $op): void {
     $op->forceFill(['invoice_id'=>$invoice->id])->saveQuietly();
 };
 // A stopped sync: a failed read or timeout past the quick retries reads again daily by itself; read_unavailable needs staff.
-$stopped=static function(Domain $d, string $code): void {
+$due=Carbon\CarbonImmutable::now()->getTimestamp()+86400;
+$stopped=static function(Domain $d, string $code) use ($due): void {
     DB::table('domains_observation_work')->insert(['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint,'domain_id'=>$d->id,
-        'generation'=>$d->authority_generation,'due_at'=>Carbon\CarbonImmutable::now()->getTimestamp()+86400,'safe_code'=>$code,'tries'=>HoldingReadRetry::LIMIT]);
+        'generation'=>$d->authority_generation,'due_at'=>$due,'safe_code'=>$code,'tries'=>HoldingReadRetry::LIMIT]);
 };
 
 // Requests with history: paid registrations queued again after released tries, held ones staff must check, renewals.
@@ -77,12 +79,13 @@ foreach (range(1,2) as $i) {
     $contacts[]=$op;
 }
 foreach (range(1,6) as $i) { $d=$domain('a','active','transfer','succeeded'); $request($d,'renew','succeeded'); $request($d,'renew','waiting',extra:['base_expires_at'=>$d->provider_expires_at->format('Y-m-d')]); }
-// Stopped syncs: a failed read and a timeout retry daily (one still has the alert an earlier inspection raised), three need staff,
-// and five more start retrying later.
+// Stopped syncs: a failed read and a timeout retry daily, three need staff, and five more start retrying later. Each retry but the timeout still
+// has the alert an earlier inspection raised.
 $retrying=[$domain('b','active','transfer','succeeded'),$domain('b','active','transfer','succeeded')];
 $stopped($retrying[0],'read_failed'); $stopped($retrying[1],'read_deadline');
 ObligationAlerts::record($retrying[0],'observation_review',$instant->getTimestamp());
-foreach (range(1,3) as $i) { $stopped($domain('b','active','transfer','succeeded'),'read_unavailable'); }
+$needStaff=array_map(fn()=>$domain('b','active','transfer','succeeded'),range(1,3));
+foreach ($needStaff as $d) { $stopped($d,'read_unavailable'); }
 $later=array_map(fn()=>$domain('b','active','transfer','succeeded'),range(1,5));
 // The rest of the page: ordinary active domains.
 while ($domains<200) { $domain('z','active','transfer','succeeded'); }
@@ -116,17 +119,20 @@ $measure=static function() use ($count,$batch,$list,$attention): array {
 $short=$measure();
 // Longer histories and more daily retries: every request tried again ten times, five more syncs stopped and retrying.
 foreach ($histories as $op) { $retried($op,10); }
-foreach ($later as $d) { $stopped($d,'read_failed'); }
+foreach ($later as $d) { $stopped($d,'read_failed'); ObligationAlerts::record($d,'observation_review',$instant->getTimestamp()); }
 $long=$measure();
 $queries=static fn(array $m)=>array_map(fn(array $r)=>$r[0],$m);
 echo 'Staff status batch queries for 200 domains: '.json_encode(['short history'=>$queries($short),'long history'=>$queries($long),'contact step reads'=>$long['batch'][2]])."\n";
-// The words before and after the batch reads: identical on the commit before them.
-echo 'Staff status words digest: '.hash('sha256',json_encode([$long['batch'][1],$long['list'][1],$long['attention'][1]],JSON_THROW_ON_ERROR))."\n";
 same(100,count($long['list'][1]),'Fixture: the list draws a page of 100');
-expect(count(array_filter($long['list'][1],fn($row)=>preg_match('/^Sync (failed|timed out)\b/',(string)$row[1])))===7,'Fixture: seven listed syncs retry daily');
-expect(count(array_filter($long['list'][1],fn($row)=>str_starts_with((string)$row[1],'Sync timed out.')))===1,'Fixture: the timeout says so');
-expect(count($long['attention'][1])>=3,'Fixture: Needs attention lists the stops that need staff');
-same($queries($short),$queries($long),'Status reads do not grow with request history or daily sync retries');
+$ids=static fn(array $domains)=>array_map(fn(Domain $d)=>$d->id,$domains); $daily=$ids([...$retrying,...$later]);
+$own=[]; foreach ($page() as $d) { $own[$d->id]=HoldingReadRetry::status($d)['read_retry_at']; }
+same(array_fill_keys($daily,$due),array_filter($own),'Fixture: seven syncs read again daily, each at its own next check');
+same([],array_intersect($daily,$long['attention'][1]),'A daily retry is not in Needs attention');
+same([],array_diff($ids($needStaff),$long['attention'][1]),'A stop that needs staff is');
+same($queries($short),$queries($long),'Status reads do not grow with request history, daily sync retries or their saved alerts');
+$shared=static fn(int $id)=>RecordFamilies::read(Domain::findOrFail($id),$instant);
+same('read_deadline',$shared($retrying[1]->id)['failure_code'],'The timeout keeps its own code');
+foreach ($daily as $id) { same($shared($id)['read_cause'],$long['list'][1][$id][1],'The list gives the reason the domain and customer pages give'); }
 // One ProfileAttempt::load per order reads the step twice (the step, then its latest attempt).
 expect($long['batch'][2]<=2*count($contacts),'Each order\'s contact step is read once per page, actual step queries: '.$long['batch'][2]);
 // What is left is read per open request (its holding and account for the release check), never per domain or per attempt.

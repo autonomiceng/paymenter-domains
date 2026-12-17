@@ -32,7 +32,7 @@ $work=DB::table('domains_observation_work')->insertGetId(['server_id'=>$active->
     'generation'=>$active->authority_generation,'due_at'=>Carbon\CarbonImmutable::now()->getTimestamp()+86400,'safe_code'=>'read_failed','tries'=>Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::LIMIT]);
 $attention=static function()use($viewer):Illuminate\Support\Collection{$page=Livewire::actingAs($viewer)->test(ListDomains::class)->filterTable('alerts',true);
     return $page->set('tableDeferredFilters',$page->get('tableFilters'))->call('applyTableFilters')->instance()->getTableRecords()->pluck('id');};
-expect(Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::retryAt($active->fresh())!==null,'The exhausted read retries daily');
+expect(Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::status($active->fresh())['read_retry_at']!==null,'The exhausted read retries daily');
 expect(!$attention()->contains($active->id),'A daily retry is not in Needs attention');
 DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'read_unavailable']);
 expect($attention()->contains($active->id),'A stop that needs staff is in Needs attention');
@@ -125,7 +125,7 @@ Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$active->
 $retry=static fn(int $id)=>DB::table('domains_observation_work')->insert(['server_id'=>$active->server_id,'account_fingerprint'=>$active->account_fingerprint,'domain_id'=>$id,
     'generation'=>$active->authority_generation,'due_at'=>Carbon\CarbonImmutable::now()->getTimestamp()+86400,'safe_code'=>'read_failed','tries'=>Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::LIMIT]);
 $retry($active->id);
-expect(Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::retryAt($active->fresh())!==null,'The measured page has a daily retry');
+expect(Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::status($active->fresh())['read_retry_at']!==null,'The measured page has a daily retry');
 [, $records,$before]=$list();$rows=count($records);
 $clone=function(string $table,int $id,array $changes):int{$row=(array)DB::table($table)->where('id',$id)->first();unset($row['id']);return (int)DB::table($table)->insertGetId([...$row,...$changes]);};
 foreach ([$held,$active,$demo] as $source) { for ($i=0;$i<4;$i++) {

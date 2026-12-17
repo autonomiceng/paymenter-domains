@@ -104,7 +104,7 @@ expect(!str_contains(json_encode($d->fresh()->observation),'never saved'),'The e
 $p=$d->fresh()->observation;unset($p['record_hold']);$d->fresh()->update(['observation'=>$p]);$q->update(['tries'=>HoldingReadRetry::LIMIT-1,'due_at'=>0]);
 $observation->during=static fn()=>throw new DomainException('Registrar read failed.');
 same('read_failed',$worker->turn($queue,$guard),'The last quick lookup retry fails');
-expect(HoldingObservationWork::stopped($d->fresh())&&HoldingObservationWork::retryAt($d->fresh())!==null,'A stopped lookup failure counts as a daily retry');
+expect(HoldingObservationWork::stopped($d->fresh())&&HoldingReadRetry::status($d->fresh(),$clock->now())['read_retry_at']!==null,'A stopped lookup failure counts as a daily retry');
 $d->fresh()->update(['status'=>'grace']);expect(HoldingReadRetry::status($d->fresh(),$clock->now())['read_retry_at']!==null,'A domain in grace shows its daily retry time');
 // A domain in grace reads no record family, so its next successful lookup of this identity ends the failure, its hold and the retry by itself.
 $failing=$observation->during;$observation->during=null;$clock->instant=$clock->now()->setTimestamp((int)(clone $q)->value('due_at'));
@@ -153,4 +153,21 @@ foreach(['pending'=>300,'observed'=>86400]as$followState=>$delay){
  $current=$d->fresh();$p=$current->observation;$p['followup']=[...($p['followup']??[]),'state'=>$followState];$current->update(['observation'=>$p]);
  \Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::completedManually($current);
  same($clock->now()->getTimestamp()+$delay,(int)HoldingObservationWork::current($current)->sole()->due_at,$followState.' manual read keeps automatic follow-up cadence');}
+// Scheduled reads and Sync now keep one failed-read streak and one count of tries: a failure of either extends it, a success of either ends it.
+$observation->during=null;$state->fault='';$q=HoldingObservationWork::current($d->fresh());
+$syncNow=static function(?\Closure $gate=null)use($actor,&$d,$readBindings,$clock,$ports):void {$clock->instant=$clock->now()->modify('+61 seconds');
+ (new \Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords($actor->id,$d->id,$d->authority_generation,$d->account_fingerprint))->handle(new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),$ports,$gate));};
+$scheduledRead=static function()use($q,$clock,$worker,$queue,$guard):string {$clock->instant=$clock->now()->modify('+61 seconds');(clone $q)->update(['due_at'=>0]);return $worker->turn($queue,$guard);};
+$outcome=static fn():array=>[...$streak(),(int)(clone $q)->value('tries')];
+$state->fault='GetDomainSRVHosts';same('read_failed',$scheduledRead(),'A scheduled read fails');$started=$clock->now()->format(DATE_ATOM);
+$syncNow();same([$started,2,2],$outcome(),'A failed Sync now extends the scheduled streak');
+$state->fault='';$syncNow();same([null,null,0],$outcome(),'A successful Sync now ends the streak');
+expect(!isset($d->fresh()->observation['read_retry']['since']),'No start is left for a later failure to continue');
+$state->fault='GetDomainSRVHosts';same('read_failed',$scheduledRead(),'The next scheduled read fails');$started=$clock->now()->format(DATE_ATOM);
+same([$started,1,1],$outcome(),'A failure after a successful Sync now starts a new streak');
+$observation->during=$failing;$syncNow();same([$started,2,2],$outcome(),'A lookup that fails in Sync now counts too');
+$observation->during=$failing;$syncNow(static fn()=>false);same([$started,3,3],$outcome(),'So does one that fails while record checks are closed');
+for($i=4;$i<=HoldingReadRetry::LIMIT+1;$i++){$observation->during=$failing;$syncNow();}
+same([$started,HoldingReadRetry::LIMIT+1,HoldingReadRetry::LIMIT],$outcome(),'Sync now keeps the same limit on tries');
+same(86400,(int)(clone $q)->value('due_at')-$clock->now()->getTimestamp(),'Past the limit the next scheduled read is a day later');
 $nativeSuccessful=true;echo "Bounded automatic read recovery passed\n";
