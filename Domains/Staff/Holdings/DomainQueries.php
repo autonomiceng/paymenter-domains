@@ -29,7 +29,7 @@ final class DomainQueries
      * daily sync retries included: a stopped sync that reads again daily by itself needs no one. */
     public static function alerting(Builder $q): Builder
     {
-        return self::rows($q,fn(array $status,array $inputs,Domain $d)=>DomainDecisions::act($status,$inputs['sync'],$inputs['no_account'],$d,$inputs['retries']),release:true);
+        return self::rows($q,fn(array $status,array $inputs,Domain $d)=>DomainDecisions::act($status,$inputs['sync'],$inputs['no_account'],$d,$inputs['read']),release:true);
     }
     /** Rows whose staff status (DomainDecisions::status) and its inputs pass $keep. */
     private static function rows(Builder $q, \Closure $keep, ?array $ordersOff=null, bool $release=false): Builder
@@ -37,13 +37,13 @@ final class DomainQueries
         $ids=[];
         (clone $q)->reorder()->with(['latestAcquisition' => fn ($q) => $q->withAcquisitionStep()])->chunkById(200,function ($page) use (&$ids,$keep,$ordersOff,$release): void {
             $inputs=StaffDomainInputs::for($page,$ordersOff,$release);
-            $stopped=$release?\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::stoppedIds($page):[];
             foreach ($page as $d) {
                 if($release){
                     $account=$inputs[$d->id]['release']['accounts'][OperationQueries::accountKey($d->server_id,$d->registrar_key,$d->account_fingerprint)]??null;
-                    try{$sync=DomainDecisions::sync($d,$account,isset($stopped[$d->id]),accountLoaded:true);}
+                    $read=$inputs[$d->id]['reads']->of($d);
+                    try{$sync=DomainDecisions::sync($d,$account,$read->stopped,accountLoaded:true);}
                     catch(\Illuminate\Contracts\Encryption\DecryptException){$sync='failed';}
-                    $inputs[$d->id]+=['sync'=>$sync,'no_account'=>$account===null];
+                    $inputs[$d->id]+=['sync'=>$sync,'no_account'=>$account===null,'read'=>$read];
                 }
                 if ($keep(DomainDecisions::status($d,$inputs[$d->id]),$inputs[$d->id],$d)) { $ids[]=$d->id; }
             }

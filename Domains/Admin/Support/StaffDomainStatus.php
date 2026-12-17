@@ -6,7 +6,6 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainStatus, RequestStatus};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ReadRetries;
 use Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 /** The staff view of a domain's status: the customer's status words, with the one staff step under them.
@@ -37,13 +36,13 @@ final class StaffDomainStatus
     /** Departure ends registrar and renewal work. Retained money, loss and delivery alerts still name a staff step. */
     private const DEPARTED_STEPS = ['operation_review', 'held_obligation', 'departure_review', 'observation_review',
         'unknown_expiry', 'unknown_price', 'renewal_funds', 'renewal_unpaid', 'missing_execution', 'missing_obligation', 'imported_renewal_unproven'];
-    /** $shared is the status the customer sees and $state the state it came from (DomainDecisions::status). $alerts, $renewal, $waiting, $ordersOff and $retries come from StaffDomainInputs.
+    /** $shared is the status the customer sees and $state the state it came from (DomainDecisions::status). $alerts, $renewal, $waiting and $ordersOff come from StaffDomainInputs.
      * An open alert names the step unless the row already has a specific one (a held request, an import) or has ended.
      * With no alert, an open renewal says what happens next on a domain that is otherwise Active.
      * @param array{key:string,label:string,tone:string,reason:?string} $shared
      * @param list<array{code:string,request:?int,failed?:bool,money?:bool}> $alerts
      * @return array{key:string,label:string,tone:string,reason:?string,step:?string,request:?int,act:bool,alert:?string} $request is set when the step names one, $act when staff have a job here, $alert when the step is that open alert */
-    public static function for(array $shared, string $state, Domain $d, ?Operation $op, array $alerts, ?Operation $renewal=null, ?Operation $waiting=null, bool $ordersOff=false, ?array $accounts=null, ?array $release=null, ?ReadRetries $retries=null): array
+    public static function for(array $shared, string $state, Domain $d, ?Operation $op, array $alerts, ?Operation $renewal=null, ?Operation $waiting=null, bool $ordersOff=false, ?array $accounts=null, ?array $release=null): array
     {
         $departed = in_array($state, ['departed', 'departed_deleted'], true);
         if ($departed) {
@@ -54,7 +53,7 @@ final class StaffDomainStatus
         $act = $step !== null && !in_array($step, self::WAITING, true);
         $named = null;
         if (!$specific) {
-            if ($alerts) { $top = self::topAlert($alerts, $departed); [$step, $request] = self::alert($top, $d, $retries); $act = true; $named = $top['code']; }
+            if ($alerts) { $top = self::topAlert($alerts, $departed); [$step, $request] = self::alert($top, $d); $act = true; $named = $top['code']; }
             elseif ($renewal && in_array($state, ['active', 'renewal_off_expiring', 'expires_today'], true)) { [$step, $request, $act] = self::renewal($renewal, $accounts, $release); }
         }
         // A held or unconfirmed transfer, and a state this version doesn't know, only say a request is in the way.
@@ -130,9 +129,9 @@ final class StaffDomainStatus
         }, null];
     }
     /** @return array{0:string,1:?int} */
-    private static function alert(array $alert, Domain $d, ?ReadRetries $retries): array
+    private static function alert(array $alert, Domain $d): array
     {
-        $step = self::sentence(DomainDecisions::alertCause($alert['code'], $d, $retries));
+        $step = self::sentence(DomainDecisions::alertCause($alert['code'], $d));
         if (!$alert['request']) { return [$step, null]; }
         // Some causes already end by sending staff to the request. Name it there, once.
         $open = self::check($alert['request']);

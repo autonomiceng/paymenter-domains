@@ -1,0 +1,59 @@
+<?php
+// MIT, Copyright (c) 2026 Autonomic Engineering.
+declare(strict_types=1);
+namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\{DB,Schema};
+use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
+/** The read state of a page of domains, in a fixed number of queries the first time a row asks. The status, Note, Needs attention filter and
+ * alert cleanup all read this one snapshot, and a domain on its own is a page of one. Lasts one page draw. */
+final class ReadStates
+{
+    private readonly Collection $domains;
+    /** @var ?array<int,ReadState> */
+    private ?array $states=null;
+    /** @param iterable<Domain> $domains */
+    public function __construct(iterable $domains) { $this->domains=collect($domains)->keyBy('id'); }
+    public static function read(Domain $d): ReadState { return (new self([$d]))->of($d); }
+    public function of(Domain $d): ReadState
+    { return $this->domains->has($d->id)?($this->states??=$this->load())[$d->id]:self::read($d); }
+    /** @return array<int,ReadState> */
+    private function load(): array
+    {
+        // A holding has one work row per generation and phase, so the current row is the one that matches its binding.
+        $jobs=Schema::hasTable('domains_observation_work')?DB::table('domains_observation_work')->whereIn('domain_id',$this->domains->keys())->orderBy('id')->get()
+            ->filter(fn(object $r)=>HoldingObservationWork::isCurrent($r,$this->domains[(int)$r->domain_id]))->keyBy('domain_id'):collect();
+        // Requests, accounts and servers are read only for stopped work that asks about them.
+        $stopped=$jobs->filter(HoldingReadRetry::stopped(...));
+        $pending=$this->domains->only($stopped->keys()->all())->whereIn('status',['registration_pending','transfer_pending'])->keys();
+        $operations=$pending->isEmpty()?collect():Operation::whereIn('domain_id',$pending)->whereIn('action',['register','transfer'])->get()->groupBy('domain_id');
+        $servers=$this->domains->only($stopped->whereIn('safe_code',HoldingReadRetry::TRANSIENT)->keys()->all())->pluck('server_id')->unique()->values();
+        $accounts=$servers->isEmpty()?collect():Account::whereIn('server_id',$servers)->get()->keyBy('server_id');
+        $on=$servers->isEmpty()?collect():\App\Models\Server::whereIn('id',$servers)->where('enabled',true)->where('extension','Domains')->pluck('id')->flip();
+        return $this->domains->map(function(Domain $d)use($jobs,$stopped,$operations,$accounts,$on): ReadState {
+            $job=$jobs->get($d->id); $ops=$operations->get($d->id,collect());
+            try {
+                $workStopped=$stopped->has($d->id)&&ObservationEligibility::allows($d,$ops);
+                if (!$workStopped) { return new ReadState($job,stopped:ObservationRecords::held($d)&&self::unscheduled($d,$job)); }
+                $next=in_array($job->safe_code,HoldingReadRetry::TRANSIENT,true)&&in_array($d->status,HoldingObservationWork::READ_STATUSES,true)
+                    &&!$d->adoptionPending()&&!TransferPolling::ownsObservation($d,$ops)
+                    ?HoldingObservationWork::nextReadFrom($d,$accounts->get($d->server_id),fn():bool=>$on->has($d->server_id),fn():object=>$job):null;
+                if ($next===null) { return new ReadState($job,true,true); }
+                $code=HoldingReadRetry::readCode($d,$job->safe_code); $read=ReadProjection::cause($d,$code,HoldingReadRetry::cause($code),true);
+                return new ReadState($job,true,true,$next['due'],$read['code'],$read['reason']);
+            // Stopped work still counts as stopped: the list and Needs attention keep it.
+            } catch (DecryptException) { return new ReadState($job,$stopped->has($d->id),$stopped->has($d->id),readable:false); }
+        })->all();
+    }
+    /** The scheduler won't read this held domain again: a status it skips, no current work, stopped work, or not in the account.
+     * A held registration or transfer still in progress counts too: its records wait for the acquisition, and the page says so (ObservationWork::resumeBlocked). */
+    private static function unscheduled(Domain $d, ?object $job): bool
+    {
+        return !in_array($d->status,array_diff(HoldingObservationWork::READ_STATUSES,['registration_pending','transfer_pending']),true)||$d->adoptionPending()
+            ||$job===null||HoldingReadRetry::stopped($job)
+            // HoldingReadRetry::status keeps next_read for active holdings even when record reads are disabled.
+            ||$job->safe_code==='records_disabled'&&$d->status!=='active'||HoldingReadRetry::absent($d);
+    }
+}

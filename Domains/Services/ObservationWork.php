@@ -10,7 +10,6 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 final class ObservationWork
 {
     public static function stopped(Domain $d): bool { return HoldingObservationWork::stopped($d); }
-    public static function stoppedIds(\Illuminate\Support\Collection $domains): array { return HoldingObservationWork::stoppedIds($domains); }
     public static function currentId(Domain $d): ?int { return HoldingObservationWork::currentId($d); }
     public static function discardUnsent(Domain $d, \DateTimeImmutable $now, ?\Illuminate\Support\Collection $operations=null): bool
     { return HoldingObservationWork::discardUnsent($d,$now,$operations); }

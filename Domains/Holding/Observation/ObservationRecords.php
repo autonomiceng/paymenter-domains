@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\{GlueDiscoveryLimit, ManagementPayload, ObservationWork, RecordInventory};
+use Paymenter\Extensions\Servers\Domains\Services\{GlueDiscoveryLimit, ManagementPayload, RecordInventory};
 use Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords;
 /** Encrypted inventory with explicit completeness, current identity and readback-sequence binding. */
 final class ObservationRecords
@@ -103,47 +103,9 @@ final class ObservationRecords
     /** failPrimary() copies its failure into the hold with the code as the reason; a family hold names a reason of its own. */
     public static function primaryHold(array $hold): bool
     { return isset($hold['code'])&&($hold['reason']??null)===$hold['code']&&!isset($hold['family']); }
-    /** Staff recovery is needed for either a record hold or stopped current scheduled reads. */
+    /** Staff recovery is needed for either a record hold or stopped current scheduled reads. Saved data that can't be read proves neither. */
     public static function stopped(Domain $d): bool
-    { return ObservationWork::stopped($d)||self::heldStopped($d); }
-    /** Batched stopped() for a page of domains: the ids, as keys. Held domains add at most two queries per page, never one per domain. */
-    public static function stoppedIds(\Illuminate\Support\Collection $domains): array
-    {
-        $ids=ObservationWork::stoppedIds($domains);
-        // Saved data that can't be read proves no hold: only stopped work counts. The domain page shows the unreadable notice.
-        $held=$domains->filter(function (Domain $d) use ($ids): bool {
-            try { return !isset($ids[$d->id])&&self::held($d); } catch (\Illuminate\Contracts\Encryption\DecryptException) { return false; }
-        });
-        return $ids+self::unscheduled($held);
-    }
-    /** A current-identity record hold with no next scheduled read, including a hold with no work row: only Sync now clears it. */
-    private static function heldStopped(Domain $d): bool
-    { return self::held($d)&&self::unscheduled(collect([$d]))!==[]; }
-    /** Of these held domains, the ids, as keys, the scheduler won't read again: a status it skips, no current work row, current work stopped, or not in the account.
-     * A held registration or transfer still in progress counts as stopped: its records wait for the acquisition, and the page says so (ObservationWork::resumeBlocked). */
-    private static function unscheduled(\Illuminate\Support\Collection $held): array
-    {
-        if ($held->isEmpty()) { return []; }
-        $readable=$held->filter(fn(Domain $d)=>in_array($d->status,array_diff(HoldingObservationWork::READ_STATUSES,['registration_pending','transfer_pending']),true)
-            &&!$d->adoptionPending());
-        $rows=collect();$stopped=collect();
-        if ($readable->isNotEmpty()&&\Illuminate\Support\Facades\Schema::hasTable('domains_observation_work')) {
-            $work=fn()=>\Illuminate\Support\Facades\DB::table('domains_observation_work')->whereIn('domain_id',$readable->pluck('id'));
-            $rows=$work()->get(['id','domain_id','server_id','account_fingerprint','generation','phase','safe_code'])->groupBy('domain_id');
-            $stopped=HoldingReadRetry::stoppedQuery($work())->pluck('id')->flip();
-        }
-        $ids=[];
-        foreach ($held as $d) {
-            if (!$readable->contains('id',$d->id)) { $ids[$d->id]=true; continue; }
-            try { $phase=HoldingObservationWork::phase($d); } catch (\Illuminate\Contracts\Encryption\DecryptException) { $phase=null; }
-            // HoldingReadRetry::status: the current job is this holding's work row; any stopped current row stops reads.
-            $current=$rows->get($d->id,collect())->filter(fn($r)=>(int)$r->server_id===(int)$d->server_id&&$r->account_fingerprint===$d->account_fingerprint
-                &&(int)$r->generation===(int)$d->authority_generation&&$r->phase===$phase);
-            // HoldingReadRetry::status keeps next_read for active holdings even when record reads are disabled.
-            if ($current->isEmpty()||$current->contains(fn($r)=>$stopped->has($r->id)||($r->safe_code==='records_disabled'&&$d->status!=='active'))||HoldingReadRetry::absent($d)) { $ids[$d->id]=true; }
-        }
-        return $ids;
-    }
+    { $read=ReadStates::read($d); return $read->readable?$read->stopped:throw new \Illuminate\Contracts\Encryption\DecryptException('Saved registrar data could not be read.'); }
     public static function held(Domain $d): bool
     { return ($d->observation['record_hold']['identity']??null)===self::identity($d); }
     /** Shared by the staff inbox, sync notice and Missing DNS row. */

@@ -76,9 +76,8 @@ final class DomainRows
         $value=Value::state($items[0][0],Reader::Staff,$line,$record);
         if ($read) {
             if ($read['read_failed_at']) { $value=$value->when(strtotime($read['read_failed_at']),'Last failure'); }
-            if ($read['next_read']&&!$read['read_queued']) { $value=$value->when($read['next_read'],'Next check'); }
-            // A daily retry's sentence (DomainDecisions::retrying) already names its next check. The failed-read streak and its
-            // saved error say since when, how many reads failed and what the reader saw (ReadFailure::detail).
+            if (($next=$read['read_retry_at']??($read['read_queued']?null:$read['next_read']))!==null) { $value=$value->when($next,'Next check'); }
+            // The failed-read streak and its saved error say since when, how many reads failed and what the reader saw (ReadFailure::detail).
             if ($read['read_since']??null) { $value=$value->when(strtotime($read['read_since']),'Failing since'); }
             // A daily retry runs past the capped tries, so it counts the streak; otherwise the tries are the count.
             if (($read['read_retry_at']??null)&&($read['read_failures']??null)) { $value=$value->detail(Fact::count($read['read_failures'],'Attempts')); }
