@@ -273,7 +273,7 @@ final class OperationActions
     {
         $order=in_array($op->action,['register','transfer'],true); $minor=ReceiptReturns::closingRefund($op);
         return ($order?'Cancels this order and its service':'Cancels this unsent request')
-            .($minor>0?'. Refunds '.MoneyDisplay::charge($minor).' to the original payment.':', then refunds what is left of the payment.')
+            .($minor>0?'. Refunds '.MoneyDisplay::charge($minor).'.':', then refunds what is left of the payment.')
             .(ContactProfileHold::awaitingReadback($op)?' NameSilo received the contact but never received the registration.':
                 ($order?' Nothing was sent to '.PaidUncertainty::registrar($op).', so there is no registrar cost.':''));
     }
