@@ -91,9 +91,10 @@ final class RequestFacts
                 $out['contact_recovery']=match($blocked){
                     ContactProfileHold::RETRY_BLOCKED=>'The order details no longer match the saved contact.',
                     ContactProfileHold::RETRY_ENDED=>'The contact request ended without a usable contact.',
+                    ContactProfileHold::RETRY_UNANSWERED=>$blocked,
                     default=>'Ask the site administrator to enable NameSilo contact creation.',
                 };
-                $out['contact_refund']=in_array($blocked,[ContactProfileHold::RETRY_BLOCKED,ContactProfileHold::RETRY_ENDED],true);
+                $out['contact_refund']=in_array($blocked,[ContactProfileHold::RETRY_BLOCKED,ContactProfileHold::RETRY_ENDED,ContactProfileHold::RETRY_UNANSWERED],true);
             }
             if (($grants->manage || $grants->metadata) && $op->state === 'held' && $op->safe_code === 'registrar_read_failed'
                 && is_array($p['read_failure'] ?? null)) {

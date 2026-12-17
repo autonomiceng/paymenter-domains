@@ -40,4 +40,10 @@ final class StaffAlert
         }
         return $complete;
     }
+    /** Marks this link's unread notices with this title as read, once their reason has ended. */
+    public static function clear(string $title,string $route,array $parameters=[]): void
+    {
+        if (!class_exists(Notification::class) || !Schema::hasTable('notifications') || !Route::has($route)) { return; }
+        Notification::where('title',$title)->where('url',route($route,$parameters))->whereNull('read_at')->update(['read_at'=>now()]);
+    }
 }

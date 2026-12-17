@@ -18,6 +18,7 @@ final class ContactProfileHold
     ];
     public const RETRY_BLOCKED='The contact step cannot be retried with these order details. Cancel and refund this order.';
     public const RETRY_ENDED='This contact step has ended and cannot be retried. Cancel and refund this order.';
+    public const RETRY_UNANSWERED='NameSilo did not reply to the contact step and nothing was bought, so Cancel and refund is safe.';
     /** A saved step cannot be reopened or send different details. The offer and writer give the same cause. */
     public static function releaseBlocked(Operation $op): ?string
     {
@@ -29,6 +30,7 @@ final class ContactProfileHold
                 return 'Contact creation is off on this site; the site administrator must enable NameSilo contact creation before this order can retry.';
             }
         }
+        if (!$retry && self::unanswered($op)) { return self::RETRY_UNANSWERED; }
         if ($retry || !self::unsent($op)) { return null; }
         try{$matches=ProfileAttempt::load((int)$op->id)?->payloadDigest===OperationClaims::payloadDigest($op);}catch(\DomainException){$matches=false;}
         return $matches?self::RETRY_ENDED:self::RETRY_BLOCKED;
@@ -79,7 +81,8 @@ final class ContactProfileHold
                 && ($op->policy['code_cleared'] ?? null) === true;
             if (!self::bound($row, $op, checkPayload: !$forReturn || $saved, cleared: $cleared)) { return false; }
             return ($saved && ($op->safe_code !== self::CODE || self::awaitingReadback($op)))
-                || (self::unsentContact($row) && ($forReturn || !$row->dispatched()));
+                || (self::unsentContact($row) && ($forReturn || !$row->dispatched()))
+                || ($forReturn && $row->state() === 'uncertain' && self::purchaseUnsent($op));
         } catch (\Illuminate\Database\QueryException|\Illuminate\Contracts\Encryption\DecryptException|\JsonException|\DomainException) { return false; }
     }
 
@@ -110,18 +113,35 @@ final class ContactProfileHold
      * only a waiting contact row can: a proved-unsent row stays unsent, so a release would only hold again. */
     public static function unsent(Operation $op,bool $retry=false): bool
     {
+        $row=self::purchaseUnsent($op)?self::boundRow($op,$retry):null;
+        return $row!==null&&self::unsentContact($row, $retry);
+    }
+
+    /** NameSilo never replied to the contact step and the purchase was never sent: nothing was bought. A reply may have
+     * created a spare contact, so the step is never sent again, but the payment can go back. */
+    public static function unanswered(Operation $op): bool
+    {
+        return self::purchaseUnsent($op)&&self::boundRow($op,false)?->state()==='uncertain';
+    }
+
+    /** A paid order whose purchase step never left: unsealed, definitely unsent, with no worker and no registrar order. */
+    private static function purchaseUnsent(Operation $op): bool
+    {
         $attempt = $op->acquisitionAttempt();
-        if($op->registrar_key!=='namesilo'||!in_array($op->action,['register','transfer'],true)||$op->funding_basis!=='paid_invoice'
+        return !($op->registrar_key!=='namesilo'||!in_array($op->action,['register','transfer'],true)||$op->funding_basis!=='paid_invoice'
             ||Operations::worker($op)!==null||$op->completed_at!==null||$op->provider_order_id!==null
             ||!$attempt||$attempt->sealed()||$attempt->facts->sendState!==SendState::DefinitelyUnsent
             ||!preg_match('/^[a-f0-9]{32}$/D',$attempt->claimKey()??'')||$attempt->claimFunding()===null
             ||array_diff(array_keys($attempt->history()),['capacity_deferrals'])||!AcquisitionRetryProof::localDeferrals($attempt->history())
-            ||array_key_exists('dispatch_attempted_at',$op->operationPolicy())){return false;}
-        // A missing step is not proof that the older direct sender sent nothing.
+            ||array_key_exists('dispatch_attempted_at',$op->operationPolicy()));
+    }
+
+    /** The order's contact step, when it belongs to this order. A missing step is not proof that the older direct sender sent nothing. */
+    private static function boundRow(Operation $op,bool $checkPayload): ?ProfileAttempt
+    {
         try{$row=self::row($op,DB::transactionLevel()>0);}
-        catch(\Illuminate\Database\QueryException|\Illuminate\Contracts\Encryption\DecryptException|\DomainException){return false;}
-        if(!$row||!self::bound($row,$op,checkPayload:$retry)){return false;}
-        return self::unsentContact($row, $retry);
+        catch(\Illuminate\Database\QueryException|\Illuminate\Contracts\Encryption\DecryptException|\DomainException){return null;}
+        return $row&&self::bound($row,$op,checkPayload:$checkPayload)?$row:null;
     }
 
     private static function unsentContact(ProfileAttempt $row, bool $retry = false): bool

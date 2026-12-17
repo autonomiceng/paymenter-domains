@@ -37,8 +37,10 @@ final class RequestHoldReasons
             'namesilo_account_guard'=>$connection+['cause'=>'We could not verify the NameSilo account'],
             'registration_authority_changed'=>$connection+['cause'=>'The registrar account changed during the request'],
             'contact_details_required','registration_correction_required','registration_evidence_required'=>$domain+['line'=>'Ask the customer to complete the missing details on the order page.'],
-            ContactProfileHold::CODE=>['cause'=>'NameSilo did not confirm the contact that passed our checks']+($profile===null&&ContactProfileHold::unsent($op,retry:true)
-                ?['step'=>'check the saved contact details']:$registrar+['step'=>'check contact creation for this NameSilo account','blocked'=>$profile]),
+            ContactProfileHold::CODE=>['cause'=>'NameSilo did not confirm the contact that passed our checks']+match(true){
+                $profile===ContactProfileHold::RETRY_UNANSWERED=>['blocked'=>$profile],
+                $profile===null&&ContactProfileHold::unsent($op,retry:true)=>['step'=>'check the saved contact details'],
+                default=>$registrar+['step'=>'check contact creation for this NameSilo account','blocked'=>$profile]},
             'invoice_unpaid','renewal_invoice_unpaid','balance_retry_funding_changed'=>['link'=>'invoice','line'=>'Check the invoice for missing payments or pending returns.','invoice_fallback'=>'Ask billing staff to check the invoice for missing payments or pending returns.'],
             'renewal_funding_or_authority'=>$settings+['cause'=>'The renewal settings changed'],
             'automatic_spend_paused','renewal_spend_paused','renewal_anchor_changed','balance_retry_authority_changed','balance_retry_setup_changed','nameservers_required'=>$settings,
