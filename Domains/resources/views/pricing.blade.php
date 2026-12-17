@@ -18,7 +18,7 @@
     // A price staff haven't set is Not set, with what to do (DESIGN.md glossary): not a failed read.
     $askFirst = \Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value::state(\Paymenter\Extensions\Servers\Domains\Presentation\State::NotSet, \Paymenter\Extensions\Servers\Domains\Presentation\Reader::Customer, \Paymenter\Extensions\Servers\Domains\Presentation\Missing::ASK_FIRST);
 @endphp
-<div class="container mt-14 mb-10">
+<div class="container mt-14">
 <div class="domains">
     @include('domains::partials.styles')
     @include('domains::partials.test-banner', ['test' => $testEnvironment])

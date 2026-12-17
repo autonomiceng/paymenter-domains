@@ -207,7 +207,7 @@
 .domains .domains-label { display: block; font-size: .8125rem; font-weight: 600; margin-bottom: .375rem; }
 .domains .domains-label .domains-opt { font-weight: 400; color: var(--e-muted); }
 .domains .domains-input { display: block; width: 100%; min-height: 2.625rem; padding: .5rem .75rem; font-size: .875rem; line-height: 1.5rem; color: var(--e-fg);
-    background: var(--e-field); border: 1px solid var(--e-line); border-radius: .375rem; transition: border-color .15s, box-shadow .15s; }
+    background: var(--e-field); border: 1px solid var(--line-control, var(--e-line)); border-radius: .375rem; transition: border-color .15s, box-shadow .15s; }
 .domains textarea.domains-input { min-height: 6.5rem; resize: vertical; }
 .domains select.domains-input { appearance: none; padding-right: 2.25rem;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23888'%3E%3Cpath d='M12 15.6 6.4 10l1.4-1.4 4.2 4.2 4.2-4.2 1.4 1.4z'/%3E%3C/svg%3E");
@@ -229,7 +229,6 @@
 .domains .domains-order-contact [data-us] { border-top: 1px solid var(--e-line); }
 .domains [data-us] :is(.domains-label, .domains-input) { font-size: .84375rem; line-height: 1.1875rem; }
 .domains [data-us] select.domains-input { padding-inline: .5rem 1.75rem; background-position: right .25rem center; }
-.domains [data-us] select:not(:focus, [aria-invalid="true"]) { border-color: var(--line-control, var(--e-line)); }
 .domains .domains-contact-summary, .domains .domains-contact-actions { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
 .domains .domains-contact-summary address { display: grid; font-style: normal; overflow-wrap: anywhere; }
 .domains .domains-contact-summary button { flex: none; font-weight: 500; }

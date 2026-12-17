@@ -1,5 +1,5 @@
 @component('layouts.app', ['title'=>'Change domain','sidebar'=>true,'spa'=>false])
-<div class="container mt-14 mb-10"><div class="domains">@include('domains::partials.styles')
+<div class="container mt-14"><div class="domains">@include('domains::partials.styles')
 <a class="domains-back" href="{{ route('cart') }}">Back to cart</a><h1 class="domains-title">Change domain</h1>
 <p class="domains-lede">To change the TLD, remove this line and search again.</p>
 @include('domains::partials.notices', ['fieldKeys'=>['domain'],'summary'=>false])

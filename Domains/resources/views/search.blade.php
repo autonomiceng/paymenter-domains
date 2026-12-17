@@ -8,7 +8,7 @@
     $crumbs = $replace ? [['Cart', route('cart')], [$title, null]] : (!$hasSteps && $listed ? [['Domains', route('domains.domains.index')], [$title, null]] : []);
 @endphp
 @component('layouts.app', ['title' => $tabs ? 'Register - Get a domain' : $title, 'sidebar' => !$guest, 'spa' => false, 'description' => 'Search for a domain name and see prices for every TLD we sell.'])
-<div class="container mt-14 mb-10">
+<div class="container mt-14">
 <div class="domains domains-registration">
     @include('domains::partials.styles')
     @include('domains::partials.test-banner', ['test' => $testEnvironment])
