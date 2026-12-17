@@ -47,7 +47,7 @@ $wire=static function($origin,$command,$parameters,$timeout)use($exchange,$sent,
         if($sent->lost){if($sent->made){$exchange($origin,$command,$parameters,$timeout);}throw new RuntimeException('Synthetic lost contact response');}}
     if($command==='registerDomain'){$sent->registerDomain++;}
     if($command==='contactList'&&$parameters===[]){$sent->lists++;
-        if($sent->malformed){return '{"request":{"operation":"contactList"},"reply":{"code":300,"contact":"unexpected"}}';}
+        if($sent->malformed!==false){return '{"request":{"operation":"contactList"},"reply":{"code":300,"contact":'.$sent->malformed.'}}';}
         $list=json_decode($exchange($origin,$command,$parameters,$timeout),true);
         if($sent->made){$list['reply']['contact'][]=json_decode($exchange($origin,$command,['contact_id'=>'made'],$timeout),true)['reply']['contact'];}
         return json_encode($list);
@@ -520,10 +520,12 @@ expect($done->state!=='held','The registration went on');
 echo "The retry resends the contact when none matches.\n";
 
 // The contact list reply is malformed: the retry holds as a failed check and sends no second contactAdd.
-$before=[$sent->contactAdd,$sent->registerDomain,$sent->lists];$held=$unanswered('held-contact-malformed-placeholder.com',false);
-$sent->malformed=true;$held=$retried($held);$sent->malformed=false;
-same(['held','registrar_read_failed',['step'=>'contact','cause'=>'error_reply']],[$held->state,$held->safe_code,$held->policy['read_failure']??null],'A malformed contact list holds as an error reply');
-same([$before[0]+1,$before[1],$before[2]+1],[$sent->contactAdd,$sent->registerDomain,$sent->lists],'One contact request, one list read and no purchase');
+foreach(['"unexpected"','null'] as $i=>$malformed){
+    $before=[$sent->contactAdd,$sent->registerDomain,$sent->lists];$held=$unanswered("held-contact-malformed-$i-placeholder.com",false);
+    $sent->malformed=$malformed;$held=$retried($held);$sent->malformed=false;
+    same(['held','registrar_read_failed',['step'=>'contact','cause'=>'error_reply']],[$held->state,$held->safe_code,$held->policy['read_failure']??null],"A contact list of $malformed holds as an error reply");
+    same([$before[0]+1,$before[1],$before[2]+1],[$sent->contactAdd,$sent->registerDomain,$sent->lists],"Contact list of $malformed: one contact request, one list read and no purchase");
+}
 echo "A malformed contact list holds the retry.\n";
 
 // A worker that saved the retry and stopped before sending: the next worker takes the saved claim, never a second retry.
