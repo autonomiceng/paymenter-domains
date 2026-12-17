@@ -109,6 +109,7 @@ $p=$d->fresh()->observation;unset($p['record_hold']);$d->fresh()->update(['obser
 $observation->during=static fn()=>throw new DomainException('Registrar read failed.');
 same('read_failed',$worker->turn($queue,$guard),'The last quick lookup retry fails');
 expect(HoldingObservationWork::stopped($d->fresh())&&HoldingReadRetry::status($d->fresh(),$clock->now())['read_retry_at']!==null,'A stopped lookup failure counts as a daily retry');
+same(0,$alerts(),'The daily retry clears a lookup hold by itself, so it raises no staff alert');
 $d->fresh()->update(['status'=>'grace']);expect(HoldingReadRetry::status($d->fresh(),$clock->now())['read_retry_at']!==null,'A domain in grace shows its daily retry time');
 // A domain in grace reads no record family, so its next successful lookup of this identity ends the failure, its hold and the retry by itself.
 $clock->instant=$clock->now()->setTimestamp((int)(clone $q)->value('due_at'));
