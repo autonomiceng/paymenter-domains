@@ -86,7 +86,7 @@ same([State::Completed->label(), $endedAt->getTimestamp()], [$events[$endedKey][
 $story->state='rejected';$story->safe_code='provider_rejected';
 same(['Request created','Put on hold','Sent to registrar','Failed'],array_column(StaffReviewHistory::timeline($story,[['time'=>'Oct 18, 2026 12:00 UTC','event'=>'Put on hold','sub'=>null,'by'=>'Staff']]),'event'),'Created, hold, send and end read in order');
 $story->state='rejected';$story->safe_code='refund_approved';
-same(['Request created','Sent to registrar','Request cancelled'],array_column(StaffReviewHistory::timeline($story,[['time'=>'Oct 18, 2026 13:00 UTC','event'=>'Request cancelled','sub'=>null,'by'=>'Ada Admin']]),'event'),'Staff Cancelled is not repeated');
+same(['Request created',StaffReviewHistory::SENT,StaffReviewHistory::EVENTS['refund']],array_column(StaffReviewHistory::timeline($story,[['time'=>'Oct 18, 2026 13:00 UTC','event'=>StaffReviewHistory::EVENTS['refund'],'sub'=>null,'by'=>'Ada Admin']]),'event'),'Staff Cancelled is not repeated');
 restoreAcquisitionFixture($base);
 fixturePurchaseAttempt($op, $claimAt, seal: false);
 $page()->assertDontSee(StaffReviewHistory::SENT)->assertDontSee(RequestStatus::UNCONFIRMED);

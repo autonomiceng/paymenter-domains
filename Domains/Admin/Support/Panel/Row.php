@@ -68,6 +68,8 @@ class Row extends Component implements HasEmbeddedView
         // The actions' key follows the row's key, so a row keyed after its actions still names them by its own key.
         return $this->schema($actions === [] ? [] : [Actions::make($this->controls)->key(fn (): string => $this->getKey(false).'-actions')]);
     }
+    /** Where the row's links go, so a page can avoid a second way to one place. @return list<string> */
+    public function urls(): array { return array_values(array_filter(array_map(static fn (Action $action): ?string => $action->isLink() ? $action->getUrl() : null, $this->controls))); }
     /** A change running in place: its state takes the action's place until it finishes, and nothing else moves. */
     public function running(Value $state): static { $this->live = self::needsState($state); return $this; }
     /** What the last change did, under the value, such as Failed with what failed. The value itself stays true. */

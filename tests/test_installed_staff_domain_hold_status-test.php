@@ -20,7 +20,7 @@ $page=static function($op)use($staff,$class):array {
     // The head says the domain's own state; the status step is the notice that follows it.
     $head=$text($xpath->query('//*[@data-piece="head-line"]')->item(0)).' '.panelNoticesText($html);
     $entry=static fn(string $label)=>$xpath->query('//*[@data-piece="trace"]/li[.//*['.$class('domains-panel-step-t').' and normalize-space(.)="'.$label.'"]]');
-    return [$head,$text($entry('Request created')->item(0)),$entry,$text,$xpath];
+    return [$head,$text($xpath->query('//*[@data-piece="trace"]/li[.//*['.$class('domains-panel-step-w').']]')->item(0)),$entry,$text,$xpath];
 };
 foreach([false,true] as $ordersOn){
     DB::table('domains_accounts')->update(['processing_enabled'=>true]);

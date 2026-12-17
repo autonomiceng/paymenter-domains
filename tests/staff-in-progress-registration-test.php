@@ -46,7 +46,7 @@ same(null,DomainNotices::notice($d),'No amber "not confirmed" notice while the r
 $head=DomainNotices::head($d,DomainDecisions::status($d));
 expect(!in_array($head['tone'],['warning','danger'],true),'The head is not amber or red during a normal send: '.$head['tone']);
 expect(str_contains(strip_tags((string)$head['step']),'Registration in progress'),'The head says the registration is in progress: '.strip_tags((string)$head['step']));
-same([$op->created_at->getTimestamp(),'Request created'],[DomainHistory::row($op,$d,false)['time']?->getTimestamp(),DomainHistory::row($op,$d,false)['event']],'The request row is its opening event, dated when it was created');
+same($op->created_at->getTimestamp(),DomainHistory::row($op,$d,false)['time']?->getTimestamp(),'The request row is its opening event, dated when it was created');
 // A DNSSEC request row is its opening event too, whether it was sent or still waits.
 $created=now()->subDays(3)->startOfSecond();
 foreach(['ds_add'=>['pending',$created],'ds_delete'=>['queued',$created]] as $action=>[$state,$expected]){

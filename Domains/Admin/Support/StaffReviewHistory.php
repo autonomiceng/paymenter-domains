@@ -72,7 +72,7 @@ final class StaffReviewHistory
         return match(true) {
             $action==='release'&&$before===ContactProfileHold::CODE&&($entry['automatic']??false)=>'Contact retry queued',
             $action==='release'&&$before==='contact_details_required'=>'Contact details updated',
-            $action==='release'&&$before==='new_account_review_required'=>'Confirmed '.$op->domain->domain,
+            $action==='release'&&$before==='new_account_review_required'=>'Domain confirmed',
             $action==='release'&&($entry['before']['state']??null)==='held'&&isset(OperationActions::KIND[$op->action])&&in_array($before,\Paymenter\Extensions\Servers\Domains\Services\BalanceRetries::READ_CODES,true)=>ucfirst(OperationActions::KIND[$op->action]).' queued',
             $action==='credit'&&$op->funding_basis==='complimentary'=>'Order closed',
             $action==='recheck'=>$phase==='read_failed'?'Status check failed':($phase==='read_requested'?'Status check requested':(isset($entry['check'])?\Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::words($entry['check'])['title']

@@ -127,15 +127,15 @@ try {
 $reset();$clearPrice();
 $facts=OfferState::decode($original['catalogue_facts']);$facts['terms']['register']=[];$facts['terms']['transfer']=[];
 DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>OfferState::json($facts)]);
-[$table,$row]=nextTable();$cell=$table->cell($row,'register','price');same('Not supported',$cell['text'],'A term the registrar does not offer is Not supported');expect(filled($cell['hint'])&&!isset($cell['open']),'An unsupported registrar term gives its reason without an edit action');
-same('Not supported',$table->cell($row,'transfer','price')['text'],'A transfer the registrar refuses reads the same Not supported');
+[$table,$row]=nextTable();$cell=$table->cell($row,'register','price');same(\Paymenter\Extensions\Servers\Domains\Presentation\State::NotSupported->label(),$cell['text'],'A term the registrar does not offer is Not supported');expect(filled($cell['hint'])&&!isset($cell['open']),'An unsupported registrar term gives its reason without an edit action');
+same(\Paymenter\Extensions\Servers\Domains\Presentation\State::NotSupported->label(),$table->cell($row,'transfer','price')['text'],'A transfer the registrar refuses reads the same Not supported');
 
 } catch (Throwable $error) {$failures[]='Case 7: '.$error->getMessage();}
 try {
 $reset();$clearPrice();
 $cost=OfferState::decode(costEvidence($priceRows->first(fn($p)=>$p->action==='register'&&(int)$p->term===1)));$cost['enabled']=false;$cost['total']=null;
 DB::table('domains_prices')->where('server_id',$binding->serverId)->where('tld','com')->where('action','register')->where('term',1)->update([...costColumns(OfferState::json($cost))]);
-[$table,$row]=nextTable();same('Not supported',$table->cell($row,'register','price')['text'],'An explicitly disabled registrar offer is Not supported');
+[$table,$row]=nextTable();same(\Paymenter\Extensions\Servers\Domains\Presentation\State::NotSupported->label(),$table->cell($row,'register','price')['text'],'An explicitly disabled registrar offer is Not supported');
 
 } catch (Throwable $error) {$failures[]='Case 8: '.$error->getMessage();}
 try {

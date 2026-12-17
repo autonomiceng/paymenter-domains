@@ -12,7 +12,7 @@ final class StaffOperationNotices
     public static function completed(Operation $op,Domain $domain,array $action): void
     {
         if(!in_array($action['action'],['hold','release','refund'],true)){return;}
-        // The event as History says it; the body adds only the domain and who.
+        // The event as History says it, which never names the domain; the body adds the domain and who.
         $row=StaffReviewHistory::row($op,$action); $title=$row['event']; $id=(int)$op->id;
         $body=$domain->domain.', by '.$row['by'].'.';
         $key='staff-action:'.$id.':'.$action['key'];

@@ -6,7 +6,6 @@ require_once __DIR__.'/Support/renewal-attempts.php';
 require __DIR__.'/Support/staff-panel.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Sheet;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
 
@@ -26,7 +25,7 @@ $tab=new ReflectionMethod(RequestsRelationManager::class,'rows');
 $paths=[
     'entries'=>static fn(Domain $d)=>DomainHistory::entries($d),
     'History tab'=>static fn(Domain $d)=>$tab->invoke(null,$d,null,null),
-    'Activity rail'=>static fn(Domain $d)=>DomainHistory::trace($d,array_slice(DomainHistory::entries($d),0,Sheet::RAIL_STEPS)),
+    'Activity rail'=>static fn(Domain $d)=>DomainHistory::trace($d,DomainHistory::entries($d)),
 ];
 $count=static function(Closure $path)use($domain):int {
     $fresh=$domain->fresh();

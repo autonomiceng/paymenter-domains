@@ -192,7 +192,8 @@ td.domains-history-detail{min-width:20rem}
 :where(.domains-panel-step-h){display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px}
 :where(.domains-panel-step-d){font-size:.75rem;line-height:1.125rem;color:var(--panel-fg-2,inherit)}
 :where(.domains-panel-step-w){font-weight:500;white-space:nowrap}
-.domains-panel-step-a,.domains-panel-step-a :is(div,.fi-ac){display:inline}.domains-panel-step-a .fi-link{font-size:inherit;line-height:inherit;white-space:nowrap}
+:where(.domains-panel-step-r){display:inline-block;max-width:100%}
+:where(.domains-panel-step-a){display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:4px}:where(.domains-panel-step-a:empty){display:none}
 :where(.domains-panel-partial){display:block;min-width:0;overflow-wrap:anywhere}
 .fi-modal-window.domains-template-dialog{width:100%;max-width:30rem}
 .fi-modal-window.domains-template-dialog .fi-modal-footer-actions{justify-content:flex-end}
