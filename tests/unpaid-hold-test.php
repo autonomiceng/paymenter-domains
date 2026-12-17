@@ -51,8 +51,11 @@ same([['pending',StoredWait::seed('payment'),$sent->domain->domain],$sentToken->
 StoredWait::unpaid($young,'pending')->check('Inside the hold nothing changes');same($young->domain->domain,$young->domain->fresh()->reservation_name,'Inside the hold the name stays reserved');
 same(1,DB::table('domains_obligation_alerts')->where('domain_id',$sent->domain_id)->where('code','acquisition_retirement_review')->count(),'A refused close goes to staff');
 $later(40);$tick();same(1,DB::table('domains_obligation_alerts')->where('domain_id',$sent->domain_id)->where('code','acquisition_retirement_review')->count(),'Staff are asked once');
-// The customer comes back to the closed invoice.
-Livewire::actingAs($user)->test(Show::class,['invoice'=>Invoice::findOrFail($old->invoice_id)])->assertRedirect(route('domains.domains.search',['name'=>$old->domain->domain]));
+// The customer opens the closed invoice and sees it, with the notice. One who comes back to pay it goes to search.
+Livewire::actingAs($user)->test(Show::class,['invoice'=>Invoice::findOrFail($old->invoice_id)]);
+same(null,session('domains.closed'),'Opening the closed invoice shows it instead of sending the customer to search');
+same('expired',PayCheck::closedOrder($user,Invoice::findOrFail($old->invoice_id))['why']??null,'The invoice says the order expired');
+Livewire::withQueryParams(['pay'=>1])->actingAs($user)->test(Show::class,['invoice'=>Invoice::findOrFail($old->invoice_id)])->assertRedirect(route('domains.domains.search',['name'=>$old->domain->domain]));
 same('expired',session('domains.closed.why'),'The search page says the order expired');
 // Staff shorten the hold; a bad saved value never holds a name forever.
 same(UnpaidHoldSetting::DEFAULT,UnpaidHoldSetting::minutes($serverId),'Sixty minutes by default');
@@ -94,8 +97,8 @@ foreach(['register','transfer'] as $action){
     $retirement->inspect($late->domain_id);same([$sent+1,0,0],[$mails(),$paidEvents,$alerts($late)],$action.': one credit mail, no paid mail and nothing for staff');
     $fresh=$late->fresh();expect(str_contains(OwnedDomains::order($fresh->domain,$fresh,Invoice::find($fresh->invoice_id))['credit']??'',Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge((string)$late->amount)),$action.': the customer sees the recorded credit amount');
 }
-Livewire::actingAs($user)->test(Show::class,['invoice'=>Invoice::findOrFail($late->invoice_id)])->assertRedirect(route('domains.domains.search',['name'=>$late->domain->domain]));
-same('paid_late',session('domains.closed')['why']??null,'A customer back from the pay form is not told they were not charged');
+Livewire::withQueryParams(['checkPayment'=>''])->actingAs($user)->test(Show::class,['invoice'=>Invoice::findOrFail($late->invoice_id)])->assertRedirect(route('domains.domains.search',['name'=>$late->domain->domain]));
+same('paid_late',session('domains.closed')['why']??null,'A customer back from the pay form is not told they were not charged');Livewire::withQueryParams([]);
 Notification::assertNotNotified(NativeServiceRefusal::CLOSED_INVOICE);
 
 $parts=$new(placeholderComFixtureName('late-parts-placeholder.com'),paid:false);$before=$cash();$sent=$mails();$shut($parts);

@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof;
 use App\Livewire\Invoices\Show;
-use App\Models\Invoice;
+use App\Models\{Invoice,User};
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\{Auth,Cache,Log};
 use Livewire\Livewire;
@@ -42,11 +42,11 @@ class PayCheck
             $closed=app(self::class)->stop($component->invoice);if(!$closed){return;}
             $returnEarly();self::send($component,$closed);
         });
-        // The hook runs before the native mount, so it must check the owner itself.
+        // Opening a closed order's invoice shows it, with the notice (NativePresenter::closedOrder). Coming to pay it, or
+        // back from paying it, goes to search. The hook runs before the native mount, so closedOrder checks the owner.
         Livewire::listen('mount',static function($component,$params): void {
-            if($component::class!==Show::class||!($params['invoice']??null) instanceof Invoice){return;}
-            $invoice=$params['invoice'];if($invoice->status!=='cancelled'||(int)$invoice->user_id!==(int)Auth::id()){return;}
-            $closed=self::returning($invoice);if($closed){self::send($component,$closed);}
+            if($component::class!==Show::class||!($params['invoice']??null) instanceof Invoice||!request()->hasAny(['pay','checkPayment'])){return;}
+            $closed=self::closedOrder(Auth::user(),$params['invoice']);if($closed){self::send($component,$closed);}
         });
     }
     /** The same words for customers and staff. 'expired' names no domain because one invoice can hold several. */
@@ -180,6 +180,9 @@ class PayCheck
     }
     private static function answered(AccountBinding $binding,DriverResult $result): bool
     {$binding->requireMatch($result->binding);return $result->disposition===Disposition::Accepted;}
+    /** The notice for the owner's cancelled invoice whose domain order closed, as the search page shows it. */
+    public static function closedOrder(?User $owner,Invoice $invoice): ?array
+    { return $owner&&$invoice->status==='cancelled'&&(int)$invoice->user_id===(int)$owner->id?self::returning($invoice):null; }
     private static function returning(Invoice $invoice): ?array
     {
         $op=Operation::with('domain')->where('invoice_id',$invoice->id)->where('safe_code',UnpaidAcquisitionProof::CODE)->orderBy('id')->get()
