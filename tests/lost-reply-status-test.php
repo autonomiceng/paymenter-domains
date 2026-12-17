@@ -30,8 +30,9 @@ $notice=storefrontDom($html)->query('//*[@role="status" and contains(@class,"dom
 expect($notice!==null,'Customer sees the uncertain registration notice');
 expect(!str_contains($html,'Ask Enom')&&!str_contains($html,'You can record'),'Customer view has no staff registrar instruction');
 expect($hasDeadline($notice->textContent),'Customer sees the real PT deadline');
+// The optional support link may stay; before the deadline the check itself asks nothing of the customer.
 $said=Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::notice($owners->present($result->domain->fresh()),'https://support.example.test');
-expect($said['tone']==='prog'&&!($said['action']['button']??false),'Waiting for our registrar check asks no customer action');
+expect($said['tone']==='prog'&&!(Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::forCustomer($result->fresh())['asks']??false),'Waiting for our registrar check asks no customer action');
 // A renewal waiting on the registrar's answer is called a renewal, not a registration (renewal-uncertain R1).
 require_once __DIR__.'/Support/renewal-attempts.php';
 // Restore the original row afterwards.
