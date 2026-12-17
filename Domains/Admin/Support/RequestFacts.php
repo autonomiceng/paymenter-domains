@@ -251,7 +251,7 @@ final class RequestFacts
         try {
             if (self::delayedTransfer($op)) { return 'Transfer is taking too long.'; }
             if(self::automaticTransfer($op)){return self::AUTO_TRANSFER;}
-            if(self::pastCutoff($op)){return 'Auth code deadline passed.'.($op->funding_basis==='complimentary'?' Cancel.':' Cancel and refund.');}
+            if(self::pastCutoff($op)){return 'Auth code deadline passed.'.($op->funding_basis==='complimentary'?' Closes automatically.':' Cancel and refund.');}
             return ($op->state==='held'||$op->state==='queued'&&$ordersOff?self::readyMessage($op,$accounts,$release):null)
                 ??self::paidWaiting($op,$accounts)??Labels::requestStatus($op,grants:$grants)['reason']??self::paidMoving($op);
         }
@@ -423,7 +423,8 @@ final class RequestFacts
             if($op->safe_code==='registrar_balance_insufficient'){return BalanceRetries::MESSAGE;}
             $reason=in_array($op->safe_code,BalanceRetries::READ_CODES,true)?(self::readLine($op)??Labels::reason($op->safe_code))
                 :($op->safe_code==='write_rate_limited'?'Not sent: our request limit reached':'Not sent');
-            return rtrim($reason,'.').'.'.(($next=self::nextTry($op))===null?'':' Next try '.StaffTime::at($next).'.');
+            // One sentence, so the list's one-clause cell (ListNote::clause) keeps the next try.
+            return rtrim($reason,'.').(($next=self::nextTry($op))===null?'':', next try '.StaffTime::at($next)).'.';
         }
         if ($op->state!=='queued' && !($op->state==='held' && in_array($op->safe_code,['processing','usd_balance_required','enom_test_transfer_usd_balance_required'],true))) { return null; }
         $account=$read();$on=self::ordersOn($op,$account,$accounts);
@@ -564,7 +565,9 @@ final class RequestFacts
             if (self::quietRegistrationDns($op)) { return null; }
             return ['title'=>(($facts['manage']??false)?'Correct':'Ask domain staff to correct').' the remaining '.Labels::corrections($op).' on the domain page.','tone'=>'warning','link'=>'domain'];
         }
-        if (isset($facts['cutoff'])) { return ['title'=>$facts['cutoff'],'tone'=>'warning','action'=>'refund','fallback'=>'The auth code deadline passed, so ask '.($op->funding_basis==='complimentary'?'domain staff to cancel':'billing staff to cancel and refund').' the order.']; }
+        // TransferInputs::expireMissingCode closes a complimentary one by itself: it has nothing to return.
+        if (isset($facts['cutoff'])) { return $op->funding_basis==='complimentary'?['title'=>$facts['cutoff'].' The order closes automatically.','tone'=>'warning']
+            :['title'=>$facts['cutoff'],'tone'=>'warning','action'=>'refund','fallback'=>'The auth code deadline passed, so ask billing staff to cancel and refund the order.']; }
         if ($op->action==='transfer' && TransferPolling::applies($op)) {
             $r=$op->policy['reconciliation']??[]; $delayed=self::delayedTransfer($op);
             $expected=TransferPolling::expected($op); $alert=($r['staff_alert']??false)&&!$expected;

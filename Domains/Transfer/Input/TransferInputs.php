@@ -178,7 +178,8 @@ final class TransferInputs
             });
         } catch (\Throwable) { throw new \DomainException('Transfer code could not be saved.'); }
     }
-    /** Explicit single-operation timeout, no scheduler. Disposition persists if the credit step fails. */
+    /** Explicit single-operation timeout, no scheduler. Disposition persists if the credit step fails. A held complimentary
+     * transfer with a saved code also closes at the deadline once proven unsent: no try can run then, and it has nothing to return. */
     public function expireMissingCode(int $id): ?array
     {
         OperationClaims::outside(); $seed = Operation::findOrFail($id)->domain()->firstOrFail();
@@ -188,11 +189,16 @@ final class TransferInputs
             self::open($op, $l); $this->payment($op, $l);
             $now = $this->clock->now();
             $deadline = self::deadline($op, $now);
-            if (!$deadline || $now < $deadline || !self::neverEntered($op)) { return false; }
-            if (OperationWriter::at($now)->recordTerminal((int) $op->id, 'transfer_timeout', [
+            $entered = !self::neverEntered($op);
+            if (!$deadline || $now < $deadline || $entered && ($op->state !== 'held' || $op->funding_basis !== 'complimentary')) { return false; }
+            if ($entered) {
+                try { $prior = OperationTerminalProof::requireClosable($op, $l['domain'], $l['operations'], $now); } catch (\DomainException) { return false; }
+                ComplimentaryInvoices::require($op, $l); OperationTerminalProof::recordUnsent($op, $prior, $now);
+            } elseif (OperationWriter::at($now)->recordTerminal((int) $op->id, 'transfer_timeout', [
                 'operation_key' => $op->operation_key, 'generation' => $op->authority_generation, 'deadline' => $deadline->format(DATE_ATOM),
             ]) !== Transition::Applied) { throw new \DomainException('Terminal proof already recorded.'); }
             ContactSetup::recoveryWrite(fn () => Operations::apply($op, OperationEvent::Close, ['safe_code' => 'transfer_code_timeout', 'completed_at' => $now]));
+            if ($entered) { self::clearTerminalCode($op); }
             AcquisitionRetirement::retainClosure($op,$l['transactions']->where('invoice_id',$op->invoice_id),
                 $l['invoices']->firstWhere('id',$op->invoice_id)?->status,$this->clock->now(),cancelled:true);
             $l['domain']->update(['status' => 'transfer_rejected']);
