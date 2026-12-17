@@ -66,6 +66,8 @@ a :is(.domains-name-cell,.domains-list-note),a :is(.domains-name-cell,.domains-l
 {{-- The shared admin CSS gives a clamped note margin instead of padding; a one-line note keeps the cell padding, so the row stays 44px. --}}
 [data-domains-table] .fi-ta-cell .domains-list-note{margin-block:0}
 td.domains-history-detail{min-width:20rem}
+/* Every History row names its request, so the name underlines with its row, as a list's name does. */
+.fi-ta-row:not(:hover,:focus-within) .domains-history-detail .domains-link{text-decoration:none}
 [data-domains-table] .domains-note{min-width:0;max-width:none}
 [data-domains-table] :is(.fi-ta-row>td,.fi-ta-table>thead>tr>th):first-child{position:sticky;inset-inline-start:0;z-index:1;background:var(--domains-surface)}
 [data-domains-table] :is(.fi-ta-row>td,.fi-ta-table>thead>tr>th):first-child:has(input[type=checkbox])+:is(td,th){position:sticky;inset-inline-start:44px;z-index:1;background:var(--domains-surface)}
