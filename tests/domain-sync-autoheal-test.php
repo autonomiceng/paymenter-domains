@@ -46,8 +46,15 @@ $manual->handle($wired);
 same([1,60],[(int)$work()->tries,$work()->due_at-$clock->now()->getTimestamp()],'Manual partial read schedules automatic recovery');
 same('Sync retry scheduled',SyncDomainRecords::result($d->fresh())['title'],'Manual partial read reports automatic recovery');
 expect(in_array('Sync retry scheduled',array_column(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::entries($d->fresh()),'event'),true),'History records that manual sync scheduled automatic recovery');
+$link=route('filament.admin.resources.domains.view',['record'=>$d->id]);$bell=App\Models\Notification::class;
+$retryNotice=$bell::where('user_id',$actor->id)->where('title','Sync retry scheduled')->where('url',$link)->whereNull('read_at')->sole();
+$colleague=$bell::create(['user_id'=>staffUser([Staff::VIEW])->id,'title'=>'Sync retry scheduled','body'=>$d->domain,'url'=>$link]);
+$event=$bell::create(['user_id'=>$actor->id,'title'=>'Domain records changed','body'=>$d->domain,'url'=>$link]);
+$elsewhere=$bell::create(['user_id'=>$actor->id,'title'=>'Sync retry scheduled','body'=>'other.test','url'=>route('filament.admin.resources.domains.view',['record'=>$d->id+1000])]);
 $state->fault='';$due();same('refreshed',$worker->turn($queue,$guard),'Scheduled worker heals manual partial read');
 same(null,SyncDomainRecords::result($d->fresh()),'Automatic success clears the cached partial result');
+same([true,true],[$retryNotice->fresh()?->read_at!==null,$colleague->fresh()?->read_at!==null],'A complete read marks this domain\'s failed-read notices read for every staff member');
+same([null,null],[$event->fresh()->read_at,$elsewhere->fresh()->read_at],'Event notices and other domains\' notices stay unread');
 
 // A partial job saved by the previous policy resumes without staff resetting its budget.
 $state->fault='GetContacts';$tick();$wired->run($d->id,readRecords:true);

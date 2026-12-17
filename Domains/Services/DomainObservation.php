@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationRecords, ObservationEligibility};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingReadRetry, ObservationRecords, ObservationEligibility, ReadNotices};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
@@ -125,7 +125,10 @@ final class DomainObservation
             return $baseCode;
         });
         FreshTransaction::run(function()use($seed,$code):void { $d=HoldingLocks::take($seed)['domain'];
-            if(ObservationRecords::identity($d)===ObservationRecords::identity($seed)){DepartureChecks::capture($d,$this->clock->now()->getTimestamp(),$code==='domain_not_in_account');} });
+            if(ObservationRecords::identity($d)!==ObservationRecords::identity($seed)){return;}
+            DepartureChecks::capture($d,$this->clock->now()->getTimestamp(),$code==='domain_not_in_account');
+            // A complete read ends every earlier read failure of this domain, so its notices stop asking staff to act.
+            if(HoldingReadRetry::result($d,$code)==='refreshed'){ReadNotices::recovered($d);} });
         return $completion ? $completion($code,$wireGuard) : $code;
     }
     /** Observation must yield before it can invalidate a live management/financial grant. */
