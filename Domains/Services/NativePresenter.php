@@ -60,6 +60,8 @@ final readonly class NativePresenter
             }}
         return $bound;
     }
+    /** The closed-order notice for the owner's cancelled invoice, for its page (PayCheck::closedOrder). */
+    public function closedOrder(User $owner,Invoice $invoice): ?array { return PayCheck::closedOrder($owner,$invoice); }
     /** Closed line facts are available at Paid/afterCommit, before any money-return sweep. */
     public function invoiceOutcome(User $owner,int $invoiceId): ?InvoiceOutcome
     {
