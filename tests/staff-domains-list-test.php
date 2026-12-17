@@ -120,7 +120,12 @@ foreach (['test'=>true,'live'=>false] as $environment=>$paused) {
 config(['domains.enom_identity.environment'=>'test']);
 same(false,DemoData::syncPaused($active->fresh()),'A real account is never demo paused');
 
-// The list query count does not grow with rows on the page.
+// The list query count does not grow with rows on the page, stopped syncs that retry daily included. Enom Test mode reads only accepted accounts, so it is off here.
+Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$active->server_id)->update(['processing_enabled'=>true]);config(['domains.enom_identity.environment'=>'live']);
+$retry=static fn(int $id)=>DB::table('domains_observation_work')->insert(['server_id'=>$active->server_id,'account_fingerprint'=>$active->account_fingerprint,'domain_id'=>$id,
+    'generation'=>$active->authority_generation,'due_at'=>Carbon\CarbonImmutable::now()->getTimestamp()+86400,'safe_code'=>'read_failed','tries'=>Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::LIMIT]);
+$retry($active->id);
+expect(Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::retryAt($active->fresh())!==null,'The measured page has a daily retry');
 [, $records,$before]=$list();$rows=count($records);
 $clone=function(string $table,int $id,array $changes):int{$row=(array)DB::table($table)->where('id',$id)->first();unset($row['id']);return (int)DB::table($table)->insertGetId([...$row,...$changes]);};
 foreach ([$held,$active,$demo] as $source) { for ($i=0;$i<4;$i++) {
@@ -128,10 +133,13 @@ foreach ([$held,$active,$demo] as $source) { for ($i=0;$i<4;$i++) {
     foreach (DB::table('domains_operations')->where('domain_id',$source->id)->pluck('id') as $op) {
         $clone('domains_operations',(int)$op,['domain_id'=>$id,'service_id'=>$source->service_id+100*($i+1),'operation_key'=>'extra-'.$i.'-'.$op]);
     }
+    if ($source===$active) { $retry($id); }
 } }
 [, $records,$after]=$list();
 same($rows+12,count($records),'Twelve more rows on the same page');
-same($before,$after,'No queries per additional row');
+same($before,$after,'No queries per additional row, four more daily retries included');
+DB::table('domains_observation_work')->where('server_id',$active->server_id)->where('safe_code','read_failed')->delete();
+Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$active->server_id)->update(['processing_enabled'=>$processing]);config(['domains.enom_identity.environment'=>'test']);
 // A loaded missing or mismatched account stays missing without another query per row.
 [, , ,$queries]=$list();$accountReads=static fn($log)=>count(array_filter($log,fn($q)=>str_contains($q['query'],'from "domains_accounts"')));
 $beforeMissing=$accountReads($queries);$missing=[];
