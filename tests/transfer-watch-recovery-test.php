@@ -54,4 +54,6 @@ expect(in_array('checkTransferStatus', $observe->calls, true), 'The authorized r
 same('resume_reads', $r->policy['staff_actions'][0]['action'], 'The staff action was recorded');
 same(1, count($r->policy['reconciliation_resumptions']), 'The staff read consumes one resumption');
 same(null, TransferPolling::schedule($r, $clock->now()->getTimestamp())['next_read_at'], 'Manual recovery leaves the automatic window closed');
+// The toast and History share this event, so neither says the stopped checks restarted.
+same('Status check requested', Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory::event($r, $r->policy['staff_actions'][0]), 'A one-shot check after the cutoff is named as one check');
 echo "Manual recovery survives capacity refusals without spending unused resumptions.\n";$nativeSuccessful=true;

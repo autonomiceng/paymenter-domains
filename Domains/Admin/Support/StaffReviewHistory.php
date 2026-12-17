@@ -76,6 +76,8 @@ final class StaffReviewHistory
             $action==='release'&&$before==='new_account_review_required'=>'Domain confirmed',
             $action==='release'&&($entry['before']['state']??null)==='held'&&isset(OperationActions::KIND[$op->action])&&in_array($before,\Paymenter\Extensions\Servers\Domains\Services\BalanceRetries::READ_CODES,true)=>ucfirst(OperationActions::KIND[$op->action]).' queued',
             $action==='credit'&&$op->funding_basis==='complimentary'=>'Order closed',
+            // A transfer resume is one manual check (OperationReconciliation::resume); automatic checks stay stopped.
+            $action==='resume_reads'&&$op->action==='transfer'=>'Status check requested',
             $action==='recheck'=>$phase==='read_failed'?'Status check failed':($phase==='read_requested'?'Status check requested':(isset($entry['check'])?\Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::words($entry['check'])['title']
                 :(isset($entry['management_check'])?match($entry['management_check']['outcome']??(($entry['management_check']['confirmed']??false)===true?'confirmed':(($entry['after']['state']??null)==='rejected'?'failed':'unconfirmed'))){'confirmed'=>'Status check: change confirmed','failed'=>'Status check: failed',default=>'Status check: still unconfirmed'}:'Status check finished'))),
             default=>self::EVENTS[$action]??'Staff action',
