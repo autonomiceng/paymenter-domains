@@ -88,7 +88,10 @@ same([$due(),(int)$held->policy['read_retries'],$first],[$notice['next_try']??nu
     'The request shows the next try, the tries and when the contact read first failed');
 same('contact',RequestFacts::for($held)['read_failure']['step']??null,'The request names the failed contact read');
 // The list says the same next try, and the page renders the tries and their start as data.
-expect(str_contains((string)RequestFacts::reason($held),Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at($due())),'The request list shows the next try');
+$next=Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at($due());$list=new DOMDocument;
+@$list->loadHTML('<?xml encoding="utf-8"?>'.Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ListOperations::class)->html());
+$cells=array_filter(iterator_to_array((new DOMXPath($list))->query('//*[@title]')),static fn($cell)=>str_contains($cell->getAttribute('title'),$next));
+expect($cells!==[]&&array_filter($cells,static fn($cell)=>str_contains($cell->textContent,$next))!==[],'The request list cell shows the next try, not only its tooltip');
 $page=Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$held->id])->assertSuccessful()->html();
 $dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="utf-8"?>'.$page);$rows=[];
 foreach((new DOMXPath($dom))->query('//*[@data-piece="row"][.//*[@data-domains-fact="count"]]') as $row){
