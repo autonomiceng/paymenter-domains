@@ -36,17 +36,18 @@ runner's calculated budget.
 The 1024 MiB host reserve applies only to available memory; the default budget
 permits two workers. Explicit `--jobs 1` retains serial support on small hosts
 and requires only a budget of at least 1024 MiB. This is a scheduling reservation,
-not a kernel memory limit. UI checks always drain the pool before they start. With
-`DOMAINS_TEST_CGROUP` set, at most four ordinary native checks run beside a UI check,
-and only while the per-case ceilings of every active check plus a 256 MiB controller
-reserve fit the scope's `memory.max`. Wide ceilings (768 MiB for the UI check, 256 MiB
-each) fit four in 2 GiB; the standalone local profile (512 MiB each) fits two. Installed
-lifecycles wait for it to finish, and while a check that failed in the `--timings-from`
-receipt waits, nothing starts beside the UI check. Without it, UI checks run alone.
-Installed-package checks also drain the pool and run alone when `DOMAINS_TEST_CGROUP`
+not a kernel memory limit. One UI check runs at a time. With `DOMAINS_TEST_CGROUP` set,
+it starts once at most four other checks are running, and ordinary native checks keep
+running beside it, up to four, while the per-case ceilings of every active check plus a
+256 MiB controller reserve fit the scope's `memory.max`. Wide ceilings (768 MiB for the
+UI check, 256 MiB each) fit four in 2 GiB; the standalone local profile (512 MiB each)
+fits two. They may pass a second UI check that waits. Installed lifecycles wait for UI
+checks to finish, and while a check that failed in the `--timings-from` receipt waits,
+nothing starts beside a UI check. Without a memory scope, UI checks run alone.
+Installed-package checks drain the pool and run alone when `DOMAINS_TEST_CGROUP`
 is unset. With it set, at most two installed lifecycles run concurrently (one with
 two workers), leaving spare workers for ordinary native work. Standalone installed-package
-and UI checks require a budget of at least 2048 MiB. Worker fixtures remain private.
+and UI checks require a budget of at least 2048 MiB. Each command's app view remains private.
 CPU-based default jobs shrink to fit memory, down to one worker on small hosts.
 Receipts record the requested and actual counts and the reason for that reduction.
 An explicit `--jobs` or `DOMAINS_TEST_JOBS` count that cannot fit fails with the

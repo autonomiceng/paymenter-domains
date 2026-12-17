@@ -103,6 +103,16 @@ class InstalledSchedulingTests(unittest.TestCase):
             self.assertEqual(self.schedule(commands, local)[1:], ([3, 4, 5, 6, 7, 8], 2))
         self.assertEqual(self.schedule(commands, {})[1:], ([], 0))
 
+    def test_ordinary_commands_fill_the_pool_beside_each_of_two_browser_cases(self):
+        commands = [('package', ['tests/test_package.py']), *[('ui', [f'tests/test_browser_{i}.py']) for i in range(2)],
+                    *[('native', [f'tests/ordinary-{i}-test.php']) for i in range(8)]]
+        with tempfile.TemporaryDirectory() as scope:
+            (Path(scope)/'memory.max').write_text(str(2*1024**3))
+            started, beside, peak = self.schedule(commands, {'DOMAINS_TEST_CGROUP': scope})
+        self.assertEqual(started[:6], [0, 1, 3, 4, 5, 6], 'The first browser case waits for nothing and natives pass the second')
+        self.assertNotIn(2, beside, 'Two browser cases never run together')
+        self.assertEqual(peak, 4)
+
     def test_known_failure_behind_browser_case_runs_before_anything_beside_it(self):
         commands = [('ui', ['tests/test_browser.py']),
                     ('native', ['tests/test_installed_package_0.py']),
