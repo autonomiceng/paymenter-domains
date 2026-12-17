@@ -33,7 +33,7 @@ config(['domains.namesilo_live.site'=>'https://billing.example.com','domains.nam
     'fingerprint'=>$binding->fingerprint,'daily_call_cap'=>1000,'daily_spend_limit_usd'=>'1000.00','currency'=>'USD','balance_funding'=>true]],
     'domains.namesilo_live.catalogue'=>true,'domains.namesilo_live.registration'=>true,'domains.namesilo_live.management'=>true]);
 $ledger=new LiveReservations(new NameSiloLiveReservationPolicy);
-foreach(['ok','unsent','lost','badread','readfail','refused','drift'] as $mode){
+foreach(['ok','unsent','lost','badread','readfail','refused','guarded','drift'] as $mode){
     $op=$nsNew(placeholderComFixtureName('durable-wire-'.$mode.'-placeholder.com'));$GLOBALS['profilePhysical']=[];
     $registration->calls=[];$registration->mode=$mode==='badread'?'wrongcontact':'300';
     $purchaseTransport=new AdmittedTransport($binding,static fn(bool $write)=>['api_key'=>'placeholder-api-key']);
@@ -58,8 +58,9 @@ foreach(['ok','unsent','lost','badread','readfail','refused','drift'] as $mode){
         }
         return $exchange('https://ote.namesilo.com/apibatch',$command,$p,25000);
     };
-    config(['domains.provider_send_guard'=>$mode==='unsent'?static function($provider,$env,$command):void {
-        if($command==='contactAdd'){throw new \RuntimeException('Synthetic profile prewire refusal');}
+    // 'guarded' is sandbox sends turned off while the saved contact waits for its check.
+    config(['domains.provider_send_guard'=>in_array($mode,['unsent','guarded'],true)?static function($provider,$env,$command)use($mode):void {
+        if($command===($mode==='unsent'?'contactAdd':'contactList')){throw new \RuntimeException('Synthetic profile prewire refusal');}
     }:null]);
     $features=new WriteFeatures(registration:true);
     $authority=[];
@@ -76,9 +77,13 @@ foreach(['ok','unsent','lost','badread','readfail','refused','drift'] as $mode){
     same(match($mode){'ok'=>'verified','unsent'=>'unsent','lost'=>'uncertain',default=>'created'},ProfileAttempt::load($op->id)->state(),'Durable physical profile outcome');
     same($mode==='ok'?'pending':'held',$result->state,'Only proven profile reaches purchase');
     // A failed contact read retries as a failed registrar check that names its cause; only a different contact is a contact hold.
-    if(in_array($mode,['badread','readfail','refused'],true)){
-        same($mode==='badread'?['contact_profile_proof_required',null]:['registrar_read_failed',['step'=>'contact','cause'=>$mode==='refused'?'error_reply':'no_reply']+($mode==='refused'?['registrar_code'=>'107']:[])],
+    if(in_array($mode,['badread','readfail','refused','guarded'],true)){
+        same(in_array($mode,['badread','guarded'],true)?['contact_profile_proof_required',null]:['registrar_read_failed',['step'=>'contact','cause'=>$mode==='refused'?'error_reply':'no_reply']+($mode==='refused'?['registrar_code'=>'107']:[])],
             [$result->safe_code,$result->policy['read_failure']??null],'Contact read failure keeps its cause');
+    }
+    if($mode==='guarded'){
+        same([null,['contactAdd']],[$result->policy['read_retries']??null,$GLOBALS['profilePhysical']],'A read refused before it leaves the host keeps the saved ID and spends no registrar read retry');
+        expect(ProfileAttempt::load($op->id)->providerId!==null,'The saved contact ID stays for the scheduled check');
     }
     same(match($mode){'ok'=>['before'=>true,'after'=>true],'drift'=>['before'=>true,'after'=>false],
         default=>['before'=>true]},$authority,'Receipt distinguishes authority drift from unreadable proof');

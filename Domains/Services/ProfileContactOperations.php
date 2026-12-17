@@ -112,7 +112,7 @@ final class ProfileContactOperations
     {
         $id=$step->providerId;$sent=false;
         // A sent read that fails is a failed registrar check that retries; only a reply that differs is a contact problem.
-        // Our own limits refuse before sending and keep the contact step's retry, so they never use up registrar read retries.
+        // A read refused before it left the host (a ReadRefusal) keeps the contact step's retry, so it never uses up registrar read retries.
         try{$body=$ctx->withinRead($this->binding,function(int $remaining)use($id,&$sent):string {$sent=true;return $this->exchange('contactList',['contact_id'=>$id],$remaining);});}
         catch(\Throwable $e){if(!$sent||$e instanceof ReadRefusal){throw $e;}throw WriteHeld::checkFailed('contact','no_reply');}
         try{$reply=self::reply($body,'contactList');}
