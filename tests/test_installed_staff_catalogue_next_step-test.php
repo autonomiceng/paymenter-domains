@@ -124,7 +124,7 @@ DB::table('domains_tlds')->where('id',$t->id)->increment('catalogue_revision');
 
 } catch (Throwable $error) {$failures[]='Case 6: '.$error->getMessage();}
 try {
-$reset();$clearPrice();
+$reset();$clearPrice();$nativePrice('transfer',null);
 $facts=OfferState::decode($original['catalogue_facts']);$facts['terms']['register']=[];$facts['terms']['transfer']=[];
 DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>OfferState::json($facts)]);
 [$table,$row]=nextTable();$cell=$table->cell($row,'register','price');same(\Paymenter\Extensions\Servers\Domains\Presentation\State::NotSupported->label(),$cell['text'],'A term the registrar does not offer is Not supported');expect(filled($cell['hint'])&&!isset($cell['open']),'An unsupported registrar term gives its reason without an edit action');
