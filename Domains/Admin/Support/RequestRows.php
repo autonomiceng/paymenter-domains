@@ -41,14 +41,18 @@ final class RequestRows
             'availability' => 'Domain availability', 'price' => 'Registrar price', 'balance' => 'Registrar balance', 'contact' => 'Order contact',
             default => null,
         };
-        $cause = match ($failure['cause'] ?? null) {
+        $cause = self::failedCause($failure);
+        $code = $failure['registrar_code'] ?? null;
+        $detail = is_string($code) && preg_match('/^[0-9]{3,9}$/D', $code) ? 'Registrar code '.$code : null;
+        return $label && $cause ? Row::make($label, self::text($cause, $detail)) : null;
+    }
+    public static function failedCause(array $failure): ?string
+    {
+        return match ($failure['cause'] ?? null) {
             'incomplete' => 'Incomplete response', 'not_sent' => 'Check not sent', 'error_reply' => 'Unusable response',
             'no_reply' => 'No usable reply', 'not_usd' => 'Balance must be in USD',
             default => null,
         };
-        $code = $failure['registrar_code'] ?? null;
-        $detail = is_string($code) && preg_match('/^[0-9]{3,9}$/D', $code) ? 'Registrar code '.$code : null;
-        return $label && $cause ? Row::make($label, self::text($cause, $detail)) : null;
     }
     /** A moment, or the state its cause gives when none was saved. */
     public static function time(?\DateTimeInterface $at, string $cause): Value

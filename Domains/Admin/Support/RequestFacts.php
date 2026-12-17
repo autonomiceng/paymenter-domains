@@ -6,6 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\{HeldRelease,ReleaseDecision};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
 use Paymenter\Extensions\Servers\Domains\Services\{ContactRecovery, RegistryInputs};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\{TransferPolling,TransferRejections};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
@@ -122,13 +123,7 @@ final class RequestFacts
                 }
                 $out['invoice_sub']=$op->invoice_id ? null : Missing::NO_INVOICE;
             }
-            $codeMissing=$op->safe_code==='staff_review_required'&&OperationActions::customerOwes($op)==='code';
-            if ($op->state==='held' && ($op->safe_code==='transfer_setup_review_required'||$codeMissing||$blockedCode) && AcquisitionRetryProof::virgin($op) && OperationActions::transferCutoff($op)) {
-                try {
-                    \Paymenter\Extensions\Servers\Domains\Services\RefundProof::requireUnsent($op,$op->domain);
-                    $out['cutoff']='Auth code deadline passed.';
-                } catch (\DomainException) { /* Sent or unknown outcomes keep the unconfirmed notice. */ }
-            }
+            if (self::pastCutoff($op,$blockedCode)) { $out['cutoff']='Auth code deadline passed.'; }
             $admissionHold=$op->state==='held'&&RenewalCycles::registrarVirgin($op)&&ReleaseDecision::renewalAdmission((string)$op->action,$op->safe_code);
             if ($op->registrar_key==='namesilo' && $op->action==='renew' && ($admissionHold || !$r->untouched())
                 && (($p['renewal_execution']['reason']??null)==='provider_auto_renew_unconfirmed'
@@ -256,10 +251,20 @@ final class RequestFacts
         try {
             if (self::delayedTransfer($op)) { return 'Transfer is taking too long.'; }
             if(self::automaticTransfer($op)){return self::AUTO_TRANSFER;}
+            if(self::pastCutoff($op,invoices:$release['invoices']??null)){return 'Auth code deadline passed.'.($op->funding_basis==='complimentary'?' Closes automatically.':' Cancel and refund.');}
             return ($op->state==='held'||$op->state==='queued'&&$ordersOff?self::readyMessage($op,$accounts,$release):null)
                 ??self::paidWaiting($op,$accounts)??Labels::requestStatus($op,grants:$grants)['reason']??self::paidMoving($op);
         }
         catch (\Throwable) { return Labels::requestStatus($op,grants:$grants)['reason']; }
+    }
+    /** A held transfer its auth code deadline ended, claimed or not, with nothing sent: staff cancel it. Sent or unknown
+     * outcomes keep the unconfirmed notice. The deadline is checked first, so list rows that are not late transfers read
+     * nothing more, and a list passes its invoice statuses ($invoices, as StaffDomainInputs::invoiceStatuses). */
+    private static function pastCutoff(Operation $op, bool $blockedCode=false, ?array $invoices=null): bool
+    {
+        if ($op->state!=='held' || !OperationActions::transferCutoff($op) || !($op->safe_code==='transfer_setup_review_required'||$blockedCode
+            ||$op->safe_code==='staff_review_required'&&OperationActions::customerOwes($op,$invoices)==='code')) { return false; }
+        try { \Paymenter\Extensions\Servers\Domains\Services\RefundProof::requireUnsent($op,$op->domain); return true; } catch (\DomainException) { return false; }
     }
     /** Staff holds on purchases use Under review on the rail, list and request page. */
     public const STATUSES = [...RequestStatus::SET, 'on_hold'=>RequestStatus::SET['under_review'], 'delayed'=>['Delayed','warning']];
@@ -387,7 +392,7 @@ final class RequestFacts
         return Operations::worker($op) !== null ? null : self::readReadyMessage($op, $accounts, $release);
     }
 
-    private static function readReadyMessage(Operation $op, ?array $accounts=null, ?array $release=null, ?bool $balancePending=null, ?string $balanceReason=null, ?int $nextTry=null): ?string
+    private static function readReadyMessage(Operation $op, ?array $accounts=null, ?array $release=null, ?bool $balancePending=null, ?string $balanceReason=null): ?string
     {
         if ($release!==null && $op->state==='held') { return 'Not sent.'; }
         $read=fn():?Account=>$release!==null&&array_key_exists($key=OperationQueries::accountKey($op->server_id,$op->registrar_key,$op->account_fingerprint),$release['accounts'])
@@ -417,9 +422,10 @@ final class RequestFacts
             if($reason){return rtrim(Labels::reason($reason,$op->funding_basis==='complimentary'),'.').'.';}
             if(BalanceRetries::legacyHold($op)){return Labels::LEGACY_BALANCE_RECHECK.'.';}
             if($op->safe_code==='registrar_balance_insufficient'){return BalanceRetries::MESSAGE;}
-            $reason=in_array($op->safe_code,BalanceRetries::READ_CODES,true)?Labels::reason($op->safe_code)
+            $reason=in_array($op->safe_code,BalanceRetries::READ_CODES,true)?(self::readLine($op)??Labels::reason($op->safe_code))
                 :($op->safe_code==='write_rate_limited'?'Not sent: our request limit reached':'Not sent');
-            return $reason.($nextTry===null?', automatic retry pending.':'.');
+            // One sentence, so the list's one-clause cell (ListNote::clause) keeps the next try.
+            return rtrim($reason,'.').(($next=self::nextTry($op))===null?'':', next try '.StaffTime::at($next)).'.';
         }
         if ($op->state!=='queued' && !($op->state==='held' && in_array($op->safe_code,['processing','usd_balance_required','enom_test_transfer_usd_balance_required'],true))) { return null; }
         $account=$read();$on=self::ordersOn($op,$account,$accounts);
@@ -446,11 +452,34 @@ final class RequestFacts
         if (!$on) { return 'Ready to send. '.self::ORDERS_OFF; }
         return $op->state==='held' ? 'Ready to send.' : null;
     }
-    /** When a timed retry runs next, in the viewer's time zone like every other time here. Nothing once it is due: the next tick takes it. */
+    /** A failed registrar read, said as staff notes say a failed read: which read and its saved cause. The next try is its own fact. */
+    private static function readLine(Operation $op): ?string
+    {
+        if($op->safe_code==='registrar_price_missing'){return 'Price read failed: no price returned';}
+        $failure=$op->policy['read_failure']??null;
+        $read=$op->safe_code==='registrar_read_failed'&&is_array($failure)?match($failure['step']??null){
+            'availability'=>'Availability read','price'=>'Price read','balance'=>'Balance read','contact'=>'Contact read',default=>null}:null;
+        if($read===null){return null;}
+        $cause=RequestRows::failedCause($failure);
+        return $read.' failed'.($cause===null?'':': '.lcfirst($cause));
+    }
+    /** How long reads have kept failing: the streak's tries and its first failure (BalanceRetries::held). Older rows have no start. */
+    private static function readRetry(Operation $op): array
+    {
+        $p=$op->policy??[];$since=$p['read_since']??null;
+        if(!in_array($op->safe_code,BalanceRetries::READ_CODES,true)||!is_int($p['read_retries']??null)){return [];}
+        try{$since=is_string($since)?(new \DateTimeImmutable($since))->getTimestamp():null;}catch(\Exception){$since=null;}
+        return ['read_tries'=>$p['read_retries'],'failing_since'=>$since];
+    }
+    /** When a timed retry runs next, in the viewer's time zone like every other time here. Nothing once it is due (the next
+     * tick takes it), or once a deadline ends it first: OperationClaims::readmitBalance runs no try at or past the transfer
+     * auth code deadline, and FundsWaits closes the order at its funds deadline. The hold's own notices speak then. */
     private static function nextTry(Operation $op): ?int
     {
-        $retry=AcquisitionResult::continuation($op);
-        return $retry?->lane===AcquisitionLane::BalanceWait && $retry->dueAt>app(Clock::class)->now()->getTimestamp()?$retry->dueAt:null;
+        $retry=AcquisitionResult::continuation($op);$now=app(Clock::class)->now();
+        $code=$op->action==='transfer'?\Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs::deadline($op,$now)?->getTimestamp():null;
+        return $retry?->lane===AcquisitionLane::BalanceWait&&$retry->dueAt>$now->getTimestamp()
+            &&$retry->dueAt<min($code??PHP_INT_MAX,$retry->deadlineAt??PHP_INT_MAX)?$retry->dueAt:null;
     }
     /** Only a financially confirmed, nameserver-only registration fallback needs no staff task. */
     public static function quietRegistrationDns(Operation $op): bool
@@ -537,7 +566,9 @@ final class RequestFacts
             if (self::quietRegistrationDns($op)) { return null; }
             return ['title'=>(($facts['manage']??false)?'Correct':'Ask domain staff to correct').' the remaining '.Labels::corrections($op).' on the domain page.','tone'=>'warning','link'=>'domain'];
         }
-        if (isset($facts['cutoff'])) { return ['title'=>$facts['cutoff'],'tone'=>'warning','action'=>'refund','fallback'=>'The auth code deadline passed, so ask billing staff to cancel and refund the order.']; }
+        // TransferInputs::expireMissingCode closes a complimentary one by itself: it has nothing to return.
+        if (isset($facts['cutoff'])) { return $op->funding_basis==='complimentary'?['title'=>$facts['cutoff'].' The order closes automatically.','tone'=>'warning']
+            :['title'=>$facts['cutoff'],'tone'=>'warning','action'=>'refund','fallback'=>'The auth code deadline passed, so ask billing staff to cancel and refund the order.']; }
         if ($op->action==='transfer' && TransferPolling::applies($op)) {
             $r=$op->policy['reconciliation']??[]; $delayed=self::delayedTransfer($op);
             $expected=TransferPolling::expected($op); $alert=($r['staff_alert']??false)&&!$expected;
@@ -585,7 +616,7 @@ final class RequestFacts
             $contact=$facts['contact_missing']??$facts['contact_recovery']??null;
             $owes=OperationActions::customerOwes($op); $account=RequestReads::account($op)['account'];
             // A contact hold has its own recovery, and only the customer can clear what they owe.
-            if (($ready=self::readReadyMessage($op, balancePending: $balancePending, balanceReason: $balanceReason, nextTry: $nextTry))!==null) {
+            if (($ready=self::readReadyMessage($op, balancePending: $balancePending, balanceReason: $balanceReason))!==null) {
                 $reason=$ready;$fix=$account->processing_enabled?($op->safe_code==='registrar_balance_insufficient'?'Go to balance':null):self::ORDERS_SWITCH;
                 if(!$account->processing_enabled){$recovery['link']='registrars';}
             }
@@ -597,14 +628,6 @@ final class RequestFacts
             if (($message=self::heldCause($op))!==null&&$contact===null&&$owes===null&&$recovery['blocked']===null) {
                 $kind=OperationActions::KIND[$op->action]??'order';
                 $manual=$op->funding_basis==='complimentary'?'domain staff to retry the '.$kind:'billing staff to retry the '.$kind.' or cancel and refund the order';
-                // A registrar error often means wrong account settings, and saving them restarts the checks (BalanceRetries::readRepaired).
-                // It can also be a registrar-side fault, so the manual route stays in the same notice.
-                if(BalanceRetries::readStopped($op)&&($op->policy['read_failure']['cause']??null)==='error_reply'){
-                    $message='A registrar error stopped automatic retries before the order was sent';
-                    $retry=$op->funding_basis==='complimentary'?'retry the '.$kind.' manually or,':'retry the '.$kind.' manually, cancel and refund the order, or,';
-                    return ['link'=>'registrars','link_label'=>'Open account']+$notice+['title'=>'After '.lcfirst($message).', you can '.$retry.' if the registrar account settings are wrong, correct them and turn Orders back on to resume automatic retries.',
-                        'fallback'=>$message.', so ask the site administrator to check the registrar account settings, or ask '.$manual.'.'];
-                }
                 return $notice+['title'=>$message,'fallback'=>rtrim($message,'.').', so ask '.$manual.'.'];
             }
             if ($final) {
@@ -616,7 +639,8 @@ final class RequestFacts
             if ($contact!==null) { return $notice+['title'=>$contact]; }
             if ($owes!==null) { return $notice+['title'=>$owes==='payment'?'Ask the customer to pay the invoice before the hold can be released.':'Ask the customer to enter the auth code on the order page.']; }
             if ($legacy) { return $notice+['title'=>rtrim($reason,'.').'.','fallback'=>$balancePending?null:'Ask domain staff to review the hold because the reason was not saved.']; }
-            if ($balancePending) { return $notice+['title'=>$op->safe_code==='registrar_balance_insufficient'?BalanceRetries::MESSAGE:ListNote::clause(Labels::reason($op->safe_code)).'.']; }
+            if ($balancePending) { return $notice+self::readRetry($op)+['title'=>$op->safe_code==='registrar_balance_insufficient'?BalanceRetries::MESSAGE
+                :(self::readLine($op)??ListNote::clause(Labels::reason($op->safe_code))).'.']; }
             if ($reason===self::RETRY && $op->safe_code==='processing') { return $notice+['title'=>'Orders are back on for this account.',
                 'fallback'=>'Orders are back on, so ask domain staff to release the hold.']; }
             return $notice+RequestHoldReasons::notice($recovery,$reason,!($facts['release']??false)&&$recovery['blocked']===null);

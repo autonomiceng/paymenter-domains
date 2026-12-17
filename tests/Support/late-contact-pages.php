@@ -66,7 +66,8 @@ foreach([0,1]as$i){
             fixturePurchaseAttempt($otherOp, $now, seal: false);
             $otherOp->reloadAcquisitionAttempt();
         }
-        expect(!isset(Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::for($otherOp)['cutoff'])&&(Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($otherOp)['title']??null)!=='Auth code deadline passed.','Started and completed transfers never get cutoff-credit guidance');
+        // A claimed hold proven unsent still ends at the deadline; sent and completed transfers never do.
+        same($otherState==='held',isset(Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::for($otherOp)['cutoff'])&&(Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($otherOp)['title']??null)==='Auth code deadline passed.',$otherState.': only an unsent hold gets the auth code deadline notice');
         if ($otherState === 'held') { restoreAcquisitionFixture($corrected); }
     }
     Illuminate\Support\Facades\Auth::setUser($user);

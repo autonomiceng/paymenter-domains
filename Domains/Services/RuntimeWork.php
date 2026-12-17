@@ -94,7 +94,6 @@ final readonly class RuntimeWork
             ->orWhere(fn($held)=>$held->where('state','held')->whereIn('retry_lane',[AcquisitionLane::BalanceWait->value, AcquisitionLane::PriceWait->value, AcquisitionLane::ContactWait->value]))
             ->orWhere(fn($held)=>$held->whereIn('action',['register','transfer'])->where('state','held')->whereIn('safe_code',AcquisitionRetryProof::INTERRUPTED_HOLDS))
             ->orWhere(fn($q)=>$q->where('action','register')->where('state','held')->where('safe_code','contact_details_required'))
-            ->orWhere(fn($q)=>$q->where('action','register')->where('state','held')->whereIn('safe_code',BalanceRetries::READ_CODES)->whereNull('retry_lane'))
             ->orWhere(fn($q)=>$q->where('registrar_key','namesilo')->whereIn('action',['register','transfer'])->where('state','held')
                         ->whereIn('safe_code',ContactProfileHold::RECOVERY_HOLDS))
             ->orWhere(fn($q)=>$q->where('state','succeeded')->where('safe_code','registration_correction_required'))

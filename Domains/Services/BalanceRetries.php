@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Illuminate\Support\Facades\{DB,Schema};
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,BalanceRetry,DriverResult,Disposition,Money,RequestContext};
+use Paymenter\Extensions\Servers\Domains\Data\{Action,BalanceRetry,DriverResult,Disposition,Money,RequestContext};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, OperationEvent, Operations};
 /** Scheduling and the cheap first read. Readmission itself belongs to OperationClaims' ordered financial locks. */
@@ -15,6 +15,9 @@ final class BalanceRetries
     public const READ_LIMIT=6;
     /** Then a paid registration whose check got no reply keeps checking at the six-hour cap for two more days. */
     public const READ_RECOVERY_LIMIT=self::READ_LIMIT+8;
+    /** Past those, a failed read keeps trying daily: reading changes nothing at the registrar, so code heals it, not staff.
+     * Each try runs the full fresh preflight, so a price or name that really changed still meets its own refusal. */
+    public const DAILY_WAIT=86400;
     public const INITIAL_CODES=[...self::BALANCE_CODES,...self::READ_CODES];
     /** Old builds saved failed reads and taken names under this code too, so a claimed hold proves nothing until one fresh look. */
     public const LEGACY_CODE='write_acceptance_required';
@@ -51,10 +54,14 @@ final class BalanceRetries
     }
     public static function candidate(Operation $op): bool
     { return self::pending($op)&&AcquisitionRetryProof::balanceAdmissionReason($op)===null; }
+    /** A failed read, or our rate guard during its retry, retries on the read schedule. */
+    private static function readHold(Operation $op): bool
+    { return in_array($op->safe_code,self::READ_CODES,true)||self::reads($op)>0&&$op->safe_code==='write_rate_limited'; }
+    /** Transfers retry only failed reads, except Enom TEST transfers, which also wait for TEST funds. */
     private static function supported(Operation $op): bool
     {
-        return $op->action==='register'||$op->action==='transfer'&&$op->registrar_key==='enom'
-            &&Account::where('server_id',$op->server_id)->value('environment')==='test';
+        return $op->action==='register'||$op->action==='transfer'&&(self::readHold($op)||$op->registrar_key==='enom'
+            &&Account::where('server_id',$op->server_id)->value('environment')==='test');
     }
     /** Called with the domain and operation locked, after a definitely-unsent finish. */
     public static function held(Operation $op,\DateTimeImmutable $now,?Money $cost=null,bool $confirmedShortfall=false): bool
@@ -64,24 +71,24 @@ final class BalanceRetries
             || !self::supported($op) || !AcquisitionRetryProof::balanceRefusalRetryable($op)) { return false; }
         $retry=BalanceRetry::held($op,$now,$cost);
         // Tries cannot bound reads: a long balance wait says nothing about read health, and a balance answer proves it.
-        $reads=self::reads($op);$read=in_array($op->safe_code,self::READ_CODES,true)||$reads>0&&$op->safe_code==='write_rate_limited';
-        $reads=$read?$reads+1:(in_array($op->safe_code,self::BALANCE_CODES,true)?0:$reads);$stopped=$read&&$reads>=self::READ_LIMIT&&!self::slowReads($op,$reads);
-        $policy=[...$op->policy,'balance_retry'=>$retry->record];unset($policy['read_retries']);if($reads>0){$policy['read_retries']=$reads;}
-        Operations::apply($op, OperationEvent::Note, ['policy'=>$policy,'safe_code'=>$stopped&&$op->safe_code==='write_rate_limited'?'registrar_read_failed':$op->safe_code]);
-        AcquisitionResult::schedule($op, $stopped ? null : AcquisitionLane::BalanceWait,
-            $stopped ? null : $now->getTimestamp() + $retry->delay(),
-            $confirmedShortfall && !$stopped ? $now : null);
-        if($read&&!$stopped||$retry->cost===null&&$op->safe_code!=='registrar_balance_insufficient'&&!$stopped){return true;} // A stored check alone proves no shortfall.
+        // Any other hold ends a failed-read streak (Operations::apply), so its count and start are its own.
+        $read=self::readHold($op);$reads=self::reads($op)+($read?1:0);
+        $quick=!$read||$reads<self::READ_LIMIT||self::slowReads($op,$reads);
+        $policy=[...$op->policy,'balance_retry'=>$retry->record];
+        if($read){$policy['read_retries']=$reads;if($reads===1){$policy['read_since']=$now->setTimezone(new \DateTimeZone('UTC'))->format(DATE_ATOM);}}
+        Operations::apply($op, OperationEvent::Note, ['policy'=>$policy]);
+        AcquisitionResult::schedule($op, AcquisitionLane::BalanceWait, $now->getTimestamp() + ($quick ? $retry->delay() : self::DAILY_WAIT),
+            $confirmedShortfall ? $now : null);
+        // A read that keeps retrying asks nothing of staff; the request page shows what failed, its tries and the next try.
+        if($read||$retry->cost===null&&$op->safe_code!=='registrar_balance_insufficient'){return true;} // A stored check alone proves no shortfall.
         // One durable alert and one native inbox receipt for this hold, regardless of retry count.
         if(Schema::hasTable('domains_obligation_alerts')){ObligationAlerts::record($op->domain,'operation_review',$now->getTimestamp(),(int)$op->id);}
-        // Each stop is its own admission, so a stop after an automatic or staff retry notifies again.
-        $key=($stopped?'read-hold:':'balance-hold:').$op->operation_key.':'.$op->authority_generation.':'.$retry->record['held_at']
-            .($stopped?':'.AcquisitionResult::window($op)?->authorityId:'');
+        $key='balance-hold:'.$op->operation_key.':'.$op->authority_generation.':'.$retry->record['held_at'];
         // The request page carries the next step and its actions.
-        $line=\Paymenter\Extensions\Servers\Domains\Admin\Support\Labels::action($op->action).' of '.$op->domain->domain.($stopped?' stopped retrying.':' is waiting for registrar funds.');
+        $line=\Paymenter\Extensions\Servers\Domains\Admin\Support\Labels::action($op->action).' of '.$op->domain->domain.' is waiting for registrar funds.';
         $id=(int)$op->id;
         DB::afterCommit(static fn()=>\Paymenter\Extensions\Servers\Domains\Admin\Support\StaffAlert::send(
-            $stopped?'Registrar reads keep failing':'Registrar balance is too low',$line,'filament.admin.resources.registrar-requests.view',deliveryKey:$key,parameters:['record'=>$id]));
+            'Registrar balance is too low',$line,'filament.admin.resources.registrar-requests.view',deliveryKey:$key,parameters:['record'=>$id]));
         return true;
     }
     /** Our own rate guard proves nothing was sent, so nobody needs to act: it waits on the same timed retry as a balance hold. Called locked. */
@@ -135,25 +142,5 @@ final class BalanceRetries
         $cost=$retry->cost??new Money('0.000001','USD');
         if($retry->delay()<21600&&!WriteMoney::sufficient($funds,$cost)){throw new WriteHeld('registrar_balance_insufficient',$retry->cost);}
         return $balance;
-    }
-    /** A registration whose registrar checks stopped retrying. It waits for staff, or for a change to the account settings
-     * since its last failed check, whose settings revision the hold saved (AcquisitionResult::holdPreSeal). */
-    public static function readStopped(Operation $op): bool
-    {
-        return $op->state==='held'&&$op->action==='register'&&$op->safe_code==='registrar_read_failed'
-            &&array_key_exists('read_credential',$op->policy??[])&&self::reads($op)>=self::READ_LIMIT
-            &&AcquisitionResult::continuation($op)?->lane===null;
-    }
-    /** The revision holding reads use to wake after the account settings change. Null while they are unusable. */
-    public static function credential(AccountBinding $binding): ?string
-    {
-        try { return app(AccountBindings::class)->holdingCredentialRevision($binding); }
-        catch (\Exception) { return null; }
-    }
-    /** Unlocked check before OperationClaims::wakeRead: the settings changed since the last failed check. */
-    public static function readRepaired(Operation $op, Account $account): bool
-    {
-        return self::readStopped($op)&&($credential=self::credential(AccountBindings::binding($account)))!==null
-            &&$credential!==$op->policy['read_credential'];
     }
 }

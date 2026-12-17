@@ -125,6 +125,7 @@ $exchange = static function ($origin,$command,$p,$timeout) use ($state): string 
     $reply = ['code'=>300,'detail'=>'synthetic'];
     if ($command === 'contactAdd') { $state->profile=$p; $reply['contact_id']=(string)++$state->id; }
     elseif ($command === 'contactList') {
+        if ($state->contactReadLost ?? false) { throw new RuntimeException('Synthetic contact read loss'); }
         $nexus = array_intersect_key($state->profile, array_flip(['usnc','usap']));
         $row = array_combine(['first_name','last_name','company','address','address2','city','state','zip','country','email','phone'],array_values(array_diff_key($state->profile, $nexus)));
         $reply['contact'] = $row + $nexus + ['contact_id'=>(string)$state->id,'default_profile'=>$state->mode==='default'?'1':'0'];

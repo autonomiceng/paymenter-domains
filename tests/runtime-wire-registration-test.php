@@ -118,4 +118,26 @@ $note->update(['status'=>'voided']);Illuminate\Support\Facades\Cache::flush();
 $profile=$runRegistration($profile);
 same('verified',ProfileAttempt::load($profile->id)->state(),'Recovery verifies the saved contact');
 same([['contactAdd'],['contactList',['contact_id'=>'101']],['contactList',['contact_id'=>'101']],['registerDomain']],$profileCalls,'Recovery reads the saved ID before the one purchase');
+// A sent contact read that fails is a failed registrar check: the balance retry reads the saved ID again before the one purchase.
+$cart=commerceCart($user);commerceAdd($cart,$native->product($tlds[1],'register'),'contact-read-retry-placeholder.com');
+checkedAttempt([1],fn()=>commerceCheckout($user,$cart),fn()=>[\Paymenter\Extensions\Servers\Domains\Models\Domain::where('domain','contact-read-retry-placeholder.com')->sole()->operations()->count()],'Checkout issues the one registration');$retry=\Paymenter\Extensions\Servers\Domains\Models\Domain::where('domain','contact-read-retry-placeholder.com')->sole()->operations()->sole();
+Illuminate\Support\Facades\DB::table('invoices')->where('id',$retry->invoice_id)->update(['status'=>'paid']);App\Models\InvoiceTransaction::create(['invoice_id'=>$retry->invoice_id,'amount'=>$retry->amount,'fee'=>'0.00','status'=>'succeeded']);
+$retryCalls=[];$retryContact=[];$lostReads=1;
+$makeEngine($bindingFor(1),function($origin,$command,$params)use(&$retryCalls,&$retryContact,&$lostReads){
+    if($command!=='getDomainInfo'){$retryCalls[]=$command;}
+    if($command==='contactList'&&$lostReads-->0){throw new RuntimeException('Synthetic lost contact read reply');}
+    if($command==='contactAdd'){$retryContact=array_combine(['first_name','last_name','company','address','address2','city','state','zip','country','email','phone'],array_values($params));}
+    $reply=match($command){'contactAdd'=>['code'=>300,'contact_id'=>'102'],'contactList'=>['code'=>300,'contact'=>$retryContact+['contact_id'=>'102','default_profile'=>'0']],
+        'registerDomain'=>['code'=>300,'domain'=>$params['domain'],'order_amount'=>'6.00'],'getDomainInfo'=>['code'=>280]};
+    return json_encode(['request'=>['operation'=>$command],'reply'=>$reply],JSON_THROW_ON_ERROR);
+});
+Illuminate\Support\Facades\Cache::flush();$retry=$runRegistration($retry);
+same(['held','registrar_read_failed',['step'=>'contact','cause'=>'no_reply'],1,'created'],[$retry->state,$retry->safe_code,$retry->policy['read_failure']??null,$retry->policy['read_retries']??null,ProfileAttempt::load($retry->id)->state()],
+    'A lost contact read reply holds as a failed registrar check and keeps the saved contact');
+expect(\Paymenter\Extensions\Servers\Domains\Services\BalanceRetries::pending($retry->fresh()),'The failed contact read waits on the balance retry schedule');
+$clock->instant=$clock->now()->modify('+901 seconds');Illuminate\Support\Facades\Cache::flush();
+expect($claims->readmitBalance($retry->id),'The scheduled retry readmits the order');
+$retry=$runRegistration($retry->fresh());
+same(['verified',['contactAdd','contactList','contactList','registerDomain']],[ProfileAttempt::load($retry->id)->state(),$retryCalls],
+    'The retry reads the saved contact ID again, never creates another, and sends the one purchase');
 echo "Installed physical registration capacity refusal and recovery passed.\n";$nativeSuccessful=true;

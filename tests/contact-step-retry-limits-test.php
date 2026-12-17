@@ -7,13 +7,14 @@ use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 require __DIR__.'/Support/namesilo-registration-fixture.php';
 require_once __DIR__.'/Support/staff-panel.php';
 use Illuminate\Support\Facades\{Auth,Cache};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{OperationActions,RequestFacts};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Money};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
-use Paymenter\Extensions\Servers\Domains\Services\{ContactStepRetries,ReadDeferred,DomainOperations,OperationClaims,ProfileContactOperations,RegistrationProfiles,WriteAcceptance,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries,ContactStepRetries,ReadDeferred,DomainOperations,OperationClaims,ProfileContactOperations,RegistrationProfiles,WriteAcceptance,WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationWrites;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
@@ -66,5 +67,42 @@ $grants->fail=null;$clock->instant=$clock->now()->modify('+1 hour');
 expect(!ContactStepRetries::readmit($op->id,$clock),'Read limit retries stop after the last try');
 expect(HeldRelease::offered($op->fresh(),$clock->now())&&OperationActions::relevant('refund',$op->fresh()),'Staff get Release hold and Cancel and refund');
 same($before,[$sent->contactAdd,$sent->registerDomain],'Read limit tries sent nothing');
+// A contact read that keeps failing retries on the read schedule, then daily, and sends once a read succeeds, with no staff action.
+activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'),$fixturePorts);activeCommerceCostObservations($clock->now(),$clock->now()->modify('+30 days'),$fixturePorts);
+$op=$order('contact-read-daily-placeholder.com');$before=$sent->registerDomain;$sent->readFails=true;
+$held=$execute($op);$first=$clock->now()->getTimestamp();
+same(['held','registrar_read_failed','contact'],[$held->state,$held->safe_code,$held->policy['read_failure']['step']??null],'A contact read with no reply holds as a failed check');
+$due=static fn()=>AcquisitionResult::continuation($op->fresh())?->dueAt;$daily=false;
+for($i=1;$i<=BalanceRetries::READ_RECOVERY_LIMIT&&!$daily;$i++){
+    $clock->instant=$clock->now()->setTimestamp($due());
+    expect($claims->readmitBalance($op->id),'Contact read retry '.$i.' goes back by itself');
+    $held=$execute($op->fresh());
+    same(['held','registrar_read_failed'],[$held->state,$held->safe_code],'Contact read retry '.$i.' still fails');
+    expect(BalanceRetries::pending($held),'Contact read retry '.$i.' keeps an automatic retry');
+    $daily=$due()-$clock->now()->getTimestamp()===86400;
+}
+expect($daily,'Past the quick retries the contact read retries daily');
+// Staff see the failed step, the tries, when it first failed and the next try.
+Auth::login($staff);$held=$op->fresh();$notice=RequestFacts::notice($held);
+same([$due(),(int)$held->policy['read_retries'],$first],[$notice['next_try']??null,$notice['read_tries']??null,$notice['failing_since']??null],
+    'The request shows the next try, the tries and when the contact read first failed');
+same('contact',RequestFacts::for($held)['read_failure']['step']??null,'The request names the failed contact read');
+// The list says the same next try, and the page renders the tries and their start as data.
+$next=Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at($due());$list=new DOMDocument;
+@$list->loadHTML('<?xml encoding="utf-8"?>'.Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ListOperations::class)->html());
+$cells=array_filter(iterator_to_array((new DOMXPath($list))->query('//*[@title]')),static fn($cell)=>str_contains($cell->getAttribute('title'),$next));
+expect($cells!==[]&&array_filter($cells,static fn($cell)=>str_contains($cell->textContent,$next))!==[],'The request list cell shows the next try, not only its tooltip');
+$page=Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$held->id])->assertSuccessful()->html();
+$dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="utf-8"?>'.$page);$rows=[];
+foreach((new DOMXPath($dom))->query('//*[@data-piece="row"][.//*[@data-domains-fact="count"]]') as $row){
+    $count=(new DOMXPath($dom))->query('.//*[@data-domains-fact="count"]',$row)->item(0)->textContent;$time=(new DOMXPath($dom))->query('.//time[@datetime]',$row)->item(0);
+    $rows[]=[(int)str_replace(',','',$count),$time?(new DateTimeImmutable($time->getAttribute('datetime')))->getTimestamp():null];
+}
+expect(in_array([(int)$held->policy['read_retries'],$first],$rows,true),'The page renders the tries and when the reads started failing');
+$sent->readFails=false;$clock->instant=$clock->now()->setTimestamp($due());
+expect($claims->readmitBalance($op->id),'The daily retry goes back by itself');
+$done=$execute($op->fresh());
+same($before+1,$sent->registerDomain,'A healed contact read sends the registration once');
+expect(!isset($done->policy['staff_actions']),'No staff action was needed');
 echo "Contact read limits stay on the bounded retries and end with staff.\n";
 $nativeSuccessful=true;

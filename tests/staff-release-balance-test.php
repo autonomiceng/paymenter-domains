@@ -306,8 +306,8 @@ $cases = [
         expect($claims->readmitBalance((int)$unclaimed->id),'Restored current funding readmits the unclaimed row without a click');
         same('queued',$unclaimed->fresh()->state,'Pre-claim repair returns to the existing queue');
     },
-    'failed read' => static function ($writer, $lowEngine, $registrar) use ($new, $advance, $open, $staff, $account, $run, $claims): void {
-        // A retry that is coming hides Release; once retries stop, the page names the real problem and Release works.
+    'failed read' => static function ($writer, $lowEngine, $registrar) use ($new, $advance, $open, $staff, $account, $run, $claims, $clock): void {
+        // A retry that is coming hides Release; past the quick retries it retries daily and sends once the read heals.
         $step=static fn () => $advance(21600);
         $step();config(['domains.enom_writes.registration'=>true]);$failed=$new(placeholderComFixtureName('truth-read-placeholder.com'));config(['domains.enom_writes.registration'=>false]);
         $registrar->query=OperationClaims::query($failed,$failed->domain);$registrar->funds='100.00';$registrar->available=null;$before=$writer->calls;
@@ -335,21 +335,19 @@ $cases = [
             expect($claims->readmitBalance((int)$failed->id),'Due failed read is readmitted for preflight');
             $result=$lowEngine->execute($failed->id);
         }
-        same(['held','registrar_read_failed',BalanceRetries::READ_LIMIT],[$result->state,$result->safe_code,$result->policy['read_retries']],'Retries stop at the limit');
+        same(['held','registrar_read_failed',BalanceRetries::READ_LIMIT],[$result->state,$result->safe_code,$result->policy['read_retries']],'Quick retries end at the limit');
+        $due=\Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult::continuation($result->fresh())?->dueAt;
+        same([true,$clock->now()->getTimestamp()+BalanceRetries::DAILY_WAIT],[BalanceRetries::pending($result->fresh()),$due],'Past the limit the failed read retries daily');
         same($before,$writer->calls,'Retried reads never send');
         $viewer=staffUser(['admin.domains.view']);
-        $restricted=Livewire::actingAs($viewer)->test(ViewOperation::class,['record'=>$result->id])
-            ->assertActionHidden('release')->assertActionHidden('refund');
-        $notice=RequestFacts::notice($result->fresh());
+        Livewire::actingAs($viewer)->test(ViewOperation::class,['record'=>$result->id])->assertActionHidden('release')->assertActionHidden('refund');
         expect(!isset(RequestFacts::for($result)['read_failure']),'A view-only role cannot inspect the failed check');
-        $handoff=$notice['fallback']??null;
-        expect($handoff && $handoff!==$notice['title'],'Stopped retries give staff without either control a handoff');
-        $restricted->assertSeeText($handoff)->assertDontSeeText($notice['title']);
-        $open($result)->assertActionVisible('release')->assertSeeText($notice['title'])->assertDontSeeText($handoff);
-        $step();$registrar->available=true;$open($result)->callAction('release')->assertNotified();
+        $open($result)->assertActionHidden('release');
+        $advance(BalanceRetries::DAILY_WAIT);$registrar->available=true;
+        expect($claims->readmitBalance((int)$failed->id),'The daily retry goes back by itself');
         $result=$lowEngine->execute($failed->id);
-        same($before+1,$writer->calls,'Release after exhausted retries sends once');
-        same([$claim,$paid],[$result->acquisitionAttempt()->claimKey(),$result->acquisitionAttempt()->claimFunding()],'Release keeps the original claim audit');
+        same($before+1,$writer->calls,'A healed daily read sends once with no click');
+        same([$claim,$paid],[$result->acquisitionAttempt()->claimKey(),$result->acquisitionAttempt()->claimFunding()],'The daily retry keeps the original claim audit');
     },
     'staff price release' => static function ($writer, $lowEngine, $registrar) use ($new, $advance, $open): void {
         // The native page and claim engine must agree that a paid, unsent price hold can be released.

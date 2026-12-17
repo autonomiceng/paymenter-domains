@@ -44,16 +44,14 @@ final class AcquisitionResult
     }
 
     /** Commit the hold against the exact unsealed worker, which recovery may already have released.
-     * Only a hold from a failed registrar check keeps its fixed detail; any other hold drops an older one.
-     * The check's settings revision ($read['credential']) is kept apart from that detail, for BalanceRetries::readStopped. */
+     * Only a hold from a failed registrar check keeps its fixed detail; any other hold drops an older one. */
     public static function holdPreSeal(Operation $op, AttemptFacts $attempt, string $reason, OperationWriter $writer, ?array $read = null): bool
     {
         if ($attempt->current && $writer->releasePreSeal($attempt->token) !== Transition::Applied) {
             return false;
         }
         $op->reloadAcquisitionAttempt();
-        $policy = $op->policy ?? []; unset($policy['read_failure']);
-        if ($read !== null) { $policy['read_credential'] = $read['credential'] ?? null; unset($read['credential']); $policy['read_failure'] = $read; }
+        $policy = $op->policy ?? []; unset($policy['read_failure']); if ($read !== null) { $policy['read_failure'] = $read; }
         return Operations::apply($op, OperationEvent::Hold, ['safe_code' => $reason] + ($policy !== ($op->policy ?? []) ? ['policy' => $policy] : []));
     }
 

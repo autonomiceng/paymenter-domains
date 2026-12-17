@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementAttempt;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{ObligationAlerts, RequestAlerts};
+use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, ObligationAlerts, RequestAlerts};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 
 /**
@@ -58,6 +58,10 @@ final class Operations
         if ($revise || $to !== $from || $event === OperationEvent::Claim || $event === OperationEvent::Reply) {
             $changes['transition_revision'] = (int) $op->getRawOriginal('transition_revision') + 1;
         }
+        // A failed-read streak (BalanceRetries::held) runs only through failed reads and our rate guard: any other hold ends it.
+        $policy = $changes['policy'] ?? $op->policy ?? [];
+        if (isset($changes['safe_code']) && !in_array($changes['safe_code'], [...BalanceRetries::READ_CODES, 'write_rate_limited'], true)
+            && array_intersect_key($policy, ['read_retries' => 0, 'read_since' => 0])) { unset($policy['read_retries'], $policy['read_since']); $changes['policy'] = $policy; }
         // An expiry's reason records the ended lease unless the caller names its own; no reader decides by it.
         $op->fill([...$changes, 'state' => $to]);
         if ($event === OperationEvent::Expire && !array_key_exists('safe_code', $changes)) { $op->fill(['safe_code' => 'stale_claim']); }
