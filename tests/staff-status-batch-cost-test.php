@@ -5,6 +5,7 @@
 declare(strict_types=1);
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/staff-panel.php';
+require_once __DIR__.'/Support/stored-waits.php';
 use App\Models\Invoice;
 use Illuminate\Support\Facades\{Auth, DB, Schema};
 use Livewire\Livewire;
@@ -13,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\StaffDomainInputs;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, OperationAttempts, OperationWriter, StepKey, Transition};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, OperationAttempts, OperationEvent, Operations, OperationWriter, StepKey, Transition};
 use Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainQueries};
@@ -74,11 +75,20 @@ foreach ($histories as $op) { $retried($op,2); }
 $contacts=[];
 foreach (range(1,2) as $i) {
     $d=$domain('a','registration_pending','register','held','processing',$namesilo); $op=$d->latestAcquisition; $paid($op); $retried($op,1);
-    $parent=DB::table('domains_operation_attempts')->join('domains_operation_steps as s','s.id','=','step_id')->where('s.operation_id',$op->id)->value('claim_key');
+    // The contact step names its order's claim as the worker does.
+    $parent=Operation::withAcquisitionStep()->findOrFail($op->id)->acquisitionAttempt()->claimKey();
     DB::transaction(static fn()=>OperationWriter::at($at)->claim((int)$op->id,StepKey::profile(),$at->modify('+300 seconds'),['payload_digest'=>hash('sha256','contacts-'.$op->id),'parent_claim'=>$parent]));
     $contacts[]=$op;
 }
-foreach (range(1,6) as $i) { $d=$domain('a','active','transfer','succeeded'); $request($d,'renew','succeeded'); $request($d,'renew','waiting',extra:['base_expires_at'=>$d->provider_expires_at->format('Y-m-d')]); }
+// Renewals billed and not yet paid: each on its own pending invoice line, after an earlier renewal that completed.
+foreach (range(1,6) as $i) {
+    $d=$domain('a','active','transfer','succeeded'); $request($d,'renew','succeeded');
+    $invoice=Invoice::withoutEvents(fn()=>Invoice::create(['user_id'=>$d->user_id,'currency_code'=>'USD','status'=>'pending','due_at'=>now()]));
+    $line=$invoice->items()->create(['quantity'=>1,'price'=>'15.00','description'=>'Renewal']);
+    $op=$request($d,'renew','queued',extra:['invoice_id'=>$invoice->id,'invoice_item_id'=>$line->id,'funding_basis'=>'paid_invoice','base_expires_at'=>$d->provider_expires_at->format('Y-m-d')]);
+    Operations::apply($op,OperationEvent::Wait);
+    StoredWait::unpaid($op,'pending')->check('Fixture: the renewal waits for its unpaid invoice');
+}
 // Stopped syncs: a failed read and a timeout retry daily, three need staff, and five more start retrying later. Each retry but the timeout still
 // has the alert an earlier inspection raised.
 $retrying=[$domain('b','active','transfer','succeeded'),$domain('b','active','transfer','succeeded')];
