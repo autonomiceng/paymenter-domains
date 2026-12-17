@@ -18,18 +18,17 @@ ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_STEP = ROOT / "tests/Support/schema-step"
 SCHEMA_STEP_NAME = "2026_12_31_000001_add_domains_probe_note"
 
-# Marks an app the runner copied for one command and removes with that command.
+# Beside the app view the runner gives one command and removes with that command; holds the app's name.
 DISPOSABLE = ".domains-disposable-app"
 
 
 @contextmanager
-def application(fixture, scenario, *, verify_vendor=True, parent=None, disposable=False):
-    """A private copy of FIXTURE in PARENT, by default beside the fixture. A DISPOSABLE copy may hold one
-    installed lifecycle directly, see lifecycle()."""
+def application(fixture, scenario, *, verify_vendor=True):
+    """A private copy of FIXTURE beside it."""
     vendor = (fixture / "vendor").resolve(strict=True)
     before = native.admitted_vendor_hashes(vendor) if verify_vendor else None
     with tempfile.TemporaryDirectory(
-        prefix=f"domains-installed-{scenario}-", dir=parent or fixture.parent
+        prefix=f"domains-installed-{scenario}-", dir=fixture.parent
     ) as temporary:
         root = Path(temporary)
         app = root / "paymenter"
@@ -49,8 +48,6 @@ def application(fixture, scenario, *, verify_vendor=True, parent=None, disposabl
         if extension.is_symlink():
             extension.unlink()
         (app / "vendor").symlink_to(vendor, target_is_directory=True)
-        if disposable:
-            (root / DISPOSABLE).write_text(str(app))
         try:
             yield root, app
         finally:
@@ -64,9 +61,8 @@ def application(fixture, scenario, *, verify_vendor=True, parent=None, disposabl
 def lifecycle(fixture, scenario, *, private_copy=False):
     """The app and private state directory for one installed lifecycle.
 
-    The runner's disposable command app holds the first lifecycle directly: the runner copied it from the worker
-    fixture, confines writes to the command root, removes it afterwards and checks the shared vendor at its final
-    guard. A second lifecycle in the same command, or PRIVATE_COPY, gets its own copy of the still unused app.
+    The runner's disposable command app holds the first lifecycle directly: the runner confines its writes to the
+    command root, removes them afterwards and checks the shared fixture and vendor at its final guard. A second lifecycle in the same command, or PRIVATE_COPY, gets its own copy of the still unused app.
     Any other fixture gets a private copy with this process's own vendor check.
     """
     marker = fixture.parent / DISPOSABLE
@@ -74,7 +70,7 @@ def lifecycle(fixture, scenario, *, private_copy=False):
     runner_owned = marker.is_file() or claimed.is_file()
     if runner_owned and claimed.is_file():
         raise RuntimeError("The runner app already holds an installed lifecycle; copy it before that one starts.")
-    if runner_owned and marker.read_text() != str(fixture):
+    if runner_owned and marker.read_text() != fixture.name:
         raise RuntimeError("The disposable marker names another app.")
     if private_copy or not runner_owned:
         with application(fixture, scenario, verify_vendor=not runner_owned) as pair:

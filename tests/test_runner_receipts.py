@@ -665,7 +665,7 @@ php_suite.domains(Path.cwd(), [], coverage='full')
                  "marker = Path(open(sys.argv[1]).read()); "
                  "print(json.dumps({'paths': [os.environ[n] for n in names] + [scratch], 'git': git.stdout, "
                  "'zone': time.strftime('%Z'), 'locale': os.environ['LC_ALL'], 'setfcap': setfcap, "
-                 "'sibling_scratch_readable': marker.is_file() and marker.read_text() == 'example'}), flush=True)")
+                 "'sibling_scratch_readable': marker.is_file(), 'cases': os.listdir(Path.home().parents[1])}), flush=True)")
         # Fixed names where a later command could find them.
         leak = ("import ctypes, errno, json, os, signal, sys; from pathlib import Path; signal.alarm(20); gate, recorded, *paths = sys.argv[1:]; outcome = {}\n"
                 "libc = ctypes.CDLL(None); watch = libc.inotify_init(); libc.inotify_add_watch(watch, os.path.dirname(recorded).encode(), 0x100)\n"
@@ -686,7 +686,7 @@ php_suite.domains(Path.cwd(), [], coverage='full')
                 config.write_text('[user]\n\tname = Host Person\n')
             caller = {'PATH': os.environ['PATH'], 'TMPDIR': str(output), 'HOME': str(host), 'XDG_CONFIG_HOME': str(host),
                       'TZ': 'America/Los_Angeles', 'LC_ALL': 'en_US.UTF-8', 'DOMAINS_TEST_RECEIPTS': str(output/'resources')}
-            workers, _, _ = runner.test_workers.environments(caller, output, 2)
+            workers, _ = runner.test_workers.environments(caller, output, 2)
             # The shared output, the receipts directory every command used to get, and a worker's directory.
             targets = [str(output/'left-above'), str(output/'resources/left'), str(output/'workers/0/left')]
             commands = [('lint', [sys.executable, '-c', probe, str(gate)]),
@@ -704,7 +704,7 @@ php_suite.domains(Path.cwd(), [], coverage='full')
             self.assertEqual(len(cases), 1, report)
             self.assertTrue(next(iter(cases)).startswith('domains-case-'), report)
             self.assertEqual((report['git'], report['zone'], report['locale'], report['setfcap']), ('', 'UTC', 'C.UTF-8', []))
-            self.assertFalse(report['sibling_scratch_readable'], 'A live command cannot read another command’s scratch marker')
+            self.assertEqual((report['sibling_scratch_readable'], report['cases']), (False, list(cases)), 'A live command cannot see another’s case')
             self.assertEqual(list((output/'cases').iterdir()), [], 'Each case root is removed with its command')
             self.assertEqual(sorted(str(path.relative_to(host)) for path in host.rglob('*')), ['.gitconfig', 'git', 'git/config'])
 

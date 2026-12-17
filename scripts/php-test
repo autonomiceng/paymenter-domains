@@ -14,6 +14,13 @@ if [[ -n "${PAYMENTER_TEST_NATIVE_EXTENSIONS:-}" ]]; then
     extra+=(-d "extension=${PAYMENTER_TEST_NATIVE_EXTENSIONS}/$module.so")
   done
 fi
+# Read the opcodes the runner prepared. A source whose time differs from its entry is compiled again, and one
+# written in the last two seconds is never kept, so a test sees every file it rewrites.
+if [[ -n "${DOMAINS_TEST_OPCODES:-}" ]]; then
+  extra+=(-d "zend_extension=${PAYMENTER_TEST_CURL_EXTENSION%/*}/opcache.so" -d opcache.enable_cli=1 \
+    -d "opcache.file_cache=$DOMAINS_TEST_OPCODES" -d opcache.file_cache_consistency_checks=0 \
+    -d opcache.revalidate_freq=0 -d opcache.memory_consumption=128)
+fi
 exec "$PAYMENTER_TEST_PHP" -n \
   -d "extension=$PAYMENTER_TEST_CURL_EXTENSION" \
   -d "extension=${PAYMENTER_TEST_CURL_EXTENSION%/*}/tokenizer.so" \

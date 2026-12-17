@@ -662,7 +662,10 @@ Coverage details are in the [testing coverage index](testing-coverage.md), with 
 `--jobs` or `DOMAINS_TEST_JOBS` count that exceeds the memory budget or available host
 memory fails at setup. CPU-based defaults shrink to fit. `--jobs 1` keeps serial execution.
 `DOMAINS_TEST_JOBS` sets the default; otherwise it is half the CPU count, between one and four.
-Each command starts with a fresh mutable app and temporary directory, sharing only verified vendor files. Each worker owns its PHP runtime. Source and copied dependencies are checked before commands start and after the run; each app copy is checked before disposal.
+Each command starts with a fresh view of the shared app and its own temporary directory. An overlay keeps what it changes
+in its case root, which is removed with it; every command sees the app at the same path. Each worker owns its PHP runtime.
+Source and the shared app are checked before commands start and after the run. A full run compiles PHP and Blade sources once
+and commands read those opcodes; runs with `--only` compile their own.
 Console output prints each command's block as it completes; receipts keep scheduled
 plan order and indexed output files.
 Receipts add `jobs` and command `seconds` for concurrency and timing.

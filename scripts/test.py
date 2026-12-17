@@ -348,12 +348,9 @@ def run(commands, env, output, selected, suites, dependency=None, *, jobs=1, wor
     with timing('runtime_snapshot', timings):
         before = hashes()
         fingerprint = runtime_fingerprint() if jobs > 1 else None
-        if worker_check:
-            worker_checks = [worker_check]
-        else:
-            original = dependency[1] if dependency else None
-            worker_checks = [test_workers.pristine_fixture_check(child, original)
-                             for child in (workers or [env]) if (child or {}).get('PAYMENTER_TEST_FIXTURE')]
+        worker_checks = [worker_check] if worker_check else []
+        if (env or {}).get('PAYMENTER_TEST_FIXTURE'):
+            worker_checks.append(test_workers.pristine_fixture_check(env, dependency[1] if dependency else None))
     stopped, scheduling = threading.Event(), threading.Lock()
     processes, failures = Processes(), []
 
@@ -392,12 +389,13 @@ def run(commands, env, output, selected, suites, dependency=None, *, jobs=1, wor
             # Syntax parsing never boots or modifies an application fixture.
             pure = kind in ('lint', 'provider', 'contracts', 'package', 'runner')
             if pure and source_env:
-                source_env = {key: value for key, value in source_env.items() if key != 'PAYMENTER_TEST_FIXTURE'}
+                source_env = {key: value for key, value in source_env.items() if key not in ('PAYMENTER_TEST_FIXTURE', 'DOMAINS_TEST_OPCODES')}
             keep = test_workers.MARIADB_HOST_PATHS if kind == 'mariadb' else frozenset()
             with test_workers.command_environment(source_env or {}, cases, keep=keep) as (case, child), \
                     test_workers.delegated_subtree(child, phased) as (child, subtree):
                 test = argv if kind == 'mariadb' else test_workers.confined(
-                    argv, case, nested=argv[-1] in test_workers.NESTED, hide_siblings=True, cgroup=subtree)
+                    argv, case, nested=argv[-1] in test_workers.NESTED, hide_siblings=True,
+                    app=(source_env or {}).get('PAYMENTER_TEST_FIXTURE'), writable=[subtree] if subtree else [])
                 launched = ([sys.executable, env['DOMAINS_TEST_BUDGET'], '--name', argv[-1],
                              '--test-scope', '--wall', str(test_limits['wall_seconds']),
                              '--memory', str(test_limits['memory_bytes']),
@@ -741,8 +739,10 @@ def main(*, launch=False):
             env.update(PAYMENTER_TEST_FIXTURE=str(fixture), PAYMENTER_TEST_NATIVE_EXTENSIONS=str(extension.parent),
                        LD_LIBRARY_PATH=str(runtime/'usr/lib/x86_64-linux-gnu'))
         if fixture and not args.only:
-            with timing('core_database', timings):
-                test_workers.prepare_database(env, output, ROOT)
+            with timing('databases', timings):
+                test_workers.prepare_databases(env, output, ROOT)
+            with timing('opcodes', timings):
+                test_workers.prepare_opcodes(env, output, ROOT)
         php = str(ROOT/'scripts/php-test')
         batch = 32 if env.get('DOMAINS_TEST_CGROUP') else 1
         commands = [('lint', [php, '-l', *php_files[index:index+batch]])
@@ -769,11 +769,8 @@ def main(*, launch=False):
         worker_check = None
         if jobs > 1:
             with timing('worker_environments', timings):
-                workers, fixture_snapshot, runtime_snapshot = test_workers.environments(env, output, jobs, runtime)
-            worker_check = lambda: test_workers.verify(workers, fixture_snapshot, runtime_snapshot)
-        elif env.get('PAYMENTER_TEST_COMMERCE_DATABASE'):
-            with timing('funded_registration', timings):
-                test_workers.prepare_funded_registration(env, output)
+                workers, runtime_snapshot = test_workers.environments(env, output, jobs, runtime)
+            worker_check = lambda: test_workers.verify(workers, runtime_snapshot)
         return run(commands, env, output, selected, suites, dependency, jobs=jobs, workers=workers, worker_check=worker_check,
                    timings=timings, only=args.only, fail_fast=args.fail_fast, requested_jobs=args.jobs, memory_mib=args.memory_mib,
                    jobs_explicit=jobs_explicit, lint_base=args.lint_base, checkout=checkout, coverage=coverage,

@@ -13,6 +13,7 @@ import subprocess
 import sys
 import uuid
 import case_budget
+import confine
 import native
 import installed_fixture
 import php_suite
@@ -25,9 +26,13 @@ TEST_SETTINGS = ['DOMAINS_TEST_JOBS', 'DOMAINS_TEST_FIXTURE_COSTS', *TEST_OPTION
 RUNNER_ENV = ['DOMAINS_TEST_CGROUP', 'DOMAINS_TEST_BUDGET', 'DOMAINS_TEST_LIMITS', *TEST_SETTINGS]
 # Caller inputs the runner reads itself, and the names it sets for its own commands, which a nested run inherits.
 RUNNER_INPUTS = {'PAYMENTER_TEST_APP', 'DOMAINS_TEST_AE', 'DOMAINS_HOSTED_RUNC', 'DOMAINS_TEST_OVERLAY'}
-RUNNER_OUTPUTS = {'DOMAINS_TEST_RECEIPTS', *('PAYMENTER_TEST_'+name for name in (
-    'PHP CURL_EXTENSION FIXTURE NATIVE_EXTENSIONS SHARED_VENDOR DATABASE DATABASE_SHA256 COMMERCE_DATABASE '
-    'COMMERCE_SHA256 OPERATION_DATABASE OPERATION_SHA256 FUNDED_DATABASE FUNDED_SHA256').split())}
+# Databases the runner prepares once, each by the script that exports it. Later scripts start from earlier databases.
+SNAPSHOTS = {'tests/native-database.php': ['PAYMENTER_TEST'], 'tests/commerce-database.php': ['PAYMENTER_TEST_COMMERCE'],
+             'tests/Support/export-catalogue.php': ['PAYMENTER_TEST_CATALOGUE'],
+             'tests/Support/export-funded-registration.php': ['PAYMENTER_TEST_OPERATION', 'PAYMENTER_TEST_FUNDED']}
+RUNNER_OUTPUTS = {'DOMAINS_TEST_RECEIPTS', 'DOMAINS_TEST_OPCODES', *('PAYMENTER_TEST_'+name for name in (
+    'PHP CURL_EXTENSION FIXTURE NATIVE_EXTENSIONS').split()),
+    *(name+suffix for names in SNAPSHOTS.values() for name in names for suffix in ('_DATABASE', '_DATABASE_SHA256'))}
 # The only caller inputs a MariaDB command gets: the suite's scratch root, which keeps its socket path short, and the
 # pinned PHP and app; mariadb_environment adds the daemon it admitted as DOCKER_HOST. Its home and runtime
 # paths are private, and it seals its own Docker and PHP environments; it still runs unconfined.
@@ -123,18 +128,10 @@ def runtime_hashes(root):
             for path in sorted(root.rglob('*')) if path.is_symlink() or path.is_file()}
 
 
-def environment(index, *, env, output, runtime, fixture, fixture_snapshot, runtime_snapshot):
+def environment(index, *, env, output, runtime, runtime_snapshot):
     directory = output/'workers'/str(index)
     directory.mkdir(parents=True)
     child = dict(env, PYTHONDONTWRITEBYTECODE='1')
-    if fixture:
-        copy = directory/'paymenter'
-        vendor = (fixture/'vendor').resolve(strict=True)
-        shutil.copytree(fixture, copy, ignore=lambda directory, names: {'vendor'} if Path(directory) == fixture else set())
-        (copy/'vendor').symlink_to(vendor, target_is_directory=True)
-        native.verify(copy, fixture_snapshot=fixture_snapshot, shared_vendor=vendor)
-        child['PAYMENTER_TEST_SHARED_VENDOR'] = str(vendor)
-        child['PAYMENTER_TEST_FIXTURE'] = str(copy)
     if runtime:
         # The wide runner seals its verified runtime inside a private mount namespace.
         # Sharing those read-only inodes also shares executable/library pages between workers.
@@ -149,8 +146,6 @@ def environment(index, *, env, output, runtime, fixture, fixture_snapshot, runti
                      'PAYMENTER_TEST_NATIVE_EXTENSIONS', 'LD_LIBRARY_PATH']:
             if name in child:
                 child[name] = str(copy/Path(child[name]).relative_to(runtime))
-    if fixture and child.get('PAYMENTER_TEST_COMMERCE_DATABASE'):
-        prepare_funded_registration(child, directory)
     return child
 
 
@@ -172,16 +167,14 @@ def prepared_hashes(fixture, vendor_hashes=None):
 
 
 def environments(env, output, jobs, runtime=None):
+    """Each worker's environment. Workers share the fixture, which every command sees through its own writable view."""
     output = output.resolve()
-    fixture = Path(env['PAYMENTER_TEST_FIXTURE']) if env.get('PAYMENTER_TEST_FIXTURE') else None
-    fixture_snapshot = prepared_hashes(fixture) if fixture else None
     runtime_snapshot = runtime_hashes(runtime) if runtime else None
-    create = partial(environment, env=env, output=output, runtime=runtime, fixture=fixture,
-                     fixture_snapshot=fixture_snapshot, runtime_snapshot=runtime_snapshot)
+    create = partial(environment, env=env, output=output, runtime=runtime, runtime_snapshot=runtime_snapshot)
     # Commands start only after every private copy has been verified.
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         workers = list(pool.map(create, range(jobs)))
-    return workers, fixture_snapshot, runtime_snapshot
+    return workers, runtime_snapshot
 
 
 def record_source_check(rows, match, *, worker=None):
@@ -196,18 +189,15 @@ def record_source_check(rows, match, *, worker=None):
                        runtime_error=None if unchanged else f"Source changed for worker {row['worker']}: {error or 'digest mismatch'}")
 
 
-def verify_worker(env, *, fixture_snapshot, runtime_snapshot):
-    if fixture_snapshot is not None:
-        native.verify(env['PAYMENTER_TEST_FIXTURE'], fixture_snapshot=fixture_snapshot,
-                      shared_vendor=env.get('PAYMENTER_TEST_SHARED_VENDOR'), force_vendor=True)
+def verify_worker(env, *, runtime_snapshot):
     if runtime_snapshot is not None:
         runtime = Path(env['PAYMENTER_TEST_PHP']).parents[2]
         if runtime_hashes(runtime) != runtime_snapshot:
             raise RuntimeError('Worker PHP runtime changed.')
 
 
-def verify(workers, fixture_snapshot, runtime_snapshot):
-    check = partial(verify_worker, fixture_snapshot=fixture_snapshot, runtime_snapshot=runtime_snapshot)
+def verify(workers, runtime_snapshot):
+    check = partial(verify_worker, runtime_snapshot=runtime_snapshot)
     with ThreadPoolExecutor(max_workers=max(1, len(workers))) as pool:
         list(pool.map(check, workers))
 
@@ -237,28 +227,40 @@ def case_environment(env: dict[str, str], root: Path, *, keep: frozenset[str] = 
 
 @contextmanager
 def case_root(env: dict[str, str], cases: Path, *, keep: frozenset[str] = frozenset()):
-    """A private, exclusively created root in CASES for one command that does not need its own app copy."""
+    """A private, exclusively created root in CASES for one command, with its home, cache and scratch paths."""
     cases.mkdir(mode=0o700, exist_ok=True)
     root = cases/('domains-case-'+uuid.uuid4().hex)
     root.mkdir(mode=0o700)
     try:
         yield root, case_environment(env, root, keep=keep)
     finally:
+        # The kernel leaves the app view's work directory without access.
+        work = root/confine.APP_WORK/'work'
+        if work.is_dir():
+            work.chmod(0o700)
         shutil.rmtree(root)
 
 
 @contextmanager
 def command_environment(env: dict[str, str], cases: Path, *, keep: frozenset[str] = frozenset()):
-    """A private root in CASES for each command, with its home, cache and scratch paths, and its own disposable app
-    when a fixture is set. Yields the root and the command's environment; the suite verifies the shared inputs."""
-    if not env.get('PAYMENTER_TEST_FIXTURE'):
-        with case_root(env, cases, keep=keep) as case:
-            yield case
-        return
-    fixture = Path(env['PAYMENTER_TEST_FIXTURE'])
-    cases.mkdir(mode=0o700, exist_ok=True)
-    with installed_fixture.application(fixture, 'case', verify_vendor=False, parent=cases, disposable=True) as (root, app):
-        yield root, case_environment(dict(env, PAYMENTER_TEST_FIXTURE=str(app)), root, keep=keep)
+    """case_root() for a command. With a fixture set, confined() gives the command its own writable view of that app,
+    which may hold one installed lifecycle directly; see installed_fixture.lifecycle()."""
+    with case_root(env, cases, keep=keep) as (root, child):
+        if env.get('PAYMENTER_TEST_FIXTURE'):
+            child['PAYMENTER_TEST_FIXTURE'] = str(root/confine.COMMAND_APP)
+            (root/installed_fixture.DISPOSABLE).write_text(confine.COMMAND_APP)
+            if opcodes := env.get('DOMAINS_TEST_OPCODES'):
+                child['DOMAINS_TEST_OPCODES'] = str(link_opcodes(Path(opcodes), root/'opcodes'))
+        yield root, child
+
+
+def link_opcodes(shared: Path, directory: Path) -> Path:
+    """PHP requires a writable cache directory. Give the command its own, whose one entry, PHP's build directory, is the
+    shared one: the command reads the prepared opcodes and cannot change them."""
+    directory.mkdir(mode=0o700)
+    for build in shared.iterdir():
+        (directory/build.name).symlink_to(build, target_is_directory=True)
+    return directory
 
 
 # Runner self-tests that run the real runner, which confines its own commands; every other command loses CAP_SETFCAP.
@@ -266,12 +268,12 @@ NESTED = frozenset({'tests/test_lint.py', 'tests/test_runner.py', 'tests/test_ru
 
 
 def confined(argv: list[str], root: Path, *, nested: bool = False, hide_siblings: bool = False,
-             cgroup: Path | None = None) -> list[str]:
-    """ARGV run so that its case ROOT, and its own CGROUP subtree when given, are the only places it can write; only a
-    NESTED command may confine another."""
+             app: str | None = None, writable: list[Path] | None = None) -> list[str]:
+    """ARGV run so that its case ROOT and the WRITABLE directories are the only places it can write; only a NESTED
+    command may confine another. With APP, the command sees that shared app in its case root and changes only its view."""
     return [sys.executable, '-I', '-S', str(CONFINE), *(['--nested'] if nested else []),
-            *(['--hide-siblings'] if hide_siblings else []),
-            *(['--cgroup', str(cgroup)] if cgroup else []), str(root), '--', *argv]
+            *(['--hide-siblings'] if hide_siblings else []), *(['--app', str(app)] if app else []),
+            *(argument for path in writable or [] for argument in ('--writable', str(path))), str(root), '--', *argv]
 
 
 @contextmanager
@@ -294,33 +296,36 @@ def delegated_subtree(env: dict[str, str], phased: bool):
         subtree.rmdir()
 
 
-def prepare_database(env, output, root):
-    snapshot = output/'core-database.sql'
-    with case_root(env, output/'cases') as (_, child):
-        subprocess.run([str(root/'scripts/php-test'), 'tests/native-database.php'], cwd=root,
-                       env=dict(child, PAYMENTER_TEST_DATABASE_EXPORT=str(snapshot)), check=True, timeout=10)
-    env.update(PAYMENTER_TEST_DATABASE=str(snapshot),
-               PAYMENTER_TEST_DATABASE_SHA256=hashlib.sha256(snapshot.read_bytes()).hexdigest())
-    installed = output/'commerce-database.sql'
-    with case_root(env, output/'cases') as (_, child):
-        subprocess.run([str(root/'scripts/php-test'), 'tests/commerce-database.php'], cwd=root,
-                       env=dict(child, PAYMENTER_TEST_COMMERCE_EXPORT=str(installed)), check=True, timeout=10)
-    env.update(PAYMENTER_TEST_COMMERCE_DATABASE=str(installed),
-               PAYMENTER_TEST_COMMERCE_SHA256=hashlib.sha256(installed.read_bytes()).hexdigest())
+def prepare(env, output, root, script, writable, settings, options=()):
+    """Run a preparation SCRIPT as commands run, where it can also write WRITABLE. Returns what it generated in its
+    app: compiled views and package manifests."""
+    writable.mkdir(exist_ok=True)
+    with command_environment(env, output/'cases') as (case, child):
+        subprocess.run(confined([str(root/'scripts/php-test'), *options, script], case, hide_siblings=True,
+                                app=env['PAYMENTER_TEST_FIXTURE'], writable=[writable]),
+                       cwd=root, env=dict(child, **settings), check=True, timeout=60)
+        for area in ('bootstrap/cache', 'storage/framework/views'):
+            if (generated := case/confine.APP_CHANGES/area).is_dir():
+                shutil.copytree(generated, Path(env['PAYMENTER_TEST_FIXTURE'])/area, dirs_exist_ok=True)
 
 
-def prepare_funded_registration(env, output):
-    """Each worker owns one genuine checkout and restores it into private case databases."""
-    root = Path(__file__).resolve().parents[1]
-    operation = output/'operation-catalogue.sql'
-    funded = output/'funded-registration.sql'
-    with command_environment(env, output/'cases') as (_, child):
-        subprocess.run([str(root/'scripts/php-test'), 'tests/Support/export-funded-registration.php'], cwd=root,
-                       env=dict(child, PAYMENTER_TEST_OPERATION_EXPORT=str(operation), PAYMENTER_TEST_FUNDED_EXPORT=str(funded)), check=True, timeout=10)
-    env.update(PAYMENTER_TEST_OPERATION_DATABASE=str(operation),
-               PAYMENTER_TEST_OPERATION_SHA256=hashlib.sha256(operation.read_bytes()).hexdigest(),
-               PAYMENTER_TEST_FUNDED_DATABASE=str(funded),
-               PAYMENTER_TEST_FUNDED_SHA256=hashlib.sha256(funded.read_bytes()).hexdigest())
+def prepare_databases(env, output, root):
+    """Export each shared starting database. Commands restore them into private in-memory databases."""
+    directory = output/'databases'
+    for script, names in SNAPSHOTS.items():
+        paths = {name: directory/(name.lower()+'.sql') for name in names}
+        prepare(env, output, root, script, directory, {name+'_EXPORT': str(path) for name, path in paths.items()})
+        for name, path in paths.items():
+            env.update({name+'_DATABASE': str(path), name+'_DATABASE_SHA256': hashlib.sha256(path.read_bytes()).hexdigest()})
+
+
+def prepare_opcodes(env, output, root):
+    """Compile the PHP and Blade sources native tests load once, at the paths every command sees."""
+    opcodes = output/'opcodes'
+    # Write every file straight to the cache, however new it is and however many there are.
+    prepare(env, output, root, 'tests/Support/prepare-opcodes.php', opcodes, {'DOMAINS_TEST_OPCODES': str(opcodes)},
+            ['-d', 'opcache.file_cache_only=1', '-d', 'opcache.file_update_protection=0'])
+    env['DOMAINS_TEST_OPCODES'] = str(opcodes)
 
 
 def installed_phases(path):
