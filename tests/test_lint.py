@@ -28,7 +28,8 @@ class LintTests(unittest.TestCase):
         for path in ['Domains/changed.php', 'Domains/deleted.php', 'Domains/old.php', 'Domains/untouched.php',
                      'tests/changed.php']:
             (root/path).write_text('<?php // initial\n')
-        for path in ['tests/php83-compatibility-test.php', 'tests/Support/Php83Compatibility.php', 'scripts/php-test']:
+        for path in ['tests/php83-compatibility-test.php', 'tests/Support/Php83Compatibility.php', 'tests/Support/run-script.php',
+                     'scripts/php-test']:
             shutil.copy2(ROOT/path, root/path)
         suites = {kind: [] for kind in runner.CATEGORIES if kind not in ['lint', 'native']}
         suites['runner'] = ['tests/php83-compatibility-test.php']
