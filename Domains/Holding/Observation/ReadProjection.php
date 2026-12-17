@@ -14,8 +14,8 @@ final class ReadProjection
         $time=static fn($at)=>is_int($at)?$at:strtotime($at??'');
         $current=$hold??$failure; $when=max($time($job['read_failed_at']??null),$time($current['at']??null));
         $read=self::cause($d,$job['read_code'],$job['read_cause']??null,($job['read_retry_at']??null)!==null);
-        // The safe error the reader saved: an unexpected error's class and place (ReadFailure::detail), else its closed code.
-        $error=$current!==null?($current['detail']??$current['code']??null):null;
+        // An unexpected error's class and place (ReadFailure::detail). A closed code adds nothing to the reason staff read.
+        $error=$current['detail']??null;
         return ['read_failed_at'=>$when?gmdate(DATE_ATOM,$when):null,'failed_family'=>$family,'read_cause'=>$read['reason'],'hold_reason'=>$hold['reason']??null,
             'primary'=>$failure!==null&&$hold===null,'read_error'=>is_string($error)?$error:null,'failure_code'=>$read['code']];
     }

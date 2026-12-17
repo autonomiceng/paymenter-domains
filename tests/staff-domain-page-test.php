@@ -343,6 +343,9 @@ $primary=static function(string $code)use($active,$work,$timestamp,$shared,$note
     DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>$code]);
     $read=$shared();same([$code,$read['read_cause']],[$read['failure_code'],$noteReason()],'Both readers get one reason for '.$code);return $read['read_cause'];};
 expect($primary('read_failed')!==$primary('read_deadline'),'A timeout has its own reason');
+// A known failure's closed code adds nothing to its reason, so staff read the reason alone.
+$codeDom=new DOMDocument;@$codeDom->loadHTML('<?xml encoding="UTF-8">'.Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$active->id])->html());$codeX=new DOMXPath($codeDom);
+same(0,$codeX->query('//*[@data-domains-row="notice"]//*[@data-domains-fact="code"]')->length,'A read notice shows no closed code');
 $active->fresh()->update(['observation'=>$beforeRetry]);
 DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'read_unavailable','tries'=>5,'due_at'=>0]);
 // One rule for the request a page names: the one that needs staff, in the head and on the rows alike, and none when nothing does.
@@ -562,8 +565,15 @@ $unreadWork=DB::table('domains_observation_work')->insertGetId(['server_id'=>$un
     'domain_id'=>$unreadDomain->id,'generation'=>$unreadDomain->authority_generation,'due_at'=>$timestamp - 3600,'safe_code'=>null,'tries'=>0]);
 [$state,$red,$failedTitle,$lateTitle,$row]=$nameservers();
 expect([$state,$red,$failedTitle,$lateTitle]===['Not read yet',false,false,true],'A late read leaves Nameservers Not read yet under Registrar records are out of date: '.json_encode([$state,$red,$failedTitle,$lateTitle]).' '.preg_replace('/\s+/',' ',$row));
+// A failed read still in its quick retries waits on the registrar: Checking, with its next check, not red Failed. Red returns once the tries run out.
 DB::table('domains_observation_work')->where('id',$unreadWork)->update(['safe_code'=>'read_failed','tries'=>1,'due_at'=>$timestamp + 3600]);
 [$state,$red,$failedTitle,$lateTitle,$row]=$nameservers();
-expect([$state,$red,$failedTitle,$lateTitle]===["Couldn't read",true,true,false],'A failed read leaves Nameservers Couldn\'t read under Registrar read failed, which gives the cause once: '.json_encode([$state,$red,$failedTitle,$lateTitle]).' '.preg_replace('/\s+/',' ',$row));
+expect([$state,$red,$failedTitle,$lateTitle]===["Couldn't read",true,false,false],'A retrying read leaves Nameservers Couldn\'t read under a notice that is not Failed: '.json_encode([$state,$red,$failedTitle,$lateTitle]).' '.preg_replace('/\s+/',' ',$row));
+$quickDom=new DOMDocument;@$quickDom->loadHTML('<?xml encoding="UTF-8">'.Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$unreadDomain->id])->html());$quickX=new DOMXPath($quickDom);
+$quickNotice=$quickX->query('//*[@data-domains-row="notice"][contains(@id,"notice-registrar-records")]')->item(0);
+same([State::Checking,true],[Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($unreadDomain->fresh(),app(Clock::class)->now())['notice'],$quickNotice!==null&&in_array($timestamp+3600,$times($quickX,$quickNotice),true)],
+    'A retrying read is Checking, with its next check on the Registrar records notice');
+DB::table('domains_observation_work')->where('id',$unreadWork)->update(['tries'=>HoldingReadRetry::LIMIT]);
+same(true,$nameservers()[2],'A read past its quick retries is Failed');
 
 echo "Staff domain page and list passed.\n";$nativeSuccessful=true;

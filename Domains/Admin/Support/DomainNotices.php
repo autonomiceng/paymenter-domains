@@ -123,8 +123,8 @@ final class DomainNotices
             if ($hold||(($records['notice']??null)&&DomainDecisions::registered($d))) {
                 if (($waits=ObservationWork::resumeBlocked($d))!==null) { return $withPayment(['title'=>$waits,'tone'=>'info','resume'=>true]); }
                 $sync=DomainDecisions::syncNow($d)&&empty($hold['directed']);
-                // Restart steps are only for stops that need staff. A daily retry needs none: its notice says what failed, with the next check as
-                // its own time, at the top of Registrar records, with Sync now as the faster way.
+                // Restart steps are only for stops that need staff. A read that retries by itself, quickly or daily, needs none: its notice says
+                // what failed, with the next check as its own time, at the top of Registrar records, with Sync now as the faster way.
                 $retry=empty($hold['directed'])&&!empty($read['read_retry_at']);
                 $restart=!$sync&&($hold['stopped']??false)&&empty($hold['directed'])&&!$retry;
                 return $withPayment(['title'=>$hold['text']??$read['read_cause'],'tone'=>'warning','resume'=>true,'sync'=>$sync,'retry'=>$retry,

@@ -100,7 +100,8 @@ final class HoldingReadRetry
             'records_paused'=>$job?->safe_code==='records_disabled',
             'read_overdue'=>$eligible&&$job&&!$stopped&&$job->due_at+self::OVERDUE_GRACE_SECONDS<$now->getTimestamp()&&!$running,
             'next_read'=>$eligible&&$job&&!$stopped?(int)$job->due_at:null,'read_stopped'=>(bool)$stopped,
-            'read_retry_at'=>$read->nextCheck,
+            // A failed read reads again by itself: within its quick retries at the work's due time, then daily.
+            'read_retry_at'=>$read->nextCheck??($eligible&&$job&&!$stopped&&in_array($code,self::TRANSIENT,true)?(int)$job->due_at:null),
             'read_code'=>$code,'read_failed_at'=>$code?($d->observation['read_retry']['at']??$d->observation['record_failure']['at']??null):null,'read_attempts'=>(int)($job->tries??0),
             'read_since'=>$streak['since']??null,'read_failures'=>isset($streak['failures'])?(int)$streak['failures']:null,
             'read_cause'=>self::cause($code)];
