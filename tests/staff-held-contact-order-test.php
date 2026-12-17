@@ -240,7 +240,7 @@ $resetHeld=static function () use ($restoreHeld,$heldAt,$nativeNow,$heldReturns,
 $viaGateway($op,'receipt_held_contact_refund');
 MoneyReceiptGateway::$lost=false;MoneyReceiptGateway::$outcome='refunded';$sends=MoneyReceiptGateway::$sends;
 $words=OperationActions::refundWords($op);
-expect(str_contains($words,'Nothing was sent to NameSilo, so there is no registrar cost.'),'The confirm says there is no registrar cost');
+expect(str_contains($words,'Nothing went to NameSilo.'),'The confirm says nothing reached the registrar');
 $promised=Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::closingRefund($op);
 expect($promised>0&&str_contains($words,Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge($promised)),'The confirm names the refund amount');
 $seenAtRefund=null;

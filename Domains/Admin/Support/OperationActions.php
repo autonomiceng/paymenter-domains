@@ -272,11 +272,12 @@ final class OperationActions
     public static function refundWords(Operation $op): string
     {
         $order=in_array($op->action,['register','transfer'],true); $minor=ReceiptReturns::closingRefund($op);
-        return ($order?'Cancels this order and its service':'Cancels this unsent request')
-            .($minor>0?'. Refunds '.MoneyDisplay::charge($minor).'.':', then refunds what is left of the payment.')
+        // One desktop line: what ends, the amount, and why there is no registrar cost (P-LAY-14).
+        return ($order?'Cancels the order':'Cancels this unsent request')
+            .' and refunds '.($minor>0?MoneyDisplay::charge($minor):'what is left of the payment').'.'
             .(ContactProfileHold::awaitingReadback($op)?' NameSilo received the contact but never received the registration.':
                 (ContactProfileHold::unanswered($op)?' '.ContactProfileHold::RETRY_UNANSWERED:
-                ($order?' Nothing was sent to '.PaidUncertainty::registrar($op).', so there is no registrar cost.':'')));
+                ($order?' Nothing went to '.PaidUncertainty::registrar($op).'.':'')));
     }
     /** Cancel and refund commits the cancel before any money moves. When the refund then fails, say both facts and the
      * retry, which reuses the same refund. Null when the cancel did not commit or the refund has finished. */
