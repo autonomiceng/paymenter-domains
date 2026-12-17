@@ -47,7 +47,7 @@ foreach ($releaseOps as $i=>$request) {
     }
     $railText=preg_replace('/\s+/',' ',$xpath->query($rail)->item(0)->textContent);
     // On hold is drawn as Under review, from the closed word list; only the released request has the release entry above.
-    expect(preg_match('/Request #'.$request->id.' Transfer[^#]*'.\Paymenter\Extensions\Servers\Domains\Presentation\State::UnderReview->label().'/',$railText)===1,'Each request step keeps its word');
+    expect(preg_match('/Request created '.\Paymenter\Extensions\Servers\Domains\Presentation\State::UnderReview->label().'/',$railText)===1,'Each request step keeps its word');
     // The header names the released request's Orders-off reason; its rail entry does not say it again.
     if ($i===0) { same(1,substr_count(preg_replace('/\s+/',' ',$dom->documentElement->textContent),'Not sent. Orders are off for this account.'),'The released request keeps its Orders-off reason, said once');
         expect(!str_contains($railText,'Not sent. Orders are off for this account.'),'The rail does not repeat the header'); }
@@ -64,8 +64,8 @@ $historyRows=static function(int $domain)use($rowsIn):array{
     $config=array_values(array_filter($managers,fn($m)=>$m instanceof \Filament\Resources\RelationManagers\RelationManagerConfiguration&&$m->relationManager===RequestsRelationManager::class));
     same(1,count($config),'The domain page configures its History tab');
     return $rowsIn(Livewire::actingAs(Auth::user())->test(RequestsRelationManager::class,['ownerRecord'=>\Paymenter\Extensions\Servers\Domains\Models\Domain::findOrFail($domain),'pageClass'=>ViewDomain::class,...$config[0]->getProperties()])->assertSuccessful()->html());};
-// A request's own row has the request in its Change cell; hold and release rows name it only in Detail.
-$rowOf=static fn(array $rows,int $request)=>array_values(array_map(fn(array $cells)=>implode(' ',$cells),array_filter($rows,fn(array $cells)=>preg_grep('/\ARequest #'.$request.' [^.]+\z/',$cells)!==[])));
+// A request's own row is its Request created event; every row about it names the request first in Detail.
+$rowOf=static fn(array $rows,int $request)=>array_values(array_map(fn(array $cells)=>implode(' ',$cells),array_filter($rows,fn(array $cells)=>in_array('Request created',$cells,true)&&preg_grep('/\ARequest #'.$request.' /',$cells)!==[])));
 Auth::setUser($viewer);
 $releasedRows=$historyRows($released->domain_id);$releasedRow=$rowOf($releasedRows,$released->id);same(1,count($releasedRow),'History lists the released request once: '.json_encode($releasedRows));
 expect(str_contains($releasedRow[0],'Under review'),'History keeps the released request status: '.$releasedRow[0]);

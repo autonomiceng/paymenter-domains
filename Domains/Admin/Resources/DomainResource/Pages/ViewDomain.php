@@ -381,9 +381,12 @@ class ViewDomain extends RecordDetailPage
     /** The rail: the newest history, with the History tab holding the rest. */
     protected function rail(): array
     {
-        $d=$this->getRecord(); $entries=DomainHistory::entries($d,$renewals);
+        $d=$this->getRecord(); $entries=DomainHistory::entries($d);
         if ($entries===[]) { return [Section::make('Activity',[Row::make('History',Value::state(State::NotSet,Reader::Staff,'No history yet.'))])]; }
-        return [Section::make('Activity',[DomainHistory::trace($d,array_slice($entries,0,Sheet::RAIL_STEPS),DomainNotices::headRequest($d,$this->status(),$this->edits()['request'],$this->notice()),$this->said(),$renewals)])];
+        // A request the head already links is not linked again in the rail.
+        $head=DomainNotices::headRequest($d,$this->status(),$this->edits()['request'],$this->notice());
+        $linked=[...array_column(array_filter([$this->notice()['action']??null,$this->notice()['link']??null],'is_array'),'url'),DomainNotices::requestUrl(['request'=>$head])];
+        return [Section::make('Activity',[DomainHistory::trace($d,array_slice($entries,0,Sheet::RAIL_STEPS),$head,$this->said(),$linked)])];
     }
     /** Every open account hold in Billing, the first as its notice, each with Release hold when this reader may release it. @return list<Row> */
     private function accountHolds(Domain $d): array

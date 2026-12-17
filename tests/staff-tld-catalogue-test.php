@@ -77,7 +77,8 @@ $page=Livewire::actingAs($actor)->withQueryParams($scope)->test(WhatYouSell::cla
 expect($page->instance()->canEdit(),'A selected account retains its guarded terms action');
 $page->set('account',WhatYouSell::ALL);
 expect(!$page->instance()->canEdit(),'All accounts cannot use per-account terms edits');
-expect(count($page->instance()->getCachedHeaderActions())<=2,'The head holds one Sync prices and More, not a button per account');
+$syncs=collect(Livewire::actingAs($actor)->withQueryParams(['account'=>WhatYouSell::ALL])->test(WhatYouSell::class,['allTlds'=>true])->instance()->getCachedHeaderActions())->flatMap(fn($a)=>$a instanceof \Filament\Actions\ActionGroup?$a->getFlatActions():[$a])->map(fn($a)=>$a->getName())->filter(fn($n)=>str_starts_with((string)$n,'sync_prices_'))->sort()->values()->all();
+same(collect([$enom,$namesilo])->map(fn($t)=>'sync_prices_'.$t->server_id)->sort()->values()->all(),$syncs,'Every eligible account syncs from the head');
 $page->assertCountTableRecords(1);
 $scopedPrice=$page->instance()->savedPrices()['rows'][0];
 same((int)$namesilo->id,$scopedPrice['id'],'Scoped prices use the same record as the row link');

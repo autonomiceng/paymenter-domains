@@ -305,6 +305,14 @@ final class RequestFacts
         return State::tryFrom(strtolower(str_replace(' ','_',$status['label']))) ?? State::NeedsReview;
     }
     private const CONTACT_WAIT='Registration waits for NameSilo to confirm the contact.';
+    /** Why an unsent order waits on the registrar, one sentence the request Review and the domain notice both say; null when its reason says it. */
+    public static function heldCause(Operation $op): ?string
+    {
+        if (self::contactReadback($op)!==null) { return ContactStepRetries::exhausted($op)?'Automatic checks stopped without confirming the contact.':self::CONTACT_WAIT; }
+        if ($op->state!=='held'||!in_array($op->safe_code,BalanceRetries::READ_CODES,true)||BalanceRetries::pending($op)
+            ||!OperationActions::relevant('release',$op)&&($op->policy['read_retries']??0)<BalanceRetries::READ_LIMIT) { return null; }
+        return ($op->safe_code==='registrar_price_missing'?'A missing registrar price':'A failed registrar check').' stopped automatic retries before the order was sent.';
+    }
     private static function contactReadback(Operation $op): ?AcquisitionContinuation
     {
         return ContactProfileHold::awaitingReadback($op) && RequestReads::account($op)['account']?->processing_enabled
@@ -562,7 +570,7 @@ final class RequestFacts
         if ($retry=self::contactReadback($op)) {
             $next=$retry->lane===AcquisitionLane::ContactWait?$retry->dueAt:null;
             $stopped=ContactStepRetries::exhausted($op);
-            return ['title'=>$stopped?'Automatic checks stopped without confirming the contact.':self::CONTACT_WAIT,
+            return ['title'=>self::heldCause($op),
                 'fallback'=>$stopped?'Ask domain staff to retry failed contact checks or cancel and refund.':null,
                 'action'=>'release','payment_action'=>'refund','next_check'=>$next,'last_check'=>$op->acquisitionAttemptFacts()?->releasedAt?->getTimestamp()];
         }
@@ -586,9 +594,7 @@ final class RequestFacts
             $final=($facts['contact_refund']??false)||in_array($op->safe_code,WriteHeld::FINAL_REFUSALS,true);
             $notice=['tone'=>'warning','action'=>$final&&OperationActions::relevant('refund',$op)?'refund':($releasable?'release':null),
                 'link'=>$approval?'domain':$recovery['link'],'link_label'=>$fix,'next_try'=>$nextTry];
-            if (!$balancePending&&in_array($op->safe_code,BalanceRetries::READ_CODES,true)&&$contact===null&&$owes===null&&$recovery['blocked']===null
-                &&($releasable||($op->policy['read_retries']??0)>=BalanceRetries::READ_LIMIT)) {
-                $cause=$op->safe_code==='registrar_price_missing'?'A missing registrar price':'A failed registrar check';
+            if (($message=self::heldCause($op))!==null&&$contact===null&&$owes===null&&$recovery['blocked']===null) {
                 $kind=OperationActions::KIND[$op->action]??'order';
                 $manual=$op->funding_basis==='complimentary'?'domain staff to retry the '.$kind:'billing staff to retry the '.$kind.' or cancel and refund the order';
                 // A registrar error often means wrong account settings, and saving them restarts the checks (BalanceRetries::readRepaired).
@@ -599,8 +605,7 @@ final class RequestFacts
                     return ['link'=>'registrars','link_label'=>'Open account']+$notice+['title'=>'After '.lcfirst($message).', you can '.$retry.' if the registrar account settings are wrong, correct them and turn Orders back on to resume automatic retries.',
                         'fallback'=>$message.', so ask the site administrator to check the registrar account settings, or ask '.$manual.'.'];
                 }
-                $message=$cause.' stopped automatic retries before the order was sent';
-                return $notice+['title'=>$message.'.','fallback'=>$message.', so ask '.$manual.'.'];
+                return $notice+['title'=>$message,'fallback'=>rtrim($message,'.').', so ask '.$manual.'.'];
             }
             if ($final) {
                 $cause=$contact??Labels::reason($op->safe_code, refundAction:true);

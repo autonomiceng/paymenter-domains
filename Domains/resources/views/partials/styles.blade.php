@@ -648,7 +648,8 @@
     .domains .domains-dns-inventory td::before { content: attr(data-label); color: var(--e-muted); font: 400 .8125rem var(--font-sans, sans-serif); }
 }
 .domains .domains-row__a { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .75rem; font-size: .8125rem; font-weight: 500; }
-/* An edit in place (a ?edit= dialog link, or its disabled stand-in) is a small outlined button; every other row link stays a link. */
+/* An edit in place (a ?edit= dialog link, or its disabled stand-in) is a small outlined button; every other row link stays a link, at link weight (P-ACT-1). */
+.domains .domains-row__a .domains-a:not([data-dialog-open], .domains-linkbtn) { font-weight: 500; }
 .domains .domains-row__a .domains-a:is([data-dialog-open], .domains-linkbtn) { display: inline-flex; align-items: center; min-height: 2rem; padding: 0 .75rem; border: 1px solid var(--e-line); border-radius: .375rem; color: var(--e-fg); white-space: nowrap; }
 .domains .domains-sub { display: block; margin-top: .1875rem; font-size: .75rem; font-weight: 400; color: var(--e-muted); }
 .domains .domains-linkbtn { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }

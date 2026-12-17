@@ -140,7 +140,8 @@ final class DomainNotices
             $title=Labels::action($op->action).($op->state==='held'?' not sent'.($cause===''?'':': '.(preg_match('/\A(?:Enom|NameSilo)\b/',$cause)?$cause:lcfirst($cause))).'.':' not confirmed by the registrar.');
             // The transfer was sent: the fix is with the old registrar.
             if ($approval) { $title=Labels::action($op->action).' sent: '.lcfirst($cause).'. '.RequestFacts::OLD_REGISTRAR_FIX; }
-            try{$title=RequestFacts::readyMessage($op)??$title;}catch(\Throwable){}
+            // A held order's cause reads as its request Review says it.
+            try{$title=RequestFacts::readyMessage($op)??RequestFacts::heldCause($op)??$title;}catch(\Throwable){}
             // An order waiting only for Orders names the one fix, the registrar's Orders switch.
             try{$orders=\Paymenter\Extensions\Servers\Domains\Services\ContactStepRetries::waitsForOrders($op);}catch(\Throwable){$orders=false;}
             return ['title'=>$title,'tone'=>'warning','action'=>$orders

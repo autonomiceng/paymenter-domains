@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Filament\Actions\Action;
-use Filament\Tables\Columns\Column;
+use Filament\Tables\Columns\{Column,TextColumn};
 use Filament\Tables\Table;
 /**
  * An owned table with more than 4 columns, or with an optional column, gets a Columns button. The first column names the row, so it always stays.
@@ -26,4 +26,7 @@ final class TableColumns
             'x-init' => '$nextTick(() => window.domainsColumns?.($el, $wire))',
         ], merge:true);
     }
+    /** A row that opens a record shows it on its identity cell, as a link (P-TBL-5): every table reads this one style. */
+    public static function identity(TextColumn $column, \Closure $url): TextColumn
+    { return $column->color(fn($record)=>$url($record)===null?null:'primary')->weight(fn($record)=>$url($record)===null?null:'medium')->extraAttributes(['class'=>'domains-identity'],merge:true); }
 }

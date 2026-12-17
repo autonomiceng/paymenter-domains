@@ -78,11 +78,8 @@ trait BuildsList
         if (array_filter($columns, static fn (Column $c): bool => $c->fills()) !== []) {
             foreach ($columns as $i => $c) { if (!$c->fills()) { $built[$i]->width('1%')->extraAttributes(['class' => 'domains-nowrap'], merge: true); } }
         }
-        // A row that opens a record shows it on its identity cell, as a link (P-TBL-5); the other cells stay plain.
-        if (!$columns[0]->isNote()) {
-            $built[0]->color(static fn (array|Model $record): ?string => $url($record) === null ? null : 'primary')->weight(static fn (array|Model $record): ?string => $url($record) === null ? null : 'medium')
-                ->extraAttributes(['class' => 'domains-identity'], merge: true);
-        }
+        // The identity cell is the row's link; the other cells stay plain.
+        if (!$columns[0]->isNote()) { TableColumns::identity($built[0], $url); }
         $hidden = array_values(array_map(static fn (Column $c): string => $c->name, array_filter($columns, static fn (Column $c): bool => $c->isOptional())));
         $table = TableColumns::choose(EmptyTable::apply($table, $empty, $noMatch, next: $this->emptyAction()), $built, $hidden)
             ->filters(array_map(static fn (Filter $f) => $f->toFilter(), $filters))

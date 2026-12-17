@@ -12,9 +12,9 @@ final class StaffOperationNotices
     public static function completed(Operation $op,Domain $domain,array $action): void
     {
         if(!in_array($action['action'],['hold','release','refund'],true)){return;}
-        $title=StaffReviewHistory::event($op,$action);
-        $id=(int)$op->id;
-        $body=$domain->domain.': '.$title.' by '.($action['actor_name']??'Staff').'.';
+        // The event as History says it; the body adds only the domain and who.
+        $row=StaffReviewHistory::row($op,$action); $title=$row['event']; $id=(int)$op->id;
+        $body=$domain->domain.', by '.$row['by'].'.';
         $key='staff-action:'.$id.':'.$action['key'];
         DB::afterCommit(static function()use($title,$body,$key,$id):void {
             try { StaffAlert::send($title,$body,'filament.admin.resources.registrar-requests.view',Staff::VIEW,$key,['record'=>$id]); }

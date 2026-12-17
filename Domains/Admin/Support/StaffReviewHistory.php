@@ -26,38 +26,45 @@ final class StaffReviewHistory
         $rows=[];$lastCheck=null;
         foreach ($history as $entry) {
             if (!is_array($entry)) { $rows[]=['time'=>null,'event'=>'Staff action','sub'=>null,'by'=>'Staff']; continue; }
-            $action=$entry['action']??null; $phase=$entry['phase']??null;
+            $phase=$entry['phase']??null;
             if ($phase==='read_requested'&&isset($done[$entry['key']??''])) { continue; }
-            $contactUpdate=$action==='release'&&($entry['before']['reason']??null)==='contact_details_required';
-            $confirmDomain=$action==='release'&&($entry['before']['reason']??null)==='new_account_review_required';
-            $event=self::event($op,$entry);
-            $date=null; $at=$entry['at']??null;
-            if (is_string($at)) {
-                try { $date=\DateTimeImmutable::createFromFormat('!Y-m-d\TH:i:sP',$at); }
-                catch (\ValueError) { $date=null; }
-                if (!$date||$date->format(DATE_ATOM)!==$at) { $date=null; }
-            }
-            // Only stored display names are shown; actor_id is never resolved for display.
-            $by=$action==='engine_hold' ? 'System' : (is_string($entry['actor_name']??null)&&$entry['actor_name']!=='' ? $entry['actor_name'] : 'Staff');
-            // Actions without a reason field record their own name; that repeats the event, so it is not shown.
-            $reason=$action==='engine_hold' ? Labels::reason($entry['reason']??null,$op->funding_basis==='complimentary') : ($entry['reason']??null);
-            $actionName=$contactUpdate?'Use updated account details':($confirmDomain?'Confirm '.$op->domain->domain:(StaffOperationReview::ACTIONS[$action]??null));
-            $sub=is_string($reason)&&$reason!==''&&$reason!==$actionName&&(!$confirmDomain||$reason!=='Confirm order') ? $reason : null;
-            if ($action==='engine_hold'&&$op->safe_code===ContactProfileHold::CODE&&($entry['reason']??null)===$op->safe_code) { $sub=null; }
-            if ($event==='Contact retry queued') { $sub=null; }
-            $row=['time'=>self::time($date?:null),'event'=>$event,'sub'=>$sub,'by'=>$by];
+            $row=self::row($op,$entry); $action=$entry['action']??null; $date=$row['time'];
             $sameCheck=$action==='recheck'&&$phase==='read_finished'&&isset($entry['check']);
             $check=$sameCheck?array_diff_key($entry['check'],array_flip(['at','read_at','started','order','next_at'])):null;
             $signature=$sameCheck?[$check,$row['event'],$row['sub'],$row['by']]:null;
             if($sameCheck&&$signature===$lastCheck){continue;}
             $lastCheck=$signature;
-            $rows[]=$sameCheck||isset($entry['management_check'])?[...$row,'read'=>$entry['check']['at']??($date?:null)?->getTimestamp()]:$row;
+            $rows[]=$sameCheck||isset($entry['management_check'])?[...$row,'read'=>$entry['check']['at']??($date===null?null:strtotime($date))]:$row;
         }
         return $rows;
     }
+    /** One saved staff action as both rails, its toast and its bell say it: time, event, the reason it adds and who. */
+    public static function row(Operation $op, array $entry): array
+    {
+        $action=$entry['action']??null;
+        $contactUpdate=$action==='release'&&($entry['before']['reason']??null)==='contact_details_required';
+        $confirmDomain=$action==='release'&&($entry['before']['reason']??null)==='new_account_review_required';
+        $event=self::event($op,$entry);
+        $date=null; $at=$entry['at']??null;
+        if (is_string($at)) {
+            try { $date=\DateTimeImmutable::createFromFormat('!Y-m-d\TH:i:sP',$at); }
+            catch (\ValueError) { $date=null; }
+            if (!$date||$date->format(DATE_ATOM)!==$at) { $date=null; }
+        }
+        // Only stored display names are shown; actor_id is never resolved for display.
+        $by=$action==='engine_hold' ? 'System' : (is_string($entry['actor_name']??null)&&$entry['actor_name']!=='' ? $entry['actor_name'] : 'Staff');
+        // Actions without a reason field record their own name; that repeats the event, so it is not shown.
+        $reason=$action==='engine_hold' ? Labels::reason($entry['reason']??null,$op->funding_basis==='complimentary') : ($entry['reason']??null);
+        $actionName=$contactUpdate?'Use updated account details':($confirmDomain?'Confirm '.$op->domain->domain:(StaffOperationReview::ACTIONS[$action]??null));
+        $sub=is_string($reason)&&$reason!==''&&$reason!==$actionName&&(!$confirmDomain||$reason!=='Confirm order') ? $reason : null;
+        if ($action==='engine_hold'&&$op->safe_code===ContactProfileHold::CODE&&($entry['reason']??null)===$op->safe_code) { $sub=null; }
+        // A queued retry records only its button's name.
+        if (str_ends_with($event,' queued')) { $sub=null; }
+        return ['time'=>self::time($date?:null),'event'=>$event,'sub'=>$sub,'by'=>$by];
+    }
     /** Each staff action's word, the same on both rails, its toast and its bell notice. */
     public const EVENTS=['hold'=>'Put on hold','release'=>'Hold released','resume_reads'=>'Status checks restarted','resume_observation'=>'Sync resumed','approve_charge'=>'Captured charge approved',
-        'disposition'=>'Request closed','mark_failed'=>'Marked as failed','refund'=>'Cancelled','credit'=>'Refund checked','replacement'=>'Renewal invoice reissued','engine_hold'=>'Back on hold'];
+        'disposition'=>'Request closed','mark_failed'=>'Marked as failed','refund'=>'Request cancelled','credit'=>'Refund checked','replacement'=>'Renewal invoice reissued','engine_hold'=>'Back on hold'];
     /** One saved staff action's word, from EVENTS or the release or check it records. */
     public static function event(Operation $op, array $entry): string
     {
@@ -66,6 +73,7 @@ final class StaffReviewHistory
             $action==='release'&&$before===ContactProfileHold::CODE&&($entry['automatic']??false)=>'Contact retry queued',
             $action==='release'&&$before==='contact_details_required'=>'Contact details updated',
             $action==='release'&&$before==='new_account_review_required'=>'Confirmed '.$op->domain->domain,
+            $action==='release'&&($entry['before']['state']??null)==='held'&&isset(OperationActions::KIND[$op->action])&&in_array($before,\Paymenter\Extensions\Servers\Domains\Services\BalanceRetries::READ_CODES,true)=>ucfirst(OperationActions::KIND[$op->action]).' queued',
             $action==='credit'&&$op->funding_basis==='complimentary'=>'Order closed',
             $action==='recheck'=>$phase==='read_failed'?'Status check failed':($phase==='read_requested'?'Status check requested':(isset($entry['check'])?\Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::words($entry['check'])['title']
                 :(isset($entry['management_check'])?match($entry['management_check']['outcome']??(($entry['management_check']['confirmed']??false)===true?'confirmed':(($entry['after']['state']??null)==='rejected'?'failed':'unconfirmed'))){'confirmed'=>'Status check: change confirmed','failed'=>'Status check: failed',default=>'Status check: still unconfirmed'}:'Status check finished'))),
@@ -77,15 +85,21 @@ final class StaffReviewHistory
     {
         $system=fn(?\DateTimeInterface $at,string $event,?string $sub=null)=>['time'=>self::time($at),'event'=>$event,'sub'=>$sub,'by'=>'System'];
         $status=Labels::requestStatus($op);
-        try { $hold=$op->policy['first_hold']??null; } catch (\Throwable) { $hold=null; }
-        // A staff Cancelled or Marked as failed already says how this request ended.
-        $ended=$op->completed_at&&in_array($op->state,['succeeded','rejected'],true)&&!array_intersect([$status['label'],'Marked as failed'],array_column($rows,'event'));
-        $currentContact=$op->safe_code===ContactProfileHold::CODE&&($hold['reason']??null)===$op->safe_code;
-        $all=[$system($op->created_at,'Request created'),...($hold?[$system(new \DateTimeImmutable($hold['at']),self::EVENTS['hold'],$currentContact?null:Labels::reason($hold['reason'],$op->funding_basis==='complimentary'))]:[]),...(($at=self::sentAt($op,$renewal))&&($sent=self::sendEvent($op,$renewal))?[$system($at,$sent)]:[]),...$rows,...($ended?[$system($op->completed_at,$status['label'],$status['reason'])]:[])];
+        // A staff cancel or Marked as failed already says how this request ended.
+        $ended=$op->completed_at&&in_array($op->state,['succeeded','rejected'],true)&&!array_intersect([$status['label'],self::EVENTS['refund'],self::EVENTS['mark_failed']],array_column($rows,'event'));
+        $all=[$system($op->created_at,'Request created'),...(($hold=self::firstHold($op))?[$hold]:[]),...(($at=self::sentAt($op,$renewal))&&($sent=self::sendEvent($op,$renewal))?[$system($at,$sent)]:[]),...$rows,...($ended?[$system($op->completed_at,$status['label'],$status['reason'])]:[])];
         $at=PHP_INT_MIN;
         $keyed=array_map(function(array $row)use(&$at){$at=$row['time']===null?$at:(int)strtotime($row['time']);return [$at,$row];},$all);
         usort($keyed,fn(array $a,array $b)=>$a[0]<=>$b[0]);
         return array_column($keyed,1);
+    }
+    /** An order's first system hold, saved apart from staff_actions (StaffOperationReview::noteReturn), as a History row. */
+    public static function firstHold(Operation $op): ?array
+    {
+        try { $hold=$op->policy['first_hold']??null; $at=new \DateTimeImmutable($hold['at']??''); } catch (\Throwable) { return null; }
+        if (!is_array($hold)||!is_string($hold['at']??null)) { return null; }
+        $current=$op->safe_code===ContactProfileHold::CODE&&($hold['reason']??null)===$op->safe_code;
+        return ['time'=>self::time($at),'event'=>self::EVENTS['hold'],'sub'=>$current?null:Labels::reason($hold['reason']??null,$op->funding_basis==='complimentary'),'by'=>'System'];
     }
     /** What the saved attempt proves about the send, or null when it never left here. A claim starts before the seal, so that alone proves nothing.
      * A result recorded after the seal outranks the possibly_sent written at it. */

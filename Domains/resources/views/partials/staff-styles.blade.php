@@ -48,7 +48,7 @@ a :is(.domains-name-cell,.domains-list-note),a :is(.domains-name-cell,.domains-l
 /* A staff row is one line, 44px: 20px of text, 12px above and 11px below, and the 1px line between rows. */
 [data-domains-table] .fi-ta-row>td .fi-ta-text{padding-block:12px 11px}
 [data-domains-table] .fi-ta-row>td :is(.fi-ta-text,.fi-ta-text-item,.domains-panel-val){line-height:20px}
-[data-domains-table] .fi-ta-row:hover .domains-identity{text-decoration:underline;text-underline-offset:3px}
+.fi-ta-row:hover .domains-identity{text-decoration:underline;text-underline-offset:3px}
 [data-domains-table] .domains-identity .domains-panel-val>:not(.domains-panel-sub) :is(.domains-panel-fact,.domains-panel-plain),[data-domains-table] .domains-identity .domains-panel-val>:is(.domains-panel-fact,.domains-panel-plain){color:inherit;font-weight:inherit}
 .domains-form-end{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:12px;margin-top:24px}
 [data-domains-table] .fi-ta-header-cell{white-space:nowrap}
@@ -192,7 +192,7 @@ td.domains-history-detail{min-width:20rem}
 :where(.domains-panel-step-h){display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px}
 :where(.domains-panel-step-d){font-size:.75rem;line-height:1.125rem;color:var(--panel-fg-2,inherit)}
 :where(.domains-panel-step-w){font-weight:500;white-space:nowrap}
-:where(.domains-panel-step-a){display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:4px}:where(.domains-panel-step-a:empty){display:none}
+.domains-panel-step-a,.domains-panel-step-a :is(div,.fi-ac){display:inline}.domains-panel-step-a .fi-link{font-size:inherit;line-height:inherit;white-space:nowrap}
 :where(.domains-panel-partial){display:block;min-width:0;overflow-wrap:anywhere}
 .fi-modal-window.domains-template-dialog{width:100%;max-width:30rem}
 .fi-modal-window.domains-template-dialog .fi-modal-footer-actions{justify-content:flex-end}

@@ -26,7 +26,7 @@ $tab=new ReflectionMethod(RequestsRelationManager::class,'rows');
 $paths=[
     'entries'=>static fn(Domain $d)=>DomainHistory::entries($d),
     'History tab'=>static fn(Domain $d)=>$tab->invoke(null,$d,null,null),
-    'Activity rail'=>static function(Domain $d){ $renewals=[];$entries=DomainHistory::entries($d,$renewals);return DomainHistory::trace($d,array_slice($entries,0,Sheet::RAIL_STEPS),null,null,$renewals); },
+    'Activity rail'=>static fn(Domain $d)=>DomainHistory::trace($d,array_slice(DomainHistory::entries($d),0,Sheet::RAIL_STEPS)),
 ];
 $count=static function(Closure $path)use($domain):int {
     $fresh=$domain->fresh();

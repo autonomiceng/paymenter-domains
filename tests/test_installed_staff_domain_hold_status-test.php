@@ -20,7 +20,7 @@ $page=static function($op)use($staff,$class):array {
     // The head says the domain's own state; the status step is the notice that follows it.
     $head=$text($xpath->query('//*[@data-piece="head-line"]')->item(0)).' '.panelNoticesText($html);
     $entry=static fn(string $label)=>$xpath->query('//*[@data-piece="trace"]/li[.//*['.$class('domains-panel-step-t').' and normalize-space(.)="'.$label.'"]]');
-    return [$head,$text($entry('Request #'.$op->id.' Transfer')->item(0)),$entry,$text,$xpath];
+    return [$head,$text($entry('Request created')->item(0)),$entry,$text,$xpath];
 };
 foreach([false,true] as $ordersOn){
     DB::table('domains_accounts')->update(['processing_enabled'=>true]);
@@ -55,7 +55,9 @@ foreach([false,true] as $ordersOn){
     }
     same(1,$entry('Hold released')->length,'One release event appears in Activity');
     $released=$text($entry('Hold released')->item(0));
-    $check(str_contains($released,'Request #'.$op->id.' Transfer'),'Hold released names its request');
+    // The head or the rail links the request, never both.
+    $links=static fn($xpath)=>$xpath->query('//a[@href="'.\Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource::getUrl('view',['record'=>$op->id]).'"]')->length;
+    $check($links($xpath)===1,'The page links the request once');
     $check(str_contains($released,'Alex Admin'),'Hold released names its actor');
     // Demo #71 was held again after its release; Activity must show that newer action too.
     $clock->instant=$clock->now()->modify('+1 minute');
@@ -66,7 +68,7 @@ foreach([false,true] as $ordersOn){
     $check($entry('Put on hold')->length===2,'Activity includes both staff holds');
     $latest=$xpath->query('//*[@data-piece="trace"]//*['.$class('domains-panel-step-t').']')->item(0);
     $check($text($latest)==='Put on hold','The newer hold precedes the historical release');
-    $check(str_contains($text($entry('Put on hold')->item(0)),'Request #'.$op->id),'The new hold links the same request');
+    $check($links($xpath)===1,'The new hold keeps one link to the request');
     same($money,$nativeMoney(),'Hold and release preserve money and queue rows');
 }
 // Same-second staff actions use their append order, including the Activity rail's seven-entry cutoff.
