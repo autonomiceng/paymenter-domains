@@ -172,7 +172,7 @@ final class NativeDomainGuard
             return self::refuseStatus($invoice,match (true) {
                 $invoice->status !== 'cancelled' => 'Invoice status cannot be changed here. Record the payment or reconcile the invoice before retrying.',
                 $current->status === 'paid' => self::paidCancelRefusal($current),
-                default => 'Cancel Invoice must save the status and credit note together. Use Cancel Invoice on the invoice page.',
+                default => 'Cancel invoice must save the status and credit note together. Use Cancel invoice on the invoice page.',
             });
         }
         if ($invoice->status==='cancelled') {

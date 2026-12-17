@@ -120,7 +120,7 @@ Event-enabled User deletion and admitted checkout serialize through the native u
 `user-deletion-test.php` covers retained rows, ownership routes, obligations, retries, rollback, missing schema and the real staff notification.
 Adoption refuses marked owners before creating a holding. SQLite proves scheduling and requested locks, not row-lock waits.
 
-`test_user_deletion_mariadb.py` uses two native PHP processes against local, socket-only MariaDB, with plain and prefixed tables.
+`test_user_deletion_mariadb.py` uses two native PHP processes against local, socket-only MariaDB, with prefixed tables.
 It covers intent-first, checkout-first with an observed InnoDB user lock wait, and deletion from an older repeatable-read snapshot.
 the native owner mutex and registrar evidence remain protected.
 

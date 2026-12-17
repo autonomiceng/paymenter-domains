@@ -13,7 +13,7 @@ def installed(kind, argv):
         name.startswith('test_installed_package') or name == 'test_installed_namesilo_enrollment.py')
 
 
-# At most this many ordinary native commands run beside a browser case, and only
+# At most this many ordinary commands run beside a browser case, and only
 # while every active case ceiling plus the controller reserve fits the scope.
 BESIDE_UI = 4
 CONTROLLER_RESERVE = 256*1024**2
@@ -41,52 +41,59 @@ def parallel(pool, commands, env, jobs, stopped, scheduling, command, record, su
              retry=frozenset()):
     """Run commands on jobs workers; retry holds the indexes that failed in the timing receipt."""
     waiting, pending, available = list(range(len(commands))), {}, list(range(jobs))
-    exclusive_running = None
     installed_limit = min(2, max(1, jobs-1))
     scope = scope_bytes(env)
+
+    def browser(index):
+        return commands[index][0] == 'ui'
+
+    def alone(index):
+        """Without a memory scope to admit it into, a heavy command gets the whole pool."""
+        kind, argv = commands[index]
+        return scope is None and kind == 'ui' or (
+            not env.get('DOMAINS_TEST_CGROUP') and kind != 'lint' and argv[-1].endswith('.py')
+            and Path(argv[-1]).name.startswith('test_installed_'))
+
+    def admitted(index):
+        running = [row for row, _ in pending.values()]
+        if not running:
+            return True
+        if any(map(alone, [index, *running])):
+            return False
+        lifecycles = sum(installed(*commands[row]) for row in running)
+        if installed(*commands[index]):
+            return lifecycles < installed_limit and not any(map(browser, running))
+        browsers = sum(map(browser, [index, *running]))
+        return not browsers or (browsers == 1 and not lifecycles and len(running) <= BESIDE_UI and
+                                CONTROLLER_RESERVE + sum(memory_ceiling(commands[row][0], env) for row in [index, *running]) <= scope)
+
+    def choose():
+        """The position of the next command to start, or None while it must wait."""
+        browsing = any(browser(row) for row, _ in pending.values())
+        # A known failure waiting behind the browser case runs before anything new.
+        if browsing and retry.intersection(waiting):
+            return None
+        head = waiting[0]
+        if admitted(head):
+            return 0
+        # Only ordinary native commands pass one that waits its turn: a lifecycle, or a second browser case.
+        if alone(head) or not (installed(*commands[head]) or browsing and browser(head)):
+            return None
+        position = next((i for i, row in enumerate(waiting) if commands[row][0] == 'native' and not installed(*commands[row])), None)
+        # Never pass a known failure in favour of a check that passed last time.
+        if position is None or (retry.intersection(waiting) and waiting[position] not in retry):
+            return None
+        return position if admitted(waiting[position]) else None
+
     while pending or (waiting and not stopped.is_set()):
-        while available and waiting and not stopped.is_set():
-            beside_ui = exclusive_running is not None and commands[exclusive_running][0] == 'ui'
-            if exclusive_running is not None and not (beside_ui and len(pending) <= BESIDE_UI):
-                break
-            # A known failure waiting behind the browser case runs before anything new.
-            if beside_ui and (scope is None or retry.intersection(waiting)):
-                break
-            position = 0
-            index = waiting[position]
-            active = sum(installed(*commands[row]) for row, _ in pending.values())
-            # Bypass only blocked native lifecycles, never a category/exclusive barrier.
-            if installed(*commands[index]) and (beside_ui or active >= installed_limit):
-                position = None
-                for i, row in enumerate(waiting):
-                    if commands[row][0] != 'native':
-                        break
-                    if not installed(*commands[row]):
-                        position = i
-                        break
-                # Never pass a known failure in favour of a check that passed last time.
-                if position is None or (retry.intersection(waiting) and waiting[position] not in retry):
-                    break
-                index = waiting[position]
-            kind, argv = commands[index]
-            exclusive = kind == 'ui' or (not env.get('DOMAINS_TEST_CGROUP') and kind != 'lint'
-                                         and argv[-1].endswith('.py')
-                                         and Path(argv[-1]).name.startswith('test_installed_'))
-            if (exclusive and pending) or (beside_ui and kind != 'native'):
-                break
-            if beside_ui and CONTROLLER_RESERVE + memory_ceiling(kind, env) + sum(
-                    memory_ceiling(commands[row][0], env) for row, _ in pending.values()) > scope:
-                break
+        while available and waiting and not stopped.is_set() and (position := choose()) is not None:
             with scheduling:
                 if stopped.is_set():
                     break
-                worker = available.pop()
+                index, worker = waiting.pop(position), available.pop()
                 future = pool.submit(command, index, worker)
                 pending[future] = (index, worker)
                 submitted[future] = index
-                if exclusive:
-                    exclusive_running = index
-                waiting.pop(position)
         if not pending:
             break
         done, _ = wait_for(pending, timeout=.1, return_when=FIRST_COMPLETED)
@@ -95,8 +102,6 @@ def parallel(pool, commands, env, jobs, stopped, scheduling, command, record, su
             record(index, future.result())
             submitted.pop(future, None)
             available.append(worker)
-            if index == exclusive_running:
-                exclusive_running = None
 
 
 def known_failures(commands, previous):

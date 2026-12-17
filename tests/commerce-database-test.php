@@ -17,7 +17,7 @@ Runtime::register();(new Installation)->install();
 $state=static fn()=>[DB::table('migrations')->orderBy('id')->get()->toJson(),
     DB::table('settings')->orderBy('id')->get()->toJson(),DB::table('notification_templates')->orderBy('id')->get()->toJson()];
 $expected=$state();exportCoreDatabase(DB::connection()->getPdo(),$installed,$booted());
-putenv('PAYMENTER_TEST_COMMERCE_DATABASE='.$installed);putenv('PAYMENTER_TEST_COMMERCE_SHA256='.hash_file('sha256',$installed));
+putenv('PAYMENTER_TEST_COMMERCE_DATABASE='.$installed);putenv('PAYMENTER_TEST_COMMERCE_DATABASE_SHA256='.hash_file('sha256',$installed));
 try {
     expect(!restoreCommerceDatabase(),'An already installed database is never replaced');
     $reset=static function()use($core):void {
@@ -34,11 +34,11 @@ try {
     same('existing@example.test',App\Models\User::sole()->email,'Refusal preserves the existing customer');
     $reset();DB::statement('CREATE TABLE fixture_sentinel (value TEXT)');
     expect(!restoreCommerceDatabase(),'Schema changes prevent fixture replacement');
-    $reset();putenv('PAYMENTER_TEST_COMMERCE_SHA256='.str_repeat('0',64));
+    $reset();putenv('PAYMENTER_TEST_COMMERCE_DATABASE_SHA256='.str_repeat('0',64));
     try { restoreCommerceDatabase();throw new LogicException('Changed snapshot accepted'); }
     catch(RuntimeException $error){same('Installed fixture snapshot retains admitted bytes',$error->getMessage(),'Wrong snapshot hash refuses before database changes');}
     same(0,DB::table('migrations')->where('migration','like','%domains%')->count(),'Hash refusal preserves the pristine native database');
-    putenv('PAYMENTER_TEST_COMMERCE_SHA256='.hash_file('sha256',$installed));
+    putenv('PAYMENTER_TEST_COMMERCE_DATABASE_SHA256='.hash_file('sha256',$installed));
     $reset();$context=InstalledCommerceFixture::prepare();
     App\Models\User::create(['first_name'=>'Staff','last_name'=>'Fixture','email'=>'staff@example.test','password'=>'synthetic']);
     $context->consume();same('staff@example.test',App\Models\User::sole()->email,'Prepared context preserves staff records written after restore');
@@ -58,7 +58,7 @@ try {
     // snapshot. Its next audit key must not repeat the stored one.
     $audit=static fn(string $note)=>DB::transaction(fn()=>Paymenter\Extensions\Servers\Domains\Audit\Audit::append(1,'staff_settings',['note'=>$note]));
     NativeFixtureRandom::reseed('boot');$reset();expect(restoreCommerceDatabase(),'Builder restores the installation');$audit('builder');
-    exportCoreDatabase(DB::connection()->getPdo(),$installed,$booted());putenv('PAYMENTER_TEST_COMMERCE_SHA256='.hash_file('sha256',$installed));
+    exportCoreDatabase(DB::connection()->getPdo(),$installed,$booted());putenv('PAYMENTER_TEST_COMMERCE_DATABASE_SHA256='.hash_file('sha256',$installed));
     NativeFixtureRandom::reseed('boot');$reset();expect(restoreCommerceDatabase(),'Later process restores the builder snapshot');
     $audit('later');
     same(2,DB::table(Paymenter\Extensions\Servers\Domains\Audit\Audit::TABLE)->distinct()->count('notice_key'),'Keys drawn after a snapshot restore never repeat its stored keys');

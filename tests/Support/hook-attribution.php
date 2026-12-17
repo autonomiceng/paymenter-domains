@@ -52,6 +52,8 @@ $request=Illuminate\Http\Request::create('/domains/pricing?token=PRIVATE-QUERY')
 if($mode==='http'){$app->instance('request',$request);}
 $app->afterBootstrapping(Illuminate\Foundation\Bootstrap\LoadConfiguration::class,static function():void{
     config(['app.release'=>'hook-test-f1e670c','hashing.bcrypt.rounds'=>4,'audit.enabled'=>false]);
+    // Phases hand the database over by closing it, so a commit need not wait for the disk.
+    config(['database.connections.sqlite.synchronous'=>'OFF']);
     if(str_starts_with((string)getenv('HOOK_PHASE'),'dedup-')){config(['cache.default'=>'database']);}
 });
 $app->afterBootstrapping(Illuminate\Foundation\Bootstrap\RegisterFacades::class,static function()use(&$logs,&$artisanStarts):void{

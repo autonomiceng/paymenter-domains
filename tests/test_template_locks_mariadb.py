@@ -4,7 +4,7 @@
 import json
 import subprocess
 import sys
-from test_schema_mariadb import ROOT, read_barrier, run, worker_logs
+from test_schema_mariadb import PREFIXED, ROOT, read_barrier, run, worker_logs
 
 # late: a new registration default, or another new template, commits while the writer waits, after the write's
 # repeatable-read view began. timeout and deadlock: the waiting write fails and rolls back with the template still on.
@@ -46,7 +46,7 @@ def exercise(command, php_args, env, scratch):
 
 if __name__ == '__main__':
     try:
-        result = run(exercise=exercise)
+        result = run(exercise=exercise, prefixes=PREFIXED)
         raise SystemExit(77 if result.get('skipped') else (0 if result['complete'] else 1))
     except Exception as error:
         print(type(error).__name__+': '+str(error), file=sys.stderr)

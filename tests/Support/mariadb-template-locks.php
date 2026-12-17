@@ -128,7 +128,7 @@ if($case==='late'){
     same($ids['other'],$stale,'A plain read in the same view retains the prior default');
     SiteDnsDefault::save($manager,$ids['other']);
 }else{
-    if($case==='timeout'){DB::statement('SET SESSION innodb_lock_wait_timeout=4');}
+    if($case==='timeout'){DB::statement('SET SESSION innodb_lock_wait_timeout=2');}
     $wait('locked');file_put_contents($root.'/'.$name.'-connection',$connection);$signal('started');
     $run();$signal('done');
     same($case==='timeout'?1205:1213,$code,'The waiting '.$action.' ends with the '.$case.' error');

@@ -636,7 +636,7 @@ only the former checks a debit after the first core read. Domains does not check
 is separately verified. `tests/test_checkout_lock_order_mariadb.py`
 holds a checkout on its customer row while Record answer and contact recovery wait on it.
 `tests/test_user_deletion_mariadb.py` holds a receipt's invoice: deletion waits, then
-refuses the retained customer. Both table prefixes are exercised.
+refuses the retained customer. Lock proofs run on prefixed tables only; the schema files run with and without a prefix.
 
 `registration-nameservers-test.php` runs both registrars through the real registration preflight
 and native claim/finish path with a synthetic writer. Empty hosts, excessive counts and invalid
@@ -662,12 +662,15 @@ Coverage details are in the [testing coverage index](testing-coverage.md), with 
 `--jobs` or `DOMAINS_TEST_JOBS` count that exceeds the memory budget or available host
 memory fails at setup. CPU-based defaults shrink to fit. `--jobs 1` keeps serial execution.
 `DOMAINS_TEST_JOBS` sets the default; otherwise it is half the CPU count, between one and four.
-Each command starts with a fresh mutable app and temporary directory, sharing only verified vendor files. Each worker owns its PHP runtime. Source and copied dependencies are checked before commands start and after the run; each app copy is checked before disposal.
+Each command starts with a fresh view of the shared app and its own temporary directory. An overlay keeps what it changes
+in its case root, which is removed with it; every command sees the app at the same path. Each worker owns its PHP runtime.
+Source and the shared app are checked before commands start and after the run. A full run compiles PHP and Blade sources once
+and commands read those opcodes; runs with `--only` compile their own.
 Console output prints each command's block as it completes; receipts keep scheduled
 plan order and indexed output files.
 Receipts add `jobs` and command `seconds` for concurrency and timing.
 Installed-package commands (`test_installed_*.py`, including NameSilo enrollment) drain the pool and run alone unless `DOMAINS_TEST_CGROUP` is set.
-With it set, at most two installed lifecycles run concurrently (one with two workers). UI checks always drain the pool and run alone.
+With it set, at most two installed lifecycles run concurrently (one with two workers). See [test scheduling](test-scheduling.md) for UI checks.
 Command `started_seconds` and `finished_seconds` are monotonic offsets from run start;
 the finish includes the integrity check, so receipts can verify that commands did not overlap.
 The first failure stops new work; running commands finish by default. `--fail-fast`

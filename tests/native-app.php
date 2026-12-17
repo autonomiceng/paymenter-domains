@@ -45,6 +45,27 @@ $loader->addPsr4('Paymenter\\Extensions\\Servers\\Domains\\', dirname(__DIR__).'
 // tables twice per migration, about two seconds per test; list them without sizes.
 Illuminate\Database\Connection::resolverFor('sqlite', static fn ($pdo, $database, $prefix, $config) =>
     new class($pdo, $database, $prefix, $config) extends Illuminate\Database\SQLiteConnection {
+        private array $kept = [];
+        private ?PDO $keptFor = null;
+        private ?PDOStatement $schema = null;
+        private ?int $keptSchema = null;
+        // Preparing a repeated read costs more than running it on these small databases. A kept statement would still
+        // name the old columns after a schema change, so a new schema version drops them all.
+        public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = [])
+        {
+            return $this->run($query, $bindings, function ($query, $bindings) use ($useReadPdo, $fetchUsing) {
+                if ($this->pretending()) { return []; }
+                $pdo = $this->getPdoForSelect($useReadPdo);
+                if ($this->keptFor !== $pdo) { $this->keptFor = $pdo; $this->schema = $pdo->prepare('PRAGMA schema_version'); $this->keptSchema = null; }
+                $this->schema->execute();
+                $version = (int) $this->schema->fetchAll(PDO::FETCH_COLUMN)[0];
+                if ($this->keptSchema !== $version) { $this->kept = []; $this->keptSchema = $version; }
+                $statement = $this->prepared($this->kept[$query] ??= $pdo->prepare($query));
+                $this->bindValues($statement, $this->prepareBindings($bindings));
+                $statement->execute();
+                return $statement->fetchAll(...$fetchUsing);
+            });
+        }
         protected function getDefaultSchemaGrammar()
         {
             return new class($this) extends Illuminate\Database\Schema\Grammars\SQLiteGrammar {

@@ -41,8 +41,8 @@ class RunnerTests(unittest.TestCase):
     def setUp(self):
         memory = mock.patch.object(runner, 'available_memory_mib', return_value=8192)
         memory.start(); self.addCleanup(memory.stop)
-        database = mock.patch.object(runner.test_workers, 'prepare_database')
-        database.start(); self.addCleanup(database.stop)
+        prepared = mock.patch.multiple(runner.test_workers, prepare_databases=mock.DEFAULT, prepare_opcodes=mock.DEFAULT)
+        prepared.start(); self.addCleanup(prepared.stop)
         ae = mock.patch.object(runner.native, 'ae_source')
         ae.start(); self.addCleanup(ae.stop)
 
@@ -237,7 +237,7 @@ class RunnerTests(unittest.TestCase):
             self.assertFalse(receipt['complete']); self.assertFalse(receipt['results'][0]['runtime_unchanged'])
             self.assertEqual(runner.native.hashes(root/'Domains'), receipt['runtime_sha256'])
 
-    def test_worker_fixture_runtime_and_temporary_paths_are_private(self):
+    def test_command_fixture_worker_runtime_and_temporary_paths_are_private(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp); (root/'Domains').mkdir(); output = root/'output'; output.mkdir()
             fixture = root/'fixture'; (fixture/'vendor').mkdir(parents=True)
@@ -246,14 +246,8 @@ class RunnerTests(unittest.TestCase):
             (runtime/'usr/bin/php8.4').write_text('binary')
             (runtime/'usr/bin/php').symlink_to('php8.4')
             env = {'PATH': os.environ['PATH'], 'PAYMENTER_TEST_FIXTURE': str(fixture),
-                   'PAYMENTER_TEST_PHP': str(runtime/'usr/bin/php8.4'), 'DOMAINS_TEST_OVERLAY': '1',
-                   'PAYMENTER_TEST_COMMERCE_DATABASE': str(output/'commerce.sql')}
-            with mock.patch.object(runner.test_workers, 'prepare_funded_registration') as funded:
-                workers, fixture_snapshot, runtime_snapshot = runner.test_workers.environments(env, output, 2, runtime)
-            self.assertCountEqual(
-                [(call.args[0]['PAYMENTER_TEST_FIXTURE'], call.args[1]) for call in funded.call_args_list],
-                [(worker['PAYMENTER_TEST_FIXTURE'], Path(worker['PAYMENTER_TEST_FIXTURE']).parent) for worker in workers],
-            )
+                   'PAYMENTER_TEST_PHP': str(runtime/'usr/bin/php8.4'), 'DOMAINS_TEST_OVERLAY': '1'}
+            workers, runtime_snapshot = runner.test_workers.environments(env, output, 2, runtime)
             self.assertTrue(all(worker['PYTHONDONTWRITEBYTECODE'] == '1' for worker in workers))
             rendezvous = root/'ready'; rendezvous.mkdir(); os.mkfifo(rendezvous/'one'); os.mkfifo(rendezvous/'two')
             script = ("import os,sys; from pathlib import Path; "
@@ -265,27 +259,29 @@ class RunnerTests(unittest.TestCase):
                       "\nelse: assert (ready/'one').read_text()=='ready'; (ready/'two').write_text('ready')"
                       "\nassert (fixture/'state').read_text()==token"
                       "\nassert Path(os.environ['TMPDIR'],'state').read_text()==token"
-                      "\nprint(fixture)")
+                      "\nprint(token, fixture)")
             with mock.patch.object(runner, 'ROOT', root), contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(runner.run([('native', [sys.executable, '-c', script, str(i)]) for i in range(2)], env, output,
                                             ['native'], {}, jobs=2, workers=workers), 0)
-            self.assertNotEqual((output/'000.stdout.txt').read_bytes(), (output/'001.stdout.txt').read_bytes())
+            (first, path), (second, same) = ((output/f'00{i}.stdout.txt').read_text().split() for i in range(2))
+            self.assertNotEqual(first, second)
+            self.assertEqual(path, same, 'Commands share opcodes only when each sees its app at the same path')
             self.assertFalse((fixture/'state').exists())
-            for key in ['PAYMENTER_TEST_FIXTURE', 'PAYMENTER_TEST_PHP']:
-                self.assertNotEqual(workers[0][key], workers[1][key])
-            runner.test_workers.verify(workers, fixture_snapshot, runtime_snapshot)
+            self.assertNotEqual(workers[0]['PAYMENTER_TEST_PHP'], workers[1]['PAYMENTER_TEST_PHP'])
+            runner.test_workers.verify(workers, runtime_snapshot)
             self.assertTrue(Path(workers[1]['PAYMENTER_TEST_PHP']).with_name('php').is_symlink())
             Path(workers[1]['PAYMENTER_TEST_PHP']).write_text('changed')
-            with self.assertRaises(RuntimeError): runner.test_workers.verify(workers, fixture_snapshot, runtime_snapshot)
-            Path(workers[1]['PAYMENTER_TEST_PHP']).write_text('binary')
-            Path(workers[1]['PAYMENTER_TEST_FIXTURE'], 'vendor/autoload.php').write_text('changed')
-            with self.assertRaises(ValueError): runner.test_workers.verify(workers, fixture_snapshot, runtime_snapshot)
+            with self.assertRaises(RuntimeError): runner.test_workers.verify(workers, runtime_snapshot)
+            check = runner.test_workers.pristine_fixture_check(env, None)
+            check()
+            (fixture/'vendor/autoload.php').write_text('changed')
+            with self.assertRaises(ValueError): check()
 
     def test_native_cases_reset_routes_databases_and_extensions_with_shared_vendor(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp); (root/'Domains').mkdir(); output = root/'output'; output.mkdir()
-            fixture = root/'fixture'; (fixture/'vendor').mkdir(parents=True)
-            (fixture/'vendor/autoload.php').write_text('<?php')
+            vendor = root/'vendor'; vendor.mkdir(); (vendor/'autoload.php').write_text('<?php')
+            fixture = root/'fixture'; fixture.mkdir(); (fixture/'vendor').symlink_to(vendor, target_is_directory=True)
             (fixture/'bootstrap/cache').mkdir(parents=True); (fixture/'database').mkdir()
             (fixture/'pristine').write_text('source')
             env = dict(os.environ, PAYMENTER_TEST_FIXTURE=str(fixture), TMPDIR=str(output))
@@ -305,8 +301,8 @@ class RunnerTests(unittest.TestCase):
             commands = [('native', [sys.executable, '-c', script]) for script in [contaminate, probe]]
             with mock.patch.object(runner, 'ROOT', root), contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(runner.run(commands, env, output, ['native'], {}), 0)
-            self.assertEqual((output/'000.stdout.txt').read_text().strip(), str(fixture/'vendor'))
-            self.assertEqual((output/'001.stdout.txt').read_text().strip(), str(fixture/'vendor'))
+            self.assertEqual((output/'000.stdout.txt').read_text().strip(), str(vendor))
+            self.assertEqual((output/'001.stdout.txt').read_text().strip(), str(vendor))
 
             (root/'changed').mkdir()
             change_vendor = ("from pathlib import Path; import os; "
@@ -319,26 +315,22 @@ class RunnerTests(unittest.TestCase):
             receipt = json.loads((root/'changed/receipt.json').read_text())
             self.assertEqual((receipt['dependency_unchanged'], receipt['results'][0]['exit']), (True, 1))
             self.assertIn('[Errno 30]', (root/'changed/000.stderr.txt').read_text())
-            self.assertEqual((fixture/'vendor/autoload.php').read_text(), '<?php')
+            self.assertEqual((vendor/'autoload.php').read_text(), '<?php')
 
     def test_worker_copies_use_canonical_paths_under_a_linked_output_parent(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
             alias = root/'alias'; alias.symlink_to(root, target_is_directory=True)
             output = alias/'output'; output.mkdir()
-            fixture = root/'fixture'; (fixture/'vendor').mkdir(parents=True)
-            (fixture/'vendor/autoload.php').write_text('<?php')
             runtime = root/'runtime'; (runtime/'usr/bin').mkdir(parents=True)
             (runtime/'usr/bin/php8.4').write_text('binary')
-            env = {'PAYMENTER_TEST_FIXTURE': str(fixture),
-                   'PAYMENTER_TEST_PHP': str(runtime/'usr/bin/php8.4')}
-            workers, fixture_snapshot, runtime_snapshot = runner.test_workers.environments(env, output, 2, runtime)
+            workers, runtime_snapshot = runner.test_workers.environments(
+                {'PAYMENTER_TEST_PHP': str(runtime/'usr/bin/php8.4')}, output, 2, runtime)
             for worker in workers:
-                for key in ['PAYMENTER_TEST_FIXTURE', 'PAYMENTER_TEST_PHP']:
-                    path = Path(worker[key])
-                    self.assertEqual(path, path.resolve())
-                    self.assertTrue(path.is_relative_to(root/'output/workers'))
-            runner.test_workers.verify(workers, fixture_snapshot, runtime_snapshot)
+                path = Path(worker['PAYMENTER_TEST_PHP'])
+                self.assertEqual(path, path.resolve())
+                self.assertTrue(path.is_relative_to(root/'output/workers'))
+            runner.test_workers.verify(workers, runtime_snapshot)
 
     def test_worker_dependency_guard_failure_preserves_results(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -358,7 +350,7 @@ class RunnerTests(unittest.TestCase):
                  mock.patch.object(runner, 'default_suites', return_value=['provider']), \
                  mock.patch.object(runner, 'manifest', return_value={'provider': ['tests/probe.php']}), \
                  mock.patch.object(runner, 'prepare', return_value=(None, None, None)), \
-                 mock.patch.object(runner.test_workers, 'environments', return_value=([{}]*expected, None, None)), \
+                 mock.patch.object(runner.test_workers, 'environments', return_value=([{}]*expected, None)), \
                  mock.patch.object(runner, 'run', return_value=0) as run:
                 self.assertEqual(runner.main(), 0)
             self.assertEqual(run.call_args.kwargs['jobs'], expected)
@@ -704,7 +696,7 @@ class RunnerTests(unittest.TestCase):
                  mock.patch.object(runner.tempfile, 'mkdtemp', return_value=temp), \
                  mock.patch.object(runner.sys, 'argv', ['test.py', '--jobs', str(jobs), '--only', *requested]), \
                  mock.patch.object(runner, 'available_memory_mib', return_value=4096), \
-                 mock.patch.object(runner.test_workers, 'environments', return_value=([], {}, {})), \
+                 mock.patch.object(runner.test_workers, 'environments', return_value=([], {})), \
                  mock.patch.object(runner.native, 'prepare', return_value={'source': 'digest'}) as native_prepare, \
                  mock.patch.object(runner, 'prepare', return_value=(Path(temp)/'runtime', Path(temp)/'runtime/php', Path(temp)/'runtime/curl.so')) as php_prepare, \
                  mock.patch.object(runner, 'run', return_value=0) as run, contextlib.redirect_stdout(io.StringIO()):

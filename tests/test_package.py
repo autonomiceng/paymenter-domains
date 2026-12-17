@@ -57,7 +57,8 @@ class InstalledFixtureTests(unittest.TestCase):
     def test_runner_app_holds_one_lifecycle_after_private_copies(self):
         with tempfile.TemporaryDirectory() as temporary:
             fixture = self.fixture(Path(temporary))
-            with installed_fixture.application(fixture, "case", verify_vendor=False, disposable=True) as (_, runner):
+            with installed_fixture.application(fixture, "case", verify_vendor=False) as (root, runner):
+                (root / installed_fixture.DISPOSABLE).write_text(runner.name)
                 with installed_fixture.lifecycle(runner, "first", private_copy=True) as (_, app):
                     self.assertNotEqual(app, runner)
                     (app / "app/state").write_text("changed")

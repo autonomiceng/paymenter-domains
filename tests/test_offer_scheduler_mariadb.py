@@ -5,7 +5,7 @@ import json
 import subprocess
 import sys
 import time
-from test_schema_mariadb import ROOT, read_barrier, run
+from test_schema_mariadb import PREFIXED, ROOT, read_barrier, run
 
 
 def exercise(command, php_args, env, scratch):
@@ -44,7 +44,7 @@ def exercise(command, php_args, env, scratch):
 
 if __name__ == '__main__':
     try:
-        proof = run(exercise=exercise)
+        proof = run(exercise=exercise, prefixes=PREFIXED)
         if proof.get('skipped'):
             raise RuntimeError('Installed scheduler concurrency proof may not skip')
         raise SystemExit(0 if proof['complete'] else 1)

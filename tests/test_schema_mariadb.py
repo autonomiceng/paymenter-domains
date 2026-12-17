@@ -40,10 +40,10 @@ def php_environment(scratch, app, socket, database, password, prefix):
         CONVERSION_PHASE='schema')
 
 
-def php_command(unshare, php, scratch, *fixture):
+def php_command(unshare, php, scratch, *fixture, vendor=''):
     writable = (scratch/'home', scratch/'tmp', *fixture)
     return [unshare, '--user', '--map-root-user', '--net', '--mount', sys.executable, '-I', '-B',
-        str(ROOT/'tests/Support/mariadb-client.py'), str(scratch/'client-root'), *map(str, writable), '--', str(php),
+        str(ROOT/'tests/Support/mariadb-client.py'), str(scratch/'client-root'), str(vendor), *map(str, writable), '--', str(php),
         '-d', 'allow_url_fopen=0', '-d', 'zend.exception_ignore_args=1', '-d',
         'disable_functions=curl_exec,curl_multi_exec,fsockopen,pfsockopen,stream_socket_client,stream_socket_server,socket_connect,socket_sendto,mail']
 
@@ -62,7 +62,12 @@ def read_barrier(path):
         return marker.read(128)
 
 
-def run(*, exercise=None):
+# Schema work runs with and without a table prefix. Lock proofs use one: a query that forgot the prefix fails there,
+# and the waits are the same either way.
+BOTH_PREFIXES, PREFIXED = ('', 'p'), ('p',)
+
+
+def run(*, exercise=None, prefixes=BOTH_PREFIXES):
     os.umask(0o077)
     scratch_root = Path(os.environ.get('TMPDIR', ''))
     if not scratch_root.is_absolute() or not scratch_root.is_dir():
@@ -145,8 +150,9 @@ def run(*, exercise=None):
         command('php-driver', php_command(unshare, php, scratch)+
                 ['-r', 'if(!in_array("mysql",PDO::getAvailableDrivers(),true)){exit(1);}'],
                 env=sealed_environment(scratch, PHPRC='', PHP_INI_SCAN_DIR=''))
-        original = native.verify(source)[1]
-        app = scratch/'app'; native.prepare(source, app)
+        # The client mounts the release's dependencies read-only, so each file copies only Paymenter's own sources.
+        app = scratch/'app'; original = native.prepare(source, app, share_vendor=True)
+        (app/'vendor').unlink(); (app/'vendor').mkdir()
         installed = None
         if exercise is None:
             import build
@@ -164,7 +170,8 @@ def run(*, exercise=None):
         attempted = True
         start = command('start', [docker, 'run', '--pull=never', '--rm', '-d', '--name', container,
             '--label', 'domains-schema-rehearsal='+owner, '--network', 'none', '--memory=512m', '--cpus=1',
-            '--tmpfs', '/var/lib/mysql', '-v', str(sock)+':/run/mysqld', '-e', 'MARIADB_ROOT_PASSWORD', image_id,
+            '--tmpfs', '/var/lib/mysql', '-v', str(sock)+':/run/mysqld', '-e', 'MARIADB_ROOT_PASSWORD',
+            '-e', 'MARIADB_INITDB_SKIP_TZINFO=1', image_id,
             '--skip-networking', '--socket=/run/mysqld/mysqld.sock', '--innodb-buffer-pool-size=64M',
             '--transaction-isolation='+isolation, '--binlog-format=ROW'])
         container_id = start.stdout.decode().strip()
@@ -181,15 +188,15 @@ def run(*, exercise=None):
                     break
             if time.monotonic() > ready_by:
                 raise RuntimeError('MariaDB socket not ready.')
-            time.sleep(0.5)
+            time.sleep(0.1)
         actual = command('isolation', sql+['--batch', '--skip-column-names', '-e', 'SELECT @@tx_isolation'])
         if actual.stdout.decode().strip() != isolation:
             raise RuntimeError('MariaDB did not start at the requested isolation level.')
-        for index, prefix in enumerate(['', 'p']):
+        for index, prefix in enumerate(prefixes):
             work = scratch/('work-'+str(index))
             work.mkdir(mode=0o700)
             worker_logs(work).mkdir(mode=0o700)
-            php_args = php_command(unshare, php, scratch, app, work)
+            php_args = php_command(unshare, php, scratch, app, work, vendor=Path(source)/'vendor')
             database = 'schema_proof_'+str(index)
             command('database', sql, data=('CREATE DATABASE '+database+' CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;').encode())
             env = php_environment(scratch, app, socket, database, password, prefix)
@@ -216,7 +223,8 @@ def run(*, exercise=None):
                         if info.get('Config', {}).get('Labels', {}).get('domains-schema-rehearsal') == owner:
                             container_id = info['Id']
                 if container_id:
-                    result = subprocess.run([docker, 'stop', '-t', '5', container_id], env=docker_env, capture_output=True, timeout=30)
+                    # The database is on tmpfs and dies with the container, so there is nothing to shut down cleanly.
+                    result = subprocess.run([docker, 'stop', '-t', '0', container_id], env=docker_env, capture_output=True, timeout=30)
                     removed_by = time.monotonic()+5
                     while True:
                         removed = subprocess.run([docker, 'container', 'inspect', container_id], env=docker_env, capture_output=True, timeout=20)

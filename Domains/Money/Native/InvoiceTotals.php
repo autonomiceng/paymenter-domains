@@ -56,7 +56,7 @@ final class InvoiceTotals
 
     private static function cancelAction(Action $action): bool
     {
-        return $action->getName()==='cancel' && (($page=$action->getLivewire()) instanceof ViewInvoice || $page instanceof ListInvoices)
+        return $action->getName()==='cancel' && (($page=$action->getLivewire()) instanceof ViewInvoice || $page instanceof EditInvoice || $page instanceof ListInvoices)
             && ($invoice=$action->getRecord()) instanceof Invoice && Operation::where('invoice_id',$invoice->id)->exists();
     }
 
