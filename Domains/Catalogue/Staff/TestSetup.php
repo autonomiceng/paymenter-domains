@@ -109,7 +109,8 @@ final class TestSetup
      * after turning on TEST transfers. Endings this account already sells are widened, not skipped, so a rerun restores
      * the full catalogue. An ending whose terms refuse transfers sells registration alone. Set up sales refuses an
      * unpriced ending or one the registrar facts rule out; each stays listed with the reason staff see. No provider
-     * reads: the catalogue worker reads the facts each new sale lacks.
+     * reads: the catalogue worker reads the facts each new sale lacks. A TLD that a live account also offers is refused
+     * before any write, because publishing it would requote the live offer too.
      */
     public function sellAll(): array
     {
@@ -121,7 +122,11 @@ final class TestSetup
         $feed = Tld::where(['server_id' => $this->server, 'registrar_key' => $b->registrarKey, 'account_fingerprint' => $b->fingerprint])->orderBy('tld')->pluck('tld')->all();
         $sellers = SalesPolicy::whereIn('tld', $feed)->pluck('server_id', 'tld');
         $mine = array_values(array_filter($feed, fn (string $tld): bool => (int) ($sellers[$tld] ?? $this->server) === $this->server));
-        $out = ['saved' => [], 'unchanged' => [], 'other_seller' => array_values(array_diff($feed, $mine)), 'refused' => []];
+        // Set up sales republishes every offer of a TLD it changes, so a TLD a live account also offers is left alone.
+        $live = Tld::whereIn('server_id', Account::where('environment', '!=', 'test')->select('server_id'))->whereIn('tld', $mine)->distinct()->pluck('tld')->all();
+        $mine = array_values(array_diff($mine, $live));
+        $out = ['saved' => [], 'unchanged' => [], 'other_seller' => array_values(array_diff($feed, $mine, $live)),
+            'refused' => array_fill_keys($live, self::LIVE_OFFER)];
         $setup = SalesSetup::routed() ?? throw new \DomainException('The catalogue is not active. Finish Domains installation first');
         $registerOnly = [];
         foreach (array_chunk($mine, self::SALES_BATCH) as $batch) { $registerOnly = [...$registerOnly, ...$this->sell($setup, $batch, true, $out)]; }
@@ -235,6 +240,7 @@ final class TestSetup
     /** Every review prepare may save. Checked before the feed and facts reads, so a missing right costs no TEST reads; each save rechecks under its lock. */
     private const PREPARE_ACTIONS = ['import', 'dns_tools', 'test_renewal', 'test_management', 'renewal_billing', 'processing', 'seller', 'acceptance'];
     private const SELL_ACTIONS = ['test_transfer', 'sales_setup', 'acceptance'];
+    public const LIVE_OFFER = 'A live registrar account also offers this TLD, so its prices were left as they are.';
     /** Set up sales reviews at most 25 TLDs at once. */
     private const SALES_BATCH = 25;
 

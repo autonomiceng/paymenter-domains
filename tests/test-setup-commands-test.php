@@ -202,6 +202,23 @@ $transfers = static fn (Account $account): bool => RegistrarRegistry::settings(A
 $writes->run(new StaffSettingsReview((int) $staff->id, (int) $fresh->id, null, 'test_transfer', StaffSettingsReview::ticket((int) $staff->id,
     (int) $fresh->id, null, 'test_transfer', StaffSettingsReview::stamp((int) $fresh->id, null)), 'Synthetic transfers off'), ['accept' => false]);
 same([[true, false, 1], false], [$sale($fresh, 'net'), $transfers($ote)], 'Prepare sold .net for one-year registration and transfers are off');
+// A .net offer on the live account on this site keeps .net untouched: publishing it would requote the live offer.
+$liveAccount = Account::where('server_id', $live->id)->sole();
+$liveNet = Tld::where(['server_id' => $fresh->id, 'tld' => 'net'])->sole()->replicate()->fill(['server_id' => $live->id, 'registrar_key' => 'enom',
+    'account_fingerprint' => $liveAccount->account_fingerprint]);
+$liveNet->save();
+$livePrice = (array) DB::table('domains_prices')->where(['server_id' => $fresh->id, 'tld' => 'net'])->orderBy('id')->first();
+$livePrice = DB::table('domains_prices')->insertGetId([...array_diff_key($livePrice, ['id' => 0]), 'server_id' => $live->id, 'registrar_key' => 'enom',
+    'account_fingerprint' => $liveAccount->account_fingerprint]);
+$liveRevisions = static fn (): array => [DB::table('domains_prices')->where('id', $livePrice)->value('revision'), $liveNet->fresh()->catalogue_revision];
+$revisions = $liveRevisions();
+[$code, $out] = $run(TestCatalogue::class, $enroll);
+same([[true, false, 1], $revisions], [$sale($fresh, 'net'), $liveRevisions()], '.net and the live offer\'s price revisions stay as they were');
+$sold = json_decode($out, true, flags: JSON_THROW_ON_ERROR);
+same([0, 0, ['net'], true], [$code, $sold['saved'], array_keys($sold['refused']), str_contains($sold['refused']['net'], 'live registrar account')],
+    'The full catalogue lists .net, which a live account also offers, with the reason: '.$out);
+DB::table('domains_prices')->where('id', $livePrice)->delete();
+$liveNet->delete();
 [$code, $out] = $run(TestCatalogue::class, $enroll);
 same([0, ['server_id' => (int) $fresh->id, 'registrar' => 'namesilo', 'saved' => 1, 'unchanged' => 0, 'other_seller' => 0, 'refused' => []]],
     [$code, json_decode($out, true, flags: JSON_THROW_ON_ERROR)], 'The full catalogue saves .net: '.$out);
