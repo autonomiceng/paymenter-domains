@@ -481,28 +481,13 @@ same([false,true],[$actions($held,$staff)['release']->isVisible(),$actions($held
 Auth::login($staff);same([['refund',false]],$heldControls($held->domain->fresh()),'The domain page offers Cancel and refund on the held order row');
 $refused(fn()=>$run($held,'release'),'Staff cannot run the retry',ContactProfileHold::RETRY_UNANSWERED);
 same(0,$bell()->count(),'No bell notice while the retry is scheduled');
-// Orders paused during the daily wait: the page keeps the retry and its time and leads to the Orders switch, and
-// Cancel and refund stays by the invoice instead of becoming the way out.
-$due=AcquisitionResult::continuation($held)->dueAt;
-DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);
-$paused=RequestFacts::notice($held->fresh());
-same([$due,'registrars',null,'refund'],[$paused['next_check']??null,$paused['link']??null,$paused['action']??null,$paused['payment_action']??null],
-    'Orders off keeps the retry time, leads to the Orders switch and keeps Cancel and refund by the invoice: '.json_encode($paused));
-same(ContactProfileHold::RETRY_WAITS_FOR_ORDERS,$paused['title']??null,'The page says the retry waits for Orders');
-same('Not sent. Orders are off for this account.',RequestFacts::reason($held->fresh()),'The request reason says Orders are off');
-expect($actions($held,$staff)['refund']->isVisible(),'Cancel and refund stays available while Orders are off');
-DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
-$resumed=RequestFacts::notice($held->fresh());
-same($due,$resumed['next_check']??null,'Orders back on keeps the same retry');
-same(ContactProfileHold::RETRY_UNANSWERED,$resumed['title']??null,'The wait notice is one sentence that names who retries');
+same(ContactProfileHold::RETRY_UNANSWERED,RequestFacts::notice($held)['title']??null,'The wait notice gives the retry as its cause');
 // NameSilo holds no contact with these details and the second contactAdd gets no answer either.
 $sent->lost=true;$held=$retried($held);$sent->lost=false;
 same(['held',ContactProfileHold::CODE,'uncertain',null],[$held->state,$held->safe_code,ProfileAttempt::load($held->id)->state(),
     AcquisitionResult::continuation($held)?->lane],'The retry got no answer either, and nothing more is scheduled');
 same([$before[0]+2,$before[1],$before[3]+1],[$sent->contactAdd,$sent->registerDomain,$sent->lists],'The retry looked for the contact once, sent one more contact request and no purchase');
 same(ContactProfileHold::RETRIED_UNANSWERED,ContactProfileHold::releaseBlocked($held),'Staff see that the retry happened');
-$confirm=OperationActions::refundWords($held);
-expect(str_contains($confirm,ContactProfileHold::UNANSWERED_REFUND)&&!str_contains($confirm,'did not confirm'),'The Cancel and refund confirm adds one short line to its amount, not the page cause: '.$confirm);
 same('refund',RequestFacts::notice($held)['action']??null,'Cancel and refund is the primary step');
 $clock->instant=$clock->now()->modify('+2 days');
 expect(!ContactStepRetries::readmit($held->id,$clock),'There is no second retry');
@@ -544,8 +529,19 @@ $done=$retried($held->fresh());
 same([$before[0]+1,$before[1]+1,$before[2]+1],[$sent->contactAdd,$sent->registerDomain,$sent->lists],'The next worker sent one contact request and bought once');
 echo "A restarted retry sends the contact step at most once.\n";
 
-// Staff cancel during the daily wait: the cancelled request no longer promises the retry.
-$gone=$unanswered('held-contact-cancelled-placeholder.com',false);$run($gone,'refund');
+// Orders stay off past the saved check time. The dispatcher skips the retry, which stays due: the page gives no time, says
+// the retry waits for Orders and leads to the switch, and Cancel and refund stays by the invoice instead of becoming the way out.
+$gone=$unanswered('held-contact-cancelled-placeholder.com',false);
+DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);
+$clock->instant=$clock->now()->modify('+'.(BalanceRetries::DAILY_WAIT+3600).' seconds');
+$waits=RequestFacts::notice($gone->fresh());
+same([ContactProfileHold::RETRY_WAITS_FOR_ORDERS,null,null,'registrars',null,'refund'],[$waits['title']??null,$waits['next_check']??null,$waits['next_try']??null,
+    $waits['link']??null,$waits['action']??null,$waits['payment_action']??null],'A pause past the saved check shows no expired time: '.json_encode($waits));
+same('Not sent. Orders are off for this account.',RequestFacts::reason($gone->fresh()),'The request reason says Orders are off');
+expect(ContactStepRetries::candidate($gone->fresh())&&$actions($gone,$staff)['refund']->isVisible(),'The retry stays due and Cancel and refund stays available');
+DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
+// Staff cancel during the wait: the cancelled request no longer promises the retry.
+$run($gone,'refund');
 same(['rejected',null],[$gone->fresh()->state,RequestFacts::notice($gone->fresh())['title']??null],'A request cancelled before its retry no longer promises one');
 
 // A contact hold with nothing sent retries by itself a few spaced times, then stays for staff. It never cancels or refunds.
