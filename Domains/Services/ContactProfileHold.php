@@ -134,10 +134,10 @@ final class ContactProfileHold
         return self::purchaseUnsent($op)&&self::boundRow($op,false)?->state()==='uncertain';
     }
 
-    /** The unanswered step still has its one automatic retry (ContactStepRetries). Staff Release stays refused. */
+    /** The held order's unanswered step still has its one automatic retry (ContactStepRetries). Staff Release stays refused. */
     public static function unansweredRetry(Operation $op): bool
     {
-        return self::unanswered($op) && !ProfileAttempt::retried((int) $op->id, DB::transactionLevel() > 0);
+        return $op->state === 'held' && self::unanswered($op) && !ProfileAttempt::retried((int) $op->id, DB::transactionLevel() > 0);
     }
 
     /** A paid order whose purchase step never left: unsealed, definitely unsent, with no worker and no registrar order. */

@@ -544,6 +544,10 @@ $done=$retried($held->fresh());
 same([$before[0]+1,$before[1]+1,$before[2]+1],[$sent->contactAdd,$sent->registerDomain,$sent->lists],'The next worker sent one contact request and bought once');
 echo "A restarted retry sends the contact step at most once.\n";
 
+// Staff cancel during the daily wait: the cancelled request no longer promises the retry.
+$gone=$unanswered('held-contact-cancelled-placeholder.com',false);$run($gone,'refund');
+same(['rejected',null],[$gone->fresh()->state,RequestFacts::notice($gone->fresh())['title']??null],'A request cancelled before its retry no longer promises one');
+
 // A contact hold with nothing sent retries by itself a few spaced times, then stays for staff. It never cancels or refunds.
 $op=$resetHeld();$viaGateway($op,'receipt_held_contact_auto_retry');
 $money=[$nativeMoney(),$serviceStatus($op),MoneyReceiptGateway::$sends];$before=[$sent->contactAdd,$sent->registerDomain];
