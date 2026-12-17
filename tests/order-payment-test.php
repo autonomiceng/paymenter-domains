@@ -139,7 +139,7 @@ same(['label'=>'Contact support','url'=>'/tickets/create'],$notice['action'],'Pa
 // Work that is ours reads blue; amber is for a step the customer owns. The Off switch is the reason we give first.
 $held=static fn(int|string|null $refused)=>new OwnedDomain('held.example','Active','good',null,'',null,['show'=>'/domains/1'],[],[],[],['contacts'=>['recordCheckHeld'=>true]],false,changesUnavailable:$refused!==null,changesRefused:$refused);
 same(['prog',DomainPage::READ_HELD],array_values(array_intersect_key(DomainPage::notice($held(null),'/tickets/create'),['tone'=>1,'text'=>1])),'A held read is our job, so it is blue');
-same(['info','Changes are on hold: DNS, nameservers and contacts are Off. Contact us to turn them on.'],array_values(array_intersect_key(DomainPage::notice($held(DomainManagement::SWITCH_OFF),'/tickets/create'),['tone'=>1,'text'=>1])),'The Off switch is named before a held read');
+same(['prog','Changes are on hold: DNS, nameservers and contacts are Off. Contact us to turn them on.'],array_values(array_intersect_key(DomainPage::notice($held(DomainManagement::SWITCH_OFF),'/tickets/create'),['tone'=>1,'text'=>1])),'The Off switch is named before a held read');
 // Automatic retries keep paid customers reassured; only a stopped check needs the shared support notice.
 foreach(['register'=>'registration','transfer'=>'transfer'] as $action=>$kind){
     foreach(['checked','deferred','scheduled','unavailable'] as $outcome){
@@ -153,7 +153,7 @@ foreach(['register'=>'registration','transfer'=>'transfer'] as $action=>$kind){
                 $cell=DomainListRow::orderExpires([...$order,'complimentary'=>true],null);
                 expect(str_contains($cell['cause']??'',DomainPage::finishing($kind)),'Scheduled complimentary acquisition check leaves no customer action in the list');
                 if($kind==='transfer'){expect(str_contains($cell['cause']??'',DomainPage::TRANSFER_TIME),'Scheduled complimentary transfer check keeps its completion estimate');}
-                same(['info','Paid. We’re finishing the '.$kind.'.'.($kind==='transfer'?' Most transfers finish within 5 to 7 days.':'')],[$notice['tone'],$notice['text']],'Automatic retry needs no customer action; a transfer says how long it takes');
+                same(['prog','Paid. We’re finishing the '.$kind.'.'.($kind==='transfer'?' Most transfers finish within 5 to 7 days.':'')],[$notice['tone'],$notice['text']],'Automatic retry needs no customer action; a transfer says how long it takes');
             }else{
                 same(Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::for($pending),$order['check'],'Stopped customer check uses the same words as staff');
                 same('warn',$notice['tone'],'Stopped check points the customer to support');
