@@ -14,7 +14,7 @@ trait HistoryType
     use RendersType;
     use InteractsWithTable;
     /** Newest first. Null when the saved history can't be read. `time` is an ISO 8601 instant or null; `url`, when
-     * set, opens the event's request. @return ?list<array{time:?string,change:string,reason:string,by:string,url?:string}> */
+     * set, opens the event's request, which `about` names at the start of `reason`. @return ?list<array{time:?string,change:string,reason:string,by:string,about?:string,url?:string}> */
     abstract protected function events(): ?array;
     /** Above the table, only while something needs saying: each section opens with a notice, as on a list.
      * @return list<\Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Section> */

@@ -85,6 +85,8 @@ final class SalesSetupReview
         }
         return $counts;
     }
+    /** How many TLDs a save writes: every row but the unchanged and the refused. */
+    public static function saves(array $rows): int { $c = self::summary($rows); return count($rows) - $c['unchanged'] - $c['blocked']; }
 
     public static function saleState(array $row): State
     {

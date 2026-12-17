@@ -73,10 +73,10 @@ echo "Release guard passed.\n";
 // Authorized native hold and refund confirmations invoke only the engine refund path.
 $holdText='Put on hold by '.trim($staff->first_name.' '.$staff->last_name);
 $actions=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id]);$hiddenWithout($actions,'hold',$op);
-$actions->callAction('hold')->assertNotified('Request on hold')
+$actions->callAction('hold')->assertNotified(\Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::DONE['hold'])
     ->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::UnderReview->label())->assertSee(trim($staff->first_name.' '.$staff->last_name))->assertActionHidden('hold')->assertActionVisible('release');
 echo "Native hold passed.\n"; same('held',$op->fresh()->state,'Native hold action'); $before=$credit();
-$actions->assertActionVisible('refund')->callAction('refund',['reason'=>'Customer cancelled this unsent order'])->assertHasNoActionErrors()->assertNotified('Request cancelled')
+$actions->assertActionVisible('refund')->callAction('refund',['reason'=>'Customer cancelled this unsent order'])->assertHasNoActionErrors()->assertNotified(\Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::DONE['refund'])
     ->assertSee('Cancelled')->assertSee('Credit added')->assertDontSee('On hold')->assertDontSee($holdText)
     ->assertActionHidden('release')->assertActionHidden('refund')->assertActionHidden('disposition');
 echo "Native refund passed.\n";

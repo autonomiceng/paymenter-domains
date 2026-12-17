@@ -30,9 +30,8 @@ use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 final class OperationActions
 {
-    /** Toast titles, named for the action. */
-    public const DONE=['approve_charge'=>'Captured charge approved','recheck'=>'Request reviewed','resume_reads'=>'Status checks restarted','resume_observation'=>'Sync resumed','hold'=>'Request on hold',
-        'release'=>'Hold released','disposition'=>'Request closed','mark_failed'=>'Marked as failed','refund'=>'Request cancelled','credit'=>'Refund checked','replacement'=>'Renewal invoice reissued'];
+    /** Toast titles: each action's history word. */
+    public const DONE=StaffReviewHistory::EVENTS+['recheck'=>'Request reviewed'];
     /** Money actions ask for a reason. Check status, Resume sync, Put on hold and Release hold run on click with the action name as the
      * recorded reason; every action still uses a one-use ticket bound to the page's review stamp, so a stale second click is refused.
      * Release hold asks first when it sends a purchase right away. */
@@ -81,15 +80,17 @@ final class OperationActions
                 }
                 $action->schema($fields);
             }
-            $out[]=$action->action(function(array $data)use($op,$name,$label,$ticket,$contactRecovery,$complimentaryClosure,$confirmDomain,$retry){
+            $out[]=$action->action(function(array $data)use($op,$name,$label,$ticket){
                 try { $actor=Auth::user(); if(!$actor instanceof \App\Models\User){throw new \DomainException('Staff required.');}
                     $reason=in_array($name,self::REASON,true)?trim((string)($data['reason']??'')):$label;
                     app(StaffOperations::class)->run($actor,(int)$op->domain_id,(int)$op->id,$name,(string)($data['review_key']??($name==='release'?'':$ticket())),$reason);
-                    $check=$name!=='recheck'?null:(in_array($op->action,['register','transfer','renew'],true)?\Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::for($op->fresh()):ManagementCheck::words($op->fresh()));
+                    $saved=$op->fresh();
+                    $check=$name!=='recheck'?null:(in_array($op->action,['register','transfer','renew'],true)?\Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::for($saved):ManagementCheck::words($saved));
                     $notification=Notification::make();
                     $check&&$check['title']!=='Registrar checked'?$notification->warning():$notification->success();
-                    $queuedCheck=$name==='resume_reads'&&RequestFacts::delayedTransfer($op);
-                    $notification->title($check['title']??($queuedCheck?'Check requested':($confirmDomain?'Confirmed '.$op->domain->domain:($contactRecovery?'Contact details updated':($complimentaryClosure?'Order closed':($retry?ucfirst(self::KIND[$op->action]).' queued':self::DONE[$name]))))))
+                    // The toast says the saved action as History and the bell say it.
+                    $entry=rescue(fn()=>collect($saved->policy['staff_actions']??[])->last(fn($e)=>is_array($e)&&($e['action']??null)===$name),null,false);
+                    $notification->title($check['title']??($entry?StaffReviewHistory::event($saved,$entry):self::DONE[$name]))
                         ->body($check['body']??null)->send();
                 }catch(StaffReviewRefused $error){
                     ($error->getMessage()===StaffOperationReview::CHANGED?self::stale($name,$op->fresh()):Notification::make()->danger()->persistent()->title(self::FAILED)->body($error->getMessage()))->send();

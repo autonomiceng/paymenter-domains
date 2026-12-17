@@ -19,8 +19,7 @@ trait RecordListType
     final public function table(Table $table): Table
     {
         [$columns, $filters] = $this->listParts();
-        $table = $this->standardTable($table->query(fn (): Builder => $this->query()), $columns, $filters, 'No records match.')
-            ->recordUrl(fn (Model $record): ?string => $this->rowUrl($record));
+        $table = $this->standardTable($table->query(fn (): Builder => $this->query()), $columns, $filters, 'No records match.', fn (Model $record): ?string => $this->rowUrl($record));
         $sort = $this->defaultSort();
         if ($sort !== null) {
             if (!in_array($sort[1] ?? null, ['asc', 'desc'], true)) { throw new \InvalidArgumentException('A list sorts asc or desc.'); }

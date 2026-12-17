@@ -20,7 +20,7 @@ trait ListType
         [$columns, $filters] = $this->listParts();
         foreach ([...$columns, ...$filters] as $part) { if ($part->queries()) { throw new \InvalidArgumentException('An array list filters and sorts its rows; a query belongs to a saved-record list.'); } }
         $searchable = array_values(array_map(static fn (Column $c): string => $c->name, array_filter($columns, static fn (Column $c): bool => $c->searchable)));
-        $table = $this->standardTable($table, $columns, $filters, 'No rows match.')
+        $table = $this->standardTable($table, $columns, $filters, 'No rows match.', static fn (array $record): ?string => $record['url'] ?? null)
             ->records(function (?string $search, ?string $sortColumn, ?string $sortDirection, array $filters, int $page, int $recordsPerPage) use ($searchable): LengthAwarePaginator {
                 $rows = collect($this->rows())->keyBy(static fn (array $r, int $i): string => (string) ($r['key'] ?? $i))
                     ->filter(static fn (array $r): bool => blank($search) || Str::contains(implode(' ', array_map(static fn (string $k): string => (string) ($r[$k] ?? ''), $searchable)), $search, true))
@@ -30,8 +30,7 @@ trait ListType
                     });
                 if ($sortColumn !== null) { $rows = $rows->sortBy(static fn (array $r): string => (string) ($r[$sortColumn] ?? ''), SORT_NATURAL | SORT_FLAG_CASE, $sortDirection === 'desc'); }
                 return new LengthAwarePaginator($rows->forPage($page, $recordsPerPage), $rows->count(), $recordsPerPage, $page);
-            })
-            ->recordUrl(static fn (array $record): ?string => $record['url'] ?? null);
+            });
         return $searchable === [] ? $table : $table->searchable();
     }
 }

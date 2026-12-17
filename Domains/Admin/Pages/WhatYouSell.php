@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\{Auth,Blade,Log};
 use Illuminate\Support\HtmlString;
 use Livewire\Attributes\{Locked,Url};
 use Paymenter\Extensions\Servers\Domains\{Admin\Resources\TldResource, Catalogue\TermSupport};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{CatalogueSalesNotice,HelpHint,SellTable,SettingsActions,Sheet,StaffGrants,StaffTabs,StatusMark,TldFacts,TldTerms};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{CatalogueSalesNotice,HelpHint,SellTable,SettingsActions,Sheet,StaffGrants,StaffTabs,StatusMark,TableColumns,TldFacts,TldTerms};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\SetUpSales;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row,Value};
@@ -293,11 +293,10 @@ class WhatYouSell extends Page implements HasTable
         $bindings=$this->bindings();
         if($bindings===[]){return [];}
         $all=fn()=>$this->account===self::ALL;$blocked=fn()=>$all()?['aria-disabled'=>'true','aria-description'=>'Choose one account to edit.']:[];
-        $sync=$all()
-            ?array_map(fn(int $server)=>SettingsActions::syncAll($server,true),array_keys($bindings))
+        // The head holds Sync prices and More; the store-wide settings live in More.
+        $sync=$all()?SettingsActions::syncMenu(array_keys($bindings))
             :[Action::make('sync_now')->label('Sync prices')->color('gray')->visible(fn()=>$this->canSync())->action(fn()=>$this->syncNow())];
-        return [
-            ...$sync,
+        return [...$sync,Sheet::more([
             SettingsActions::defaultPricing(),
             SettingsActions::newAccountLimits(),
             Action::make('rule')->label('Default for new TLDs')->color('gray')->visible(fn()=>$this->mayEdit()&&($all()||$this->binding()!==null))->disabled($all)->tooltip(fn()=>$blocked()['aria-description']??null)->extraAttributes($blocked)->modalSubmitActionLabel('Save terms')->modalFooterActions(self::cancelFirst())
@@ -324,7 +323,7 @@ class WhatYouSell extends Page implements HasTable
                     Notification::make()->success()->title('Saved')->send();
                 }),
             Action::make('csv')->label('Download CSV')->color('gray')->visible(fn()=>$this->canSeeCosts())->action(fn()=>$this->downloadCsv()),
-        ];
+        ])];
     }
     /** Export every account offer in the selected years, search, filters and exact focus. */
     public function downloadCsv(): \Symfony\Component\HttpFoundation\StreamedResponse
@@ -581,8 +580,8 @@ class WhatYouSell extends Page implements HasTable
                     ->query(fn($query,array $data)=>($value=self::showFilter($data['value']??null))===null?$query:$this->reads()->only($query,$value,$this->warningCandidates)),
             ])
             ->columns([
-                TextColumn::make('tld')->label('TLD')->extraCellAttributes(['class'=>'domains-sell-pin'])->extraHeaderAttributes(['class'=>'domains-sell-pin'])->weight('medium')->fontFamily('mono')->sortable()->formatStateUsing(fn(string $state)=>'.'.$state)
-                    ->url(fn(OfferRow $record) => $this->detailUrl($record))->color(fn(OfferRow $record)=>$this->reads()->tldId($record)===null?null:'primary')
+                TableColumns::identity(TextColumn::make('tld')->label('TLD')->extraCellAttributes(['class'=>'domains-sell-pin'])->extraHeaderAttributes(['class'=>'domains-sell-pin'])->fontFamily('mono')->sortable()->formatStateUsing(fn(string $state)=>'.'.$state)
+                    ->url(fn(OfferRow $record) => $this->detailUrl($record)),fn(OfferRow $record) => $this->detailUrl($record))
                     ->searchable(query:fn($query,string $search)=>$query->where('tld','like','%'.strtolower(ltrim(trim($search),'.')).'%')),
                 TextColumn::make('status')->label('Status')->extraHeaderAttributes(['class'=>'domains-sell-status'])->extraCellAttributes(['class'=>'domains-sell-status'])->badge()->state(fn(OfferRow $record)=>$this->reads()->status($record)['label'])
                     ->color(fn(OfferRow $record)=>$this->reads()->status($record)['tone'])->extraAttributes(fn(OfferRow $record)=>StatusMark::attributes($this->reads()->status($record)['tone'],'sell-'.$record->server_id.'-'.$record->tld))

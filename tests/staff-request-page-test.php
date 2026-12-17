@@ -192,13 +192,13 @@ $policy=['staff_actions'=>[['key'=>'k1','action'=>'hold','phase'=>'completed','a
 restoreAcquisitionFixture([...$longOp->fresh()->getRawOriginal(),'state'=>'rejected','funding_basis'=>'paid_invoice','safe_code'=>'terminal_unsent']);
 Operation::find($longOp->id)->forceFill(['policy'=>$policy,...MoneyFacts::returned(MoneyFacts::credit(null, []))])->saveQuietly();
 $rows=StaffReviewHistory::rows(Operation::find($longOp->id));
-same(['Put on hold','Cancelled','Staff action'],array_column($rows,'event'),'History event names');
+same([StaffReviewHistory::EVENTS['hold'],StaffReviewHistory::EVENTS['refund'],'Staff action'],array_column($rows,'event'),'History event names');
 same(['Ada Admin','Staff'],[$rows[0]['by'],$rows[1]['by']],'By shows the stored name, else Staff');
 same(['Customer asked to wait',null],[$rows[0]['sub'],$rows[2]['sub']],'Reason as the event sub-line');
 same(null,$rows[2]['time'],'Unreadable entry time is Missing');
 same('Refund needs a check',RequestFacts::for(Operation::find($longOp->id))['refund'],'A credit marker without amount or payment coverage needs a check');
 Livewire::actingAs($manager)->test(ViewOperation::class,['record'=>$longOp->id])->assertSee('Failed')->assertSee('Put on hold')->assertSee('Ada Admin')
-    ->assertSee('Cancelled')->assertSee('Refund needs a check')->assertDontSee('older staff review');
+    ->assertSee(StaffReviewHistory::EVENTS['refund'])->assertSee('Refund needs a check')->assertDontSee('older staff review');
 
 // Gateway return facts keep their title but direct staff to the invoice/gateway, never to support.
 require __DIR__.'/Support/money-receipt.php';

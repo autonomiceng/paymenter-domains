@@ -30,7 +30,7 @@ class ListTlds extends RecordListPage
         foreach(Account::query()->whereIn('server_id',\App\Models\Server::where('extension','Domains')->where('type','server')->select('id'))->orderBy('server_id')->get() as $a){
             if(SettingsActions::syncOffered($a)){$servers[]=(int)$a->server_id;}
         }
-        return array_map(fn(int $s)=>SettingsActions::syncAll($s,count($servers)>1),$servers);
+        return SettingsActions::syncMenu($servers);
     }
     protected function notices(): array
     {

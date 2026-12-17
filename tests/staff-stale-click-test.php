@@ -18,7 +18,7 @@ $second->call('mountAction','release')->assertNotified('Hold already released')-
 $first->call('mountAction','release')->assertNotified('Hold already released');
 same($audit,count($stale->fresh()->policy['staff_actions']),'An old Release writes nothing');
 // That click refreshed the page, so its next action runs from current facts.
-$second->callAction('hold')->assertNotified('Request on hold')->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::UnderReview->label())->assertActionVisible('release');
+$second->callAction('hold')->assertNotified(\Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::DONE['hold'])->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::UnderReview->label())->assertActionVisible('release');
 same(['held',$audit+1],[$stale->fresh()->state,count($stale->fresh()->policy['staff_actions'])],'Put on hold works on the same page after an old click');
 $first->call('mountAction','hold')->assertNotified('Already on hold')->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::UnderReview->label())->assertActionHidden('hold');
 same($audit+1,count($stale->fresh()->policy['staff_actions']),'An old Put on hold writes nothing');

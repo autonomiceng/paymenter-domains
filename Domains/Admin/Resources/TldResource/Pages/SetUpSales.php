@@ -180,7 +180,8 @@ class SetUpSales extends RecordDetailPage
 
     protected function rail(): array
     {
-        return $this->outcome === null
+        // The summary shows once a review has facts to count.
+        return $this->outcome === null && $this->review !== []
             ? [Section::make('Summary', [Partial::make('domains::admin.sales-setup-summary', ['page' => $this])])]
             : [];
     }
@@ -217,7 +218,7 @@ class SetUpSales extends RecordDetailPage
             ])->key('registrar')->extraAttributes(['x-data' => '', 'x-init' => <<<'JS'
                 $nextTick(() => {
                     const heading = $el.closest('[wire\\:id]')?.querySelector('h1')
-                    if (heading) { heading.tabIndex = -1; heading.focus() }
+                    if (heading) { heading.tabIndex = -1; heading.focus({ focusVisible: false }) }
                 })
                 JS], merge: true),
             Group::make([
@@ -246,6 +247,8 @@ class SetUpSales extends RecordDetailPage
 
     public function updatedDraft(): void
     {
+        // The Summary rail comes and goes with the review, so the page lays out again.
+        if ($this->review !== []) { unset($this->cachedSchemas['content']); }
         $this->review = [];
         $this->previousReview = [];
         $this->problem = null;
@@ -254,6 +257,7 @@ class SetUpSales extends RecordDetailPage
     public function reviewChanges(): void
     {
         $this->submit(false);
+        unset($this->cachedSchemas['content']);
     }
 
     public function save(): void

@@ -46,15 +46,15 @@ same(null,DomainNotices::notice($d),'No amber "not confirmed" notice while the r
 $head=DomainNotices::head($d,DomainDecisions::status($d));
 expect(!in_array($head['tone'],['warning','danger'],true),'The head is not amber or red during a normal send: '.$head['tone']);
 expect(str_contains(strip_tags((string)$head['step']),'Registration in progress'),'The head says the registration is in progress: '.strip_tags((string)$head['step']));
-same($sent->getTimestamp(),DomainHistory::row($op,$d,false)['time']?->getTimestamp(),'The activity row is dated when the request was sent, as the request page says');
-// A DNSSEC request row uses the same time: when it was sent while it waits on the registrar, else when it was created.
+same($op->created_at->getTimestamp(),DomainHistory::row($op,$d,false)['time']?->getTimestamp(),'The request row is its opening event, dated when it was created');
+// A DNSSEC request row is its opening event too, whether it was sent or still waits.
 $created=now()->subDays(3)->startOfSecond();
-foreach(['ds_add'=>['pending',$sent],'ds_delete'=>['queued',$created]] as $action=>[$state,$expected]){
+foreach(['ds_add'=>['pending',$created],'ds_delete'=>['queued',$created]] as $action=>[$state,$expected]){
     $ds=$op->replicate()->fill(['operation_key'=>'in-progress-'.$action,'action'=>$action,'state'=>$state,'policy'=>['management'=>['section'=>'dnssec']]]);
     $ds->save();DB::table('domains_operations')->where('id',$ds->id)->update(['created_at'=>$created]);
-    // Claimed a minute before the seal, so the row shows the seal time, not the claim time.
+    // Claimed and sealed after it was created: the row keeps the creation time.
     if($state==='pending'){require_once __DIR__.'/Support/management-attempts.php';fixtureManagementClaim($ds,$sent->modify('-1 minute'),$sent->modify('+360 seconds'));fixtureManagementSeal($ds,$sent);}
-    same($expected->getTimestamp(),DomainHistory::row($ds->fresh(),$d,false)['time']?->getTimestamp(),'The '.$action.' row is dated as the request page says');
+    same($expected->getTimestamp(),DomainHistory::row($ds->fresh(),$d,false)['time']?->getTimestamp(),'The '.$action.' row is dated when it was created');
     if(function_exists('fixtureDeleteOperationLedger')){fixtureDeleteOperationLedger([$ds->id]);}DB::table('domains_operations')->where('id',$ds->id)->delete();
 }
 // A review alert left from before the send (a dispatch or balance refusal) does not put the domain under Open alerts.

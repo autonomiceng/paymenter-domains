@@ -72,5 +72,9 @@ $page=Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id])->asser
 same('Not offered by this registrar',TldFacts::snapshot($t->fresh())['sales']['reason'],'The TLD list names the registrar block');
 expect(str_contains($said($page),'Not offered by this registrar'),'The page names the registrar block: '.$said($page));
 $change=collect($page->instance()->getCachedHeaderActions())->first(fn($a)=>$a instanceof \Filament\Actions\Action&&$a->getName()==='seller');
-same(['Change registrar','primary'],[$change?->getLabel(),$change?->getColor()],'Change registrar is the primary button');
+same(null,$change,'Change registrar leaves the head');
+expect(preg_match('~Registrar for new orders.{0,6000}?Change registrar~s',$page->html())===1,'Change registrar sits on the Registrar for new orders row it changes');
+// History has no registrar row, so its More keeps the action.
+$history=new DOMDocument();@$history->loadHTML(Livewire::actingAs($actor)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\TldHistory::class,['record'=>$t->id])->html());
+same(1,(new DOMXPath($history))->query('//*[contains(concat(" ",normalize-space(@class)," ")," fi-dropdown-list-item ")][contains(normalize-space(.),"Change registrar")]')->length,'History keeps Change registrar in More');
 echo "TLD start with unread terms passed.\n";$nativeSuccessful=true;

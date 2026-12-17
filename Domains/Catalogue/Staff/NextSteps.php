@@ -67,11 +67,11 @@ final class NextSteps
         }
         return match($start['block']){null=>self::step('off','Use Start selling on .'.$t->tld.'.','tld'),
             'unsupported_facts'=>self::missing(self::unsupportedNext($t),'tld'),
-            default=>self::step('off',self::TERM_NOT_OFFERED)};
+            default=>self::unsupported()};
     }
     private static function notOffered(Tld $t,string $action): array
     {
-        return self::step('off',$action==='transfer'?TldRegistrar::transferRefusal($t->tld):self::TERM_NOT_OFFERED);
+        return self::unsupported($action==='transfer'?TldRegistrar::transferRefusal($t->tld):null);
     }
     private function publication(\Closure $binding,int $server,array &$once,bool $queueRecovery,\DateTimeImmutable $now): array
     {
@@ -127,6 +127,9 @@ final class NextSteps
     }
     private static function step(string $state,string|HtmlString $next,?string $open=null): array { return compact('state','next','open'); }
     private static function missing(string $next,?string $open='tld'): array { return self::step('missing',$next,$open); }
+    /** A term the registrar doesn't offer: the table says Not supported once, with this as its hover. */
+    /** A registrar refusal, the same Not supported for every operation; a staff Off stays its own state. */
+    private static function unsupported(?string $next=null): array { return self::step('off',$next??self::TERM_NOT_OFFERED)+['unsupported'=>true]; }
     private static function waiting(array $s,\DateTimeImmutable $now,bool $feedWait=false): array
     {
         if(!empty($s['local_failure'])){return self::missing('Last registrar read failed. See the registrar account.','account')+['accountFailure'=>true];}

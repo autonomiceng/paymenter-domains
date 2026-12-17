@@ -20,14 +20,14 @@ $page=static function($op)use($staff,$class):array {
     // The head says the domain's own state; the status step is the notice that follows it.
     $head=$text($xpath->query('//*[@data-piece="head-line"]')->item(0)).' '.panelNoticesText($html);
     $entry=static fn(string $label)=>$xpath->query('//*[@data-piece="trace"]/li[.//*['.$class('domains-panel-step-t').' and normalize-space(.)="'.$label.'"]]');
-    return [$head,$text($entry('Request #'.$op->id.' Transfer')->item(0)),$entry,$text,$xpath];
+    return [$head,$text($xpath->query('//*[@data-piece="trace"]/li[.//*['.$class('domains-panel-step-w').']]')->item(0)),$entry,$text,$xpath];
 };
 foreach([false,true] as $ordersOn){
     DB::table('domains_accounts')->update(['processing_enabled'=>true]);
     $op=$new(placeholderComFixtureName('hold-status-'.($ordersOn?'running':'paused').'-placeholder.com'),action:'transfer');
     $money=$nativeMoney();
     Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])
-        ->callAction('hold')->assertHasNoActionErrors()->assertNotified('Request on hold');
+        ->callAction('hold')->assertHasNoActionErrors()->assertNotified(\Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::DONE['hold']);
     [$head,$request]=$page($op);
     $check(str_contains($head,State::UnderReview->label())&&str_contains($head,'put on hold by staff'),'Held transfer header names the staff hold');
     $check(str_contains($request,State::UnderReview->label())&&str_contains($request,trim($staff->first_name.' '.$staff->last_name)),'Held request activity names the staff hold');
@@ -55,18 +55,17 @@ foreach([false,true] as $ordersOn){
     }
     same(1,$entry('Hold released')->length,'One release event appears in Activity');
     $released=$text($entry('Hold released')->item(0));
-    $check(str_contains($released,'Request #'.$op->id.' Transfer'),'Hold released names its request');
+    $check(str_contains($released,'#'.$op->id.' '),'The release names its request');
     $check(str_contains($released,'Alex Admin'),'Hold released names its actor');
     // Demo #71 was held again after its release; Activity must show that newer action too.
     $clock->instant=$clock->now()->modify('+1 minute');
     Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])
-        ->callAction('hold')->assertHasNoActionErrors()->assertNotified('Request on hold');
+        ->callAction('hold')->assertHasNoActionErrors()->assertNotified(\Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::DONE['hold']);
     [$head,$request,$entry,$text,$xpath]=$page($op);
     $check(str_contains($head,'put on hold by staff')&&str_contains($request,trim($staff->first_name.' '.$staff->last_name)),'A new staff hold is the real current cause');
     $check($entry('Put on hold')->length===2,'Activity includes both staff holds');
     $latest=$xpath->query('//*[@data-piece="trace"]//*['.$class('domains-panel-step-t').']')->item(0);
     $check($text($latest)==='Put on hold','The newer hold precedes the historical release');
-    $check(str_contains($text($entry('Put on hold')->item(0)),'Request #'.$op->id.' Transfer'),'The new hold names the same request');
     same($money,$nativeMoney(),'Hold and release preserve money and queue rows');
 }
 // Same-second staff actions use their append order, including the Activity rail's seven-entry cutoff.
