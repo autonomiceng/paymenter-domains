@@ -25,7 +25,7 @@ class ViewTld extends RecordDetailPage
             Action::make('set_up_sales')->label('Set up sales')->color('gray')->visible(SetUpSales::canAccess(...))
                 ->url(fn() => TldResource::getUrl('sales-setup', ['record' => $this->getRecord()->getKey()]))
                 ->extraAttributes(SetUpSales::openerAttributes()),
-            ...$this->tldActions(),
+            ...$this->tldActions(sellerRow:true),
         ];
     }
     protected function sections(): array

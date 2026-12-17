@@ -49,13 +49,13 @@ trait TldSalesPage
         return $out;
     }
     /** The head: the sales state once, and the one action that makes the TLD sellable as the primary button. A registrar
-     * fix sits on the Registrar for new orders row instead, and Start selling waits in More while it can't run. */
-    private function tldActions(): array
+     * fix sits on the Registrar for new orders row on pages that render it, and Start selling waits in More while it can't run. */
+    private function tldActions(bool $sellerRow=false): array
     {
         $fix=$this->headFix();$start=$this->startSellingAction()->color($fix===null?'primary':'gray');$blocked=$this->sales()['reason']===TldFacts::NO_SELLER;
         // Every sales action is always registered; visibility picks the one that shows.
         return [...($blocked?[]:[$start]),$this->settings()['override']->color($fix==='override'?'primary':'gray'),
-            Sheet::more([$fix==='seller'?null:$this->sellerAction(),$blocked?$start:null,$this->stopSellingAction()])];
+            Sheet::more([$sellerRow&&$fix==='seller'?null:$this->sellerAction(),$blocked?$start:null,$this->stopSellingAction()])];
     }
     /** The registrar choice, named for what it does now. The page keeps it, so the row button and More open one dialog. */
     public function sellerAction(): Action
