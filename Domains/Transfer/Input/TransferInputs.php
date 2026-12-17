@@ -186,11 +186,13 @@ final class TransferInputs
         $credit = FreshTransaction::run(function () use ($seed, $id): bool {
             $l = HoldingLocks::take($seed); $op = $l['operations']->firstWhere('id', $id);
             if ($op->state === 'rejected') { return $op->safe_code === 'transfer_code_timeout' && $op->funding_basis !== 'complimentary'; }
-            self::open($op, $l); $this->payment($op, $l);
+            // A claimed hold is past input editing (open), so requireClosable proves it instead.
+            $entered = !self::neverEntered($op); $close = $entered && $op->state === 'held' && $op->funding_basis === 'complimentary';
+            if (!$close) { self::open($op, $l); }
+            $this->payment($op, $l);
             $now = $this->clock->now();
             $deadline = self::deadline($op, $now);
-            $entered = !self::neverEntered($op);
-            if (!$deadline || $now < $deadline || $entered && ($op->state !== 'held' || $op->funding_basis !== 'complimentary')) { return false; }
+            if (!$deadline || $now < $deadline || $entered && !$close) { return false; }
             if ($entered) {
                 try { $prior = OperationTerminalProof::requireClosable($op, $l['domain'], $l['operations'], $now); } catch (\DomainException) { return false; }
                 ComplimentaryInvoices::require($op, $l); OperationTerminalProof::recordUnsent($op, $prior, $now);
