@@ -46,12 +46,12 @@ $plan=$product->plans()->create(['name'=>'1 year','type'=>'recurring','billing_p
 $order=Order::create(['user_id'=>$staff->id,'currency_code'=>'USD']);
 $service=Service::withoutEvents(static function()use($staff,$order,$product,$plan):Service {
     $s=Service::create(['user_id'=>$staff->id,'order_id'=>$order->id,'product_id'=>$product->id,'plan_id'=>$plan->id,'quantity'=>1,'price'=>'10.00','currency_code'=>'USD','status'=>'active']);
-    $s->properties()->create(['key'=>'domain','value'=>'reserve-share.com']);return $s;
+    $s->properties()->create(['key'=>'domain','value'=>'reserve-share-placeholder.com']);return $s;
 });
 $d=Domain::create(['server_id'=>$server->id,'registrar_key'=>'namesilo','account_fingerprint'=>$binding->fingerprint,'user_id'=>$staff->id,
-    'service_id'=>$service->id,'domain'=>'reserve-share.com','sld'=>'reserve-share','tld'=>'com','status'=>'active','provenance'=>'purchased','provider_expires_at'=>'2027-12-17','confirmed_revision'=>1,
+    'service_id'=>$service->id,'domain'=>'reserve-share-placeholder.com','sld'=>'reserve-share-placeholder','tld'=>'com','status'=>'active','provenance'=>'purchased','provider_expires_at'=>'2027-12-17','confirmed_revision'=>1,
     'snapshot'=>['checkout'=>['user_id'=>$staff->id,'service_id'=>$service->id,'order_id'=>$order->id,'product_id'=>$product->id,
-        'annual_plan_id'=>$plan->id,'name'=>'reserve-share.com','action'=>'register']]]);
+        'annual_plan_id'=>$plan->id,'name'=>'reserve-share-placeholder.com','action'=>'register']]]);
 $turn=static fn()=>app(HoldingObservationWork::class)->turn((object)['server_id'=>$server->id,'account_fingerprint'=>$binding->fingerprint],static fn()=>null);
 $work=static fn()=>HoldingObservationWork::current($d->fresh())->sole();
 for($i=0;$i<5;$i++){$ledger->reserve($binding);}
@@ -64,10 +64,20 @@ same(['getDomainInfo'],$GLOBALS['shareSent'],'Only the ownership read was sent')
 same([0,$due],[(int)$work()->tries,(int)$work()->due_at],'The refresh keeps its tries and due time');
 $observation=$d->fresh()->observation??[];
 same([false,false,false],[isset($observation['record_hold']),isset($observation['record_failure']),isset($observation['records'])],'No hold, failure or partial records are saved');
+// The share runs out after the turn's check and before the first read: the ownership read waits too, with no failure saved.
+DB::table('domains_enom_live_calls')->update(['used'=>4]);DB::table('domains_observation_work')->update(['lease_until'=>0]);$GLOBALS['shareSent']=[];
+$raced=false;$race=static function()use(&$raced):void {
+    if(!$raced&&DB::table('domains_observation_work')->whereNotNull('claim')->exists()){DB::table('domains_enom_live_calls')->update(['used'=>5]);$raced=true;}
+};
+same('read_deferred',app(HoldingObservationWork::class)->turn((object)['server_id'=>$server->id,'account_fingerprint'=>$binding->fingerprint],$race),'A refresh refused at its first read waits');
+same([true,[],0,$due],[$raced,$GLOBALS['shareSent'],(int)$work()->tries,(int)$work()->due_at],'Nothing is sent and the refresh keeps its tries and due time');
+$observation=$d->fresh()->observation??[];
+same([false,false],[isset($observation['record_hold']),isset($observation['record_failure'])],'No hold or failure is saved');
 // The same scope holds every background send, and reads outside it keep the rest of the cap.
 DB::table('domains_enom_live_calls')->update(['used'=>4]);$GLOBALS['shareSent']=[];
-BackgroundReads::run($binding,static function()use($balance):void {$balance();$balance();});
-same(['getAccountBalance'],$GLOBALS['shareSent'],'A background read group stops sending at the share');
+$deferred=false;
+try{BackgroundReads::run($binding,static function()use($balance):void {$balance();$balance();});}catch(\Paymenter\Extensions\Servers\Domains\Services\ReadDeferred){$deferred=true;}
+same([true,['getAccountBalance']],[$deferred,$GLOBALS['shareSent']],'A background read group stops sending at the share and waits');
 same(5,$ledger->usage($binding)['used'],'The refused read reserves nothing');
 // Checkout, staff Sync now and renewals read outside the background scope.
 $balance();

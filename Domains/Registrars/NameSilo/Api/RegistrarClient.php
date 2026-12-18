@@ -38,9 +38,11 @@ final class RegistrarClient implements \JsonSerializable
             // Transfer polling accounts for this refusal outside the physical read scope.
             if ($deferOnReservationLimit) { throw new LiveReservationLimit; }
             return new RegistrarResult(Outcome::Unknown, replyState: ReplyState::NotSent);
-        } catch (ReadRefusal) {
-            // ReadNotSent, or a deferral such as a used-up daily read share: nothing left the host.
+        } catch (ReadNotSent) {
             return new RegistrarResult(Outcome::Unknown, replyState: ReplyState::NotSent);
+        } catch (ReadRefusal $deferred) {
+            // Any other local refusal, such as a used-up daily read share, is the caller's deferral.
+            throw $deferred;
         } catch (\Throwable) {
             // Do not retain/chain errors, raw response, URL or transport diagnostic text.
         }
