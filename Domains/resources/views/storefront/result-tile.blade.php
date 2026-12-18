@@ -14,7 +14,7 @@
     };
     // The button is named by its action, shown under the name; its price, renewal, term and Test tag are read after it.
     $id = 'domains-tile-'.str_replace('.', '-', $result['domain']);
-    $test = $result['testEnvironment'] ?? false;
+    $test = \Paymenter\Extensions\Servers\Domains\Services\Storefront::tagged($result, $testEnvironment ?? false);
 @endphp
 <li class="domains-tile" data-domains-result data-register-tile data-domain="{{ $result['domain'] }}" data-state="{{ $result['status'] }}" @unless ($shown) aria-hidden="true" @endunless>
 @if ($shown)

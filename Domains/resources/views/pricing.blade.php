@@ -14,7 +14,6 @@
     $transferHasState = collect($rows)->contains(static fn ($row) => !$online($row));
     // Not for sale is a state with its hollow gray mark, never bare words.
     $notForSale = fn (?string $reason = null) => \Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value::state(\Paymenter\Extensions\Servers\Domains\Presentation\State::NotForSale, \Paymenter\Extensions\Servers\Domains\Presentation\Reader::Customer, $reason);
-    // Every test TLD keeps its Test tag, on mixed and all-test pages alike.
     // A price staff haven't set is Not set, with what to do (DESIGN.md glossary): not a failed read.
     $askFirst = \Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value::state(\Paymenter\Extensions\Servers\Domains\Presentation\State::NotSet, \Paymenter\Extensions\Servers\Domains\Presentation\Reader::Customer, \Paymenter\Extensions\Servers\Domains\Presentation\Missing::ASK_FIRST);
 @endphp
@@ -59,7 +58,7 @@
                     <tbody id="domains-price-rows">
                         @foreach ($rows as $row)
                             <tr data-tld="{{ $row['tld'] }}">
-                                <th scope="row" class="domains-domain domains-mono">.{{ $row['tld'] }}@if ($row['testEnvironment'] ?? false){{ \Paymenter\Extensions\Servers\Domains\Support\DemoData::label(false, true) }}@endif</th>
+                                <th scope="row" class="domains-domain domains-mono">.{{ $row['tld'] }}@if (\Paymenter\Extensions\Servers\Domains\Services\Storefront::tagged($row, $testEnvironment)){{ \Paymenter\Extensions\Servers\Domains\Support\DemoData::label(false, true) }}@endif</th>
                                 <td class="domains-end domains-num" data-label="First year">@if (($row['register'] ?? null) !== null){{ $row['register'] }}@else<span data-not-for-sale>{{ $notForSale() }}</span>@endif</td>
                                 <td class="domains-end domains-num" data-label="Renewal">@if ($row['renew']){{ $row['renew'] }}@else{{ $askFirst }}@endif</td>
                                 <td @class(['domains-end domains-num' => $online($row)]) data-label="Transfer">@include('domains::storefront.transfer-price')</td>

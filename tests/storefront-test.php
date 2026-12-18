@@ -110,7 +110,8 @@ activeFixtureSeller($fixturePorts,'com',(int)\Paymenter\Extensions\Servers\Domai
 same('$9.00', $store->endings()[0]['register'], 'Switched selected seller table');
 activeFixtureSeller($fixturePorts,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[0]->server_id, true, true);
 $result = $check('EXAMPLE.COM.')->getData(true);
-same(1, storefrontDom($result['html'])->query('//li[@data-domains-result]//*[normalize-space(text()[1])="Test"]')->length, 'Checked test result carries its Test tag');
+// Every TLD on sale is Test here, so the store notice says so once and the checked result carries no tag of its own.
+same(0, storefrontDom($result['html'])->query('//li[@data-domains-result]//*[normalize-space(text()[1])="Test"]')->length, 'Checked result in an all-Test store has no Test tag');
 same('available', $result['status'], 'Canonical ordinary explicit false premium gets offer');
 expect(str_contains($result['html'], 'name="action" value="register"'), 'Offer is a neutral CSRF/form-key POST');
 foreach (['enom', 'namesilo', 'fingerprint', 'wholesale', 'server_id', 'account-'] as $secret) {
@@ -209,7 +210,7 @@ foreach ([$user, $other] as $actor) {
     same($guest, $controller->check($req(['domain' => 'private-placeholder.com', '_request_key' => $key], user: $actor))->getData(true), 'Cross-owner/held record privacy');
 }
 same($before, $reads->calls, 'Reservations never trigger provider lookup or disclose holding state');
-same(1, storefrontDom($guest['html'])->query('//li[@data-domains-result]//*[normalize-space(text()[1])="Test"]')->length, 'Reserved result uses the public selected seller’s Test tag');
+same(0, storefrontDom($guest['html'])->query('//li[@data-domains-result]//*[normalize-space(text()[1])="Test"]')->length, 'Reserved result follows the all-Test store: no tag of its own');
 // Change only the private holder environment: its existence must not affect a public test label.
 $holdingAccount = Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $tlds[1]->server_id)->firstOrFail();
 $holdingEnvironment = $holdingAccount->environment;

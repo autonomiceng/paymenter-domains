@@ -19,7 +19,8 @@
 @if ($https)
 @php
     $endings = collect($https)->pluck('tld.tld')->unique()->map(fn ($tld) => '.'.$tld);
-    $tests = collect(app(Storefront::class)->endings())->pluck('testEnvironment', 'tld');
+    $store = app(Storefront::class); $mode = $store->testMode();
+    $tests = collect($store->endings())->mapWithKeys(fn ($row) => [$row['tld'] => Storefront::tagged($row, $mode)]);
 @endphp
 @include('domains::partials.styles')
 <section class="domains" wire:key="domains-https">

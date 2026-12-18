@@ -134,6 +134,12 @@ class Storefront
         return $rows;
     }
 
+    /** The store's Test mode for its one notice: true when every TLD on sale uses a test registrar, 'some' when only some do. */
+    public function testMode(): bool|string { return $this->testEnvironment($this->endings()); }
+
+    /** A row's own Test tag shows only where its mode differs from the store's: in a mixed store (Test mode ruling, Dec 17). */
+    public static function tagged(?array $row, bool|string $mode): bool { return ($row['testEnvironment'] ?? false) && $mode === 'some'; }
+
     public function testEnvironment(array $rows): bool|string
     {
         $tests = count(array_filter($rows, static fn ($row) => $row['testEnvironment'] ?? false));

@@ -53,7 +53,7 @@ final class StorefrontController extends Controller
         $query = $sld === null ? $raw : ($preferred === $first ? $sld : $sld.'.'.$preferred);
         return view('domains::search', ['endings' => $endings, 'transfersOffered' => $transfersOffered, 'name' => $raw, 'query' => $query, 'preferred' => $preferred,
             'sld' => $sld, 'error' => $error, 'notice' => $notice, 'results' => $results,
-            'replace' => $this->lines()->find($request->query('replace')), 'guest' => !$request->user(), 'testEnvironment' => $this->storefront->testEnvironment($endings), 'checkKey' => FormKeys::issue($request, 'search')]);
+            'replace' => $this->lines()->find($request->query('replace')), 'guest' => !$request->user(), 'testEnvironment' => $this->storefront->testMode(), 'checkKey' => FormKeys::issue($request, 'search')]);
     }
 
     public function searchAlias(Request $request)
@@ -64,7 +64,7 @@ final class StorefrontController extends Controller
     public function pricing(Request $request)
     {
         $rows = $this->storefront->endings();
-        return view('domains::pricing', ['rows' => $rows, 'guest' => !$request->user(), 'testEnvironment' => $this->storefront->testEnvironment($rows)]);
+        return view('domains::pricing', ['rows' => $rows, 'guest' => !$request->user(), 'testEnvironment' => $this->storefront->testMode()]);
     }
 
     /** One request per search: `names` lists its rows as {domain, term, tile}, in page order. A lone `domain` checks one name. */
@@ -116,7 +116,7 @@ final class StorefrontController extends Controller
                     'renew' => MoneyDisplay::charge($facts->renewal), 'term' => $term, 'action' => $replace['action']];
             }
         }
-        return ['status' => 'in_cart', 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'replace' => $replace, 'tile' => $tile])->render()];
+        return ['status' => 'in_cart', 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'replace' => $replace, 'tile' => $tile, 'testEnvironment' => $this->storefront->testMode()])->render()];
     }
 
     /** One row's JSON body and status: its result, or the failure check() would have reported for it. */
@@ -137,7 +137,7 @@ final class StorefrontController extends Controller
             $result['price'] = $result['terms'][$result['term']];
         }
         // The ending asked for is not sold: every row is another name, and its button says so.
-        return [['status' => $result['status'], 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'replace' => $replace,
+        return [['status' => $result['status'], 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'replace' => $replace, 'testEnvironment' => $this->storefront->testMode(),
             'instead' => $request->boolean('instead'), 'tile' => !empty($row['tile'])])->render()], 200];
     }
 
