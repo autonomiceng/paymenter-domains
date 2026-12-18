@@ -56,6 +56,8 @@ final class StaffReviewHistory
         $by=$action==='engine_hold' ? 'System' : (is_string($entry['actor_name']??null)&&$entry['actor_name']!=='' ? $entry['actor_name'] : 'Staff');
         // Actions without a reason field record their own name; that repeats the event, so it is not shown.
         $reason=$action==='engine_hold' ? Labels::reason($entry['reason']??null,$op->funding_basis==='complimentary') : ($entry['reason']??null);
+        // Contact details that went to NameSilo with no reply were sent, so that hold is not "Not sent".
+        if ($action==='engine_hold'&&($entry['reason']??null)===ContactProfileHold::CODE&&ContactProfileHold::sentUnanswered($op)) { $reason=ContactProfileHold::SENT_UNANSWERED; }
         $actionName=$contactUpdate?'Use updated account details':($confirmDomain?'Confirm '.$op->domain->domain:(StaffOperationReview::ACTIONS[$action]??null));
         $sub=is_string($reason)&&$reason!==''&&$reason!==$actionName&&(!$confirmDomain||$reason!=='Confirm order') ? $reason : null;
         if ($action==='engine_hold'&&$op->safe_code===ContactProfileHold::CODE&&($entry['reason']??null)===$op->safe_code) { $sub=null; }

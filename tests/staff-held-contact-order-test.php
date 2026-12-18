@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\{Auth,Cache,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\{ListOperations,ViewOperation};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{NavigationCount,OperationActions,RequestFacts,RequestRows};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{NavigationCount,OperationActions,RequestFacts,RequestRows,StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -490,6 +490,7 @@ same(['held',ContactProfileHold::CODE,'uncertain',null],[$held->state,$held->saf
 same([$before[0]+2,$before[1],$before[3]+1],[$sent->contactAdd,$sent->registerDomain,$sent->lists],'The retry looked for the contact once, sent one more contact request and no purchase');
 same(ContactProfileHold::RETRIED_UNANSWERED,ContactProfileHold::releaseBlocked($held),'Staff see that the retry happened');
 same('refund',RequestFacts::notice($held)['action']??null,'Cancel and refund is the primary step');
+Auth::setUser($costStaff);same('Not charged yet',RequestFacts::for($held->fresh())['cost']??null,'A held order that bought nothing shows no cost to read');Auth::setUser($staff);
 $clock->instant=$clock->now()->modify('+2 days');
 expect(!ContactStepRetries::readmit($held->id,$clock),'There is no second retry');
 DB::transaction(static function()use($held,$clock):void {
@@ -502,6 +503,8 @@ $run($held->fresh(),'refund');
 same(['rejected','original_payment',$before[0]+2,$before[1],$before[2]+1],[$held->fresh()->state,MoneyFacts::returnOf($held->fresh())['to']??null,
     $sent->contactAdd,$sent->registerDomain,MoneyReceiptGateway::$sends],'Cancel and refund returns the payment once; two contact requests and no purchase');
 expect($notice->fresh()->read_at!==null,'The bell notice clears once the order is cancelled');
+same([ContactProfileHold::SENT_UNANSWERED],array_column(array_filter(StaffReviewHistory::rows($held->fresh()),fn($r)=>$r['event']==='Back on hold'),'sub'),
+    'History says the contact details were sent with no reply, not that nothing was sent');
 echo "An unanswered contact step retries once, then can be cancelled and refunded.\n";
 
 // NameSilo made the contact but its reply was lost: the retry adopts it, sends no second contactAdd and buys once.

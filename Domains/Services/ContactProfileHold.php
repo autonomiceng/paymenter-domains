@@ -23,6 +23,8 @@ final class ContactProfileHold
     public const RETRY_UNANSWERED='NameSilo did not confirm the contact step, so the system retries it once.';
     public const RETRY_WAITS_FOR_ORDERS='NameSilo did not confirm the contact step, so the system retries it after Orders are back on.';
     public const RETRIED_UNANSWERED='NameSilo did not confirm the contact step after one automatic retry, and nothing was bought.';
+    /** A hold's history line once its contact details went to NameSilo with no reply; nothing was bought. */
+    public const SENT_UNANSWERED='Contact details sent to NameSilo with no reply. Nothing was bought.';
     public const UNANSWERED_REFUND='Nothing was bought.';
     /** A saved step cannot be reopened or send different details. The offer and writer give the same cause. */
     public static function releaseBlocked(Operation $op): ?string
@@ -132,6 +134,13 @@ final class ContactProfileHold
     public static function unanswered(Operation $op): bool
     {
         return self::purchaseUnsent($op)&&self::boundRow($op,false)?->state()==='uncertain';
+    }
+
+    /** The order's latest contactAdd left and got no reply, whatever happened to the order after. */
+    public static function sentUnanswered(Operation $op): bool
+    {
+        try { return self::row($op, false)?->state() === 'uncertain'; }
+        catch (\Illuminate\Database\QueryException|\DomainException) { return false; }
     }
 
     /** The held order's unanswered step still has its one automatic retry (ContactStepRetries). Staff Release stays refused. */
