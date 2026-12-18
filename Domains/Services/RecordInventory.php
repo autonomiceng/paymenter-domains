@@ -59,7 +59,7 @@ final class RecordInventory
         foreach (self::SETTINGS as $kind) {
             $f=is_array($settings)?($settings[$kind]??[]):[];
             $out[$kind]=is_array($f)&&in_array($f['state']??null,['complete','partial','unknown'],true)&&is_array($f['facts']??null)
-                ? array_intersect_key($f,array_flip(['state','facts','at','last_good'])):['state'=>'unknown','facts'=>[]];
+                ? array_intersect_key($f,array_flip(['state','facts','at','last_good','profile_stamp'])):['state'=>'unknown','facts'=>[]];
         }
         return $out;
     }

@@ -4,10 +4,11 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 require __DIR__.'/bootstrap.php';
+use App\Models\Role;
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol;
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{CorrectionWork,ManagementEvidence};
+use Paymenter\Extensions\Servers\Domains\Services\{CorrectionWork,LiveReservations,ManagementEvidence};
 expect(method_exists(ManagementProtocol::class,'useReservation'),'Management needs its own pre-seal reservation scope');
 $transferEnvironment=Environment::Live;
 require __DIR__.'/Support/management-namesilo.php';require __DIR__.'/Support/namesilo-write-wire.php';$ms->live=true; // Live keeps every call on the batch route.
@@ -15,6 +16,11 @@ require __DIR__.'/Support/management-namesilo.php';require __DIR__.'/Support/nam
 $legacyTransferExchange=$exchange;$exchange=static fn($origin,$cmd,$p,$ms)=>$legacyTransferExchange(str_replace('https://www.namesilo.com','https://ote.namesilo.com',$origin),$cmd,$p,$ms);
 $money=static function():array {return array_map(static fn($t)=>DB::table($t)->orderBy('id')->get()->toJson(),['invoices','invoice_items','invoice_transactions','credits','jobs','failed_jobs']);};
 $physicalWrites=static fn()=>array_values(array_filter($GLOBALS['nsPhysical'],static fn($c)=>AdmittedTransport::feature($c)!=='catalogue'));
+$staff=commerceUser();
+$staff->update(['role_id'=>Role::create(['name'=>'Domain management','permissions'=>['admin.domains.manage']])->id]);
+$callCounts=static function () use (&$binding): array {
+    return (new LiveReservations(new NameSiloLiveReservationPolicy))->dailyCalls($binding)['consumers'];
+};
 foreach(['unlock','nameservers','email','unsent','lost','cap','off','drift','interactive'] as $mode){
     [$d,,$original]=$holding('admitted-'.$mode);$ms->route='apibatch';$transport=nsWriteTransport($binding,$clock);
     $driver=new Management($binding,$transport->exchange());$driver->useReservation($transport->reservation);
@@ -22,12 +28,12 @@ foreach(['unlock','nameservers','email','unsent','lost','cap','off','drift','int
     $GLOBALS['nsReply']=static fn($c,$p)=>$managementExchange('https://ote.namesilo.com/apibatch',$c,$p,25000);
     $action=in_array($mode,['email','lost'],true)?'auth_code_email':($mode==='nameservers'?'nameservers':'lock');
     $payload=$action==='lock'?['locked'=>false]:($action==='nameservers'?['nameservers'=>['ns3.example.net','ns4.example.net']]:[]);
-    $op=$management->request($user,$d->id,$action,$payload,$key(),$driver);$GLOBALS['nsOperation']=$op->id;
+    $op=$management->request($mode==='nameservers'?$staff:$user,$d->id,$action,$payload,$key(),$driver);$GLOBALS['nsOperation']=$op->id;
     foreach(['server_id','account_fingerprint'] as $field){
         $foreign=clone $op;$foreign->$field=$field==='server_id'?$op->server_id+1:str_repeat('a',64);$entered=false;
         commerceReject(fn()=>$driver->withinReservation($foreign,static function()use(&$entered){$entered=true;}));same(false,$entered,'Foreign '.$field.' cannot enter management reservation');
     }
-    $before=nsUsage($binding);$financial=$money();
+    $before=nsUsage($binding);$beforeCounts=$callCounts();$financial=$money();
     if($mode==='unsent'){config(['domains.provider_send_guard'=>static function():void {
         if(\Paymenter\Extensions\Servers\Domains\Models\Operation::findOrFail($GLOBALS['nsOperation'])->managementAttempt()?->sealed()){throw new \RuntimeException('Synthetic prewire refusal');}
     }]);}
@@ -41,6 +47,8 @@ foreach(['unlock','nameservers','email','unsent','lost','cap','off','drift','int
         same('succeeded',$result->state,'Exact fresh readback/ack completes admitted '.$mode.':'.$result->state.':'.$result->safe_code);
         same([match($mode){'unlock'=>'domainUnlock','nameservers'=>'changeNameServers','email'=>'retrieveAuthCode'}],$physicalWrites(),'Exactly one correctly mapped mutation');
         same($before['used']+3,nsUsage($binding)['used'],'Prepare, separately reserved mutation, and readback each counted once');
+        $consumer=$mode==='nameservers'?'Staff management':'Customer management';
+        same(($beforeCounts[$consumer]??0)+3,$callCounts()[$consumer]??0,'Management attributes preparation, send, and readback to the requesting actor');
     }elseif($mode==='unsent'){
         same(['held','management_definitely_unsent'],[$result->state,$result->safe_code],'Unconsumed local grant retains strict unsent management evidence');
         same(true,$result->managementAttempt()->sealed(),'Unsent management keeps seal');expect(ManagementEvidence::idle($result),'Proven unsent nonfinancial work cannot block renewal');same([],$physicalWrites(),'Local refusal has zero mutation');

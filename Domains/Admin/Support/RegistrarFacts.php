@@ -183,8 +183,9 @@ final class RegistrarFacts
         if ($account->registrar_key === 'namesilo') {
             $counts = self::nameSiloCalls($account);
             if ($counts === null) { return ['value'=>null, 'tone'=>null, 'sub'=>"Couldn't read our call count or limit.", 'help'=>null]; }
-            return ['value'=>number_format($counts['used']).' of '.number_format($counts['limit']), 'tone'=>null,
-                'sub'=>$counts['used'] >= $counts['limit'] ? 'Limit reached. Resets at midnight UTC.' : null, 'help'=>null];
+            $full = $counts['used'] >= $counts['limit'];
+            return ['value'=>number_format($counts['used']).' of '.number_format($counts['limit']), 'tone'=>$full?'danger':null,
+                'sub'=>$full ? 'Limit reached. Resets at midnight UTC.' : null, 'help'=>null];
         }
         if ($account->registrar_key!=='enom') { return null; }
         if ($account->environment==='live') {

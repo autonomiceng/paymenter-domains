@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\LiveReservationLim
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,LiveReservationPolicy};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,Money};
-use Paymenter\Extensions\Servers\Domains\Models\Account;
+use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema;
 
 /** Daily UTC call and spend reservations for admitted registrar requests. */
@@ -25,6 +25,15 @@ final class LiveReservations
         finally { self::$consumer = $prior; }
     }
     public function __construct(private readonly LiveReservationPolicy $policy,private readonly Environment $environment=Environment::Live) {}
+
+    public static function forManagement(Operation $op, \Closure $work, bool $reviewed = false): mixed
+    {
+        // RuntimePorts already attributes corrections to their purchase.
+        $attributed = self::$consumer !== null && self::$consumer !== CallConsumer::Other;
+        if ($op->registrar_key !== 'namesilo' || (!$reviewed && $attributed)) { return $work(); }
+        $owner = !$reviewed && ($op->policy['management']['reason'] ?? null) === 'owner_request';
+        return self::forConsumer($owner ? CallConsumer::CustomerManagement : CallConsumer::StaffManagement, $work);
+    }
 
     private static function key(string $provider,#[\SensitiveParameter] string $identity,Environment $environment=Environment::Live): string
     {

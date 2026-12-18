@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptToken, OperationAttempts, ReadToken, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountMoneyHolds, AccountSpendingHolds, DepartureChecks, EntryDeadline, FreshTransaction, InvoiceMoney,
-    ManagementEvidence, OperationClaims, OwnedDomains, ReadDeferred, Runtime, WriteFeatures, WriteHeld};
+    LiveReservations, ManagementEvidence, OperationClaims, OwnedDomains, ReadDeferred, Runtime, WriteFeatures, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
@@ -47,8 +47,9 @@ final class DomainManagement
         $seconds = max(1, min($limit, $seconds ?? $limit));
         if (!ManagementSequence::prepare($id, $this, $driver, $origin, $this->clock->now(), $seconds)) { return Operation::findOrFail($id); }
         try {
-            return $driver->withinReservation(Operation::findOrFail($id), fn(int $refusals)=>EntryDeadline::run($this->clock,
-                fn ($deadline) => $this->runEntered($id, $driver, $origin, $deadline, $refusals), $seconds));
+            $op = Operation::findOrFail($id);
+            return LiveReservations::forManagement($op, fn () => $driver->withinReservation($op, fn (int $refusals) =>
+                EntryDeadline::run($this->clock, fn ($deadline) => $this->runEntered($id, $driver, $origin, $deadline, $refusals), $seconds)));
         } catch (WriteHeld $e) {
             return $e->reason === 'write_acceptance_required' ? Operation::findOrFail($id) : throw $e;
         }

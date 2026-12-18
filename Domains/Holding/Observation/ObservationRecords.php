@@ -22,7 +22,7 @@ final class ObservationRecords
             $family = $prior[$group][$kind] ?? [];
             if (($family['state'] ?? null) === 'complete' && empty($family['read_failed']) && empty($d->observation['discovery_due'][$kind])
                 && strtotime($family['at'] ?? '') > $now->getTimestamp() - 604800) {
-                $fresh[] = $kind;
+                $fresh[$kind] = $family['profile_stamp'] ?? true;
             }
         }
         return $fresh;

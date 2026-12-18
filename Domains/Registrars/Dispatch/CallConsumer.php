@@ -14,6 +14,8 @@ enum CallConsumer: string
     case Transfer = 'Transfer';
     case Catalogue = 'Catalogue';
     case Staff = 'Staff';
+    case CustomerManagement = 'Customer management';
+    case StaffManagement = 'Staff management';
     case Balance = 'Scheduled balance check';
     case Other = 'Other';
 

@@ -35,7 +35,14 @@ final class ObservationReader extends Management
         if (!$this->records||($ns!==null&&!$records)) { $out['not_applicable']=['dns','ds']; }
         $flags=array_intersect_key($facts,array_flip(['locked','privacy','auto_renew']));
         $out['settings']['flags']=['state'=>in_array(null,$flags,true)?'partial':'complete','facts'=>$flags];
-        $out['retained_discovery'] = $c->retainDiscovery;
+        $ids = array_map(static function (string $wire) use ($facts): ?string {
+            $id = $facts['contact_ids'][$wire] ?? null;
+            return is_int($id) || is_string($id) ? (string) $id : null;
+        }, ['registrant'=>'registrant','admin'=>'administrative','tech'=>'technical','auxbilling'=>'billing']);
+        $stamp = hash('sha256', json_encode($ids, JSON_THROW_ON_ERROR));
+        $retain = $c->retainDiscovery;
+        if (($retain['contacts'] ?? null) !== $stamp) { unset($retain['contacts']); }
+        $out['retained_discovery'] = array_keys($retain);
         $family='dns';
         try {
             if ($records) {
@@ -49,7 +56,7 @@ final class ObservationReader extends Management
                 if ($out['ds']['state']!=='complete') { throw new \DomainException('DS incomplete.'); }
             }
             $family='glue';
-            if (!in_array('glue', $c->retainDiscovery, true)) {
+            if (!isset($retain['glue'])) {
                 try {
                     $reply=self::reply(Glue::preserveAddresses($this->read($r,$c,'listRegisteredNameServers',['domain'=>$r->name])),'listRegisteredNameServers');
                     // NameSilo omits hosts on a successful empty list. Management reads still require an explicit list.
@@ -57,12 +64,9 @@ final class ObservationReader extends Management
                 } catch (ReadRefusal $e) { throw $e; }
                 catch (\Throwable $e) { $out['failure_code']=ReadFailure::code($e);$out['failure_detail']=ReadFailure::detail($e);$out['failed_family']=$family; }
             }
-            if (in_array('contacts', $c->retainDiscovery, true)) { return $out; }
-            $family='contacts';$roles=['registrant'=>'registrant','admin'=>'administrative','tech'=>'technical','auxbilling'=>'billing'];
-            $contacts=[];$cache=[];
-            foreach ($roles as $role=>$wire) {
-                $id=$facts['contact_ids'][$wire]??null;
-                if (is_int($id)) { $id=(string)$id; }
+            if (isset($retain['contacts'])) { return $out; }
+            $family='contacts';$contacts=[];$cache=[];
+            foreach ($ids as $role=>$id) {
                 if (!is_string($id)||!preg_match('/^[1-9][0-9]{0,19}$/D',$id)) { continue; }
                 if (!isset($cache[$id])) {
                     $cache[$id] = $this->profile($r, $c, $id);
@@ -76,7 +80,7 @@ final class ObservationReader extends Management
                     if (trim($contact[$field])==='') { throw new \DomainException('Contacts incomplete.'); }
                 }
             }
-            $out['settings']['contacts']['state']='complete';
+            $out['settings']['contacts']=['state'=>'complete', 'facts'=>['contacts'=>$contacts], 'profile_stamp'=>$stamp];
         } catch (ReadRefusal $e) { throw $e; }
         catch (\Throwable $e) { if (!isset($out['failure_code'])) { $out=[...$out,'failure_code'=>ReadFailure::code($e),'failure_detail'=>ReadFailure::detail($e),'failed_family'=>$family]; } }
         return $out;
