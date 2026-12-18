@@ -76,7 +76,8 @@ final class ObservationProjection
             // Drift is diagnostic; confirmed expiry and the billing anchor never follow observations.
             $p['drift']=$facts->owned!==true||$facts->providerAutoRenew!==false
                 || ($facts->expiry!==null&&$d->provider_expires_at!==null&&substr($facts->expiry->value,0,10)!==$d->provider_expires_at->format('Y-m-d'));
-            if (!$p['drift']) { ReadNotices::clear($d,ReadNotices::DRIFT); }
+            // An unknown expiry cannot settle an expiry mismatch, so the warning stays unread until a read reports one.
+            if (!$p['drift']&&($facts->expiry!==null||$d->provider_expires_at===null)) { ReadNotices::clear($d,ReadNotices::DRIFT); }
             if ($facts->owned===true&&!$p['drift']&&isset($p['followup'])&&$p['followup']['generation']===$d->authority_generation&&$p['followup']['reads']<3) {
                 $p['followup']['reads']++; $p['followup']['state']=$p['followup']['reads']>=3?'observed':'pending';
             }

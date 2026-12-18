@@ -192,13 +192,21 @@ $page->call('pollManagement')->assertSee('Sync needs a check')->assertDontSee('S
 same('Sync needs a check',SyncDomainRecords::result($d->fresh())['title'],'Unresolved registrar facts cannot claim Domain synced');
 expect(!str_contains($page->html(),'wire:poll.'),'Unresolved outcome stops pending progress');
 $check=App\Models\Notification::where('title','Sync needs a check')->where('url',route('filament.admin.resources.domains.view',['record'=>$d->id]))->sole();
-$observation->expiryYears=null;$clock->instant=$clock->now()->modify('+61 seconds');same('refreshed',$observer->run($d->id),'The registrar facts match the saved domain again');
+// An owned read with no expiry cannot settle the expiry mismatch.
+$observation->fault='no_expiry';$clock->instant=$clock->now()->modify('+61 seconds');$observer->run($d->id);
+same(null,$d->fresh()->observation['facts']['expiry']??null,'The registrar read reported no expiry');
+same(null,$check->fresh()->read_at,'A read without an expiry leaves Sync needs a check unread');
+$observation->fault='';$observation->expiryYears=null;$clock->instant=$clock->now()->modify('+61 seconds');same('refreshed',$observer->run($d->id),'The registrar facts match the saved domain again');
 expect($check->fresh()->read_at!==null,'A later complete read without the mismatch marks Sync needs a check read');
 // The inbox update runs after the read is saved, so its failure cannot turn a saved refresh into a failed sync.
 App\Models\Notification::whereKey($check->id)->update(['read_at'=>null]);$inboxDown=true;
-DB::connection()->beforeExecuting(static function(string $sql)use(&$inboxDown):void{if($inboxDown&&str_starts_with($sql,'update "notifications"')){throw new RuntimeException('Inbox unavailable.');}});
-$clock->instant=$clock->now()->modify('+61 seconds');same(true,SyncDomainRecords::enqueue($actor->id,$d->fresh()),'Manual sync queues while the inbox cannot be updated');
+$inboxFailures=0;
+DB::connection()->beforeExecuting(static function(string $sql)use(&$inboxDown,&$inboxFailures):void{if($inboxDown&&str_starts_with($sql,'update "notifications"')){$inboxFailures++;throw new RuntimeException('Inbox unavailable.');}});
+$clock->instant=$clock->now()->modify('+61 seconds');$syncedBefore=$d->fresh()->last_synced_at;
+same(true,SyncDomainRecords::enqueue($actor->id,$d->fresh()),'Manual sync queues while the inbox cannot be updated');
 Artisan::call('queue:work',['--stop-when-empty'=>true,'--sleep'=>0,'--tries'=>1]);$inboxDown=false;
+expect($inboxFailures>0,'The inbox update was attempted and failed');
+expect($d->fresh()->last_synced_at>$syncedBefore,'The worker saved the refresh before the inbox update');
 same(['Domain synced',null],[SyncDomainRecords::result($d->fresh())['title']??null,$check->fresh()->read_at],'An inbox write failure leaves the saved refresh reported');
 // Unreadable saved observation must not block queueing or hide the sync result.
 $raw=DB::table('domains_domains')->where('id',$d->id)->value('observation');
