@@ -180,6 +180,12 @@ final class RegistrarFacts
     /** Each Enom login shares our saved cap; TEST uses a 24-hour window and Live resets at UTC midnight. @return ?array{value:?string,tone:?string,sub:?string,help:?string} */
     public static function calls(Account $account): ?array
     {
+        if ($account->registrar_key === 'namesilo') {
+            $counts = self::nameSiloCalls($account);
+            if ($counts === null) { return ['value'=>null, 'tone'=>null, 'sub'=>"Couldn't read our call count or limit.", 'help'=>null]; }
+            return ['value'=>number_format($counts['used']).' of '.number_format($counts['limit']), 'tone'=>null,
+                'sub'=>$counts['used'] >= $counts['limit'] ? 'Limit reached. Resets at midnight UTC.' : null, 'help'=>null];
+        }
         if ($account->registrar_key!=='enom') { return null; }
         if ($account->environment==='live') {
             try {
@@ -198,6 +204,17 @@ final class RegistrarFacts
         return ['value'=>number_format($u['day']).' of '.number_format($u['day_limit']),'tone'=>$full?'danger':null,'sub'=>$off?EnomTestSendLimit::facts($uid):($full?'Limit reached. Try again later.':null),
             'help'=>'Our test send limit allows '.$u['day_limit'].' requests per login per 24-hour window and '.$u['minute_limit'].' per minute. Failed requests count too. Transfer checks stop at '.intdiv($u['day_limit'],2).' total requests to leave room for checkout and other work.'];
     }
+    public static function nameSiloCalls(Account $account): ?array
+    {
+        try {
+            $binding = AccountBindings::binding($account);
+            $policy = \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers::reservations($binding);
+            $calls = (new \Paymenter\Extensions\Servers\Domains\Services\LiveReservations($policy, $binding->environment))->dailyCalls($binding);
+            foreach (['commands', 'consumers'] as $group) { arsort($calls[$group]); }
+            return [...$calls, 'limit'=>$policy->limits($binding)['daily_call_cap']];
+        } catch (\Exception) { return null; }
+    }
+
     /** When the registrar's prices were last read, as a timestamp. */
     public static function lastSync(int $server): ?int
     {

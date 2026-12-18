@@ -74,7 +74,9 @@ final readonly class OfferAdmission
                     $context = new RequestContext($b,
                         RequestOrigin::Interactive, $deadline,
                         new RequestBudget(3), $clock, Runtime::limiter());
-                    $result = $driver instanceof AcquisitionPriceReader ? $driver->acquisitionQuote($q, $context) : $driver->quote($q, $context);
+                    $result = \Paymenter\Extensions\Servers\Domains\Services\LiveReservations::forConsumer(
+                        \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Cart,
+                        fn () => $driver instanceof AcquisitionPriceReader ? $driver->acquisitionQuote($q, $context) : $driver->quote($q, $context));
                     $batch->remainingMilliseconds();
                     $fresh = Cost::advisory($result, $b, $q, $ending, $clock->now());
                     if ($clock->now() >= $deadline) { throw new CheckoutRefreshTimeout; }

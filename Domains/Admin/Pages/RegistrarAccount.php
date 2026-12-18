@@ -213,7 +213,17 @@ class RegistrarAccount extends DetailPage
     private function activityRows(Server $s, Account $a): array
     {
         $rows = [];
-        if ($calls = RegistrarFacts::calls($a)) { $rows[] = [...self::fact($a->environment === 'live' ? 'API calls, today (UTC)' : 'API calls, this 24-hour window', $calls['value'], $calls['sub'], $calls['help']), 'tone' => $calls['tone'], 'edit' => true, 'buttons' => [$this->setup('call_limits')]]; }
+        $calls = RegistrarFacts::calls($a);
+        if ($calls && $a->registrar_key === 'namesilo') {
+            $breakdown = Sheet::button(Action::make('api_calls')->label('View calls')->modalWidth('md')
+                ->modalHeading('API calls, today (UTC)')
+                ->modalContent(function () {
+                    Staff::requireView();
+                    return view('domains::admin.api-calls', ['calls'=>RegistrarFacts::nameSiloCalls($this->record())]);
+                })
+                ->modalSubmitAction(false)->modalCancelActionLabel('Close'));
+            $rows[] = [...self::fact('API calls, today (UTC)', $calls['value'], $calls['sub'], $calls['help']), 'tone'=>$calls['tone'], 'buttons'=>[$breakdown]];
+        } elseif ($calls) { $rows[] = [...self::fact($a->environment === 'live' ? 'API calls, today (UTC)' : 'API calls, this 24-hour window', $calls['value'], $calls['sub'], $calls['help']), 'tone' => $calls['tone'], 'edit' => true, 'buttons' => [$this->setup('call_limits')]]; }
         try { $domains = DomainResource::getUrl('index', ['filters' => ['server_id' => ['value' => (string) $s->id]]]); } catch (\Throwable) { $domains = null; }
         $rows[] = [...self::fact('Domains', (string) Domain::where('server_id', $s->id)->count()), 'buttons' => [Sheet::link('view_domains', 'View domains', $domains)]];
         // Keep one link so the value and its counts remain readable on phones.

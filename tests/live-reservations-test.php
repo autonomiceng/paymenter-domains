@@ -40,8 +40,9 @@ $policy=new class implements LiveReservationPolicy {
 };
 $calls=new LiveReservations($policy);
 $refuses=static function(callable $work):void {try{$work();throw new LogicException('Expected reservation refusal');}catch(LiveReservationLimit){}};
-same('2026-11-01',$calls->reserve($other,new Money('0.75','USD')),'A second provider uses the shared UTC reservation path');
+same('2026-11-01',$calls->reserve($other,new Money('0.75','USD'), 'registerDomain', \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Registration),'A second provider uses the shared UTC reservation path');
 same(['used'=>1,'spend_micros'=>750000],$calls->usage($other),'Providers with equal local identities keep separate counters');
+same(['used'=>1, 'commands'=>['registerDomain'=>1], 'consumers'=>['Registration'=>1]], $calls->dailyCalls($other), 'The UTC ledger attributes each NameSilo call by command and consumer');
 same(2,DB::table(EnomLiveCallSchema::TABLE)->count(),'Enom historical rows are retained alongside namespaced provider rows');
 $sameAccount=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id',$other->serverId)->sole());$calls=new LiveReservations($policy);
 $refuses(fn()=>$calls->reserve($sameAccount,new Money('0.250001','USD')));

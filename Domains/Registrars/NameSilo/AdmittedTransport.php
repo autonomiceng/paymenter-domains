@@ -97,7 +97,7 @@ final class AdmittedTransport implements DeadlineTransport
                     if(strlen($chunk)>CurlTransport::BODY_LIMIT-strlen($body)){return 0;}$body.=$chunk;return strlen($chunk);
                 }];
             if(!curl_setopt_array($handle,$options)){throw new \RuntimeException;}
-            $day=$write?null:(new LiveReservations($this->policy,$this->binding->environment))->reserve($this->binding);
+            $day=$write?null:(new LiveReservations($this->policy,$this->binding->environment))->reserve($this->binding, command: $command);
             ProviderSendGuard::beforeSend('namesilo',$this->binding->environment->value,$command);
             $this->policy->requireFeature($this->binding,$feature);
             $prepareDeadline=static function()use($handle,$deadline):void {

@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Money};
 use Paymenter\Extensions\Servers\Domains\Services\{LiveReservations, OperationClaims};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\LiveReservationLimit,Dispatch\CallConsumer};
 /** Worker-local transport guard. Armed after fresh funded admission, before the engine seals the attempt. */
 final class SendReservation implements \Paymenter\Extensions\Servers\Domains\Contracts\WriteReservation
 {
@@ -30,7 +30,7 @@ final class SendReservation implements \Paymenter\Extensions\Servers\Domains\Con
         if($feature!==$s['policy']||($s['contact']&&$command!=='contactAdd')||in_array($command,['registerDomain','transferDomain','renewDomain'],true)&&($cost===null||$cost->currency!=='USD'||!preg_match('/[1-9]/',$cost->amount))){throw new LiveReservationLimit;}
         AdmittedTransport::parameters($command,$parameters);
         $this->policy->requireFeature($this->binding,$feature);
-        $day=(new LiveReservations($this->policy,$this->binding->environment))->reserve($this->binding,$cost);
+        $day=(new LiveReservations($this->policy,$this->binding->environment))->reserve($this->binding, $cost, $command, CallConsumer::operation($s['feature']));
         $this->scope['grant']=[$command,self::digest($parameters),$day];
     }
     private static function digest(#[\SensitiveParameter] array $parameters): string

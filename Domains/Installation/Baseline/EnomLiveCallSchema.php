@@ -7,7 +7,7 @@ namespace Paymenter\Extensions\Servers\Domains\Installation\Baseline;
 use Illuminate\Database\Schema\Blueprint;
 use Paymenter\Extensions\Servers\Domains\Installation\TableSchema;
 
-final class EnomLiveCallSchema extends TableSchema
+class EnomLiveCallSchema extends TableSchema
 {
     public const TABLE = 'domains_enom_live_calls';
 

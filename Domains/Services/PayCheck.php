@@ -148,7 +148,7 @@ class PayCheck
         $cached=fn()=>Cache::get($key);
         $read=function()use($key,$op,$deadline,$cached):string {
             $known=$cached();if(is_string($known)){return $known;}
-            $answer=$this->read($op,$deadline);Cache::put($key,$answer,self::CACHE_SECONDS);return $answer;
+            $answer=LiveReservations::forConsumer(\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Cart, fn () => $this->read($op,$deadline));Cache::put($key,$answer,self::CACHE_SECONDS);return $answer;
         };
         try{return Cache::lock($key.'.lock',self::READ_SECONDS+5)->block(self::READ_SECONDS,$read);}
         catch(\Throwable){return self::UNKNOWN;}

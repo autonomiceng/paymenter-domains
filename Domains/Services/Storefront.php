@@ -6,7 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\{Contracts\AvailabilityList, Contracts\Clock, Contracts\RegistrarDriver, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Data\{Action, Disposition, Query, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Presentation\{StaffTime, TermFacts, TransferWay};
-use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\CanonicalName, CurlGroup};
+use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\CanonicalName, CurlGroup, Dispatch\CallConsumer};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, SalesPolicy, Tld};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\{TransferPrecheck, TransferRestriction};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
@@ -293,7 +293,7 @@ class Storefront
         return $this->admission(function () use ($driver, $deadline, $read, $started): array {
             // Installed contexts share interactive headroom with background work.
             $context = new RequestContext($driver->binding(), RequestOrigin::Interactive, $deadline, new RequestBudget(1), $this->clock, Runtime::limiter());
-            return [$read($context), $context, $started, $this->clock->now()];
+            return [LiveReservations::forConsumer(CallConsumer::Storefront, fn () => $read($context)), $context, $started, $this->clock->now()];
         });
     }
 
@@ -344,7 +344,7 @@ class Storefront
     private function transferResult(string $name, array $transfer, array $base, bool $transferOnly, bool $registrationTaken = false): array
     {
         try {
-            $this->eligibility->observe($name, $transfer['selection'], ['storefront']);
+            $this->eligibility->observe($name, $transfer['selection'], ['storefront'], consumer: CallConsumer::Storefront);
             return [...$base, 'status' => 'transferable', 'price' => $transfer['price'], 'renew' => $transfer['renew'], 'term' => 1];
         } catch (ReadDeferred) {
             return $registrationTaken ? $base : [...$base, 'status' => 'busy'];
