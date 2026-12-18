@@ -21,7 +21,10 @@ final readonly class OwnerRenewalController
         $years=$request->request->all()['years']??null;
         if (!is_string($years)||!preg_match('/^[1-9][0-9]?$/',$years)) { return $this->failed($domain,'Choose how many years to renew for.'); }
         try { $invoice=$this->billing->invoice((int)$d->id,$request->user(),(int)$years); }
-        catch (\Throwable $e) { try { $status=OwnedDomains::renewalCycle($d)['status']??null; } catch (\Throwable) { $status=null; }
+        catch (\Throwable $e) {
+            // Redemption: the quote saved the read, so the page already shows the restore step; a refusal notice would repeat it.
+            if ($e instanceof \DomainException && $e->getMessage()===RenewalCode::Restore->value) { return redirect()->route('domains.domains.show',$domain); }
+            try { $status=OwnedDomains::renewalCycle($d)['status']??null; } catch (\Throwable) { $status=null; }
             return $this->failed($domain,self::refusal($e,$status)); }
         if (!$invoice) { return $this->failed($domain,self::UNAVAILABLE); }
         return redirect()->route('invoices.show',$invoice);
