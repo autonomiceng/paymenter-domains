@@ -25,7 +25,7 @@ foreach (State::cases() as $state) {
     if ($state->tone(Reader::Staff) !== $state->tone(Reader::Customer)) { $byReader[$state->name] = [$state->tone(Reader::Staff), $state->tone(Reader::Customer)]; }
 }
 // Tone follows who must act (Ilya, Nov 12, 2026): only these three differ, and every other state reads one tone for both.
-same(['Unpaid' => [Tone::Off, Tone::Attention], 'AwaitingPayment' => [Tone::Progress, Tone::Attention], 'UnderReview' => [Tone::Attention, Tone::Progress]], $byReader, 'Only the ruled states change tone by reader');
+same(['Unpaid' => [Tone::Progress, Tone::Attention], 'UnderReview' => [Tone::Attention, Tone::Progress]], $byReader, 'Only the ruled states change tone by reader');
 foreach (Tone::cases() as $tone) {
     expect(array_filter(State::cases(), static fn (State $s): bool => $s->tone(Reader::Staff) === $tone || $s->tone(Reader::Customer) === $tone) !== [], 'Every tone is used: '.$tone->name);
 }

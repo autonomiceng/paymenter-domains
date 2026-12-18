@@ -21,7 +21,7 @@ same(['2','2'],$badges(),'Two held transfers count as requests and domains needi
 same(['warning','warning'],[DomainResource::getNavigationBadgeColor(),OperationResource::getNavigationBadgeColor()],'Both counts ask a person to act');
 $op($long)->update(['state'=>'uncertain']);$advance();
 same('2',OperationResource::getNavigationBadge(),'Under review counts too');
-// Awaiting payment waits on the customer, and a request left behind by an older registration is not on the list.
+// Unpaid waits on the customer, and a request left behind by an older registration is not on the list.
 $op($long)->update(StoredWait::seed('payment'));$op($held)->update(['authority_generation'=>2]);
 same('2',OperationResource::getNavigationBadge(),'Changed requests wait for the minute cache');
 $advance();

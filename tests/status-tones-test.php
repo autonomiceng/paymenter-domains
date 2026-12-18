@@ -14,7 +14,7 @@ foreach (DomainStatus::STATES as $state=>[$key,$reason]) {
     $tone=$key==='under_review'||isset(DomainStatus::STOPPED[$state])?'prog':StatusMark::TONES[$status['tone']];
     same(['label'=>$state==='registration_held'?'Under review':$status['label'],'tone'=>$tone,'reason'=>$status['reason']],StatusPill::of($state),'Client pill keeps label and reason: '.$state);
 }
-same(['label'=>'Awaiting payment','tone'=>'prog','reason'=>'Invoice not paid'],StatusPill::of('awaiting_payment'),'Unpaid order');
+same(['label'=>'Unpaid','tone'=>'prog','reason'=>'Invoice not paid'],StatusPill::of('awaiting_payment'),'Unpaid order');
 same(['label'=>'Under review','tone'=>'prog','reason'=>'Transfer on hold'],StatusPill::of('held','Transfer on hold'),'Customers cannot act on a review, so it stays blue');
 same(['label'=>'Under review','tone'=>'prog','reason'=>null],StatusPill::of('future_state'),'A customer never reads Status missing, which has no step of their own');
 same(['label'=>'Action required','tone'=>'warn','reason'=>'Auth code needed'],StatusPill::of('awaiting_code'),'Amber stays on what a customer must do');

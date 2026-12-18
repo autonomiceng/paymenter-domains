@@ -97,8 +97,8 @@ class PanelKit extends Page implements \Filament\Tables\Contracts\HasTable
                 Sheet::section('One word for both readers', [
                     Row::make('Staff', Value::state(State::UnderReview, $staff, 'This paid change waits for staff review.'))->actions(Sheet::link('kit_request', 'Check request #84', '#kit-words')),
                     Row::make('Customer', Value::state(State::UnderReview, Reader::Customer, 'This paid change waits for staff review.')),
-                    Row::make('Staff', Value::state(State::AwaitingPayment, $staff, 'Invoice 100 is due Nov 19, 2026.'))->key('row-staff-pay')->actions(Sheet::link('kit_invoice', 'Open Invoice 100', '#kit-words')),
-                    Row::make('Customer', Value::state(State::AwaitingPayment, Reader::Customer, 'Invoice 100 is due Nov 19, 2026.'))->key('row-customer-pay')->actions(Sheet::link('kit_pay', 'Pay Invoice 100', '#kit-words')),
+                    Row::make('Staff', Value::state(State::Unpaid, $staff, 'Invoice 100 is due Nov 19, 2026.'))->key('row-staff-pay')->actions(Sheet::link('kit_invoice', 'Open Invoice 100', '#kit-words')),
+                    Row::make('Customer', Value::state(State::Unpaid, Reader::Customer, 'Invoice 100 is due Nov 19, 2026.'))->key('row-customer-pay')->actions(Sheet::link('kit_pay', 'Pay Invoice 100', '#kit-words')),
                     Row::make('Staff', Value::state(State::CouldntRead, $staff, 'We couldn\'t reach the registrar.')->when(self::AT)->detail(Fact::code('2400')))->key('row-staff-read'),
                     Row::make('Customer', Value::state(State::CouldntRead, Reader::Customer, 'We couldn\'t reach the registrar.')->when(self::AT)->detail(Fact::code('2400')))->key('row-customer-read'),
                 ], 'The word and its reason never change with the reader. The tone follows who can act.', 'kit-readers'),
@@ -107,7 +107,7 @@ class PanelKit extends Page implements \Filament\Tables\Contracts\HasTable
                 Sheet::section('A state', [
                     Row::make('Status', Value::state(State::Active, $staff)),
                     Row::make('Last backup', Value::state(State::Failed, $staff, 'The upload stopped at 40%.')->when(self::AT + 17280))->actions(self::kit('retry', 'Try again')),
-                    Row::make('Invoice status', Value::coded(InvoiceStatus::state('STATUS_77', null, '2026-11-12'), $staff)),
+                    Row::make('Invoice status', Value::coded(InvoiceStatus::state('STATUS_77'), $staff)),
                 ], null, 'kit-value-state'),
                 Sheet::section('A plain word', [
                     SettingsRow::make('Registrar auto-renew', Value::plain(Plain::Off))->help('The domain renews after the invoice is paid, so the customer is never charged twice.'),
@@ -244,8 +244,8 @@ class PanelKit extends Page implements \Filament\Tables\Contracts\HasTable
     public const EXPIRES = 1804180320;
     private const WORDS = [
         'OK' => [State::Ok, State::Active, State::Completed, State::Paid, State::ForSale],
-        'Off' => [State::NotReadYet, State::NotIssuedYet, State::NotForSale, State::NotSupported, State::NotConnected, State::Paused, State::Stopped, State::Cancelled, State::TransferredAway, State::Deleted, State::NotRecognized, State::Unpaid],
-        'In progress' => [State::Checking, State::Queued, State::Running, State::PendingRegistration, State::PendingTransfer, State::AwaitingPayment],
+        'Off' => [State::NotReadYet, State::NotIssuedYet, State::NotForSale, State::NotSupported, State::NotConnected, State::Paused, State::Stopped, State::Cancelled, State::TransferredAway, State::Deleted, State::NotRecognized],
+        'In progress' => [State::Checking, State::Queued, State::Running, State::PendingRegistration, State::PendingTransfer, State::Unpaid],
         'Needs attention' => [State::NotSet, State::NeedsReview, State::ActionRequired, State::OrdersPaused, State::ExpiresToday, State::LowBalance, State::BelowCost, State::Delayed, State::OutOfDate, State::UnderReview],
         'Failed' => [State::CouldntRead, State::Failed, State::ConnectionFailed, State::Expired, State::Redemption],
     ];

@@ -34,7 +34,7 @@ StoredWait::missingCode($code)->check('Paid transfer without its code waits for 
 $open($code->fresh())->assertActionHidden('hold');
 // A row already held while unpaid says when Release comes back, and it does come back.
 $run($renewal->fresh(),'hold');
-$open($renewal->fresh())->assertActionHidden('release')->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::AwaitingPayment->label());
+$open($renewal->fresh())->assertActionHidden('release')->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::Unpaid->label());
 DB::table('invoices')->where('id',$renewal->invoice_id)->update(['status'=>'paid']);
 InvoiceTransaction::create(['invoice_id'=>$renewal->invoice_id,'amount'=>$renewal->amount,'fee'=>'0.00','status'=>'succeeded']);
 $open($renewal->fresh())->assertActionVisible('release');

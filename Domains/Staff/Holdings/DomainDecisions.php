@@ -216,7 +216,7 @@ final class DomainDecisions
             elseif (!$fenced&&$renewalInvoice) { $f['Next invoice']=['due'=>$renewalInvoice->due_at,...Facts::row($renewalInvoice->due_at?'Due '.StaffTime::day($renewalInvoice->due_at):'Due')]; }
             elseif (!$fenced&&!$pending&&$d->status==='active'&&!$expired&&$renewal&&!$off&&!$settledRenewal) { $f['Next invoice']=self::nextInvoice($d); }
         }
-        if ($invoice) { $f['Open invoice']=Facts::row(Facts::invoiceName((int)$invoice->id),sub:'Awaiting payment',url:Facts::invoiceUrl((int)$invoice->id)); }
+        if ($invoice) { $f['Open invoice']=Facts::row(Facts::invoiceName((int)$invoice->id),sub:'Unpaid',url:Facts::invoiceUrl((int)$invoice->id)); }
         if ($registered && ($families['read_failed']??($sync==='failed'))) {
             foreach (['Expires','In registrar account','Transfer lock','WHOIS privacy','Registrar auto-renew'] as $label) {
                 if (isset($f[$label])&&$f[$label]['value']===null) { $f[$label]['sub']=null; }
@@ -294,7 +294,7 @@ final class DomainDecisions
     /** The domain's own state word, the same in the list's Status column and the domain page head (P-STA-11, P-JOB-1).
      * A sync problem or a missing account is a job: the Note and the page notice say it, never the state. */
     public static function state(array $status): State
-    { return State::tryFrom((string)($status['key']??''))??State::UnderReview; }
+    { return State::forKey((string)($status['key']??''))??State::UnderReview; }
     /** The status reason, then the staff step, as sentences. */
     public static function statusLine(array $status): ?string
     { return implode(' ',array_map(StaffDomainStatus::sentence(...),array_filter([$status['reason'],$status['step']])))?:null; }

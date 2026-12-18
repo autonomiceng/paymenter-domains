@@ -23,19 +23,16 @@ same(State::NotSet, Availability::setting(false, true), 'An empty required setti
 same(Plain::None, Availability::setting(false, false), 'An empty optional setting is None');
 
 // A status spelled like one of our words is still an unrecognized code.
-$coded = InvoiceStatus::state('unpaid', null, '2026-11-12');
+$coded = InvoiceStatus::state('unpaid');
 same([State::NotRecognized, 'code', 'unpaid'], [$coded->state, $coded->code?->kind, $coded->code?->text], 'The code keeps its own spelling');
-$invalid = InvoiceStatus::state('<b>Some text</b>', null, '2026-11-12');
+$invalid = InvoiceStatus::state('<b>Some text</b>');
 same([State::NotRecognized, null], [$invalid->state, $invalid->code], 'Provider text that isn\'t a code never echoes');
 
 // Paymenter invoices.
-same(State::Paid, InvoiceStatus::state('paid', '2026-11-01', '2026-11-12')->state, 'Paid');
-same(State::Cancelled, InvoiceStatus::state('cancelled', null, '2026-11-12')->state, 'Cancelled');
-same(State::AwaitingPayment, InvoiceStatus::state('pending', '2026-11-19 00:00:00', '2026-11-12')->state, 'Not due yet');
-same(State::AwaitingPayment, InvoiceStatus::state('pending', '2026-11-12', '2026-11-12')->state, 'Due today is still awaiting payment');
-same(State::Unpaid, InvoiceStatus::state('pending', '2026-11-10', '2026-11-12')->state, 'Past due is Unpaid');
-same(State::AwaitingPayment, InvoiceStatus::state('pending', null, '2026-11-12')->state, 'No due date is awaiting payment');
-same([State::NotRecognized, 'refunded'], [InvoiceStatus::state('refunded', null, '2026-11-12')->state, InvoiceStatus::state('refunded', null, '2026-11-12')->code?->text], 'A status Paymenter adds later');
+same(State::Paid, InvoiceStatus::state('paid')->state, 'Paid');
+same(State::Cancelled, InvoiceStatus::state('cancelled')->state, 'Cancelled');
+same(State::Unpaid, InvoiceStatus::state('pending')->state, 'Pending is Unpaid, before and after its due date');
+same([State::NotRecognized, 'refunded'], [InvoiceStatus::state('refunded')->state, InvoiceStatus::state('refunded')->code?->text], 'A status Paymenter adds later');
 $terms = \Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::line(true, 'USD 14.99', true, 'Visa 4242', ['issue'=>'2027-02-01','due'=>'2027-02-08']);
 foreach (['USD 14.99','Visa 4242'] as $fact) { expect(str_contains($terms,$fact),'Charge terms expose the amount and owned method'); }
 $nativeSuccessful = true; echo "Panel availability passed.\n";

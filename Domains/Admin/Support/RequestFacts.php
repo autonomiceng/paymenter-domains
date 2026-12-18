@@ -32,7 +32,7 @@ final class RequestFacts
     private static function orders(bool $allowed): string
     { return $allowed?'Turn Orders back on for this registrar account.':'Ask staff who manage this registrar account to turn Orders back on.'; }
     /** Staff words for a credit record that cannot be read or is still blocked; customers see ReceiptReturns::REVIEW. */
-    private const CREDIT_CHECK=['Refund needs a check','Check the invoice payment and the customer\'s account credit. Do not return it again.'];
+    private const CREDIT_CHECK=['Refund needs review','Check the invoice payment and the customer\'s account credit. Do not return it again.'];
     /** The step after a queued request's reason while Orders are off. A reason that already says so needs only the step. */
     public static function ordersStep(string $reason): string
     { return str_contains($reason,self::ORDERS_OFF)?' Turn them on in Registrars.':' Turn Orders on in Registrars.'; }
@@ -674,7 +674,7 @@ final class RequestFacts
                 if(($row['kind']??null)==='refund'&&($row['status']??null)==='refunded'&&is_int($row['actual_minor']??null)&&$row['actual_minor']>0){$minor+=$row['actual_minor'];}
             }if($minor>0&&$minor>=array_sum(array_column($money['receipts'],'gross'))){return 'Refunded';}}catch(\Throwable){}
         }
-        return match($invoice?->status){'paid'=>'Paid','pending'=>'Not paid','cancelled'=>'Cancelled',default=>null};
+        return match($invoice?->status){'paid'=>'Paid','pending'=>'Unpaid','cancelled'=>'Cancelled',default=>null};
     }
     /** Why staff see less returned than this request paid, from the money still held on its invoice. $none: nothing was
      * returned yet. Null when nothing limits the return or the invoice money cannot be read; other rows cover a read failure. */
@@ -746,7 +746,7 @@ final class RequestFacts
     {
         $minor=0;
         foreach (ReceiptReturns::returns($op,$money) as $p) { if ($p['to']==='account_credit') { $minor+=\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($p['amount']); } }
-        $value=$minor>0?'Credit added: '.MoneyDisplay::charge($minor):'Credit added';
+        $value=$minor>0?'Added to account credit: '.MoneyDisplay::charge($minor):'Added to account credit';
         $why=$op->returnTo()==='account_credit'&&!\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::creditOnly($op)?'Original payment couldn’t be refunded.':null;
         return [$value,$why];
     }

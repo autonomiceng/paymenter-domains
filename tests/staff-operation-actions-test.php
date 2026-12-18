@@ -77,7 +77,7 @@ $actions->callAction('hold')->assertNotified(\Paymenter\Extensions\Servers\Domai
     ->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::UnderReview->label())->assertSee(trim($staff->first_name.' '.$staff->last_name))->assertActionHidden('hold')->assertActionVisible('release');
 echo "Native hold passed.\n"; same('held',$op->fresh()->state,'Native hold action'); $before=$credit();
 $actions->assertActionVisible('refund')->callAction('refund',['reason'=>'Customer cancelled this unsent order'])->assertHasNoActionErrors()->assertNotified(\Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::DONE['refund'])
-    ->assertSee('Cancelled')->assertSee('Credit added')->assertDontSee('On hold')->assertDontSee($holdText)
+    ->assertSee('Cancelled')->assertSee('Added to account credit')->assertDontSee('On hold')->assertDontSee($holdText)
     ->assertActionHidden('release')->assertActionHidden('refund')->assertActionHidden('disposition');
 echo "Native refund passed.\n";
 same('rejected',$op->fresh()->state,'Native refund uses engine disposition');expect($credit()>$before,'Exact engine account credit applied');
@@ -97,7 +97,7 @@ echo "Failed credit retained.\n";
 DB::unprepared('DROP TRIGGER staff_credit_fail'); same('rejected',$retry->fresh()->state,'Decision survives failed credit');same($before,$credit(),'Failed credit atomic');
 $hiddenWithout($retryPage,'credit',$retry);
 $retryPage->callAction('credit',['reason'=>'Retry verified retained credit'])->assertHasNoActionErrors()->assertNotified('Refund checked')
-    ->assertSee('Credit added')->assertSee('Refund checked')->assertDontSee('No credit added');
+    ->assertSee('Added to account credit')->assertSee('Refund checked')->assertDontSee('No credit added');
 echo "Native credit passed.\n";
 $after=$credit();commerceReject(fn()=>$run($retry->fresh(),'credit'));same($after,$credit(),'Repeat credit never duplicates');
 // Close request is only for a failed request nobody has closed yet.

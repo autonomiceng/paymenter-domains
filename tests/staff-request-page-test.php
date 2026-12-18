@@ -185,7 +185,7 @@ $done=Livewire::actingAs($manager)->test(ViewOperation::class,['record'=>$doneOp
 expect(str_contains($done->instance()->getSubheading()->toHtml(),'Completed'),'Completed pill');
 $done->assertDontSee('More')->assertDontSee('Registrar completion confirmed');
 
-// Cancelled with credit: History names staff actions in plain words; Credit row says Credit added.
+// Cancelled with credit: History names staff actions in plain words; Credit row says Added to account credit.
 $manager->role->update(['permissions'=>[...$manager->role->permissions,Staff::COSTS]]);
 $policy=['staff_actions'=>[['key'=>'k1','action'=>'hold','phase'=>'completed','actor_id'=>1,'actor_name'=>'Ada Admin','reason'=>'Customer asked to wait','at'=>'2026-10-21T09:00:00+00:00'],
     ['key'=>'k2','action'=>'refund','phase'=>'completed','actor_id'=>1,'reason'=>'Customer cancelled','at'=>'2026-10-21T10:00:00+00:00'],['broken']]];
@@ -196,9 +196,9 @@ same([StaffReviewHistory::EVENTS['hold'],StaffReviewHistory::EVENTS['refund'],'S
 same(['Ada Admin','Staff'],[$rows[0]['by'],$rows[1]['by']],'By shows the stored name, else Staff');
 same(['Customer asked to wait',null],[$rows[0]['sub'],$rows[2]['sub']],'Reason as the event sub-line');
 same(null,$rows[2]['time'],'Unreadable entry time is Missing');
-same('Refund needs a check',RequestFacts::for(Operation::find($longOp->id))['refund'],'A credit marker without amount or payment coverage needs a check');
+same('Refund needs review',RequestFacts::for(Operation::find($longOp->id))['refund'],'A credit marker without amount or payment coverage needs a check');
 Livewire::actingAs($manager)->test(ViewOperation::class,['record'=>$longOp->id])->assertSee('Failed')->assertSee('Put on hold')->assertSee('Ada Admin')
-    ->assertSee(StaffReviewHistory::EVENTS['refund'])->assertSee('Refund needs a check')->assertDontSee('older staff review');
+    ->assertSee(StaffReviewHistory::EVENTS['refund'])->assertSee('Refund needs review')->assertDontSee('older staff review');
 
 // Gateway return facts keep their title but direct staff to the invoice/gateway, never to support.
 require __DIR__.'/Support/money-receipt.php';
@@ -212,7 +212,7 @@ $returnGateway=App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Synt
 $returnInvoice=new App\Models\Invoice(['user_id'=>$manager->id,'currency_code'=>'USD','status'=>'paid']);$returnInvoice->send_create_email=false;$returnInvoice->save();
 $returnPayment=DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$returnInvoice->id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$returnGateway->id,'transaction_id'=>'synthetic_staff_return']);
 $staffKey='domains:operation:'.$longOp->id.':refund:receipt:'.hash('sha256','synthetic_staff_return');
-foreach(['review'=>'Refund needs a check','pending'=>'Refund processing','refunded'=>'Refunded'] as $result=>$title){
+foreach(['review'=>'Refund needs review','pending'=>'Refund pending','refunded'=>'Refunded'] as $result=>$title){
     $row=Operation::find($longOp->id);$row->forceFill(['invoice_id'=>$returnInvoice->id,...MoneyFacts::returned(MoneyFacts::card([['key'=>$staffKey,'amount_minor'=>100,'transaction_id'=>$returnPayment,
         'gateway_id'=>$returnGateway->id,'receipt'=>'synthetic_staff_return']],[$returnPayment=>100]))])->saveQuietly();
     MoneyReceiptGateway::$returns[$staffKey]=['state'=>$result,...['key'=>'synthetic_staff_reversal','amount_minor'=>100,'refund_id'=>null,'receipt'=>'synthetic_staff_return','invoice_id'=>(int)$returnInvoice->id]];
@@ -223,8 +223,8 @@ foreach(['review'=>'Refund needs a check','pending'=>'Refund processing','refund
 }
 same(0,StaffPageReceiptGateway::$locks,'Staff request return facts never enter the locked ledger read');
 // rw-J9-1: a card refund is a refund, and its row says where the money went.
-same('Refund approved',Labels::reason('refund_approved'),'A card refund reads as a refund, not Credit approved');
-// Review: the header names the destination. Credit returns read Credit approved; only a card refund reads Refund approved.
+same('Refund approved',Labels::reason('refund_approved'),'The staff approval reads Refund approved');
+// Review: the staff approval reads Refund approved wherever the money went; the refund row says where.
 DB::table('domains_operations')->where('id',$longOp->id)->update(['safe_code'=>'refund_approved']);
 $approved=static function(array $money)use($longOp):string{$row=Operation::find($longOp->id);$row->forceFill($money)->saveQuietly();return Labels::requestStatus(Operation::find($longOp->id))['reason'];};
 $staffReturn=static function(string $state)use($returnPayment,$returnGateway,$returnInvoice,$staffKey,$longOp,$manager):array{
@@ -237,9 +237,9 @@ $staffReturn=static function(string $state)use($returnPayment,$returnGateway,$re
     if($state==='refunded'){MoneyReceiptGateway::complete($returnInvoice,$staffKey);}
     return MoneyFacts::returned(MoneyFacts::card([['key'=>$staffKey,'amount_minor'=>100,'transaction_id'=>$returnPayment,'gateway_id'=>$returnGateway->id,
         'receipt'=>'synthetic_staff_return']],[$returnPayment=>100]));};
-same(['Credit approved','Credit approved','Refund approved','Refund approved'],
+same(['Refund approved','Refund approved','Refund approved','Refund approved'],
     [$approved($staffReturn('account')),$approved($staffReturn('credited')),$approved($staffReturn('refunded')),$approved($staffReturn('pending'))],
-    'Credit returns read Credit approved; card refunds, done or processing, read Refund approved');
+    'Credit and card returns, done or pending, read Refund approved');
 
 // A change that never reached the registrar has no button, so its notice gives the first pause: no matching account, Orders off, then management.
 $unsent=$manageRow([]);fixtureManagementClaim($unsent,$fixtureNow->modify('-400 seconds'),$fixtureNow->modify('-1 second'));$unsent=$unsent->fresh();
@@ -279,7 +279,7 @@ $orders->update(['processing_enabled'=>false]);
 $words=[]; $domainWord=fn(string $state)=>Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::for($state)['label'];
 foreach(['register','transfer','renew','nameservers','contacts','lock','privacy_purchase','dns'] as $kind){
     // Each stored state with the domain state it must read as. The two waits are fixed here, by their reason: a payment
-    // wait reads Awaiting payment, a paid transfer's code wait Action required. Other states share the domain's name.
+    // wait reads Unpaid, a paid transfer's code wait Action required. Other states share the domain's name.
     $pairs=array_map(fn($wait)=>['waiting',['safe_code'=>$wait[0]],$wait[1]],[[null,'awaiting_payment'],['transfer_code_required','awaiting_code']]);
     foreach(array_keys(Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::STATES) as $stored){
         if(isset(Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::STATES[$stored])){$pairs[]=[$stored,[],$stored];}

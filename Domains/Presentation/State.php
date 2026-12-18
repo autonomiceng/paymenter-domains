@@ -43,7 +43,7 @@ enum State: string implements HasLabel
     case Deleted = 'deleted';
     #[Entry([State::NotReadYet, State::CouldntRead], 'A provider sent a code we have not mapped, and the code shows under it. The value was read, so neither Not read yet nor Couldn\'t read fits.', 'Backups\' existing word, shared by every repo. DESIGN.md Panels, Nov 12, 2026.')]
     case NotRecognized = 'not_recognized';
-    #[Entry([State::AwaitingPayment, State::Paid], 'An invoice past its due date and not paid. Awaiting payment is not due yet. Grey for staff and amber for customers, because only the customer can pay.', 'Ilya, Nov 12, 2026, M0 round 3.')]
+    #[Entry([State::Paid, State::Queued], 'An invoice the customer can still pay, before or after its due date; Past due sits beside a passed date. Cyan for staff and amber for customers, because only the customer can pay.', 'Money words, Ilya, Dec 18, 2026.')]
     case Unpaid = 'unpaid';
 
     #[Entry([State::Running, State::Queued], 'Anything waiting on the registrar, a read or a change. Running is work done entirely on our side.', 'Ilya, Nov 12, 2026, M0 rounds 4 and 5.')]
@@ -56,8 +56,6 @@ enum State: string implements HasLabel
     case PendingRegistration = 'pending_registration';
     #[Entry([State::PendingRegistration, State::Checking], 'A transfer the registries have not finished. Checking is one read or change, not the domain\'s lifecycle.', 'Transfer pending merged into it. DESIGN.md Panels, Nov 12, 2026.')]
     case PendingTransfer = 'pending_transfer';
-    #[Entry([State::Unpaid, State::Queued], 'Waiting on an invoice that is not due yet. Cyan for staff and amber for customers, who must pay.', 'Ilya, Nov 12, 2026, plan r2 decision 4.')]
-    case AwaitingPayment = 'awaiting_payment';
     #[Entry([State::NeedsReview, State::Checking], 'A paid change or held registration waiting for staff. Amber for staff, who must act, and cyan for customers, who can\'t. Needs review is a check that found a problem.', 'Replaces staff On hold. Ilya, Nov 12, 2026, M0 round 2.')]
     case UnderReview = 'under_review';
 
@@ -101,21 +99,22 @@ enum State: string implements HasLabel
             self::NotReadYet => 'Not read yet', self::NotIssuedYet => 'Not issued yet', self::NotForSale => 'Not for sale', self::NotSupported => 'Not supported', self::NotConnected => 'Not connected',
             self::Paused => 'Paused', self::Stopped => 'Stopped', self::Cancelled => 'Cancelled', self::TransferredAway => 'Transferred away', self::Deleted => 'Deleted', self::NotRecognized => 'Not recognized', self::Unpaid => 'Unpaid',
             self::Checking => 'Checking', self::Queued => 'Queued', self::Running => 'Running', self::PendingRegistration => 'Pending registration',
-            self::PendingTransfer => 'Pending transfer', self::AwaitingPayment => 'Awaiting payment', self::UnderReview => 'Under review',
+            self::PendingTransfer => 'Pending transfer', self::UnderReview => 'Under review',
             self::NotSet => 'Not set', self::NeedsReview => 'Needs review', self::ActionRequired => 'Action required', self::OrdersPaused => 'Orders paused',
             self::ExpiresToday => 'Expires today', self::LowBalance => 'Low balance', self::BelowCost => 'Below cost', self::Delayed => 'Delayed', self::OutOfDate => 'Out of date',
             self::CouldntRead => 'Couldn\'t read', self::Failed => 'Failed', self::ConnectionFailed => 'Connection failed', self::Expired => 'Expired', self::Redemption => 'Redemption',
         };
     }
     public function getLabel(): string { return $this->label(); }
+    /** The state a DomainStatus key names. Keys are State values, except awaiting_payment, which keeps its stored key and reads Unpaid. */
+    public static function forKey(string $key): ?self { return $key === 'awaiting_payment' ? self::Unpaid : self::tryFrom($key); }
     /** Amber means this reader must act and cyan means someone else is on it, so the three states one reader must act on
      * and the other can't differ by reader. Every other state has one tone. */
     public function tone(Reader $reader): Tone
     {
         return match ($this) {
             self::UnderReview => $reader === Reader::Staff ? Tone::Attention : Tone::Progress,
-            self::AwaitingPayment => $reader === Reader::Staff ? Tone::Progress : Tone::Attention,
-            self::Unpaid => $reader === Reader::Staff ? Tone::Off : Tone::Attention,
+            self::Unpaid => $reader === Reader::Staff ? Tone::Progress : Tone::Attention,
             self::Ok, self::Active, self::Completed, self::Paid, self::ForSale => Tone::Ok,
             self::NotReadYet, self::NotIssuedYet, self::NotForSale, self::NotSupported, self::NotConnected, self::Paused, self::Stopped, self::Cancelled, self::TransferredAway, self::Deleted, self::NotRecognized => Tone::Off,
             self::Checking, self::Queued, self::Running, self::PendingRegistration, self::PendingTransfer => Tone::Progress,

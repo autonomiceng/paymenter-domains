@@ -20,7 +20,7 @@ expect(!str_contains($html,'add credit'),'No page text says add credit while the
 // The result names the amount and why it went to credit.
 $page->callAction('refund',['reason'=>'Registrar does not support this order'])->assertHasNoActionErrors();
 $result=RequestFacts::for($op->fresh());
-same('Credit added: '.$amount,$result['refund'],'The Credit row names the amount');
+same('Added to account credit: '.$amount,$result['refund'],'The Credit row names the amount');
 expect(!empty($result['refund_sub']),'The Credit row says why it is credit: '.$result['refund_sub']);
 // The cancelled domain (domain 43) is over: no request check and no Missing registrar records.
 $domain=$op->domain()->firstOrFail();

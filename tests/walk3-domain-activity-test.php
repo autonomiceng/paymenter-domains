@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
 $op=$held('walk3-activity-placeholder.com');$run($op,'refund');
 $events=array_column(array_filter(DomainHistory::entries($op->domain->fresh()),'is_array'),'event');
 expect(in_array(\Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory::EVENTS['refund'],$events,true),'Activity retains the cancellation');
-expect(in_array('Credit added',$events,true),'Activity retains the completed payment return');
+expect(in_array('Added to account credit',$events,true),'Activity retains the completed payment return');
 // The walked order returned to its original payment, so retain that outcome too.
 $card=$held('walk3-card-activity-placeholder.com');
 $gateway=App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Receipt fixture','type'=>'gateway','enabled'=>true]);

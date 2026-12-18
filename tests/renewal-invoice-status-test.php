@@ -29,7 +29,7 @@ $replacementOp=$d->operations()->where('invoice_id',$replacement->id)->sole();
 same($old->base_expires_at->format('Y-m-d'),$replacementOp->base_expires_at->format('Y-m-d'),'Replacement is for the cancelled renewal cycle');
 ObligationAlerts::record($d,'operation_review',$clock->now()->getTimestamp());
 $facts=DomainDecisions::for($d->fresh());
-same([\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceName((int)$replacement->id),'Awaiting payment'],[$facts['Open invoice']['value'],$facts['Open invoice']['sub']],'Billing names the current invoice before another reminder check');
+same([\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceName((int)$replacement->id),'Unpaid'],[$facts['Open invoice']['value'],$facts['Open invoice']['sub']],'Billing names the current invoice before another reminder check');
 Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id])->assertSuccessful()
     ->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceName((int)$replacement->id))->assertDontSee('Unpaid renewal invoice cancelled')
     ->assertSee('Registrar request needs a check');
@@ -60,7 +60,7 @@ $cycles->retireUnpaid($replacementOp->id);
 $reminders->remind($d->id);$reminders->remind($d->id);
 expect($openAlert(),'Cancelling the latest invoice restores the actionable warning');
 Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id])->assertSuccessful()
-    ->assertSee('Unpaid renewal invoice cancelled')->assertDontSee('Awaiting payment: invoice #'.$replacement->id);
+    ->assertSee('Unpaid renewal invoice cancelled')->assertDontSee('Unpaid: invoice #'.$replacement->id);
 
 // A paid renewal cancelled with its payment returned is settled: Next invoice reads the History row's state, not under review.
 [$returnedDomain,$returnedInvoice,$returnedOp]=$make(placeholderComFixtureName('renewal-invoice-returned-placeholder.com'));

@@ -18,7 +18,7 @@ require dirname(__DIR__).'/Domains/routes/owned.php';require dirname(__DIR__).'/
 $open=$new(placeholderComFixtureName('unpaid-open-invoice-placeholder.com'),paid:false);
 $owned=new Paymenter\Extensions\Servers\Domains\Services\OwnedDomains($clock,new Paymenter\Extensions\Servers\Domains\Services\OwnerPorts);
 $orderWords=static function()use($open,$owned):array {$page=$owned->present($open->domain->fresh());return [$page->order['state']??null,$page->status,$page->statusReason];};
-same(['unpaid','Awaiting payment','Invoice not paid'],$orderWords(),'An open order on a live service offers payment');
+same(['unpaid','Unpaid','Invoice not paid'],$orderWords(),'An open order on a live service offers payment');
 DB::table('services')->where('id',$open->service_id)->update(['status'=>'cancelled']);
 same(['cancelled','Cancelled','Order cancelled'],$orderWords(),'A cancelled service with an open invoice offers no payment and reads as a plain cancel');
 $calm=$owned->present($open->domain->fresh());same(true,$calm->order['unpaid']??null,'The unpaid cancel is marked as nothing charged');

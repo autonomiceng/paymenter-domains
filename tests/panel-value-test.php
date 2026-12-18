@@ -33,11 +33,11 @@ same(['2026-11-12T17:12:00+00:00', 'Nov 12, 2026, 9:12 AM PST', 'Nov 12, 2026, 5
 $customer = $read($failed(Reader::Customer));
 same([0.0, 'We couldn\'t reach the registrar.'], [$customer->evaluate('count(//*[contains(@class,"domains-panel-extra")])'), $text($customer, '//*[@class="domains-panel-sub"]')], 'Customers read the reason with no time or code');
 // A provider code we don't know reads Not recognized; the code is a staff detail.
-$coded = InvoiceStatus::state('refunded', null, '2026-11-12');
+$coded = InvoiceStatus::state('refunded');
 same(['Not recognized', 'off', 'refunded'], [$text($read(Value::coded($coded, Reader::Staff)), '//*[@class="domains-panel-st"]'), $text($read(Value::coded($coded, Reader::Staff)), '//*[@class="domains-panel-st"]/@data-domains-tone'), $text($read(Value::coded($coded, Reader::Staff)), '//*[@data-domains-fact="code"]')], 'Unmapped code for staff');
 same(0.0, $read(Value::coded($coded, Reader::Customer))->evaluate('count(//*[@data-domains-fact])'), 'Customers don\'t see provider codes');
-same('Awaiting payment', $text($read(Value::coded(InvoiceStatus::state('pending', '2026-11-19', '2026-11-12'), Reader::Customer)), '//*[@class="domains-panel-st"]'), 'A mapped code shows its state');
-same('warn', $text($read(Value::coded(InvoiceStatus::state('pending', '2026-11-19', '2026-11-12'), Reader::Customer)), '//*[@class="domains-panel-st"]/@data-domains-tone'), 'Customers must pay, so amber');
+same('Unpaid', $text($read(Value::coded(InvoiceStatus::state('pending'), Reader::Customer)), '//*[@class="domains-panel-st"]'), 'A mapped code shows its state');
+same('warn', $text($read(Value::coded(InvoiceStatus::state('pending'), Reader::Customer)), '//*[@class="domains-panel-st"]/@data-domains-tone'), 'Customers must pay, so amber');
 
 // Plain words and facts have no mark.
 $plain = $read(Value::plain(Plain::Off));
@@ -83,7 +83,7 @@ expect($fails(static fn () => Fact::attr($model, 'status'), InvalidArgumentExcep
 expect($fails(static fn () => Fact::attr($model, 'enabled'), InvalidArgumentException::class), 'A yes or no takes Plain');
 expect($fails(static fn () => Fact::names(['Active']), AssertionError::class), 'Computed text that equals a state word fails');
 // An unmapped provider code spelled like a word renders for both readers; only staff see the code.
-$wordCode = InvoiceStatus::state('unpaid', null, '2026-11-12');
+$wordCode = InvoiceStatus::state('unpaid');
 same(['Not recognized', 'unpaid'], [$text($read(Value::coded($wordCode, Reader::Staff)), '//*[@class="domains-panel-st"]'), $text($read(Value::coded($wordCode, Reader::Staff)), '//*[@data-domains-fact="code"]')], 'Staff see the code under Not recognized');
 same(['Not recognized', 0.0], [$text($read(Value::coded($wordCode, Reader::Customer)), '//*[@class="domains-panel-st"]'), $read(Value::coded($wordCode, Reader::Customer))->evaluate('count(//*[@data-domains-fact])')], 'Customers read Not recognized with no code');
 expect($fails(static fn () => Value::state(State::Failed, Reader::Staff, 'Not set'), AssertionError::class), 'A reason that equals a state word fails');
@@ -111,6 +111,6 @@ expect(str_contains($head->heading()->toHtml(), '<wbr>') && str_contains($title-
 $line = $read($head->line()->toHtml());
 same(['Active', 'ok', 'domain-8', 'Expires Mar 4, 2027', '/admin/registrar-account/3'], [$text($line, '//*[@class="domains-panel-st"]'), $text($line, '//*[@class="domains-panel-st"]/@data-domains-tone'), $text($line, '//*[@class="domains-panel-st"]/@data-domains-record'), $text($line, '//*[@class="domains-panel-head-fact"]'), $text($line, '//a/@href')], 'The head line');
 same(0.0, $line->evaluate('count(//div|//p)'), 'The head line is inline, so it fits inside Filament\'s subheading');
-same('prog', $text($read(Head::make('Invoice #100', Reader::Staff)->state(State::AwaitingPayment, 'invoice-100')->line()->toHtml()), '//*[@class="domains-panel-st"]/@data-domains-tone'), 'Head tone follows its reader');
+same('prog', $text($read(Head::make('Invoice #100', Reader::Staff)->state(State::Unpaid, 'invoice-100')->line()->toHtml()), '//*[@class="domains-panel-st"]/@data-domains-tone'), 'Head tone follows its reader');
 same(null, Head::make('Settings', Reader::Staff)->line(), 'No line when there is nothing to say');
 $nativeSuccessful = true; echo "Panel value passed.\n";

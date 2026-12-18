@@ -7,9 +7,9 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value;
  * Words and tones come from State for the customer reader, so the list, the domain page and staff pages say the same word. */
 final class CustomerValues
 {
-    /** The State for a domain state key. DomainStatus keys are State values; an unknown state reads Under review, as DomainStatus says. */
+    /** The State for a domain state key; an unknown state reads Under review, as DomainStatus says. */
     public static function state(?string $state): State
-    { return State::tryFrom(StatusPill::key($state)) ?? State::UnderReview; }
+    { return State::forKey(StatusPill::key($state)) ?? State::UnderReview; }
 
     /** The domain's own state with its reason line, or null when the state is not known. */
     public static function status(?string $state, ?string $reason = null, ?string $record = null): ?Value
@@ -22,7 +22,7 @@ final class CustomerValues
     public static function labelled(string $label, ?string $reason = null, ?string $record = null): ?Value
     {
         foreach (DomainStatus::SET as $key => [$word]) {
-            if ($word === $label) { return Value::state(State::from($key), Reader::Customer, self::sentence($reason), $record); }
+            if ($word === $label) { return Value::state(State::forKey($key), Reader::Customer, self::sentence($reason), $record); }
         }
         return null;
     }

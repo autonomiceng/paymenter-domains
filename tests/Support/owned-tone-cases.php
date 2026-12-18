@@ -30,7 +30,7 @@ require_once __DIR__.'/stored-waits.php';
         foreach ([['state' => 'held'], ['state' => 'uncertain'], StoredWait::seed('payment')] as $row) {
             \Illuminate\Support\Facades\DB::table('domains_operations')->where('id', $op->id)->update(['action' => $action, ...$row]); $state = $row['state'];
             $d = $base->fresh(); $d->status = 'needs_review';
-            $expected = $row === StoredWait::seed('payment') ? ['Awaiting payment', 'prog', 'Invoice not paid']
+            $expected = $row === StoredWait::seed('payment') ? ['Unpaid', 'prog', 'Invoice not paid']
                 : ($action === 'register' ? [$state === 'held' ? 'Under review' : 'Pending registration', 'prog', null]
                 : ['Under review', 'prog', $state === 'held' ? 'Transfer on hold' : 'Transfer not confirmed']);
             $dto = $quiet->present($d, false);

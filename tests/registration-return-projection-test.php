@@ -18,7 +18,7 @@ $staff=commerceUser();$staff->update(['role_id'=>Role::create(['name'=>'Return r
 $gateway=Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic return','type'=>'gateway','enabled'=>true]);
 MoneyReceiptGateway::$lost=false;MoneyReceiptGateway::$outcome='pending';$refunds=new Refunds($clock);
 $failures=[];config(['settings.tickets_disabled'=>true,'domains.support_url'=>null]);
-$reviewText=['Refund needs a check','Our team is checking the payment return. Contact support with the invoice number.'];
+$reviewText=['Refund needs review','Our team is checking the payment return. Contact support with the invoice number.'];
 // Rendering may read advisory ledger evidence, but must never take money locks (locked ledger reads) or send a return.
 $gatewayWork=static fn()=>[MoneyReceiptGateway::$ledgerCalls-MoneyReceiptGateway::$projectionCalls,MoneyReceiptGateway::$sends];
 $quiet=static function(callable $render,string $label)use(&$failures,$gatewayWork){

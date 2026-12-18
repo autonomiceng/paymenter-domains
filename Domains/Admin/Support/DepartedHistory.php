@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
 /** A confirmed departure's History rows, read from its saved record and the confirmation's history entry only (mock 07b,
- * 07c): Departure confirmed, each closed invoice, each Credit added with its saved amount, Name released and
+ * 07c): Departure confirmed, each closed invoice, each Added to account credit with its saved amount, Name released and
  * Email sent. */
 final class DepartedHistory
 {
@@ -58,7 +58,7 @@ final class DepartedHistory
             $name = DepartureConfirm::invoice($outcome['invoice_id']);
             if ($outcome['outcome'] === 'credited') {
                 $rows[] = ['event' => $name.' cancelled', 'sub' => self::CANCELLED.' Paid renewal, never sent to the registrar.', 'status' => ['label' => 'Cancelled', 'tone' => 'gray'], 'by' => 'System'];
-                $credits[] = ['event' => 'Credit added', 'sub' => MoneyDisplay::charge((int) ($outcome['credit_minor'] ?? 0)).' to account credit, from '.$name.'.', 'status' => $done, 'by' => 'System'];
+                $credits[] = ['event' => 'Added to account credit', 'sub' => MoneyDisplay::charge((int) ($outcome['credit_minor'] ?? 0)).' from '.$name.'.', 'status' => $done, 'by' => 'System'];
             } else {
                 $invoice = \App\Models\Invoice::find($outcome['invoice_id']);
                 $total = $invoice ? MoneyDisplay::charge((string) $invoice->total, $invoice->currency_code) : '';

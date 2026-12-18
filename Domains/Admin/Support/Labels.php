@@ -72,7 +72,7 @@ final class Labels
             if($guarded){return self::reason('enom_test_reconciliation_send_guard');}
         }
         if (($held=self::staffHold($op))!==null) { return $held; }
-        $reason=$op->safe_code==='refund_approved'?self::refundApproved($op):self::reason($op->safe_code,$op->funding_basis==='complimentary');
+        $reason=self::reason($op->safe_code,$op->funding_basis==='complimentary');
         if ($op->state==='queued'&&$op->safe_code==='renewal_binding_changed') { return $reason.', so another check is queued.'; }
         if ($reason===self::FEATURE_OFF) {
             return 'Not sent: '.(['renew'=>'Renewals','transfer'=>'Transfers','register'=>'Registrations'][$op->action]??'Changes').' off for this account';
@@ -83,15 +83,6 @@ final class Labels
             if($cache->get($key)==='live'){return 'Not sent: our daily call cap reached';}
         }
         return $reason===RequestStatus::UNCONFIRMED?(ManagementEvidence::outcome($op)??$reason):$reason;
-    }
-    /** An approved refund is named for where the money went: account credit reads Credit approved, a card return Refund approved. */
-    private static function refundApproved(\Paymenter\Extensions\Servers\Domains\Models\Operation $op): string
-    {
-        try { $state=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::status($op)[0]??null; $to=$op->returnTo(); }
-        catch (\Illuminate\Contracts\Encryption\DecryptException) { return DomainDecisions::UNREADABLE; }
-        // A card return still processing or under review stays a refund; only a return that ended as credit reads as credit.
-        $credit=$state!==null?$state==='credited':$to==='account_credit';
-        return $credit?'Credit approved':self::reason('refund_approved');
     }
     /** "Put on hold by <name>" for a staff hold whose history saved a name; null otherwise. The request reason and the domain header both read it. */
     public static function staffHold(\Paymenter\Extensions\Servers\Domains\Models\Operation $op): ?string

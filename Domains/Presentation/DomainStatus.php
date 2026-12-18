@@ -11,7 +11,7 @@ final class DomainStatus
     /** key => [label, tone] */
     public const SET = [
         'active' => ['Active', 'success'], 'pending_registration' => ['Pending registration', 'info'], 'pending_transfer' => ['Pending transfer', 'info'],
-        'awaiting_payment' => ['Awaiting payment', 'info'], 'action_required' => ['Action required', 'warning'], 'under_review' => ['Under review', 'warning'], 'expires_today' => ['Expires today', 'warning'], 'expired' => ['Expired', 'danger'],
+        'awaiting_payment' => ['Unpaid', 'info'], 'action_required' => ['Action required', 'warning'], 'under_review' => ['Under review', 'warning'], 'expires_today' => ['Expires today', 'warning'], 'expired' => ['Expired', 'danger'],
         'redemption' => ['Redemption', 'danger'], 'failed' => ['Failed', 'danger'], 'cancelled' => ['Cancelled', 'gray'],
         'transferred_away' => ['Transferred away', 'gray'], 'deleted' => ['Deleted', 'gray'],
     ];

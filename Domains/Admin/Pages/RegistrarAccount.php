@@ -221,7 +221,7 @@ class RegistrarAccount extends DetailPage
         $statuses = $requests['statuses'];
         $review = ($statuses['on_hold'] ?? 0) + ($statuses['under_review'] ?? 0);
         $parts = [];
-        foreach (['delayed' => 'delayed', 'awaiting_payment' => 'awaiting payment', 'action_required' => 'action required', 'in_progress' => 'checking'] as $key => $label) {
+        foreach (['delayed' => 'delayed', 'awaiting_payment' => 'unpaid', 'action_required' => 'action required', 'in_progress' => 'checking'] as $key => $label) {
             if ($statuses[$key] ?? 0) { $parts[] = $statuses[$key].' '.$label; }
         }
         if ($review) { $parts[] = $review.' under review'; }
