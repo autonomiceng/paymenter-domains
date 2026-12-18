@@ -23,8 +23,6 @@ final class ContactProfileHold
     public const RETRY_UNANSWERED='NameSilo did not confirm the contact step, so the system retries it once.';
     public const RETRY_WAITS_FOR_ORDERS='NameSilo did not confirm the contact step, so the system retries it after Orders are back on.';
     public const RETRIED_UNANSWERED='NameSilo did not confirm the contact step after one automatic retry, and nothing was bought.';
-    /** A hold's history line once its contact details went to NameSilo with no reply; nothing was bought. */
-    public const SENT_UNANSWERED='Contact details sent to NameSilo with no reply. Nothing was bought.';
     public const UNANSWERED_REFUND='Nothing was bought.';
     /** A saved step cannot be reopened or send different details. The offer and writer give the same cause. */
     public static function releaseBlocked(Operation $op): ?string
@@ -142,13 +140,14 @@ final class ContactProfileHold
         try { return ProfileAttempt::applies($op) && ProfileAttempt::load((int) $op->id, DB::transactionLevel() > 0)?->state() === 'uncertain'; }
         catch (\Illuminate\Database\QueryException|\DomainException) { return false; }
     }
-
-    /** The order's latest contactAdd left and got no reply, whatever happened to the order after. */
-    public static function sentUnanswered(Operation $op): bool
+    /** A contact hold's own evidence, so History never words it from the step's later state (holdWords). */
+    public static function holdEvidence(Operation $op): array
     {
-        try { return self::row($op, false)?->state() === 'uncertain'; }
-        catch (\Illuminate\Database\QueryException|\DomainException) { return false; }
+        if ($op->safe_code !== self::CODE || !self::unconfirmed($op)) { return []; }
+        return ['contact' => ProfileAttempt::retried((int) $op->id, DB::transactionLevel() > 0) ? 'retried' : 'unconfirmed'];
     }
+    public static function holdWords(array $hold): ?string
+    { return ['retried' => self::RETRIED_UNANSWERED, 'unconfirmed' => self::RETRY_UNANSWERED][$hold['contact'] ?? ''] ?? null; }
 
     /** The held order's unanswered step still has its one automatic retry (ContactStepRetries). Staff Release stays refused. */
     public static function unansweredRetry(Operation $op): bool

@@ -67,8 +67,9 @@ $run($held->fresh(),'refund');
 same(['rejected','original_payment',$before[0]+2,$before[1],$before[2]+1],[$held->fresh()->state,MoneyFacts::returnOf($held->fresh())['to']??null,
     $sent->contactAdd,$sent->registerDomain,MoneyReceiptGateway::$sends],'Cancel and refund returns the payment once; two contact requests and no purchase');
 expect($notice->fresh()->read_at!==null,'The bell notice clears once the order is cancelled');
-same([ContactProfileHold::SENT_UNANSWERED],array_column(array_filter(StaffReviewHistory::rows($held->fresh()),fn($r)=>$r['event']==='Back on hold'),'sub'),
-    'History says the contact details were sent with no reply, not that nothing was sent');
+$holds=array_filter(StaffReviewHistory::timeline($held->fresh(),StaffReviewHistory::rows($held->fresh())),fn($r)=>in_array($r['event'],['Put on hold','Back on hold'],true));
+same([['Put on hold',ContactProfileHold::RETRY_UNANSWERED],['Back on hold',ContactProfileHold::RETRIED_UNANSWERED]],array_map(fn($r)=>[$r['event'],$r['sub']],array_values($holds)),
+    'Each hold says NameSilo did not confirm the contact step at that point, never that nothing was sent');
 echo "An unanswered contact step retries once, then can be cancelled and refunded.\n";
 
 // NameSilo made the contact but its reply was lost: the retry adopts it, sends no second contactAdd and buys once.
