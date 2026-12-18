@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,SendFailure};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, LiveReservationLimit};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{CurlTransport,DeadlineTransport,Environment,ReadNotSent,RegistrarRequest,RequestContext,TransportResponse};
-use Paymenter\Extensions\Servers\Domains\Services\{LiveReservations, OperationClaims, ProviderSendGuard};
+use Paymenter\Extensions\Servers\Domains\Services\{LiveReservations, OperationClaims, ProviderSendGuard, ReadDeferred};
 /** Account-bound port. The installed binding factory supplies fresh, verified credentials on every call. */
 final class AdmittedTransport implements DeadlineTransport
 {
@@ -122,6 +122,7 @@ final class AdmittedTransport implements DeadlineTransport
             }
             return new TransportResponse(200,$body);
         }catch(LiveReservationLimit){throw new LiveReservationLimit;}
+        catch(ReadDeferred $deferred){throw $deferred;}
         catch(SendFailure $failure){throw new SendFailure($failure->category,$failure->timeoutMs);}
         catch(\Throwable){
             if (!$write && !$started) { throw new ReadNotSent('NameSilo transport outcome unresolved.'); }

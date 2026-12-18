@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\BackgroundReads;
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
@@ -170,7 +171,10 @@ final class HoldingObservationWork
         if(!EnomTestManagement::accepted($b)&&(EnomTestRegistration::enabled($b)||EnomTestRenewal::enabled($b)||EnomTestTransfer::enabled($b))){return 'read_deferred';}
         $this->discover($queue,$guard); if($catalogue){$catalogue();}
         if(!FairDueScan::room(250)){return 'read_deferred';}
-        $job=$this->claim($queue,$guard); if(!$job){return 'idle';}
+        // Background refreshes leave the account's checkout share and read again once the UTC day turns. Public registry
+        // checks make no registrar call, so they still run.
+        $open=BackgroundReads::open($b);
+        $job=$this->claim($queue,$guard,registryOnly:!$open); if(!$job){return $open?'idle':'read_deferred';}
         $current=function()use($guard,$job):void {
             $guard((int)$job->server_id);
             $q=DB::table('domains_observation_work')->where('id',$job->id)->where('claim',$job->claim)
@@ -184,9 +188,9 @@ final class HoldingObservationWork
             return $this->finish($job,$done?'departure_recheck':'read_deferred',$current);
         }
         $credential=null;
-        try{return $this->observer->run((int)$job->domain_id,(int)$job->generation,$job->account_fingerprint,readRecords:true,current:$current,
+        try{return BackgroundReads::run($b,function()use($job,$current,&$credential):string{return $this->observer->run((int)$job->domain_id,(int)$job->generation,$job->account_fingerprint,readRecords:true,current:$current,
             completion:function(string $code,?\Closure $credentials)use($job,$current,&$credential):string{return $this->finish($job,$code,$current,$credentials,$credential);},
-            attempted:static function(?string $revision)use(&$credential):void{$credential=$revision;});}
+            attempted:static function(?string $revision)use(&$credential):void{$credential=$revision;});});}
         catch(ReadDeferred|EnomTestCallLimit){$code='read_deferred';}
         catch(\Throwable $error){$code=ReadFailure::code($error);}
         return $this->finish($job,$code,$current,credential:$credential);
@@ -238,14 +242,15 @@ final class HoldingObservationWork
         $d->update(['observation'=>$p]);
         self::current($d)->where('id',$job->id)->update(['tries'=>0,'resumes'=>$job->resumes+1,'claim'=>null,'safe_code'=>null,'due_at'=>$now]);
     }
-    private function claim(object $queue, \Closure $guard): ?object
+    private function claim(object $queue, \Closure $guard, bool $registryOnly=false): ?object
     {
-        return DB::transaction(function () use ($queue,$guard): ?object {
+        return DB::transaction(function () use ($queue,$guard,$registryOnly): ?object {
             $guard((int)$queue->server_id);
             $now=$this->clock->now()->getTimestamp(); $q=DB::table('domains_observation_work')->where('server_id',$queue->server_id)
                 ->where('account_fingerprint',$queue->account_fingerprint)->where('due_at','<=',$now)->where('tries','<',28)->where('lease_until','<=',$now)
                 ->where(function($q){$q->whereNull('safe_code')->orWhereNotIn('safe_code',HoldingReadRetry::STOPPED)
-                    ->orWhereIn('safe_code',HoldingReadRetry::TRANSIENT);});
+                    ->orWhereIn('safe_code',HoldingReadRetry::TRANSIENT);})
+                ->when($registryOnly,fn($q)=>$q->where('safe_code','departure_registry'));
             // Acquisition completion marks its initial read before discovery. Select those jobs before the bounded
             // window so an older backlog cannot hide them. Due transient retries follow, before routine refreshes.
             // Work overdue by more than ROUTINE_WAIT ranks with initial reads by due time, so a steady stream of new

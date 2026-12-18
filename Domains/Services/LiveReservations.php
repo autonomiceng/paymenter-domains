@@ -12,6 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSc
 /** Daily UTC call/spend reservations. Failed and unsent attempts remain counted; no release or retry authority. */
 final class LiveReservations
 {
+    public const SHARE_USED='This daily read share is used.';
     private static array $checkoutHeadroom=[];
     private static array $catalogue=[];
     public function __construct(private readonly LiveReservationPolicy $policy,private readonly Environment $environment=Environment::Live) {}
@@ -66,9 +67,14 @@ final class LiveReservations
                 ->where('spend_micros','<=',$ceiling-$amount);
             $values=['used'=>DB::raw('used + 1'),'spend_micros'=>DB::raw('spend_micros + '.$amount)];
             if($catalogue!==null){$query->where('catalogue_used','<',$catalogue);$values['catalogue_used']=DB::raw('catalogue_used + 1');}
-            if($query->update($values)!==1){throw new LiveReservationLimit;}
+            if($query->update($values)!==1){
+                // A used-up narrower share waits for the next UTC day rather than failing its read; other refusals stay definite.
+                if(isset(self::$checkoutHeadroom[$key])&&(int)DB::table(EnomLiveCallSchema::TABLE)->where(['account'=>$key,'day'=>$day])->value('used')>=$limit){throw new ReadDeferred(self::SHARE_USED);}
+                throw new LiveReservationLimit;
+            }
             if($day!==self::day()){throw new LiveReservationLimit;}return $day;
-        }catch(\Throwable){throw new LiveReservationLimit;}
+        }catch(ReadDeferred $deferred){throw $deferred;}
+        catch(\Throwable){throw new LiveReservationLimit;}
     }
     /** Read-only advice; reserve() repeats both ceilings in one conditional SQL update. */
     public function catalogueAllowance(AccountBinding $binding): int
@@ -79,6 +85,15 @@ final class LiveReservations
             $query=DB::table(EnomLiveCallSchema::TABLE)->where(['account'=>$this->account($binding),'day'=>self::day()]);
             $row=$query->first(['used','catalogue_used']);
             return max(0,min($limit-(int)($row->used??0),CatalogueShare::limit($limit)-(int)($row->catalogue_used??0)));
+        }catch(\Throwable){throw new LiveReservationLimit;}
+    }
+    /** Read-only advice: whether a withCheckoutHeadroom() scope of this share could reserve a call now. reserve() repeats it atomically. */
+    public function headroomOpen(AccountBinding $binding,int $dailyPercent=50): bool
+    {
+        try {
+            $limit=$this->policy->limits($binding)['daily_call_cap']??null;
+            if(!is_int($limit)||$limit<1){throw new LiveReservationLimit;}
+            return $this->usage($binding)['used']<CatalogueShare::limit($limit,$dailyPercent);
         }catch(\Throwable){throw new LiveReservationLimit;}
     }
     /** @return array{used:int,spend_micros:int} Current counters, with no write or new send authority. */
