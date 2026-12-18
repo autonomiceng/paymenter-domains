@@ -3,17 +3,19 @@
 declare(strict_types=1);
 require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';
+use App\Models\Invoice;
 use Illuminate\Support\Facades\{Auth,Cache,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarAccount,RegistrarSetup};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ListDomains;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ListOperations;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarFacts;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{RegistrarFacts,StaffDomainInputs};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationWriter;
 // One staff price read checks staff access and the catalogue gate a fixed few times; per term it would add 36 here.
 const GRANT_READS=12;
 extract(commerceFixture(true));tldPanel();Carbon\Carbon::setTestNow($now);$server=(int)$tlds[0]->server_id;
@@ -174,4 +176,40 @@ $inactive=RegistrarFacts::dueGap($account,$unpriced);
 expect($inactive['act']&&str_contains($inactive['text'],\Paymenter\Extensions\Servers\Domains\Services\FreshInstallation::MESSAGE),
     'An invalid catalogue receipt requires installation verification');
 $gate->value=$savedGate;$gate->save();
+// A damaged money decision leaves its own returned order under review. The other invoices still project.
+$buyer = staffUser([]);
+$returns = [];
+foreach (['first', 'unreadable', 'last'] as $suffix) {
+    $bill = Invoice::withoutEvents(fn () => Invoice::create(['user_id' => $buyer->id, 'currency_code' => 'USD', 'status' => 'paid']));
+    $line = $bill->items()->create(['quantity' => 1, 'price' => '10.00', 'description' => 'Registration']);
+    $op = $request('counts-return-'.$suffix, 'register', 'rejected', [
+        'safe_code' => 'refund_approved', 'funding_basis' => 'paid_invoice', 'invoice_id' => $bill->id, 'invoice_item_id' => $line->id,
+    ]);
+    Domain::whereKey($op->domain_id)->update(['user_id' => $buyer->id]);
+    $payment = DB::table('invoice_transactions')->insertGetId([
+        'invoice_id' => $bill->id, 'amount' => '10.00', 'status' => 'succeeded', 'fee' => 0,
+    ]);
+    MoneyFacts::retain($op, MoneyFacts::credit(null, [$payment => 1000]));
+    $returns[] = $op;
+    if ($suffix === 'unreadable') {
+        MoneyFacts::hold($op, MoneyFacts::loss('synthetic-dispute', $payment, 100, 100, 0, null, $now->format(DATE_ATOM)));
+        DB::table('domains_operation_evidence')->where('operation_id', $op->id)->where('kind', OperationWriter::DISPUTE_ASSESSMENT)
+            ->update(['evidence' => 'unreadable-money-decision']);
+    }
+}
+
+Livewire::actingAs($staff)->test(RegistrarAccount::class, ['account' => $server])->assertSuccessful()->assertSee('System checks');
+$holdings = Domain::with('latestAcquisition')->whereKey(collect($returns)->pluck('domain_id'))->orderBy('id')->get();
+DB::flushQueryLog();
+DB::enableQueryLog();
+try {
+    $inputs = StaffDomainInputs::for($holdings, release: true);
+    $decisionQueries = count(array_filter(DB::getQueryLog(), fn (array $query) => in_array(OperationWriter::DISPUTE_ASSESSMENT, $query['bindings'], true)));
+} finally {
+    DB::disableQueryLog();
+}
+same(1, $decisionQueries, 'All invoice money decisions are loaded in one query');
+same(['cancelled', 'under_review', 'cancelled'], $holdings->map(fn (Domain $d) => DomainDecisions::status($d, $inputs[$d->id])['key'])->all(),
+    'Only the order with unreadable money evidence needs review');
+
 echo "Registrar account counts and links agree.\n";$nativeSuccessful=true;
