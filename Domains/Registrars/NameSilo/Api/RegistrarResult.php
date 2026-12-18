@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api;
 
-final class RegistrarResult implements \JsonSerializable
+final class RegistrarResult implements \JsonSerializable, \Paymenter\Extensions\Servers\Domains\Contracts\ReadReply
 {
     private readonly \SensitiveParameterValue $payload;
 
@@ -23,6 +23,13 @@ final class RegistrarResult implements \JsonSerializable
             $value = $value[$key];
         }
         return $value;
+    }
+    public function succeeded(): bool { return $this->outcome === Outcome::Success; }
+    /** A reply without a usable code (300 is success) could not be read; an unsent read has only a cap cause. */
+    public function failureCause(): ?string
+    {
+        if ($this->cause !== null || $this->replyState === ReplyState::NotSent) { return $this->cause; }
+        return in_array($this->code, [null, 300], true) ? 'response_unavailable' : 'reply_code:'.$this->code;
     }
     /** Sanitized literal suffix keys, including compound endings; server-side only. */
     public function catalogueRows(): array { return $this->payload->getValue(); }

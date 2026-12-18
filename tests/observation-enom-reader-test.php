@@ -31,6 +31,8 @@ same(null,\Paymenter\Extensions\Servers\Domains\Services\RecordInventory::firstI
 $good=$d->fresh()->observation['records'];
 $state->fault='GetDomainSRVHosts';$state->calls=[];$clock->instant=$clock->now()->modify('+1 minute');
 $partial=$ns15->discover($request,$ctx());
+// A malformed SRV reply after DNS succeeds keeps its fixed cause for staff (ReadFailed), never the reply itself.
+same(['read_failed','response_unavailable'],[$partial['failure_code']??null,$partial['failure_detail']??null],'A malformed SRV reply keeps its cause');
 ObservationRecords::save($d->fresh(),$partial,$clock->now(),$ns15->observationCapabilities());
 expect(\Paymenter\Extensions\Servers\Domains\Services\RecordInventory::firstIncomplete(ObservationRecords::current($d->fresh()))!==null,'Failed expected Enom family needs resume');
 same('complete',$d->fresh()->observation['records']['families']['dns']['state'],'Independent DNS remains complete');

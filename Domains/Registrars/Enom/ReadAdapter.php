@@ -38,20 +38,8 @@ final class ReadAdapter
                 return new ProtocolResult('unknown', 'transport');
             }
         });
-        $context->requireReadSuccess($result->status === 'success',
-            $result->code === 'domain_not_in_account' ? new DomainNotInAccount() : null, self::cause($result));
+        $context->requireReadSuccess($result, $result->code === 'domain_not_in_account' ? new DomainNotInAccount() : null);
         return $result;
-    }
-
-    /** A failed read's fixed cause (ReadFailed): no reply, a reply we could not use, or Enom's numeric reply code. */
-    private static function cause(ProtocolResult $result): ?string
-    {
-        return match (true) {
-            $result->code === 'transport' => 'transport_unavailable',
-            in_array($result->code, ['invalid_response', 'invalid_envelope', 'contradictory_errors'], true) => 'response_unavailable',
-            $result->code !== null && preg_match('/^[0-9]+$/D', $result->code) === 1 => 'reply_code:'.$result->code,
-            default => null,
-        };
     }
 
     /** cURL calculates the remaining timeout after preflight and checks the reservation day just before sending. */

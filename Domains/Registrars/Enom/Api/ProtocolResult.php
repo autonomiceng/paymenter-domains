@@ -3,8 +3,10 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api;
 
+use Paymenter\Extensions\Servers\Domains\Contracts\ReadReply;
+
 /** Internal server-only reply. Raw values require explicit access and never enter diagnostics. */
-final class ProtocolResult implements \JsonSerializable
+final class ProtocolResult implements \JsonSerializable, ReadReply
 {
     private static ?\WeakMap $facts = null;
     public function __construct(public readonly string $status, public readonly ?string $code = null,
@@ -29,6 +31,16 @@ final class ProtocolResult implements \JsonSerializable
             $value = $value[$key];
         }
         return $value;
+    }
+    public function succeeded(): bool { return $this->status === 'success'; }
+    public function failureCause(): ?string
+    {
+        return match (true) {
+            $this->code === 'transport' => 'transport_unavailable',
+            in_array($this->code, ['invalid_response', 'invalid_envelope', 'contradictory_errors'], true) => 'response_unavailable',
+            $this->code !== null && preg_match('/^[0-9]+$/D', $this->code) === 1 => 'reply_code:'.$this->code,
+            default => null,
+        };
     }
     public function jsonSerialize(): array { return ['status' => $this->status, 'code' => $this->code]; }
     public function __debugInfo(): array { return $this->jsonSerialize(); }

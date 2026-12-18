@@ -62,10 +62,10 @@ final class ObservationReader implements ReadPort
         if ($observed!==null) { return $observed; }
         try { $body=$c->withinRead($this->binding,fn($remaining)=>($this->exchange->getValue())($origin,$command->value,$p,min(25000,$remaining))); }
         catch (ReadDeferred|EnomTestCallLimit $e) { throw $e; }
-        catch (\Throwable) { throw new \RuntimeException('Observation transport unavailable.'); }
-        if (!is_string($body)||strlen($body)>1048576) { throw new \DomainException('Observation response unavailable.'); }
+        catch (\Throwable) { throw new \RuntimeException(\Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol::TRANSPORT_UNAVAILABLE); }
+        if (!is_string($body)||strlen($body)>1048576) { throw new \DomainException(\Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol::RESPONSE_UNAVAILABLE); }
         $v=(new ResponseParser)->parse($command,$body);
-        $c->requireReadSuccess($v->status==='success');
+        $c->requireReadSuccess($v);
         if ($v->status!=='success') { throw new \DomainException('Observation read failed.'); }return $v;
     }
     public function __debugInfo(): array { return []; }
