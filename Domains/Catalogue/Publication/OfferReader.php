@@ -27,10 +27,10 @@ final class OfferReader
     { return $this->load($queries, $context, $lock); }
 
     /** One bounded public display invocation; never receipt reuse or locked admission. */
-    public function displayBatch(array $queries, Context $context = Context::Public): array
-    { return $this->load($queries, $context, false, true); }
+    public function displayBatch(array $queries, Context $context = Context::Public, ?\Closure $project = null): array
+    { return $this->load($queries, $context, false, true, $project); }
 
-    private function load(array $queries, Context $context, bool $lock, bool $display = false): array
+    private function load(array $queries, Context $context, bool $lock, bool $display = false, ?\Closure $project = null): array
     {
         if ($display && DB::transactionLevel() !== 0) { throw new \LogicException('Display requires unlocked reads.'); }
         $lock = $lock || $context === Context::Locked;
@@ -97,7 +97,7 @@ final class OfferReader
         // One site nameserver read per registrar, not per ending.
         $dns = [];
         foreach ($bindings as $binding) { $dns[$binding->registrarKey] ??= SiteDnsDefault::serves($binding->registrarKey); }
-        if ($display) { return $this->displayRows($queries, $servers, $accounts, $defaults, $policies, $tlds, $prices, $retail, $context, $freshness, $dns); }
+        if ($display) { return $this->displayRows($queries, $servers, $accounts, $defaults, $policies, $tlds, $prices, $retail, $context, $freshness, $dns, $project); }
         $result = []; $evaluator = new Evaluator; $now = $this->clock->now();
         foreach ($queries as $i => $query) {
             $binding = $query->binding; $d = $defaults[$binding->serverId]; $batch = [];
@@ -125,7 +125,7 @@ final class OfferReader
         return $result;
     }
 
-    private function displayRows(array $queries, $servers, $accounts, array $defaults, $policies, $tlds, $prices, $retail, Context $context, array $freshness, array $dns): array
+    private function displayRows(array $queries, $servers, $accounts, array $defaults, $policies, $tlds, $prices, $retail, Context $context, array $freshness, array $dns, ?\Closure $project): array
     {
         $result = []; $ready = []; $evaluator = new Evaluator; $now = $this->clock->now();
         foreach ($queries as $query) {
@@ -154,6 +154,9 @@ final class OfferReader
                         }
                     }
                 } catch (\Throwable) { $batch[$name] = []; } // One malformed ending cannot poison its siblings.
+                finally {
+                    if ($project !== null) { $batch[$name] = $project($b, $name, $batch[$name]); }
+                }
             }
             $result[] = $batch;
         }
