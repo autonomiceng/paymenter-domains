@@ -30,7 +30,7 @@ $wire = new class implements DeadlineTransport {
     public string $expiry = '2027-10-18'; public string $auto = 'No'; public bool $quote = true;
     public string $balance = '100.00'; public string $price = '8.95'; public array $omit = []; public $during = null;
     public array $orderCredit = [];
-    /** Other account orders in the listed days: [order_number => [local order time, domain]]. */
+    /** Other account orders in the listed days: [order_number => [local order time or null when unlisted, domain]]. */
     public array $others = [];
     public function send(WireEnvironment $e, WireContext $c, RegistrarRequest $r, string $key): TransportResponse { throw new LogicException; }
     public function sendWithin(WireEnvironment $e, WireContext $c, RegistrarRequest $r, string $key, int $ms): TransportResponse {
@@ -40,9 +40,9 @@ $wire = new class implements DeadlineTransport {
         if ($this->during) { $hook = $this->during; $this->during = null; $hook($r->command); }
         $reply = match ($r->command) {
             'listOrders' => ['order' => [['order_number' => $this->historyId, 'order_date' => $this->historyDate],
-                ...array_map(static fn ($id, $other) => ['order_number' => (string) $id, 'order_date' => $other[0]], array_keys($this->others), $this->others)]],
+                ...array_map(static fn ($id, $other) => array_filter(['order_number' => (string) $id, 'order_date' => $other[0]]), array_keys($this->others), $this->others)]],
             'orderDetails' => isset($this->others[$r->parameters()['order_number']])
-                ? ['order_number' => $r->parameters()['order_number'], 'order_date' => $this->others[$r->parameters()['order_number']][0], 'total' => '8.95',
+                ? ['order_number' => $r->parameters()['order_number'], 'order_date' => $this->others[$r->parameters()['order_number']][0] ?? '2026-10-17 00:00:00', 'total' => '8.95',
                     'order_details' => [['description' => $this->others[$r->parameters()['order_number']][1].' - registration', 'years_qty' => '1', 'status' => 'Processed', 'subtotal' => '8.95']]]
                 : ['order_number' => $this->historyId, 'order_date' => $this->historyDate, 'total' => $this->historyTotal,
                 'order_details' => [['description' => 'native-history-placeholder.com - '.$this->historyAction, 'years_qty' => $this->historyYears, 'status' => 'Processed', 'subtotal' => $this->historyTotal] + $this->orderCredit]],

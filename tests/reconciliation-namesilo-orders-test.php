@@ -4,7 +4,8 @@
 declare(strict_types=1);
 require __DIR__.'/Support/namesilo-no-id-sealed.php';
 require_once __DIR__.'/Support/fixture-checkpoint.php';
-use Paymenter\Extensions\Servers\Domains\Data\HistoryAcceptance;
+use Paymenter\Extensions\Servers\Domains\Data\{HistoryAcceptance, RequestBudget, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, ReconciliationEvidence};
 use Paymenter\Extensions\Servers\Domains\Services\HistoryAcceptances;
 HistoryAcceptances::save(new HistoryAcceptance($binding, 'America/Los_Angeles', 600, 86400, 'namesilo_registration_v1'));
 $clock->instant = $clock->now()->modify('+301 seconds');
@@ -32,4 +33,16 @@ $settled = ['succeeded', '901', ['listOrders', 'orderDetails', 'getDomainInfo']]
 same(['among 12 other orders' => $settled, 'among 25 other orders' => $settled,
     'own name outside the window' => ['pending', null, ['listOrders', ...array_fill(0, 4, 'orderDetails'), 'getDomainInfo']]], $results,
     'A registration settles with one order read among other orders; an order for its name outside the window still blocks it');
+// Both order batches full and no order inside the window: the order reads leave one request of the
+// settlement budget for the domain read, and the history they cut short stays incomplete.
+// Order 901 is a renewal here, so only the cut can leave this history incomplete.
+$restore = nativeFixtureCheckpoint(); $listed = $others(39); $wire->historyAction = 'renewal';
+$wire->others = array_map(static fn ($row) => [null, $row[1]], array_slice($listed, 0, 20, true)) + array_slice($listed, 20, null, true);
+$wire->commands = [];
+$context = new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+300 seconds'), new RequestBudget(25), $clock);
+$facts = (new AccountBindings($registry))->reader($binding->serverId)
+    ->reconcile(ReconciliationEvidence::attempt($op->fresh(), $op->fresh()->domain, $binding), $context)->result()->evidence();
+same([true, false, 'getDomainInfo', 25], [$facts->domain?->owned, $facts->historyComplete, end($wire->commands), count($wire->commands)],
+    'Order reads stop in time for the domain read, and the shortened history stays incomplete');
+$wire->others = []; $wire->historyAction = 'registration'; $restore();
 echo "Native NameSilo no-ID settlement among other orders passed\n"; $nativeSuccessful = true;
