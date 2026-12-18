@@ -7,7 +7,10 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomTestRenewal};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainBilling, DomainObservation, DomainStateInputs, DomainStates, RuntimeIneligible, RuntimeReason};
+use Paymenter\Extensions\Servers\Domains\Data\RenewalCode;
+use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerRenewalController;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRefused;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainBilling, DomainObservation, DomainStateInputs, DomainStates};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 // An active row past expiry whose late renewal reads say the domain is in redemption.
 [$old,$d,$b]=$makeRenewal(placeholderComFixtureName('renew-redemption-placeholder.com'),false);
@@ -28,8 +31,9 @@ $restore=['redemption',DomainStatus::RESTORE,'redemption',true];
 $billing=new DomainBilling($renewBindings,$guard,$clock,catalogue: $GLOBALS['caps']??null);
 // The customer opens Renew now while Enom reports redemption.
 $state->expired='RGP';Cache::flush();
-try{$billing->invoice($d->id,$user,1);$refused=null;}catch(RuntimeIneligible $e){$refused=$e->reason;}
-same(RuntimeReason::OutsideCalendar,$refused,'Renew now issues no invoice in redemption');
+try{$billing->invoice($d->id,$user,1);$refused=null;}catch(RenewalRefused $refused){}
+same(RenewalCode::Restore,$refused?->reason,'Renew now issues no invoice and refuses with the restore code');
+same(DomainStatus::RESTORE.'.',OwnerRenewalController::refusal($refused),'Renew now gives the restore step, not the expiry-date refusal');
 same($restore,$seen(),'The quote read shows the restore step to the customer and staff');
 // A renewable quote clears it and still issues the late renewal invoice.
 $state->expired='Expired';Cache::flush();$invoice=$billing->invoice($d->id,$user,1);
