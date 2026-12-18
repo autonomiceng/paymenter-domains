@@ -7,7 +7,7 @@ namespace Paymenter\Extensions\Servers\Domains\Installation\Baseline;
 use Illuminate\Database\Schema\Blueprint;
 use Paymenter\Extensions\Servers\Domains\Installation\TableSchema;
 
-class EnomLiveCallSchema extends TableSchema
+final class EnomLiveCallSchema extends TableSchema
 {
     public const TABLE = 'domains_enom_live_calls';
 
@@ -20,6 +20,7 @@ class EnomLiveCallSchema extends TableSchema
                 $t->unsignedBigInteger('used')->default(0);
                 $t->unsignedBigInteger('spend_micros')->default(0);
                 $t->unsignedBigInteger('catalogue_used')->default(0);
+                $t->text('call_counts')->nullable();
                 $t->primary(['account', 'day']);
             },
         ];

@@ -185,9 +185,7 @@ if($phase==='server-delete'){
         $paused('after the stop');
         echo "Restart after the stopped step refused with its recovery.\n";
     }else{
-        same(array_keys(\Paymenter\Extensions\Servers\Domains\Installation\Registry::migrations()),
-            array_values(array_filter(array_column($history(),'migration'),static fn($n)=>str_contains($n,'domains'))),
-            'The upgrade recorded the shipped steps in order');
+        same([Installation::BASELINE,$step],array_values(array_filter(array_column($history(),'migration'),static fn($n)=>str_contains($n,'domains'))),'The upgrade recorded its step after the baseline');
         expect(Operation::count()>0,'Retained operations exist');
         same(Operation::count(),DB::table('domains_operations')->whereNull('probe_note')->count(),'Retained operations gain the new column empty');
         assertVerified('The upgrade verified the upgraded schema');
@@ -342,7 +340,7 @@ if($phase==='server-delete'){
     $before=json_decode(file_get_contents((string)getenv('PACKAGE_MIGRATION_RECEIPT')),true,512,JSON_THROW_ON_ERROR);
     $after=DB::table('migrations')->orderBy('id')->get()->map(fn($r)=>(array)$r)->all();
     same($before,array_slice($after,0,count($before)),'Original migration history unchanged');
-    same((int)getenv('PACKAGE_MIGRATIONS'),count(glob(base_path('extensions/Servers/Domains/database/migrations/*.php'))),'Installed migration count');
+    same((int)getenv('PACKAGE_MIGRATIONS'),count(glob(base_path('extensions/Servers/Domains/database/migrations/*.php'))),'Installed baseline migration count');
     foreach(glob(base_path('extensions/Servers/Domains/database/migrations/*.php')) as $migration){same(1,DB::table('migrations')->where('migration',basename($migration,'.php'))->count(),'Each installed migration ran once');}
     if(class_exists(Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::class)){
         $oldLiveConfig=config('domains.enom_live');$oldIdentity=config('domains.enom_identity.environment');$oldUrl=config('app.url');

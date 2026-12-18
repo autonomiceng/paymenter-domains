@@ -48,7 +48,7 @@ def upgrade(phase, root, database, env, receipts, installed):
     with closing(sqlite3.connect(database)) as source, closing(sqlite3.connect(before)) as target:
         source.backup(target)
     receipts['next'] = installed_fixture.package(installed_fixture.schema_step_source(root/'next-source'), root/'next')
-    env['PACKAGE_MIGRATIONS'] = str(int(env['PACKAGE_MIGRATIONS']) + 1)
+    env['PACKAGE_MIGRATIONS'] = '2'
     phase('upgrade-stopped', 'next')
     phase('upgrade-restart')
     # The recovery the refusal names: restore the backup taken before the upgrade, then upload again.
@@ -116,9 +116,8 @@ def main(scenario, *, private_copy=False):
         database = root/(scenario+'.sqlite'); database.touch()
         retained = root/(scenario+'-retained.json')
         migrations = root/(scenario+'-migrations.json')
-        migration_count = len(list((ROOT/'Domains/database/migrations').glob('*.php')))
         env = dict(os.environ, PAYMENTER_TEST_FIXTURE=str(app), PACKAGE_DATABASE=str(database),
-                   PACKAGE_RETAINED=str(retained), PACKAGE_MIGRATION_RECEIPT=str(migrations), PACKAGE_MIGRATIONS=str(migration_count))
+                   PACKAGE_RETAINED=str(retained), PACKAGE_MIGRATION_RECEIPT=str(migrations), PACKAGE_MIGRATIONS='1')
         def phase(name, package=None, worker=None):
             phase_started = time.monotonic()
             package_seconds = 0.0

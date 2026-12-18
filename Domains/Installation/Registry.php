@@ -115,7 +115,7 @@ final class Registry
         }
 
         $files = array_values(self::migrations());
-        $classes = [self::class, Verification::class, TableSchema::class, SchemaVerifier::class, SchemaChange::class, CallCountSchema::class, ...self::SCHEMAS, ...self::BASELINE_SCHEMAS];
+        $classes = [self::class, Verification::class, TableSchema::class, SchemaVerifier::class, SchemaChange::class, ...self::SCHEMAS, ...self::BASELINE_SCHEMAS];
         foreach (array_unique($classes) as $class) {
             $files[] = (new \ReflectionClass($class))->getFileName();
         }
