@@ -49,16 +49,20 @@ esac
             docker.chmod(0o700)
             env = dict(XDG_CACHE_HOME=str(root/'cache'), PATH=str(root)+os.pathsep+os.environ['PATH'],
                        IMAGE_SOURCE=str(source), IMAGE_ID=str(image_id), EXPORTS=str(exports))
+            abandoned = root/'cache/domains-php-suite/extract-interrupted'
             with mock.patch.dict(os.environ, env):
                 for image, contents, count in [('sha256:first', 'one', 1), ('sha256:first', 'changed', 1),
                                                ('sha256:second', 'two', 2)]:
                     image_id.write_text(image)
                     version.write_text(contents)
+                    abandoned.mkdir(parents=True)
+                    (abandoned/'partial').touch()
                     with tempfile.TemporaryDirectory(dir=root) as bundle:
                         with runner.php_suite.image_root(Path(bundle)) as (rootfs, inspected):
                             self.assertEqual(inspected, image)
                             self.assertEqual((rootfs/'version').read_text(), 'one' if count == 1 else 'two')
                             (rootfs/'mount-target').mkdir()
+                    self.assertFalse(abandoned.exists())
                     self.assertEqual(exports.read_text().splitlines(), ['export']*count)
 
     def test_parallel_runtime_mutation_is_a_failure(self):

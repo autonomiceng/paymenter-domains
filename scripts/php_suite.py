@@ -100,6 +100,8 @@ def image_root(bundle):
     # Protect publication and copying from a concurrent run replacing the cached image.
     with (cache/'lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        for abandoned in cache.glob('extract-*'):
+            shutil.rmtree(abandoned)
         if not extracted.is_dir():
             with tempfile.TemporaryDirectory(prefix='extract-', dir=cache) as directory:
                 pending = Path(directory)/'rootfs'
