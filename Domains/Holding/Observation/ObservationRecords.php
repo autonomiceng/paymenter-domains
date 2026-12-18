@@ -118,7 +118,7 @@ final class ObservationRecords
             default=>null,
         };
     }
-    /** $detail is ReadFailure::detail: an unexpected error's class and place, saved only to diagnose it. */
+    /** $detail is ReadFailure::detail: a failed read's fixed cause, or an unexpected error's class and place, saved only to diagnose it. */
     public static function hold(Domain $d, string $reason, \DateTimeImmutable $now, ?string $code=null, ?string $family=null, ?string $detail=null): void
     {
         $p=$d->observation??[];

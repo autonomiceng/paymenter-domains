@@ -349,6 +349,10 @@ $primary=static function(string $code)use($active,$work,$timestamp,$shared,$note
     DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>$code]);
     $read=$shared();same([$code,$read['read_cause']],[$read['failure_code'],$noteReason()],'Both readers get one reason for '.$code);return $read['read_cause'];};
 expect($primary('read_failed')!==$primary('read_deadline'),'A timeout has its own reason');
+// A failed read's saved fixed cause follows the reason on the staff notice; the reason both readers get stays the same.
+$customerReason=$primary('read_failed');$p=$active->fresh()->observation;$p['record_failure']['detail']='reply_code:110';$active->fresh()->update(['observation'=>$p]);
+$causeLine=HoldingReadRetry::reason('reply_code:110',$active->registrar_key);
+expect(str_contains(preg_replace('/\s+/',' ',strip_tags(Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$active->id])->html())),$customerReason.' '.$causeLine)&&$shared()['read_cause']===$customerReason,'Staff read the cause beside the reason');
 // A known failure's closed code adds nothing to its reason, so staff read the reason alone.
 $codeDom=new DOMDocument;@$codeDom->loadHTML('<?xml encoding="UTF-8">'.Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$active->id])->html());$codeX=new DOMXPath($codeDom);
 same(0,$codeX->query('//*[@data-domains-row="notice"]//*[@data-domains-fact="code"]')->length,'A read notice shows no closed code');

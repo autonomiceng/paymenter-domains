@@ -73,6 +73,8 @@ final class DomainRows
         if ($items === []) { return null; }
         $action = array_values(array_filter(array_column($items, 2)))[0] ?? null;
         $line = implode(' ', array_map(static fn (array $i): string => (string) RegistrarRows::sentence($i[1]), $items));
+        // A failed read's fixed cause follows the reason it explains (HoldingReadRetry::reason).
+        if ($read['read_reason'] ?? null) { $line .= ' '.$read['read_reason']; }
         $value=Value::state($items[0][0],Reader::Staff,$line,$record);
         if ($read) {
             if ($read['read_failed_at']) { $value=$value->when(strtotime($read['read_failed_at']),'Last failure'); }

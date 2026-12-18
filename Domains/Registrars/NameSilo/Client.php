@@ -41,8 +41,14 @@ final class Client
             };
             return $result;
         });
-        $context->requireReadSuccess($result->outcome === Outcome::Success);
+        $context->requireReadSuccess($result->outcome === Outcome::Success, cause: self::cause($result));
         return $result;
+    }
+    /** A failed read's fixed cause (ReadFailed): a reply without a usable code (300 is success) could not be read. */
+    private static function cause(RegistrarResult $result): ?string
+    {
+        if ($result->cause !== null || $result->replyState === ReplyState::NotSent) { return $result->cause; }
+        return in_array($result->code, [null, 300], true) ? 'response_unavailable' : 'reply_code:'.$result->code;
     }
     public function __debugInfo(): array { return ['registrar' => 'namesilo']; }
     public function __serialize(): array { throw new \LogicException('Registrar clients cannot be serialized.'); }

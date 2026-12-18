@@ -69,11 +69,12 @@ final class LiveReservations
             if($catalogue!==null){$query->where('catalogue_used','<',$catalogue);$values['catalogue_used']=DB::raw('catalogue_used + 1');}
             if($query->update($values)!==1){
                 // A used-up narrower share waits for the next UTC day rather than failing its read; other refusals stay definite.
-                if(isset(self::$checkoutHeadroom[$key])&&(int)DB::table(EnomLiveCallSchema::TABLE)->where(['account'=>$key,'day'=>$day])->value('used')>=$limit){throw new ReadDeferred(self::SHARE_USED);}
-                throw new LiveReservationLimit;
+                $capped=(int)DB::table(EnomLiveCallSchema::TABLE)->where(['account'=>$key,'day'=>$day])->value('used')>=$limit;
+                if($capped&&isset(self::$checkoutHeadroom[$key])){throw new ReadDeferred(self::SHARE_USED);}
+                throw new LiveReservationLimit($capped?$limit:null);
             }
             if($day!==self::day()){throw new LiveReservationLimit;}return $day;
-        }catch(ReadDeferred $deferred){throw $deferred;}
+        }catch(ReadDeferred|LiveReservationLimit $refused){throw $refused;}
         catch(\Throwable){throw new LiveReservationLimit;}
     }
     /** Read-only advice; reserve() repeats both ceilings in one conditional SQL update. */

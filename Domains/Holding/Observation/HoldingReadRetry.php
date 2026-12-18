@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
+use Paymenter\Extensions\Servers\Domains\Data\ReadFailed;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Services\{FreshTransaction, ObservationProjection, ReadFailure};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
@@ -116,5 +117,14 @@ final class HoldingReadRetry
             'records_incomplete'=>'The registrar did not return a complete supported record family.',
             'domain_not_in_account'=>'Domain is not in the registrar account.',
             null=>null,default=>self::STOPPED_CAUSE};
+    }
+    /** Staff only: what a failed read's saved fixed cause (ReadFailed) says, so an account problem reads apart from a domain problem. */
+    public static function reason(mixed $detail, ?string $registrar): ?string
+    {
+        if (!is_string($detail)||!preg_match(ReadFailed::CAUSE,$detail)) { return null; }
+        [$cause,$number]=explode(':',$detail)+[1=>''];
+        $name=['enom'=>'Enom','namesilo'=>'NameSilo'][$registrar]??'the registrar';
+        return ucfirst(match($cause){'call_cap_reached'=>$name."'s ".number_format((int)$number).' daily calls are used up until 00:00 UTC.',
+            'reply_code'=>$name.' replied with code '.$number.'.','transport_unavailable'=>"couldn't reach $name.",default=>"couldn't read $name's reply."});
     }
 }

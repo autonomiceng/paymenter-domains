@@ -34,10 +34,11 @@ final class RegistrarClient implements \JsonSerializable
             if ($response->httpStatus === 200) {
                 return (new ResponseParser)->parse($response->body(), $request, $key);
             }
-        } catch (LiveReservationLimit) {
+        } catch (LiveReservationLimit $limit) {
             // Transfer polling accounts for this refusal outside the physical read scope.
             if ($deferOnReservationLimit) { throw new LiveReservationLimit; }
-            return new RegistrarResult(Outcome::Unknown, replyState: ReplyState::NotSent);
+            return new RegistrarResult(Outcome::Unknown, replyState: ReplyState::NotSent,
+                cause: $limit->dailyCap === null ? null : 'call_cap_reached:'.$limit->dailyCap);
         } catch (ReadNotSent) {
             return new RegistrarResult(Outcome::Unknown, replyState: ReplyState::NotSent);
         } catch (ReadRefusal $deferred) {
@@ -46,7 +47,7 @@ final class RegistrarClient implements \JsonSerializable
         } catch (\Throwable) {
             // Do not retain/chain errors, raw response, URL or transport diagnostic text.
         }
-        return new RegistrarResult(Outcome::Unknown);
+        return new RegistrarResult(Outcome::Unknown, cause: 'transport_unavailable');
     }
 
     public function jsonSerialize(): array { return ['environment' => $this->environment->value]; }
