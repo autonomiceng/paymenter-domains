@@ -159,22 +159,23 @@ class NativeCatalogue
             foreach (['register', 'transfer'] as $action) { $slugs[self::slug($tld, $action)] = [$tld->id, $action]; }
         }
         if ($slugs === []) { return []; }
-        $products = DB::table('products')->whereIn('slug', array_keys($slugs))->pluck('slug', 'id');
-        $plans = DB::table('plans')->whereIntegerInRaw('priceable_id', $products->keys())
-            ->where('priceable_type', (new Product)->getMorphClass())->where('type', 'recurring')->where('billing_unit', 'year')
-            ->get(['id', 'priceable_id', 'billing_period']);
-        // Stage the join by the selected product and plan keys. In MariaDB the combined slug/plan/price join
-        // can scan the native tables for each ending. Keep missing and duplicate USD prices in the same groups.
-        $prices = DB::table('prices')->whereIntegerInRaw('plan_id', $plans->pluck('id'))->where('currency_code', 'USD')
-            ->select('plan_id')->selectRaw('CAST('.DB::getQueryGrammar()->wrap('price').' AS CHAR) AS price')->get()->groupBy('plan_id');
-        $groups = $plans->groupBy(static fn ($plan) => $products[$plan->priceable_id].':'.$plan->billing_period);
-        foreach ($groups as $matches) {
-            $plan = $matches[0];
-            [$id, $action] = $slugs[$products[$plan->priceable_id]];
-            $term = (int) $plan->billing_period;
-            $usd = $prices->get($plan->id);
-            if ($matches->count() !== 1 || $usd?->count() !== 1 || !TermSupport::valid($term) || $action === 'transfer' && $term !== 1) { continue; }
-            try { $retail[$id][$action.':'.$term] = RetailLine::decimal($usd[0]->price); }
+        $grammar = DB::getQueryGrammar();
+        // Group USD prices before joining. Native prices has no plan index on MariaDB, so the
+        // direct join can rescan it for each plan. The count still rejects duplicate prices.
+        $usd = DB::table('prices')->where('currency_code', 'USD')->groupBy('plan_id')->select('plan_id')
+            ->selectRaw('COUNT(*) AS price_count, MIN('.$grammar->wrap('price').') AS price');
+        $rows = DB::table('products')->join('plans', 'plans.priceable_id', '=', 'products.id')
+            ->leftJoinSub($usd, 'usd_prices', 'usd_prices.plan_id', '=', 'plans.id')
+            ->where('plans.priceable_type', (new Product)->getMorphClass())->where('plans.type', 'recurring')->where('plans.billing_unit', 'year')
+            ->whereIn('products.slug', array_keys($slugs))
+            ->select('products.slug', 'plans.billing_period', 'usd_prices.price_count')
+            ->selectRaw('CAST('.$grammar->wrap('usd_prices.price').' AS CHAR) AS price')->get();
+        foreach ($rows->groupBy(static fn ($r) => $r->slug.':'.$r->billing_period) as $matches) {
+            $row = $matches[0];
+            [$id, $action] = $slugs[$row->slug];
+            $term = (int) $row->billing_period;
+            if ($matches->count() !== 1 || (int) $row->price_count !== 1 || !TermSupport::valid($term) || $action === 'transfer' && $term !== 1) { continue; }
+            try { $retail[$id][$action.':'.$term] = RetailLine::decimal($row->price); }
             catch (\DomainException) { continue; }
         }
         return $retail;
