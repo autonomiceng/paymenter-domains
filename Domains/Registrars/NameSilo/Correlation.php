@@ -50,6 +50,8 @@ final class Correlation
                 if ($later && ($candidates !== [] || $ids === [])) { break; }
                 if ($later && count($ids) > 20) { $readingListedOrders = false; $markGap(); return new Evidence; }
                 foreach ($ids as $id) {
+                    // Leave one request for the domain read that follows. History cut short here stays incomplete.
+                    if ($context->budget->remaining() < 2) { $complete = false; break 2; }
                     $reply = $this->client->read(Request::orderDetails($id), $context);
                     if ($reply->outcome !== Outcome::Success) {
                         if ($readingListedOrders) { $markGap(); }
