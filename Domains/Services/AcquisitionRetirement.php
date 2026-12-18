@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
+use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceProjection;
 use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use App\Models\{Invoice,InvoiceTransaction,Server,Service,ServiceCancellation,User};
@@ -117,7 +118,6 @@ final readonly class AcquisitionRetirement
                 $old->setRelation('adjustmentNotes',$old->adjustmentNotes->concat([$repair]));
             }
         }
-        $waivers=$peers->filter(fn($peer)=>InvoiceMoney::waiverNote($peer,$old)!==null)->pluck('invoice_item_id')->all();
         // A committed immediate cancellation can precede the native worker's service status update.
         $immediate=$l['cancel']->filter(fn($row)=>$row instanceof ServiceCancellation&&$row->type==='immediate')->pluck('service_id');
         $rest=$old->items->whereNotIn('id',$peers->pluck('invoice_item_id'))->reject(fn($line)=>
@@ -132,7 +132,8 @@ final readonly class AcquisitionRetirement
             }
         }
         $before=clone $old;$before->setRelation('adjustmentNotes',$notes);
-        $shares=InvoiceMoney::lineShares($before,PricingRule::minor($before->total),$waivers);
+        $cashNotes=InvoiceProjection::lockedCashNotes($old,$l['transactions']->where('invoice_id',$old->id));
+        $shares=InvoiceProjection::lineAmounts($before,$peers,$cashNotes)['lineShares'];
         $share=array_sum(array_intersect_key($shares,array_flip($rest->pluck('id')->all())))-$rest->sum(fn($line)=>PricingRule::minor($line->price)*(int)$line->quantity);
         if($share!==0&&!$new->adjustmentNotes()->create(['type'=>$share<0?'credit':'debit','amount'=>PricingRule::decimal($share),'description'=>'Share of previous invoice adjustments'])->exists){
             throw new \DomainException('Replacement adjustment note could not be saved. Review the invoice before retrying.');

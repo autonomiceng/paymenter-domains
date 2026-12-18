@@ -4,10 +4,10 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations, OperationWriter};
 use App\Enums\InvoiceTransactionStatus;
-use App\Models\{AdjustmentNote,Credit,Invoice,InvoiceTransaction,Service};
+use App\Models\{Credit,Invoice,InvoiceTransaction,Service};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, MoneyDecisions, MoneyOutcome, MoneyRequest, MoneyResult, MoneyScope, OperationClaims, OperationFailure, OperationRefused, PricingRule, RefundProof};
-use Paymenter\Extensions\Servers\Domains\Money\{Allocations\AccountCredit, Allocations\Posting, MoneyDisplay, StripeGateway, Native\InvoiceScope};
+use Paymenter\Extensions\Servers\Domains\Money\{Allocations\AccountCredit, Allocations\InvoiceBalance, Allocations\Posting, MoneyDisplay, StripeGateway, Native\InvoiceScope};
 /** Operation returns read from the invoice money record; the receipt owner handles gateway I/O. */
 final class ReceiptReturns
 {
@@ -115,14 +115,18 @@ final class ReceiptReturns
     public static function decide(Operation $op,string $to): void
     { if($op->return_to===null||($op->return_to==='late'&&$to!=='late')){Operations::apply($op, OperationEvent::Note, ['return_to'=>$to]);} }
 
-    public static function lineDebt(Operation $op): int
-    { return $op->waiver_note_id===null?PricingRule::minor($op->amount):-PricingRule::minor((AdjustmentNote::find($op->waiver_note_id)??throw new OperationRefused(OperationFailure::PaymentReview,'The credit note changed. Review the invoice and retained credit note before retrying.'))->amount); }
+    public static function lineDebt(Operation $op, ?array $money = null): int
+    {
+        if ($op->funding_basis !== 'paid_invoice') { return PricingRule::minor($op->amount); }
+        $money ??= InvoiceMoney::project((int)$op->invoice_id);
+        return $money['lineShares'][$op->invoice_item_id] ?? 0;
+    }
 
     /** A completed earlier return does not extinguish the rest of an issued line. */
     public static function remainingLine(Operation $op,array $money): int
     {
         $outcome=ReturnOutcome::of($op,$money);
-        return $outcome->pending()>0?0:max(0,self::lineDebt($op)-$outcome->returned());
+        return $outcome->pending()>0?0:max(0,self::lineDebt($op,$money)-$outcome->returned());
     }
 
     /** What Cancel and refund will return to the payment, read before it runs as creditRejectedLocked posts it: the line's share once
@@ -132,13 +136,9 @@ final class ReceiptReturns
         try{
             $invoice=Invoice::with(['items','adjustmentNotes'])->find($op->invoice_id);
             if($invoice?->status!=='paid'){return null;}
-            $money=InvoiceMoney::project((int)$invoice->id);$outcome=ReturnOutcome::of($op,$money);
+            $money=InvoiceMoney::project($invoice);$outcome=ReturnOutcome::of($op,$money);
             if($money['invalidDebt']||$outcome->pending()>0){return null;}
-            $waived=Operation::where('invoice_id',$invoice->id)->get()->filter(fn(Operation $peer)=>InvoiceMoney::waiverNote($peer,$invoice)!==null);
-            // The closure credits this line first (InvoiceMoney::waive), which takes its share off the invoice total.
-            $credited=$waived->contains('id',$op->id);
-            $share=$credited?0:(InvoiceMoney::lineShares($invoice,$money['T'],$waived->pluck('invoice_item_id')->all())[$op->invoice_item_id]??0);
-            return max(0,min(($credited?self::lineDebt($op):$share)-$outcome->returned(),$money['held']-$money['T']+$share));
+            return min(self::remainingLine($op,$money),InvoiceBalance::returnable($money,(int)$op->invoice_item_id));
         }catch(\Exception){return null;}
     }
     public static function retryableLine(Operation $op): bool
