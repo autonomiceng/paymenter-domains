@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,LiveReservationPolicy};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,Money};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{Installation, LiveReservations};
+use Paymenter\Extensions\Servers\Domains\Services\{Installation, LiveReservations, ReadDeferred};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCalls;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
@@ -61,7 +61,7 @@ try {
         $calls->reserve($other);
     });
     throw new LogicException('Background work spent checkout headroom');
-}catch(LiveReservationLimit){}
+}catch(ReadDeferred){} // A used-up share waits for the next UTC day rather than failing its read.
 $calls->reserve($other);same(3,$calls->usage($other)['used'],'Nested headroom scopes restore after refusal');
 $policy->allowed=false;$refuses(fn()=>$calls->reserve($other));$refuses(fn()=>$calls->usage($other));$policy->allowed=true;
 foreach([['daily_call_cap'=>'4'],['daily_spend_limit_usd'=>'1e2'],['daily_spend_limit_usd'=>'-1.00']] as $bad){
@@ -88,15 +88,16 @@ foreach(['enom','namesilo'] as $provider){
     same(25,$catalogueCalls->usage($catalogueBinding)['used'],'A catalogue group starts with five calls of our daily share available');
     $catalogueCalls->reserve($catalogueBinding); // a holding consumes capacity after the advisory snapshot
     $sent=0;
-    $refuses(static function()use($provider,$identity,$catalogueCalls,$catalogueBinding,&$sent):void {
+    $deferred=false;
+    try{(static function()use($provider,$identity,$catalogueCalls,$catalogueBinding,&$sent):void {
         LiveReservations::withCheckoutHeadroom($provider,$identity,static function()use($provider,$identity,$catalogueCalls,$catalogueBinding,&$sent):void {
             for($i=0;$i<5;$i++){
                 LiveReservations::withCheckoutHeadroom($provider,$identity,fn()=>$catalogueCalls->reserve($catalogueBinding));
                 same(0,DB::transactionLevel(),'Synthetic Live physical send is outside database locks');$sent++;
             }
         },30);
-    });
-    same(4,$sent,'Our atomic catalogue daily threshold refuses the extra '.$provider.' send');
+    })();}catch(ReadDeferred){$deferred=true;}
+    same([true,4],[$deferred,$sent],'Our atomic catalogue daily threshold refuses the extra '.$provider.' send');
     same(30,$catalogueCalls->usage($catalogueBinding)['used'],'Refused catalogue admission consumes no extra reservation');
     $catalogueCalls->reserve($catalogueBinding);
     same(31,$catalogueCalls->usage($catalogueBinding)['used'],'Ordinary '.$provider.' checkout keeps its full allowance after catalogue refusal');

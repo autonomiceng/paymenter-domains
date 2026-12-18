@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api;
 
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LiveReservationLimit, ReadRefusal};
 
 final class RegistrarClient implements \JsonSerializable
 {
@@ -38,7 +38,8 @@ final class RegistrarClient implements \JsonSerializable
             // Transfer polling accounts for this refusal outside the physical read scope.
             if ($deferOnReservationLimit) { throw new LiveReservationLimit; }
             return new RegistrarResult(Outcome::Unknown, replyState: ReplyState::NotSent);
-        } catch (ReadNotSent) {
+        } catch (ReadRefusal) {
+            // ReadNotSent, or a deferral such as a used-up daily read share: nothing left the host.
             return new RegistrarResult(Outcome::Unknown, replyState: ReplyState::NotSent);
         } catch (\Throwable) {
             // Do not retain/chain errors, raw response, URL or transport diagnostic text.
