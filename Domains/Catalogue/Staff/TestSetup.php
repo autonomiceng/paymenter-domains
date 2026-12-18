@@ -140,7 +140,7 @@ final class TestSetup
      * checked with it. Each ending gets one check: a list of PROBE_WIDTH clears most endings in one read, and each ending a
      * list leaves unanswered is checked alone. When other endings answer, an ending with no answer is not sold, and a sale
      * already running stops, so searches and suggestions skip it; when none answers, the server is down and nothing changes.
-     * A later run checks it again.
+     * A later run checks it again, and Set up sales restarts it with the other endings once it answers.
      */
     private function withoutUnanswered(array $plan): array
     {
@@ -158,18 +158,12 @@ final class TestSetup
                 .' NameSilo TEST server is up, then run domains:test-catalogue again');
         }
         $catalogue = self::catalogue();
-        foreach ($answered as $ending => $answer) {
+        foreach (array_keys($answered, false, true) as $ending) {
             $tld = Tld::where(['server_id' => $this->server, 'tld' => $ending])->sole();
-            $selling = $catalogue->setting($tld, 'enabled');
-            if (!$answer && $selling) { $this->write('acceptance', ['sell' => ['choices' => [$ending => 'skip']]], (int) $tld->id, self::UNANSWERED); }
-            // Set up sales leaves a stopped sale unchanged, so an ending that answers again is started here.
-            if ($answer && !$selling && SalesPolicy::where(['tld' => $ending, 'server_id' => $this->server])->exists()) {
-                try { $this->write('acceptance', ['sell' => ['choices' => [$ending => 'sell']]], (int) $tld->id, 'Sell the full '.$this->label().' catalogue'); }
-                catch (\DomainException $refusal) { $answered[$ending] = false; $plan['refused'][$ending] = $refusal->getMessage(); }
-            }
-            if (!$answer) { $plan['refused'][$ending] = self::UNANSWERED; }
+            if ($catalogue->setting($tld, 'enabled')) { $this->write('acceptance', ['sell' => ['choices' => [$ending => 'skip']]], (int) $tld->id, self::UNANSWERED); }
+            $plan['refused'][$ending] = self::UNANSWERED;
         }
-        $plan['sell'] = array_values(array_diff($plan['sell'], array_keys($answered, false, true)));
+        $plan['sell'] = array_keys($answered, true, true);
         return $plan;
     }
 
