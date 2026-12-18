@@ -38,8 +38,13 @@ final class Staff
     public static function allows(?User $user, string $permission = self::VIEW): bool
     {
         // Reload the role: long-lived components must not retain revoked rights.
-        $current = $user ? User::with('role')->find($user->getKey()) : null;
+        $current = self::viewer($user);
         return $current !== null && $current->hasPermission(self::VIEW) && $current->hasPermission($permission);
+    }
+    public static function viewer(?User $user): ?User
+    {
+        $id = $user?->getKey();
+        return $id === null ? null : AccountPageReads::get(__METHOD__, $id, fn () => User::with('role')->find($id));
     }
     public static function can(string $permission = self::VIEW): bool
     {

@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Pages;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use App\Models\Server;
 use Filament\Actions\Action;
 use Filament\Pages\Enums\SubNavigationPosition;
@@ -43,6 +44,10 @@ class RegistrarAccount extends DetailPage
         $this->openAccount($account);
         $switch = request()->query('switch');$this->switch = is_string($switch) && isset(RegistrarFacts::SWITCHES[$switch]) ? $switch : null;
     }
+    public function rendering(): void { AccountPageReads::begin(); }
+    public function rendered(): void { AccountPageReads::end(); }
+    public function exception(): void { AccountPageReads::end(); }
+
     /** Rebuild the page after a System checks action changed what it shows. */
     private function resetContent(): void { $this->checklist = null; $this->balance = null; $this->sales = null; unset($this->cachedSchemas['content']); }
     protected function afterActionCalled(Action $action): void

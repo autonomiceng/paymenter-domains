@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use App\Models\Server;
 use Filament\Actions\Action;
 use Filament\Navigation\NavigationItem;
@@ -31,8 +32,8 @@ trait RegistrarPage
         // The Domain alerts row counts by the badge's rule, so the badge is refreshed here too.
         NavigationCount::forget('domains');
     }
-    protected function server(): Server { return Server::where('extension', 'Domains')->findOrFail($this->account); }
-    private function record(): ?Account { return Account::where('server_id', $this->account)->first(); }
+    protected function server(): Server { return AccountPageReads::get(__METHOD__, $this->account, fn () => Server::where('extension', 'Domains')->findOrFail($this->account)); }
+    private function record(): ?Account { return AccountPageReads::get(__METHOD__, $this->account, fn () => Account::where('server_id', $this->account)->first()); }
     /** @return array{label:string,tone:string,reason:?string} */
     private function status(): array
     {

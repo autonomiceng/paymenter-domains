@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
@@ -47,8 +48,10 @@ final class RuntimePorts
     /** Local composition and feature facts only; these never confer processing or provider acceptance. */
     public function acquisitionGates(Account $account): array
     {
-        try { return $this->composition($account)['acquisition']->gates(); }
-        catch (\Throwable) { return ['register'=>null,'transfer'=>null]; }
+        return AccountPageReads::get(__METHOD__, $account->server_id.':'.$account->account_fingerprint, function () use ($account): array {
+            try { return $this->composition($account)['acquisition']->gates(); }
+            catch (\Throwable) { return ['register'=>null,'transfer'=>null]; }
+        });
     }
     private function boundComposition(AccountBinding $expected): array
     {

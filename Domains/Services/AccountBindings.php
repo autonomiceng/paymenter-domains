@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 
@@ -406,6 +407,11 @@ final class AccountBindings
 
     /** Safe local reason codes for staff recovery; no credential or provider detail leaves this check. */
     public function configurationStatus(int $serverId): string
+    {
+        return AccountPageReads::get(__METHOD__, $serverId, fn () => $this->readConfigurationStatus($serverId));
+    }
+
+    private function readConfigurationStatus(int $serverId): string
     {
         try {
             $server = Server::find($serverId);

@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{NextSteps, Snapshots};
 use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
@@ -25,7 +26,11 @@ final class StaffCatalogue
     public const STARTS=['staff_stopped','staff_term_stopped','renewal_stopped'];
     public function __construct(private readonly CallerPorts $ports,private readonly Clock $clock,private readonly ?OfferWork $work=null,private readonly ?\Closure $readable=null) {}
     public function readable(\Paymenter\Extensions\Servers\Domains\Data\AccountBinding $b,bool $requireFeed=true): bool
-    {Staff::requireView();return $this->readable!==null&&($this->readable)($b,$requireFeed);}
+    {
+        Staff::requireView();
+        return AccountPageReads::get(__METHOD__, $b->fingerprint.':'.(int) $requireFeed,
+            fn () => $this->readable!==null&&($this->readable)($b,$requireFeed));
+    }
     public function progress(int $server): array
     {
         Staff::requireView();
