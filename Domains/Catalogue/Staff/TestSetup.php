@@ -6,7 +6,6 @@ namespace Paymenter\Extensions\Servers\Domains\Catalogue\Staff;
 use App\Models\User;
 use Illuminate\Support\Facades\{Auth, DB};
 use Illuminate\Support\Sleep;
-use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, OfferScheduler, OfferState, SalesSetup, SalesSetupDraft, StaffCatalogue, TermSupport};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
@@ -141,7 +140,7 @@ final class TestSetup
      * checked with it. Each ending gets one check: a list of PROBE_WIDTH clears most endings in one read, and each ending a
      * list leaves unanswered is checked alone. When other endings answer, an ending with no answer is not sold, and a sale
      * already running stops, so searches and suggestions skip it; when none answers, the server is down and nothing changes.
-     * A later run checks each stopped ending again and restarts only the sales this command stopped, not a staff Skip.
+     * A later run checks it again.
      */
     private function withoutUnanswered(array $plan): array
     {
@@ -159,13 +158,12 @@ final class TestSetup
                 .' NameSilo TEST server is up, then run domains:test-catalogue again');
         }
         $catalogue = self::catalogue();
-        $history = Audit::recent($this->server, 'staff_settings', 100);
         foreach ($answered as $ending => $answer) {
             $tld = Tld::where(['server_id' => $this->server, 'tld' => $ending])->sole();
             $selling = $catalogue->setting($tld, 'enabled');
             if (!$answer && $selling) { $this->write('acceptance', ['sell' => ['choices' => [$ending => 'skip']]], (int) $tld->id, self::UNANSWERED); }
-            // Set up sales leaves a stopped sale unchanged, so an ending this command stopped is started here once it answers.
-            if ($answer && !$selling && self::stoppedUnanswered($history, $ending) && SalesPolicy::where(['tld' => $ending, 'server_id' => $this->server])->exists()) {
+            // Set up sales leaves a stopped sale unchanged, so an ending that answers again is started here.
+            if ($answer && !$selling && SalesPolicy::where(['tld' => $ending, 'server_id' => $this->server])->exists()) {
                 try { $this->write('acceptance', ['sell' => ['choices' => [$ending => 'sell']]], (int) $tld->id, 'Sell the full '.$this->label().' catalogue'); }
                 catch (\DomainException $refusal) { $answered[$ending] = false; $plan['refused'][$ending] = $refusal->getMessage(); }
             }
@@ -173,15 +171,6 @@ final class TestSetup
         }
         $plan['sell'] = array_values(array_diff($plan['sell'], array_keys($answered, false, true)));
         return $plan;
-    }
-
-    /** Whether the latest Skip in the staff history for this ending is this command's, not a staff choice. */
-    private static function stoppedUnanswered(array $history, string $ending): bool
-    {
-        foreach (array_reverse($history) as $entry) {
-            if (($entry['input']['rows'][$ending]['new']['choice'] ?? null) === 'skip') { return ($entry['reason'] ?? null) === self::UNANSWERED; }
-        }
-        return false;
     }
 
     /**

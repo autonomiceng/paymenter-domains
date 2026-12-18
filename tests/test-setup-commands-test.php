@@ -243,15 +243,9 @@ $before = $state();
 $rerun = json_decode($run(TestCatalogue::class, $enroll)[1], true, flags: JSON_THROW_ON_ERROR);
 same([0, 1, $before], [$rerun['saved'], $rerun['unchanged'], $state()], 'A rerun finds .net unchanged and changes nothing');
 // An ending OTE never answers availability checks for is refused with that reason while .org answers, and its running
-// sale stops so searches skip it. Once OTE answers again, a rerun sells it again; a staff Skip stays.
+// sale stops so searches skip it. Once OTE answers again, a rerun sells it again.
 $copy($netTld, ['tld' => 'org']);
 $sold = static fn (): array => array_column(app(Storefront::class)->catalogueEndings(), 'tld');
-$choose = static fn (string $choice) => $writes->run(new StaffSettingsReview((int) $staff->id, (int) $fresh->id, (int) $netTld->id, 'acceptance',
-    StaffSettingsReview::ticket((int) $staff->id, (int) $fresh->id, (int) $netTld->id, 'acceptance', StaffSettingsReview::stamp((int) $fresh->id, (int) $netTld->id)),
-    'Synthetic staff choice'), ['sell' => ['choices' => ['net' => $choice]]]);
-$choose('skip');
-same([0, []], [$run(TestCatalogue::class, $enroll)[0], $sold()], 'A rerun with an answer leaves the staff Skip on .net');
-$choose('sell');
 $GLOBALS['nsSilent'] = ['net', 'org'];
 [$code, $out] = $run(TestCatalogue::class, $enroll);
 expect($code === 1 && str_contains($out, 'answered no availability check'), 'With no ending answering, the run refuses: '.trim($out));
@@ -278,7 +272,7 @@ expect($code === 1 && str_contains($out, 'TEST transfer deployment is unavailabl
 same($before, $state(), 'The refused Enom run changes nothing');
 config(['domains.namesilo_test.catalogue' => false]);
 same(1, $run(TestReadiness::class, $check)[0], 'A previously prepared account is unavailable without its TEST runtime');
-// Seven runs check their endings in one list; the two silent runs then recheck each silent ending alone.
-same(['getPrices', ...array_fill(0, 10, 'checkRegisterAvailability')], $GLOBALS['nsPhysical'],
+// Six runs check their endings in one list; the two silent runs then recheck each silent ending alone.
+same(['getPrices', ...array_fill(0, 9, 'checkRegisterAvailability')], $GLOBALS['nsPhysical'],
     'Preparation reads the account feed; each NameSilo full-catalogue run checks its endings in one list, and each unanswered one alone');
 $nativeSuccessful = true;
