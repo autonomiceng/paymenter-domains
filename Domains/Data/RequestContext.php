@@ -12,7 +12,8 @@ final class RequestContext
     public const READ_FAILED = 'Registrar read failed.';
     public function __construct(public readonly AccountBinding $binding, public readonly RequestOrigin $origin,
         public readonly \DateTimeImmutable $deadline, public readonly RequestBudget $budget, private readonly Clock $clock = new SystemClock, private readonly ?\Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter $limiter = null, private readonly bool $stopOnReadFailure = false, public readonly bool $readNameservers = false, private readonly ?\Closure $current = null,
-        public readonly bool $deferOnReservationLimit = false, private readonly ?string $observationName = null) {}
+        public readonly bool $deferOnReservationLimit = false, private readonly ?string $observationName = null,
+        public readonly array $retainDiscovery = []) {}
 
     /** Parsed primary replies for record discovery in this account-bound observation only. */
     private array $observationReplies = [];

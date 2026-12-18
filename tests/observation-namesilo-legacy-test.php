@@ -123,6 +123,13 @@ same(['complete',[['name'=>'@','type'=>'A','address'=>'192.0.2.3','mx_pref'=>10,
 same(['complete','complete','complete'],[$refreshed['settings']['nameservers']['state']??null,$refreshed['settings']['contacts']['state']??null,$refreshed['settings']['flags']['state']??null],'Refresh reads complete settings');
 same($port->observationCapabilities()['families'],$refreshed['expected_families'],'The refreshed row records what the adapter reads');
 same([false,'refreshed'],[$records::held($d->fresh()),$refreshCode],'A complete refresh holds nothing');
+// Daily reads keep checking DNS and DS while the complete weekly families are current.
+$adapterCalls=[];$state->calls=[];$clock->instant=$clock->now()->modify('+1 day');
+observationFixtureScheduler($refresh, $clock, $ports)->tick(2);
+$saved = $records::current($d->fresh(), $clock->now());
+same([
+    ['getDomainInfo'], ['dnsListRecords', 'dnsSecListRecords'], $refreshed['families']['glue'], $refreshed['settings']['contacts'],
+], [$state->calls, $adapterCalls, $saved['families']['glue'], $saved['settings']['contacts']], 'A scheduled read carries forward current glue and contacts with their original read times');
 // A refused DS read (code 107) is a failed DS read: it proves no empty list and the record holding stays visible.
 $dsRefused=true;$adapterCalls=[];$clock->instant=$clock->now()->modify('+1 minute');
 same('refreshed',$refresh->run($d->id),'A refresh with a refused DS read still finishes');

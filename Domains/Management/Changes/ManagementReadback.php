@@ -116,8 +116,17 @@ trait ManagementReadback
                     $projection['record_reads'][$facts['host']]=['identity'=>ObservationRecords::identity($l['domain']),...$entry];
                 }
             }
+            $discovery = $op->registrar_key === 'namesilo' && !$refused ? match ($op->action) {
+                'glue_add', 'glue_update', 'glue_delete' => 'glue',
+                'contacts' => 'contacts',
+                default => null,
+            } : null;
+            if ($discovery !== null) { $projection['discovery_due'][$discovery] = true; }
             // A read ranked below the newer inventory is not a later read, so a long history does not treat that inventory as stale.
             $projection['management_sequence']=max($projection['management_sequence']??0,$entry['sequence']); $l['domain']->update(['observation'=>$projection]);
+            if ($discovery !== null) {
+                \Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::expedite($l['domain'], $this->clock->now());
+            }
             if ($op->action==='dns' && $ok && $confirmed && !$newer && ManagementEvidence::resolved($op,$l['domain'])) {
                 ObservationRecords::saveDnsReadback($l['domain'],$facts,$this->clock->now(),$driver->observationCapabilities());
             }

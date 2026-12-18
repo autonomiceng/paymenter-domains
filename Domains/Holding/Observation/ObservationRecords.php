@@ -13,6 +13,21 @@ final class ObservationRecords
         return ['domain_id'=>$d->id,'name'=>$d->domain,'registrar'=>$d->registrar_key,'server_id'=>$d->server_id,
             'fingerprint'=>$d->account_fingerprint,'generation'=>$d->authority_generation,'provider_id'=>$d->provider_domain_id];
     }
+    /** Only a complete, still current family can carry forward into a scheduled read. */
+    public static function weekly(Domain $d, \DateTimeImmutable $now): array
+    {
+        $prior = self::current($d, $now);
+        $fresh = [];
+        foreach (['glue'=>'families', 'contacts'=>'settings'] as $kind=>$group) {
+            $family = $prior[$group][$kind] ?? [];
+            if (($family['state'] ?? null) === 'complete' && empty($family['read_failed']) && empty($d->observation['discovery_due'][$kind])
+                && strtotime($family['at'] ?? '') > $now->getTimestamp() - 604800) {
+                $fresh[] = $kind;
+            }
+        }
+        return $fresh;
+    }
+
     public static function save(Domain $d, array $families, \DateTimeImmutable $now, ?array $capabilities=null): void
     {
         $p=$d->observation??[]; $clean=[];
@@ -43,6 +58,8 @@ final class ObservationRecords
                 foreach ($record[$group] as $kind=>&$family) {
                     // Historical last-good evidence is diagnostic only and never restores edit authority.
                     $old=$prior[$group][$kind]??[];
+                    if (in_array($kind, $families['retained_discovery'] ?? [], true) && $old) { $family = $old; continue; }
+                    if (($family['state'] ?? null) === 'complete') { unset($p['discovery_due'][$kind]); }
                     $family['at']=$record['at'];
                     $family['last_good']=($family['state']??null)==='complete'
                         ? ['at'=>$record['at'],...array_intersect_key($family,array_flip(['records','facts']))]

@@ -34,6 +34,7 @@ final class ObservationReader extends Management
         if (!$this->records||($ns!==null&&!$records)) { $out['not_applicable']=['dns','ds']; }
         $flags=array_intersect_key($facts,array_flip(['locked','privacy','auto_renew']));
         $out['settings']['flags']=['state'=>in_array(null,$flags,true)?'partial':'complete','facts'=>$flags];
+        $out['retained_discovery'] = $c->retainDiscovery;
         $family='dns';
         try {
             if ($records) {
@@ -47,12 +48,15 @@ final class ObservationReader extends Management
                 if ($out['ds']['state']!=='complete') { throw new \DomainException('DS incomplete.'); }
             }
             $family='glue';
-            try {
-                $reply=self::reply(Glue::preserveAddresses($this->read($r,$c,'listRegisteredNameServers',['domain'=>$r->name])),'listRegisteredNameServers');
-                // NameSilo omits hosts on a successful empty list. Management reads still require an explicit list.
-                $out['glue']=['state'=>'complete','records'=>array_key_exists('hosts',$reply)?Glue::records($reply,$r->name):[]];
-            } catch (ReadRefusal $e) { throw $e; }
-            catch (\Throwable $e) { $out['failure_code']=ReadFailure::code($e);$out['failure_detail']=ReadFailure::detail($e);$out['failed_family']=$family; }
+            if (!in_array('glue', $c->retainDiscovery, true)) {
+                try {
+                    $reply=self::reply(Glue::preserveAddresses($this->read($r,$c,'listRegisteredNameServers',['domain'=>$r->name])),'listRegisteredNameServers');
+                    // NameSilo omits hosts on a successful empty list. Management reads still require an explicit list.
+                    $out['glue']=['state'=>'complete','records'=>array_key_exists('hosts',$reply)?Glue::records($reply,$r->name):[]];
+                } catch (ReadRefusal $e) { throw $e; }
+                catch (\Throwable $e) { $out['failure_code']=ReadFailure::code($e);$out['failure_detail']=ReadFailure::detail($e);$out['failed_family']=$family; }
+            }
+            if (in_array('contacts', $c->retainDiscovery, true)) { return $out; }
             $family='contacts';$roles=['registrant'=>'registrant','admin'=>'administrative','tech'=>'technical','auxbilling'=>'billing'];
             $contacts=[];$cache=[];
             foreach ($roles as $role=>$wire) {
