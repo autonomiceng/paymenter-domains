@@ -66,6 +66,11 @@ $list=Livewire::actingAs($viewer)->test(ListOperations::class)->assertSuccessful
 $tableDoc=new DOMDocument();@$tableDoc->loadHTML($list->html());
 $cells=(new DOMXPath($tableDoc))->query('//tbody/tr/td[contains(., "Request #") and .//*[normalize-space(text())="Test"]]');
 same(3,$cells->length,'All three test requests identify the test environment beside the request number');
+// An all-Test store says Test once, so its test requests carry no tag of their own (Test mode ruling, Dec 17).
+app()->instance(Paymenter\Extensions\Servers\Domains\Services\Storefront::class,new class extends Paymenter\Extensions\Servers\Domains\Services\Storefront { public function __construct() {} public function testMode(): bool|string { return true; } });
+$allTest=new DOMDocument();@$allTest->loadHTML(Livewire::actingAs($viewer)->test(ListOperations::class)->html());
+same(0,(new DOMXPath($allTest))->query('//tbody/tr/td[contains(., "Request #") and .//*[normalize-space(text())="Test"]]')->length,'An all-Test store tags no request Test');
+app()->forgetInstance(Paymenter\Extensions\Servers\Domains\Services\Storefront::class);
 same([],array_values($list->instance()->getBreadcrumbs()),'The list has no crumb tail, as the other tab lists');
 // Staff can turn on Created and Registrar account in Columns.
 staffTableStandard($list,'Search domain',['domain.domain','state','note']);staffRowsStandard($list,['created_at','server_id']);

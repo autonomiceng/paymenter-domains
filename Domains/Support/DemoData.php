@@ -71,13 +71,15 @@ final class DemoData
         try { $test = is_callable($test) ? $test() : $test; } catch (\Throwable) { $test = false; }
         return $test === true ? self::TEST_PAYMENTS_TOOLTIP : self::TEST_TOOLTIP;
     }
-    public static function tag(bool $inline = false, bool $test = false): HtmlString
+    /** $store: the store's Test mode (Storefront::testMode). The default partial shows a Test tag only where the item
+     * differs from it (Storefront::differs); a host theme that overrides the partial applies its own store rule. */
+    public static function tag(bool $inline = false, bool $test = false, bool|string $store = false): HtmlString
     {
-        return new HtmlString(view('domains::partials.demo-tag', ['inline' => $inline, 'test' => $test])->render());
+        return new HtmlString(view('domains::partials.demo-tag', ['inline' => $inline, 'test' => $test, 'store' => $store])->render());
     }
     /** Tag after a customer domain name: Demo for seeded data, else Test for a registrar test-mode registration, else nothing. */
-    public static function label(bool $demo, bool $test, bool $inline = false): HtmlString
+    public static function label(bool $demo, bool $test, bool $inline = false, bool|string $store = false): HtmlString
     {
-        return $demo || $test ? self::tag($inline, !$demo) : new HtmlString('');
+        return $demo || $test ? self::tag($inline, !$demo, $store) : new HtmlString('');
     }
 }

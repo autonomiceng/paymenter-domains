@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{Column, Filter, RecordListPage};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
+use Paymenter\Extensions\Servers\Domains\Services\Storefront;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Reader, State};
 /** Registrars > Registrar requests, a List page: every request with its status, note and registrar account. */
@@ -23,6 +24,13 @@ class ListOperations extends RecordListPage
     public function getSubNavigation(): array { return StaffTabs::registrars('Registrar requests'); }
     protected function head(): Head { Staff::requireView(); return Head::make('Registrars', Reader::Staff); }
     public function getBreadcrumbs(): array { return []; }
+    /** The store's Test mode for the rows' tags (DemoData::tag), read once and only when a test row shows. */
+    private function store(Operation $o): bool|string
+    {
+        if (!$o->test_account) { return false; }
+        if (! array_key_exists('store', $this->read ?? [])) { $this->read['store'] = app(Storefront::class)->testMode(); }
+        return $this->read['store'];
+    }
     private function grants(): \Paymenter\Extensions\Servers\Domains\Admin\Support\StaffGrants { return $this->read['grants'] ??= Staff::requireView(); }
     /** Null means too many accounts to list; it is kept as the answer so the snapshot is read once. */
     private function off(): ?array
@@ -49,7 +57,7 @@ class ListOperations extends RecordListPage
         $servers = \App\Models\Server::pluck('name', 'id')->all();
         return [
             Column::value('id', 'Request', fn (Operation $o): Value => Value::fact(Fact::names(['Request #'.$o->id]))
-                ->tagged(DemoData::label(OperationResource::demo($o), (bool)$o->test_account, inline: true)))->sortable(),
+                ->tagged(DemoData::label(OperationResource::demo($o), (bool)$o->test_account, inline: true, store: $this->store($o))))->sortable(),
             // Status sits beside the request number so a 390px phone shows both before the table scrolls.
             Column::value('state', 'Status', fn (Operation $o): Value => Value::state(RequestFacts::state($this->status($o)), Reader::Staff, null, 'request-'.$o->id)),
             Column::domain('domain.domain', 'Domain', false)->searchable(),

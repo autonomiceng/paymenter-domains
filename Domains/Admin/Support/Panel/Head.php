@@ -14,6 +14,7 @@ final class Head
     private bool $domain = false;
     private bool $demo = false;
     private bool $test = false;
+    private bool|string $store = false;
     private ?State $state = null;
     private ?string $record = null;
     /** @var list<array{label:string,fact:Fact}> */
@@ -25,8 +26,8 @@ final class Head
     public static function make(string $title, Reader $reader): self { return new self($title, $reader); }
     /** The title is a domain name: it wraps after dots and hyphens. */
     public function domain(): self { $this->domain = true; return $this; }
-    /** Demo for seeded records, Test for a registrar test-mode record. */
-    public function tag(bool $demo, bool $test): self { $this->demo = $demo; $this->test = $test; return $this; }
+    /** Demo for seeded records, Test for a registrar test-mode record; $store is the store's Test mode (DemoData::tag). */
+    public function tag(bool $demo, bool $test, bool|string $store = false): self { $this->demo = $demo; $this->test = $test; $this->store = $store; return $this; }
     /** The record's own state. $record names the record, so a skin sweeps the mark only when this record's state changes. */
     public function state(State $state, string $record): self { $this->state = $state; $this->record = $record; return $this; }
     /** A fact on the line, after its short label: "Expires Mar 4, 2027". */
@@ -50,7 +51,7 @@ final class Head
         return $this;
     }
     public function heading(): Htmlable
-    { return new HtmlString(view('domains::components.panel.head-title', ['title' => $this->title, 'domain' => $this->domain, 'demo' => $this->demo, 'test' => $this->test])->render()); }
+    { return new HtmlString(view('domains::components.panel.head-title', ['title' => $this->title, 'domain' => $this->domain, 'demo' => $this->demo, 'test' => $this->test, 'store' => $this->store])->render()); }
     /** Null when there is nothing to say under the title. */
     public function line(): ?Htmlable
     {

@@ -17,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Reader, RequestStatus, State};
-use Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers;
+use Paymenter\Extensions\Servers\Domains\Services\{RegistrarAnswers,Storefront};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
@@ -170,8 +170,8 @@ class ViewOperation extends RecordDetailPage
         $domainValue = RequestRows::text($domain?->domain, cause: 'Domain not found.');
         if ($domain !== null) {
             try {
-                $tag = DemoData::label(DemoData::is($domain), DomainDecisions::test($domain), inline: true);
-                if ($tag->toHtml() !== '') { $domainValue = $domainValue->tagged($tag); }
+                $tag = DemoData::label(DemoData::is($domain), $test = DomainDecisions::test($domain), inline: true, store: $test ? app(Storefront::class)->testMode() : false);
+                if (trim($tag->toHtml()) !== '') { $domainValue = $domainValue->tagged($tag); }
             } catch (DecryptException) {
                 // An unreadable snapshot cannot establish whether this is an offline fixture.
             }

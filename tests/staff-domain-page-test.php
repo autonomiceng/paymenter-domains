@@ -88,6 +88,12 @@ $hostAt=new DateTimeImmutable('2026-10-21T13:20:00+00:00');
 \Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords::prepared($active->fresh(),['glue'=>['host'=>$glueHost,'ip'=>'8.8.8.8']],$hostAt);
 $gluePage=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertSee('Glue records')->assertSee($glueHost)->assertSee('8.8.8.8')->html();
 $dom=new DOMDocument;@$dom->loadHTML($gluePage);
+// The head tags a test domain Test only where it differs from the store: an all-Test store says Test once (Test mode ruling, Dec 17).
+$headTest=static function(string $html):int{$doc=new DOMDocument;@$doc->loadHTML($html);return (new DOMXPath($doc))->query('//*[@data-piece="head-title"]/following-sibling::*[contains(@class,"domains-demo-tag--test")]')->length;};
+same(1,$headTest($gluePage),'A test domain in a store that is not all Test keeps its Test tag');
+app()->instance(Paymenter\Extensions\Servers\Domains\Services\Storefront::class,new class extends Paymenter\Extensions\Servers\Domains\Services\Storefront { public function __construct() {} public function testMode(): bool|string { return true; } });
+same(0,$headTest(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->html()),'An all-Test store tags no domain head Test');
+app()->forgetInstance(Paymenter\Extensions\Servers\Domains\Services\Storefront::class);
 $times=(new DOMXPath($dom))->query('//*[@data-piece="row"][starts-with(normalize-space(.),"Glue records")]//time');
 same([$hostAt->getTimestamp()],array_map(fn($t)=>strtotime($t->getAttribute('datetime')),iterator_to_array($times)),'Glue keeps the later host confirmation in a localizable time');
 // One record projection serves DNS, glue rows, timestamps and drift; lock/privacy retain their own reads.

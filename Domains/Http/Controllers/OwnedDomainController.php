@@ -34,8 +34,10 @@ final readonly class OwnedDomainController
         });
         $page=max(1,(int)$request->query('page',1));
         $domains=new LengthAwarePaginator(array_slice($rows,($page-1)*$perPage,$perPage),count($rows),$perPage,$page,['path'=>route('domains.domains.index'),'query'=>array_filter(['q'=>$search,'status'=>$filter,'sort'=>$sort,'per_page'=>$perPage===25?'':$perPage],fn($v)=>$v!=='')]);
-        $transfersOffered=app(Storefront::class)->hasTransferOffers();
-        return view('domains::index',compact('domains','search','filter','sort','perPage','filterCounts','transfersOffered'));
+        $store=app(Storefront::class);$transfersOffered=$store->hasTransferOffers();
+        // A row's Test tag shows only where it differs from the store (Storefront::differs).
+        $storeMode=array_filter($domains->items(),static fn($row)=>$row->testEnvironment)?$store->testMode():false;
+        return view('domains::index',compact('domains','search','filter','sort','perPage','filterCounts','transfersOffered','storeMode'));
     }
     public function status(Request $request,int $domain)
     {
@@ -72,6 +74,7 @@ final readonly class OwnedDomainController
         $recoveryContact=\Paymenter\Extensions\Servers\Domains\Services\ContactDetails::collect($request->user())['registrant'];
         $recoveryLimits=\Paymenter\Extensions\Servers\Domains\Services\ContactDetails::limits($holding->registrar_key);
         $recoveryStateRequired=$holding->registrar_key==='namesilo';
-        return view('domains::'.$page,compact('domain','summary','departed','recordFamilies','renewalChoices','keys','recoveryContact','recoveryLimits','recoveryStateRequired'));
+        $storeMode=$domain->testEnvironment?app(Storefront::class)->testMode():false;
+        return view('domains::'.$page,compact('domain','summary','departed','recordFamilies','renewalChoices','keys','recoveryContact','recoveryLimits','recoveryStateRequired','storeMode'));
     }
 }
