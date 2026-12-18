@@ -66,21 +66,21 @@ same([(int) $line->id], $cartIds(), 'Paused checkout preserves the existing cart
 same($readsBefore, $reads->calls, 'Paused cart admission never resolves a provider');
 echo "Paused customer add and native checkout refused.\n";
 
-// Publication keeps cart lines for checkout to re-check; it may preserve or withdraw native holder prices.
+// A publication while Orders are off keeps cart lines and the native price; only account admission refuses.
 $ports->apply(Edit::republish($binding, 'com'), $read()->revision);
 commerceReject(static fn () => $offers->offer('com', 'register', 1));
+same($price, $plan->prices()->where('currency_code', 'USD')->sole()->price, 'Paused publication keeps the native USD row');
+// Resuming changes only whether orders are taken: the offer sells again at once, with no republication.
 $bindings->setProcessing($binding->serverId, true, syntheticActivation());
-same('worked', $worker->accountTurn($binding->serverId), 'Resumed local publication completes for the selected account');
-same(1, $plan->prices()->where('currency_code', 'USD')->count(), 'Resuming Orders republishes the native USD row');
-same($price, $plan->prices()->where('currency_code', 'USD')->sole()->price, 'Resume restores the existing rule price');
-same($product->id, $offers->offer('com', 'register', 1)['product']->id, 'Resume preserves the permanent product');
+same($product->id, $offers->offer('com', 'register', 1)['product']->id, 'Resume sells the permanent product at once');
+same($price, $plan->prices()->where('currency_code', 'USD')->sole()->price, 'Resume keeps the existing rule price');
 same(null, $worker->status($binding)['due_at'], 'Resume does not schedule a provider feed');
-same($readsBefore, $reads->calls, 'Resume and republication are local only');
-echo "Resume retains the native USD row and original product/price.\n";
+same($readsBefore, $reads->calls, 'Pause and resume are local only');
+echo "Resume sells the original product and price at once.\n";
 
 same([(int) $line->id], $cartIds(), 'Publication keeps the existing cart line');
 commerceCheckout($user, $cart)->assertHasNoErrors();
 same(array_map(static fn ($count) => $count + 1, $counts), [Order::count(), Invoice::count(), Operation::count()], 'Resumed native checkout admits one obligation');
 
 $nativeSuccessful = true;
-echo "Processing resume republication: ok\n";
+echo "Processing pause and resume: ok\n";

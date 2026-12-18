@@ -27,7 +27,6 @@ foreach (['generation', 'cancelled', 'reversal', 'changed', 'paused'] as $race) 
     if (!$allowsCompletion) { same(null, $result->domain->provider_expires_at, 'No resurrection or anchoring after authority change'); }
     if ($race === 'paused') { $readBindings->setProcessing($binding->serverId, true, syntheticActivation()); }
 }
-// Re-enabling processing advanced the publication revision. Refresh before the next checkout.
 [$op] = $prepare(placeholderComFixtureName('bounded-poll-placeholder.com')); $observation->fault = 'term';
 for ($i = 0; $i < 7; $i++) { $reconcile->run($op->id); }
 same(5, $op->fresh()->policy['reconciliation']['polls'], 'Unresolved cost poll capped at five');

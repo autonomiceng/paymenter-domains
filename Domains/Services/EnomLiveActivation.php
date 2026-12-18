@@ -75,13 +75,12 @@ final class EnomLiveActivation
             $engine=self::engine($b);HistoryAcceptances::saveLocked($engine->history($b,$engine->evidence($b),$feature));
         }
     }
-    /** @return bool whether Orders went from off to on, so every offer must be republished */
-    public static function review(StaffSettingsReview $r,array $data): bool
+    public static function review(StaffSettingsReview $r,array $data): void
     {
         if($r->action!=='activate'||$r->tldId!==null||($data['confirmed']??null)!==true){throw new \DomainException('Confirm Activate on the registrar account.');}
         $features=[];foreach(self::FEATURES as $feature){if(!is_bool($data[$feature]??null)){throw new \DomainException('Choose the Live features to activate.');}$features[$feature]=$data[$feature];}
         $r->input($features);
-        return $r->local(static function()use($r,$features):bool {
+        $r->local(static function()use($r,$features):void {
             $a=Account::where('server_id',$r->serverId)->sole();$b=AccountBindings::binding($a);
             if(!in_array($b->registrarKey,['enom','namesilo'],true)||$b->environment!==Environment::Live){throw new \DomainException('Live registrar account required.');}
             $engine=self::engine($b);$enabling=self::enabling($a,$features);$receipt=$engine->receipt($a);
@@ -100,7 +99,6 @@ final class EnomLiveActivation
             $s->encrypted=true;$s->type='string';$s->value=json_encode([...$receipt,'registration'=>$features['registration']],JSON_THROW_ON_ERROR);$s->save();
             StorefrontCatalogueCache::invalidateAfterCommit();
             if($enabling){app(AccountBindings::class)->setProcessing($r->serverId,true,static function($server,$account):void {app(AccountBindings::class)->requireReadableLocked($server,$account);});}
-            return $enabling!==[]&&!$a->processing_enabled;
         });
     }
     public static function summary(Account $a,?array $features=null): array

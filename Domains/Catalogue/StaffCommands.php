@@ -56,7 +56,7 @@ final class StaffCommands
         $this->writer->apply(Edit::republish($b,$t->tld),$this->revision($t,$d));
     }
     /** TLDs one staff save publishes before it answers. Each is one locked write, so hundreds could outrun the request;
-     * the rest go back on sale in the background turn (OfferWork::BATCH a minute). */
+     * the rest go back on sale in the background turn, OfferWork::BATCH price-list rows a turn, sold or not. */
     public const REPUBLISH_NOW = 50;
     /** After an account-wide change made every offer stale, republish at once the TLDs this account sells, the way Edit
      * prices > Save and publish does, so customers keep buying them. The background turn still covers the rest.
