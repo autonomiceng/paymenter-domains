@@ -97,7 +97,7 @@ foreach([['currency'=>'EUR'],['balance_funding'=>false],['fingerprint'=>'wrong']
 config(['domains.namesilo_live.accounts.local-account-1'=>$settings]);
 config(['app.url'=>'https://copied.example.com']);$deny($read);config(['app.url'=>'https://billing.example.com']);
 $key='bad key';$deny($read);$key='placeholder-api-key';
-// Limits, guards, deadlines and UTC rollover fail closed without releasing prior reservations.
+// Limits, guards, deadlines and UTC rollover refuse before wire handoff.
 $before=$used();config(['domains.namesilo_live.accounts.local-account-1.daily_call_cap'=>$before['used']]);$deny($read);
 same($before,$used(),'Cap refusal creates no new capacity');config(['domains.namesilo_live.accounts.local-account-1'=>$settings]);
 config(['domains.namesilo_live.accounts.local-account-1.daily_spend_limit_usd'=>'10.00']);
@@ -108,7 +108,7 @@ $grant->run('renewal',44,function()use($grant,$params,$clock,$deny,$renew):void 
 });
 $clock->instant=$clock->instant->modify('-1 day');
 $before=$used();config(['domains.provider_send_guard'=>static function():void {throw new \RuntimeException('placeholder-api-key');}]);$deny($read);
-config(['domains.provider_send_guard'=>null]);same($before['used']+1,$used()['used'],'Unsent guard reservation remains counted');
+config(['domains.provider_send_guard'=>null]);same($before,$used(),'An unsent guard refusal returns its reservation');
 config(['domains.provider_send_guard'=>static function():void {$GLOBALS['wire']['ns']=30000000000;}]);$deny($read);config(['domains.provider_send_guard'=>null]);resetWire();
 // A lost reply stays consumed; redacted evidence cannot turn it into another purchase.
 $grant->run('renewal',45,function()use($grant,$params,$renew,$deny):void {
@@ -234,7 +234,7 @@ $grant->run('management',49,function()use($grant,$exchange,$origin):void {
     expect(!$grant->unconsumed(49),'Day-bounded physical mutation consumes the original grant');
 });
 $clock->instant=new \DateTimeImmutable('2026-11-02T23:59:59.999500Z');$before=$used();$deny($read);
-same($before['used']+1,$used()['used'],'Submillisecond refusal retains its original counted call');
+same($before,$used(),'A pre-send deadline refusal returns its reservation');
 $grant->run('management',50,function()use($grant,$exchange,$origin,$deny):void {
     $grant->reserve('domainLock',['domain'=>'example.com']);$deny(fn()=>$exchange($origin,'domainLock',['domain'=>'example.com'],20000));
     expect($grant->unconsumed(50),'No remaining whole millisecond refuses before consuming a mutation grant');
@@ -247,6 +247,6 @@ expect($rolloverRefused,'Read must refuse a reserved-day rollover during final c
 same(2,$GLOBALS['wire']['setopts'],'Rollover occurs in the second cURL option update');
 same(0,$GLOBALS['wire']['sends'],'Read crossing its reserved day performs zero physical sends');
 $clock->instant=new \DateTimeImmutable($reservedDay.'T23:59:59.500000Z');
-same($before['used']+1,$used()['used'],'Rollover refusal retains the original day reservation');
+same($before,$used(),'Rollover refusal returns the reservation to the original day');
 echo "NameSilo admitted transport enforces reservations, fixed routes, one send and redacted uncertain outcomes.\n";
 $nativeSuccessful=true;

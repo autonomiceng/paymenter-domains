@@ -126,7 +126,7 @@ foreach(['success','unsent','timeout','cap','off'] as $mode){
         same('held',$result->state,'Unadmitted/capped purchase held');same(0,$writes,'No mutation when admission refuses');
         expect((($result->acquisitionAttempt()?->attempt() ?? [])['seal']??'absent')==='absent','Refusal precedes seal');
     }
-    same($before['spend_micros']+(in_array($mode,['cap','off'],true)?0:6000000),$after['spend_micros'],'Exact fresh funded price charged to our reservation once');
+    same($before['spend_micros']+$writes*6000000,$after['spend_micros'],'Each physical purchase retains its exact funded reservation');
     $physical=$GLOBALS['physical'];$spent=$after['spend_micros'];
     $engine->execute($result->id);
     same($physical,$GLOBALS['physical'],'Retained operation cannot repeat a physical send');same($spent,$ledger->usage($binding)['spend_micros'],'Retry cannot reserve the purchase twice');

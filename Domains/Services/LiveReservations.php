@@ -60,7 +60,20 @@ final class LiveReservations
         if(!preg_match('/^(?:0|[1-9][0-9]{0,8})\.[0-9]{1,6}$/D',$amount)){throw new LiveReservationLimit;}
         [$whole,$fraction]=explode('.',$amount);return (int)$whole*1000000+(int)str_pad($fraction,6,'0');
     }
-    public function reserve(AccountBinding $binding, ?Money $cost = null, ?string $command = null, CallConsumer $consumer = CallConsumer::Other): string
+    public function reserve(AccountBinding $binding, ?Money $cost = null): string
+    {
+        return $this->allocate($binding, $cost)[0];
+    }
+
+    /** The return callback owns only this unsent call's usage, including its original day's spend and share. */
+    public function reserveCall(AccountBinding $binding, string $command, ?Money $cost = null, CallConsumer $consumer = CallConsumer::Other): array
+    {
+        [$day, $return] = $this->allocate($binding, $cost, $command, self::$consumer ?? $consumer);
+        if ($day !== self::day()) { $return(); throw new LiveReservationLimit; }
+        return [$day, $return];
+    }
+
+    private function allocate(AccountBinding $binding, ?Money $cost, ?string $command = null, CallConsumer $consumer = CallConsumer::Other): array
     {
         try {
             OperationClaims::outside();
@@ -78,7 +91,7 @@ final class LiveReservations
             if($catalogue!==null){$query->where('catalogue_used','<',$catalogue);$values['catalogue_used']=DB::raw('catalogue_used + 1');}
             $updated = $command === null ? $query->update($values) : DB::transaction(function () use ($row, $query, $values, $command, $consumer): int {
                 if ($query->update($values) !== 1) { return 0; }
-                self::countCall($row, $command, self::$consumer ?? $consumer, 1);
+                self::countCall($row, $command, $consumer, 1);
                 return 1;
             });
             if ($updated !== 1) {
@@ -87,13 +100,24 @@ final class LiveReservations
                 if($capped&&isset(self::$checkoutHeadroom[$key])){throw new ReadDeferred(self::SHARE_USED);}
                 throw new LiveReservationLimit($capped?$limit:null);
             }
-            if($day!==self::day()){throw new LiveReservationLimit;}return $day;
+            if ($command === null) {
+                if ($day !== self::day()) { throw new LiveReservationLimit; }
+                return [$day];
+            }
+            return [$day, static function () use ($row, $command, $consumer, $catalogue, $amount): void {
+                DB::transaction(static function () use ($row, $command, $consumer, $catalogue, $amount): void {
+                    $values = ['used'=>DB::raw('used - 1'), 'spend_micros'=>DB::raw('spend_micros - '.$amount)];
+                    if ($catalogue !== null) { $values['catalogue_used'] = DB::raw('catalogue_used - 1'); }
+                    $row->update($values);
+                    self::countCall($row, $command, $consumer, -1);
+                });
+            }];
         }catch(ReadDeferred|LiveReservationLimit $refused){throw $refused;}
         catch(\Throwable){throw new LiveReservationLimit;}
     }
     private static function countCall(\Illuminate\Database\Query\Builder $row, string $command, CallConsumer $consumer, int $change): void
     {
-        $counts = self::callCounts($row->value('call_counts'));
+        $counts = self::callCounts((clone $row)->value('call_counts'));
         foreach (['commands'=>$command, 'consumers'=>$consumer->value] as $group=>$label) {
             $total = ($counts[$group][$label] ?? 0) + $change;
             if ($total > 0) { $counts[$group][$label] = $total; }
