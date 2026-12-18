@@ -134,8 +134,16 @@ class Storefront
         return $rows;
     }
 
-    /** The store's Test mode for its one notice: true when every TLD on sale uses a test registrar, 'some' when only some do. */
-    public function testMode(): bool|string { return $this->testEnvironment($this->endings()); }
+    /** The store's Test mode for its one notice: true when every TLD with a registrar for new orders uses a test account,
+     * 'some' when only some do. One aggregate read, so a check costs the same whatever the catalogue size. */
+    public function testMode(): bool|string
+    {
+        $seen = SalesPolicy::query()->join('domains_accounts', 'domains_accounts.server_id', '=', 'domains_sales_policies.server_id')
+            ->where(static fn ($q) => $q->where('domains_sales_policies.register_enabled', true)->orWhere('domains_sales_policies.transfer_enabled', true))
+            ->selectRaw("MAX(CASE WHEN domains_accounts.environment = 'test' THEN 1 ELSE 0 END) AS test, MAX(CASE WHEN domains_accounts.environment = 'test' THEN 0 ELSE 1 END) AS live")
+            ->toBase()->first();
+        return match (true) { !(int) ($seen->test ?? 0) => false, (bool) (int) ($seen->live ?? 0) => 'some', default => true };
+    }
 
     /** A row's own Test tag shows only where its mode differs from the store's: in a mixed store (Test mode ruling, Dec 17). */
     public static function tagged(?array $row, bool|string $mode): bool { return ($row['testEnvironment'] ?? false) && $mode === 'some'; }

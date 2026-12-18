@@ -84,7 +84,7 @@ final class StorefrontController extends Controller
         if (!$replace && is_string($stale = $request->input('replace')) && preg_match('/^[1-9][0-9]{0,18}$/D', $stale)) {
             $replace = ['id' => (int) $stale, 'name' => null, 'action' => null, 'term' => null];
         }
-        $answers = []; $reads = [];
+        $answers = []; $reads = []; $mode = $this->storefront->testMode();
         foreach ($rows as $index => $row) {
             // Names past the search limit are refused in page order, each as a lone search would be.
             if ($index >= $admitted) { $answers[$index] = [['status' => 'error', 'message' => self::TOO_MANY], 429]; continue; }
@@ -92,18 +92,18 @@ final class StorefrontController extends Controller
             try { $name = is_string($input) && strlen($input) <= 253 ? CanonicalName::normalize($input) : throw new \InvalidArgumentException; }
             catch (\InvalidArgumentException) { $answers[$index] = [['status' => 'invalid', 'message' => 'Enter a valid domain name.'], 422]; continue; }
             // A name already in the cart needs no registrar read: it is the customer's own line.
-            if ($this->lines()->contains($name)) { $answers[$index] = [$this->inCart($request, $name, $transfer, $replace, !empty($row['tile'])), 200]; continue; }
+            if ($this->lines()->contains($name)) { $answers[$index] = [$this->inCart($request, $name, $transfer, $replace, !empty($row['tile']), $mode), 200]; continue; }
             $reads[$index] = [$input, !empty($row['tile'])];
         }
         // The order keys are issued together in this one request, so the session saves all of them.
         foreach ($this->storefront->checkAll($reads, $transfer) as $index => $result) {
-            $answers[$index] = $this->answer($request, $result, $rows[$index], $replace);
+            $answers[$index] = $this->answer($request, $result, $rows[$index], $replace, $mode);
         }
         ksort($answers);
         return $list === null ? response()->json(...$answers[0]) : response()->json(['rows' => array_column($answers, 0)]);
     }
 
-    private function inCart(Request $request, string $name, bool $transfer, ?array $replace, bool $tile): array
+    private function inCart(Request $request, string $name, bool $transfer, ?array $replace, bool $tile, bool|string $mode): array
     {
         try { $ending = PolicyEndings::parse($name)['tld']; } catch (\Throwable) { $ending = substr((string) strstr($name, '.'), 1); }
         $result = ['domain' => $name, 'sld' => substr($name, 0, -strlen($ending) - 1), 'tld' => $ending, 'status' => 'in_cart', 'transferPage' => $transfer];
@@ -116,11 +116,11 @@ final class StorefrontController extends Controller
                     'renew' => MoneyDisplay::charge($facts->renewal), 'term' => $term, 'action' => $replace['action']];
             }
         }
-        return ['status' => 'in_cart', 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'replace' => $replace, 'tile' => $tile, 'testEnvironment' => $this->storefront->testMode()])->render()];
+        return ['status' => 'in_cart', 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'replace' => $replace, 'tile' => $tile, 'testEnvironment' => $mode])->render()];
     }
 
     /** One row's JSON body and status: its result, or the failure check() would have reported for it. */
-    private function answer(Request $request, array|\Throwable $result, array $row, ?array $replace): array
+    private function answer(Request $request, array|\Throwable $result, array $row, ?array $replace, bool|string $mode): array
     {
         if ($result instanceof \InvalidArgumentException) { return [['status' => 'invalid', 'message' => 'Enter a valid domain name.'], 422]; }
         if ($result instanceof \Throwable) {
@@ -137,7 +137,7 @@ final class StorefrontController extends Controller
             $result['price'] = $result['terms'][$result['term']];
         }
         // The ending asked for is not sold: every row is another name, and its button says so.
-        return [['status' => $result['status'], 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'replace' => $replace, 'testEnvironment' => $this->storefront->testMode(),
+        return [['status' => $result['status'], 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'replace' => $replace, 'testEnvironment' => $mode,
             'instead' => $request->boolean('instead'), 'tile' => !empty($row['tile'])])->render()], 200];
     }
 
