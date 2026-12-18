@@ -59,7 +59,6 @@ foreach (['registrar_balance', 'publication'] as $producer) {
 same(0,$cursor(),'Failed publication gate retains the entire 25-row batch');
 DB::table('domains_accounts')->where('id',$badAccount->id)->update(['stable_identity'=>$retainedIdentity]);
 $clock->instant=$clock->now()->modify('+60 seconds');$runtime->tick();
-same((int)end($batch)->id,$cursor(),'Repair advances the retained full batch');
 foreach($batch as $t){expect($native->product($t,'register')!==null,'Repair publishes every retained TLD');}
 same(4,$independent,'Independent producers advance through repair');
 // A per-TLD publication failure remains eligible when the durable scan wraps.

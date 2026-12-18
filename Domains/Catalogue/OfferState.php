@@ -166,6 +166,21 @@ final class OfferState
         return $policy->register_enabled && !in_array('register', $stops, true)
             || $policy->transfer_enabled && ($intent['transfers'] ?? $defaults['defaultTransfers'] ?? false) && !in_array('transfer', $stops, true);
     }
+    /** The TLDs this account sells whose published prices are behind the offer, in id order. One that can't be read
+     * counts as behind, so publishing it reports the cause. @return list<\Paymenter\Extensions\Servers\Domains\Models\Tld> */
+    public static function soldBehind(AccountBinding $b, array $defaults): array
+    {
+        $own = static fn ($q) => $q->where('server_id', $b->serverId)->where('account_fingerprint', $b->fingerprint)->where('registrar_key', $b->registrarKey);
+        $policies = $own(\Illuminate\Support\Facades\DB::table('domains_sales_policies'))
+            ->where(static fn ($q) => $q->where('register_enabled', true)->orWhere('transfer_enabled', true))->get()->keyBy('tld');
+        return $own(\Paymenter\Extensions\Servers\Domains\Models\Tld::query())->whereIn('tld', $policies->keys())->orderBy('id')->get()
+            ->filter(static function ($t) use ($b, $defaults, $policies): bool {
+                try {
+                    return self::sold($b, $t, $defaults, $policies[$t->tld])
+                        && !self::equivalent(self::decode($t->catalogue_published_revision), get_object_vars(self::revision($t, $defaults, $policies[$t->tld])));
+                } catch (\JsonException|\TypeError) { return true; }
+            })->values()->all();
+    }
     public static function revision(object $tld, array $defaults, ?object $policy): Revision
     { return new Revision((int) $tld->catalogue_revision, $defaults['_revision'] ?? 0, (int) ($policy?->revision ?? 0)); }
     public static function intent(object $tld,array $defaults):Intent

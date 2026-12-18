@@ -230,10 +230,17 @@ final class FeedTurn
 
     private function republish(Writer $writer, AccountBinding $b, \Closure $guard, array &$touched): void
     {
-        $rows = Tld::where('server_id', $b->serverId);
+        // TLDs the account sells go first, in their own rotation, so an account-wide change never leaves them waiting
+        // behind every unsold row. The other rows share what is left of the batch.
+        $sold = array_map(static fn (Tld $t) => $t->id, OfferState::soldBehind($b, OfferState::decode($this->queue->account($b)->catalogue_defaults)));
+        $scan = static function () use ($b, $sold): \Generator {
+            $left = OfferWork::BATCH;
+            foreach (FairDueScan::rows('publication_sold', $b->serverId, Tld::whereIn('id', $sold), $left) as $t) { $left--; yield $t; }
+            if ($left > 0) { yield from FairDueScan::rows('publication', $b->serverId, Tld::where('server_id', $b->serverId)->whereNotIn('id', $sold), $left); }
+        };
         // Shared pricing failures still stop the account; only an unreadable own rule is skipped.
         $fee = CardFee::read(); $default = (new PricingRules)->defaultRule(false, $fee);
-        foreach (FairDueScan::rows('publication',$b->serverId,$rows,OfferWork::BATCH) as $t) {
+        foreach ($scan() as $t) {
             $this->queue->offerBinding($b, $t);
             if ($t->catalogue_published_revision === null && Pricing::hasOwn($t)) {
                 try { Pricing::rule($t, $default, $fee); }
