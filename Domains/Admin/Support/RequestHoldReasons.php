@@ -38,7 +38,7 @@ final class RequestHoldReasons
             'registration_authority_changed'=>$connection+['cause'=>'The registrar account changed during the request'],
             'contact_details_required','registration_correction_required','registration_evidence_required'=>$domain+['line'=>'Ask the customer to complete the missing details on the order page.'],
             ContactProfileHold::CODE=>['cause'=>'NameSilo did not confirm the contact that passed our checks']+match(true){
-                $profile===ContactProfileHold::RETRY_UNANSWERED=>['blocked'=>$profile],
+                in_array($profile,[ContactProfileHold::RETRY_UNANSWERED,ContactProfileHold::RETRIED_UNANSWERED],true)=>['blocked'=>$profile],
                 $profile===null&&ContactProfileHold::unsent($op,retry:true)=>['step'=>'check the saved contact details'],
                 default=>$registrar+['step'=>'check contact creation for this NameSilo account','blocked'=>$profile]},
             'invoice_unpaid','renewal_invoice_unpaid','balance_retry_funding_changed'=>['link'=>'invoice','line'=>'Check the invoice for missing payments or pending returns.','invoice_fallback'=>'Ask billing staff to check the invoice for missing payments or pending returns.'],
@@ -57,8 +57,9 @@ final class RequestHoldReasons
             default=>$domain+['step'=>'check the request history on the domain page','blocked'=>'Review the request history on the domain page before retrying.'],
         };
         if (ComplimentaryCosts::awaitingApproval($op)) { $fix=$domain+['blocked'=>'Registrar cost needs approval on the domain page.']; }
-        if (!isset($fix['blocked']) && $account && $op->state==='held' && ContactStepRetries::waitsForOrders($op,(bool)$account->processing_enabled)) {
-            $fix=$orders+['blocked'=>self::ORDERS_FIRST];
+        // A contact retry still ahead also waits only for Orders; staff Release keeps its own refusal.
+        if ((!isset($fix['blocked']) || $fix['blocked']===$profile) && $account && $op->state==='held' && ContactStepRetries::waitsForOrders($op,(bool)$account->processing_enabled)) {
+            $fix=$orders+['blocked'=>$fix['blocked']??self::ORDERS_FIRST];
         }
         if (isset($fix['feature']) && $account) {
             $feature=match($op->action){'register'=>'registration','transfer'=>'transfer','renew'=>'renewal',default=>'management'};

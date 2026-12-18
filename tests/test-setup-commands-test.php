@@ -3,14 +3,18 @@
 declare(strict_types=1);
 // The demo TEST setup commands on the native console with a synthetic registrar: every guard refuses with its
 // fix and changes nothing without echoing caller input, a repeated configure is a no-op, DNS tools change only through
-// their staff review, and readiness reads saved facts for the endings the catalogue sells without registrar reads.
+// their staff review, readiness reads saved facts for the endings the catalogue sells without registrar reads, and the
+// full catalogue widens what an account sells.
 require __DIR__.'/Support/current-catalogue.php';
 use App\Models\{Role, Server, User};
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\{DB, Schema};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, Context, Edit, Intent, Query};
-use Paymenter\Extensions\Servers\Domains\Tests\Console\{TestConfigure, TestEnroll, TestPrepare, TestProof, TestReadiness};
-use Paymenter\Extensions\Servers\Domains\Models\{Account, DnsTemplate};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, Context, Edit, Intent, Query, StaffCatalogue};
+use Paymenter\Extensions\Servers\Domains\Tests\Console\{TestCatalogue, TestConfigure, TestEnroll, TestPrepare, TestProof, TestReadiness};
+use Paymenter\Extensions\Servers\Domains\Audit\Audit;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TestSetup;
+use Paymenter\Extensions\Servers\Domains\Models\{Account, DnsTemplate, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{RegistrarFactories, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
@@ -116,6 +120,11 @@ expect(array_filter($problems, static fn ($c) => $c['fix'] === '') === [], 'Ever
 expect(is_int($facts['refresh_units']), 'Readiness counts the next refresh reads');
 same(['ok'], array_column(array_filter($facts['checks'], static fn ($c) => $c['check'] === 'dns_tools'), 'status'), 'Readiness checks the DNS tools setting prepare turns on');
 same(['com'], array_column($facts['endings'], 'ending'), 'Readiness reads the ending the account sells');
+// Current facts that rule out registration leave no storefront offer, so readiness and refresh stop waiting on the ending.
+$com = Tld::where(['server_id' => $server, 'tld' => 'com'])->sole(); $comFacts = $com->catalogue_facts;
+$com->update(['catalogue_facts' => \Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::json([...json_decode($comFacts, true), 'autoRenewOnly' => true])]);
+same([], array_column($readiness()[1]['endings'], 'ending'), 'Readiness leaves out .com once its facts allow automatic renewal only');
+$com->update(['catalogue_facts' => $comFacts]);
 
 // Stopped renewals end sales of .com by the catalogue's sold rule even though its seller still takes registrations.
 $binding = AccountBindings::binding($account);
@@ -184,6 +193,51 @@ same(0, $code, 'NameSilo purchase readiness with the installed TEST runtime: '.$
 $facts = json_decode($out, true, flags: JSON_THROW_ON_ERROR);
 same(['namesilo', $ote->account_fingerprint, ['net']], [$facts['registrar'], $facts['account_fingerprint'], array_column($facts['endings'], 'ending')],
     'Readiness names the same account and its sold ending');
+
+// Selling the full catalogue turns TEST transfers back on and widens the ending NameSilo already sells, from registration
+// at one year to registration and transfer at every term, with no registrar reads. A rerun changes nothing, and an
+// account whose transfers this site cannot turn on refuses with the reason and changes nothing.
+$sale = static function (Server $server, string $ending): array {
+    $tld = Tld::where(['server_id' => $server->id, 'tld' => $ending])->sole(); $catalogue = StaffCatalogue::routed();
+    return [$catalogue->setting($tld, 'register'), $catalogue->setting($tld, 'transfer'), $catalogue->setting($tld, 'max_years')];
+};
+$transfers = static fn (Account $account): bool => RegistrarRegistry::settings(AccountBindings::binding($account->fresh()))->purchaseAccepted('transfer');
+$writes->run(new StaffSettingsReview((int) $staff->id, (int) $fresh->id, null, 'test_transfer', StaffSettingsReview::ticket((int) $staff->id,
+    (int) $fresh->id, null, 'test_transfer', StaffSettingsReview::stamp((int) $fresh->id, null)), 'Synthetic transfers off'), ['accept' => false]);
+same([[true, false, 1], false], [$sale($fresh, 'net'), $transfers($ote)], 'Prepare sold .net for one-year registration and transfers are off');
+// A retained site with TEST transfers off, where a live account also offers every TEST ending: .net, which NameSilo TEST
+// sells, and .org, which the live account sells. Nothing is sold, so prices, settings and staff history stay as they are,
+// and both endings give the live reason, not "sold by another account".
+$liveAccount = Account::where('server_id', $live->id)->sole();
+$liveOffer = ['server_id' => $live->id, 'registrar_key' => 'enom', 'account_fingerprint' => $liveAccount->account_fingerprint];
+$copy = static fn (Model $row, array $fill): Model => tap($row->replicate()->forceFill($fill))->save();
+$netTld = Tld::where(['server_id' => $fresh->id, 'tld' => 'net'])->sole();
+$overlap = [$liveNet = $copy($netTld, $liveOffer), $copy($netTld, ['tld' => 'org']), $copy($netTld, ['tld' => 'org'] + $liveOffer)];
+$copyRow = static fn (string $table, array $fill): int => DB::table($table)->insertGetId([...array_diff_key((array) DB::table($table)
+    ->where(['server_id' => $fresh->id, 'tld' => 'net'])->orderBy('id')->first(), ['id' => 0]), ...$fill]);
+$livePolicy = $copyRow('domains_sales_policies', ['tld' => 'org'] + $liveOffer);
+$livePrice = $copyRow('domains_prices', $liveOffer);
+$untouched = static fn (): array => [$sale($fresh, 'net'), $transfers($ote), DB::table('domains_prices')->where('id', $livePrice)->value('revision'),
+    $liveNet->fresh()->catalogue_revision, $state(), DB::table(Audit::TABLE)->count()];
+$before = $untouched();
+[$code, $out] = $run(TestCatalogue::class, $enroll);
+same($before, $untouched(), 'TEST transfers, settings, staff history and both .net offers stay as they were');
+same([0, 0, 0, ['net' => TestSetup::LIVE_OFFER, 'org' => TestSetup::LIVE_OFFER]],
+    [$code, ...array_values(array_intersect_key(json_decode($out, true, flags: JSON_THROW_ON_ERROR), array_flip(['saved', 'other_seller', 'refused'])))],
+    'The full catalogue refuses .net and .org because a live account also offers them: '.$out);
+DB::table('domains_sales_policies')->where('id', $livePolicy)->delete();
+DB::table('domains_prices')->where('id', $livePrice)->delete();
+foreach ($overlap as $row) { $row->delete(); }
+[$code, $out] = $run(TestCatalogue::class, $enroll);
+same([0, ['server_id' => (int) $fresh->id, 'registrar' => 'namesilo', 'saved' => 1, 'unchanged' => 0, 'other_seller' => 0, 'refused' => []]],
+    [$code, json_decode($out, true, flags: JSON_THROW_ON_ERROR)], 'The full catalogue saves .net: '.$out);
+same([[true, true, 10], true], [$sale($fresh, 'net'), $transfers($ote)], '.net sells registration at every term and transfers, with TEST transfers on');
+$before = $state();
+$rerun = json_decode($run(TestCatalogue::class, $enroll)[1], true, flags: JSON_THROW_ON_ERROR);
+same([0, 1, $before], [$rerun['saved'], $rerun['unchanged'], $state()], 'A rerun finds .net unchanged and changes nothing');
+[$code, $out] = $run(TestCatalogue::class, $configure);
+expect($code === 1 && str_contains($out, 'TEST transfer deployment is unavailable. Fix:'), 'Enom without the TEST transfer deployment refuses with the reason: '.trim($out));
+same($before, $state(), 'The refused Enom run changes nothing');
 config(['domains.namesilo_test.catalogue' => false]);
 same(1, $run(TestReadiness::class, $check)[0], 'A previously prepared account is unavailable without its TEST runtime');
 same(['getPrices'], $GLOBALS['nsPhysical'], 'Only preparation reads the account feed');

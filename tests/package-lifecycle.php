@@ -374,9 +374,9 @@ if($phase==='server-delete'){
         $runtime = ['domains:native-expiry', 'domains:price-match'];
         same($runtime, $commands($production()), 'Only production commands boot from the installed ZIP');
         $demo = (require __DIR__.'/Support/demo-console.php')();
-        same([...$runtime, 'domains:test-configure', 'domains:test-enroll', 'domains:test-facts', 'domains:test-prepare',
+        same([...$runtime, 'domains:test-catalogue', 'domains:test-configure', 'domains:test-enroll', 'domains:test-facts', 'domains:test-prepare',
             'domains:test-proof', 'domains:test-purchase', 'domains:test-readiness', 'domains:test-refresh'],
-            $commands($demo), 'The demo console adds all eight commands to this instance');
+            $commands($demo), 'The demo console adds all nine commands to this instance');
         same($runtime, $commands($production()), 'The demo leaves other consoles unchanged');
         $previous = config('domains.enom_identity.environment');
         config(['domains.enom_identity.environment'=>'test']);

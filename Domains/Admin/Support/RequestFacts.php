@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\{HeldRelease,ReleaseDecision};
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{ContactStepFacts, RequestReads};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
 use Paymenter\Extensions\Servers\Domains\Services\{ContactRecovery, RegistryInputs};
@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Execution\{TransferPolling,Tra
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundCandidates};
 use Paymenter\Extensions\Servers\Domains\{Staff\Access\Staff, Holding\Identity\HoldingIdentitySource, Holding\Identity\HoldingNativeIdentity, Money\MoneyDisplay, Money\Returns\ReturnOutcome, Presentation\Missing, Presentation\RequestStatus, Presentation\State, Registrars\Enom\Accounts\EnomTestRegistration};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionContinuation, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, Operations};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, Operations};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, CapturedChargeReview, ComplimentaryCosts, ContactProfileHold, ContactStepRetries, ManagementEvidence, RegistrarCheck, RegistrationDns, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
@@ -86,16 +86,7 @@ final class RequestFacts
                 $purchase => $acquisition?->untouched()??true,
                 default => !$op->managementAttempt()?->recorded(),
             };
-            if($op->state==='held'&&$op->safe_code===ContactProfileHold::CODE
-                &&($blocked=ContactProfileHold::releaseBlocked($op))!==null){
-                $out['contact_recovery']=match($blocked){
-                    ContactProfileHold::RETRY_BLOCKED=>'The order details no longer match the saved contact.',
-                    ContactProfileHold::RETRY_ENDED=>'The contact request ended without a usable contact.',
-                    ContactProfileHold::RETRY_UNANSWERED=>$blocked,
-                    default=>'Ask the site administrator to enable NameSilo contact creation.',
-                };
-                $out['contact_refund']=in_array($blocked,[ContactProfileHold::RETRY_BLOCKED,ContactProfileHold::RETRY_ENDED,ContactProfileHold::RETRY_UNANSWERED],true);
-            }
+            $out=[...$out,...ContactStepFacts::recovery($op)];
             if (($grants->manage || $grants->metadata) && $op->state === 'held' && $op->safe_code === 'registrar_read_failed'
                 && is_array($p['read_failure'] ?? null)) {
                 $out['read_failure'] = $p['read_failure'];
@@ -310,26 +301,20 @@ final class RequestFacts
         if ($status['label']==='In progress') { return State::Checking; }
         return State::tryFrom(strtolower(str_replace(' ','_',$status['label']))) ?? State::NeedsReview;
     }
-    private const CONTACT_WAIT='Registration waits for NameSilo to confirm the contact.';
     /** Why an unsent order waits on the registrar, one sentence the request Review and the domain notice both say; null when its reason says it. */
     public static function heldCause(Operation $op): ?string
     {
-        if (self::contactReadback($op)!==null) { return ContactStepRetries::exhausted($op)?'Automatic checks stopped without confirming the contact.':self::CONTACT_WAIT; }
+        if (($cause=ContactStepFacts::cause($op))!==null) { return $cause; }
         if ($op->state!=='held'||!in_array($op->safe_code,BalanceRetries::READ_CODES,true)||BalanceRetries::pending($op)
             ||!OperationActions::relevant('release',$op)&&($op->policy['read_retries']??0)<BalanceRetries::READ_LIMIT) { return null; }
         return ($op->safe_code==='registrar_price_missing'?'A missing registrar price':'A failed registrar check').' stopped automatic retries before the order was sent.';
-    }
-    private static function contactReadback(Operation $op): ?AcquisitionContinuation
-    {
-        return ContactProfileHold::awaitingReadback($op) && RequestReads::account($op)['account']?->processing_enabled
-            ? AcquisitionResult::continuation($op) : null;
     }
     public static function status(Operation $op, bool $ordersOff=true, ?Domain $d=null, ?StaffGrants $grants=null, ?array $accounts=null): array
     {
         if (self::delayedTransfer($op)) { return ['label'=>'Delayed','tone'=>'warning','reason'=>'Transfer is taking too long.']; }
         if(self::automaticTransfer($op)){return ['label'=>'In progress','tone'=>'info','reason'=>self::AUTO_TRANSFER];}
         $check=self::checkState($op);
-        if ($op->state==='held' && $check===State::Checking) { return ['label'=>$check->label(),'tone'=>'info','reason'=>self::CONTACT_WAIT]; }
+        if ($op->state==='held' && $check===State::Checking) { return ['label'=>$check->label(),'tone'=>'info','reason'=>ContactStepFacts::WAIT]; }
         $d??=$op->relationLoaded('domain')?$op->domain:null;
         $off=$ordersOff&&$op->state==='queued'&&Operations::unclaimed($op)&&OperationQueries::ordersOff($op,$accounts);
         $status=[...Labels::requestStatus($op,$off,$grants),'reason'=>self::reason($op,$ordersOff,$grants,$accounts)];
@@ -357,7 +342,7 @@ final class RequestFacts
     /** A scheduled contact check keeps a hold in Checking. Uncertain requests with automatic checks can become Delayed. */
     public static function checkState(Operation $op): ?State
     {
-        if (self::contactReadback($op)?->lane===AcquisitionLane::ContactWait) { return State::Checking; }
+        if (ContactStepFacts::scheduled($op)?->lane===AcquisitionLane::ContactWait) { return State::Checking; }
         try { return $op->state==='uncertain'&&RegistrarCheck::scheduled($op) ? PaidUncertainty::waitState($op) : null; }
         catch (\Exception) { return null; }
     }
@@ -406,7 +391,7 @@ final class RequestFacts
             $on=self::ordersOn($op,$held,$accounts);
             if (ContactStepRetries::candidate($op)) {
                 $now=app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now();
-                try { HeldRelease::require($op,HeldRelease::readFacts($op),$now); }
+                try { HeldRelease::require($op,HeldRelease::readFacts($op),$now,automatic:true); }
                 catch (\Throwable) {
                     if($op->action==='transfer'&&(!($deadline=\Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs::deadline($op,$now))||$now>=$deadline)){
                         return 'Not sent. This hold can’t be released. Cancel and refund it.';
@@ -599,13 +584,7 @@ final class RequestFacts
             $changed=$review==='balance_retry_setup_changed'?'saved domain details':'order or registrar account';
             return ['title'=>(($facts['manage']??false)?'Restore':'Ask domain staff to restore').' the original '.$changed.' or review cancellation on the domain page before sending.','tone'=>'warning','link'=>'domain'];
         }
-        if ($retry=self::contactReadback($op)) {
-            $next=$retry->lane===AcquisitionLane::ContactWait?$retry->dueAt:null;
-            $stopped=ContactStepRetries::exhausted($op);
-            return ['title'=>self::heldCause($op),
-                'fallback'=>$stopped?'Ask domain staff to retry failed contact checks or cancel and refund.':null,
-                'action'=>'release','payment_action'=>'refund','next_check'=>$next,'last_check'=>$op->acquisitionAttemptFacts()?->releasedAt?->getTimestamp()];
-        }
+        if (($wait=ContactStepFacts::notice($op))!==null) { return $wait; }
         if ($op->state==='held') {
             $reason=$facts['reason']??null; $nextTry=self::nextTry($op);
             $releasable=OperationActions::relevant('release',$op);
@@ -636,7 +615,7 @@ final class RequestFacts
                 return $notice+['title'=>$cause,'fallback'=>rtrim($cause,'.').', so ask '.($op->funding_basis==='complimentary'?'domain staff to cancel':'billing staff to cancel and refund').' the order.'];
             }
             if ($approval) { return $notice+['title'=>$facts['approval']??'Ask domain staff with spending approval to review the price increase.']; }
-            if ($fix===self::ORDERS_SWITCH) { return $notice+['title'=>self::orders($facts['orders']??false)]; }
+            if ($fix===self::ORDERS_SWITCH) { return $notice+(ContactStepFacts::ordersPaused($op)??['title'=>self::orders($facts['orders']??false)]); }
             if ($contact!==null) { return $notice+['title'=>$contact]; }
             if ($owes!==null) { return $notice+['title'=>$owes==='payment'?'Ask the customer to pay the invoice before the hold can be released.':'Ask the customer to enter the auth code on the order page.']; }
             if ($legacy) { return $notice+['title'=>rtrim($reason,'.').'.','fallback'=>$balancePending?null:'Ask domain staff to review the hold because the reason was not saved.']; }

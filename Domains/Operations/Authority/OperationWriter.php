@@ -30,9 +30,28 @@ final readonly class OperationWriter
             : OperationAttempts::step($operationId, $key, true)->current_attempt_id !== null) { return Transition::Stale; }
         // An expired pre-seal claim never held a grant: it stays as history and loses the step.
         if ($latest?->current) { $this->archive($latest, $now); }
-        $claim = bin2hex(random_bytes(16)); $ordinal = ($latest?->token->ordinal ?? 0) + 1;
+        return $this->insertClaim($operationId, $stepId, ($latest?->token->ordinal ?? 0) + 1, $until, $claimEvidence, $claimedAt ?? $now);
+    }
+
+    /** The one retry of a contact step whose contactAdd got no answer. The saved retry row makes it once per order:
+     * the unanswered attempt keeps its evidence, leaves the step, and a new claim with the same binding takes it. */
+    public function retryProfile(AttemptToken $token, \DateTimeImmutable $until, array $claimEvidence): AttemptToken|Transition
+    {
+        self::requireTransaction(); $facts = OperationAttempts::attempt($token, true); $step = ProfileAttempt::load($token->operationId, true);
+        if (!$facts?->current || $facts->released || $step?->facts->token->attemptId !== $token->attemptId || $step->state() !== 'uncertain'
+            || $this->append($token->operationId, null, ProfileAttempt::RETRY, 'local', 'claimed', ['attempt_id' => $token->attemptId], ProfileAttempt::RETRY) === null) {
+            return Transition::Stale;
+        }
+        $this->release($facts, $this->clock->now());
+        return $this->insertClaim($token->operationId, $token->stepId, $token->ordinal + 1, $until, $claimEvidence, $this->clock->now());
+    }
+
+    private function insertClaim(int $operationId, int $stepId, int $ordinal, \DateTimeImmutable $until, ?array $claimEvidence,
+        \DateTimeImmutable $claimedAt): AttemptToken
+    {
+        $claim = bin2hex(random_bytes(16));
         $id = (int) DB::table(OperationSchema::ATTEMPTS)->insertGetId(['step_id' => $stepId, 'ordinal' => $ordinal, 'claim_key' => $claim,
-            'claimed_at' => OperationAttempts::at($claimedAt ?? $now), 'claim_until' => OperationAttempts::at($until), 'send_state' => SendState::DefinitelyUnsent->value]);
+            'claimed_at' => OperationAttempts::at($claimedAt), 'claim_until' => OperationAttempts::at($until), 'send_state' => SendState::DefinitelyUnsent->value]);
         $this->point($stepId, $id);
         if ($claimEvidence !== null) {
             $this->append($operationId, $id, 'claim', 'local', 'claimed', ['identity' => $claim, ...$claimEvidence], 'claim');

@@ -25,10 +25,15 @@ account and immutable holding owner at verification and on every use. Each opera
 its own creation reply and exact readback. An edit uses `contactAdd` and `contactDomainAssociate`
 for the selected domain and roles. It never updates a shared profile in place.
 
-Unknown execution (a sealed attempt with no reply, or the worker's unknown reply) holds because no returned ID exists and account inventory cannot safely
-identify which contact was created. A sealed attempt proven locally unsent retains that proof
-and seal; it holds because no replacement-attempt policy authorizes another contact mutation.
-Neither outcome can replay. Pre-seal reservation refusal leaves an unsealed claim; once its lease ends a fresh claim with the
+Unknown execution (a sealed attempt with no reply, or the worker's unknown reply) holds because no returned ID exists.
+A paid registration whose contactAdd got the worker's unknown reply retries once, a day later
+(`ContactStepRetries`, Ilya Dec 17). `OperationWriter::retryProfile` saves the one retry row,
+retires the unanswered attempt with its evidence and claims the next. That worker first reads
+`contactList` and adopts a non-default contact with exactly the order's details, so a lost reply
+never leaves a duplicate; only when none matches does it send `contactAdd` again. A second unknown
+reply holds for staff Cancel and refund. Staff Release never retries an unanswered step.
+A sealed attempt proven locally unsent retains that proof and seal; it holds because no
+replacement-attempt policy authorizes another contact mutation, and it cannot replay. Pre-seal reservation refusal leaves an unsealed claim; once its lease ends a fresh claim with the
 same binding replaces it. An expired sealed worker without returned identity stays possibly sent. Known created
 identities survive failed readback or changed parent authority; they never authorize purchase
 without current funded parent authority and fresh exact readback.

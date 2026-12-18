@@ -5,13 +5,14 @@ namespace Paymenter\Extensions\Servers\Domains\Catalogue\Staff;
 
 use App\Models\User;
 use Illuminate\Support\Facades\{Auth, DB};
-use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, OfferScheduler, OfferState, StaffCatalogue};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, OfferScheduler, OfferState, SalesSetup, SalesSetupDraft, StaffCatalogue, TermSupport};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
-use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
+use Paymenter\Extensions\Servers\Domains\Models\{Account, SalesPolicy, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, RegistrarRegistry};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, Storefront};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, SiteDnsDefault, Storefront};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
@@ -39,16 +40,22 @@ final class TestSetup
         Auth::setUser($staff);
     }
 
-    /** Endings this account sells now, by the catalogue's sold rule; no provider reads. */
+    /**
+     * Endings this account sells now, by the catalogue's sold rule; no provider reads. An ending whose current registrar
+     * facts rule out registration has no storefront offer to check, so it is left out until its facts change.
+     */
     public function selected(): array
     {
         $b = $this->binding;
         $policies = DB::table('domains_sales_policies')->where(['server_id' => $this->server, 'account_fingerprint' => $b->fingerprint, 'registrar_key' => $b->registrarKey])
             ->where(static fn ($q) => $q->where('register_enabled', true)->orWhere('transfer_enabled', true))->orderBy('id')->get()->keyBy('tld');
         $defaults = OfferState::decode(Account::where('server_id', $this->server)->value('catalogue_defaults'));
+        [$now, $dns] = [app(Clock::class)->now(), SiteDnsDefault::serves($b->registrarKey)];
         return Tld::where(['server_id' => $this->server, 'registrar_key' => $b->registrarKey, 'account_fingerprint' => $b->fingerprint])
             ->whereIn('tld', $policies->keys())->orderBy('id')->get()
-            ->filter(static fn (Tld $tld) => OfferState::sold($b, $tld, $defaults, $policies[$tld->tld]))->pluck('tld')->values()->all();
+            ->filter(static fn (Tld $tld) => OfferState::sold($b, $tld, $defaults, $policies[$tld->tld])
+                && OfferTerms::termsBlock(OfferState::facts($tld->catalogue_facts), $b->registrarKey, $tld->tld, true, TermSupport::MAX_YEARS, false, $now, $dns) === null)
+            ->pluck('tld')->values()->all();
     }
 
     /** Estimated provider reads for the next refresh: facts that expire while it runs add reads not counted here. */
@@ -95,6 +102,70 @@ final class TestSetup
             $this->write('acceptance', ['sell' => ['choices' => [$ending => 'sell'], 'terms' => [$ending => ['longest' => $longest, 'transfer' => false]]]], (int) $tld->id);
         }
         $this->requireSaleable(array_keys($endings));
+    }
+
+    /**
+     * Sells every ending in this account's feed that no other account sells, for registration and transfer at every term,
+     * after turning on TEST transfers. Endings this account already sells are widened, not skipped, so a rerun restores
+     * the full catalogue. An ending whose terms refuse transfers sells registration alone. Set up sales refuses an
+     * unpriced ending or one the registrar facts rule out; each stays listed with the reason staff see. No provider
+     * reads: the catalogue worker reads the facts each new sale lacks.
+     */
+    public function sellAll(): array
+    {
+        $this->requireRights(self::SELL_ACTIONS);
+        $setup = SalesSetup::routed() ?? throw new \DomainException('The catalogue is not active. Finish Domains installation first');
+        return $this->applySale($setup, $this->salePlan());
+    }
+
+    /**
+     * The whole sale, decided before any write: the endings to sell, the endings another account sells, and the refusals.
+     * Set up sales republishes every offer of a TLD it changes, so a feed TLD a live account also offers is refused first,
+     * whoever sells it.
+     */
+    private function salePlan(): array
+    {
+        $b = $this->binding;
+        $feed = Tld::where(['server_id' => $this->server, 'registrar_key' => $b->registrarKey, 'account_fingerprint' => $b->fingerprint])->orderBy('tld')->pluck('tld')->all();
+        $live = Tld::whereIn('server_id', Account::where('environment', '!=', 'test')->select('server_id'))->whereIn('tld', $feed)->distinct()->pluck('tld')->all();
+        $sellers = SalesPolicy::whereIn('tld', $feed)->pluck('server_id', 'tld');
+        $open = array_diff($feed, $live);
+        $sell = array_values(array_filter($open, fn (string $tld): bool => (int) ($sellers[$tld] ?? $this->server) === $this->server));
+        return ['sell' => $sell, 'other_seller' => array_values(array_diff($open, $sell)), 'refused' => array_fill_keys($live, self::LIVE_OFFER)];
+    }
+
+    /** Makes the plan's writes. With nothing to sell, TEST transfers and the staff history stay as they are. */
+    private function applySale(SalesSetup $setup, array $plan): array
+    {
+        $out = ['saved' => [], 'unchanged' => [], 'other_seller' => $plan['other_seller'], 'refused' => $plan['refused']];
+        if ($plan['sell'] !== [] && !RegistrarRegistry::settings($this->binding)->purchaseAccepted('transfer')) {
+            $this->write('test_transfer', ['accept' => true, 'verified' => true], reason: 'Sell the full '.$this->label().' catalogue');
+        }
+        $registerOnly = [];
+        foreach (array_chunk($plan['sell'], self::SALES_BATCH) as $batch) { $registerOnly = [...$registerOnly, ...$this->sell($setup, $batch, true, $out)]; }
+        foreach (array_chunk($registerOnly, self::SALES_BATCH) as $batch) { $this->sell($setup, $batch, false, $out); }
+        ksort($out['refused']);
+        return $out;
+    }
+
+    /** One Set up sales review; returns the endings to retry without transfers. */
+    private function sell(SalesSetup $setup, array $batch, bool $transfer, array &$out): array
+    {
+        $options = ['register' => true, 'transfer' => $transfer, 'longest' => TermSupport::MAX_YEARS, 'pricing' => 'keep'];
+        $preview = $setup->preview($this->server, $batch, $options);
+        $retry = [];
+        foreach ($preview['rows'] as $tld => $row) {
+            if ($row['status'] === 'unchanged') { $out['unchanged'][] = $tld; }
+            elseif ($row['status'] !== 'blocked') { continue; }
+            elseif ($transfer && $row['reason'] === SalesSetupDraft::TERMS_UNSUPPORTED) { $retry[] = $tld; }
+            else { $out['refused'][$tld] = $row['reason']; }
+        }
+        if ($preview['review_key'] !== null) {
+            $result = $setup->save($this->server, $batch, $options, $preview['review_key'], 'Sell the full '.$this->label().' catalogue');
+            array_push($out['saved'], ...$result['rows']);
+            $out['refused'] += array_diff_key($result['failures'], array_flip($retry));
+        }
+        return $retry;
     }
 
     /** One new account feed read and each sold ending's facts, then saleability. */
@@ -181,6 +252,10 @@ final class TestSetup
 
     /** Every review prepare may save. Checked before the feed and facts reads, so a missing right costs no TEST reads; each save rechecks under its lock. */
     private const PREPARE_ACTIONS = ['import', 'dns_tools', 'test_renewal', 'test_management', 'renewal_billing', 'processing', 'seller', 'acceptance'];
+    private const SELL_ACTIONS = ['test_transfer', 'sales_setup', 'acceptance'];
+    public const LIVE_OFFER = 'A live registrar account also offers this TLD, so its prices were left as they are.';
+    /** Set up sales reviews at most 25 TLDs at once. */
+    private const SALES_BATCH = 25;
 
     private function requireRights(array $actions): void
     {
@@ -192,11 +267,11 @@ final class TestSetup
     /** "Enom TEST" or "NameSilo TEST" for refusals and the saved review reason. */
     private function label(): string { return \Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts::registrar($this->binding->registrarKey).' TEST'; }
 
-    private function write(string $action, array $data, ?int $tld = null): void
+    private function write(string $action, array $data, ?int $tld = null, ?string $reason = null): void
     {
         $review = new StaffSettingsReview((int) $this->staff->id, $this->server, $tld, $action,
             StaffSettingsReview::ticket((int) $this->staff->id, $this->server, $tld, $action, StaffSettingsReview::stamp($this->server, $tld)),
-            'Prepare the '.$this->label().' catalogue');
+            $reason ?? 'Prepare the '.$this->label().' catalogue');
         $result = app(StaffSettingsWrites::class)->run($review, $data);
         if (!empty($result['failed'])) { throw new \DomainException('The '.$action.' review did not save. Open the catalogue page to see why'); }
     }

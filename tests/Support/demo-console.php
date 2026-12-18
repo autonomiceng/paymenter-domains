@@ -260,6 +260,29 @@ final class TestPrepare extends TestCommand
     }
 }
 
+/**
+ * Sells every ending the account's feed prices for registration and transfer at every term, widening endings it already
+ * sells, after turning on TEST transfers. Endings another account sells keep that seller; run it for each account. Prints
+ * one JSON summary that lists each refused ending with the reason staff see.
+ */
+final class TestCatalogue extends TestCommand
+{
+    protected $signature = 'domains:test-catalogue {server : Domains server id} {--staff= : Email of the staff user the reviews record}';
+    protected $description = 'Sell every TEST ending this account prices, for registration and transfer at every term, on a demo or local site';
+
+    protected function work(Server $server): int
+    {
+        $account = TestPrepare::nameSiloAccount($server) ?? $this->enomAccount($server);
+        // A Set up sales review of 25 endings peaks near the CLI's default 128M (Enom TEST, Dec 17).
+        ini_set('memory_limit', '512M');
+        $this->step = 'setting up sales for every ending';
+        $sold = (new TestSetup($account, $this->staff()))->sellAll();
+        $this->line(json_encode(['server_id' => (int) $server->id, 'registrar' => $account->registrar_key, 'saved' => count($sold['saved']),
+            'unchanged' => count($sold['unchanged']), 'other_seller' => count($sold['other_seller']), 'refused' => (object) $sold['refused']], JSON_THROW_ON_ERROR));
+        return self::SUCCESS;
+    }
+}
+
 /** One account feed read and each sold ending's facts. A failed or deferred read refuses; nothing retries it. */
 final class TestRefresh extends TestCommand
 {
@@ -512,7 +535,7 @@ return static function (): Application {
         throw new \RuntimeException('The Domains demo console requires a local or testing CLI.');
     }
     $console = new Application(app(), app('events'), 'demo');
-    foreach ([TestConfigure::class, TestEnroll::class, TestPrepare::class, TestRefresh::class,
+    foreach ([TestConfigure::class, TestEnroll::class, TestPrepare::class, TestCatalogue::class, TestRefresh::class,
         TestReadiness::class, TestProof::class, TestFacts::class, TestPurchase::class] as $command) {
         $console->resolve($command);
     }

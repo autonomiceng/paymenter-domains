@@ -92,5 +92,5 @@ while(str_starts_with($refused,'The facts read for .')&&$runs<5);
 $after=[str_starts_with($refused,'The facts read for .'),$ready(),count($GLOBALS['catalogueCalls'])-$before];
 same([false,26,2*(26-$first)],$after,'Later runs read only the remaining endings and finish every facts read: '.json_encode([$first,$runs,$refused]));
 foreach($many as $t){$ports->apply(Edit::seller($b,$t,['register']),$ports->readOffers(new Query($b,[$t],'register'),Context::Staff)[0]->revision);}
-same(27,count($setup()->selected()),'Readiness and refresh read every sold ending');
+$sel=$setup()->selected();same([26,false],[count($sel),in_array('us',$sel,true)],'Readiness and refresh read every sold ending but .us, whose facts rule out registration here');
 echo "Retained Enom facts upgrade: ok\n";$nativeSuccessful=true;

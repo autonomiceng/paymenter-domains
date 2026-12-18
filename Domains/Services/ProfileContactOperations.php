@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,WriteReservation};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,AccountBindingMismatch,Money,RequestBudget,RequestContext,RequestDeadlineReached,RequestOrigin,SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptToken,Operations,OperationWriter,ProfileAttempt,SealTerms,StepKey,Transition,WireOutcome};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission,AcquisitionResult,AttemptToken,Operations,OperationWriter,ProfileAttempt,SealTerms,StepKey,Transition,WireOutcome};
 /** One contactAdd on the order's profile step, then read-only recovery by its durably returned ID. Explicit injection only. */
 final class ProfileContactOperations
 {
@@ -32,10 +32,14 @@ final class ProfileContactOperations
         $step=$this->authority($op,function(Operation $r)use($op,$ctx):ProfileAttempt {
             $step=ProfileAttempt::load((int)$r->id,true);
             if($step){$this->matches($r,$op,$step);}
+            $binding=['payload_digest'=>OperationClaims::payloadDigest($op),'parent_claim'=>$op->acquisitionAttempt()->claimKey()];
+            // A contactAdd that got no answer has one retry, admitted by ContactStepRetries. Later workers find it claimed.
+            $retry=$step?->state()==='uncertain'&&!ProfileAttempt::retried((int)$r->id,true)
+                &&AcquisitionResult::window($r)?->origin===AcquisitionAdmission::ContactRetry->value;
             // Any worker may seal the step's live unsealed claim; an ended one is replaced with the same binding.
-            if($step?->facts->sealed()||$step?->facts->claiming($this->clock->now())){return $step;}
-            $claim=$this->writer()->claim((int)$r->id,StepKey::profile(),$ctx->deadline,
-                ['payload_digest'=>OperationClaims::payloadDigest($op),'parent_claim'=>$op->acquisitionAttempt()->claimKey()]);
+            if(!$retry&&($step?->facts->sealed()||$step?->facts->claiming($this->clock->now()))){return $step;}
+            $claim=$retry?$this->writer()->retryProfile($step->facts->token,$ctx->deadline,$binding)
+                :$this->writer()->claim((int)$r->id,StepKey::profile(),$ctx->deadline,$binding);
             if(!$claim instanceof AttemptToken){throw new \DomainException('Profile attempt unavailable.');}
             return $this->step($r,$op);
         },'before');
@@ -45,7 +49,9 @@ final class ProfileContactOperations
             $feature=match($op->action){'register'=>'registration_contact','transfer'=>'transfer_contact'};
             return $this->reservation->run($feature,(int)$op->id,function()use($step,$op,$ctx,$parameters,&$worker):string {
                 try {
-                    if($step->state()==='ready'){$this->create($op,$ctx,$parameters,$worker);}
+                    if($step->state()==='ready'&&!(ProfileAttempt::retried((int)$op->id)&&$this->adopt($op,$ctx,$parameters,$worker))){
+                        $this->create($op,$ctx,$parameters,$worker);
+                    }
                     $current=ProfileAttempt::load((int)$op->id);
                     if(!in_array($current?->state(),['created','verified'],true)){throw new WriteHeld('contact_profile_proof_required');}
                     return $this->readback($current,$op,$ctx,$parameters);
@@ -76,20 +82,9 @@ final class ProfileContactOperations
         $ctx->claimRead($this->binding);
         $ctx->withReservedWire(function()use($op,$ctx,$parameters,&$worker):void {
             $this->reservation->reserve('contactAdd',$parameters); // Own grant, never the purchase grant; zero monetary cost.
-            $worker=$this->authority($op,function(Operation $r)use($op,$ctx):AttemptToken {
-                $s=$this->step($r,$op);
-                if($s->state()!=='ready'){throw new \DomainException('Profile attempt already claimed.');}
-                $ctx->requireReservedCapacity();
-                $terms=new SealTerms((int)$r->transition_revision,$s->payloadDigest,new Money('0.00','USD'),'contact_profile',
-                    min($ctx->deadline,$this->clock->now()->setTimezone(new \DateTimeZone('UTC'))->modify('+30 seconds')));
-                if($this->writer()->seal($s->facts->token,$terms)!==Transition::Applied){throw new \DomainException('Profile attempt already claimed.');}
-                return $s->facts->token;
-            });
+            $worker=$this->seal($op,$ctx,reserved:true);
             $body=$ctx->withinClaimedWire($this->binding,function(int $remaining)use($op,$worker,$parameters):string {
-                $this->authority($op,function(Operation $r)use($op,$worker):void {
-                    $this->step($r,$op);
-                    if($this->writer()->consumeGrant($worker)!==Transition::Applied){throw new \DomainException('Profile send authority expired.');}
-                });
+                $this->consume($op,$worker);
                 return $this->exchange('contactAdd',$parameters,$remaining);
             });
             $id=self::reply($body,'contactAdd')['contact_id']??null;if(is_int($id)){$id=(string)$id;}
@@ -98,6 +93,48 @@ final class ProfileContactOperations
             if(!$this->retain($op,$worker,fn()=>WireOutcome::reply(SendState::Sent,'created',['contact_id'=>$id]))){
                 throw new \DomainException('Profile response authority changed.');
             }
+        });
+    }
+    /** The retry first reads the account's contacts: the unanswered contactAdd may have made one with these exact details.
+     * A match becomes the step's contact, so no duplicate is made. False when none matches; a failed read retries as a read. */
+    private function adopt(Operation $op,RequestContext $ctx,array $parameters,?AttemptToken &$worker): bool
+    {
+        $sent=false;
+        try{$body=$ctx->withinRead($this->binding,function(int $remaining)use(&$sent):string {$sent=true;return $this->exchange('contactList',[],$remaining);});}
+        catch(\Throwable $e){if(!$sent||$e instanceof ReadRefusal){throw $e;}throw WriteHeld::checkFailed('contact','no_reply');}
+        try{$reply=self::reply($body,'contactList');$rows=array_key_exists('contact',$reply)?$reply['contact']:[];}catch(\Throwable){throw WriteHeld::checkFailed('contact','error_reply');}
+        if(!is_array($rows)){throw WriteHeld::checkFailed('contact','error_reply');} // A malformed list proves nothing, so it never leads to a second contactAdd.
+        $rows=array_is_list($rows)?$rows:[$rows];
+        $owner=$op->fresh();$id=null;
+        foreach($rows as $row){
+            $candidate=is_array($row)?(string)($row['contact_id']??''):'';
+            try{RegistrationProfiles::requireReadback(['contact'=>$row],$parameters,$candidate);}catch(WriteHeld){continue;}
+            if(self::ownsFingerprint($owner,self::fingerprint($this->binding,$candidate))!==false){$id=$candidate;break;}
+        }
+        if($id===null){return false;}
+        $worker=$this->seal($op,$ctx,reserved:false);$this->consume($op,$worker);
+        if(!$this->retain($op,$worker,fn()=>WireOutcome::reply(SendState::Sent,'created',['contact_id'=>$id,'adopted'=>true]))){
+            throw new \DomainException('Profile response authority changed.');
+        }
+        return true;
+    }
+    private function seal(Operation $op,RequestContext $ctx,bool $reserved): AttemptToken
+    {
+        return $this->authority($op,function(Operation $r)use($op,$ctx,$reserved):AttemptToken {
+            $s=$this->step($r,$op);
+            if($s->state()!=='ready'){throw new \DomainException('Profile attempt already claimed.');}
+            if($reserved){$ctx->requireReservedCapacity();}
+            $terms=new SealTerms((int)$r->transition_revision,$s->payloadDigest,new Money('0.00','USD'),'contact_profile',
+                min($ctx->deadline,$this->clock->now()->setTimezone(new \DateTimeZone('UTC'))->modify('+30 seconds')));
+            if($this->writer()->seal($s->facts->token,$terms)!==Transition::Applied){throw new \DomainException('Profile attempt already claimed.');}
+            return $s->facts->token;
+        });
+    }
+    private function consume(Operation $op,AttemptToken $worker): void
+    {
+        $this->authority($op,function(Operation $r)use($op,$worker):void {
+            $this->step($r,$op);
+            if($this->writer()->consumeGrant($worker)!==Transition::Applied){throw new \DomainException('Profile send authority expired.');}
         });
     }
     /** The sealing worker's one outcome for its dispatched attempt; a step with a reply keeps it. */
