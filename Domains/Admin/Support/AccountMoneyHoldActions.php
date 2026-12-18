@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row,Value};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Reader,StaffTime,State};
 use Paymenter\Extensions\Servers\Domains\Presentation\Codes\InvoiceStatus;
 use Paymenter\Extensions\Servers\Domains\Services\AccountMoneyHolds;
@@ -36,7 +37,7 @@ final class AccountMoneyHoldActions
     private static function bill(int $id,string $key): Row
     {
         $invoice=Invoice::find($id);$line='The lost payment is billed again on '.AccountMoneyHolds::invoiceName($id).'.';
-        if($invoice?->status==='pending'&&$invoice->due_at){$line.=' '.StaffTime::due($invoice->due_at,app(Clock::class)->now()).'.';}
+        if($invoice?->status==='pending'&&$invoice->due_at){$line.=' '.StaffTime::due($invoice->due_at,BillingCalendar::passed($invoice->due_at->format('Y-m-d'),app(Clock::class)->now())).'.';}
         $value=$invoice?Value::coded(InvoiceStatus::state((string)$invoice->status),Reader::Staff,$line)
             :Value::state(State::Deleted,Reader::Staff,$line);
         return Row::make('Bill',$value)->key('row-hold-bill-'.$key)->actions(Sheet::link('hold_bill_'.substr($key,0,12),'Open invoice',$invoice?Facts::invoiceUrl($id):null));

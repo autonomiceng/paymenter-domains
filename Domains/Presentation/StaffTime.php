@@ -14,9 +14,9 @@ final class StaffTime
     public static function day(string|DateTimeInterface|null $date): ?string
     { return ($date instanceof DateTimeInterface ? $date : self::calendarDay($date))?->format('M j, Y'); }
 
-    /** "Due <day>" for a payable invoice, with past due beside the day once it has passed (UTC calendar days). */
-    public static function due(string|DateTimeInterface $due, DateTimeImmutable $now): string
-    { return 'Due '.self::day($due).(\Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar::passed(self::calendarDay($due)?->format('Y-m-d'), $now) ? ', past due' : ''); }
+    /** "Due <day>" for a payable invoice, with past due beside the day once it has passed (BillingCalendar::passed). */
+    public static function due(string|DateTimeInterface $due, bool $pastDue): string
+    { return 'Due '.self::day($due).($pastDue ? ', past due' : ''); }
 
     public static function calendarDay(string|DateTimeInterface|null $date, ?DateTimeZone $zone = null): ?DateTimeInterface
     {

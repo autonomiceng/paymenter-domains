@@ -11,8 +11,6 @@ use Paymenter\Extensions\Servers\Domains\Services\{DomainSummaryStrings, OwnerHe
 
 config(['settings.company_name'=>'Example Hosting']);
 storefrontViews();CarbonImmutable::setTestNow('2026-10-23 12:00:00');\Carbon\Carbon::setTestNow('2026-10-23 12:00:00');
-// The page reads Domains time, as the extension's runtime binds it.
-app()->singletonIf(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,\Paymenter\Extensions\Servers\Domains\Data\SystemClock::class);
 app('view')->share('keys',array_fill_keys(['setup','recovery','code','renew','auto-renew',...OwnerActionController::ACTIONS],str_repeat('a',64)));
 app('view')->share('errors',new Illuminate\Support\ViewErrorBag);
 $name=placeholderComFixtureName('domain-page-placeholder.com');
