@@ -9,6 +9,8 @@ require __DIR__.'/Support/current-catalogue.php';
 use App\Models\{Role, Server, User};
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\{DB, Schema};
+use Illuminate\Support\Sleep;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, Context, Edit, Intent, Query, StaffCatalogue};
 use Paymenter\Extensions\Servers\Domains\Tests\Console\{TestCatalogue, TestConfigure, TestEnroll, TestPrepare, TestProof, TestReadiness};
@@ -16,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TestSetup;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, DnsTemplate, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{RegistrarFactories, RegistrarRegistry};
-use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, Storefront};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -172,8 +174,13 @@ same([$before, 2], [$state(), $GLOBALS['enrollmentCalls']], 'A matched upgrade m
 require __DIR__.'/Support/namesilo-write-wire.php';
 require_once __DIR__.'/Support/site-dns-default.php';
 $GLOBALS['nsPhysical'] = [];
-$GLOBALS['nsReply'] = static fn (string $command) => json_encode(['request' => ['operation' => $command],
-    'reply' => ['code' => 300, 'detail' => 'success', 'net' => ['registration' => '10.00', 'renew' => '12.00', 'transfer' => '11.00']]]);
+// OTE answers availability for each name unless the test makes its ending one OTE never answers.
+$GLOBALS['nsSilent'] = [];
+$GLOBALS['nsReply'] = static fn (string $command, array $p) => json_encode(['request' => ['operation' => $command],
+    'reply' => ['code' => 300, 'detail' => 'success', ...($command === 'checkRegisterAvailability'
+        ? ['available' => array_map(static fn (string $name) => ['domain' => $name, 'price' => '10.00', 'premium' => 0, 'duration' => 1],
+            array_values(array_filter(explode(',', $p['domains']), static fn (string $name) => !in_array(explode('.', $name)[1], $GLOBALS['nsSilent'], true))))]
+        : ['net' => ['registration' => '10.00', 'renew' => '12.00', 'transfer' => '11.00']])]]);
 config(['cache.default' => 'database', 'session.driver' => 'database', 'queue.default' => 'database',
     'queue.connections.database.driver' => 'database', 'queue.connections.database.retry_after' => 900]);
 Schema::create('cache_locks', static function ($t): void { $t->string('key')->primary(); $t->string('owner'); $t->integer('expiration'); });
@@ -235,10 +242,48 @@ same([[true, true, 10], true], [$sale($fresh, 'net'), $transfers($ote)], '.net s
 $before = $state();
 $rerun = json_decode($run(TestCatalogue::class, $enroll)[1], true, flags: JSON_THROW_ON_ERROR);
 same([0, 1, $before], [$rerun['saved'], $rerun['unchanged'], $state()], 'A rerun finds .net unchanged and changes nothing');
+// An ending OTE never answers availability checks for is refused with that reason while .org answers, and its running
+// sale stops so searches skip it. Once OTE answers again, a rerun sells it again.
+$copy($netTld, ['tld' => 'org']);
+$sold = static fn (): array => array_column(app(Storefront::class)->catalogueEndings(), 'tld');
+$GLOBALS['nsSilent'] = ['net', 'org'];
+[$code, $out] = $run(TestCatalogue::class, $enroll);
+expect($code === 1 && str_contains($out, 'answered no availability check'), 'With no ending answering, the run refuses: '.trim($out));
+same(['net'], $sold(), 'A run where no check answers leaves .net on sale');
+$GLOBALS['nsSilent'] = ['net'];
+[$code, $out] = $run(TestCatalogue::class, $enroll);
+$summary = json_decode($out, true, flags: JSON_THROW_ON_ERROR);
+same([0, 0, TestSetup::UNANSWERED], [$code, $summary['saved'], $summary['refused']['net'] ?? null], 'The full catalogue refuses .net when OTE does not answer its check: '.$out);
+same([], $sold(), 'The storefront no longer sells or suggests .net');
+$GLOBALS['nsSilent'] = [];
+config(['domains.hidden_endings' => ['net']]);
+[$code, $out] = $run(TestCatalogue::class, $enroll);
+same([0, OfferTerms::HIDDEN, []], [$code, json_decode($out, true)['refused']['net'] ?? $out, $sold()], 'A hidden .net is a refused row, not a failed run: '.$out);
+config(['domains.hidden_endings' => []]);
+// A stopped .net that answers again goes through Set up sales like any other ending: once its registrar terms stop
+// listing transfers it is saved for registration alone.
+$facts = $netTld->fresh()->catalogue_facts;
+$noTransfers = json_decode($facts, true);
+$noTransfers['terms']['transfer'] = [];
+$netTld->fresh()->forceFill(['catalogue_facts' => json_encode($noTransfers)])->save();
+[$code, $out] = $run(TestCatalogue::class, $enroll);
+same([0, 1, [1, 0], ['net']], [$code, json_decode($out, true)['saved'] ?? $out, array_values((array) DB::table('domains_sales_policies')
+    ->where('tld', 'net')->first(['register_enabled', 'transfer_enabled'])), $sold()],
+    'A stopped .net without transfer terms is saved for registration alone: '.$out);
+$netTld->fresh()->forceFill(['catalogue_facts' => $facts])->save();
+// A run that finds the account's read budget used up waits for the next minute instead of failing.
+DB::table('domains_read_budgets')->where('server_id', $fresh->id)->update(['used' => 60, 'window_at' => (int) (microtime(true) * 1e6)]);
+Sleep::fake();
+Sleep::whenFakingSleep(static fn () => DB::table('domains_read_budgets')->where('server_id', $fresh->id)->update(['window_at' => 0]));
+same([0, ['net']], [$run(TestCatalogue::class, $enroll)[0], $sold()], 'A rerun with an answer sells .net again after waiting for the read budget');
+Sleep::assertSleptTimes(1);
+Sleep::fake(false);
 [$code, $out] = $run(TestCatalogue::class, $configure);
 expect($code === 1 && str_contains($out, 'TEST transfer deployment is unavailable. Fix:'), 'Enom without the TEST transfer deployment refuses with the reason: '.trim($out));
 same($before, $state(), 'The refused Enom run changes nothing');
 config(['domains.namesilo_test.catalogue' => false]);
 same(1, $run(TestReadiness::class, $check)[0], 'A previously prepared account is unavailable without its TEST runtime');
-same(['getPrices'], $GLOBALS['nsPhysical'], 'Only preparation reads the account feed');
+// Seven runs check their endings in one list; the two silent runs then recheck each silent ending alone.
+same(['getPrices', ...array_fill(0, 10, 'checkRegisterAvailability')], $GLOBALS['nsPhysical'],
+    'Preparation reads the account feed; each NameSilo full-catalogue run checks its endings in one list, and each unanswered one alone');
 $nativeSuccessful = true;

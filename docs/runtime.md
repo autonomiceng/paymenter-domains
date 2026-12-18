@@ -141,8 +141,10 @@ reviewed staff writers in the name of `--staff=<email>`.
   seller, paused sales included, and prints which one.
 - `domains:test-catalogue <server>` turns on TEST transfers and sets up sales for every ending in the account feed that
   no other account sells: registration and transfer at every term, or registration alone where the terms refuse
-  transfers. Endings it already sells are widened, so a rerun restores the full catalogue. It makes no registrar
-  requests; the catalogue worker reads the facts new sales lack. It prints one JSON summary listing each refused ending
+  transfers. Endings it already sells are widened, so a rerun restores the full catalogue. The catalogue worker
+  reads the facts new sales lack. For NameSilo it first checks one name on each ending, 12 to a list; an ending whose
+  check gets no answer is not sold, and its sale stops if it was on sale.
+  When no check answers, it refuses and changes nothing. It prints one JSON summary listing each refused ending
   with its reason. Run it for each TEST account; the first run claims endings both accounts price.
 - `domains:test-refresh <server>` reads the account feed and each sold ending's facts once; a failed, deferred or
   busy read refuses and is not retried.

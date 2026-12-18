@@ -295,7 +295,8 @@ final readonly class SalesSetupDraft
         // Explicit price publication can still be due when the stored pricing rule already matches.
         $pendingPrice = $this->pricing !== 'keep' && (!$before->publishedRevision?->matches($before->revision)
             || !OfferState::equivalent($before->retail, $quotes));
-        $needsWrite = $changedSeller || $intent != $oldIntent || $changedRule || $pendingPrice;
+        // Sell is compared strictly: a loose match treats a stopped sale (false) as the inherited one (null) it restarts to.
+        $needsWrite = $changedSeller || $intent != $oldIntent || $intent->sell !== $oldIntent->sell || $changedRule || $pendingPrice;
         $row['retained_after'] = $block === null ? $retained : $before->retainedAnnualRetail;
         if (!$needsWrite && $block === null && $this->pricing !== 'keep') {
             $existing = $this->terms($before, $ready, $now, $native);

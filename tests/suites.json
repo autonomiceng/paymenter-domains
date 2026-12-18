@@ -51,6 +51,7 @@
     "tests/test_failure_patterns.py",
     "tests/test_registrar_api_imports.py",
     "tests/test_stripe_boundary.py",
+    "tests/test_read_notice_titles.py",
     "tests/test_fixture_random_namespaces.py",
     "tests/staff-release-decision-test.php",
     "tests/installation-entry-points-test.php"

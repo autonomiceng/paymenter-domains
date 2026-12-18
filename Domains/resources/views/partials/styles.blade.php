@@ -438,10 +438,13 @@
 /* Toolbar, tabs and pager */
 .domains .domains-toolbar { display: flex; gap: 1rem; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
 .domains .domains-tabs { display: flex; flex: 1; gap: 1.5rem; min-width: 0; border-bottom: 1px solid var(--e-line); overflow-x: auto; scrollbar-width: none; }
-.domains .domains-tab { display: inline-flex; flex-shrink: 0; justify-content: center; min-width: 2.75rem; padding: .5625rem 0; font-size: .875rem; font-weight: 500; color: var(--e-muted); white-space: nowrap; }
+.domains .domains-tab { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; gap: .5rem; min-width: 2.75rem; padding: .5625rem 0; font-size: .875rem; font-weight: 500; color: var(--e-muted); white-space: nowrap; }
 .domains .domains-tab:hover, .domains .domains-tab[aria-current="true"] { color: var(--e-fg); }
 .domains .domains-tab[aria-current="true"] { box-shadow: inset 0 -2px 0 var(--e-accent); }
-.domains .domains-tab small { margin-inline-start: .25rem; font-size: inherit; font-weight: 400; color: var(--e-muted); }
+/* The filled count pill every panel tab row uses (DESIGN.md Panels, Tabs); the current tab's pill is a step brighter.
+   Muted text moves a little toward the foreground so the small count keeps 4.5:1 on the fill in both themes. */
+.domains .domains-tab small { min-width: 1.25rem; height: 1.25rem; padding: 0 .375rem; border-radius: 999px; background: color-mix(in srgb, var(--e-fg) 8%, transparent); font-size: .75rem; font-weight: 500; line-height: 1.25rem; font-variant-numeric: tabular-nums; text-align: center; color: color-mix(in srgb, var(--e-muted) 85%, var(--e-fg)); }
+.domains .domains-tab[aria-current="true"] small { background: color-mix(in srgb, var(--e-fg) 14%, transparent); color: var(--e-fg); }
 .domains .domains-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; padding: .625rem 1rem; border-top: 1px solid var(--e-line); font-size: .8125rem; color: var(--e-muted); }
 .domains .domains-per { display: inline-flex; align-items: center; gap: .5rem; white-space: nowrap; }
 .domains .domains-per .domains-input { width: auto; min-height: 1.875rem; }
