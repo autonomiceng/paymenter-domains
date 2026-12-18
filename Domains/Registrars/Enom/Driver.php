@@ -43,7 +43,7 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
     {
         $this->binding()->requireMatch($context->binding);
         try { return $this->client->read($command, $parameters, $context); }
-        catch (\RuntimeException $error) { $context->requireReadSuccess(false,$error); return new ProtocolResult('unknown', 'context_refused'); }
+        catch (\RuntimeException $error) { $context->requireReadSuccess($error); return new ProtocolResult('unknown', 'context_refused'); }
     }
     private function parts(string $name): array
     {

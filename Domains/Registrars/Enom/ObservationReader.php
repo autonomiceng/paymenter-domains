@@ -65,7 +65,7 @@ final class ObservationReader implements ReadPort
         catch (\Throwable) { throw new \RuntimeException(\Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol::TRANSPORT_UNAVAILABLE); }
         if (!is_string($body)||strlen($body)>1048576) { throw new \DomainException(\Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol::RESPONSE_UNAVAILABLE); }
         $v=(new ResponseParser)->parse($command,$body);
-        $c->requireReadSuccess($v->succeeded(),cause:$v->failureCause());
+        $c->requireReadSuccess($v->failure());
         if ($v->status!=='success') { throw new \DomainException('Observation read failed.'); }return $v;
     }
     public function __debugInfo(): array { return []; }

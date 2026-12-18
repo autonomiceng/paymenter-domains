@@ -288,7 +288,7 @@ class ViewDomain extends RecordDetailPage
             [$line,$requestLink]=RegistrarRows::line(DomainNotices::stepHtml($requestStatus,false),'request_status');
             $items['Registration'][]=[State::NeedsReview,$line,$requestLink];
         }
-        $items[$statusIn]=[...($suspected?[]:$this->statusItems(isset($requestLink))),...($items[$statusIn]??[])];
+        $items[$statusIn]=[...($suspected?[]:$this->statusItems(isset($requestLink),$readNotice)),...($items[$statusIn]??[])];
         if ($suspected) { unset($items['Registrar records']); $items['Registration'][]=[State::UnderReview,DepartureChecks::PAUSED,null]; }
         $notices=[];
         foreach ($items as $title=>$list) {
@@ -420,7 +420,8 @@ class ViewDomain extends RecordDetailPage
     /** What the domain's state waits for, which the head line used to say: the notice's cause and links, else the hold,
      * else the status step. A change the page stopped following says so here too.
      * @return list<array{0:State,1:mixed,2:?Action}> */
-    private function statusItems(bool $requestLinked): array
+    /** $readNotice: the read notice's title is its own item, so DomainRows::notice puts a failed read's cause in its place alone. */
+    private function statusItems(bool $requestLinked, bool $readNotice=false): array
     {
         $d=$this->getRecord(); $status=$this->status(); $notice=$this->notice(); $held=$this->edits()['request'];
         $word=$this->headState();
@@ -431,13 +432,15 @@ class ViewDomain extends RecordDetailPage
             $links=array_values(array_filter([$notice['action']??null,$notice['link']??null],fn(?array $l)=>$l!==null&&($l['url']??null)!==null));
             $state=match($notice['tone']??null){'danger'=>($notice['title']??null)===DomainDecisions::UNREADABLE?State::CouldntRead:State::Failed,'warning'=>$word->tone(Reader::Staff)===\Paymenter\Extensions\Servers\Domains\Presentation\Tone::Attention?$word:State::NeedsReview,default=>$word};
             $action=($notice['sync']??false)?Sheet::button($this->getAction('sync_now',false)):(isset($links[0])?Sheet::link('notice_link',$links[0]['label'],$links[0]['url']):null);
-            if (($notice['resume']??false)&&!($notice['retry']??false)) { $notice['title'].=$this->familyState()['staff_scope']; }
+            $scope=($notice['resume']??false)&&!($notice['retry']??false)?$this->familyState()['staff_scope']:'';
             if ($notice['restart']??false) {
                 $resume=$this->getAction('resume_observation',false);
                 if ($resume?->isVisible()) { $action=$resume; }
                 else { $notice['body']=trim(($notice['body']??'').' '.DomainDecisions::restart($d,false)); }
             }
-            $items[]=[($notice['resume']??false)?($this->familyState()['notice']??$state):$state,implode(' ',array_filter([$notice['title']??null,$notice['body']??null])),$action];
+            $state=($notice['resume']??false)?($this->familyState()['notice']??$state):$state;
+            if (!$readNotice) { $items[]=[$state,implode(' ',array_filter([($notice['title']??'').$scope,$notice['body']??null])),$action]; }
+            else { $rest=trim($scope.' '.($notice['body']??'')); $items[]=[$state,(string)($notice['title']??''),$rest===''?$action:null]; if ($rest!=='') { $items[]=[$state,$rest,$action]; } }
         } elseif ($held===null) {
             $step=$this->headLine()['step']; $due=$this->facts()['Next invoice']['due']??null;
             if ($due&&$step===RequestStatus::earlyRenewal($due)) { $step=null; }

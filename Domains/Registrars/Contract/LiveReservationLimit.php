@@ -8,4 +8,6 @@ final class LiveReservationLimit extends \DomainException implements ReadRefusal
 {
     /** $dailyCap: the account's daily call cap, when that cap is what refused. */
     public function __construct(public readonly ?int $dailyCap = null) { parent::__construct('Our live account safety check stopped this request before sending.'); }
+    /** The fixed cause a read refused at the cap saves (ReadFailed::CAUSE); null for any other safety refusal. */
+    public function cause(): ?string { return $this->dailyCap === null ? null : 'call_cap_reached:'.$this->dailyCap; }
 }

@@ -43,7 +43,7 @@ final class Driver implements RegistrarDriver, AvailabilityList
     {
         $this->binding()->requireMatch($context->binding);
         try { return $this->client->read($request, $context); }
-        catch (\RuntimeException $error) { $context->requireReadSuccess(false,$error); return new RegistrarResult(Outcome::Unknown); }
+        catch (\RuntimeException $error) { $context->requireReadSuccess($error); return new RegistrarResult(Outcome::Unknown); }
     }
     private function neutral(RegistrarResult $reply, Evidence $facts = new Evidence): DriverResult
     {

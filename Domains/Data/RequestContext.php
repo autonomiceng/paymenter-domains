@@ -125,11 +125,11 @@ final class RequestContext
     }
 
     /** Observation opts into conservative failure holds even when adapters return failure values. */
-    /** $cause: the parsed reply's fixed cause (its failureCause()), so the failure saves why the read failed. */
-    public function requireReadSuccess(bool $successful, #[\SensitiveParameter] ?\RuntimeException $failure=null, ?string $cause=null): void
+    /** $failure: null when the read succeeded, else the failure the reply or refusal carries (a ReadFailed holds its fixed cause). */
+    public function requireReadSuccess(#[\SensitiveParameter] ?\Throwable $failure): void
     {
-        if ($successful) { $this->completedReads++; }
-        if ($this->stopOnReadFailure&&!$successful) { throw $failure??new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadFailed($cause); }
+        if ($failure===null) { $this->completedReads++; }
+        elseif ($this->stopOnReadFailure) { throw $failure; }
     }
 
     /** Observation/freshness checks must use the same accepted clock as request deadlines. */

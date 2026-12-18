@@ -125,7 +125,7 @@ final class HoldingReadRetry
         [$cause,$number]=explode(':',$detail)+[1=>''];
         $name=['enom'=>'Enom','namesilo'=>'NameSilo'][$registrar]??'the registrar';
         // One sentence that replaces the generic reason; the cap is this store's own, so the registrar never saw the call.
-        return match($cause){'call_cap_reached'=>"Not sent: this store's own limit of ".number_format((int)$number)." $name calls a day is used until 00:00 UTC.",
+        return match($cause){'call_cap_reached'=>"Not sent: this store's daily limit of ".number_format((int)$number)." $name calls was used up until 00:00 UTC.",
             'reply_code'=>ucfirst("$name returned error code $number for this read."),'transport_unavailable'=>"Couldn't reach $name for this read.",default=>"Couldn't read $name's reply."};
     }
 }

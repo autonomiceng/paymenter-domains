@@ -3,6 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api;
 
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadFailed;
+
 final class RegistrarResult implements \JsonSerializable
 {
     private readonly \SensitiveParameterValue $payload;
@@ -25,11 +27,13 @@ final class RegistrarResult implements \JsonSerializable
         return $value;
     }
     public function succeeded(): bool { return $this->outcome === Outcome::Success; }
-    /** A reply without a usable code (300 is success) could not be read; an unsent read has only a cap cause. */
-    public function failureCause(): ?string
+    /** Null on success, else the failure with its fixed cause: the client's cap or no-reply cause, NameSilo's reply code,
+     * or an unreadable reply (no usable code; 300 is success). An unsent read has only a cap cause. */
+    public function failure(): ?ReadFailed
     {
-        if ($this->cause !== null || $this->replyState === ReplyState::NotSent) { return $this->cause; }
-        return in_array($this->code, [null, 300], true) ? 'response_unavailable' : 'reply_code:'.$this->code;
+        if ($this->succeeded()) { return null; }
+        if ($this->cause !== null || $this->replyState === ReplyState::NotSent) { return new ReadFailed($this->cause); }
+        return new ReadFailed(in_array($this->code, [null, 300], true) ? 'response_unavailable' : 'reply_code:'.$this->code);
     }
     /** Sanitized literal suffix keys, including compound endings; server-side only. */
     public function catalogueRows(): array { return $this->payload->getValue(); }

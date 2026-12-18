@@ -357,6 +357,24 @@ same([true,false,$customerReason],[str_contains($causeNotice,(string)HoldingRead
 // A known failure's closed code adds nothing to its reason, so staff read the reason alone.
 $codeDom=new DOMDocument;@$codeDom->loadHTML('<?xml encoding="UTF-8">'.Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$active->id])->html());$codeX=new DOMXPath($codeDom);
 same(0,$codeX->query('//*[@data-domains-row="notice"]//*[@data-domains-fact="code"]')->length,'A read notice shows no closed code');
+// The cause replaces only the read's reason: payment text in the same notice and its links stay.
+$causeLine=(string)HoldingReadRetry::reason('reply_code:110',$active->registrar_key);
+$recordsNotice=static function()use($staff,$active):array{$dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="UTF-8">'.Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$active->id])->html());
+    $n=(new DOMXPath($dom))->query('//*[@data-domains-row="notice"][contains(@id,"notice-registrar-records")]')->item(0);
+    return [trim(preg_replace('/\s+/',' ',$n?->textContent??'')),$n?array_map(fn($a)=>$a->getAttribute('href'),iterator_to_array((new DOMXPath($dom))->query('.//a[@href]',$n))):[]];};
+$withCause=$active->fresh()->observation;$withoutCause=$withCause;unset($withoutCause['record_failure']['detail']);
+DB::table('domains_obligation_alerts')->insert(['alert_key'=>hash('sha256','cause-late-money'),'domain_id'=>$active->id,'generation'=>$active->authority_generation,'operation_id'=>null,
+    'code'=>'acquisition_late_money','first_seen'=>$timestamp,'last_seen'=>$timestamp]);
+$active->fresh()->update(['observation'=>$withoutCause]);[$plain,$plainLinks]=$recordsNotice();
+$active->fresh()->update(['observation'=>$withCause]);[$explained,$explainedLinks]=$recordsNotice();
+expect(str_contains($plain,$customerReason)&&strlen($plain)>strlen($customerReason)+20,'The read notice carries payment text beside the reason');
+same([str_replace($customerReason,$causeLine,$plain),$plainLinks],[$explained,$explainedLinks],'The cause replaces only the reason');
+DB::table('domains_obligation_alerts')->where('alert_key',hash('sha256','cause-late-money'))->delete();
+// An older failure's saved cause never labels a later read that failed for another reason.
+$readReason=static fn()=>Paymenter\Extensions\Servers\Domains\Holding\Observation\ReadProjection::failure($active->fresh(),HoldingReadRetry::status($active->fresh()))['read_reason'];
+$matched=$readReason();DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'configuration_unverified']);
+$laterPage=Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$active->id])->html();
+same([$causeLine,null,false],[$matched,$readReason(),str_contains(html_entity_decode($laterPage,ENT_QUOTES|ENT_HTML5),$causeLine)],'A later failure with another code shows no older cause');
 $active->fresh()->update(['observation'=>$beforeRetry]);
 DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'read_unavailable','tries'=>5,'due_at'=>0]);
 // One rule for the request a page names: the one that needs staff, in the head and on the rows alike, and none when nothing does.

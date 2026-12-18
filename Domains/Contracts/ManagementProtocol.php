@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Contracts;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, ManagementRequest, ManagementResult, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Services\{OperationClaims, ReadDeferred, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestWriteReservation};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LiveReservationLimit, ReadFailed};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 /** Named capability port. No default exchange, public command execution, purchase or retry path. */
@@ -143,6 +144,8 @@ abstract class ManagementProtocol implements ObservationReader
         try { $body = ($this->exchange->getValue())($this->origin($c, $command), $command, $parameters, min(25000, $remaining)); }
         catch (ReadDeferred $e) { throw $e; }
         catch (EnomTestCallLimit) { throw new EnomTestCallLimit; }
+        // Refused at our daily cap before sending: the failure keeps that cause instead of reading as no reply.
+        catch (LiveReservationLimit $e) { throw $e->cause()===null ? new \RuntimeException(self::TRANSPORT_UNAVAILABLE) : new ReadFailed($e->cause()); }
         catch (\Throwable) { throw new \RuntimeException(self::TRANSPORT_UNAVAILABLE); }
         if (!is_string($body) || strlen($body) > 1048576) { throw new \RuntimeException(self::RESPONSE_UNAVAILABLE); }
         return $body;
