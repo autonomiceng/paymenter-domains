@@ -42,7 +42,7 @@ $wire->commands = [];
 $context = new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+300 seconds'), new RequestBudget(25), $clock);
 $facts = (new AccountBindings($registry))->reader($binding->serverId)
     ->reconcile(ReconciliationEvidence::attempt($op->fresh(), $op->fresh()->domain, $binding), $context)->result()->evidence();
-same([true, false, 'getDomainInfo', 25], [$facts->domain?->owned, $facts->historyComplete, end($wire->commands), count($wire->commands)],
-    'Order reads stop in time for the domain read, and the shortened history stays incomplete');
+same([true, false, 'getDomainInfo', 25, 1], [$facts->domain?->owned, $facts->historyComplete, end($wire->commands), count($wire->commands), $context->failedExchanges()],
+    'Order reads stop in time for the domain read, and the shortened history stays incomplete and reports the read as interrupted');
 $wire->others = []; $wire->historyAction = 'registration'; $restore();
 echo "Native NameSilo no-ID settlement among other orders passed\n"; $nativeSuccessful = true;
