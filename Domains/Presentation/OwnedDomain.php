@@ -9,7 +9,7 @@ namespace Paymenter\Extensions\Servers\Domains\Presentation;
  * expiry: registrar-reported registration expiry (Y-m-d), null when unconfirmed.
  * renewalSchedule: expiry, issue and due dates (Y-m-d) from the saved registrar calendar; empty once invoiced or when unknown.
  * renewalDue: due date (Y-m-d) of the exact retained pending renewal invoice, not expiry
- * or a projected renewal date; null when no matching issued invoice is confirmed. renewalPastDue: that date has passed (service clock, UTC).
+ * or a projected renewal date; null when no matching issued invoice is confirmed. renewalPastDue: that date has passed (service clock, application time zone); false whenever renewalDue is null.
  * renewal: On or Off for an active domain's local renewal preference; otherwise empty. This does not describe the registrar's auto-renew setting.
  * renewalOff: cancellation|staff|adopted|owner, in that precedence; null when renewal is On.
  * autoRenew: owner switch url and enabled boolean, or empty when unavailable.

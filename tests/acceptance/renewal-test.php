@@ -102,6 +102,12 @@ $scenario('An unpaid scheduled renewal stays payable past due and cancels at exp
     same(['active', 'pending', 0.0, 1, 0, 0, $expiry], $outcome($name), 'The unpaid debt remains payable after its due date');
     $http->asOwner($user)->get($page)->assertOk()->assertSee(route('invoices.show', $invoice))
         ->assertSee('Due '.\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::day($invoice->due_at).', past due');
+    // Past due belongs to the renewal invoice's line only: the same domain's registration line carries no due date and no past due.
+    $presenter = app(\Paymenter\Extensions\Servers\Domains\Services\NativePresenter::class);
+    $registration = Invoice::whereBelongsTo($user)->where('id', '!=', $invoice->id)->oldest('id')->firstOrFail();
+    $lines = $presenter->invoice($user, $registration->id);
+    same([[null, false]], array_values(array_map(fn ($dto) => [$dto->renewalDue, $dto->renewalPastDue], $lines)), 'Another invoice line clears past due with the due date');
+    same([[$invoice->fresh()->due_at->format('Y-m-d'), true]], array_values(array_map(fn ($dto) => [$dto->renewalDue, $dto->renewalPastDue], $presenter->invoice($user, $invoice->id))), 'The pending renewal line keeps its due date and past due');
     $tick((new DateTimeImmutable($expiry))->modify('+1 day')->format(DATE_ATOM));
     same('cancelled', $invoice->fresh()->status, 'The same invoice retires after registrar expiry');
     same(['active', 'cancelled', 0.0, 1, 0, 0, $expiry], $outcome($name), 'An unpaid renewal spends and returns nothing');
