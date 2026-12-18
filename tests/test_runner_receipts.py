@@ -28,6 +28,39 @@ spec.loader.exec_module(runner)
 
 
 class ReceiptTests(unittest.TestCase):
+    def test_image_extraction_is_reused_only_for_the_same_image(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root/'source'
+            source.mkdir()
+            version = source/'version'
+            image_id = root/'image-id'
+            exports = root/'exports'
+            docker = root/'docker'
+            docker.write_text("""#!/bin/sh
+case "$1" in
+    image) cat "$IMAGE_ID" ;;
+    create) printf '%s\\n' container ;;
+    export) printf '%s\\n' export >> "$EXPORTS"; tar -C "$IMAGE_SOURCE" -cf - . ;;
+    rm) ;;
+    *) exit 99 ;;
+esac
+""")
+            docker.chmod(0o700)
+            env = dict(XDG_CACHE_HOME=str(root/'cache'), PATH=str(root)+os.pathsep+os.environ['PATH'],
+                       IMAGE_SOURCE=str(source), IMAGE_ID=str(image_id), EXPORTS=str(exports))
+            with mock.patch.dict(os.environ, env):
+                for image, contents, count in [('sha256:first', 'one', 1), ('sha256:first', 'changed', 1),
+                                               ('sha256:second', 'two', 2)]:
+                    image_id.write_text(image)
+                    version.write_text(contents)
+                    with tempfile.TemporaryDirectory(dir=root) as bundle:
+                        with runner.php_suite.image_root(Path(bundle)) as (rootfs, inspected):
+                            self.assertEqual(inspected, image)
+                            self.assertEqual((rootfs/'version').read_text(), 'one' if count == 1 else 'two')
+                            (rootfs/'mount-target').mkdir()
+                    self.assertEqual(exports.read_text().splitlines(), ['export']*count)
+
     def test_parallel_runtime_mutation_is_a_failure(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp); (root/'Domains').mkdir(); output = root/'output'; output.mkdir()
