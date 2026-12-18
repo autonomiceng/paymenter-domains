@@ -138,6 +138,8 @@ class Storefront
      * 'some' when only some do. One aggregate read, so a check costs the same whatever the catalogue size. */
     public function testMode(): bool|string
     {
+        // Without an installed catalogue nothing is on sale, as endings() reads it.
+        if ($this->catalogue() === null) { return false; }
         $seen = SalesPolicy::query()->join('domains_accounts', 'domains_accounts.server_id', '=', 'domains_sales_policies.server_id')
             ->where(static fn ($q) => $q->where('domains_sales_policies.register_enabled', true)->orWhere('domains_sales_policies.transfer_enabled', true))
             ->selectRaw("MAX(CASE WHEN domains_accounts.environment = 'test' THEN 1 ELSE 0 END) AS test, MAX(CASE WHEN domains_accounts.environment = 'test' THEN 0 ELSE 1 END) AS live")
