@@ -5,6 +5,7 @@ declare(strict_types=1);
 require __DIR__.'/Support/management-namesilo.php';
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Data\{ManagementRequest,RequestBudget,RequestContext,RequestOrigin,Support};
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Management;
 use Paymenter\Extensions\Servers\Domains\Services\OwnerRecordInput;
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
@@ -40,4 +41,15 @@ same('held',$management->run($op->id,$driver)->state,'Unreadable glue refuses ch
 // Each holding starts from its own registrar fixture, including registered child hosts.
 [$cleanDomain,$cleanDriver]=$holding('clean_glue');
 same([],$ms->glue,'A new holding cannot inherit the previous glue inventory');
+$list = $cleanDriver->discover(new ManagementRequest($binding, 'before-glue-write', $cleanDomain->domain, 'discovery', []), $context());
+ObservationRecords::save($cleanDomain, $list, $clock->now(), $cleanDriver->observationCapabilities());
+$driver = new Management($binding, static function ($origin, $command, $parameters, $timeout) use ($managementExchange, $ms): string {
+    $reply = $managementExchange($origin, $command, $parameters, $timeout);
+    if ($command === 'addRegisteredNameServer') { $ms->fault = 'listRegisteredNameServers'; }
+    return $reply;
+});
+$op = $submit($cleanDomain, $driver, 'glue_add', ['host'=>'ns1.'.$cleanDomain->domain, 'ip'=>'8.8.8.8']);
+$result = $management->run($op->id, $driver);
+same(['uncertain', ['8.8.8.8'], true], [$result->state, $ms->glue['ns1'] ?? null, $cleanDomain->fresh()->observation['discovery_due']['glue'] ?? false],
+    'A glue write with a failed readback forces discovery on the next refresh');
 $nativeSuccessful=true;echo "NameSilo glue list, IPv4 sets, add/change/delete and preflight passed.\n";

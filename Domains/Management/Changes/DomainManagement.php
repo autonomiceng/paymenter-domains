@@ -169,7 +169,13 @@ final class DomainManagement
             if($op->action==='auth_code_email'){foreach($l['operations'] as $peer){$at=$peer->managementAttempt()?->sealedAt();if($peer->id!==$op->id&&$peer->action===$op->action&&$at!==null&&$at>$this->clock->now()->modify('-10 minutes')){throw new \DomainException('Transfer code cooldown active.');}}}
             $this->noInflight($op); $funding=$op->funding_basis==='paid_invoice'?RefundPayment::requireCurrent($op,$l,spending:true):[];
             if(!Cache::add('domains-write-slot:'.$op->account_fingerprint,true,$this->intervalSeconds)){throw new WriteHeld('write_rate_limited');}
-            return $this->attempts->seal($op, $g->attempt, $ctx, $funding);
+            $read = $this->attempts->seal($op, $g->attempt, $ctx, $funding);
+            if ($op->registrar_key === 'namesilo' && in_array($op->action, ['glue_add', 'glue_update', 'glue_delete'], true)) {
+                $projection = $l['domain']->observation ?? [];
+                $projection['discovery_due']['glue'] = true;
+                $l['domain']->update(['observation'=>$projection]);
+            }
+            return $read;
         });
         $this->receiptGrant = $g->sealed($read);
     }
