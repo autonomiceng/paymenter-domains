@@ -63,7 +63,7 @@ class CheckoutEligibility
             $token = Cache::get($key);
             if (is_string($token) && $this->reusable($token, $name, $selection, $identity)) { return $token; }
             if (is_array($token)&&($token['refusal']??null)==='eligibility_unconfirmed') { throw new EligibilityUnconfirmed($token['registrar_code']??null); }
-            try { $token = $this->observeFresh($name, $selection, $identity, batch: $batch); }
+            try { $token = $fresh(); }
             catch (\DomainException $e) {
                 // Coalesce failed reads briefly too; retain every other guard's typed refusal.
                 if ($e instanceof EligibilityUnconfirmed) { Cache::put($key, ['refusal'=>'eligibility_unconfirmed','registrar_code'=>$e->registrarCode], 10); }
