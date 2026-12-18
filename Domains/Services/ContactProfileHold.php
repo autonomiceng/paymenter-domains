@@ -136,6 +136,13 @@ final class ContactProfileHold
         return self::purchaseUnsent($op)&&self::boundRow($op,false)?->state()==='uncertain';
     }
 
+    /** NameSilo did not confirm the order's latest contact step, whatever happened to the order after. */
+    public static function unconfirmed(Operation $op): bool
+    {
+        try { return ProfileAttempt::applies($op) && ProfileAttempt::load((int) $op->id, DB::transactionLevel() > 0)?->state() === 'uncertain'; }
+        catch (\Illuminate\Database\QueryException|\DomainException) { return false; }
+    }
+
     /** The order's latest contactAdd left and got no reply, whatever happened to the order after. */
     public static function sentUnanswered(Operation $op): bool
     {

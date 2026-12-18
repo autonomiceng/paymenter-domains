@@ -130,6 +130,27 @@ same(['rejected','original_payment',$before[0]+2,$before[1]],[$held->fresh()->st
     'Cancel and refund returns the payment; two contact requests and no purchase');
 echo "A worker killed after the contact step sealed recovers without staff.\n";
 
+// Staff turn Orders off while a worker is stopped mid contactAdd, and its lease ends during the pause. The tick that holds the
+// order for Orders settles the contact step under the same lock, so turning Orders on gives the order its retry, not a stuck hold.
+$op=$order('held-contact-paused-killed-placeholder.com');$viaGateway($op,'receipt_held_contact_paused_killed');$before=[$sent->contactAdd,$sent->registerDomain];
+$sent->kill=true;$killed=new Fiber(fn()=>$execute($op));$killed->start();$sent->kill=false;$grants->active=null;
+expect($killed->isSuspended()&&ProfileAttempt::load($op->id)->state()==='sealed','The worker stopped during contactAdd');
+DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);
+$clock->instant=$clock->now()->modify('+'.(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::LEASE_SECONDS+60).' seconds');
+$dispatch=new Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch($clock);
+same(null,$dispatch->route($op->fresh(),false),'Orders off routes no work');
+same(['held',ContactProfileHold::CODE,'uncertain',AcquisitionLane::ContactWait],[$op->fresh()->state,$op->fresh()->safe_code,ProfileAttempt::load($op->id)->state(),
+    AcquisitionResult::continuation($op->fresh())?->lane],'The tick holds the unanswered contact step and schedules its one retry');
+DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
+$dispatch->route($op->fresh(),false);$held=$execute($op->fresh())->fresh();Auth::login($staff);
+same(['held',ContactProfileHold::CODE,'uncertain',AcquisitionLane::ContactWait],[$held->state,$held->safe_code,ProfileAttempt::load($op->id)->state(),
+    AcquisitionResult::continuation($held)?->lane],'Orders on schedules the one contact retry');
+same([true,$before[0]+1,$before[1]],[$actions($held,$staff)['refund']->isVisible(),$sent->contactAdd,$sent->registerDomain],
+    'Cancel and refund is offered; one contact request and nothing bought');
+$retried($held);
+same([$before[0]+2,$before[1]+1],[$sent->contactAdd,$sent->registerDomain],'The retry sends the contact again and buys once');
+echo "Orders paused while a worker stopped mid contact send still give the order its retry.\n";
+
 
 // Orders stay off past the saved check time. The dispatcher skips the retry, which stays due: the page gives no time, says
 // the retry waits for Orders and leads to the switch, and Cancel and refund stays by the invoice instead of becoming the way out.
