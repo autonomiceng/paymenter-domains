@@ -40,6 +40,9 @@ $heading = static fn (Tld $t): string => strip_tags(Livewire::actingAs($staff)->
 $firstName = (string) App\Models\Server::whereKey($binding->serverId)->value('name');
 expect($firstName !== '' && !str_contains($heading($first), $firstName), 'The other account row does not name its account as the registrar');
 expect(str_contains($heading(Tld::where('server_id', $second->serverId)->where('tld', 'com')->sole()), 'Synthetic second account'), 'The selling account row names its account');
+// Its state line names its own account, so Not for sale never reads as the whole store's state.
+$line = static fn (Tld $t): string => trim(preg_replace('/\s+/', ' ', strip_tags(Livewire::actingAs($staff)->test(ViewTld::class, ['record' => $t->id])->instance()->getSubheading()->toHtml())));
+same('Not for sale Registrar account '.$firstName, $line($first), 'The other account row says Not for sale on its own account');
 // The other account row's failed price read is not why it doesn't sell: another account takes new orders.
 DB::table('domains_prices')->where('server_id', $binding->serverId)->delete();
 DB::table('domains_accounts')->where(['server_id' => $binding->serverId, 'account_fingerprint' => $first->account_fingerprint])->update(['offer_work' => OfferState::json(['feed_due' => $now->getTimestamp() + 3600]), 'offer_feed_succeeded_at' => null, 'offer_feed_failure' => 'account_unavailable']);
