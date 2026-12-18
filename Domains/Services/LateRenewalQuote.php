@@ -11,12 +11,16 @@ final class LateRenewalQuote
         $rate=$l['prices']->where('action','renew')->where('term',1)->where('currency','USD')->where('account_fingerprint',$l['domain']->account_fingerprint)->first();
         $cost = isset($l['offer']) ? $l['offer']['cost']?->total : ($rate?->wholesale === null ? null : PriceCatalogue::cost($rate->wholesale));
         if($cost===null){throw new \DomainException('No current registrar renewal cost is available.');}
-        // Preserve the regular dollar margin, including fixed-price holders. Never turn a negative margin into an extra loss.
-        $margin=PricingRule::units($regular['annual_net'])-PricingRule::units($cost);
-        if($margin<0){throw new \DomainException('Renewal margin Missing. Fix renewal pricing and try again.');}
-        $units=PricingRule::units($quote['cost']['amount'])+$margin;
-        $net=PricingRule::decimal(intdiv($units+99,100));
-        return [...$regular,'annual_net'=>$net,'annual_gross'=>NativeDomainGuard::gross($net,$l['tax']),'late'=>true,'margin'=>PricingRule::decimal($margin,4)];
+        if(PricingRule::units($regular['annual_net'])<PricingRule::units($cost)){throw new \DomainException('Renewal margin Missing. Fix renewal pricing and try again.');}
+        // Keep the regular dollar profit after the card fee, including fixed-price holders. A regular price that
+        // loses money only to the fee still covers the late cost and fee: never turn it into an extra loss.
+        $fee=CardFee::read();
+        $profit=CardFee::profit($regular['annual_net'],$cost,$fee);
+        $margin=str_starts_with($profit,'-')?0:PricingRule::units($profit);
+        $lateCost=PricingRule::decimal(PricingRule::units($quote['cost']['amount'])+$margin,4);
+        $net=PricingRule::decimal(CardFee::minimum($lateCost,'0',$fee));
+        $alert=CardFee::losesMoney($net,$quote['cost']['amount'],$fee)?'below_cost':($regular['staff_alert']??null);
+        return [...$regular,'annual_net'=>$net,'annual_gross'=>NativeDomainGuard::gross($net,$l['tax']),'late'=>true,'margin'=>PricingRule::decimal($margin,4),'staff_alert'=>$alert];
     }
     public static function deadline(\Paymenter\Extensions\Servers\Domains\Models\Operation $op): ?\DateTimeImmutable
     {
