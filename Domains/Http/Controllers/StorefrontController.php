@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use App\Models\Product;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
+use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings;
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Services\CartAdmission, Services\CartHandoffFailure, Services\CartLines, Services\PolicyEndings, Services\Storefront, Catalogue\TermSupport};
 
@@ -93,6 +94,9 @@ final class StorefrontController extends Controller
             catch (\InvalidArgumentException) { $answers[$index] = [['status' => 'invalid', 'message' => 'Enter a valid domain name.'], 422]; continue; }
             // A name already in the cart needs no registrar read: it is the customer's own line.
             if ($this->lines()->contains($name)) { $answers[$index] = [$this->inCart($request, $name, $transfer, $replace, !empty($row['tile']), $mode), 200]; continue; }
+            // A transfer of a name already in this customer's account needs no registrar read either: it links to the domain.
+            // Anyone else gets the same answer for every reserved name (Storefront::prepare).
+            if ($transfer && ($own = $this->owned($request, $name)) !== null) { $answers[$index] = [$this->inAccount($name, $own, $mode), 200]; continue; }
             $reads[$index] = [$input, !empty($row['tile'])];
         }
         // The order keys are issued together in this one request, so the session saves all of them.
@@ -105,8 +109,7 @@ final class StorefrontController extends Controller
 
     private function inCart(Request $request, string $name, bool $transfer, ?array $replace, bool $tile, bool|string $mode): array
     {
-        try { $ending = PolicyEndings::parse($name)['tld']; } catch (\Throwable) { $ending = substr((string) strstr($name, '.'), 1); }
-        $result = ['domain' => $name, 'sld' => substr($name, 0, -strlen($ending) - 1), 'tld' => $ending, 'status' => 'in_cart', 'transferPage' => $transfer];
+        $result = self::row($name, 'in_cart', $transfer);
         // On the replace page the line's own name shows what it costs now, so it reads beside the other names.
         if (($replace['name'] ?? null) === $name && ($product = Product::find($replace['product_id']))) {
             $facts = $this->storefront->termFacts($product)['facts'];
@@ -117,6 +120,28 @@ final class StorefrontController extends Controller
             }
         }
         return ['status' => 'in_cart', 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'replace' => $replace, 'tile' => $tile, 'testEnvironment' => $mode])->render()];
+    }
+
+    /** A result row the customer's own cart or account answers, without a registrar read. */
+    private static function row(string $name, string $status, bool $transfer): array
+    {
+        try { $ending = PolicyEndings::parse($name)['tld']; } catch (\Throwable) { $ending = substr((string) strstr($name, '.'), 1); }
+        return ['domain' => $name, 'sld' => substr($name, 0, -strlen($ending) - 1), 'tld' => $ending, 'status' => $status, 'transferPage' => $transfer];
+    }
+
+    /** The id of this customer's own domain holding the name, as the domain page reads ownership (OwnedDomains::owned). */
+    private function owned(Request $request, string $name): ?int
+    {
+        $user = $request->user();
+        if (!$user) { return null; }
+        $id = Domain::where('reservation_name', $name)->where('user_id', $user->id)->nativeOwner($user->id)->value('id');
+        return $id === null ? null : (int) $id;
+    }
+
+    private function inAccount(string $name, int $id, bool|string $mode): array
+    {
+        $result = [...self::row($name, 'in_account', true), 'url' => route('domains.domains.show', $id)];
+        return ['status' => 'in_account', 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'testEnvironment' => $mode])->render()];
     }
 
     /** One row's JSON body and status: its result, or the failure check() would have reported for it. */

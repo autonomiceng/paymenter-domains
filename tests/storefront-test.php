@@ -210,6 +210,16 @@ foreach ([$user, $other] as $actor) {
     same($guest, $controller->check($req(['domain' => 'private-placeholder.com', '_request_key' => $key], user: $actor))->getData(true), 'Cross-owner/held record privacy');
 }
 same($before, $reads->calls, 'Reservations never trigger provider lookup or disclose holding state');
+// A transfer check of a name in the customer's own account says so and links to its page; anyone else gets the reserved answer.
+require dirname(__DIR__).'/Domains/routes/owned.php'; app('router')->getRoutes()->refreshNameLookups();
+$transferCheck = static fn (?App\Models\User $actor) => $controller->check($req(['domain' => 'private-placeholder.com', 'mode' => 'transfer', '_request_key' => $key], user: $actor))->getData(true);
+$own = $transferCheck($user); $ownRow = storefrontDom($own['html']);
+same('in_account', $own['status'], 'Own domain transfer check answers In your account');
+same(['In your account', route('domains.domains.show', $domain->id)], [trim($ownRow->query('//*[contains(@class,"domains-result__status")]')->item(0)->textContent),
+    $ownRow->query('//*[contains(@class,"domains-result__action")]//a[normalize-space()="Go to domain"]/@href')->item(0)?->value], 'Own domain transfer links to the domain page');
+same($transferCheck(null), $transferCheck($other), 'Another customer gets the reserved transfer answer, as a guest does');
+same('transfer_refused', $transferCheck($other)['status'], 'Another customer cannot see the holding');
+same($before, $reads->calls, 'Own and reserved transfer checks need no registrar read');
 same(0, storefrontDom($guest['html'])->query('//li[@data-domains-result]//*[normalize-space(text()[1])="Test"]')->length, 'Reserved result follows the all-Test store: no tag of its own');
 // Change only the private holder environment: its existence must not affect a public test label.
 $holdingAccount = Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $tlds[1]->server_id)->firstOrFail();

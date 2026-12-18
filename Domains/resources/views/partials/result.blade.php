@@ -18,7 +18,7 @@
         'transfer_wait' => ['Wait to transfer', $result['refusalTone'] ?? 'warn'], 'transfer_unconfirmed' => ['Couldn’t check', 'off'],
         'premium' => ['Premium name', 'off'], 'held' => ['Not available', 'off'],
         'busy' => ['Try again in a moment', 'warn'],
-        'idle' => ['Checking', 'off'], 'in_cart' => ['In your cart', 'ok'], default => ['Couldn’t check', $registration ? 'err' : 'warn'],
+        'idle' => ['Checking', 'off'], 'in_cart' => ['In your cart', 'ok'], 'in_account' => ['In your account', 'ok'], default => ['Couldn’t check', $registration ? 'err' : 'warn'],
     };
     $statusClass = 'domains-badge domains-status domains-tone-'.$tone;
     if (!$registration && in_array($state, ['error', 'transfer_unconfirmed'], true)) { $statusClass = 'domains-result-label'; }
@@ -66,6 +66,8 @@
             @include('domains::storefront.transfer-terms')
         @elseif ($state === 'transfer_quote')
             @include('domains::storefront.transfer-support', ['class' => 'domains-a domains-a--alone domains-tap'])
+        @elseif ($state === 'in_account')
+            <a class="domains-a domains-a--alone domains-tap" href="{{ $result['url'] }}">Go to domain</a>
         @elseif ($state === 'in_cart' && !$current)
             <a class="domains-a domains-a--alone domains-tap" href="{{ route('cart') }}">Go to cart</a>
         @elseif (in_array($state, ['error', 'busy', 'transfer_unconfirmed'], true))
