@@ -108,7 +108,8 @@ final class Offers
         return $login === null ? null : array_intersect_key(EnomTestSendLimit::usage($login), array_flip(['day', 'day_limit', 'minute', 'minute_limit']));
     }
 
-    private static function reservations(AccountBinding $binding): Enom\EnomLiveReservationPolicy|NameSilo\TestReservationPolicy|NameSilo\NameSiloLiveReservationPolicy
+    /** The daily call and spend limits that reserve this account's sends. */
+    public static function reservations(AccountBinding $binding): Enom\EnomLiveReservationPolicy|NameSilo\TestReservationPolicy|NameSilo\NameSiloLiveReservationPolicy
     {
         return $binding->registrarKey === 'enom' ? new Enom\EnomLiveReservationPolicy
             : ($binding->environment === Environment::Test ? new NameSilo\TestReservationPolicy : new NameSilo\NameSiloLiveReservationPolicy);

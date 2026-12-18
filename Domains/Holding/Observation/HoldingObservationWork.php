@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\BackgroundReads;
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
@@ -170,6 +171,8 @@ final class HoldingObservationWork
         if(!EnomTestManagement::accepted($b)&&(EnomTestRegistration::enabled($b)||EnomTestRenewal::enabled($b)||EnomTestTransfer::enabled($b))){return 'read_deferred';}
         $this->discover($queue,$guard); if($catalogue){$catalogue();}
         if(!FairDueScan::room(250)){return 'read_deferred';}
+        // Background refreshes leave the account's checkout share; they read again once the UTC day turns.
+        if(!BackgroundReads::open($b)){return 'read_deferred';}
         $job=$this->claim($queue,$guard); if(!$job){return 'idle';}
         $current=function()use($guard,$job):void {
             $guard((int)$job->server_id);
@@ -184,9 +187,9 @@ final class HoldingObservationWork
             return $this->finish($job,$done?'departure_recheck':'read_deferred',$current);
         }
         $credential=null;
-        try{return $this->observer->run((int)$job->domain_id,(int)$job->generation,$job->account_fingerprint,readRecords:true,current:$current,
+        try{return BackgroundReads::run($b,function()use($job,$current,&$credential):string{return $this->observer->run((int)$job->domain_id,(int)$job->generation,$job->account_fingerprint,readRecords:true,current:$current,
             completion:function(string $code,?\Closure $credentials)use($job,$current,&$credential):string{return $this->finish($job,$code,$current,$credentials,$credential);},
-            attempted:static function(?string $revision)use(&$credential):void{$credential=$revision;});}
+            attempted:static function(?string $revision)use(&$credential):void{$credential=$revision;});});}
         catch(ReadDeferred|EnomTestCallLimit){$code='read_deferred';}
         catch(\Throwable $error){$code=ReadFailure::code($error);}
         return $this->finish($job,$code,$current,credential:$credential);
