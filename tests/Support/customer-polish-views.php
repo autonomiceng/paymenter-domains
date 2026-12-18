@@ -81,10 +81,14 @@ use Paymenter\Extensions\Servers\Domains\Services\DomainSummaryStrings;
         $search = storefrontData(); $search['testEnvironment'] = $test;
         // The second name is an available suggestion tile; the rest are suggestions that stay hidden.
         $search['results'][1] = [...$search['results'][0], 'domain' => 'example.net', 'sld' => 'example', 'tld' => 'net'];
-        foreach ($search['results'] as $i => &$row) { $row['testEnvironment'] = $test === true || ($test === 'some' && $i === 0); } unset($row);
+        // In the mixed store the suggestion tile is the Test item, so its tag and accessible description are checked.
+        foreach ($search['results'] as $i => &$row) { $row['testEnvironment'] = $test === true || ($test === 'some' && $i === 1); } unset($row);
         $html = view('domains::search', $search)->render(); $dom = storefrontDom($html);
         same($test ? 1 : 0, $dom->query('//*[@class="domains-testbar"]')->length, 'D7 search all/some/none banner');
         same($test === 'some' ? 1 : 0, $dom->query('//li[@data-domains-result]//*[normalize-space(text()[1])="Test"]')->length, 'D7 search tags only test results in a mixed store');
+        $described = $dom->query('//li[@data-domain="example.net"]//button/@aria-describedby')->item(0)?->value;
+        same($test === 'some' ? 'domains-tile-example-net-price domains-tile-example-net-test' : 'domains-tile-example-net-price', $described, 'D7 Test tile describes its tag only in a mixed store');
+        same($test === 'some' ? 1 : 0, $dom->query('//*[@id="domains-tile-example-net-test"][contains(normalize-space(), "Test")]')->length, 'D7 Test tile carries its tag only in a mixed store');
     }
     $html = view('domains::partials.result', ['result' => [...$data['results'][0], 'testEnvironment' => true], 'testEnvironment' => 'some'])->render();
     same(1, storefrontDom($html)->query('//li[@data-domains-result]//*[normalize-space(text()[1])="Test"]')->length, 'D7 standalone AJAX partial in a mixed store retains test label');
