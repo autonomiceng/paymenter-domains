@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, Complimentar
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomTestRenewal};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestCalls, EnomTestWriteReservation};
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{RenewalCycles, RenewalRedemption};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 /** One sealed attempt. A durable row, request or admission decision is never a live grant. */
 final class RenewalExecution
@@ -151,7 +151,7 @@ final class RenewalExecution
     {
         $op = $locks->operation($id); [$revision, $token] = $admissionClaim; $claim = OperationAttempts::attempt($token, true);
         if ($op && RenewalDecision::awaitsAdmission($op->state) && $op->transition_revision === $revision && $claim?->current && !$claim->sealed() && !$claim->released && RenewalCycles::registrarVirgin($op)) {
-            $l = $locks->facts();
+            $l = $locks->facts(); RenewalRedemption::read($l['domain'], ($ready ?? $first)->status, $this->clock->now());
             $reason = $error instanceof RenewalRefused ? $error->reason : ($error instanceof ReadDeferred?RenewalCode::Rate:RenewalCode::Changed);
             $retry = in_array($reason, [RenewalCode::Rate, RenewalCode::Reads, RenewalCode::Balance, RenewalCode::Changed, RenewalCode::Acceptance], true);
             $cap=EnomTestRenewal::enabled(AccountBindings::binding($l['account']))&&($error instanceof EnomTestCallLimit||EnomTestCalls::refusedSince($refusals));

@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, Re
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationRecords, ObservationEligibility, ReadNotices};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{RenewalOwnership, RenewalRedemption};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 /** Dormant read-only refresh. The financial reconciliation/completion services are never called. */
@@ -104,7 +104,7 @@ final class DomainObservation
                 catch (\DomainException $error) { $records=null;$recordFailed=true;$failureCode=ReadFailure::code($error);$failureDetail=ReadFailure::detail($error); }
             }
             if ($snapshot || $transfer!==TransferStatus::Unknown) {
-                RenewalOwnership::observe($l['domain'],$snapshot,$this->clock->now());
+                RenewalOwnership::observe($l['domain'],$snapshot,$this->clock->now()); RenewalRedemption::observe($l['domain'],$snapshot);
                 ObservationProjection::save($l['domain'],$snapshot,$transfer,$this->clock->now());
                 ReadNotices::clear($l['domain'],ReadNotices::LOOKUP_FAILED);
                 // A records read in this run settles the failure itself: complete clears it, incomplete keeps it with the family hold.
