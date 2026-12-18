@@ -50,7 +50,8 @@ foreach ($cases as $case=>[$domain,$acquisition,$expires,$renewal,$sub,$expiresT
     if ($sub!==null) { expect(str_contains((string)$cell($list,$row,'Auto-renew'),$sub),'Renewal sub line: '.$case); }
     else { expect(!str_contains((string)$cell($list,$row,'Auto-renew'),'Next invoice') && !str_contains((string)$cell($list,$row,'Auto-renew'),'Cancels'),'No invoice or cancel line: '.$case); }
     if (str_contains($expires,'Contact support')) { same($support,$list->query('td[@data-label="Expires"]//a',$row)->item(0)?->getAttribute('href'),'Contact support links the ticket form: '.$case); }
-    $page=$norm($list->query('//div[@class="domains"]')->item(0));
+    // Visible list copy only: the shared client script carries other pages' live-region words.
+    $page=preg_replace('/\s+/',' ',implode(' ',array_map(fn($n)=>$n->textContent,iterator_to_array($list->query('//div[@class="domains"]//text()[not(ancestor::script)][not(ancestor::style)]')))));
     foreach (['Expiry unknown','See details','Pending verification','Planned due','Renewal off','Manage','Apply','in your account','Related to your hosting'] as $old) { expect(!str_contains($page,$old),'Old list copy removed: '.$old.' ('.$case.')'); }
     expect(!preg_match('/\b(enom|namesilo)\b/i',$page),'No registrar names in the list: '.$case);
 }
