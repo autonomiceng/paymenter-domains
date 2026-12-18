@@ -14,14 +14,13 @@ use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Services\{DomainObservation,ReadDeferred,ReadFailure};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingObservationWork,HoldingReadRetry};
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationRecords,ReadNotices};
 /** Registrar reads can outlive a web request, so manual sync uses the existing queue worker. */
 final class SyncDomainRecords implements ShouldQueue,ShouldBeUnique
 {
     use Dispatchable,InteractsWithQueue,Queueable,SerializesModels;
     public const TIMEOUT=300;
     public const UNIQUE_FOR=900;
-    private const READ_FAILED="Couldn't sync domain";
     public const RUNNING='A scheduled registrar read is running for this domain. This page updates when it finishes.';
     public const WORKER='Sync now needs a database or Redis queue with retry_after above 300 seconds. Ask your site admin to check the queue worker, then try again.';
     public int $timeout=self::TIMEOUT;
@@ -43,7 +42,7 @@ final class SyncDomainRecords implements ShouldQueue,ShouldBeUnique
         $job=new self(0,(int)$d->id,$d->authority_generation,$d->account_fingerprint);
         $result=Cache::get($job->uniqueId().':result');
         // A later automatic read supersedes the manual partial result.
-        if(($result['title']??null)==='Sync retry scheduled'){
+        if(($result['title']??null)===ReadNotices::RETRY_SCHEDULED){
             try { $held=ObservationRecords::held($d); }
             catch(\Throwable){return $result;}
             if(!$held){Cache::forget($job->uniqueId().':result');return null;}
@@ -54,7 +53,7 @@ final class SyncDomainRecords implements ShouldQueue,ShouldBeUnique
     {
         $at=0;
         foreach ($domain->observation['sync_history']??[] as $entry) {
-            if (($entry['event']??null)===self::READ_FAILED && is_string($entry['at']??null)) {
+            if (($entry['event']??null)===ReadNotices::LOOKUP_FAILED && is_string($entry['at']??null)) {
                 $at=max($at,(int)strtotime($entry['at']));
             }
         }
@@ -105,15 +104,15 @@ final class SyncDomainRecords implements ShouldQueue,ShouldBeUnique
                 }
                 if($this->departure){$this->departure=false;app(\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::class)->registry($d->fresh());}
                 if($result!=='read_deferred'){HoldingReadRetry::completedManually($d,$result,$claim,$credential);}
-                if ($result==='records_disabled') { $this->notice('Records not read','Record checks are paused or not set up for this registrar account. Check the DNS, nameservers and contacts row on the registrar account page, then use '.$retryAction.'.'); return; }
+                if ($result==='records_disabled') { $this->notice(ReadNotices::RECORDS_PAUSED,'Record checks are paused or not set up for this registrar account. Check the DNS, nameservers and contacts row on the registrar account page, then use '.$retryAction.'.'); return; }
                 $failed=ObservationRecords::held($d->refresh())||in_array($result,ReadFailure::CODES,true)||$result==='read_deferred';
                 $retry=HoldingReadRetry::status($d);
                 if($failed&&HoldingReadRetry::retryableHold($d)&&!$retry['read_stopped']&&$retry['next_read']!==null){
-                    $this->notice('Sync retry scheduled','Some settings could not be read; sync will retry automatically.');return;
+                    $this->notice(ReadNotices::RETRY_SCHEDULED,'Some settings could not be read; sync will retry automatically.');return;
                 }
-                if ($result==='domain_not_in_account') { $this->notice("Couldn't read all records",'Domain is not in the registrar account. Check the assigned account or complete the transfer there, then use '.$again.'.'); return; }
-                if (!$failed&&$result!=='refreshed') { $this->notice('Sync needs a check','The registrar read finished, but its facts differ from the saved domain. Check the domain and its open request.'); return; }
-                if ($failed) { $this->notice("Couldn't read all records",ObservationRecords::limitNotice($d)??'Open the domain and check the sync notice, then try '.$retryAction.'.'); }
+                if ($result==='domain_not_in_account') { $this->notice(ReadNotices::RECORDS_PARTIAL,'Domain is not in the registrar account. Check the assigned account or complete the transfer there, then use '.$again.'.'); return; }
+                if (!$failed&&$result!=='refreshed') { $this->notice(ReadNotices::DRIFT,'The registrar read finished, but its facts differ from the saved domain. Check the domain and its open request.'); return; }
+                if ($failed) { $this->notice(ReadNotices::RECORDS_PARTIAL,ObservationRecords::limitNotice($d)??'Open the domain and check the sync notice, then try '.$retryAction.'.'); }
                 else {
                     $after=self::recordFacts($d);
                     $changed=(bool)array_filter(array_keys($before),fn($key)=>array_key_exists($key,$after)&&$before[$key]!==$after[$key]);
@@ -123,7 +122,7 @@ final class SyncDomainRecords implements ShouldQueue,ShouldBeUnique
             } catch (\Throwable) {
                 // After its lease expires, the scheduler may claim the work, so this read must not save its result.
                 if ($lost) { $this->notice('Sync stopped','The registrar read ran past its time limit. Press '.$retryAction.'.'); return; }
-                $this->notice(self::READ_FAILED,'Check the registrar account, then try '.$retryAction.'.');
+                $this->notice(ReadNotices::LOOKUP_FAILED,'Check the registrar account, then try '.$retryAction.'.');
             } finally {
                 try{if($this->departure&&!$lost&&$work>0&&HoldingObservationWork::ownsManual($work,$claim,$clock->now())){app(\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::class)->registry($d->fresh());}}
                 finally{HoldingObservationWork::releaseManual($work,$claim);}
@@ -131,7 +130,7 @@ final class SyncDomainRecords implements ShouldQueue,ShouldBeUnique
         } finally { Cache::forget($this->pendingKey()); }
     }
     public function failed(?\Throwable $error): void
-    { Cache::forget($this->pendingKey()); $this->notice(self::READ_FAILED,'The background read stopped. Ask your site admin to check the queue worker, then try '.($this->departure?'Check again':'Sync now again').'.'); }
+    { Cache::forget($this->pendingKey()); $this->notice(ReadNotices::LOOKUP_FAILED,'The background read stopped. Ask your site admin to check the queue worker, then try '.($this->departure?'Check again':'Sync now again').'.'); }
     private function recordHistory(string $event): void
     {
         // Only this domain row is locked; no provider or financial work runs inside this transaction.

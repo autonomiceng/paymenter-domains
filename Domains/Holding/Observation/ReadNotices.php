@@ -16,8 +16,11 @@ final class ReadNotices
     public const REVIEW='Domain under review';
     /** Cleared when the registrar facts match the saved domain again. */
     public const DRIFT='Sync needs a check';
+    public const RECORDS_PARTIAL="Couldn't read all records";
+    public const RECORDS_PAUSED='Records not read';
+    public const RETRY_SCHEDULED='Sync retry scheduled';
     /** Cleared when the record hold is released. */
-    public const RECORDS=["Couldn't read all records",'Records not read','Sync retry scheduled'];
+    public const RECORDS=[self::RECORDS_PARTIAL,self::RECORDS_PAUSED,self::RETRY_SCHEDULED];
     /** Runs after the caller's transaction commits; a failed write is logged and never changes the caller's result. */
     public static function clear(Domain $d, string|array $titles): void
     {
