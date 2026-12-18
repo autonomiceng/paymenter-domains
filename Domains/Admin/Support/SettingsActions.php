@@ -580,9 +580,9 @@ final class SettingsActions
     public static function republished(?array $summary): ?string
     {
         $failed=$summary['failed']??[];$left=(int)($summary['left']??0);
-        $later=$left>0?'Prices for '.$left.' '.($left===1?'TLD':'TLDs').' are waiting to publish. They publish in the background over the next few minutes. To publish one now, open Edit prices on the TLD and save.':null;
+        $later=$left>0?'Prices for '.$left.' '.($left===1?'TLD':'TLDs').' are waiting to publish. They publish in the background. To publish one now, open Edit prices on the TLD and use Save and publish.':null;
         if($failed!==[]){return implode(' ',array_filter(['Prices for '.\Paymenter\Extensions\Servers\Domains\Presentation\TldNames::summary($failed).' are not published, so '.(count($failed)===1?'it is':'they are').' not for sale. Open Edit prices on the TLD and save.',$later]));}
-        return ($summary['pending']??false)?'Prices are not published yet, so TLDs are not for sale until the next background run. Open Edit prices on a TLD and save to publish it now.':$later;
+        return ($summary['pending']??false)?'Prices are waiting to publish. They publish in the background. To publish one now, open Edit prices on a TLD and use Save and publish.':$later;
     }
     /** Notification text after a Default pricing save. Each account that failed is named. */
     private static function published(array $summary): string
