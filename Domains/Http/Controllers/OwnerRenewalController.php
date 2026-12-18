@@ -4,7 +4,10 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport;
+use Paymenter\Extensions\Servers\Domains\Data\RenewalCode;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
+use Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalRedemption;
 use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, OwnedDomains, RuntimeIneligible, RuntimeReason};
 /** Owner renewal request: creates or returns this cycle's renewal invoice; never sends a registrar request. */
 final readonly class OwnerRenewalController
@@ -19,7 +22,11 @@ final readonly class OwnerRenewalController
         $years=$request->request->all()['years']??null;
         if (!is_string($years)||!preg_match('/^[1-9][0-9]?$/',$years)) { return $this->failed($domain,'Choose how many years to renew for.'); }
         try { $invoice=$this->billing->invoice((int)$d->id,$request->user(),(int)$years); }
-        catch (\Throwable $e) { try { $status=OwnedDomains::renewalCycle($d)['status']??null; } catch (\Throwable) { $status=null; }
+        catch (\Throwable $e) {
+            // Redemption: when the quote saved the read, the page already shows the restore step; a refusal notice would repeat it.
+            // A read the holding no longer matches was not saved, so the refusal says it.
+            if ($e instanceof \DomainException && $e->getMessage()===RenewalCode::Restore->value && RenewalRedemption::current($d->fresh())) { return redirect()->route('domains.domains.show',$domain); }
+            try { $status=OwnedDomains::renewalCycle($d)['status']??null; } catch (\Throwable) { $status=null; }
             return $this->failed($domain,self::refusal($e,$status)); }
         if (!$invoice) { return $this->failed($domain,self::UNAVAILABLE); }
         return redirect()->route('invoices.show',$invoice);
@@ -32,6 +39,7 @@ final readonly class OwnerRenewalController
             RuntimeReason::OutsideCalendar=>'This domain is too close to its expiry date to renew online. Contact support to renew it.',
             default=>self::UNAVAILABLE}; }
         return $e instanceof \DomainException ? match($e->getMessage()) {
+            RenewalCode::Restore->value=>DomainStatus::RESTORE.'.',
             DomainBilling::RENEWAL_OFF=>'Auto-renew is off for this domain. Contact support if you want to renew it.',
             DomainBilling::HORIZON_EXCEEDED=>'Domains can be registered for at most 10 years ahead. Choose a shorter term.',
             TermSupport::RENEWAL_TERM_UNAVAILABLE=>'Renewals longer than 1 year aren’t available for this domain yet. Renew for 1 year at a time.',

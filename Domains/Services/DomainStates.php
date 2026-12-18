@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\{Dns\CompanyLabels, Renewal\BillingCale
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{RenewalCycles, RenewalRedemption};
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
 /** The one DomainStatus state for a customer domain. The Domains list, the domain page, the service card and
  * /services all resolve through here, so a domain carries the same label on every page.
@@ -42,7 +42,7 @@ final class DomainStates
         if ($d->status !== 'active') { return [$d->status, null]; }
         return match (true) {
             $daysLeft === null => ['active_no_expiry', null],
-            $daysLeft < 0 => ['expired', null],
+            $daysLeft < 0 => [RenewalRedemption::current($d) ? 'redemption' : 'expired', null],
             $daysLeft === 0 => ['expires_today', null],
             $renewalOff && BillingCalendar::expiryWarning($daysLeft) => ['renewal_off_expiring', null],
             default => ['active', null],

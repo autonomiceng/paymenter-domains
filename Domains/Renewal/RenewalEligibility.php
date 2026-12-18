@@ -43,7 +43,7 @@ final class RenewalEligibility
     }
 
     /** The request still names the holding's generation, confirmed revision, expiry and registrar id. */
-    private static function current(array $l, RenewalRequest $request): bool
+    public static function current(array $l, RenewalRequest $request): bool
     {
         $d = $l['domain'];
         return $d->authority_generation === $request->generation && $d->confirmed_revision === $request->revision

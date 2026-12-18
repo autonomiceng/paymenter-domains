@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, Complimentar
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomTestRenewal};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestCalls, EnomTestWriteReservation};
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{RenewalCycles, RenewalRedemption};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 /** One sealed attempt. A durable row, request or admission decision is never a live grant. */
 final class RenewalExecution
@@ -45,6 +45,7 @@ final class RenewalExecution
         $refusals=EnomTestCalls::refusalGeneration();$first = $this->admission->check($capture, $deadline);
         $ready=null;
         try {
+            RenewalRedemption::save($seed, $capture, $first->status, $this->clock->now());
             if ($first->code !== RenewalCode::Admitted) { throw new RenewalRefused($first->code); }
             [$binding] = $this->authority->capture($capture);
             $guardContext=new RequestContext($binding,RequestOrigin::Background,min($deadline,$first->validUntil),new RequestBudget(1),$this->clock,Runtime::limiter());
