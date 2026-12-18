@@ -7,9 +7,9 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomTestRenewal};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainBilling, DomainObservation, DomainStateInputs, DomainStates};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainBilling, DomainObservation, DomainStateInputs, DomainStates, RuntimeIneligible, RuntimeReason};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
-// An active row past expiry. The paid late renewal's registrar read says the domain is in redemption.
+// An active row past expiry whose late renewal reads say the domain is in redemption.
 [$old,$d,$b]=$makeRenewal(placeholderComFixtureName('renew-redemption-placeholder.com'),false);
 $clock->instant=new DateTimeImmutable('2027-10-18T12:00:01Z');
 $cycles->expireUnpaid($d->id);
@@ -17,21 +17,31 @@ app()->instance(Clock::class,$clock);
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.renewal'=>true]);
 $product->server->settings()->create(['key'=>EnomTestRenewal::KEY,'type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$b->fingerprint,...EnomTestRenewal::protocol($b)])]);
 $product->server->settings()->create(['key'=>EnomLateRenewal::KEY,'type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$b->fingerprint,'contract'=>EnomLateRenewal::CONTRACT])]);
-Cache::flush();$invoice=(new DomainBilling($renewBindings,$guard,$clock,catalogue: $GLOBALS['caps']??null))->invoice($d->id,$user,1);
+// What the customer's Domains list and domain page (one shared projection) and the staff page show, read days after expiry.
+$seen=static function()use($d,$clock):array{
+    $at=$clock->instant;$clock->instant=new DateTimeImmutable('2027-10-25T12:00:00Z');$f=$d->fresh();
+    $s=DomainStates::project($f,DomainStateInputs::load([$f->id=>$f],[$f->service_id=>$f->service]),$clock->now())->status;$staff=DomainDecisions::status($f);
+    $clock->instant=$at;return [$s[0],DomainStatus::for(...$s)['reason'],$staff['key'],$staff['act']];
+};
+// Staff get the restore step that the redemption key selects, as a job for them.
+$restore=['redemption',DomainStatus::RESTORE,'redemption',true];
+$billing=new DomainBilling($renewBindings,$guard,$clock,catalogue: $GLOBALS['caps']??null);
+// The customer opens Renew now while Enom reports redemption.
+$state->expired='RGP';Cache::flush();
+try{$billing->invoice($d->id,$user,1);$refused=null;}catch(RuntimeIneligible $e){$refused=$e->reason;}
+same(RuntimeReason::OutsideCalendar,$refused,'Renew now issues no invoice in redemption');
+same($restore,$seen(),'The quote read shows the restore step to the customer and staff');
+// A renewable quote clears it and still issues the late renewal invoice.
+$state->expired='Expired';Cache::flush();$invoice=$billing->invoice($d->id,$user,1);
+same(['expired',DomainStatus::LATE,'expired'],array_slice($seen(),0,3),'A renewable read returns the domain to late renewal');
 $op=Operation::where('invoice_id',$invoice->id)->sole();
 \App\Helpers\ExtensionHelper::addPayment($invoice,null,$op->amount);Cache::flush();[$engine,$writer]=$compose($b);
 $writes=$state->writes;$state->expired='RGP';
-same('held',$engine->run($op->id,$writer)->state,'A redemption read holds the late renewal');
+same('held',$engine->run($op->id,$writer)->state,'A redemption read holds the paid late renewal');
 same(['renewal_restore_refused',$writes,'active'],[$op->fresh()->safe_code,$state->writes,$d->fresh()->status],'Nothing is sent and the domain stays active for later reads');
-// The pages read days after expiry. The projection is the one the customer's Domains list and domain page share.
-$clock->instant=new DateTimeImmutable('2027-10-25T12:00:00Z');
-$customer=static function()use($d,$clock):array{$f=$d->fresh();$s=DomainStates::project($f,DomainStateInputs::load([$f->id=>$f],[$f->service_id=>$f->service]),$clock->now())->status;return [$s[0],DomainStatus::for(...$s)['reason']];};
-same(['redemption',DomainStatus::RESTORE],$customer(),'The customer sees the restore step, not late renewal');
-$staff=DomainDecisions::status($d->fresh());
-same(['redemption','Check at the registrar whether it can still be restored, and the restore fee.'],[$staff['key'],$staff['step']],'Staff see the restore step');
+same($restore,$seen(),'The paid renewal read shows the restore step');
 // Support restores it at the registrar: the next domain read shows a later expiry.
 $observation->name=$d->domain;$observation->expiryYears=2;
 (new DomainObservation($readBindings,$clock,new AccountReadBudget($clock)))->run($d->id);
-same(['expired',DomainStatus::LATE],$customer(),'A restored domain returns to its normal state');
-same('expired',DomainDecisions::status($d->fresh())['key'],'Staff see its normal state too');
-echo "Redemption read shows the restore step until a restore\n";$nativeSuccessful=true;
+same(['expired',DomainStatus::LATE,'expired'],array_slice($seen(),0,3),'A restored domain returns to its normal state');
+echo "Redemption reads show the restore step until a renewable read or a restore\n";$nativeSuccessful=true;

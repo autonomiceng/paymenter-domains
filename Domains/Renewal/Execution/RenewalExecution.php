@@ -45,6 +45,7 @@ final class RenewalExecution
         $refusals=EnomTestCalls::refusalGeneration();$first = $this->admission->check($capture, $deadline);
         $ready=null;
         try {
+            RenewalRedemption::save($seed, $capture, $first->status, $this->clock->now());
             if ($first->code !== RenewalCode::Admitted) { throw new RenewalRefused($first->code); }
             [$binding] = $this->authority->capture($capture);
             $guardContext=new RequestContext($binding,RequestOrigin::Background,min($deadline,$first->validUntil),new RequestBudget(1),$this->clock,Runtime::limiter());
@@ -151,7 +152,7 @@ final class RenewalExecution
     {
         $op = $locks->operation($id); [$revision, $token] = $admissionClaim; $claim = OperationAttempts::attempt($token, true);
         if ($op && RenewalDecision::awaitsAdmission($op->state) && $op->transition_revision === $revision && $claim?->current && !$claim->sealed() && !$claim->released && RenewalCycles::registrarVirgin($op)) {
-            $l = $locks->facts(); RenewalRedemption::read($l['domain'], ($ready ?? $first)->status, $this->clock->now());
+            $l = $locks->facts();
             $reason = $error instanceof RenewalRefused ? $error->reason : ($error instanceof ReadDeferred?RenewalCode::Rate:RenewalCode::Changed);
             $retry = in_array($reason, [RenewalCode::Rate, RenewalCode::Reads, RenewalCode::Balance, RenewalCode::Changed, RenewalCode::Acceptance], true);
             $cap=EnomTestRenewal::enabled(AccountBindings::binding($l['account']))&&($error instanceof EnomTestCallLimit||EnomTestCalls::refusedSince($refusals));

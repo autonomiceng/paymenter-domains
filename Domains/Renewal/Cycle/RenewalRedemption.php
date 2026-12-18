@@ -2,7 +2,10 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Cycle;
-use Paymenter\Extensions\Servers\Domains\Data\{DomainSnapshot, RenewalStatus};
+use Paymenter\Extensions\Servers\Domains\Data\{DomainSnapshot, RenewalRequest, RenewalStatus};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
+use Paymenter\Extensions\Servers\Domains\Renewal\RenewalEligibility;
+use Paymenter\Extensions\Servers\Domains\Services\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 /**
@@ -11,16 +14,21 @@ use Paymenter\Extensions\Servers\Domains\Models\Domain;
  */
 final class RenewalRedemption
 {
-    /** Caller holds the holding locks. An unknown read keeps the last answer. */
-    public static function read(Domain $d, RenewalStatus $status, \DateTimeImmutable $now): void
+    /** Saves one admission read (late quote or execution) under the holding locks, while the holding still has the read's
+     * identity and expiry: redemption records it, a renewable read clears it, an unknown read keeps the last answer.
+     * Returns the caller's holding stamp, moved past this write when it was current, so the read it proves stays usable. */
+    public static function save(Domain $seed, RenewalRequest $request, RenewalStatus $status, \DateTimeImmutable $now, string $stamp = ''): string
     {
-        $p = $d->observation ?? [];
-        if (in_array($status, [RenewalStatus::Redemption, RenewalStatus::ExtendedRedemption], true)) {
-            $p['redemption'] = ['identity' => ObservationRecords::identity($d), 'expiry' => $d->provider_expires_at?->format('Y-m-d'), 'at' => $now->format(DATE_ATOM)];
-        } elseif (isset($p['redemption']) && in_array($status, [RenewalStatus::Ordinary, RenewalStatus::Grace], true)) {
-            unset($p['redemption']);
-        } else { return; }
-        $d->update(['observation' => $p]);
+        $redemption = in_array($status, [RenewalStatus::Redemption, RenewalStatus::ExtendedRedemption], true);
+        if (!$redemption && !(isset($seed->observation['redemption']) && in_array($status, [RenewalStatus::Ordinary, RenewalStatus::Grace], true))) { return $stamp; }
+        return FreshTransaction::run(static function () use ($seed, $request, $redemption, $now, $stamp): string {
+            $l = HoldingLocks::take($seed); $d = $l['domain'];
+            if (!RenewalEligibility::current($l, $request)) { return $stamp; }
+            $p = $d->observation ?? []; unset($p['redemption']);
+            if ($redemption) { $p['redemption'] = ['identity' => ObservationRecords::identity($d), 'expiry' => $request->expiry, 'at' => $now->format(DATE_ATOM)]; }
+            $d->update(['observation' => $p]);
+            return hash_equals($l['stamp'], $stamp) ? $l['stampForHeldRows']() : $stamp;
+        });
     }
     /** Caller holds the observation locks. A registrar expiry past the one in redemption means the domain was restored. */
     public static function observe(Domain $d, ?DomainSnapshot $facts): void

@@ -18,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{RenewalBillingSettings, RenewalOwnership};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{RenewalBillingSettings, RenewalOwnership, RenewalRedemption};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRefused;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomTestRenewal};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingAnchor;
@@ -159,6 +159,7 @@ final class DomainBilling
         }
         $a=EnomTestRenewal::acceptance($b);
         $decision=(new RenewalAdmission(new RenewalAuthority($this->bindings,$this->clock,$this->catalogue),$this->bindings,$a,$this->clock))->check($request);
+        $stamp=RenewalRedemption::save($d,$request,$decision->status,$this->clock->now(),$stamp);
         if(!$decision->allowed()||$decision->status!==\Paymenter\Extensions\Servers\Domains\Data\RenewalStatus::Grace||!$decision->cost||!$decision->renewalUntil||!$decision->providerExpiry){throw new RuntimeIneligible(RuntimeReason::OutsideCalendar);}
         return ['stamp'=>$stamp,'valid_until'=>$decision->validUntil,'expiry'=>$decision->providerExpiry,'deadline'=>$decision->renewalUntil->format(DATE_ATOM),
             'cost'=>['amount'=>$decision->cost->amount,'currency'=>'USD']];
