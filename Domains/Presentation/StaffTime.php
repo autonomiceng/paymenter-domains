@@ -14,9 +14,16 @@ final class StaffTime
     public static function day(string|DateTimeInterface|null $date): ?string
     { return ($date instanceof DateTimeInterface ? $date : self::calendarDay($date))?->format('M j, Y'); }
 
-    /** "Due <day>" for a payable invoice, with past due beside the day once it has passed (BillingCalendar::passed). */
+    /** "Due <day>" for a payable invoice, with past due beside the day once it has passed (pastDue). */
     public static function due(string|DateTimeInterface $due, bool $pastDue): string
     { return 'Due '.self::day($due).($pastDue ? ', past due' : ''); }
+
+    /** The one past-due rule for customers and staff: the due calendar day is before today in the application time zone. */
+    public static function pastDue(string|DateTimeInterface|null $due, DateTimeImmutable $now): bool
+    {
+        $day = self::calendarDay($due)?->format('Y-m-d');
+        return $day !== null && $day < $now->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d');
+    }
 
     public static function calendarDay(string|DateTimeInterface|null $date, ?DateTimeZone $zone = null): ?DateTimeInterface
     {
