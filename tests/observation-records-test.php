@@ -20,9 +20,11 @@ same(0,App\Models\Notification::where('user_id',$syncActor->id)->count(),'Queued
 // A closed record gate still refreshes core facts, but cannot promise fresh records.
 $syncInventory=$d->fresh()->observation['records'];$syncIo=[count($state->calls),count($observation->calls)];
 $clock->instant=$clock->now()->modify('+61 seconds');
+$lookupNotice=App\Models\Notification::create(['user_id'=>$syncActor->id,'title'=>"Couldn't sync domain",'body'=>$d->domain,'url'=>route('filament.admin.resources.domains.view',['record'=>$d->id])]);
 $syncJob->handle(new DomainObservation($readBindings,$clock,$budget,$ports,static fn()=>false));
 $syncNotice=App\Models\Notification::where('user_id',$syncActor->id)->latest('id')->firstOrFail();
 same('Records not read',$syncNotice->title,'Closed record gate is not reported as Domain synced');
+expect($lookupNotice->fresh()->read_at!==null,"A lookup with record checks closed marks Couldn't sync domain read");
 same($d->domain.': Record checks are paused or not set up for this registrar account. Check the DNS, nameservers and contacts row on the registrar account page, then use Sync now again.',$syncNotice->body,'Closed gate explains the missing record read and next step');
 same($syncInventory,$d->fresh()->observation['records'],'Closed gate leaves record inventory and timestamp unchanged');
 same($syncIo[0],count($state->calls),'Closed gate makes no record calls');

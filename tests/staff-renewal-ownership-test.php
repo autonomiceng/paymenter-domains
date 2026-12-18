@@ -52,8 +52,10 @@ $money=$nativeMoney();
 // A positive read for a foreign provider reference cannot contradict the retained ownership fence.
 $absentMembership=DomainDecisions::for($d->fresh())['In registrar account'];
 expect($absentMembership['value']!==null,'Definite absence has a known membership value');
+$review=App\Models\Notification::create(['user_id'=>$viewer->id,'title'=>'Domain under review','body'=>$d->domain,'url'=>DomainResource::getUrl('view',['record'=>$d->id])]);
 $observation->domainId='457';
 same('refreshed',$read(),'A foreign provider reference still saves diagnostic facts');
+same(null,$review->fresh()->read_at,'Retained absence keeps Domain under review unread');
 same(true,$d->fresh()->observation['facts']['owned'],'The foreign read contains a newer positive diagnostic');
 same(true,\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::absent($d->fresh()),'Foreign provider facts cannot clear the retained identity-scoped absence');
 same(true,RenewalOwnership::blocked($d->fresh()),'Identity-scoped absence still blocks renewal');
@@ -61,6 +63,7 @@ same($absentMembership,DomainDecisions::for($d->fresh())['In registrar account']
 same(true,DomainDecisions::for($d->fresh())['Renewal']['alert']??false,'Foreign-provider recovery retains the billing review');
 $observation->domainId='456';
 same('refreshed',$read(),'Positive ownership restores the billing display');
+expect($review->fresh()->read_at!==null,'Resolving the departure review marks Domain under review read');
 expect(DomainDecisions::for($d->fresh())['In registrar account']['value']!==$absentMembership['value'],'Same-provider recovery restores membership');
 $restored=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$d->id])->assertSuccessful();
 expect(($schedule=panelRowText($restored->html(),'Next invoice'))!==null&&!str_contains($schedule,'Paused'),'Positive ownership restores the invoice schedule');

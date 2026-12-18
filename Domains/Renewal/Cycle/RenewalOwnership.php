@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Data\DomainSnapshot;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingReadRetry, ReadNotices};
 /** Collection fence only. A missing holding is not proof to retire debt or release its name. */
 final class RenewalOwnership
 {
@@ -62,6 +62,7 @@ final class RenewalOwnership
             return $key;
         }
         ObligationAlerts::resolveDomain((int)$d->id,[self::REVIEW],$now);
+        ReadNotices::clear($d,ReadNotices::REVIEW);
         return null;
     }
 }

@@ -194,6 +194,12 @@ expect(!str_contains($page->html(),'wire:poll.'),'Unresolved outcome stops pendi
 $check=App\Models\Notification::where('title','Sync needs a check')->where('url',route('filament.admin.resources.domains.view',['record'=>$d->id]))->sole();
 $observation->expiryYears=null;$clock->instant=$clock->now()->modify('+61 seconds');same('refreshed',$observer->run($d->id),'The registrar facts match the saved domain again');
 expect($check->fresh()->read_at!==null,'A later complete read without the mismatch marks Sync needs a check read');
+// The inbox update runs after the read is saved, so its failure cannot turn a saved refresh into a failed sync.
+App\Models\Notification::whereKey($check->id)->update(['read_at'=>null]);$inboxDown=true;
+DB::connection()->beforeExecuting(static function(string $sql)use(&$inboxDown):void{if($inboxDown&&str_starts_with($sql,'update "notifications"')){throw new RuntimeException('Inbox unavailable.');}});
+$clock->instant=$clock->now()->modify('+61 seconds');same(true,SyncDomainRecords::enqueue($actor->id,$d->fresh()),'Manual sync queues while the inbox cannot be updated');
+Artisan::call('queue:work',['--stop-when-empty'=>true,'--sleep'=>0,'--tries'=>1]);$inboxDown=false;
+same(['Domain synced',null],[SyncDomainRecords::result($d->fresh())['title']??null,$check->fresh()->read_at],'An inbox write failure leaves the saved refresh reported');
 // Unreadable saved observation must not block queueing or hide the sync result.
 $raw=DB::table('domains_domains')->where('id',$d->id)->value('observation');
 DB::table('domains_domains')->where('id',$d->id)->update(['observation'=>'unreadable']);

@@ -106,6 +106,7 @@ final class DomainObservation
             if ($snapshot || $transfer!==TransferStatus::Unknown) {
                 RenewalOwnership::observe($l['domain'],$snapshot,$this->clock->now());
                 ObservationProjection::save($l['domain'],$snapshot,$transfer,$this->clock->now());
+                if (!$deferred) { ReadNotices::clear($l['domain'],ReadNotices::LOOKUP_FAILED); }
                 // A records read in this run settles the failure itself: complete clears it, incomplete keeps it with the family hold.
                 // A deferred or overflowed records read proves nothing, so the failure stays for the next read.
                 if (!$failed&&$snapshot?->owned===true&&$records===null&&!$recordFailed&&!$deferred&&!$recordOverflow) { ObservationRecords::confirmed($l['domain']); }
@@ -125,9 +126,7 @@ final class DomainObservation
             return $baseCode;
         });
         FreshTransaction::run(function()use($seed,$code):void { $d=HoldingLocks::take($seed)['domain'];
-            if(ObservationRecords::identity($d)!==ObservationRecords::identity($seed)){return;}
-            DepartureChecks::capture($d,$this->clock->now()->getTimestamp(),$code==='domain_not_in_account');
-            ReadNotices::recovered($d,$code); });
+            if(ObservationRecords::identity($d)===ObservationRecords::identity($seed)){DepartureChecks::capture($d,$this->clock->now()->getTimestamp(),$code==='domain_not_in_account');} });
         return $completion ? $completion($code,$wireGuard) : $code;
     }
     /** Observation must yield before it can invalidate a live management/financial grant. */

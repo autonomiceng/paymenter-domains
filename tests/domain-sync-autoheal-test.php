@@ -64,6 +64,13 @@ foreach(['grace','expired'] as $status){
 }
 $d->update(['status'=>'active']);$wired->run($d->id);
 expect(!ObservationRecords::held($d->fresh())&&$familyNotice->fresh()->read_at!==null,'The active read that releases the family marks its notice read');
+// A complete records read releases the family even when the registrar facts differ from the saved domain.
+$state->fault='GetContacts';$tick();$manual->handle($wired);
+$familyNotice=$bell::where('title','Sync retry scheduled')->where('url',$link)->whereNull('read_at')->sole();
+$expiry=$d->fresh()->provider_expires_at;$d->update(['provider_expires_at'=>$expiry->copy()->addYear()]);
+$state->fault='';$tick();same('unresolved',$wired->run($d->id),'A read with a different expiry reports the mismatch');
+expect(!ObservationRecords::held($d->fresh())&&$familyNotice->fresh()->read_at!==null,'The drifting read that releases the family marks its notice read');
+$d->update(['provider_expires_at'=>$expiry]);
 
 // A partial job saved by the previous policy resumes without staff resetting its budget.
 $state->fault='GetContacts';$tick();$wired->run($d->id,readRecords:true);
