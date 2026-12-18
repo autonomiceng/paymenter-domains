@@ -92,7 +92,7 @@ final class Capabilities
     {
         $out=[];
         Tld::where('server_id',$b->serverId)->where('account_fingerprint',$b->fingerprint)
-            ->orderBy('id')->chunkById(350,function($rows)use($b,&$out):void {
+            ->orderBy('id')->chunkById(StaffCatalogue::ACCOUNT_BATCH,function($rows)use($b,&$out):void {
                 $q=new Query($b,$rows->pluck('tld')->all(),'renew'); ($this->authorize)($q,Context::Holder);
                 foreach($this->ports->loadBatch([$q],Context::Holder)[0] as $row){$out[$row->decision->tld]=$this->current($row->observation());}
             });
