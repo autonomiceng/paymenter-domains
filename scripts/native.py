@@ -7,7 +7,6 @@ import importlib.util
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import stat
 import subprocess
@@ -29,7 +28,8 @@ _pin_spec.loader.exec_module(_pin)
 PIN = _pin.read()
 COMMIT, ARCHIVE_SHA256, LOCK_SHA256 = PIN['PAYMENTER_COMMIT'], PIN['PAYMENTER_SOURCE_SHA256'], PIN['PAYMENTER_LOCK_SHA256']
 # The AE Stripe commit whose published contracts native tests load. This line is the only AE pin.
-AE_COMMIT = '007d5bd63e332c5217510fee18819ef65bdc31e4'
+AE_COMMIT = '48f8be47646bb2996d689127d97fb36de3b8ae6b'
+AE_HTTP = 'tests/Support/StripeHttp.php'
 AE_FIX = ('set DOMAINS_TEST_AE to a paymenter-stripe checkout that has AE_COMMIT in scripts/native.py, as '
           '.github/workflows/native.yml does, and delete a .cache/ae-pair export of another commit')
 
@@ -294,29 +294,31 @@ def ae_source(root):
             return subprocess.run(['git', '-C', checkout, *args], check=True, capture_output=True, timeout=60,
                                   env=dict(_suite.host_environment(), GIT_NO_LAZY_FETCH='1')).stdout
         try:
-            archive, tree = git('archive', '--format=tar', AE_COMMIT, 'extension/AeStripe'), git('rev-parse', AE_COMMIT+':extension/AeStripe')
-            try:
-                pins = {_pin.parse(git('show', AE_COMMIT+':paymenter.version').decode())['PAYMENTER_COMMIT']}
-            except subprocess.CalledProcessError:
-                # AE commits before paymenter.version name the pin only in CI. Delete once AE_COMMIT has the file.
-                pins = set(re.findall(r'codeload\.github\.com/Paymenter/Paymenter/tar\.gz/([a-f0-9]{40})\b',
-                                      git('show', AE_COMMIT+':.github/workflows/ci.yml').decode()))
+            archive = git('archive', '--format=tar', AE_COMMIT, 'extension/AeStripe', AE_HTTP)
+            tree = git('rev-parse', AE_COMMIT+':extension/AeStripe').decode().strip()
+            pin = _pin.parse(git('show', AE_COMMIT+':paymenter.version').decode())['PAYMENTER_COMMIT']
         except (OSError, subprocess.SubprocessError) as error:
             raise ValueError('Cannot export AE '+AE_COMMIT+' from DOMAINS_TEST_AE='+checkout+': '+AE_FIX+'.') from error
         pair.parent.mkdir(exist_ok=True)
         staging = Path(tempfile.mkdtemp(prefix='ae-pair.', dir=pair.parent))
         with tarfile.open(fileobj=io.BytesIO(archive)) as package:
             package.extractall(staging, filter='data')
-        (staging/'manifest.json').write_text(json.dumps(dict(ae_sha=AE_COMMIT, ae_tree=tree.decode().strip(),
-            paymenter_pin=next(iter(pins)) if len(pins) == 1 else None), sort_keys=True)+'\n')
+        http_digest = hashlib.sha256((staging/AE_HTTP).read_bytes()).hexdigest()
+        (staging/'manifest.json').write_text(json.dumps(dict(ae_sha=AE_COMMIT, ae_tree=tree,
+            ae_http_sha256=http_digest, paymenter_pin=pin), sort_keys=True)+'\n')
         staging.rename(pair)
     try:
         if pair.is_symlink() or pair.resolve() != pair.absolute():
             raise ValueError('linked export')
         manifest = json.loads((pair/'manifest.json').read_text())
         tree = git_tree(pair/'extension/AeStripe')
+        http = pair/AE_HTTP
+        if http.resolve() != http.absolute() or not http.is_file():
+            raise ValueError('regular AE HTTP fake required')
+        http_digest = hashlib.sha256(http.read_bytes()).hexdigest()
     except (OSError, ValueError) as error:
         raise ValueError('Native tests need AE Stripe '+AE_COMMIT+' in '+str(pair)+': '+AE_FIX+'.') from error
-    if manifest.get('ae_sha') != AE_COMMIT or manifest.get('ae_tree') != tree:
+    if (manifest.get('ae_sha') != AE_COMMIT or manifest.get('ae_tree') != tree
+            or manifest.get('ae_http_sha256') != http_digest):
         raise ValueError(str(pair)+' holds AE '+str(manifest.get('ae_sha'))+', not the tree of pinned AE '+AE_COMMIT+': '+AE_FIX+'.')
     return manifest

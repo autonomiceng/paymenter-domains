@@ -4,17 +4,15 @@ declare(strict_types=1);
 $fixtureEnding = 'example.com';
 require dirname(__DIR__).'/Support/reconciliation-fixture.php';
 require dirname(__DIR__).'/Support/ae-pair.php';
-use Illuminate\Support\Facades\{DB, Http, Queue};
+use Illuminate\Support\Facades\{DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Data\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, HistoryAcceptances};
 Queue::fake(); $user->properties()->create(['key'=>'stripe_id','value'=>'cus_fixture']);
 $intents = $disputes = [];
-Http::swap(new class extends Illuminate\Http\Client\Factory { protected function newPendingRequest(){return parent::newPendingRequest()->setHandler(static fn()=>throw new RuntimeException('Unexpected provider transport'));} });
-Http::fake(function ($request) use (&$intents, &$disputes) {
-    $path = parse_url($request->url(), PHP_URL_PATH);
-    if (str_starts_with($path, '/v1/payment_intents/')) { return Http::response($intents[basename($path)]); }
-    if (str_starts_with($path, '/v1/disputes/')) { return Http::response($disputes[basename($path)]); }
-    if ($path === '/v1/refunds') { return Http::response(['data'=>[], 'has_more'=>false]); }
+fakePairedStripe(function ($method, $path) use (&$intents, &$disputes) {
+    if (str_starts_with($path, '/v1/payment_intents/')) { return $intents[basename($path)]; }
+    if (str_starts_with($path, '/v1/disputes/')) { return $disputes[basename($path)]; }
+    if ($path === '/v1/refunds') { return ['data'=>[], 'has_more'=>false]; }
     throw new RuntimeException('Unexpected Stripe fixture request');
 });
 $deliver = static function (string $type, array $object) use ($gateway): void {
