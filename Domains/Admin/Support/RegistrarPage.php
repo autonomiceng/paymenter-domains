@@ -34,7 +34,12 @@ trait RegistrarPage
     protected function server(): Server { return Server::where('extension', 'Domains')->findOrFail($this->account); }
     private function record(): ?Account { return Account::where('server_id', $this->account)->first(); }
     /** @return array{label:string,tone:string,reason:?string} */
-    private function status(): array { return $this->status ??= RegistrarFacts::status($this->server(), $this->record()); }
+    private function status(): array
+    {
+        return $this->status ??= RegistrarFacts::status($this->server(), $this->record(), $this->saleSnapshots(...));
+    }
+    /** Overview supplies its request's sales snapshot. Other tabs read only what their status needs. */
+    protected function saleSnapshots(Account $account): ?array { return null; }
 
     /** The account and its own state only: Active, Orders paused, Not connected or Connection failed. A sale problem
      * is a notice, never the head. */

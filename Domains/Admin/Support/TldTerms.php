@@ -43,7 +43,7 @@ final class TldTerms
     {
         Staff::requireView();$read=0;$attention=[];
         $accounts=\Paymenter\Extensions\Servers\Domains\Models\Account::query()->when($server!==null,fn($q)=>$q->where('server_id',$server))->get()->keyBy('server_id');
-        self::selected(TldFacts::bound(Tld::query()))->when($server!==null,fn($q)=>$q->where('domains_tlds.server_id',$server))->chunkById(100,function($rows)use($accounts,&$read,&$attention):void{
+        self::selected(TldFacts::bound(Tld::query()))->when($server!==null,fn($q)=>$q->where('domains_tlds.server_id',$server))->chunkById(500,function($rows)use($accounts,&$read,&$attention):void{
             $policies=\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::whereIn('tld',$rows->pluck('tld'))->get()->keyBy('tld');
             foreach($rows as $t){
                 if(!self::matches($t,($policies[$t->tld]??null)?->getAttributes()??[])){continue;}
