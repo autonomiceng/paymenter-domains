@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
+use Illuminate\Support\Facades\{Cache,Crypt};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,ManagementRequest,RequestContext};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadRefusal;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
@@ -64,8 +65,7 @@ final class ObservationReader extends Management
                 if (is_int($id)) { $id=(string)$id; }
                 if (!is_string($id)||!preg_match('/^[1-9][0-9]{0,19}$/D',$id)) { continue; }
                 if (!isset($cache[$id])) {
-                    $reply=self::reply($this->read($r,$c,'contactList',['contact_id'=>$id]),'contactList');
-                    $cache[$id]=$this->contact($reply,$id);
+                    $cache[$id] = $this->profile($r, $c, $id);
                 }
                 $contacts[$role]=$cache[$id];
                 $out['settings']['contacts']=['state'=>'partial','facts'=>['contacts'=>$contacts]];
@@ -81,6 +81,28 @@ final class ObservationReader extends Management
         catch (\Throwable $e) { if (!isset($out['failure_code'])) { $out=[...$out,'failure_code'=>ReadFailure::code($e),'failure_detail'=>ReadFailure::detail($e),'failed_family'=>$family]; } }
         return $out;
     }
+    private function profile(ManagementRequest $r, RequestContext $c, string $id): array
+    {
+        $key = null;
+        if ($c->observationCredential !== null && $r->domainId !== null) {
+            $utc = $c->now()->setTimezone(new \DateTimeZone('UTC'));
+            $key = 'domains.namesilo.contact.'.hash('sha256', implode(':', [$this->binding->serverId, $this->binding->fingerprint,
+                $c->observationCredential, $utc->format('Y-m-d'), $id]));
+            $stored = rescue(static function () use ($key): ?array {
+                $encrypted = Cache::get($key);
+                return is_string($encrypted) ? Crypt::decrypt($encrypted) : null;
+            }, report: false);
+            if ($stored !== null && $stored['holding'] !== $r->domainId) { return $stored['contact']; }
+        }
+        $reply = self::reply($this->read($r, $c, 'contactList', ['contact_id'=>$id]), 'contactList');
+        $contact = $this->contact($reply, $id);
+        if ($key !== null && !in_array('', array_map('trim', array_diff_key($contact, array_flip(['organization_name', 'address2']))), true)) {
+            $ttl = $utc->modify('tomorrow')->getTimestamp() - $utc->getTimestamp();
+            rescue(static fn () => Cache::put($key, Crypt::encrypt(['holding'=>$r->domainId, 'contact'=>$contact]), $ttl), report: false);
+        }
+        return $contact;
+    }
+
     private function contact(array $reply,string $id): array
     {
         $rows=$reply['contact']??null;
