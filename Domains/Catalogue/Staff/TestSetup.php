@@ -5,6 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Catalogue\Staff;
 
 use App\Models\User;
 use Illuminate\Support\Facades\{Auth, DB};
+use Illuminate\Support\Sleep;
+use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, OfferScheduler, OfferState, SalesSetup, SalesSetupDraft, StaffCatalogue, TermSupport};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
@@ -137,8 +139,9 @@ final class TestSetup
     /**
      * NameSilo's TEST server never answers an availability check for some endings, and such an ending fails every name
      * checked with it. Each ending gets one check: a list of PROBE_WIDTH clears most endings in one read, and each ending a
-     * list leaves unanswered is checked alone. An ending with no answer is not sold, and a sale already running stops, so
-     * searches and suggestions skip it. A later run checks it again.
+     * list leaves unanswered is checked alone. When other endings answer, an ending with no answer is not sold, and a sale
+     * already running stops, so searches and suggestions skip it; when none answers, the server is down and nothing changes.
+     * A later run checks each stopped ending again and restarts only the sales this command stopped, not a staff Skip.
      */
     private function withoutUnanswered(array $plan): array
     {
@@ -151,32 +154,54 @@ final class TestSetup
                 $answered[$ending] = $answer || count($chunk) > 1 && $this->answered($driver, [$ending])[$ending];
             }
         }
-        $silent = array_keys($answered, false, true);
+        if (!in_array(true, $answered, true)) {
+            throw new \DomainException('NameSilo\'s TEST server answered no availability check, so nothing was sold or stopped. Check that the'
+                .' NameSilo TEST server is up, then run domains:test-catalogue again');
+        }
         $catalogue = self::catalogue();
+        $history = Audit::recent($this->server, 'staff_settings', 100);
         foreach ($answered as $ending => $answer) {
             $tld = Tld::where(['server_id' => $this->server, 'tld' => $ending])->sole();
             $selling = $catalogue->setting($tld, 'enabled');
             if (!$answer && $selling) { $this->write('acceptance', ['sell' => ['choices' => [$ending => 'skip']]], (int) $tld->id, self::UNANSWERED); }
-            // Set up sales leaves a stopped sale unchanged, so an ending that answers again is started here.
-            if ($answer && !$selling && SalesPolicy::where(['tld' => $ending, 'server_id' => $this->server])->exists()) {
-                $this->write('acceptance', ['sell' => ['choices' => [$ending => 'sell']]], (int) $tld->id, 'Sell the full '.$this->label().' catalogue');
+            // Set up sales leaves a stopped sale unchanged, so an ending this command stopped is started here once it answers.
+            if ($answer && !$selling && self::stoppedUnanswered($history, $ending) && SalesPolicy::where(['tld' => $ending, 'server_id' => $this->server])->exists()) {
+                try { $this->write('acceptance', ['sell' => ['choices' => [$ending => 'sell']]], (int) $tld->id, 'Sell the full '.$this->label().' catalogue'); }
+                catch (\DomainException $refusal) { $answered[$ending] = false; $plan['refused'][$ending] = $refusal->getMessage(); }
             }
             if (!$answer) { $plan['refused'][$ending] = self::UNANSWERED; }
         }
-        $plan['sell'] = array_values(array_diff($plan['sell'], $silent));
+        $plan['sell'] = array_values(array_diff($plan['sell'], array_keys($answered, false, true)));
         return $plan;
     }
 
-    /** @return array<string,bool> Whether NameSilo answered a register check for a name on each ending, from one read. */
+    /** Whether the latest Skip in the staff history for this ending is this command's, not a staff choice. */
+    private static function stoppedUnanswered(array $history, string $ending): bool
+    {
+        foreach (array_reverse($history) as $entry) {
+            if (($entry['input']['rows'][$ending]['new']['choice'] ?? null) === 'skip') { return ($entry['reason'] ?? null) === self::UNANSWERED; }
+        }
+        return false;
+    }
+
+    /**
+     * @return array<string,bool> Whether NameSilo answered a register check for a name on each ending, from one read. A read
+     * the account's minute budget defers waits for the next minute, so a long catalogue paces itself.
+     */
     private function answered(RegistrarDriver&AvailabilityList $driver, array $endings): array
     {
         $names = array_combine($endings, array_map(static fn (string $ending): string => self::PROBE_LABEL.'.'.$ending, $endings));
         $clock = app(Clock::class);
-        $context = new RequestContext($driver->binding(), RequestOrigin::Background, $clock->now()->modify('+'.self::PROBE_SECONDS.' seconds'),
-            new RequestBudget(1), $clock, Runtime::limiter());
-        try { $results = $driver->availabilityList(array_values($names), $context); }
-        catch (ReadDeferred) {
-            throw new \DomainException('The account\'s catalogue reads for this minute are used up, so nothing was sold. Run again in a minute');
+        for ($wait = 0; ; ++$wait) {
+            $context = new RequestContext($driver->binding(), RequestOrigin::Background, $clock->now()->modify('+'.self::PROBE_SECONDS.' seconds'),
+                new RequestBudget(1), $clock, Runtime::limiter());
+            try { $results = $driver->availabilityList(array_values($names), $context); break; }
+            catch (ReadDeferred) {
+                if ($wait === self::BUDGET_WAITS) {
+                    throw new \DomainException('The account\'s catalogue reads for this minute are used up, so nothing was sold. Run again in a minute');
+                }
+                Sleep::for(self::BUDGET_WAIT_SECONDS)->seconds();
+            }
         }
         return array_map(static function (string $name) use ($results): bool {
             if ($results[$name]->sendState === SendState::DefinitelyUnsent) {
@@ -316,6 +341,9 @@ final class TestSetup
     /** A check that answers takes about a second; one that never answers is cut off here. */
     private const PROBE_SECONDS = 15;
     private const PROBE_LABEL = 'availability-check';
+    /** Waits for a deferred check: two minutes in all, past the account's one-minute read budget and its read leases. */
+    private const BUDGET_WAIT_SECONDS = 5;
+    private const BUDGET_WAITS = 24;
 
     private function requireRights(array $actions): void
     {
