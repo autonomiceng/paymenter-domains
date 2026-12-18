@@ -7,7 +7,7 @@ namespace Paymenter\Extensions\Servers\Domains\Data;
 final class ReadFailed extends \DomainException
 {
     /** Our daily call cap refused before sending, a registrar reply code, no reply, or a reply that could not be read. */
-    public const CAUSE='/^(?:call_cap_reached:[1-9][0-9]{0,8}|reply_code:[1-9][0-9]{2}|transport_unavailable|response_unavailable)$/D';
+    public const CAUSE='/^(?:call_cap_reached:[1-9][0-9]{0,8}|reply_code:[1-9][0-9]{0,5}|transport_unavailable|response_unavailable)$/D';
     public readonly ?string $cause;
     public function __construct(?string $cause=null)
     {

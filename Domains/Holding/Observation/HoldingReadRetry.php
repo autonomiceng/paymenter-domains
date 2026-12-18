@@ -118,13 +118,14 @@ final class HoldingReadRetry
             'domain_not_in_account'=>'Domain is not in the registrar account.',
             null=>null,default=>self::STOPPED_CAUSE};
     }
-    /** Staff only: what a failed read's saved fixed cause (ReadFailed) says, so an account problem reads apart from a domain problem. */
+    /** Staff only: the one sentence a failed read's saved fixed cause (ReadFailed) gives, so an account problem reads apart from a domain problem. */
     public static function reason(mixed $detail, ?string $registrar): ?string
     {
         if (!is_string($detail)||!preg_match(ReadFailed::CAUSE,$detail)) { return null; }
         [$cause,$number]=explode(':',$detail)+[1=>''];
         $name=['enom'=>'Enom','namesilo'=>'NameSilo'][$registrar]??'the registrar';
-        return ucfirst(match($cause){'call_cap_reached'=>$name."'s ".number_format((int)$number).' daily calls are used up until 00:00 UTC.',
-            'reply_code'=>$name.' replied with code '.$number.'.','transport_unavailable'=>"couldn't reach $name.",default=>"couldn't read $name's reply."});
+        // One sentence that replaces the generic reason; the cap is this store's own, so the registrar never saw the call.
+        return match($cause){'call_cap_reached'=>"Not sent: this store's own limit of ".number_format((int)$number)." $name calls a day is used until 00:00 UTC.",
+            'reply_code'=>ucfirst("$name returned error code $number for this read."),'transport_unavailable'=>"Couldn't reach $name for this read.",default=>"Couldn't read $name's reply."};
     }
 }
