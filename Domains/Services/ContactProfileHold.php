@@ -134,6 +134,21 @@ final class ContactProfileHold
         return self::purchaseUnsent($op)&&self::boundRow($op,false)?->state()==='uncertain';
     }
 
+    /** NameSilo did not confirm the order's latest contact step, whatever happened to the order after. */
+    public static function unconfirmed(Operation $op): bool
+    {
+        try { return ProfileAttempt::applies($op) && ProfileAttempt::load((int) $op->id, DB::transactionLevel() > 0)?->state() === 'uncertain'; }
+        catch (\Illuminate\Database\QueryException|\DomainException) { return false; }
+    }
+    /** A contact hold's own evidence, so History never words it from the step's later state (holdWords). */
+    public static function holdEvidence(Operation $op): array
+    {
+        if ($op->safe_code !== self::CODE || !self::unconfirmed($op)) { return []; }
+        return ['contact' => ProfileAttempt::retried((int) $op->id, DB::transactionLevel() > 0) ? 'retried' : 'unconfirmed'];
+    }
+    public static function holdWords(array $hold): ?string
+    { return ['retried' => self::RETRIED_UNANSWERED, 'unconfirmed' => self::RETRY_UNANSWERED][$hold['contact'] ?? ''] ?? null; }
+
     /** The held order's unanswered step still has its one automatic retry (ContactStepRetries). Staff Release stays refused. */
     public static function unansweredRetry(Operation $op): bool
     {

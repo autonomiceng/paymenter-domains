@@ -27,9 +27,15 @@ $expectTags=static function(string $html,string $name,string $tag,string $page)u
 };
 
 $op=$newTransfer(placeholderComFixtureName('other-placeholder.com'),1,false,false);$d=$op->domain;storefrontViews();
-foreach(['none'=>[false,false],'Test'=>[false,true],'Demo'=>[true,false],'Demo and test'=>[true,true]] as $case=>[$demo,$test]){
-    $tag=$demo?'Demo':($test?'Test':'none');
-    DB::table('domains_accounts')->update(['environment'=>$test?'test':'live']);
+// A second ending on sale through the other account, so the store is all Test only when both accounts are.
+$sold=Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('server_id',$d->server_id)->firstOrFail();
+$other=collect($tlds)->first(fn($t)=>$t->server_id!==$d->server_id)->server_id;
+DB::table('domains_sales_policies')->insert([...array_diff_key($sold->getAttributes(),['id'=>1]),'tld'=>'net','server_id'=>$other]);
+// A test domain keeps its own Test tag only where it differs from the store; an all-Test store says Test once (Test mode ruling, Dec 17).
+foreach(['none'=>[false,false,false],'Test'=>[false,true,false],'Test in an all-Test store'=>[false,true,true],'Demo'=>[true,false,false],'Demo and test'=>[true,true,false]] as $case=>[$demo,$test,$storeTest]){
+    $tag=$demo?'Demo':($test&&!$storeTest?'Test':'none');
+    DB::table('domains_accounts')->where('server_id',$d->server_id)->update(['environment'=>$test?'test':'live']);
+    DB::table('domains_accounts')->where('server_id',$other)->update(['environment'=>$storeTest?'test':'live']);
     $snapshot=$d->fresh()->snapshot??[];unset($snapshot['offline_demo']);$d->update(['snapshot'=>$demo?[...$snapshot,'offline_demo'=>true]:$snapshot]);$d=$d->fresh();
     same($demo,DemoData::is($d),'Fixture demo marker: '.$case);
     $pages=['list'=>$controller->index($request())->render(),'domain page'=>$controller->show($request(),$d->id)->render()];

@@ -34,7 +34,7 @@ $cases=[
     'past-expiry'=>[['status'=>'active','provider_expires_at'=>$day(-1)],['state'=>'succeeded'],'Expired',Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::LATE],
     'expired'=>[['status'=>'expired','provider_expires_at'=>$day(-5)],['state'=>'succeeded'],'Expired',Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::LATE],
     'grace'=>[['status'=>'grace','provider_expires_at'=>$day(-5)],['state'=>'succeeded'],'Expired',Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::LATE],
-    'redemption'=>[['status'=>'redemption','provider_expires_at'=>$day(-40)],['state'=>'succeeded'],'Redemption',Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::LATE],
+    'redemption'=>[['status'=>'redemption','provider_expires_at'=>$day(-40)],['state'=>'succeeded'],'Redemption','Contact support to check whether the domain can be restored'],
     'review'=>[['status'=>'needs_review'],['state'=>'succeeded'],'Under review',null],
     'registration-rejected'=>[['status'=>'registration_rejected'],['action'=>'register','state'=>'rejected'],'Failed','Registration did not finish'],
     'transfer-rejected'=>[['status'=>'transfer_rejected'],['state'=>'rejected'],'Failed','Transfer did not finish'],
@@ -97,6 +97,9 @@ same([$next,[route('tickets.create')]],$expired(),'Tickets on: the expired notic
 config(['settings.tickets_disabled'=>true]);
 same([$next,[]],$expired(),'Tickets off: the same words, with no link to a 404');
 config(['settings.tickets_disabled'=>false]);
+// Redemption has no renewal route, so its next step is restoration through support, not a renewal check.
+DB::table('domains_domains')->where('id',$d->id)->update([...$base,'status'=>'redemption','provider_expires_at'=>$day(-40)]);
+same(['This domain has expired. Contact support to check whether the domain can be restored.',[route('tickets.create')]],$expired(),'Redemption names restoration through support');
 // Saving a paid transfer code updates every customer status before a worker picks up the request.
 foreach ([0,1] as $registrar) {
     $saved=$newTransfer(placeholderComFixtureName('saved-status-'.$registrar.'-placeholder.com'),$registrar,true,false);

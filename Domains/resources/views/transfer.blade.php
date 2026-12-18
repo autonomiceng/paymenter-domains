@@ -57,7 +57,7 @@
 <x-slot:rail>
 <x-domains::customer.section id="domains-transfer-prices" title="Transfer prices">
 <div class="domains-tablewrap"><table class="domains-tbl domains-pricelist"><thead><tr><th scope="col">TLD</th><th scope="col" class="domains-end">Transfer (adds 1 year)</th></tr></thead><tbody>
-@foreach ($rows as $ending)<tr><th scope="row" class="domains-domain domains-mono">.{{ $ending['tld'] }}@if ($ending['testEnvironment'] ?? false){{ \Paymenter\Extensions\Servers\Domains\Support\DemoData::label(false, true) }}@endif</th><td class="domains-end domains-num">@include('domains::storefront.transfer-price', ['row' => $ending])</td></tr>@endforeach
+@foreach ($rows as $ending)<tr><th scope="row" class="domains-domain domains-mono">.{{ $ending['tld'] }}@if (\Paymenter\Extensions\Servers\Domains\Services\Storefront::tagged($ending, $testEnvironment)){{ \Paymenter\Extensions\Servers\Domains\Support\DemoData::label(false, true) }}@endif</th><td class="domains-end domains-num">@include('domains::storefront.transfer-price', ['row' => $ending])</td></tr>@endforeach
 </tbody></table></div>
 </x-domains::customer.section>
 </x-slot:rail>

@@ -35,7 +35,7 @@ final readonly class OwnedTransferController
         $results = $sld !== null && $error === null && isset($selected['transfer'])
             ? [['domain' => $sld.'.'.$preferred, 'sld' => $sld, 'tld' => $preferred, 'status' => 'idle', 'testEnvironment' => $selected['testEnvironment']]] : [];
         return view('domains::transfer', compact('endings', 'online', 'rows', 'preferred', 'sld', 'error', 'quote', 'results') + [
-            'name' => $raw, 'testEnvironment' => $this->storefront->testEnvironment($rows), 'checkKey' => FormKeys::issue($request, 'search'),
+            'name' => $raw, 'testEnvironment' => $this->storefront->testMode(), 'checkKey' => FormKeys::issue($request, 'search'),
         ]);
     }
 }

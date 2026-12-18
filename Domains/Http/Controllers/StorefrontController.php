@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use App\Models\Product;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
+use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings;
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Services\CartAdmission, Services\CartHandoffFailure, Services\CartLines, Services\PolicyEndings, Services\Storefront, Catalogue\TermSupport};
 
@@ -53,7 +54,7 @@ final class StorefrontController extends Controller
         $query = $sld === null ? $raw : ($preferred === $first ? $sld : $sld.'.'.$preferred);
         return view('domains::search', ['endings' => $endings, 'transfersOffered' => $transfersOffered, 'name' => $raw, 'query' => $query, 'preferred' => $preferred,
             'sld' => $sld, 'error' => $error, 'notice' => $notice, 'results' => $results,
-            'replace' => $this->lines()->find($request->query('replace')), 'guest' => !$request->user(), 'testEnvironment' => $this->storefront->testEnvironment($endings), 'checkKey' => FormKeys::issue($request, 'search')]);
+            'replace' => $this->lines()->find($request->query('replace')), 'guest' => !$request->user(), 'testEnvironment' => $this->storefront->testMode(), 'checkKey' => FormKeys::issue($request, 'search')]);
     }
 
     public function searchAlias(Request $request)
@@ -64,7 +65,7 @@ final class StorefrontController extends Controller
     public function pricing(Request $request)
     {
         $rows = $this->storefront->endings();
-        return view('domains::pricing', ['rows' => $rows, 'guest' => !$request->user(), 'testEnvironment' => $this->storefront->testEnvironment($rows)]);
+        return view('domains::pricing', ['rows' => $rows, 'guest' => !$request->user(), 'testEnvironment' => $this->storefront->testMode()]);
     }
 
     /** One request per search: `names` lists its rows as {domain, term, tile}, in page order. A lone `domain` checks one name. */
@@ -84,7 +85,7 @@ final class StorefrontController extends Controller
         if (!$replace && is_string($stale = $request->input('replace')) && preg_match('/^[1-9][0-9]{0,18}$/D', $stale)) {
             $replace = ['id' => (int) $stale, 'name' => null, 'action' => null, 'term' => null];
         }
-        $answers = []; $reads = [];
+        $answers = []; $reads = []; $mode = $this->storefront->testMode();
         foreach ($rows as $index => $row) {
             // Names past the search limit are refused in page order, each as a lone search would be.
             if ($index >= $admitted) { $answers[$index] = [['status' => 'error', 'message' => self::TOO_MANY], 429]; continue; }
@@ -92,21 +93,23 @@ final class StorefrontController extends Controller
             try { $name = is_string($input) && strlen($input) <= 253 ? CanonicalName::normalize($input) : throw new \InvalidArgumentException; }
             catch (\InvalidArgumentException) { $answers[$index] = [['status' => 'invalid', 'message' => 'Enter a valid domain name.'], 422]; continue; }
             // A name already in the cart needs no registrar read: it is the customer's own line.
-            if ($this->lines()->contains($name)) { $answers[$index] = [$this->inCart($request, $name, $transfer, $replace, !empty($row['tile'])), 200]; continue; }
+            if ($this->lines()->contains($name)) { $answers[$index] = [$this->inCart($request, $name, $transfer, $replace, !empty($row['tile']), $mode), 200]; continue; }
+            // A transfer of a name already in this customer's account needs no registrar read either: it links to the domain.
+            // Anyone else gets the same answer for every reserved name (Storefront::prepare).
+            if ($transfer && ($own = $this->owned($request, $name)) !== null) { $answers[$index] = [$this->inAccount($name, $own, $mode), 200]; continue; }
             $reads[$index] = [$input, !empty($row['tile'])];
         }
         // The order keys are issued together in this one request, so the session saves all of them.
         foreach ($this->storefront->checkAll($reads, $transfer) as $index => $result) {
-            $answers[$index] = $this->answer($request, $result, $rows[$index], $replace);
+            $answers[$index] = $this->answer($request, $result, $rows[$index], $replace, $mode);
         }
         ksort($answers);
         return $list === null ? response()->json(...$answers[0]) : response()->json(['rows' => array_column($answers, 0)]);
     }
 
-    private function inCart(Request $request, string $name, bool $transfer, ?array $replace, bool $tile): array
+    private function inCart(Request $request, string $name, bool $transfer, ?array $replace, bool $tile, bool|string $mode): array
     {
-        try { $ending = PolicyEndings::parse($name)['tld']; } catch (\Throwable) { $ending = substr((string) strstr($name, '.'), 1); }
-        $result = ['domain' => $name, 'sld' => substr($name, 0, -strlen($ending) - 1), 'tld' => $ending, 'status' => 'in_cart', 'transferPage' => $transfer];
+        $result = self::row($name, 'in_cart', $transfer);
         // On the replace page the line's own name shows what it costs now, so it reads beside the other names.
         if (($replace['name'] ?? null) === $name && ($product = Product::find($replace['product_id']))) {
             $facts = $this->storefront->termFacts($product)['facts'];
@@ -116,11 +119,33 @@ final class StorefrontController extends Controller
                     'renew' => MoneyDisplay::charge($facts->renewal), 'term' => $term, 'action' => $replace['action']];
             }
         }
-        return ['status' => 'in_cart', 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'replace' => $replace, 'tile' => $tile])->render()];
+        return ['status' => 'in_cart', 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'replace' => $replace, 'tile' => $tile, 'testEnvironment' => $mode])->render()];
+    }
+
+    /** A result row the customer's own cart or account answers, without a registrar read. */
+    private static function row(string $name, string $status, bool $transfer): array
+    {
+        try { $ending = PolicyEndings::parse($name)['tld']; } catch (\Throwable) { $ending = substr((string) strstr($name, '.'), 1); }
+        return ['domain' => $name, 'sld' => substr($name, 0, -strlen($ending) - 1), 'tld' => $ending, 'status' => $status, 'transferPage' => $transfer];
+    }
+
+    /** The id of this customer's own domain holding the name, as the domain page reads ownership (OwnedDomains::owned). */
+    private function owned(Request $request, string $name): ?int
+    {
+        $user = $request->user();
+        if (!$user) { return null; }
+        $id = Domain::where('reservation_name', $name)->where('user_id', $user->id)->nativeOwner($user->id)->value('id');
+        return $id === null ? null : (int) $id;
+    }
+
+    private function inAccount(string $name, int $id, bool|string $mode): array
+    {
+        $result = [...self::row($name, 'in_account', true), 'url' => route('domains.domains.show', $id)];
+        return ['status' => 'in_account', 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'testEnvironment' => $mode])->render()];
     }
 
     /** One row's JSON body and status: its result, or the failure check() would have reported for it. */
-    private function answer(Request $request, array|\Throwable $result, array $row, ?array $replace): array
+    private function answer(Request $request, array|\Throwable $result, array $row, ?array $replace, bool|string $mode): array
     {
         if ($result instanceof \InvalidArgumentException) { return [['status' => 'invalid', 'message' => 'Enter a valid domain name.'], 422]; }
         if ($result instanceof \Throwable) {
@@ -137,7 +162,7 @@ final class StorefrontController extends Controller
             $result['price'] = $result['terms'][$result['term']];
         }
         // The ending asked for is not sold: every row is another name, and its button says so.
-        return [['status' => $result['status'], 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'replace' => $replace,
+        return [['status' => $result['status'], 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'replace' => $replace, 'testEnvironment' => $mode,
             'instead' => $request->boolean('instead'), 'tile' => !empty($row['tile'])])->render()], 200];
     }
 

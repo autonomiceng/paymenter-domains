@@ -55,7 +55,7 @@ final class StaffReviewHistory
         // Only stored display names are shown; actor_id is never resolved for display.
         $by=$action==='engine_hold' ? 'System' : (is_string($entry['actor_name']??null)&&$entry['actor_name']!=='' ? $entry['actor_name'] : 'Staff');
         // Actions without a reason field record their own name; that repeats the event, so it is not shown.
-        $reason=$action==='engine_hold' ? Labels::reason($entry['reason']??null,$op->funding_basis==='complimentary') : ($entry['reason']??null);
+        $reason=$action==='engine_hold' ? ContactProfileHold::holdWords($entry)??Labels::reason($entry['reason']??null,$op->funding_basis==='complimentary') : ($entry['reason']??null);
         $actionName=$contactUpdate?'Use updated account details':($confirmDomain?'Confirm '.$op->domain->domain:(StaffOperationReview::ACTIONS[$action]??null));
         $sub=is_string($reason)&&$reason!==''&&$reason!==$actionName&&(!$confirmDomain||$reason!=='Confirm order') ? $reason : null;
         if ($action==='engine_hold'&&$op->safe_code===ContactProfileHold::CODE&&($entry['reason']??null)===$op->safe_code) { $sub=null; }
@@ -103,7 +103,7 @@ final class StaffReviewHistory
         if (!is_array($hold)||!is_string($hold['at']??null)) { return null; }
         try { $at=new \DateTimeImmutable($hold['at']); } catch (\DateMalformedStringException) { return null; }
         $current=$op->safe_code===ContactProfileHold::CODE&&($hold['reason']??null)===$op->safe_code;
-        return ['time'=>self::time($at),'event'=>self::EVENTS['hold'],'sub'=>$current?null:Labels::reason($hold['reason']??null,$op->funding_basis==='complimentary'),'by'=>'System'];
+        return ['time'=>self::time($at),'event'=>self::EVENTS['hold'],'sub'=>$current?null:ContactProfileHold::holdWords($hold)??Labels::reason($hold['reason']??null,$op->funding_basis==='complimentary'),'by'=>'System'];
     }
     /** What the saved attempt proves about the send, or null when it never left here. A claim starts before the seal, so that alone proves nothing.
      * A result recorded after the seal outranks the possibly_sent written at it. */

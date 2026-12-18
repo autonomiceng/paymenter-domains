@@ -21,7 +21,7 @@
         </x-domains::customer.head>
         @if (($replace['name'] ?? null) && $replace['name'] !== ($results[0]['domain'] ?? null))
             @php($cartEnding = collect($endings)->firstWhere('tld', \Illuminate\Support\Str::after($replace['name'], '.')))
-            <p class="domains-lede">In your cart: <bdi class="domains-mono">{{ $replace['name'] }}</bdi>{{ \Paymenter\Extensions\Servers\Domains\Support\DemoData::label(false, $cartEnding['testEnvironment'] ?? false) }}</p>
+            <p class="domains-lede">In your cart: <bdi class="domains-mono">{{ $replace['name'] }}</bdi>{{ \Paymenter\Extensions\Servers\Domains\Support\DemoData::label(false, \Paymenter\Extensions\Servers\Domains\Services\Storefront::tagged($cartEnding, $testEnvironment)) }}</p>
         @elseif ($tabs)
             @include('domains::partials.acquire-tabs', ['current' => 'register'])
         @endif

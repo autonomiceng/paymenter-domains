@@ -17,6 +17,8 @@ final class DomainStatus
     ];
     /** Shared support fallback for a managed domain past expiry. */
     public const LATE = 'Contact support to check whether it can still be renewed';
+    /** Redemption has no renewal route here, and no restoration option or fee is known, so support checks restoration. */
+    public const RESTORE = 'Contact support to check whether the domain can be restored';
     /** A stopped registration keeps the Pending registration word for everyone, so the tab and its rows agree (approved mock).
      * Staff read their step in the reason line; customers have none. Staff must act, so it is amber. state => tone */
     public const STOPPED = ['registration_held' => 'warning', 'registration_unconfirmed' => 'warning'];
@@ -33,7 +35,7 @@ final class DomainStatus
         'needs_review' => ['under_review', null], 'adoption_pending' => ['under_review', 'Import not confirmed'],
         'held' => ['under_review', null], 'uncertain' => ['under_review', null], 'active_no_expiry' => ['under_review', 'Expiry missing'],
         'expires_today' => ['expires_today', null], 'expired' => ['expired', self::LATE], 'grace' => ['expired', self::LATE],
-        'redemption' => ['redemption', self::LATE],
+        'redemption' => ['redemption', self::RESTORE],
         'registration_rejected' => ['failed', 'Registration did not finish'], 'transfer_rejected' => ['failed', 'Transfer did not finish'],
         'cancelled' => ['cancelled', null],
         // A confirmed departure: the saved departure record gives the reason (DomainStates::managed).

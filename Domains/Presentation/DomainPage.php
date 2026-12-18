@@ -77,7 +77,7 @@ final class DomainPage
                 'tone' => $d->recordNotice ? 'err' : 'prog',
                 'text' => ($d->recordNotice ?? self::READ_HELD).($d->changesUnavailable && $changeReason ? ' '.$changeReason : ''),
                 'action' => $contact, 'readHeld' => true],
-            $d->statusReason === DomainStatus::LATE => ['tone' => 'err', 'text' => 'This domain has expired. '.DomainStatus::LATE.'.', 'action' => $contact],
+            in_array($d->statusReason, [DomainStatus::LATE, DomainStatus::RESTORE], true) => ['tone' => 'err', 'text' => 'This domain has expired. '.$d->statusReason.'.', 'action' => $contact],
             $d->dnsCorrection => $nameservers,
             self::initialRead($d) => ['tone'=>'prog','text'=>self::INITIAL_READ,'action'=>null],
             $d->changesUnavailable && $d->changesRefused === DomainManagement::SWITCH_OFF => ['tone' => 'prog', 'text' => 'Changes are on hold: DNS, nameservers and contacts are Off. Contact us to turn them on.', 'action' => $contact],

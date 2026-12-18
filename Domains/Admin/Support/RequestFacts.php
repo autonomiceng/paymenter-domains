@@ -185,7 +185,7 @@ final class RequestFacts
                 // A request never sent has no cost to miss. A renewal's saved cap is a spending limit, not a cost.
                 $unsent=$actual===null&&($untouched&&StaffReviewHistory::startedAt($op)===null&&$op->provider_order_id===null&&!array_key_exists('dispatch_attempted_at',$p)
                     &&in_array($op->state,['waiting','queued','held'],true)
-                    ||($op->state==='queued'||$op->state==='held'&&in_array($op->safe_code,ContactProfileHold::HOLDS,true))&&(ContactProfileHold::unsent($op)||ContactProfileHold::awaitingReadback($op)));
+                    ||($op->state==='queued'||$op->state==='held'&&in_array($op->safe_code,ContactProfileHold::HOLDS,true))&&(ContactProfileHold::unsent($op)||ContactProfileHold::awaitingReadback($op)||ContactProfileHold::unanswered($op)));
                 if ($unsent) {
                     $actual='Not charged yet';
                     if ($op->action==='renew'&&($p['renewal']['cost_cap']['currency']??null)==='USD'&&($m=$exact($p['renewal']['cost_cap']['amount']??null,'USD'))) { $quote='Spending limit '.$m; }
@@ -660,19 +660,20 @@ final class RequestFacts
     }
     private static function transferFix(array $read): string
     { return ($read['transfer_privacy_blocked']??false)===true ? rtrim(self::OLD_REGISTRAR_FIX,'.').' and turn off WHOIS privacy there.' : self::OLD_REGISTRAR_FIX; }
-    /** The invoice's current state in a word. A refund or dispute after payment has its own Payment row. */
+    /** The invoice's own state in a word: Refunded only once everything paid on it went back. This request's own return
+     * has its own Refund row, so refunding one domain of a shared invoice leaves the invoice Paid. */
     private static function invoiceState(Operation $op, ?\App\Models\Invoice $invoice, ?array $reversals, ?array $money): ?string
     {
         if($invoice?->status==='paid'&&$money!==null){
             try{
+                $paid=array_sum(array_column($money['receipts'],'gross'));
                 $original=ReceiptReturns::firstOnly($op,$money);
                 // What actually went back: a share released after a lost dispute no longer counts as refunded.
                 $sent=$op->returnTo()==='original_payment'?ReturnOutcome::of($op,$original)->completed():null;
-                if((ReceiptReturns::status($op,$original)[0]??null)==='refunded'
-                    &&$sent!==null&&$sent>0&&$sent>=ReceiptReturns::lineDebt($op)){return 'Refunded';}
+                if((ReceiptReturns::status($op,$original)[0]??null)==='refunded'&&$sent!==null&&$sent>0&&$sent>=$paid){return 'Refunded';}
                 $minor=0;foreach($reversals??[] as $row){
                 if(($row['kind']??null)==='refund'&&($row['status']??null)==='refunded'&&is_int($row['actual_minor']??null)&&$row['actual_minor']>0){$minor+=$row['actual_minor'];}
-            }if($minor>0&&$minor>=array_sum(array_column($money['receipts'],'gross'))){return 'Refunded';}}catch(\Throwable){}
+            }if($minor>0&&$minor>=$paid){return 'Refunded';}}catch(\Throwable){}
         }
         return match($invoice?->status){'paid'=>'Paid','pending'=>'Unpaid','cancelled'=>'Cancelled',default=>null};
     }

@@ -58,7 +58,9 @@ DB::transaction(function () use ($caps,$d,$clock,$prices): void {
     $guard=new NativeDomainGuard(new HolderPricing($caps),$clock);
     same('10.40',$guard->quote($l)['annual_net'],'Native quote uses retained locked evidence');
     $quote=['cost'=>['amount'=>'12.0000','currency'=>'USD']];
-    same('14.40',LateRenewalQuote::price($l,$quote,['annual_net'=>'10.40'])['annual_net'],'Late quote preserves normalized dollar margin');
+    // Default card fee 2.9% + $0.30: $10.40 over $8.00 keeps $1.7984 after the fee, so a $12.00 late cost bills $14.52, not $14.40.
+    $late=LateRenewalQuote::price($l,$quote,['annual_net'=>'10.40']);
+    same(['14.52','1.7984',null],[$late['annual_net'],$late['margin'],$late['staff_alert']??null],'Late quote preserves the dollar profit after the card fee');
     commerceReject(fn()=>$caps->requireRenewal(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($l['account']),'com',$l['tld']));
 });
 DB::table('domains_tlds')->where('server_id',$binding->serverId)->update(['catalogue_facts'=>null,'catalogue_intent'=>OfferState::json(['sell'=>false]),'catalogue_published_revision'=>null]);

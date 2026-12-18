@@ -110,7 +110,8 @@ activeFixtureSeller($fixturePorts,'com',(int)\Paymenter\Extensions\Servers\Domai
 same('$9.00', $store->endings()[0]['register'], 'Switched selected seller table');
 activeFixtureSeller($fixturePorts,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[0]->server_id, true, true);
 $result = $check('EXAMPLE.COM.')->getData(true);
-same(1, storefrontDom($result['html'])->query('//li[@data-domains-result]//*[normalize-space(text()[1])="Test"]')->length, 'Checked test result carries its Test tag');
+// Every TLD on sale is Test here, so the store notice says so once and the checked result carries no tag of its own.
+same(0, storefrontDom($result['html'])->query('//li[@data-domains-result]//*[normalize-space(text()[1])="Test"]')->length, 'Checked result in an all-Test store has no Test tag');
 same('available', $result['status'], 'Canonical ordinary explicit false premium gets offer');
 expect(str_contains($result['html'], 'name="action" value="register"'), 'Offer is a neutral CSRF/form-key POST');
 foreach (['enom', 'namesilo', 'fingerprint', 'wholesale', 'server_id', 'account-'] as $secret) {
@@ -209,7 +210,17 @@ foreach ([$user, $other] as $actor) {
     same($guest, $controller->check($req(['domain' => 'private-placeholder.com', '_request_key' => $key], user: $actor))->getData(true), 'Cross-owner/held record privacy');
 }
 same($before, $reads->calls, 'Reservations never trigger provider lookup or disclose holding state');
-same(1, storefrontDom($guest['html'])->query('//li[@data-domains-result]//*[normalize-space(text()[1])="Test"]')->length, 'Reserved result uses the public selected seller’s Test tag');
+// A transfer check of a name in the customer's own account says so and links to its page; anyone else gets the reserved answer.
+require dirname(__DIR__).'/Domains/routes/owned.php'; app('router')->getRoutes()->refreshNameLookups();
+$transferCheck = static fn (?App\Models\User $actor) => $controller->check($req(['domain' => 'private-placeholder.com', 'mode' => 'transfer', '_request_key' => $key], user: $actor))->getData(true);
+$own = $transferCheck($user); $ownRow = storefrontDom($own['html']);
+same('in_account', $own['status'], 'Own domain transfer check answers In your account');
+same(['In your account', route('domains.domains.show', $domain->id)], [trim($ownRow->query('//*[contains(@class,"domains-result__status")]')->item(0)->textContent),
+    $ownRow->query('//*[contains(@class,"domains-result__action")]//a[normalize-space()="Go to domain"]/@href')->item(0)?->value], 'Own domain transfer links to the domain page');
+same($transferCheck(null), $transferCheck($other), 'Another customer gets the reserved transfer answer, as a guest does');
+same('transfer_refused', $transferCheck($other)['status'], 'Another customer cannot see the holding');
+same($before, $reads->calls, 'Own and reserved transfer checks need no registrar read');
+same(0, storefrontDom($guest['html'])->query('//li[@data-domains-result]//*[normalize-space(text()[1])="Test"]')->length, 'Reserved result follows the all-Test store: no tag of its own');
 // Change only the private holder environment: its existence must not affect a public test label.
 $holdingAccount = Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $tlds[1]->server_id)->firstOrFail();
 $holdingEnvironment = $holdingAccount->environment;

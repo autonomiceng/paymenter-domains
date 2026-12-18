@@ -44,11 +44,16 @@ MoneyReceiptGateway::complete(App\Models\Invoice::findOrFail($op->invoice_id),$k
 same(true,ReceiptReturns::settled($op->fresh()),'The original payment return settled');
 same('Refunded',RequestFacts::for($op->fresh())['invoice_state'],'The staff request reports a full Cancel and refund return');
 $assertRefundedInvoice($op);
-// A two-domain cart: this request's own return covers its own line, so it reads Refunded, not Paid for the whole invoice.
-$second=\Illuminate\Support\Facades\DB::transaction(fn()=>App\Models\InvoiceItem::create(['invoice_id'=>$op->invoice_id,'description'=>'second-cart-placeholder.com','price'=>'12.49','quantity'=>1]));
-expect(Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)App\Models\Invoice::findOrFail($op->invoice_id)->total)>MoneyFacts::returnOf($op->fresh())['minor'],'The cart invoice is larger than this request\'s own return');
-same('Refunded',RequestFacts::for($op->fresh())['invoice_state'],'A cart refund of one domain reports that domain refunded');
-\Illuminate\Support\Facades\DB::transaction(fn()=>$second->delete());
+// A two-domain cart paid once: refunding this domain leaves the other domain's payment, so the invoice stays Paid and
+// the Refund row carries this domain's amount and where it went.
+[$second,$secondPaid]=\Illuminate\Support\Facades\DB::transaction(fn()=>[App\Models\InvoiceItem::create(['invoice_id'=>$op->invoice_id,'description'=>'second-cart-placeholder.com','price'=>'12.49','quantity'=>1]),
+    App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>'12.49','fee'=>'0.00','status'=>'succeeded','transaction_id'=>'synthetic-second-cart'])]);
+$cart=\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project((int)$op->invoice_id);
+expect(array_sum(array_column($cart['receipts'],'gross'))>MoneyFacts::returnOf($op->fresh())['minor'],'The cart payment is larger than this request\'s own return');
+$facts=RequestFacts::for($op->fresh());
+same(['Paid','Refund','Refunded'],[$facts['invoice_state'],$facts['refund_label']??null,$facts['refund']??null],'A cart refund of one domain keeps the invoice Paid and shows the refund on its own row');
+expect(str_contains((string)($facts['refund_sub']??''),'refunded to the original payment'),'The Refund row says where the money went');
+\Illuminate\Support\Facades\DB::transaction(function()use($second,$secondPaid){DB::table('invoice_transactions')->where('id',$secondPaid->id)->delete();$second->delete();});
 $invoice=App\Models\Invoice::findOrFail($op->invoice_id);
 App\Models\InvoiceTransaction::create(['invoice_id'=>$invoice->id,'amount'=>'10.99','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'synthetic-late-invoice']);
 MoneyReceiptGateway::automatic($invoice,'synthetic-late-invoice',1099,'pending');
@@ -57,7 +62,8 @@ Illuminate\Support\Facades\DB::transaction(function()use($op,$clock):void {
     $domain=$op->domain->fresh();$l=Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($domain,released:$domain->reservation_name===null);
     expect(ReceiptReturns::adoptClosed($l['operations']->firstWhere('id',$op->id),$l,$clock->now()),'The later payment has its own retained return');
 });
-same([['refunded','credited'],'Refunded'],[array_column(array_column(ReturnOutcome::of($op->fresh())->active(),1),'state'),RequestFacts::for($op->fresh())['invoice_state']],'A separate later credit preserves the full original payment refund');
+// The later payment went to account credit, not back to the card, so the invoice itself is not refunded.
+same([['refunded','credited'],'Paid'],[array_column(array_column(ReturnOutcome::of($op->fresh())->active(),1),'state'),RequestFacts::for($op->fresh())['invoice_state']],'A separate later credit keeps the original payment refund and the invoice Paid');
 MoneyReceiptGateway::$returns[$key]['state']='review'; // The bank subsequently reports a failed refund.
 MoneyReceiptGateway::credit(App\Models\Invoice::findOrFail($op->invoice_id),$key);
 same(['credited','credited'],array_column(array_column(ReturnOutcome::of($op->fresh())->active(),1),'state'),'A failed original payment refund becomes account credit');

@@ -79,6 +79,8 @@ $transferStore = new class extends \Paymenter\Extensions\Servers\Domains\Service
         foreach ($rows as &$row) { if ($row['tld'] !== 'org') { $row['transfer'] = null; } }
         return array_map(static fn ($row) => [...$row, 'testEnvironment' => false], $rows);
     }
+    // The store mode is its own read; this store sells only Live rows.
+    public function testMode(): bool|string { return false; }
 };
 $transferController = new \Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedTransferController($transferStore);
 $transferPage = static function (string $name) use ($transferController) {

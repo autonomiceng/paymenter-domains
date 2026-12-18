@@ -16,7 +16,7 @@
 @endphp
 <div class="container mt-14"><div class="domains">
 @include('domains::partials.styles')
-<x-domains::customer.head title="Finish setup" :back="[$domain->name, $domain->actions['show']]" :demo="$domain->demo" :test="$domain->testEnvironment" />
+<x-domains::customer.head title="Finish setup" :back="[$domain->name, $domain->actions['show']]" :demo="$domain->demo" :test="$domain->testEnvironment" :store="$storeMode ?? false" />
 @include('domains::partials.notices', ['fieldKeys' => ['nameservers', 'privacy', 'contact']])
 <x-domains::customer.split>
 <x-domains::customer.section id="setup" :padded="true">@include('domains::partials.registration-setup')</x-domains::customer.section>

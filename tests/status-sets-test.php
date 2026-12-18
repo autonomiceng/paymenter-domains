@@ -29,7 +29,7 @@ foreach ([
     'active_no_expiry'=>$pill('Under review','warning','Expiry missing'),
     'expired'=>$pill('Expired','danger',DomainStatus::LATE),
     'grace'=>$pill('Expired','danger',DomainStatus::LATE),
-    'redemption'=>$pill('Redemption','danger',DomainStatus::LATE),
+    'redemption'=>$pill('Redemption','danger',DomainStatus::RESTORE),
     'registration_rejected'=>$pill('Failed','danger','Registration did not finish'),
     'transfer_rejected'=>$pill('Failed','danger','Transfer did not finish'),
     'cancelled'=>$pill('Cancelled','gray'),

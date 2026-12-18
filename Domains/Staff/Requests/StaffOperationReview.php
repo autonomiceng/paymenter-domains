@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalProof;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, ReturnOutcome};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
-use Paymenter\Extensions\Servers\Domains\Services\{FreshTransaction, InvoiceMoney, OperationClaims, OperationFailure, RefundProof};
+use Paymenter\Extensions\Servers\Domains\Services\{ContactProfileHold, FreshTransaction, InvoiceMoney, OperationClaims, OperationFailure, RefundProof};
 /** One-use, actor/action/domain-bound review. All mutation checks run under the writer's locks. */
 final class StaffOperationReview
 {
@@ -106,10 +106,11 @@ final class StaffOperationReview
     {
         if(!$op->isDirty('state')||$op->state!=='held'||$op->safe_code==='staff_review_required'){return;}
         $history=$op->policy['staff_actions']??[];$last=is_array($history)&&$history!==[]?end($history):null;
-        if($history===[]&&in_array($op->action,['register','transfer','renew'],true)&&!isset($op->policy['first_hold'])){$op->policy=[...($op->policy??[]),'first_hold'=>['reason'=>$op->safe_code,'at'=>now()->format(DATE_ATOM)]];return;}
+        $evidence=ContactProfileHold::holdEvidence($op);
+        if($history===[]&&in_array($op->action,['register','transfer','renew'],true)&&!isset($op->policy['first_hold'])){$op->policy=[...($op->policy??[]),'first_hold'=>['reason'=>$op->safe_code,'at'=>now()->format(DATE_ATOM)]+$evidence];return;}
         if(!is_array($last)||($last['action']??null)!=='release'||count($history)>=100){return;}
         $history[]=['action'=>'engine_hold','phase'=>'completed','reason'=>$op->safe_code,'at'=>now()->format(DATE_ATOM),
-            'operation_key'=>$op->operation_key,'generation'=>$op->authority_generation];
+            'operation_key'=>$op->operation_key,'generation'=>$op->authority_generation]+$evidence;
         $op->policy=[...$op->policy,'staff_actions'=>$history];
     }
     public static function liveLease(Operation $op,Clock $clock): bool
