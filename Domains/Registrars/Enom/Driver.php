@@ -368,7 +368,7 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
                 // Expected local admission failures cannot discard proven completion.
             } catch (\DomainException $error) {
                 // RequestContext throws this for a refused provider read.
-                if (!$error instanceof \Paymenter\Extensions\Servers\Domains\Data\ReadFailed) { throw $error; }
+                if (!$error instanceof \Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadFailed) { throw $error; }
             } catch (\RuntimeException $error) {
                 // Keep the request budget failure neutral without hiding programming errors; deadlines are caught above.
                 if ($error::class !== \RuntimeException::class || $error->getMessage() !== \Paymenter\Extensions\Servers\Domains\Data\RequestBudget::EXHAUSTED) { throw $error; }

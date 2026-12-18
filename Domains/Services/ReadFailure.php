@@ -3,7 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol;
-use Paymenter\Extensions\Servers\Domains\Data\{ReadFailed, RequestContext};
+use Paymenter\Extensions\Servers\Domains\Data\RequestContext;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadFailed;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
 /** Closed read diagnostics. Exception messages, account secrets and provider bodies are never stored. */

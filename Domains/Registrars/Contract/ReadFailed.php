@@ -1,7 +1,9 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Data;
+namespace Paymenter\Extensions\Servers\Domains\Registrars\Contract;
+
+use Paymenter\Extensions\Servers\Domains\Data\RequestContext;
 
 /** A failed registrar read with its one fixed cause, never provider text or ids. HoldingReadRetry::reason gives its staff line. */
 final class ReadFailed extends \DomainException

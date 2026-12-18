@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api;
 
-final class RegistrarResult implements \JsonSerializable, \Paymenter\Extensions\Servers\Domains\Contracts\ReadReply
+final class RegistrarResult implements \JsonSerializable
 {
     private readonly \SensitiveParameterValue $payload;
 

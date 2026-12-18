@@ -41,7 +41,7 @@ final class Client
             };
             return $result;
         });
-        $context->requireReadSuccess($result);
+        $context->requireReadSuccess($result->succeeded(), cause: $result->failureCause());
         return $result;
     }
     public function __debugInfo(): array { return ['registrar' => 'namesilo']; }

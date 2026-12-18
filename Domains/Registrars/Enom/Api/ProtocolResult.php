@@ -3,10 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api;
 
-use Paymenter\Extensions\Servers\Domains\Contracts\ReadReply;
-
 /** Internal server-only reply. Raw values require explicit access and never enter diagnostics. */
-final class ProtocolResult implements \JsonSerializable, ReadReply
+final class ProtocolResult implements \JsonSerializable
 {
     private static ?\WeakMap $facts = null;
     public function __construct(public readonly string $status, public readonly ?string $code = null,
@@ -33,6 +31,7 @@ final class ProtocolResult implements \JsonSerializable, ReadReply
         return $value;
     }
     public function succeeded(): bool { return $this->status === 'success'; }
+    /** A failed read's fixed cause (Registrars\Contract\ReadFailed): no reply, a reply we could not use, or Enom's numeric reply code. */
     public function failureCause(): ?string
     {
         return match (true) {
