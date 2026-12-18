@@ -97,6 +97,19 @@ Illuminate\Support\Facades\DB::table('products')->where('id',$product->id)->upda
 $order($name); same('offer_unavailable', end($logger->warnings)[1]['exception_message_key'], 'Withdrawn offer is distinct');
 same($generic, $session->get('domains_notice'), 'A withdrawn offer keeps the general notice');
 Illuminate\Support\Facades\DB::table('products')->where('id',$product->id)->update(['stock'=>null]);
+// A used-up account read budget says to wait a minute, not the general notice: the name had passed its check.
+// The real account read budget, with this minute's reads used up, as the installed runtime reads it.
+app()->instance(Paymenter\Extensions\Servers\Domains\Services\Runtime::class, new Paymenter\Extensions\Servers\Domains\Services\Runtime);
+app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class, new Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($clock));
+foreach (Paymenter\Extensions\Servers\Domains\Models\Account::all() as $account) {
+    Illuminate\Support\Facades\DB::table('domains_read_budgets')->updateOrInsert(['server_id' => $account->server_id],
+        ['account_fingerprint' => $account->account_fingerprint, 'window_at' => (int) $clock->now()->format('U') * 1000000, 'used' => 60, 'leases' => '[]', 'next_api_at' => 0]);
+}
+resetWire(['reply' => $reply]); $session->forget('domains_notice'); $order($name);
+same('We couldn’t recheck this name just now. Wait a minute, then try again.', $session->get('domains_notice'), 'A busy read budget says to wait a minute, then try again');
+same([0, []], [$cart->items()->count(), $GLOBALS['enomWire']['forms']], 'A busy read budget adds nothing and sends no read');
+app()->forgetInstance(Paymenter\Extensions\Servers\Domains\Services\Runtime::class); app()->forgetInstance(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class);
+Illuminate\Support\Facades\DB::table('domains_read_budgets')->delete();
 resetWire(['reply' => $reply]); [$response] = $order($name);
 same(route('cart'), $response->getTargetUrl(), 'Fresh user retry succeeds without widening any limits');
 same(1, $cart->items()->count(), 'Retry adds exactly one native item');

@@ -26,6 +26,8 @@ class CartAdmission
     public const PRICE = 'domains_price';
     public const QUOTED_TOTAL = 'domains_quoted_total';
     public const QUOTE_CHANGED = 'The price changed. Review the updated total and try again.';
+    /** The name passed its check; only the account's reads are used up for this minute (AccountReadBudget). */
+    public const READS_BUSY = 'We couldn’t recheck this name just now. Wait a minute, then try again.';
 
     private ?Order $order = null;
     private array $lines = [];
@@ -38,6 +40,7 @@ class CartAdmission
         foreach ([\App\Events\CartItem\Creating::class, \App\Events\CartItem\Updating::class] as $event) {
             Event::listen($event, function ($e): void {
                 try { $this->prepare($e->cartItem); }
+                catch (ReadDeferred) { throw new \App\Exceptions\DisplayException(self::READS_BUSY); }
                 catch (\DomainException|\InvalidArgumentException $error) {
                     if (!(\Livewire\Livewire::current() instanceof \App\Livewire\Products\Checkout)) { throw $error; }
                     throw new \App\Exceptions\DisplayException('Your domain offer changed or expired. Search again for a current offer.');
