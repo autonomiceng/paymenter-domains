@@ -32,7 +32,7 @@ same([true, false, true], [Row::make('A', Value::state(State::Checking, Reader::
 
 // A trace: tones by reader, staff read the time and customers the date.
 $trace = static fn (Reader $reader): DOMXPath => storefrontDom(Trace::make($reader)->step('Transfer request', State::UnderReview, $at, 'the customer')->step('Invoice #100', State::Unpaid, $at - 60)->toEmbeddedHtml());
-foreach ([[Reader::Staff, ['warn', 'off'], '2026-11-12T17:12:00+00:00', 2.0], [Reader::Customer, ['prog', 'warn'], '2026-11-12', 0.0]] as [$reader, $tones, $datetime, $converted]) {
+foreach ([[Reader::Staff, ['warn', 'prog'], '2026-11-12T17:12:00+00:00', 2.0], [Reader::Customer, ['prog', 'warn'], '2026-11-12', 0.0]] as [$reader, $tones, $datetime, $converted]) {
     $dom = $trace($reader);
     same($tones, array_map(static fn (DOMNode $n): string => $n->nodeValue, iterator_to_array($dom->query('//li[@class="domains-panel-step"]/@data-domains-tone'))), 'Step tones for '.$reader->name);
     same(['Under review', 'Unpaid'], array_map(static fn (DOMNode $n): string => trim($n->nodeValue), iterator_to_array($dom->query('//*[@class="domains-panel-step-w"]'))), 'Step words are the same for both readers');

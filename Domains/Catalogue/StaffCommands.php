@@ -56,7 +56,7 @@ final class StaffCommands
         $this->writer->apply(Edit::republish($b,$t->tld),$this->revision($t,$d));
     }
     /** TLDs one staff save publishes before it answers. Each is one locked write, so hundreds could outrun the request;
-     * the rest go back on sale in the background turn (OfferWork::BATCH a minute). */
+     * the rest publish in the background turn, which takes the TLDs the account sells first (FeedTurn::republish). */
     public const REPUBLISH_NOW = 50;
     /** After an account-wide change made every offer stale, republish at once the TLDs this account sells, the way Edit
      * prices > Save and publish does, so customers keep buying them. The background turn still covers the rest.
@@ -66,20 +66,12 @@ final class StaffCommands
     {
         if(DB::transactionLevel()!==0){throw new \LogicException('Staff commands require the outer writer.');}
         $account=Account::where('server_id',$server)->sole();$b=AccountBindings::binding($account);$failed=[];$done=0;$left=0;
-        $policies=DB::table('domains_sales_policies')->where('server_id',$server)->where('account_fingerprint',$b->fingerprint)->where('registrar_key',$b->registrarKey)
-            ->where(fn($q)=>$q->where('register_enabled',true)->orWhere('transfer_enabled',true))->get()->keyBy('tld');
-        $rows=Tld::where('server_id',$server)->where('account_fingerprint',$b->fingerprint)->where('registrar_key',$b->registrarKey)
-            ->whereIn('tld',$policies->keys())->orderBy('id')->get();
-        foreach($rows as $t){
-            try{
-                $d=OfferState::decode(Account::where('server_id',$server)->sole()->catalogue_defaults);
-                if(!OfferState::sold($b,$t,$d,$policies[$t->tld])){continue;}
-                $revision=$this->revision($t,$d);
-                try{$current=OfferState::equivalent(OfferState::decode($t->catalogue_published_revision),get_object_vars($revision));}catch(\JsonException|\TypeError){$current=false;}
-                if($current){continue;}
-                if($done>=$limit){$left++;continue;}
-                $done++;$this->writer->apply(Edit::republish($b,$t->tld),$revision);
-            }catch(\Throwable $error){
+        $d=OfferState::decode($account->catalogue_defaults);
+        foreach(OfferState::soldBehind($b,$d) as $t){
+            if($done>=$limit){$left++;continue;}
+            $done++;
+            try{$this->writer->apply(Edit::republish($b,$t->tld),$this->revision($t,$d));}
+            catch(\Throwable $error){
                 // One TLD that can't publish must not stop its siblings; it stays pending for the background turn.
                 if(!$error instanceof \DomainException){\Illuminate\Support\Facades\Log::warning('Domains account republish failed.',['tld_id'=>(int)$t->id,'exception_class'=>$error::class]);}
                 $failed[]=$t->tld;

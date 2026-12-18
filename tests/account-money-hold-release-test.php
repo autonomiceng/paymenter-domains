@@ -67,7 +67,7 @@ $box=function(string $html,string $dispute):array {$dom=new DOMDocument;@$dom->l
 $named=fn(Invoice $i)=>AccountMoneyHolds::invoiceName((int)$i->id);
 [$notice,$billRow,$links]=$box($customerPage($staff,$other->id),$row['dispute']);
 expect(str_contains($notice,'Payment on '.$named($original).' was lost to a bank dispute.')&&!str_contains($notice,$named($otherBill)),'The owner page hold names the lost payment once');
-expect($billRow!==null&&str_contains($billRow,'Awaiting payment')&&str_contains($billRow,'billed again on '.$named($otherBill)),'The owner page hold names the bill with its state');
+expect($billRow!==null&&str_contains($billRow,'Unpaid')&&str_contains($billRow,$named($otherBill)),'The owner page hold names the bill with its state');
 expect(array_filter($links,fn($h)=>str_contains($h,'/invoices/'.$otherBill->id))!==[],'The owner page hold links the bill');
 LostHoldGateway::$accountRows[$user->id]=[[...$row,'dispute'=>'stripe:dispute:synthetic_domain']];
 [$notice,$billRow,$links]=$box(Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$op->domain_id])->assertSuccessful()->html(),'stripe:dispute:synthetic_domain');

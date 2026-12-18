@@ -89,7 +89,7 @@ foreach(['credited','refunded'] as $outcome){$case('refund destination '.$outcom
     if($outcome==='credited'){MoneyReceiptGateway::credit(Invoice::findOrFail($op->invoice_id),$a['key']);}
     $refunds->creditRejected($op->id);$saved=$op->fresh();
     $equal(0,\Paymenter\Extensions\Servers\Domains\Money\Returns\ReturnOutcome::of($saved)->pending(),'Destination is checked after the allocation completes');
-    $equal($outcome==='credited'?'Credit added':'Refunded',ReceiptReturns::summary($saved)[0]??null,'The recorded outcome follows the completed allocation: '.$outcome);
+    $equal($outcome==='credited'?'Added to account credit':'Refunded',ReceiptReturns::summary($saved)[0]??null,'The recorded outcome follows the completed allocation: '.$outcome);
 });}
 $case('same key resend',function()use($make,$refunds,$staff,$equal,$balance):void{
     $op=$make('resend');$before=$balance();ReleaseGateway::$beforeSend=true;
@@ -201,7 +201,7 @@ $case('released receipt coverage',function()use($make,$pending,$void,$poll,$obse
     $equal($prefix['begins'],$prefix['takes'],'Each release transaction takes the holding locks once');
     $equal([$minor,$before+$minor,$sends],[$r['minor'],$balance(),MoneyReceiptGateway::$sends],'Release pays only the remaining share without a new card return');
     $equal([0,0],[\Paymenter\Extensions\Servers\Domains\Money\Returns\ReturnOutcome::of($saved)->pending(),\Paymenter\Extensions\Servers\Domains\Money\Returns\ReturnOutcome::of($saved)->completed()],'Release is terminal without a native reversal');
-    $equal('Credit added',ReceiptReturns::summary($saved)[0]??null,'Summary identifies released account credit');
+    $equal('Added to account credit',ReceiptReturns::summary($saved)[0]??null,'Summary identifies released account credit');
     $equal([$a['transaction_id']=>$minor],RefundPayment::lateCredited($saved,InvoiceMoney::project((int)$saved->invoice_id)),'Coverage excludes lost amount');
     $equal($minor,ReceiptReversals::forInvoice(Invoice::findOrFail($op->invoice_id))[0]['domains_credited_minor'],'Staff reversal attributes actual credit to its receipt');
     $equal(null,OperationActions::refundPending($saved,'guard_refused'),'Finished release offers no retry');

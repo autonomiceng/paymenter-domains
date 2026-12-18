@@ -19,7 +19,7 @@ foreach ([
     'active'=>$pill('Active','success'),
     'registration_pending'=>$pill('Pending registration','info'),
     'transfer_pending'=>$pill('Pending transfer','info'),
-    'awaiting_payment'=>$pill('Awaiting payment','info','Invoice not paid'),
+    'awaiting_payment'=>$pill('Unpaid','info','Invoice not paid'),
     'awaiting_code'=>$pill('Action required','warning','Auth code needed'),
     'renewal_off_expiring'=>$pill('Action required','warning','Auto-renew off'),
     'needs_review'=>$pill('Under review','warning'),
@@ -45,10 +45,9 @@ same([[5,'all',false],[3,'active',false],[0,'expired',true],[2,'inactive',false]
     array_map(fn(array $tab)=>array_slice($tab,1),DomainListRow::tabs([''=>5,'active'=>3,'inactive'=>2],'expired',fn(?string $status)=>$status??'all')),'Customer list tabs');
 // 2.2 Registrar request.
 // Only the customer can pay, so staff see a wait, not an action.
-same(['Awaiting payment','Action required','In progress','Under review','Completed','Failed','Cancelled'],array_column(RequestStatus::SET,0),'Request labels');
+same(['Unpaid','Action required','In progress','Under review','Completed','Failed','Cancelled'],array_column(RequestStatus::SET,0),'Request labels');
 same(['info','warning','info','warning','success','danger','gray'],array_column(RequestStatus::SET,1),'Request tones');
 foreach ([
-    'waiting'=>$pill('Awaiting payment','info','Customer has not paid the invoice. Not sent yet.'),
     'queued'=>$pill('In progress','info'), 'pending'=>$pill('In progress','info'),
     'held'=>$pill('Under review','warning','Not sent'),
     'uncertain'=>$pill('Under review','warning','Registrar has not confirmed the result'),
@@ -56,6 +55,8 @@ foreach ([
     'rejected'=>$pill('Failed','danger'),
     'something_new'=>$pill('Under review','warning','Status missing'),
 ] as $state=>$expected) { same($expected,RequestStatus::for($state),'Request state '.$state); }
+// An unpaid request: the word and tone; its explanation is copy.
+same(['Unpaid','info'],array_values(array_intersect_key(RequestStatus::for('waiting'),['label'=>1,'tone'=>1])),'Request state waiting');
 same($pill('Under review','warning',"Not sent: couldn't load the registrar account's settings"),
     RequestStatus::for('held',"couldn't load the registrar account's settings"),'Held reason keeps the real cause');
 same($pill('Failed','danger','Registrar rejected the transfer'),RequestStatus::for('rejected','Registrar rejected the transfer'),'Rejected shows the registrar reason');

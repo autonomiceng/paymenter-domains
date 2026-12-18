@@ -38,7 +38,7 @@ final readonly class NativePresenter
         $ops=$this->boundLines($owner,$invoice);$dtos=$this->services($owner,array_unique(array_map(fn(Operation $op)=>(int)$op->service_id,$ops)));$result=[];
         foreach($ops as $itemId=>$op){$dto=$dtos[(int)$op->service_id]??null;if(!$dto){continue;}
             if($op->action!=='renew'||$invoice->status!=='pending'||($dto->renewNow['invoice']??null)!==route('invoices.show',$invoice)){
-                $dto=new OwnedDomain(...[...get_object_vars($dto),'renewalDue'=>null]);
+                $dto=new OwnedDomain(...[...get_object_vars($dto),'renewalDue'=>null,'renewalPastDue'=>false]);
             }
             $result[$itemId]=$dto;
         }

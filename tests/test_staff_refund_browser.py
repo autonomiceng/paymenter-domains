@@ -140,7 +140,7 @@ def main():
     assert Decimal(refunded['refund']['amount']) == amount and refunded['refund']['to'] == 'account_credit', 'The paid amount is returned'
     assert [(Decimal(a), c) for a, c in refunded_facts['credits']] == [(amount, 'USD')], f'The paid amount returns exactly once: {refunded_facts["credits"]}'
     reloaded = steps['reloaded']['text']
-    assert 'Cancelled' in reloaded and 'Credit added' in reloaded, 'The request page shows the cancelled request and its credit'
+    assert 'Cancelled' in reloaded and 'Added to account credit' in reloaded, 'The request page shows the cancelled request and its credit'
     assert not {'Cancel and refund', 'Retry refund'} & set(steps['reloaded']['menu']), 'A settled refund offers no second refund or retry'
     duplicate = steps['duplicate']
     assert not duplicate['modalOpen'] and duplicate['mounted'] == [] and duplicate['notificationTitles'] == ['This request changed'], f'A second click from an old dialog is answered: {duplicate}'

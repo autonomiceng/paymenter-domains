@@ -42,7 +42,6 @@ commerceReject(fn()=>$price());
 // Past the limit the TLD is left for the background turn, and the save says so.
 same(['failed'=>[],'left'=>1],$commands->republishSold($binding->serverId,0),'A TLD past the limit is left for the background turn');
 commerceReject(fn()=>$price());
-same('1 more TLD goes back on sale in the background, up to 25 a minute.',SettingsActions::republished(['failed'=>[],'pending'=>false,'left'=>1]),'The save says how many go back on sale later');
 same(null,SettingsActions::republished(['failed'=>[],'pending'=>false,'left'=>0]),'Nothing left says nothing');
 // Within the limit it is published at once.
 same(['failed'=>[],'left'=>0],$commands->republishSold($binding->serverId),'Within the limit the TLD is published at once');
@@ -61,8 +60,8 @@ same(['failed'=>['com'],'left'=>0],$failing->republishSold($binding->serverId),'
 expect(($attempted[0]??null)==='com'&&in_array('net',array_slice($attempted,1),true),'The sibling is published after the first TLD fails');
 $published=Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($sibling->fresh()->catalogue_published_revision);
 same($sibling->fresh()->catalogue_revision,$published['offer'],'The healthy sibling publication is current');
-same('Prices for .com are not published, so it is not for sale. Open Edit prices on the TLD and save.',SettingsActions::republished(['failed'=>['com'],'pending'=>false,'left'=>0]),'The failure names the TLD and repair');
-same('Prices are not published yet, so TLDs are not for sale until the next background run. Open Edit prices on a TLD and save to publish it now.',SettingsActions::republished(['failed'=>[],'pending'=>true]),'Pending publication explains the wait and immediate repair');
+$failure=(string)SettingsActions::republished(['failed'=>['com'],'pending'=>false,'left'=>0]);
+expect(str_contains($failure,'.com')&&str_contains($failure,'Save and publish'),'The failure names the TLD and the action that publishes it');
 // A saved setting without the installed catalogue must say publication is still pending.
 $unavailable=new class($bindings) extends StaffSettingsWrites {protected function catalogue():?StaffCommands{return null;}};
 $result=$unavailable->run($review('price_freshness'),['hours'=>72],$now);

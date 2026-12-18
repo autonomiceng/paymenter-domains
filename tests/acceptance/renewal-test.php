@@ -80,13 +80,34 @@ $scenario('Scheduled Auto Pay settles the renewal once and fulfills the paid inv
 });
 
 $scenario('An unpaid scheduled renewal stays payable past due and cancels at expiry', static function () use (
-    $holding, $issueRenewal, $http, $outcome, $tick
+    $holding, $issueRenewal, $http, $outcome, $tick, $staff
 ): void {
     [$user, , $name, $page, $expiry] = $holding('unpaid-renewal-placeholder');
     $invoice = $issueRenewal($user, $page, $expiry);
+    // One past-due rule on a Pacific install: not past due at 5 PM on the due day for the customer or staff, past due the next day.
+    $zone = date_default_timezone_get(); date_default_timezone_set('America/Los_Angeles'); config(['app.timezone' => 'America/Los_Angeles']);
+    $day = $invoice->fresh()->due_at->format('Y-m-d'); $domain = \Paymenter\Extensions\Servers\Domains\Models\Domain::where('domain', $name)->sole();
+    $clock = app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class);
+    foreach (['17:00' => [0, false], '00:30' => [1, true]] as $time => [$days, $past]) {
+        $at = (new DateTimeImmutable($day.' '.$time, new DateTimeZone('America/Los_Angeles')))->modify('+'.$days.' days');
+        app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class, new class($at) implements \Paymenter\Extensions\Servers\Domains\Contracts\Clock {
+            public function __construct(private DateTimeImmutable $at) {} public function now(): DateTimeImmutable { return $this->at; } });
+        $customer = app()->build(\Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::class)->present($domain->fresh());
+        same([$day, $past], [$customer->renewalDue, $customer->renewalPastDue], 'Customer past due at '.$at->format(DATE_ATOM));
+        Illuminate\Support\Facades\Auth::setUser($staff);
+        same(\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::due($day, $past), \Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($domain->fresh())['Next invoice']['value'] ?? null, 'Staff past due at '.$at->format(DATE_ATOM));
+    }
+    app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class, $clock); date_default_timezone_set($zone); config(['app.timezone' => $zone]);
     $tick($invoice->due_at->toImmutable()->addDay()->format(DATE_ATOM));
     same(['active', 'pending', 0.0, 1, 0, 0, $expiry], $outcome($name), 'The unpaid debt remains payable after its due date');
-    $http->asOwner($user)->get($page)->assertOk()->assertSee(route('invoices.show', $invoice));
+    $http->asOwner($user)->get($page)->assertOk()->assertSee(route('invoices.show', $invoice))
+        ->assertSee('Due '.\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::day($invoice->due_at).', past due');
+    // Past due belongs to the renewal invoice's line only: the same domain's registration line carries no due date and no past due.
+    $presenter = app(\Paymenter\Extensions\Servers\Domains\Services\NativePresenter::class);
+    $registration = Invoice::whereBelongsTo($user)->where('id', '!=', $invoice->id)->oldest('id')->firstOrFail();
+    $lines = $presenter->invoice($user, $registration->id);
+    same([[null, false]], array_values(array_map(fn ($dto) => [$dto->renewalDue, $dto->renewalPastDue], $lines)), 'Another invoice line clears past due with the due date');
+    same([[$invoice->fresh()->due_at->format('Y-m-d'), true]], array_values(array_map(fn ($dto) => [$dto->renewalDue, $dto->renewalPastDue], $presenter->invoice($user, $invoice->id))), 'The pending renewal line keeps its due date and past due');
     $tick((new DateTimeImmutable($expiry))->modify('+1 day')->format(DATE_ATOM));
     same('cancelled', $invoice->fresh()->status, 'The same invoice retires after registrar expiry');
     same(['active', 'cancelled', 0.0, 1, 0, 0, $expiry], $outcome($name), 'An unpaid renewal spends and returns nothing');

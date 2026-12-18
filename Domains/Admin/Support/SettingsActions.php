@@ -411,7 +411,7 @@ final class SettingsActions
                         $r=new Review((int)Auth::id(),$server,$tld,$default?'remove_override':$name,(string)($data[$default?'default_key':'review_key']??''),trim((string)($data['reason']??'')));
                         $summary=app(StaffSettingsWrites::class)->run($r,$data);$account=Account::where('server_id',$server)->first();
                         Notification::make()->status(($summary['audit_failed']??false)||($summary['failed']??[])!==[]||($summary['pending']??false)?'warning':'success')->title(self::savedTitle($name,$summary,$account,$setup))
-                            ->body(match($name){'processing'=>self::republished($summary),'default_pricing'=>self::published($summary),
+                            ->body(match($name){'default_pricing'=>self::published($summary),
                                 'enroll_sandbox'=>'NameSilo accepted the key. Orders are paused and no TLDs are chosen yet.',
                                 'call_limits'=>'Further calls wait while usage is at or above a limit.',default=>null})->send();
                         if($name==='processing'){$livewire->redirect(\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::getUrl(['account'=>$server]));}
@@ -575,13 +575,14 @@ final class SettingsActions
         if($count===0){return 'No TLDs use Default pricing yet.';}
         return $count.' '.($count===1?'TLD uses':'TLDs use').' Default pricing.'.($waiting===[]?'':' Costs are missing for '.\Paymenter\Extensions\Servers\Domains\Presentation\TldNames::summary($waiting).'. '.(count($waiting)===1?'Its prices stay':'Their prices stay').' the same until current costs are available.');
     }
-    /** Notification text after resuming Orders or changing price freshness: the TLDs whose prices are not on sale yet. */
+    /** Notification text after changing price freshness: the TLDs whose prices are not published yet. Publishing a
+     * price does not take orders while Orders are paused, so the text speaks of prices, not sales. */
     public static function republished(?array $summary): ?string
     {
         $failed=$summary['failed']??[];$left=(int)($summary['left']??0);
-        $later=$left>0?$left.' more '.($left===1?'TLD goes':'TLDs go').' back on sale in the background, up to '.\Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork::BATCH.' a minute.':null;
-        if($failed!==[]){return implode(' ',array_filter(['Prices for '.\Paymenter\Extensions\Servers\Domains\Presentation\TldNames::summary($failed).' are not published, so '.(count($failed)===1?'it is':'they are').' not for sale. Open Edit prices on the TLD and save.',$later]));}
-        return ($summary['pending']??false)?'Prices are not published yet, so TLDs are not for sale until the next background run. Open Edit prices on a TLD and save to publish it now.':$later;
+        $later=$left>0?'Prices for '.$left.' '.($left===1?'TLD':'TLDs').' are waiting to publish. They publish in the background. To publish one now, open Edit prices on the TLD and use Save and publish.':null;
+        if($failed!==[]){return implode(' ',array_filter(['Prices for '.\Paymenter\Extensions\Servers\Domains\Presentation\TldNames::summary($failed).' are not published, so '.(count($failed)===1?'it is':'they are').' not for sale. Open Edit prices on the TLD and use Save and publish.',$later]));}
+        return ($summary['pending']??false)?'Prices are waiting to publish. They publish in the background. To publish one now, open Edit prices on a TLD and use Save and publish.':$later;
     }
     /** Notification text after a Default pricing save. Each account that failed is named. */
     private static function published(array $summary): string

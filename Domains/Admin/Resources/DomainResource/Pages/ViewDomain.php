@@ -110,7 +110,7 @@ class ViewDomain extends RecordDetailPage
     private function departureSuspected(): bool
     { try { return isset($this->record)&&DepartureChecks::suspected($this->getRecord()); } catch (\Illuminate\Contracts\Encryption\DecryptException) { return false; } }
     private function edits(): array { return $this->edits??=DomainEditActions::for($this->getRecord()); }
-    private function headState(): State { return State::tryFrom((string)($this->status()['key']??''))??State::UnderReview; }
+    private function headState(): State { return State::forKey((string)($this->status()['key']??''))??State::UnderReview; }
     private function status(): array { return $this->domainStatus??=DomainDecisions::status($this->getRecord()); }
     private function notice(): ?array { if ($this->notice===false) { $this->notice=DomainNotices::notice($this->getRecord(),$this->familyState()); } return $this->notice; }
     private function facts(?string $shownAlert=null): array
@@ -423,7 +423,7 @@ class ViewDomain extends RecordDetailPage
     private function statusItems(bool $requestLinked): array
     {
         $d=$this->getRecord(); $status=$this->status(); $notice=$this->notice(); $held=$this->edits()['request'];
-        $word=State::tryFrom((string)($status['key']??''))??State::UnderReview;
+        $word=$this->headState();
         $items=[];
         if ($notice!==null) {
             $request=DomainNotices::headRequest($d,$status,$held,$notice);

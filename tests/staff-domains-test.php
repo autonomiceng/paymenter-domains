@@ -226,7 +226,7 @@ same('recheck',RequestFacts::notice($op)['action'],'The unknown transfer offers 
 expect(!isset(RequestFacts::for($op)['registrar_refund']),'Registrar refund shows only once the request failed or was cancelled');
 $op->state='rejected'; $facts=RequestFacts::for($op);
 same('Ask NameSilo support for a refund',$facts['registrar_refund'],'NameSilo manual refund indicator');
-same('Refund needs a check',$facts['refund'],'An unreadable credit marker requires a payment check');
+same('Refund needs review',$facts['refund'],'An unreadable credit marker requires a payment check');
 expect($facts['refund_sub']!==Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::REVIEW[1],'Staff never see the customer support text on an unreadable credit marker');
 expect(!str_contains($facts['registrar_refund'],'credit'),'Registrar refund does not duplicate customer-credit wording');
 $op->state='rejected'; $op->safe_code='transfer_code_timeout';

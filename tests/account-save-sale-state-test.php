@@ -50,15 +50,6 @@ $result=$writes->run($review('price_freshness'),['hours'=>72],$now);
 same([],$result['failed']??null,'A freshness change publishes every TLD the account sells');
 same($before,$price(),'A freshness change keeps .com for sale without a background turn');
 
-// Orders off and back on puts back on sale what the account sold before.
-$writes->run($review('processing'),['enabled'=>false,'confirmed'=>true],$now);
-expect(!$account()->processing_enabled,'Orders paused');
-$result=$writes->run($review('processing'),['enabled'=>true,'confirmed'=>true],$now);
-expect($account()->processing_enabled,'Orders resumed');
-same([],$result['failed']??null,'Resuming Orders publishes every TLD the account sells');
-same($before,$price(),'Resuming Orders keeps .com for sale without a background turn');
-same('Active',$staff(fn()=>RegistrarFacts::status($server,$account()))['label'],'After resuming, the account reads Active again');
-
 // With every sold offer waiting for publication, the account names the cause and the fix.
 DB::table('domains_tlds')->where('id',$com->id)->increment('catalogue_revision');
 commerceReject(fn()=>$price());
@@ -80,5 +71,39 @@ expect(!str_contains($html,'<td>Not sold'),'The preview does not say Not sold fo
 $commands->publish($com->id);
 same($before,$price(),'Save and publish restores .com');
 same('Active',$staff(fn()=>RegistrarFacts::status($server,$account()))['label'],'The account reads Active once it sells again');
+// Orders off and back on changes only whether orders are taken. Every TLD the account sold stays published, so one
+// more than a single save republishes, behind more unsold price-list rows than one background turn takes, is on sale
+// as soon as Orders resume.
+$clone=static function(string $tld,bool $sold)use($com,$binding,$commands):void {
+    $t=$com->fresh()->replicate();$t->tld=$tld;$t->save();
+    foreach(Paymenter\Extensions\Servers\Domains\Models\Price::where('server_id',$binding->serverId)->where('tld','com')->get() as $cost){$copy=$cost->replicate();$copy->tld=$tld;$copy->save();}
+    if(!$sold){return;}
+    $policy=Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->sole()->replicate();$policy->tld=$tld;
+    Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::withPolicyWrite(static fn()=>$policy->save());
+    $commands->publish($t->id);
+};
+for($i=0;$i<=Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork::BATCH;$i++){$clone('unsold'.chr(97+intdiv($i,26)).chr(97+$i%26),false);}
+for($i=0;$i<StaffCommands::REPUBLISH_NOW;$i++){$clone($last='sold'.chr(97+intdiv($i,26)).chr(97+$i%26),true);}
+$lastPrice=static fn()=>$storefront->offer($last,'register',1)['price'];
+same($before,$lastPrice(),'The last sold TLD is on sale before the pause');
+$writes->run($review('processing'),['enabled'=>false,'confirmed'=>true],$now);
+expect(!$account()->processing_enabled,'Orders paused');
+commerceReject(fn()=>$price());
+$result=$writes->run($review('processing'),['enabled'=>true,'confirmed'=>true],$now);
+expect($account()->processing_enabled,'Orders resumed');
+same($before,$lastPrice(),'Resuming Orders keeps every sold TLD for sale without a background turn');
+same($before,$price(),'Resuming Orders keeps .com for sale');
+same(null,$result,'Resuming Orders leaves nothing to republish');
+same('Active',$staff(fn()=>RegistrarFacts::status($server,$account()))['label'],'After resuming, the account reads Active again');
+
+// A freshness change publishes what one save can. The background turn takes the sold TLD left over before any
+// unsold row, so it is published after one turn.
+$result=$writes->run($review('price_freshness'),['hours'=>96],$now);
+same(['failed'=>[],'pending'=>false,'left'=>1],$result,'A freshness change leaves the sold TLD past the limit for the background turn');
+commerceReject(fn()=>$lastPrice());
+$worker=new Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork($ports->writer(),$clock,new Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($clock,25),
+    static fn()=>throw new LogicException('Republication must not resolve a provider.'),static fn()=>throw new LogicException('Republication must not request provider allowance.'));
+$worker->accountTurn($binding->serverId);
+same($before,$lastPrice(),'One background turn publishes the sold TLD before the unsold rows ahead of it');
 $nativeSuccessful=true;
 echo "Account save sale state: ok\n";

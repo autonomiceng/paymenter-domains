@@ -102,7 +102,7 @@ final class DomainHistory
                         // The return is timed when its money moved, automatic returns included.
                         $moved=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReturnOutcome::of($op,$original)->movedAt();
                         $rows[]=['__key'=>'refund-'.$op->id,'__request'=>$op->id,'__order'=>103,'time'=>$moved===null?null:(new \DateTimeImmutable())->setTimestamp($moved),
-                            'event'=>$summary[0]??'Credit added','sub'=>$limit,'status'=>null,'by'=>'System'];
+                            'event'=>$summary[0]??'Added to account credit','sub'=>$limit,'status'=>null,'by'=>'System'];
                     }
                 }
             } catch (\Throwable) { /* Unreadable payment evidence cannot hide the retained request history. */ }

@@ -164,7 +164,7 @@ final class DomainPage
         $due = $d->renewalDue ?? $d->renewalInvoice['due'] ?? null;
         if ($state === null && ($d->renewal !== 'On' || $d->setupPending || self::rejected($d))) { return null; }
         return match (true) {
-            $state === 'pending' => ['value' => $due ? ($d->earlyRenewal ? RequestStatus::earlyRenewal($due) : 'Due '.StaffTime::day($due)) : 'Due',
+            $state === 'pending' => ['value' => $due ? ($d->earlyRenewal ? RequestStatus::earlyRenewal($due) : StaffTime::due($due, $d->renewalPastDue)) : 'Due',
                 ...(($d->renewNow['declined'] ?? false) ? ['note' => self::DECLINED] : []), 'action' => isset($d->renewNow['invoice']) ? ['label' => 'Pay invoice', 'url' => $d->renewNow['invoice']] : null],
             $state === 'paid' => ['label' => self::PAID_LABEL, 'value' => self::INVOICE['paid'], ...(($goes = $d->renewNow['goes'] ?? $d->renewalInvoice['goes'] ?? null) ? ['note' => RenewalRepeatWait::GOES, 'at' => $goes] : [])],
             $state === 'closed' => ['value' => self::INVOICE['closed'], 'action' => $contact],

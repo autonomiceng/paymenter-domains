@@ -281,11 +281,8 @@ final class AccountBindings
             $server=$this->server($serverId, true);
             $account = Account::where('server_id', $serverId)->lockForUpdate()->firstOrFail();
             if ($enabled) { $acceptance?->__invoke($server,$account);$this->configuration($account, true,$server); }
-            if ($enabled && !$account->processing_enabled) {
-                // Paused publication withdraws native USD rows. Let bounded local work restore them.
-                DB::table('domains_tlds')->where('server_id', $serverId)
-                    ->increment('catalogue_revision');
-            }
+            // Orders on or off changes only whether orders are taken. Published prices stay current, so what the
+            // account sold before a pause is on sale again as soon as Orders resume (requireOfferAccount refuses meanwhile).
             $account->processing_enabled = $enabled; Account::withVerifiedBindingWrite(static fn () => $account->save());
         });
     }

@@ -43,7 +43,9 @@ One word list for every page. Customers and staff see the same word for the same
 | Live account ID | account fingerprint |
 | Resolver IP address | bootstrap IP |
 | Saved payment method | saved card, saved method |
-| Unpaid | outstanding, awaiting funds (Awaiting payment is the request status) |
+| Unpaid | outstanding, awaiting funds, Awaiting payment, Not paid (Past due sits beside a passed due date) |
+| Added to account credit | Credit added |
+| Refund approved (the staff approval only) | Credit approved |
 | Sample data | demo data, synthetic data |
 | Your site admin | a support ticket (when staff can't fix it themselves) |
 

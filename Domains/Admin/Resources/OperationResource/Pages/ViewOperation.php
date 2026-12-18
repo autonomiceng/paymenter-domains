@@ -258,7 +258,7 @@ class ViewOperation extends RecordDetailPage
             $line=null;
         } elseif (!$notice) {
             if ($lead) { $line='Ask '.PaidUncertainty::registrar($op).' support to check this unconfirmed order.'; }
-            elseif ($state===State::AwaitingPayment && $op->safe_code===null && ($day=Fact::day(RenewalCycles::early($op)))) {
+            elseif ($state===State::Unpaid && $op->safe_code===null && ($day=Fact::day(RenewalCycles::early($op)))) {
                 $review[]=Row::make('Due',Value::fact($day));
             } elseif (!$checks) { $line=RequestFacts::detailReason($op,$reason,$this->history!==null); }
         }

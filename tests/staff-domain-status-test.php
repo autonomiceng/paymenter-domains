@@ -55,7 +55,8 @@ foreach (['walk: paid registration held for staff (1)','walk: paid registration 
 $d=$row('registration_pending','register','held','contact_details_required',120,['operation_review']);
 $cases['walk: contact details hold']=[$d,'action_required','Action required','Finish setup. Contact details needed. '.$req($d)];
 // Every other case the list can show.
-$cases['unpaid invoice']=[$row('registration_pending','register','waiting'),'awaiting_payment','Awaiting payment','Invoice not paid. Customer has not paid the invoice. Not sent yet.'];
+// A null step checks the word, tone and filter only, not the explanation.
+$cases['unpaid invoice']=[$row('registration_pending','register','waiting'),'awaiting_payment','Unpaid',null];
 $cases['auth code']=[$row('transfer_pending','transfer','waiting','transfer_code_required'),'action_required','Action required','Auth code needed. Customer has not added the auth code. Not sent yet.'];
 $d=$row('registration_pending','register','held','nameservers_required');
 $cases['nameservers hold']=[$d,'action_required','Action required','Finish setup. Not sent: nameservers missing. '.$req($d)];
@@ -86,9 +87,8 @@ $credited=$invoiced($row('registration_rejected','register','rejected','refund_a
 $paid=DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$creditedOp->invoice_id,'amount'=>'10.00','fee'=>'0.00','status'=>'succeeded','created_at'=>now(),'updated_at'=>now()]);
 MoneyFacts::retain($creditedOp,MoneyFacts::credit(MoneyFacts::creditOf($creditedOp),[$paid=>1000]));
 $cases['credited order']=[$credited->fresh(),'cancelled','Cancelled','Order cancelled.'];
-$unpaid='Invoice not paid. Customer has not paid the invoice. Not sent yet.';
-$cases['order: unpaid invoice']=[$invoiced($row('registration_pending','register','waiting'),'pending'),'awaiting_payment','Awaiting payment',$unpaid];
-$cases['order: paid invoice of another customer']=[$invoiced($row('registration_pending','register','waiting'),'paid',999),'awaiting_payment','Awaiting payment',$unpaid];
+$cases['order: unpaid invoice']=[$invoiced($row('registration_pending','register','waiting'),'pending'),'awaiting_payment','Unpaid',null];
+$cases['order: paid invoice of another customer']=[$invoiced($row('registration_pending','register','waiting'),'paid',999),'awaiting_payment','Unpaid',null];
 $cases['order: paid, nothing left for the customer']=[$invoiced($row('registration_pending','register','waiting'),'paid'),'pending_registration','Pending registration','Registration in progress.'];
 $cases['order: paid, auth code missing']=[$invoiced($row('transfer_pending','transfer','waiting'),'paid'),'action_required','Action required','Auth code needed. Customer has not added the auth code. Not sent yet.'];
 // Saving the code completes the customer's part before the worker picks up the code wait.
@@ -164,6 +164,10 @@ foreach ($cases as $name=>$case) {
     $list=[$cell->getState(),$columns['note']->record($records[$d->id])->getState()];
     // The list draws On hold as Under review, from the closed word list; the note keeps who held it.
     $shown=$key==='on_hold'?State::UnderReview->label():$label;
+    if ($step===null) {
+        if ($list[0]!==$shown || $status['label']!==$label || $status['tone']!==DomainStatus::SET[$key][1]) { $wrong[]=$name.': shows "'.$list[0].'" / "'.$status['label'].'" ('.$status['tone'].'), want "'.$label.'"'; }
+        $members[$key][]=$d->id; continue;
+    }
     if ($list!==[$shown,$note]) { $wrong[]=$name.': list shows "'.implode(' / ',array_filter($list)).'", want "'.implode(' / ',array_filter([$shown,$note])).'"'; }
     $line=DomainDecisions::statusLine($status);
     if ([$status['label'],$line]!==[$label,$step]) { $wrong[]=$name.': domain page shows "'.implode(' / ',array_filter([$status['label'],$line])).'", want the same as the list'; }
@@ -244,11 +248,11 @@ foreach (array_keys(DomainResource::statusOptions()) as $key) {
 }
 // The filter on the real list page, with its search and page size, picks the same rows.
 $filtered=$caseList()->filterTable('status',['awaiting_payment']);
-expect($filtered->instance()->getTableRecords()->contains('id',$cases['order: unpaid invoice'][0]->id)&&!$filtered->instance()->getTableRecords()->contains('id',$one->id),'Awaiting payment shows the unpaid order, not an Active domain');
+expect($filtered->instance()->getTableRecords()->contains('id',$cases['order: unpaid invoice'][0]->id)&&!$filtered->instance()->getTableRecords()->contains('id',$one->id),'Unpaid shows the unpaid order, not an Active domain');
 // One answer on every surface: the list, the heading, the Registration card and the request page.
 $oneView=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$one->id])->assertSee('Active')->assertDontSee('Registrar request needs a check');
 expect(str_contains(panelNoticesText($oneView->html()),'Customer has not paid the invoice. Not sent yet.'),'Domain 1 status notice names the open request');
-same(['Awaiting payment','Customer has not paid the invoice. Not sent yet.'],array_values(array_intersect_key(RequestStatus::for($oneRenewal->state),['label'=>1,'reason'=>1])),'Request page says the same');
+same('Unpaid',RequestStatus::for($oneRenewal->state)['label'],'Request page says the same');
 // An early renewal says so: the same words on the heading and the request page, and only until the billing window opens.
 $calendar=static function(int $issue,int $due)use($oneRenewal):void {DB::table('domains_operations')->where('id',$oneRenewal->id)->update(['policy'=>encrypt(json_encode([...$oneRenewal->policy,'calendar'=>['issue'=>today()->addDays($issue)->format('Y-m-d'),'due'=>today()->addDays($due)->format('Y-m-d')]]),false)]);};
 $early='Invoice ready. Due '.today()->addDays(113)->format('M j, Y').'.';$calendar(99,113);

@@ -13,7 +13,7 @@ final class ReceiptReturns
 {
     private const CLOSED_ALLOCATION = 'excess', REFUND_INCREMENT = 'refund'; // Gateway owns excess; Domains owns the refund increment.
     /** Title and customer words for a retained return that needs a person to check it. */
-    public const REVIEW=['Refund needs a check','Our team is checking the payment return. Contact support with the invoice number.'];
+    public const REVIEW=['Refund needs review','Our team is checking the payment return. Contact support with the invoice number.'];
     /** Staff words for a recorded return with no card share and no credit; customers read it as under review. */
     public const ZERO=['No credit added','Nothing was left on the payment to return.'];
     /** One money decision that may reserve a card return. A share needing its receipt owner rolls back the first locked decision.
@@ -217,7 +217,8 @@ final class ReceiptReturns
     /** Inside close(): the allocations just reserved read back from the owner's current ledger by exact key and amount. */
     private static function requireLedger(Operation $op,array $l): void
     { InvoiceMoney::lockedRecord($l,(int)$op->invoice_id,Operation::where('invoice_id',$op->invoice_id)->orderBy('id')->get()); }
-    /** The return's state and recorded amounts from the one outcome read: review, zero, processing, refunded, credited or
+    /** The return's state and recorded amounts from the one outcome read: review, zero, pending, sent (the gateway has the
+     * refund reference), refunded, credited or
      * returned (both). Null without an original-payment return. @return ?array{0:string,1:int,2:int} [state, card, credit] */
     public static function status(Operation $op,?array $money=null): ?array
     {
@@ -231,7 +232,7 @@ final class ReceiptReturns
         return [match(true){
             !$states&&$credit===0=>'zero',
             in_array('review',$states,true)=>'review',
-            (bool)array_diff($states,['refunded','credited'])=>'processing',
+            (bool)array_diff($states,['refunded','credited'])=>$outcome->sent()?'sent':'pending',
             // Words that say the return is account credit are wrong once a lost dispute removed credit from this order's receipt.
             $credit>0&&DisputeRecoveries::creditRemoved($op,$money)=>'review',
             $card>0&&$credit>0=>'returned',$card>0=>'refunded',default=>'credited'},$card,$credit];
@@ -242,8 +243,9 @@ final class ReceiptReturns
     {
         [$state,$card,$credit]=$status??[null,0,0];$refunded=MoneyDisplay::charge($card).' refunded to the original payment';
         return match($state){null=>null,'review'=>self::REVIEW,'zero'=>self::ZERO,
-            'processing'=>['Refund processing','The refund is not finished yet. We check its progress automatically.'],
-            'returned'=>['Money returned',$refunded.' and '.self::credited($credit)],'refunded'=>['Refunded',$refunded.'.'],'credited'=>['Credit added',self::credited($credit)]};
+            'pending'=>['Refund pending','The refund is not finished yet. We check its progress automatically.'],
+            'sent'=>['Refund sent','The payment provider has the refund. We check its progress automatically.'],
+            'returned'=>['Money returned',$refunded.' and '.self::credited($credit)],'refunded'=>['Refunded',$refunded.'.'],'credited'=>['Added to account credit',self::credited($credit)]};
     }
     /** The customer's summary: a recorded zero return has no customer words, so the page keeps it under review. */
     public static function customerSummary(Operation $op,?array $money=null): ?array { $s=self::summary($op,$money);return $s===self::ZERO?null:$s; }

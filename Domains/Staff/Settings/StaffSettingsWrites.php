@@ -41,8 +41,8 @@ class StaffSettingsWrites
     {return self::workerBlocker() ?? (app(RuntimePorts::class)->accepted($account) ? null : 'The order runtime is not ready for this account. See Site setup in System checks.');}
     public function connectionAvailable(?string $registrar=null): bool
     {return $this->allowInjectedProbes&&($registrar===null||$this->bindings->hasRegistrar($registrar));}
-    /** Returns the publish summary for a default pricing change, or the TLDs left unpublished after resuming Orders or
-     * changing price freshness, otherwise null. */
+    /** Returns the publish summary for a default pricing change, or the TLDs left unpublished after changing price
+     * freshness, otherwise null. */
     public function run(StaffSettingsReview $r,#[\SensitiveParameter] array $data,?\DateTimeImmutable $now=null): ?array
     {
         if(in_array($r->action,\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::ACTIONS,true)){return ($this->catalogue() ?? throw new \DomainException(FreshInstallation::MESSAGE))->run($r,$data);}
@@ -58,8 +58,7 @@ class StaffSettingsWrites
         $now??=$clock->now();$r->input($data);
         if($r->action==='enom_answer'){RegistrarAnswers::record($r,$data,$now);return null;}
         if($r->action==='late_renewal'){EnomLateRenewal::review($r,$data);return null;}
-        // Going live turns Orders on when they were off, which makes every offer stale, as resuming Orders does.
-        if($r->action==='activate'){return EnomLiveActivation::review($r,$data)?$this->republishSold($r->serverId):null;}
+        if($r->action==='activate'){EnomLiveActivation::review($r,$data);return null;}
         if(preg_match('/^(?:test|live)_(management|renewal|transfer)$/D',$r->action,$switch)){
             $binding=AccountBindings::binding(Account::where('server_id',$r->serverId)->sole());
             RegistrarRegistry::settings($binding)->review($switch[1],$r,$data);return null;
@@ -95,8 +94,7 @@ class StaffSettingsWrites
                     $this->bindings->requireReadableLocked($server,$account);
                 });
             });
-            // Resuming made every offer stale. What the account sold before the pause goes back on sale now.
-            return $enabled?$this->republishSold($r->serverId):null;
+            return null;
         }
         if($r->action==='history'&&($data['accept']??false)===true){
             $a=Account::where('server_id',$r->serverId)->firstOrFail();$binding=AccountBindings::binding($a);

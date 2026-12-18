@@ -30,7 +30,7 @@ $cases=[
     'adoption'=>[['adopt.pending'],[],'adoption_pending','Under review','Import not confirmed'],
     'processing'=>[['domain.processing'],[],'registration_pending','Pending registration',null],
     'setup'=>[['domain.processing'],[],'setup_required','Action required','Finish setup'],
-    'payment'=>[['domain.awaiting_payment'],[],'awaiting_payment','Awaiting payment','Invoice not paid'],
+    'payment'=>[['domain.awaiting_payment'],[],'awaiting_payment','Unpaid','Invoice not paid'],
     'review'=>[['domain.review'],[],'needs_review','Under review',null],
     'failed'=>[['domain.review'],[],'registration_rejected','Failed','Registration did not finish'],
     // A managed domain's nameserver change is a notice on its page, not its status.
