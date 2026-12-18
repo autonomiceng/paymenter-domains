@@ -1,9 +1,11 @@
 """Build the PHP 8.4 image and run a suite inside the caller's Linux cgroup."""
 from contextlib import contextmanager
+import fcntl
 import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -75,12 +77,9 @@ def image_container(image):
         subprocess.run(['docker', 'rm', '-v', cid], check=True, stdout=subprocess.DEVNULL, env=host_environment())
 
 
-@contextmanager
-def image_root(bundle):
-    image = image_id()
-    root = bundle/'rootfs'
+def extract_image(image, root):
+    root.mkdir()
     with image_container(image) as cid:
-        root.mkdir()
         with subprocess.Popen(['docker', 'export', cid], stdout=subprocess.PIPE, env=host_environment()) as export:
             try:
                 subprocess.run(['tar', '--no-same-owner', '--exclude=dev/*', '-xf', '-', '-C', str(root)],
@@ -89,6 +88,32 @@ def image_root(bundle):
                 export.stdout.close()
             if export.wait():
                 raise RuntimeError('PHP suite image export failed.')
+
+
+@contextmanager
+def image_root(bundle):
+    image = image_id()
+    root = bundle/'rootfs'
+    cache = Path(os.environ.get('XDG_CACHE_HOME') or Path.home()/'.cache').resolve()/'domains-php-suite'
+    cache.mkdir(mode=0o700, parents=True, exist_ok=True)
+    extracted = cache/('image-'+hashlib.sha256(image.encode()).hexdigest())
+    # Protect publication and copying from a concurrent run replacing the cached image.
+    with (cache/'lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        for abandoned in cache.glob('extract-*'):
+            shutil.rmtree(abandoned)
+        if not extracted.is_dir():
+            with tempfile.TemporaryDirectory(prefix='extract-', dir=cache) as directory:
+                pending = Path(directory)/'rootfs'
+                extract_image(image, pending)
+                pending.rename(extracted)
+            for old in cache.glob('image-*'):
+                if old != extracted:
+                    shutil.rmtree(old)
+        # runc creates mount targets in the bundle before mounting the root read-only.
+        # Copy the directory tree and share file inodes when both paths are on the same filesystem.
+        copy = '--link' if extracted.stat().st_dev == bundle.stat().st_dev else '--reflink=auto'
+        subprocess.run(['cp', '-a', copy, '--', str(extracted), str(root)], check=True, env=host_environment())
     yield root, image
 
 

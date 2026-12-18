@@ -57,8 +57,11 @@ saved, or one they saved themselves. A slow or unusable cache, or a failed save,
 Execution requires Linux cgroup v2, rootless runc, user namespaces, GNU tar and a delegated
 memory scope. Direct invocation can request a 2 GiB, zero-swap systemd user scope.
 
-Each invocation exports the image by immutable ID into a temporary directory and starts one
-OCI container under the admitted controller. Tests share read-only PHP and vendor files.
+Each invocation inspects the image ID and reuses a host-local read-only extraction for that ID.
+On a cache miss, the runner extracts the image to a temporary directory and publishes it by
+renaming the completed directory. The cache lives in `domains-php-suite` under `$XDG_CACHE_HOME`
+or `~/.cache`. Each invocation starts one OCI container under the admitted controller with its
+own mount targets and a read-only root filesystem. Tests share read-only PHP and vendor files.
 Each native case receives its own application and database. The runner reaps each process
 tree and records file limits, peak memory and exit status. Each suite image receipt records
 the image ID, checkout tree, PHP version and installed Debian PHP package versions. Reuse
