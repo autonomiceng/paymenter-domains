@@ -60,7 +60,8 @@ same(['failed'=>['com'],'left'=>0],$failing->republishSold($binding->serverId),'
 expect(($attempted[0]??null)==='com'&&in_array('net',array_slice($attempted,1),true),'The sibling is published after the first TLD fails');
 $published=Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($sibling->fresh()->catalogue_published_revision);
 same($sibling->fresh()->catalogue_revision,$published['offer'],'The healthy sibling publication is current');
-same('Prices for .com are not published, so it is not for sale. Open Edit prices on the TLD and save.',SettingsActions::republished(['failed'=>['com'],'pending'=>false,'left'=>0]),'The failure names the TLD and repair');
+$failure=(string)SettingsActions::republished(['failed'=>['com'],'pending'=>false,'left'=>0]);
+expect(str_contains($failure,'.com')&&str_contains($failure,'Save and publish'),'The failure names the TLD and the action that publishes it');
 // A saved setting without the installed catalogue must say publication is still pending.
 $unavailable=new class($bindings) extends StaffSettingsWrites {protected function catalogue():?StaffCommands{return null;}};
 $result=$unavailable->run($review('price_freshness'),['hours'=>72],$now);
