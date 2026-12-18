@@ -68,6 +68,7 @@
     "tests/test_runner.py",
     "tests/test_runner_installed_phases.py",
     "tests/test_runner_receipts.py",
+    "tests/test_runner_php_image.py",
     "tests/test_lint.py",
     "tests/test_blade_verbatim.py",
     "tests/test_native.py",
