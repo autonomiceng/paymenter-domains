@@ -33,19 +33,25 @@ final class InvoiceProjection
 
     public static function lineAmounts(Invoice $invoice, iterable $peers, int $cashNotes): array
     {
-        $waivedLines = [];
+        $closedLineShares = [];
+        $unwaived = 0;
         foreach ($peers as $op) {
-            $note = self::waiverNote($op, $invoice);
-            if ($note === null) { continue; }
-            if (isset($waivedLines[$op->invoice_item_id])) {
+            $noteId = self::waiverNote($op, $invoice);
+            $policy = $op->policy ?? [];
+            $retained = array_key_exists(InvoiceMoney::CLOSED_LINE_ENTITLEMENT, $policy);
+            if ($noteId === null && !$retained) { continue; }
+            if (isset($closedLineShares[$op->invoice_item_id])) {
                 throw new OperationRefused(OperationFailure::PaymentReview, 'The domain line already has a credit note. Review the earlier request before returning payment.');
             }
-            $waivedLines[$op->invoice_item_id] = $note;
+            $waiver = $noteId === null ? 0 : -PricingRule::minor($invoice->adjustmentNotes->firstWhere('id', $noteId)->amount);
+            $share = $retained ? $policy[InvoiceMoney::CLOSED_LINE_ENTITLEMENT] : $waiver;
+            if (!is_int($share) || $share < $waiver) { throw InvoiceBalance::unbound(); }
+            $closedLineShares[$op->invoice_item_id] = $share;
+            $unwaived += $share - $waiver;
         }
-        $waivers = $invoice->adjustmentNotes->whereIn('id', $waivedLines)->sum(fn ($note) => -PricingRule::minor($note->amount));
-        $lineBasis = PricingRule::minor($invoice->total) + $cashNotes + $waivers;
-        $lineShares = InvoiceMoney::lineShares($invoice, $lineBasis);
-        return compact('lineBasis', 'lineShares', 'waivedLines');
+        $lineBasis = max(0, PricingRule::minor($invoice->total) + $cashNotes - $unwaived);
+        $lineShares = InvoiceMoney::lineShares($invoice, $lineBasis, array_keys($closedLineShares));
+        return compact('lineBasis', 'lineShares', 'closedLineShares');
     }
 
     public static function cashNotes(array $facts): int

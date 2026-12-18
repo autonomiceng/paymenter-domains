@@ -158,10 +158,7 @@ final class InvoiceBalance
     public static function returnable(array $record, ?int $closingLine = null): int
     {
         $open = $record['T'];
-        if (isset($record['lineShares'])) {
-            $shares = array_diff_key($record['lineShares'], $record['waivedLines']);
-            $open = array_sum($shares) - ($shares[$closingLine] ?? 0);
-        }
+        if (isset($record['lineShares'])) { $open = array_sum($record['lineShares']) - ($record['lineShares'][$closingLine] ?? 0); }
         return $record['invalidDebt'] ? 0 : max(0, $record['held'] - $open);
     }
     /**

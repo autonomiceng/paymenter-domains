@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEvidence;
-use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, CapturedChargeReview, ContactSetup, ManagementEvidence, OwnerSetup,
+use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, CapturedChargeReview, ContactSetup, InvoiceMoney, ManagementEvidence, OwnerSetup,
     RegistrarAnswers};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections;
@@ -27,6 +27,8 @@ final class OperationInvariants
             'missing'=>'decide', 'null'=>'decide', 'retained'=>false],
         'renewal_replacement' => ['actions'=>['renew'], 'owner'=>'RenewalReplacements', 'type'=>'array',
             'missing'=>'unreviewed', 'null'=>'reserved_without_proof', 'retained'=>true],
+        InvoiceMoney::CLOSED_LINE_ENTITLEMENT => ['actions'=>[...self::PURCHASE,'renew','privacy_purchase','privacy_renew'], 'owner'=>'InvoiceMoney', 'type'=>'integer',
+            'missing'=>'use_waiver', 'null'=>'invalid', 'retained'=>true],
         'unpaid_retirement.notice' => ['actions'=>self::PURCHASE, 'owner'=>'AcquisitionRetirement', 'type'=>'array',
             'missing'=>'no_notice', 'null'=>'no_notice', 'retained'=>true],
         'management.sequence' => ['actions'=>self::PLAN, 'owner'=>'ManagementSequence', 'type'=>'array',
@@ -47,7 +49,7 @@ final class OperationInvariants
         'term', 'invoice_id', 'invoice_item_id', 'operation_key', 'funding_basis', 'authorized_by', 'funding_reason'];
     /** Checkout evidence present once is never changed or removed. */
     private const FROZEN_POLICY = ['native_acquisition_cancelled_at', 'native_acquisition_closure', 'unpaid_retirement', 'price',
-        'seller_revision', 'calendar', 'renewal', 'renewal_auto_pay', 'complimentary', 'management', 'privacy'];
+        'seller_revision', 'calendar', 'renewal', 'renewal_auto_pay', 'complimentary', 'management', 'privacy', InvoiceMoney::CLOSED_LINE_ENTITLEMENT];
     /** Append-only lists and their bounds. */
     private const HISTORY = ['staff_actions' => 100, 'renewal_resumptions' => 20];
 

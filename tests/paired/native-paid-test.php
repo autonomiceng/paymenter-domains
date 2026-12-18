@@ -119,9 +119,12 @@ foreach (['partial-first', 'full-first', 'void-order'] as $case) {
     try { app(Refunds::class)->refundHeld($staff,$op->id,'customer_cancelled'); }
     catch (OperationRefused $e) { $refused = $e->reason; }
     app(Refunds::class)->creditRejected($op->id);app(Refunds::class)->creditRejected($op->id);
+    $op->refresh();
+    same($case === 'void-order' ? null : $line, $op->policy[InvoiceMoney::CLOSED_LINE_ENTITLEMENT] ?? null,
+        'A capped or absent waiver retains the full line entitlement across retries');
     $checks[$case] = [
         PricingRule::minor((string)$user->credits()->sum('amount'))-$before,
-        $op->fresh()->state, $op->fresh()->waiver_note_id !== null,
+        $op->state, $op->waiver_note_id !== null,
         PricingRule::minor($bill->fresh()->total), $bill->adjustmentNotes()->count(), $refused,
     ];
 }

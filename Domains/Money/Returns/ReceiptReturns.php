@@ -119,7 +119,7 @@ final class ReceiptReturns
     {
         if ($op->funding_basis !== 'paid_invoice') { return PricingRule::minor($op->amount); }
         $money ??= InvoiceMoney::project((int)$op->invoice_id);
-        return $money['lineShares'][$op->invoice_item_id] ?? 0;
+        return $money['closedLineShares'][$op->invoice_item_id] ?? $money['lineShares'][$op->invoice_item_id] ?? 0;
     }
 
     /** A completed earlier return does not extinguish the rest of an issued line. */
@@ -306,6 +306,9 @@ final class ReceiptReturns
                         InvoiceMoney::requireDebt($money);
                         if($money['ownerHold']||InvoiceMoney::returnBlocked($money)){return 0;}
                         $minor=min($a['amount_minor'],array_sum(InvoiceMoney::heldFor($money,$a['transaction_id'])));
+                        if (isset($money['closedLineShares'][$op->invoice_item_id])) {
+                            $minor = min($minor, max(0, self::lineDebt($op, $money) - ReturnOutcome::of($op, $money)->returned()));
+                        }
                         AccountCredit::post($l,Posting::voidRelease($op,$a['key'],$a['transaction_id'],$minor));
                         OperationWriter::at($now)->recordMoneyDecision((int)$op->id,OperationWriter::VOID_RELEASE,$a['key'],['allocation'=>$a['key'],'minor'=>$minor]);
                         return $minor;
