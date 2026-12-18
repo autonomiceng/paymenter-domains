@@ -52,7 +52,7 @@ final class ObservationRecords
         }
         $complete=RecordInventory::firstIncomplete($record,legacySave:$capabilities===null)===null;
         if ($capabilities!==null) { $record['last_complete_at']=$complete?$record['at']:($prior['last_complete_at']??null); }
-        if ($complete&&!($families['glue']['read_failed']??false)&&!isset($families['failure_code'])) { unset($p['record_failure'],$p['record_hold'],$p['record_reads']); }
+        if ($complete&&!($families['glue']['read_failed']??false)&&!isset($families['failure_code'])) { unset($p['record_failure'],$p['record_hold'],$p['record_reads']); ReadNotices::clear($d,ReadNotices::RECORDS); }
         $p['records']=$record;
         $d->update(['observation'=>$p]);
     }
@@ -97,7 +97,7 @@ final class ObservationRecords
         $primary=self::held($d)&&self::primaryHold($p['record_hold']);
         if (!$failed&&!$primary) { return; }
         if ($failed) { unset($p['record_failure']); }
-        if ($primary) { unset($p['record_hold']); }
+        if ($primary) { unset($p['record_hold']); ReadNotices::clear($d,ReadNotices::RECORDS); }
         $d->update(['observation'=>$p]);
     }
     /** failPrimary() copies its failure into the hold with the code as the reason; a family hold names a reason of its own. */

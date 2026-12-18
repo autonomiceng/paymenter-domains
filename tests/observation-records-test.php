@@ -20,9 +20,11 @@ same(0,App\Models\Notification::where('user_id',$syncActor->id)->count(),'Queued
 // A closed record gate still refreshes core facts, but cannot promise fresh records.
 $syncInventory=$d->fresh()->observation['records'];$syncIo=[count($state->calls),count($observation->calls)];
 $clock->instant=$clock->now()->modify('+61 seconds');
+staffPanel();$lookupNotice=App\Models\Notification::create(['user_id'=>$syncActor->id,'title'=>"Couldn't sync domain",'body'=>$d->domain,'url'=>route('filament.admin.resources.domains.view',['record'=>$d->id])]);
 $syncJob->handle(new DomainObservation($readBindings,$clock,$budget,$ports,static fn()=>false));
 $syncNotice=App\Models\Notification::where('user_id',$syncActor->id)->latest('id')->firstOrFail();
 same('Records not read',$syncNotice->title,'Closed record gate is not reported as Domain synced');
+expect($lookupNotice->fresh()->read_at!==null,"A lookup with record checks closed marks Couldn't sync domain read");
 same($d->domain.': Record checks are paused or not set up for this registrar account. Check the DNS, nameservers and contacts row on the registrar account page, then use Sync now again.',$syncNotice->body,'Closed gate explains the missing record read and next step');
 same($syncInventory,$d->fresh()->observation['records'],'Closed gate leaves record inventory and timestamp unchanged');
 same($syncIo[0],count($state->calls),'Closed gate makes no record calls');
@@ -119,7 +121,9 @@ $limiter=new class implements \Paymenter\Extensions\Servers\Domains\Contracts\Re
  public function acquire(AccountBinding $b,RequestOrigin $o):string {if(++$this->reads>5){throw new ReadDeferred;}return 'fixture';}
  public function release(AccountBinding $b,RequestOrigin $o,string $token):void {}
 };
+$notices=array_map(static fn(string $title)=>App\Models\Notification::create(['user_id'=>$syncActor->id,'title'=>$title,'body'=>$d->domain,'url'=>route('filament.admin.resources.domains.view',['record'=>$d->id])]),["Couldn't sync domain","Couldn't read all records"]);
 same('read_deferred',(new DomainObservation($readBindings,$clock,$limiter,$ports))->run($d->id,readRecords:true),'Quota defers only record stage');
+same([true,null],[$notices[0]->fresh()->read_at!==null,$notices[1]->fresh()->read_at],'A saved lookup clears its failure notice while the deferred record notice stays unread');
 same('2028-10-18',$d->fresh()->observation['facts']['expiry'],'Successful domain facts saved on record deferral');same($priorInventory,$d->fresh()->observation['records'],'Deferred record stage leaves inventory untouched');
 // A deferred records read reads no records, so a saved failure waits for the next records read.
 ObservationRecords::failPrimary($d->fresh(),$clock->now());$failure=$d->fresh()->observation['record_failure'];$limiter->reads=0;

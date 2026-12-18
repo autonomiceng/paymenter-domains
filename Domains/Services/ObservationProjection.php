@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress;
 use Paymenter\Extensions\Servers\Domains\Data\{DomainSnapshot, NameserverEvidence, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\CorrectionProgress;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationRecords, ReadNotices};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry;
 /** Encrypted facts only. No anchor, operation state, correction closure or financial writer. */
 final class ObservationProjection
@@ -64,7 +64,7 @@ final class ObservationProjection
             ||($facts['owned']??null)!==true||($facts['auto_renew']??null)!==false||!is_string($facts['expiry']??null)
             ||$priorExpiry===null||$d->provider_expires_at===null||substr($facts['expiry'],0,10)===$priorExpiry->format('Y-m-d')
             ||substr($facts['expiry'],0,10)!==$d->provider_expires_at->format('Y-m-d')){return false;}
-        $p['drift']=false;$d->update(['observation'=>$p]);return true;
+        $p['drift']=false;$d->update(['observation'=>$p]);ReadNotices::clear($d,ReadNotices::DRIFT);return true;
     }
     public static function save(Domain $d, ?DomainSnapshot $facts, TransferStatus $transfer, \DateTimeImmutable $now): void
     {
@@ -76,6 +76,8 @@ final class ObservationProjection
             // Drift is diagnostic; confirmed expiry and the billing anchor never follow observations.
             $p['drift']=$facts->owned!==true||$facts->providerAutoRenew!==false
                 || ($facts->expiry!==null&&$d->provider_expires_at!==null&&substr($facts->expiry->value,0,10)!==$d->provider_expires_at->format('Y-m-d'));
+            // An unknown expiry cannot settle an expiry mismatch, so the warning stays unread until a read reports one.
+            if (!$p['drift']&&($facts->expiry!==null||$d->provider_expires_at===null)) { ReadNotices::clear($d,ReadNotices::DRIFT); }
             if ($facts->owned===true&&!$p['drift']&&isset($p['followup'])&&$p['followup']['generation']===$d->authority_generation&&$p['followup']['reads']<3) {
                 $p['followup']['reads']++; $p['followup']['state']=$p['followup']['reads']>=3?'observed':'pending';
             }

@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationRecords, ObservationEligibility};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationRecords, ObservationEligibility, ReadNotices};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
@@ -106,6 +106,7 @@ final class DomainObservation
             if ($snapshot || $transfer!==TransferStatus::Unknown) {
                 RenewalOwnership::observe($l['domain'],$snapshot,$this->clock->now());
                 ObservationProjection::save($l['domain'],$snapshot,$transfer,$this->clock->now());
+                ReadNotices::clear($l['domain'],ReadNotices::LOOKUP_FAILED);
                 // A records read in this run settles the failure itself: complete clears it, incomplete keeps it with the family hold.
                 // A deferred or overflowed records read proves nothing, so the failure stays for the next read.
                 if (!$failed&&$snapshot?->owned===true&&$records===null&&!$recordFailed&&!$deferred&&!$recordOverflow) { ObservationRecords::confirmed($l['domain']); }
