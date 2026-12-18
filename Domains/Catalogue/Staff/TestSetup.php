@@ -8,11 +8,11 @@ use Illuminate\Support\Facades\{Auth, DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, OfferScheduler, OfferState, SalesSetup, SalesSetupDraft, StaffCatalogue, TermSupport};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
-use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
+use Paymenter\Extensions\Servers\Domains\Contracts\{AvailabilityList, Clock, RegistrarDriver};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Disposition, RequestBudget, RequestContext, RequestOrigin, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, SalesPolicy, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, RegistrarRegistry};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, SiteDnsDefault, Storefront};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, ReadDeferred, Runtime, SiteDnsDefault, Storefront};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
@@ -108,8 +108,8 @@ final class TestSetup
      * Sells every ending in this account's feed that no other account sells, for registration and transfer at every term,
      * after turning on TEST transfers. Endings this account already sells are widened, not skipped, so a rerun restores
      * the full catalogue. An ending whose terms refuse transfers sells registration alone. Set up sales refuses an
-     * unpriced ending or one the registrar facts rule out; each stays listed with the reason staff see. No provider
-     * reads: the catalogue worker reads the facts each new sale lacks.
+     * unpriced ending or one the registrar facts rule out; each stays listed with the reason staff see. The catalogue
+     * worker reads the facts each new sale lacks; a NameSilo account also checks each ending's availability once.
      */
     public function sellAll(): array
     {
@@ -134,9 +134,63 @@ final class TestSetup
         return ['sell' => $sell, 'other_seller' => array_values(array_diff($open, $sell)), 'refused' => array_fill_keys($live, self::LIVE_OFFER)];
     }
 
+    /**
+     * NameSilo's TEST server never answers an availability check for some endings, and such an ending fails every name
+     * checked with it. Each ending gets one check: a list of PROBE_WIDTH clears most endings in one read, and each ending a
+     * list leaves unanswered is checked alone. An ending with no answer is not sold, and a sale already running stops, so
+     * searches and suggestions skip it. A later run checks it again.
+     */
+    private function withoutUnanswered(array $plan): array
+    {
+        if ($this->binding->registrarKey !== 'namesilo' || $plan['sell'] === []) { return $plan; }
+        $driver = app(AccountBindings::class)->reader($this->server);
+        $answered = [];
+        foreach (array_chunk($plan['sell'], self::PROBE_WIDTH) as $chunk) {
+            $list = $this->answered($driver, $chunk);
+            foreach ($list as $ending => $answer) {
+                $answered[$ending] = $answer || count($chunk) > 1 && $this->answered($driver, [$ending])[$ending];
+            }
+        }
+        $silent = array_keys($answered, false, true);
+        $catalogue = self::catalogue();
+        foreach ($answered as $ending => $answer) {
+            $tld = Tld::where(['server_id' => $this->server, 'tld' => $ending])->sole();
+            $selling = $catalogue->setting($tld, 'enabled');
+            if (!$answer && $selling) { $this->write('acceptance', ['sell' => ['choices' => [$ending => 'skip']]], (int) $tld->id, self::UNANSWERED); }
+            // Set up sales leaves a stopped sale unchanged, so an ending that answers again is started here.
+            if ($answer && !$selling && SalesPolicy::where(['tld' => $ending, 'server_id' => $this->server])->exists()) {
+                $this->write('acceptance', ['sell' => ['choices' => [$ending => 'sell']]], (int) $tld->id, 'Sell the full '.$this->label().' catalogue');
+            }
+            if (!$answer) { $plan['refused'][$ending] = self::UNANSWERED; }
+        }
+        $plan['sell'] = array_values(array_diff($plan['sell'], $silent));
+        return $plan;
+    }
+
+    /** @return array<string,bool> Whether NameSilo answered a register check for a name on each ending, from one read. */
+    private function answered(RegistrarDriver&AvailabilityList $driver, array $endings): array
+    {
+        $names = array_combine($endings, array_map(static fn (string $ending): string => self::PROBE_LABEL.'.'.$ending, $endings));
+        $clock = app(Clock::class);
+        $context = new RequestContext($driver->binding(), RequestOrigin::Background, $clock->now()->modify('+'.self::PROBE_SECONDS.' seconds'),
+            new RequestBudget(1), $clock, Runtime::limiter());
+        try { $results = $driver->availabilityList(array_values($names), $context); }
+        catch (ReadDeferred) {
+            throw new \DomainException('The account\'s catalogue reads for this minute are used up, so nothing was sold. Run again in a minute');
+        }
+        return array_map(static function (string $name) use ($results): bool {
+            if ($results[$name]->sendState === SendState::DefinitelyUnsent) {
+                throw new \DomainException('An availability check was not sent, so nothing was sold. Check the NameSilo TEST daily call cap'
+                    .' (domains.namesilo_test.daily_call_cap in the site config), then run again');
+            }
+            return $results[$name]->disposition === Disposition::Accepted;
+        }, $names);
+    }
+
     /** Makes the plan's writes. With nothing to sell, TEST transfers and the staff history stay as they are. */
     private function applySale(SalesSetup $setup, array $plan): array
     {
+        $plan = $this->withoutUnanswered($plan);
         $out = ['saved' => [], 'unchanged' => [], 'other_seller' => $plan['other_seller'], 'refused' => $plan['refused']];
         if ($plan['sell'] !== [] && !RegistrarRegistry::settings($this->binding)->purchaseAccepted('transfer')) {
             $this->write('test_transfer', ['accept' => true, 'verified' => true], reason: 'Sell the full '.$this->label().' catalogue');
@@ -254,8 +308,14 @@ final class TestSetup
     private const PREPARE_ACTIONS = ['import', 'dns_tools', 'test_renewal', 'test_management', 'renewal_billing', 'processing', 'seller', 'acceptance'];
     private const SELL_ACTIONS = ['test_transfer', 'sales_setup', 'acceptance'];
     public const LIVE_OFFER = 'A live registrar account also offers this TLD, so its prices were left as they are.';
+    public const UNANSWERED = 'NameSilo\'s TEST server did not answer an availability check for this TLD, so it is not sold. Run domains:test-catalogue again to recheck it.';
     /** Set up sales reviews at most 25 TLDs at once. */
     private const SALES_BATCH = 25;
+    /** Names in one availability list, as a storefront search sends them. */
+    private const PROBE_WIDTH = 12;
+    /** A check that answers takes about a second; one that never answers is cut off here. */
+    private const PROBE_SECONDS = 15;
+    private const PROBE_LABEL = 'availability-check';
 
     private function requireRights(array $actions): void
     {

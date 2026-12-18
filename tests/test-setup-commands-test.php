@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TestSetup;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, DnsTemplate, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{RegistrarFactories, RegistrarRegistry};
-use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, Storefront};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -172,8 +172,11 @@ same([$before, 2], [$state(), $GLOBALS['enrollmentCalls']], 'A matched upgrade m
 require __DIR__.'/Support/namesilo-write-wire.php';
 require_once __DIR__.'/Support/site-dns-default.php';
 $GLOBALS['nsPhysical'] = [];
-$GLOBALS['nsReply'] = static fn (string $command) => json_encode(['request' => ['operation' => $command],
-    'reply' => ['code' => 300, 'detail' => 'success', 'net' => ['registration' => '10.00', 'renew' => '12.00', 'transfer' => '11.00']]]);
+// OTE answers .net availability unless the test makes it one of the endings OTE never answers.
+$GLOBALS['nsReply'] = static fn (string $command, array $p) => json_encode(['request' => ['operation' => $command],
+    'reply' => ['code' => 300, 'detail' => 'success', ...($command === 'checkRegisterAvailability'
+        ? (empty($GLOBALS['nsSilent']) ? ['available' => [['domain' => $p['domains'], 'price' => '10.00', 'premium' => 0, 'duration' => 1]]] : [])
+        : ['net' => ['registration' => '10.00', 'renew' => '12.00', 'transfer' => '11.00']])]]);
 config(['cache.default' => 'database', 'session.driver' => 'database', 'queue.default' => 'database',
     'queue.connections.database.driver' => 'database', 'queue.connections.database.retry_after' => 900]);
 Schema::create('cache_locks', static function ($t): void { $t->string('key')->primary(); $t->string('owner'); $t->integer('expiration'); });
@@ -235,10 +238,20 @@ same([[true, true, 10], true], [$sale($fresh, 'net'), $transfers($ote)], '.net s
 $before = $state();
 $rerun = json_decode($run(TestCatalogue::class, $enroll)[1], true, flags: JSON_THROW_ON_ERROR);
 same([0, 1, $before], [$rerun['saved'], $rerun['unchanged'], $state()], 'A rerun finds .net unchanged and changes nothing');
+// An ending OTE never answers availability checks for is refused with that reason, and its running sale stops so
+// searches skip it. Once OTE answers again, a rerun sells it again.
+$GLOBALS['nsSilent'] = true;
+[$code, $out] = $run(TestCatalogue::class, $enroll);
+same([0, 0, ['net' => TestSetup::UNANSWERED]], [$code, ...array_values(array_intersect_key(json_decode($out, true, flags: JSON_THROW_ON_ERROR),
+    array_flip(['saved', 'refused'])))], 'The full catalogue refuses .net when OTE does not answer its check: '.$out);
+same([], array_column(app(Storefront::class)->catalogueEndings(), 'tld'), 'The storefront no longer sells or suggests .net');
+$GLOBALS['nsSilent'] = false;
+same([0, 1], [$run(TestCatalogue::class, $enroll)[0], count(app(Storefront::class)->catalogueEndings())], 'A rerun with an answer sells .net again');
 [$code, $out] = $run(TestCatalogue::class, $configure);
 expect($code === 1 && str_contains($out, 'TEST transfer deployment is unavailable. Fix:'), 'Enom without the TEST transfer deployment refuses with the reason: '.trim($out));
 same($before, $state(), 'The refused Enom run changes nothing');
 config(['domains.namesilo_test.catalogue' => false]);
 same(1, $run(TestReadiness::class, $check)[0], 'A previously prepared account is unavailable without its TEST runtime');
-same(['getPrices'], $GLOBALS['nsPhysical'], 'Only preparation reads the account feed');
+same(['getPrices', ...array_fill(0, 4, 'checkRegisterAvailability')], $GLOBALS['nsPhysical'],
+    'Preparation reads the account feed; each NameSilo full-catalogue run checks .net once');
 $nativeSuccessful = true;
