@@ -22,8 +22,10 @@ function curl_exec($h): bool {
     $reply=static fn(array $fields)=>json_encode(['request'=>['operation'=>$command],'reply'=>['code'=>300,'detail'=>'success']+$fields]);
     $body=match($GLOBALS['causeWire']){
         // A good owner read whose nameservers are NameSilo's, so the record families read next.
-        'records'=>$command==='getDomainInfo'?$reply(['created'=>'2020-01-01','expires'=>'2028-01-01','status'=>'Active','locked'=>'No','private'=>'No','auto_renew'=>'No',
-            'nameservers'=>[['nameserver'=>'ns1.dnsowl.com'],['nameserver'=>'ns2.dnsowl.com']],'contact_ids'=>[]]):$reply([]),
+        // $GLOBALS['causeRecord']: the one record command that fails, and its body.
+        'records'=>match($command){'getDomainInfo'=>$reply(['created'=>'2020-01-01','expires'=>'2028-01-01','status'=>'Active','locked'=>'No','private'=>'No','auto_renew'=>'No',
+            'nameservers'=>[['nameserver'=>'ns1.dnsowl.com'],['nameserver'=>'ns2.dnsowl.com']],'contact_ids'=>[]]),
+            $GLOBALS['causeRecord'][0]??null=>$GLOBALS['causeRecord'][1],'dnsListRecords'=>$reply(['resource_record'=>[]]),default=>$reply([])},
         'refused'=>json_encode(['request'=>['operation'=>$command],'reply'=>['code'=>110,'detail'=>'Synthetic provider words']]),
         'garbled'=>'<html>Synthetic provider words</html>',
         default=>null,
@@ -41,8 +43,8 @@ $saved=static function(\Closure $read):array {
 $calls=static fn(int $used)=>DB::table('domains_enom_live_calls')->update(['used'=>$used]);
 $nameSilo=static function(string $wire)use($reader,$binding,$context,$saved):array {$GLOBALS['causeWire']=$wire;return $saved(fn()=>$reader->balance($context($binding)));};
 $name=\placeholderComFixtureName('cause-placeholder.com');
-$nameSiloRecords=static function()use($binding,$context,$saved,$name):array {
-    $GLOBALS['causeWire']='records';
+$nameSiloRecords=static function(?string $command=null,?string $body=null)use($binding,$context,$saved,$name):array {
+    $GLOBALS['causeWire']='records';$GLOBALS['causeRecord']=[$command,$body];
     return $saved(fn()=>app(RuntimePorts::class)->observationReader($binding)->discover(new ManagementRequest($binding,'cause-records',$name,'discovery',[]),$context($binding)));
 };
 // Enom: the primary read through its adapter, and the record families through its record reader, from one synthetic wire each.
@@ -76,6 +78,12 @@ $causes=[
     'Enom DNS refused'=>$enomRecords('GetHosts',$rejected('GetHosts','540')),'Enom DNS no reply'=>$enomRecords('GetHosts',null),
     'Enom SRV unreadable'=>$enomRecords('GetDomainSRVHosts','malformed'),'Enom glue refused'=>$enomRecords('CheckNSStatus',$rejected('CheckNSStatus','541')),
 ];
+// NameSilo record replies after a good owner read: its error code, or a reply we could not read.
+$nameSiloError=static fn(string $command,int $code)=>json_encode(['request'=>['operation'=>$command],'reply'=>['code'=>$code,'detail'=>'Synthetic provider words']]);
+foreach (['DNS'=>'dnsListRecords','DS'=>'dnsSecListRecords'] as $family=>$command) {
+    $calls(0);$causes["NameSilo $family refused"]=$nameSiloRecords($command,$nameSiloError($command,280));
+    $causes["NameSilo $family unreadable"]=$nameSiloRecords($command,'<html>Synthetic provider words</html>');
+}
 // The cap refuses before sending: on the primary read, and on a record family after a good owner read takes the last call.
 $calls(10);$causes['NameSilo primary at the cap']=$nameSilo('capped');
 $calls(9);$causes['NameSilo records at the cap']=$nameSiloRecords();
@@ -84,7 +92,8 @@ same(['NameSilo primary refused'=>$failed('reply_code:110'),'NameSilo primary no
     'Enom primary refused'=>$failed('reply_code:540'),'Enom primary no reply'=>$failed('transport_unavailable'),'Enom primary unreadable'=>$failed('response_unavailable'),
     'Enom primary not found'=>['domain_not_in_account',null],
     'Enom DNS refused'=>$failed('reply_code:540'),'Enom DNS no reply'=>$failed('transport_unavailable'),'Enom SRV unreadable'=>$failed('response_unavailable'),
-    'Enom glue refused'=>$failed('reply_code:541'),
+    'Enom glue refused'=>$failed('reply_code:541'),'NameSilo DNS refused'=>$failed('reply_code:280'),'NameSilo DNS unreadable'=>$failed('response_unavailable'),
+    'NameSilo DS refused'=>$failed('reply_code:280'),'NameSilo DS unreadable'=>$failed('response_unavailable'),
     'NameSilo primary at the cap'=>$failed('call_cap_reached:10'),'NameSilo records at the cap'=>$failed('call_cap_reached:10')],$causes,'Each failure source saves its one fixed cause');
 expect(!str_contains(json_encode($causes),'Synthetic'),'No provider text is kept');
 $lines=array_map(static fn(string $cause)=>HoldingReadRetry::reason($cause,'namesilo'),['reply_code:110','transport_unavailable','response_unavailable','call_cap_reached:1000']);

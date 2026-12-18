@@ -315,7 +315,8 @@ Auth::setUser($viewer);expect(str_contains((string)DomainNotices::head($active->
 $retryAt=$timestamp+86400;
 DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'read_failed','tries'=>HoldingReadRetry::LIMIT,'due_at'=>$retryAt]);
 same($retryAt,HoldingReadRetry::status($active->fresh())['read_retry_at'],'The exhausted read has a daily retry');
-// The reader's saved evidence: the failed family and its safe error, and the streak's start and real count beside the capped tries.
+// The reader's saved evidence: the failed family, and the streak's start and real count beside the capped tries. The hold's saved error
+// belongs to another failure code than this read's, so it is not shown.
 $beforeRetry=$active->fresh()->observation;$failingSince=$timestamp-3*86400;
 ObservationRecords::hold($active->fresh(),'records_unavailable',new DateTimeImmutable('@'.($timestamp-3600)),'read_exception','dns','LogicException at ObservationReader.php:42');
 $p=$active->fresh()->observation;$p['read_retry']=['work_id'=>$work,'credential'=>null,'at'=>gmdate(DATE_ATOM,$timestamp-3600),'auto_resumed'=>false,'since'=>gmdate(DATE_ATOM,$failingSince),'failures'=>7];$active->fresh()->update(['observation'=>$p]);
@@ -333,7 +334,7 @@ expect(!str_contains($retryDom->saveHTML($readNotice->item(0)),'resume_observati
 $noticeFacts=static fn(string $kind)=>array_map(fn($n)=>trim($n->textContent),iterator_to_array($retryX->query('.//*[@data-domains-fact="'.$kind.'"]',$readNotice->item(0))));
 $noticeTimes=$times($retryX,$readNotice->item(0));
 same([$retryAt],array_values(array_intersect($noticeTimes,[$retryAt])),'The notice gives the next check once, as a time');
-same([true,['7'],['LogicException','ObservationReader.php:42']],[in_array($failingSince,$noticeTimes,true),$noticeFacts('count'),$noticeFacts('code')],'The notice gives the streak start, its real count and the saved error');
+same([true,['7'],[]],[in_array($failingSince,$noticeTimes,true),$noticeFacts('count'),$noticeFacts('code')],'The notice gives the streak start and its real count, and no other failure\'s error');
 $retryList=static fn()=>Livewire::actingAs($staff)->test(ListDomains::class)->searchTable($active->domain);
 $noteReason=static fn()=>($list=$retryList()->instance())->getTable()->getColumn('note')->record($list->getTableRecords()->firstWhere('id',$active->id))->getState();
 same($shared()['read_cause'],$noteReason(),'The list Note gives the reason the customer reads');
@@ -374,7 +375,13 @@ DB::table('domains_obligation_alerts')->where('alert_key',hash('sha256','cause-l
 $readReason=static fn()=>Paymenter\Extensions\Servers\Domains\Holding\Observation\ReadProjection::failure($active->fresh(),HoldingReadRetry::status($active->fresh()))['read_reason'];
 $matched=$readReason();DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'configuration_unverified']);
 $laterPage=Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$active->id])->html();
-same([$causeLine,null,false],[$matched,$readReason(),str_contains(html_entity_decode($laterPage,ENT_QUOTES|ENT_HTML5),$causeLine)],'A later failure with another code shows no older cause');
+same([$causeLine,null,false,false],[$matched,$readReason(),str_contains(html_entity_decode($laterPage,ENT_QUOTES|ENT_HTML5),$causeLine),str_contains($laterPage,'reply_code')],
+    'A later failure with another code shows no older cause, as a sentence or as detail');
+// A saved error shows as detail under the failure it was saved with.
+$p=$active->fresh()->observation;$p['record_failure']=['code'=>'read_exception','detail'=>'LogicException at ObservationReader.php:42']+$p['record_failure'];$active->fresh()->update(['observation'=>$p]);
+DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'read_exception']);
+$errorDom=new DOMDocument;@$errorDom->loadHTML('<?xml encoding="UTF-8">'.Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$active->id])->html());
+same(['LogicException','ObservationReader.php:42'],array_map(fn($n)=>trim($n->textContent),iterator_to_array((new DOMXPath($errorDom))->query('//*[@data-domains-row="notice"]//*[@data-domains-fact="code"]'))),'The saved error shows with its own failure');
 $active->fresh()->update(['observation'=>$beforeRetry]);
 DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'read_unavailable','tries'=>5,'due_at'=>0]);
 // One rule for the request a page names: the one that needs staff, in the head and on the rows alike, and none when nothing does.
