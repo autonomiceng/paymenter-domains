@@ -20,7 +20,7 @@ same(0,App\Models\Notification::where('user_id',$syncActor->id)->count(),'Queued
 // A closed record gate still refreshes core facts, but cannot promise fresh records.
 $syncInventory=$d->fresh()->observation['records'];$syncIo=[count($state->calls),count($observation->calls)];
 $clock->instant=$clock->now()->modify('+61 seconds');
-$lookupNotice=App\Models\Notification::create(['user_id'=>$syncActor->id,'title'=>"Couldn't sync domain",'body'=>$d->domain,'url'=>route('filament.admin.resources.domains.view',['record'=>$d->id])]);
+staffPanel();$lookupNotice=App\Models\Notification::create(['user_id'=>$syncActor->id,'title'=>"Couldn't sync domain",'body'=>$d->domain,'url'=>route('filament.admin.resources.domains.view',['record'=>$d->id])]);
 $syncJob->handle(new DomainObservation($readBindings,$clock,$budget,$ports,static fn()=>false));
 $syncNotice=App\Models\Notification::where('user_id',$syncActor->id)->latest('id')->firstOrFail();
 same('Records not read',$syncNotice->title,'Closed record gate is not reported as Domain synced');
