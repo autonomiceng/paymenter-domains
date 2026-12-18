@@ -88,8 +88,8 @@ same([[$key],[],[],false],[$reserved,$allocations(),$posts,$committed],'Rollback
 $decision=$submit();
 same($decision,$submit(),'Real gateway replay after posting');
 same([[$key],[[true,200]]],[$allocations(),$posts],'Replay leaves one allocation and one send after the request closure commits');
-same(['refunded','paid',200,200,0,$amount-200],[$gateway->receiptReturnStatus($bill,$intent['id'],$key)['state'],$bill->fresh()->status,
+same(['refunded','paid',200,0,1,$amount-200],[$gateway->receiptReturnStatus($bill,$intent['id'],$key)['state'],$bill->fresh()->status,
     PricingRule::minor($payment->fresh()->refunded_amount),PricingRule::minor($bill->fresh()->remaining),$bill->adjustmentNotes()->count(),
-    InvoiceMoney::staffCardLimit(InvoiceMoney::project($bill->id),$payment->id)],'Real posting changes cash once and leaves a paid invoice with the outstanding balance');
+    InvoiceMoney::staffCardLimit(InvoiceMoney::project($bill->id),$payment->id)],'The refund posts one credit note and the paid invoice owes nothing');
 
 $nativeSuccessful=true;
