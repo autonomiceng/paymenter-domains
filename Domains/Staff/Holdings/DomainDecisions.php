@@ -213,7 +213,7 @@ final class DomainDecisions
                 $f['Next invoice']=[...Facts::row('Paused'),'sub'=>$url?new \Illuminate\Support\HtmlString(e($name.$rest).' <a class="fi-link domains-link" href="'.e($url).'">Open invoice</a>'):$name.$rest];
                 $invoice=null;
             }
-            elseif (!$fenced&&$renewalInvoice) { $f['Next invoice']=['due'=>$renewalInvoice->due_at,...Facts::row($renewalInvoice->due_at?'Due '.StaffTime::day($renewalInvoice->due_at):'Due')]; }
+            elseif (!$fenced&&$renewalInvoice) { $f['Next invoice']=['due'=>$renewalInvoice->due_at,...Facts::row($renewalInvoice->due_at?StaffTime::due($renewalInvoice->due_at,app(Clock::class)->now()):'Due')]; }
             elseif (!$fenced&&!$pending&&$d->status==='active'&&!$expired&&$renewal&&!$off&&!$settledRenewal) { $f['Next invoice']=self::nextInvoice($d); }
         }
         if ($invoice) { $f['Open invoice']=Facts::row(Facts::invoiceName((int)$invoice->id),sub:'Unpaid',url:Facts::invoiceUrl((int)$invoice->id)); }

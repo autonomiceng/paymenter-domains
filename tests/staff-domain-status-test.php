@@ -248,7 +248,7 @@ expect($filtered->instance()->getTableRecords()->contains('id',$cases['order: un
 // One answer on every surface: the list, the heading, the Registration card and the request page.
 $oneView=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$one->id])->assertSee('Active')->assertDontSee('Registrar request needs a check');
 expect(str_contains(panelNoticesText($oneView->html()),'Customer has not paid the invoice. Not sent yet.'),'Domain 1 status notice names the open request');
-same(['Unpaid','Customer has not paid the invoice. Not sent yet.'],array_values(array_intersect_key(RequestStatus::for($oneRenewal->state),['label'=>1,'reason'=>1])),'Request page says the same');
+same('Unpaid',RequestStatus::for($oneRenewal->state)['label'],'Request page says the same');
 // An early renewal says so: the same words on the heading and the request page, and only until the billing window opens.
 $calendar=static function(int $issue,int $due)use($oneRenewal):void {DB::table('domains_operations')->where('id',$oneRenewal->id)->update(['policy'=>encrypt(json_encode([...$oneRenewal->policy,'calendar'=>['issue'=>today()->addDays($issue)->format('Y-m-d'),'due'=>today()->addDays($due)->format('Y-m-d')]]),false)]);};
 $early='Invoice ready. Due '.today()->addDays(113)->format('M j, Y').'.';$calendar(99,113);

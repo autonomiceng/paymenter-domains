@@ -86,7 +86,8 @@ $scenario('An unpaid scheduled renewal stays payable past due and cancels at exp
     $invoice = $issueRenewal($user, $page, $expiry);
     $tick($invoice->due_at->toImmutable()->addDay()->format(DATE_ATOM));
     same(['active', 'pending', 0.0, 1, 0, 0, $expiry], $outcome($name), 'The unpaid debt remains payable after its due date');
-    $http->asOwner($user)->get($page)->assertOk()->assertSee(route('invoices.show', $invoice));
+    $http->asOwner($user)->get($page)->assertOk()->assertSee(route('invoices.show', $invoice))
+        ->assertSee('Due '.\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::day($invoice->due_at).', past due');
     $tick((new DateTimeImmutable($expiry))->modify('+1 day')->format(DATE_ATOM));
     same('cancelled', $invoice->fresh()->status, 'The same invoice retires after registrar expiry');
     same(['active', 'cancelled', 0.0, 1, 0, 0, $expiry], $outcome($name), 'An unpaid renewal spends and returns nothing');

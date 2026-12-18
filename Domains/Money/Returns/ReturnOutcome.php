@@ -46,6 +46,9 @@ final readonly class ReturnOutcome
     /** @return list<array{0:array,1:array}> each unreleased allocation with the owner's row */
     public function active(): array { return $this->checked()->active; }
     public function states(): array { return array_column(array_column($this->active(),1),'state'); }
+    /** Every unfinished card return carries the gateway's refund reference, so the gateway has it. */
+    public function sent(): bool
+    { $open=array_filter($this->active(),fn($x)=>!self::done($x[1]));return $open!==[]&&!array_filter($open,fn($x)=>empty($x[1]['refund_id'])); }
     /** Allocations the owner has not completed still reserve funds. */
     public function pending(): int { return array_sum(array_map(fn($x)=>self::done($x[1])?0:$x[0]['amount_minor'],$this->active())); }
     /** Completed allocations, each with its matched native reversal: card refunds, the owner's fallback credit, or both. */

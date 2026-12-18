@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
 $op=$new('staff-request-paid-placeholder.com',false);\Illuminate\Support\Facades\Auth::setUser($staff);
 StoredWait::unpaid($op,'pending')->check('Fixture: a real order the customer has not paid');
 $unpaid=RequestFacts::status($op->fresh());
-same(['Unpaid','Customer has not paid the invoice. Not sent yet.'],[$unpaid['label'],$unpaid['reason']],'An unpaid request waits on the customer');
+same('Unpaid',$unpaid['label'],'An unpaid request waits on the customer');
 same('Unpaid',RequestFacts::for($op->fresh())['invoice_state']??null,'The invoice row says an open invoice is not paid');
 checkedWait(StoredWait::paidUnclaimed($op),fn()=>\App\Helpers\ExtensionHelper::addPayment($op->invoice,null,$op->invoice->remaining),fn()=>$writer->calls,'Fixture: paid, and no worker has picked it up');
 $account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->sole();

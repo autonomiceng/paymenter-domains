@@ -212,10 +212,11 @@ $returnGateway=App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Synt
 $returnInvoice=new App\Models\Invoice(['user_id'=>$manager->id,'currency_code'=>'USD','status'=>'paid']);$returnInvoice->send_create_email=false;$returnInvoice->save();
 $returnPayment=DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$returnInvoice->id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$returnGateway->id,'transaction_id'=>'synthetic_staff_return']);
 $staffKey='domains:operation:'.$longOp->id.':refund:receipt:'.hash('sha256','synthetic_staff_return');
-foreach(['review'=>'Refund needs review','pending'=>'Refund pending','refunded'=>'Refunded'] as $result=>$title){
+// The gateway's refund reference marks a pending card return as sent; review wins over both.
+foreach([['review','synthetic-sent','Refund needs review'],['pending',null,'Refund pending'],['pending','synthetic-sent','Refund sent'],['refunded',null,'Refunded']] as [$result,$refund,$title]){
     $row=Operation::find($longOp->id);$row->forceFill(['invoice_id'=>$returnInvoice->id,...MoneyFacts::returned(MoneyFacts::card([['key'=>$staffKey,'amount_minor'=>100,'transaction_id'=>$returnPayment,
         'gateway_id'=>$returnGateway->id,'receipt'=>'synthetic_staff_return']],[$returnPayment=>100]))])->saveQuietly();
-    MoneyReceiptGateway::$returns[$staffKey]=['state'=>$result,...['key'=>'synthetic_staff_reversal','amount_minor'=>100,'refund_id'=>null,'receipt'=>'synthetic_staff_return','invoice_id'=>(int)$returnInvoice->id]];
+    MoneyReceiptGateway::$returns[$staffKey]=['state'=>$result,...['key'=>'synthetic_staff_reversal','amount_minor'=>100,'refund_id'=>$refund,'receipt'=>'synthetic_staff_return','invoice_id'=>(int)$returnInvoice->id]];
     if($result==='refunded'){MoneyReceiptGateway::complete($returnInvoice,$staffKey);}
     $facts=RequestFacts::for($row);same($title,$facts['refund'],'Staff keeps the gateway return title');
     expect(!str_contains($facts['refund_sub'],'Contact support')&&!str_contains($facts['refund_sub'],'We are returning'),'Staff guidance does not address the customer');
