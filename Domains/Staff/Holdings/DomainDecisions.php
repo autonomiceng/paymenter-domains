@@ -284,7 +284,7 @@ final class DomainDecisions
         // Saved request data that can't be read must not break the list.
         // The customer reads an unpaid cancel as plain Cancelled. Staff still check the closed order until it is retired,
         // so staff drop the unpaid mark and skip its payment read.
-        try { $order=OwnedDomains::order($d,$op,$inputs['invoice'],$inputs['closed'],[]); } catch (\Throwable) { $order=[]; }
+        try { $order=OwnedDomains::order($d,$op,$inputs['invoice'],$inputs['closed'],[],$inputs['order_money']??null); } catch (\Throwable) { $order=[]; }
         unset($order['unpaid']);
         [$state,$reason]=OwnedDomains::orderStatus(DomainStates::managed($d,$op,BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'),app(Clock::class)->now()),(bool)$inputs['off']),$d,$order);
         $shared=['key'=>DomainStatus::key($state),...DomainStatus::for($state,$reason)];

@@ -45,14 +45,19 @@ final readonly class OwnedDomains
     }
     public static function acquisition($operations, Domain $d): ?Operation
     { return $operations->filter(fn($op)=>in_array($op->action,['register','transfer'],true)&&$op->authority_generation===$d->authority_generation&&$op->account_fingerprint===$d->account_fingerprint)->sortByDesc('id')->first(); }
+    public static function readsOrderMoney(Operation $op): bool
+    {
+        return $op->moneyRecorded() && ($op->state === 'rejected' || $op->safe_code === UnpaidAcquisitionProof::CODE);
+    }
     /** Where a pending order stands for its owner: unpaid with the invoice link, paid, cancelled ('credit' says the recorded account credit), or failed. Empty otherwise. Paid says what's still the owner's in next: setup_required, awaiting_code, or null for nothing.
      * $closed: the service is cancelled, so payment can no longer start an order that hasn't been sent (InvoiceFunding::requireInitialFacts). */
-    public static function order(Domain $d, ?Operation $op, ?Invoice $invoice, bool $closed=false, ?array $paying=null): array
+    public static function order(Domain $d, ?Operation $op, ?Invoice $invoice, bool $closed=false, ?array $paying=null, ?\Closure $moneyFor=null): array
     {
         if (!$op) { return []; }
         $kind=$op->action==='transfer'?'transfer':'registration';
-        if($op->state==='rejected'){
-            try{$status=ReceiptReturns::status($op);$return=($status[0]??'zero')==='zero'?null:ReceiptReturns::words($status); // A zero return has no customer words.
+        $moneyFor ??= static fn (int $id): array => InvoiceMoney::project($id);
+        if($op->state==='rejected' && self::readsOrderMoney($op)){
+            try{$money=$moneyFor((int)$op->invoice_id);$status=ReceiptReturns::status($op,$money);$return=($status[0]??'zero')==='zero'?null:ReceiptReturns::words($status); // A zero return has no customer words.
                 $returned=in_array($status[0]??null,['refunded','credited','returned'],true);}
             catch(\Throwable){$return=ReceiptReturns::REVIEW;$returned=false;}
             if($return){return ['state'=>'cancelled','kind'=>$kind,'return'=>$return[1],'returned'=>$returned];}
@@ -62,7 +67,7 @@ final readonly class OwnedDomains
         // Account credit has no return summary, so the page says its recorded amount. Unreadable or blocked invoice money still keeps it in review.
         $credit=null;
         if($approved&&$op->returnDecided()||$late){
-            try{$money=InvoiceMoney::project((int)$op->invoice_id);$credit=self::creditUnsafe($op,$money)?null:ReturnOutcome::of($op,$money)->amount();}catch(\Throwable){}
+            try{$money??=$moneyFor((int)$op->invoice_id);$credit=self::creditUnsafe($op,$money)?null:ReturnOutcome::of($op,$money)->amount();}catch(\Throwable){}
             if($credit===null){return ['state'=>'cancelled','kind'=>$kind,'return'=>ReceiptReturns::REVIEW[1],'returned'=>false];}
         }
         $added=$credit?['credit'=>ReceiptReturns::credited($credit)]:[];
