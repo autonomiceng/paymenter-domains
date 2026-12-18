@@ -55,6 +55,15 @@ $state->fault='';$due();same('refreshed',$worker->turn($queue,$guard),'Scheduled
 same(null,SyncDomainRecords::result($d->fresh()),'Automatic success clears the cached partial result');
 same([true,true],[$retryNotice->fresh()?->read_at!==null,$colleague->fresh()?->read_at!==null],'A complete read marks this domain\'s failed-read notices read for every staff member');
 same([null,null],[$event->fresh()->read_at,$elsewhere->fresh()->read_at],'Event notices and other domains\' notices stay unread');
+// A lookup after expiry reads no record families, so a family notice stays unread until an active read releases the hold.
+$state->fault='GetContacts';$tick();$manual->handle($wired);
+$familyNotice=$bell::where('title','Sync retry scheduled')->where('url',$link)->whereNull('read_at')->sole();
+foreach(['grace','expired'] as $status){
+    $d->update(['status'=>$status]);$state->fault='';$tick();same('refreshed',$wired->run($d->id),'A '.$status.' lookup succeeds');
+    same([true,null],[ObservationRecords::held($d->fresh()),$familyNotice->fresh()->read_at],'A '.$status.' lookup keeps the held family\'s notice unread');
+}
+$d->update(['status'=>'active']);$wired->run($d->id);
+expect(!ObservationRecords::held($d->fresh())&&$familyNotice->fresh()->read_at!==null,'The active read that releases the family marks its notice read');
 
 // A partial job saved by the previous policy resumes without staff resetting its budget.
 $state->fault='GetContacts';$tick();$wired->run($d->id,readRecords:true);
