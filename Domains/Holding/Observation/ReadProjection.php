@@ -14,10 +14,13 @@ final class ReadProjection
         $time=static fn($at)=>is_int($at)?$at:strtotime($at??'');
         $current=$hold??$failure; $when=max($time($job['read_failed_at']??null),$time($current['at']??null));
         $read=self::cause($d,$job['read_code'],$job['read_cause']??null,($job['read_retry_at']??null)!==null);
-        // An unexpected error's class and place (ReadFailure::detail). A closed code adds nothing to the reason staff read.
-        $error=$current['detail']??null;
+        // ReadFailure::detail: a failed read's fixed cause as a staff line, or an unexpected error's class and place. A closed code adds nothing to the reason staff read.
+        // A saved detail explains only the failure it was saved with: never a later read that failed for another code. A retryable family
+        // hold is the same attempt as the read_failed work it becomes (HoldingReadRetry::result), whatever its own code.
+        $same=($current['code']??null)===$job['read_code']||$hold!==null&&$job['read_code']==='read_failed'&&HoldingReadRetry::retryableHold($d);
+        $error=$same?$current['detail']??null:null; $reason=HoldingReadRetry::reason($error,$d->registrar_key);
         return ['read_failed_at'=>$when?gmdate(DATE_ATOM,$when):null,'failed_family'=>$family,'read_cause'=>$read['reason'],'hold_reason'=>$hold['reason']??null,
-            'primary'=>$failure!==null&&$hold===null,'read_error'=>is_string($error)?$error:null,'failure_code'=>$read['code']];
+            'primary'=>$failure!==null&&$hold===null,'read_error'=>is_string($error)&&$reason===null?$error:null,'read_reason'=>$reason,'failure_code'=>$read['code']];
     }
     /** What failed and the one reason every reader gets for it, staff and customers alike (P-STA-7), from saved data and the work's own code and
      * cause (HoldingReadRetry). It carries no time. $retries: the work reads again daily by itself, so it did not stop.

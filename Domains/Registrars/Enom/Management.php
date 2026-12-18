@@ -58,6 +58,8 @@ final class Management extends ManagementProtocol
         if($cmd===R::Balance){
             BalanceReads::recordRead($this->binding,$c,$remaining,'preflight',Balance::read($reply));
         }
+        // Every read reply passes here, so a failed one carries its cause whichever family read it.
+        $c->requireReadSuccess($reply->failure());
         return $reply;
     }
     private function owned(ManagementRequest $r, RequestContext $c, ?ProtocolResult $v=null): void
@@ -79,7 +81,7 @@ final class Management extends ManagementProtocol
         $out['glue']['records']=array_filter($knownGlue,fn($ip)=>$ip!=='');
         foreach (['dns'=>R::Hosts,'srv'=>R::Srv,'ds'=>R::Ds] as $kind=>$command) {
             try {
-                $v=$this->get($r,$c,$command); $c->requireReadSuccess($v->status==='success');
+                $v=$this->get($r,$c,$command);
                 $out[$kind]=['state'=>'complete','records'=>ManagementRead::records($v,$kind)];
             } catch (\Paymenter\Extensions\Servers\Domains\Services\ReadDeferred|\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit $e) { throw $e; }
             catch (\Throwable $error) { $out['failure_code']=\Paymenter\Extensions\Servers\Domains\Services\ReadFailure::code($error); $out['failure_detail']=\Paymenter\Extensions\Servers\Domains\Services\ReadFailure::detail($error); if ($error instanceof CaaRecords) { $out[$kind]['caa']=true; } return $out; } // Stop at first failure; never retry a failed wire.

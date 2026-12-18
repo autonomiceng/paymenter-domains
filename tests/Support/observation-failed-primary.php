@@ -56,7 +56,7 @@ foreach (['malformed','transport'] as $failure) {
     same(array_diff_key($prior,['read_retry'=>true]),array_diff_key($current,['record_hold'=>true,'record_failure'=>true,'read_retry'=>true]),'Only separate failure and retry markers change observation');
     if($failure==='transport'){same(5,\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::current($fresh)->value('tries'),'Transient recovery stops after five actual failed reads');
         same((int)\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::current($fresh)->value('id'),$current['read_retry']['work_id'],'Retry audit names its actual work');}
-    same(['identity'=>ObservationRecords::identity($fresh),'at'=>$clock->now()->format(DATE_ATOM),'code'=>$failureCode],$current['record_failure'],'Current primary failure retained separately');
+    same(['identity'=>ObservationRecords::identity($fresh),'at'=>$clock->now()->format(DATE_ATOM),'code'=>$failureCode]+($failure==='transport'?['detail'=>'transport_unavailable']:[]),$current['record_failure'],'Current primary failure retained separately');
     same([...$current['record_failure'],'at'=>$firstFailureAt,'reason'=>$failureCode],$current['record_hold'],'The original failure holds the record stage through bounded retries');
     same($expectedCalls,$observation->calls,'First primary failure stops all later domain reads');
     same([],$state->calls,'No record reads or provider writes after primary failure');

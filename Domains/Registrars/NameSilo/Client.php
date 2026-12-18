@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{CurlTransport, DeadlineTransport, Environment as WireEnvironment,
-    Outcome, RegistrarClient, RegistrarRequest, RegistrarResult, ReplyState, RequestContext as WireContext};
+    RegistrarClient, RegistrarRequest, RegistrarResult, ReplyState, RequestContext as WireContext};
 use Paymenter\Extensions\Servers\Domains\Services\ProviderSendGuard;
 
 /** @internal Only an accepted AccountBindings reader factory may bind credentials. No identity probe exists here. */
@@ -41,7 +41,7 @@ final class Client
             };
             return $result;
         });
-        $context->requireReadSuccess($result->outcome === Outcome::Success);
+        $context->requireReadSuccess($result->failure());
         return $result;
     }
     public function __debugInfo(): array { return ['registrar' => 'namesilo']; }

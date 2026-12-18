@@ -316,6 +316,7 @@ $retryAt=$timestamp+86400;
 DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'read_failed','tries'=>HoldingReadRetry::LIMIT,'due_at'=>$retryAt]);
 same($retryAt,HoldingReadRetry::status($active->fresh())['read_retry_at'],'The exhausted read has a daily retry');
 // The reader's saved evidence: the failed family and its safe error, and the streak's start and real count beside the capped tries.
+// A retryable family hold is this read_failed work's own attempt, so its saved error shows whatever the hold's code.
 $beforeRetry=$active->fresh()->observation;$failingSince=$timestamp-3*86400;
 ObservationRecords::hold($active->fresh(),'records_unavailable',new DateTimeImmutable('@'.($timestamp-3600)),'read_exception','dns','LogicException at ObservationReader.php:42');
 $p=$active->fresh()->observation;$p['read_retry']=['work_id'=>$work,'credential'=>null,'at'=>gmdate(DATE_ATOM,$timestamp-3600),'auto_resumed'=>false,'since'=>gmdate(DATE_ATOM,$failingSince),'failures'=>7];$active->fresh()->update(['observation'=>$p]);
@@ -349,9 +350,38 @@ $primary=static function(string $code)use($active,$work,$timestamp,$shared,$note
     DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>$code]);
     $read=$shared();same([$code,$read['read_cause']],[$read['failure_code'],$noteReason()],'Both readers get one reason for '.$code);return $read['read_cause'];};
 expect($primary('read_failed')!==$primary('read_deadline'),'A timeout has its own reason');
+// A failed read's saved fixed cause replaces the shared reason on the staff notice, as its one sentence; the reason both readers get stays the same.
+$customerReason=$primary('read_failed');$p=$active->fresh()->observation;$p['record_failure']['detail']='reply_code:110';$active->fresh()->update(['observation'=>$p]);
+$causeDom=new DOMDocument;@$causeDom->loadHTML('<?xml encoding="UTF-8">'.Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$active->id])->html());
+$causeNotice=preg_replace('/\s+/',' ',(new DOMXPath($causeDom))->query('//*[@data-domains-row="notice"][contains(@id,"notice-registrar-records")]')->item(0)?->textContent??'');
+same([true,false,$customerReason],[str_contains($causeNotice,(string)HoldingReadRetry::reason('reply_code:110',$active->registrar_key)),str_contains($causeNotice,$customerReason),$shared()['read_cause']],'Staff read the cause in place of the shared reason');
 // A known failure's closed code adds nothing to its reason, so staff read the reason alone.
 $codeDom=new DOMDocument;@$codeDom->loadHTML('<?xml encoding="UTF-8">'.Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$active->id])->html());$codeX=new DOMXPath($codeDom);
 same(0,$codeX->query('//*[@data-domains-row="notice"]//*[@data-domains-fact="code"]')->length,'A read notice shows no closed code');
+// The cause replaces only the read's reason: payment text in the same notice and its links stay.
+$causeLine=(string)HoldingReadRetry::reason('reply_code:110',$active->registrar_key);
+$recordsNotice=static function()use($staff,$active):array{$dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="UTF-8">'.Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$active->id])->html());
+    $n=(new DOMXPath($dom))->query('//*[@data-domains-row="notice"][contains(@id,"notice-registrar-records")]')->item(0);
+    return [trim(preg_replace('/\s+/',' ',$n?->textContent??'')),$n?array_map(fn($a)=>$a->getAttribute('href'),iterator_to_array((new DOMXPath($dom))->query('.//a[@href]',$n))):[]];};
+$withCause=$active->fresh()->observation;$withoutCause=$withCause;unset($withoutCause['record_failure']['detail']);
+DB::table('domains_obligation_alerts')->insert(['alert_key'=>hash('sha256','cause-late-money'),'domain_id'=>$active->id,'generation'=>$active->authority_generation,'operation_id'=>null,
+    'code'=>'acquisition_late_money','first_seen'=>$timestamp,'last_seen'=>$timestamp]);
+$active->fresh()->update(['observation'=>$withoutCause]);[$plain,$plainLinks]=$recordsNotice();
+$active->fresh()->update(['observation'=>$withCause]);[$explained,$explainedLinks]=$recordsNotice();
+expect(str_contains($plain,$customerReason)&&strlen($plain)>strlen($customerReason)+20,'The read notice carries payment text beside the reason');
+same([str_replace($customerReason,$causeLine,$plain),$plainLinks],[$explained,$explainedLinks],'The cause replaces only the reason');
+DB::table('domains_obligation_alerts')->where('alert_key',hash('sha256','cause-late-money'))->delete();
+// An older failure's saved cause never labels a later read that failed for another reason.
+$readReason=static fn()=>Paymenter\Extensions\Servers\Domains\Holding\Observation\ReadProjection::failure($active->fresh(),HoldingReadRetry::status($active->fresh()))['read_reason'];
+$matched=$readReason();DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'configuration_unverified']);
+$laterPage=Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$active->id])->html();
+same([$causeLine,null,false,false],[$matched,$readReason(),str_contains(html_entity_decode($laterPage,ENT_QUOTES|ENT_HTML5),$causeLine),str_contains($laterPage,'reply_code')],
+    'A later failure with another code shows no older cause, as a sentence or as detail');
+// A saved error shows as detail under the failure it was saved with.
+$p=$active->fresh()->observation;$p['record_failure']=['code'=>'read_exception','detail'=>'LogicException at ObservationReader.php:42']+$p['record_failure'];$active->fresh()->update(['observation'=>$p]);
+DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'read_exception']);
+$errorDom=new DOMDocument;@$errorDom->loadHTML('<?xml encoding="UTF-8">'.Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$active->id])->html());
+same(['LogicException','ObservationReader.php:42'],array_map(fn($n)=>trim($n->textContent),iterator_to_array((new DOMXPath($errorDom))->query('//*[@data-domains-row="notice"]//*[@data-domains-fact="code"]'))),'The saved error shows with its own failure');
 $active->fresh()->update(['observation'=>$beforeRetry]);
 DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'read_unavailable','tries'=>5,'due_at'=>0]);
 // One rule for the request a page names: the one that needs staff, in the head and on the rows alike, and none when nothing does.

@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol;
 use Paymenter\Extensions\Servers\Domains\Data\RequestContext;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadFailed;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
 /** Closed read diagnostics. Exception messages, account secrets and provider bodies are never stored. */
@@ -15,10 +16,13 @@ final class ReadFailure
         'catalogue_call_capacity','catalogue_evidence_missing','catalogue_evidence_invalid','catalogue_import_failed','catalogue_interrupted'];
     public static function safe(mixed $code): string
     { return in_array($code,self::CODES,true)?$code:'read_exception'; }
-    /** For an unexpected read error only: its class and where our code or a library threw it, never its message. */
+    /** A failed read's fixed cause (ReadFailed), or for an unexpected read error its class and where our code or a library threw it, never its message. */
     public static function detail(\Throwable $error): ?string
     {
-        if (self::code($error)!=='read_exception') { return null; }
+        if ($error instanceof ReadFailed) { return $error->cause; }
+        $code=self::code($error);
+        if ($code==='read_failed') { return match ($error->getMessage()) { ManagementProtocol::TRANSPORT_UNAVAILABLE=>'transport_unavailable', ManagementProtocol::RESPONSE_UNAVAILABLE=>'response_unavailable', default=>null }; }
+        if ($code!=='read_exception') { return null; }
         $class=new \ReflectionClass($error);
         // An anonymous error class is named by the class it extends.
         return ($class->isAnonymous()?$class->getParentClass():$class)->getShortName().' at '.basename($error->getFile()).':'.$error->getLine();

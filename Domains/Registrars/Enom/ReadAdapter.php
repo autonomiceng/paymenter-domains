@@ -38,8 +38,7 @@ final class ReadAdapter
                 return new ProtocolResult('unknown', 'transport');
             }
         });
-        $context->requireReadSuccess($result->status === 'success',
-            $result->code === 'domain_not_in_account' ? new DomainNotInAccount() : null);
+        $context->requireReadSuccess($result->code === 'domain_not_in_account' ? new DomainNotInAccount() : $result->failure());
         return $result;
     }
 

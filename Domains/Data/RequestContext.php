@@ -125,8 +125,12 @@ final class RequestContext
     }
 
     /** Observation opts into conservative failure holds even when adapters return failure values. */
-    public function requireReadSuccess(bool $successful, #[\SensitiveParameter] ?\RuntimeException $failure=null): void
-    { if ($successful) { $this->completedReads++; } if ($this->stopOnReadFailure&&!$successful) { throw $failure??new \DomainException(self::READ_FAILED); } }
+    /** $failure: null when the read succeeded, else the failure the reply or refusal carries (a ReadFailed holds its fixed cause). */
+    public function requireReadSuccess(#[\SensitiveParameter] ?\Throwable $failure): void
+    {
+        if ($failure===null) { $this->completedReads++; }
+        elseif ($this->stopOnReadFailure) { throw $failure; }
+    }
 
     /** Observation/freshness checks must use the same accepted clock as request deadlines. */
     public function now(): \DateTimeImmutable { return $this->clock->now(); }

@@ -37,11 +37,13 @@ final class ObservationReader extends Management
         $family='dns';
         try {
             if ($records) {
-                $out['dns']=Dns::inventory($this->read($r,$c,'dnsListRecords',['domain'=>$r->name]),$r->name);
+                $body=$this->read($r,$c,'dnsListRecords',['domain'=>$r->name]);self::reply($body,'dnsListRecords');
+                $out['dns']=Dns::inventory($body,$r->name);
                 // Separate lines, so a saved failure detail tells an unreadable or refused reply from rows we could not read.
                 if ($out['dns']['state']==='unknown') { throw new \DomainException('DNS reply unreadable.'); }
                 if ($out['dns']['state']!=='complete') { throw new \DomainException('DNS incomplete.'); }
-                $family='ds';$out['ds']=Ds::inventory($this->read($r,$c,'dnsSecListRecords',['domain'=>$r->name]),$c->origin);
+                $family='ds';$body=$this->read($r,$c,'dnsSecListRecords',['domain'=>$r->name]);self::reply($body,'dnsSecListRecords');
+                $out['ds']=Ds::inventory($body,$c->origin);
                 if ($out['ds']['state']!=='complete') { throw new \DomainException('DS incomplete.'); }
             }
             $family='glue';

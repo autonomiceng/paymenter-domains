@@ -121,7 +121,7 @@ final class AdmittedTransport implements DeadlineTransport
                 throw new \RuntimeException;
             }
             return new TransportResponse(200,$body);
-        }catch(LiveReservationLimit){throw new LiveReservationLimit;}
+        }catch(LiveReservationLimit $limit){throw new LiveReservationLimit($limit->dailyCap);}
         catch(ReadDeferred $deferred){throw $deferred;}
         catch(SendFailure $failure){throw new SendFailure($failure->category,$failure->timeoutMs);}
         catch(\Throwable){

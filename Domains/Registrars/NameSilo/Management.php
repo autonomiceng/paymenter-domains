@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Catalogue\OfferState;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ManagementProtocol};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, Capability, ManagementRequest, ManagementResult, PrivacyMode, RequestContext, RequestOrigin, Support, SystemClock};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, ReadFailed};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, ManagementPayload, RegistrationProfiles, RegistryInputs};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Tld};
@@ -109,12 +109,12 @@ class Management extends ManagementProtocol
     { return is_string($id) && preg_match('/^[1-9][0-9]{0,19}$/D', $id) === 1; }
     protected static function reply(#[\SensitiveParameter] string $body, string $command): array
     {
+        // The envelope is classified once, before any rows: NameSilo's error code, else a reply we could not read (ReadFailed).
         try { $v = json_decode($body, true, 24, JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING); }
-        catch (\Throwable) { throw new \DomainException('Management reply unavailable.'); }
-        $p = $v['reply'] ?? null;
-        if (($v['request']['operation'] ?? null) !== $command || !is_array($p) || !is_string($p['detail'] ?? null) || !in_array($p['code'] ?? null, [300,'300'], true)) {
-            throw new \DomainException('Management outcome unknown.');
-        }
+        catch (\Throwable) { throw new ReadFailed('response_unavailable'); }
+        $p = $v['reply'] ?? null; $code = is_array($p) ? ($p['code'] ?? null) : null;
+        if ((is_int($code) || is_string($code)) && !in_array($code, [300,'300'], true)) { throw new ReadFailed('reply_code:'.$code); }
+        if (($v['request']['operation'] ?? null) !== $command || !in_array($code, [300,'300'], true) || !is_string($p['detail'] ?? null)) { throw new ReadFailed('response_unavailable'); }
         // A baseline management response cannot carry purchase/charge evidence.
         foreach (['order_amount','order_number','order_id'] as $key) { if (array_key_exists($key, $p)) { throw new \DomainException('Contradictory management reply.'); } }
         return $p;

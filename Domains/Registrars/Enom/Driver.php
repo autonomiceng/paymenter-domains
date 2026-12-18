@@ -43,7 +43,7 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
     {
         $this->binding()->requireMatch($context->binding);
         try { return $this->client->read($command, $parameters, $context); }
-        catch (\RuntimeException $error) { $context->requireReadSuccess(false,$error); return new ProtocolResult('unknown', 'context_refused'); }
+        catch (\RuntimeException $error) { $context->requireReadSuccess($error); return new ProtocolResult('unknown', 'context_refused'); }
     }
     private function parts(string $name): array
     {
@@ -367,8 +367,8 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
                 |\Paymenter\Extensions\Servers\Domains\Services\ReadDeferred|\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit) {
                 // Expected local admission failures cannot discard proven completion.
             } catch (\DomainException $error) {
-                // RequestContext uses this exact base exception for a refused provider read.
-                if ($error::class !== \DomainException::class || $error->getMessage() !== \Paymenter\Extensions\Servers\Domains\Data\RequestContext::READ_FAILED) { throw $error; }
+                // RequestContext throws this for a refused provider read.
+                if (!$error instanceof \Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadFailed) { throw $error; }
             } catch (\RuntimeException $error) {
                 // Keep the request budget failure neutral without hiding programming errors; deadlines are caught above.
                 if ($error::class !== \RuntimeException::class || $error->getMessage() !== \Paymenter\Extensions\Servers\Domains\Data\RequestBudget::EXHAUSTED) { throw $error; }
