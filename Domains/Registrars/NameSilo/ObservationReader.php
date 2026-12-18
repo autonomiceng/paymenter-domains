@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
+use Illuminate\Support\Facades\{Cache,Crypt};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,ManagementRequest,RequestContext};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadRefusal;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
@@ -34,6 +35,14 @@ final class ObservationReader extends Management
         if (!$this->records||($ns!==null&&!$records)) { $out['not_applicable']=['dns','ds']; }
         $flags=array_intersect_key($facts,array_flip(['locked','privacy','auto_renew']));
         $out['settings']['flags']=['state'=>in_array(null,$flags,true)?'partial':'complete','facts'=>$flags];
+        $ids = array_map(static function (string $wire) use ($facts): ?string {
+            $id = $facts['contact_ids'][$wire] ?? null;
+            return is_int($id) || is_string($id) ? (string) $id : null;
+        }, ['registrant'=>'registrant','admin'=>'administrative','tech'=>'technical','auxbilling'=>'billing']);
+        $stamp = hash('sha256', json_encode($ids, JSON_THROW_ON_ERROR));
+        $retain = $c->retainDiscovery;
+        if (($retain['contacts'] ?? null) !== $stamp) { unset($retain['contacts']); }
+        $out['retained_discovery'] = array_keys($retain);
         $family='dns';
         try {
             if ($records) {
@@ -47,21 +56,20 @@ final class ObservationReader extends Management
                 if ($out['ds']['state']!=='complete') { throw new \DomainException('DS incomplete.'); }
             }
             $family='glue';
-            try {
-                $reply=self::reply(Glue::preserveAddresses($this->read($r,$c,'listRegisteredNameServers',['domain'=>$r->name])),'listRegisteredNameServers');
-                // NameSilo omits hosts on a successful empty list. Management reads still require an explicit list.
-                $out['glue']=['state'=>'complete','records'=>array_key_exists('hosts',$reply)?Glue::records($reply,$r->name):[]];
-            } catch (ReadRefusal $e) { throw $e; }
-            catch (\Throwable $e) { $out['failure_code']=ReadFailure::code($e);$out['failure_detail']=ReadFailure::detail($e);$out['failed_family']=$family; }
-            $family='contacts';$roles=['registrant'=>'registrant','admin'=>'administrative','tech'=>'technical','auxbilling'=>'billing'];
-            $contacts=[];$cache=[];
-            foreach ($roles as $role=>$wire) {
-                $id=$facts['contact_ids'][$wire]??null;
-                if (is_int($id)) { $id=(string)$id; }
+            if (!isset($retain['glue'])) {
+                try {
+                    $reply=self::reply(Glue::preserveAddresses($this->read($r,$c,'listRegisteredNameServers',['domain'=>$r->name])),'listRegisteredNameServers');
+                    // NameSilo omits hosts on a successful empty list. Management reads still require an explicit list.
+                    $out['glue']=['state'=>'complete','records'=>array_key_exists('hosts',$reply)?Glue::records($reply,$r->name):[]];
+                } catch (ReadRefusal $e) { throw $e; }
+                catch (\Throwable $e) { $out['failure_code']=ReadFailure::code($e);$out['failure_detail']=ReadFailure::detail($e);$out['failed_family']=$family; }
+            }
+            if (isset($retain['contacts'])) { return $out; }
+            $family='contacts';$contacts=[];$cache=[];
+            foreach ($ids as $role=>$id) {
                 if (!is_string($id)||!preg_match('/^[1-9][0-9]{0,19}$/D',$id)) { continue; }
                 if (!isset($cache[$id])) {
-                    $reply=self::reply($this->read($r,$c,'contactList',['contact_id'=>$id]),'contactList');
-                    $cache[$id]=$this->contact($reply,$id);
+                    $cache[$id] = $this->profile($r, $c, $id);
                 }
                 $contacts[$role]=$cache[$id];
                 $out['settings']['contacts']=['state'=>'partial','facts'=>['contacts'=>$contacts]];
@@ -72,11 +80,33 @@ final class ObservationReader extends Management
                     if (trim($contact[$field])==='') { throw new \DomainException('Contacts incomplete.'); }
                 }
             }
-            $out['settings']['contacts']['state']='complete';
+            $out['settings']['contacts']=['state'=>'complete', 'facts'=>['contacts'=>$contacts], 'profile_stamp'=>$stamp];
         } catch (ReadRefusal $e) { throw $e; }
         catch (\Throwable $e) { if (!isset($out['failure_code'])) { $out=[...$out,'failure_code'=>ReadFailure::code($e),'failure_detail'=>ReadFailure::detail($e),'failed_family'=>$family]; } }
         return $out;
     }
+    private function profile(ManagementRequest $r, RequestContext $c, string $id): array
+    {
+        $key = null;
+        if ($c->observationCredential !== null && $r->domainId !== null) {
+            $utc = $c->now()->setTimezone(new \DateTimeZone('UTC'));
+            $key = 'domains.namesilo.contact.'.hash('sha256', implode(':', [$this->binding->serverId, $this->binding->fingerprint,
+                $c->observationCredential, $utc->format('Y-m-d'), $id]));
+            $stored = rescue(static function () use ($key): ?array {
+                $encrypted = Cache::get($key);
+                return is_string($encrypted) ? Crypt::decrypt($encrypted) : null;
+            }, report: false);
+            if ($stored !== null && $stored['holding'] !== $r->domainId) { return $stored['contact']; }
+        }
+        $reply = self::reply($this->read($r, $c, 'contactList', ['contact_id'=>$id]), 'contactList');
+        $contact = $this->contact($reply, $id);
+        if ($key !== null && !in_array('', array_map('trim', array_diff_key($contact, array_flip(['organization_name', 'address2']))), true)) {
+            $ttl = $utc->modify('tomorrow')->getTimestamp() - $utc->getTimestamp();
+            rescue(static fn () => Cache::put($key, Crypt::encrypt(['holding'=>$r->domainId, 'contact'=>$contact]), $ttl), report: false);
+        }
+        return $contact;
+    }
+
     private function contact(array $reply,string $id): array
     {
         $rows=$reply['contact']??null;

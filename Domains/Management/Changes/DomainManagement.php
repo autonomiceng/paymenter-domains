@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptToken, OperationAttempts, ReadToken, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountMoneyHolds, AccountSpendingHolds, DepartureChecks, EntryDeadline, FreshTransaction, InvoiceMoney,
-    ManagementEvidence, OperationClaims, OwnedDomains, ReadDeferred, Runtime, WriteFeatures, WriteHeld};
+    LiveReservations, ManagementEvidence, OperationClaims, OwnedDomains, ReadDeferred, Runtime, WriteFeatures, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
@@ -47,8 +47,9 @@ final class DomainManagement
         $seconds = max(1, min($limit, $seconds ?? $limit));
         if (!ManagementSequence::prepare($id, $this, $driver, $origin, $this->clock->now(), $seconds)) { return Operation::findOrFail($id); }
         try {
-            return $driver->withinReservation(Operation::findOrFail($id), fn(int $refusals)=>EntryDeadline::run($this->clock,
-                fn ($deadline) => $this->runEntered($id, $driver, $origin, $deadline, $refusals), $seconds));
+            $op = Operation::findOrFail($id);
+            return LiveReservations::forManagement($op, fn () => $driver->withinReservation($op, fn (int $refusals) =>
+                EntryDeadline::run($this->clock, fn ($deadline) => $this->runEntered($id, $driver, $origin, $deadline, $refusals), $seconds)));
         } catch (WriteHeld $e) {
             return $e->reason === 'write_acceptance_required' ? Operation::findOrFail($id) : throw $e;
         }
@@ -168,7 +169,13 @@ final class DomainManagement
             if($op->action==='auth_code_email'){foreach($l['operations'] as $peer){$at=$peer->managementAttempt()?->sealedAt();if($peer->id!==$op->id&&$peer->action===$op->action&&$at!==null&&$at>$this->clock->now()->modify('-10 minutes')){throw new \DomainException('Transfer code cooldown active.');}}}
             $this->noInflight($op); $funding=$op->funding_basis==='paid_invoice'?RefundPayment::requireCurrent($op,$l,spending:true):[];
             if(!Cache::add('domains-write-slot:'.$op->account_fingerprint,true,$this->intervalSeconds)){throw new WriteHeld('write_rate_limited');}
-            return $this->attempts->seal($op, $g->attempt, $ctx, $funding);
+            $read = $this->attempts->seal($op, $g->attempt, $ctx, $funding);
+            if ($op->registrar_key === 'namesilo' && in_array($op->action, ['glue_add', 'glue_update', 'glue_delete'], true)) {
+                $projection = $l['domain']->observation ?? [];
+                $projection['discovery_due']['glue'] = true;
+                $l['domain']->update(['observation'=>$projection]);
+            }
+            return $read;
         });
         $this->receiptGrant = $g->sealed($read);
     }

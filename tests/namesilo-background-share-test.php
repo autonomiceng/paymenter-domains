@@ -4,8 +4,9 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 require __DIR__.'/Support/namesilo-test-activation.php';
+require_once __DIR__.'/Support/FakeRegistrar.php';
 use App\Models\{Category,Order,Product,Service};
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,RequestBudget,RequestContext,RequestOrigin};
@@ -25,13 +26,17 @@ function curl_exec($h): bool {
         'getDomainInfo'=>['created'=>'2026-01-01','expires'=>'2027-12-17','status'=>'Active','locked'=>'Yes','private'=>'No','auto_renew'=>'No',
             'nameservers'=>[['nameserver'=>'ns1.example.net'],['nameserver'=>'ns2.example.net']],
             'contact_ids'=>['registrant'=>'1','administrative'=>'1','technical'=>'1','billing'=>'1']],
+        'contactList'=>['contact'=>['contact_id'=>'1','first_name'=>'Synthetic','last_name'=>'Person','company'=>'','address'=>'1 Example Street',
+            'address2'=>'','city'=>'Portland','state'=>'OR','zip'=>'97201','country'=>'US','email'=>'synthetic@example.com','phone'=>'+1.5035550123']],
         default=>[]};
     $body=json_encode(['request'=>['operation'=>$command],'reply'=>$reply]);
     return ($o[CURLOPT_WRITEFUNCTION])($h,$body)===strlen($body);
 }
 // A cap of 10 leaves background reads 5 calls of each UTC day.
 config(['domains.namesilo_test.daily_call_cap'=>10]);
-$clock=app(Clock::class);$ledger=new LiveReservations(new TestReservationPolicy,Environment::Test);$GLOBALS['shareSent']=[];
+$clock = new \Paymenter\Extensions\Servers\Domains\Tests\FakeClock(app(Clock::class)->now());
+app()->instance(Clock::class, $clock);
+$ledger=new LiveReservations(new TestReservationPolicy,Environment::Test);$GLOBALS['shareSent']=[];
 $reader=app(AccountBindings::class)->reader($binding->serverId);
 $balance=static fn()=>$reader->balance(new RequestContext($binding,RequestOrigin::Background,$clock->now()->modify('+120 seconds'),new RequestBudget(5),$clock));
 // One purchased holding with its native service and record reads on, so a refresh reads ownership, then its records.
@@ -83,4 +88,25 @@ same(5,$ledger->usage($binding)['used'],'The refused read reserves nothing');
 $balance();
 same(['getAccountBalance','getAccountBalance'],$GLOBALS['shareSent'],'A read outside the background scope still sends');
 same(6,$ledger->usage($binding)['used'],'Other work spends the half background reads left');
+// Two first observations on the same account use the same contact profile.
+Schema::create('cache', static function ($table): void {
+    $table->string('key')->primary(); $table->mediumText('value'); $table->integer('expiration');
+});
+$clock->instant = $clock->now()->modify('+1 day');
+$otherService = $service->replicate();
+Service::withoutEvents(fn () => $otherService->save());
+$otherName = 'reserve-share-other.com';
+Service::withoutEvents(fn () => $otherService->properties()->create(['key'=>'domain', 'value'=>$otherName]));
+$other = $d->replicate(['observation', 'last_synced_at']);
+$other->fill(['service_id'=>$otherService->id, 'domain'=>$otherName, 'sld'=>'reserve-share-other',
+    'snapshot'=>['checkout'=>array_replace($d->snapshot['checkout'], ['service_id'=>$otherService->id, 'name'=>$otherName])]])->save();
+config(['domains.namesilo_test.daily_call_cap'=>20]);
+$GLOBALS['shareSent'] = [];
+$turn();
+$clock->instant = $clock->now()->modify('+1 minute');
+$turn();
+same([
+    ['getDomainInfo', 'listRegisteredNameServers', 'contactList', 'getDomainInfo', 'listRegisteredNameServers'], 'Synthetic',
+], [$GLOBALS['shareSent'], $other->fresh()->observation['records']['settings']['contacts']['facts']['contacts']['registrant']['first_name'] ?? null],
+    'A second background holding gets the same contact facts without another call');
 $nativeSuccessful=true;

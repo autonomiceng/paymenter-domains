@@ -37,6 +37,16 @@ $accountKey='domains.namesilo_live.accounts.'.$account->stable_identity;
 config(['domains.namesilo_live.site'=>'https://billing.example.com',$accountKey=>$settings,
     'domains.namesilo_live.catalogue'=>true,'domains.namesilo_live.registration'=>true]);
 $ledger=new LiveReservations(new NameSiloLiveReservationPolicy);
+$name = 'checkout-call-placeholder.com';
+$GLOBALS['purchaseReply'] = static fn ($command) => json_encode(['request'=>['operation'=>$command],
+    'reply'=>['code'=>300, 'detail'=>'synthetic', 'available'=>[['domain'=>$name, 'price'=>'6.00', 'premium'=>0]]]], JSON_THROW_ON_ERROR);
+$checkoutTransport = new AdmittedTransport($binding, static fn () => ['api_key'=>'placeholder-api-key']);
+$checkoutRegistry = clone $registry;
+$checkoutRegistry->registerBoundReader($binding, static fn () => new Driver(new Client($binding, 'placeholder-api-key', $checkoutTransport)));
+$checkout = activeFixtureEligibility(new \Paymenter\Extensions\Servers\Domains\Services\AccountBindings($checkoutRegistry), $clock, $offers);
+$checkout->observe($name, $offers->selection('com', 'register', 1), ['cart'=>1]);
+same(['used'=>1, 'commands'=>['checkRegisterAvailability'=>1], 'consumers'=>['Cart and checkout'=>1]],
+    $ledger->dailyCalls($binding), 'A fresh cart registration check is counted under checkout');
 $prepare=static function(string $mode)use($binding,$makeEngine,$exchange,$registration,$clock,&$protocol,&$engine,$accountKey,$settings,&$profiles,&$acceptance,$freshBindings,$claims,$bindingFor): void {
     $registration->mode=$mode==='success'?'stillon':'300';$registration->calls=[];
     $GLOBALS['physical']=[];config([$accountKey=>$settings,'domains.provider_send_guard'=>null]);
@@ -126,7 +136,7 @@ foreach(['success','unsent','timeout','cap','off'] as $mode){
         same('held',$result->state,'Unadmitted/capped purchase held');same(0,$writes,'No mutation when admission refuses');
         expect((($result->acquisitionAttempt()?->attempt() ?? [])['seal']??'absent')==='absent','Refusal precedes seal');
     }
-    same($before['spend_micros']+(in_array($mode,['cap','off'],true)?0:6000000),$after['spend_micros'],'Exact fresh funded price charged to our reservation once');
+    same($before['spend_micros']+$writes*6000000,$after['spend_micros'],'Each physical purchase retains its exact funded reservation');
     $physical=$GLOBALS['physical'];$spent=$after['spend_micros'];
     $engine->execute($result->id);
     same($physical,$GLOBALS['physical'],'Retained operation cannot repeat a physical send');same($spent,$ledger->usage($binding)['spend_micros'],'Retry cannot reserve the purchase twice');

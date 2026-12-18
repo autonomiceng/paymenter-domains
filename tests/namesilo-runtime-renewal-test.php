@@ -60,7 +60,7 @@ for($cycle=0;$cycle<2;$cycle++){
         if($mode==='unsent'&&renewalAttempt(Operation::findOrFail($GLOBALS['nsOperation']))!==null){throw new \RuntimeException('Synthetic local refusal');}
     }]);
     $money=$nativeMoney();$before=nsUsage($binding);$result=$engine->run($op->id,$writer);
-    same($money,$nativeMoney(),'Renewal execution preserves native finance and jobs');same($before['spend_micros']+$years*8950000,nsUsage($binding)['spend_micros'],'Fresh admitted wholesale spend reserved once. '.$result->state.' '.$result->safe_code);
+    same($money,$nativeMoney(),'Renewal execution preserves native finance and jobs');same($before['spend_micros']+($mode==='success'?$years*8950000:0),nsUsage($binding)['spend_micros'],'A sent renewal keeps its reservation and a local refusal returns it');
     same($cycle===0?'pending':'held',$result->state,'Renewal accepted or strictly unsent');
     $sent=$GLOBALS['nsPhysical'];$engine->run($op->id,$writer);same($sent,$GLOBALS['nsPhysical'],'Original sealed renewal never replays');
     if($cycle===0){
@@ -74,7 +74,8 @@ for($cycle=0;$cycle<2;$cycle++){
 config(['domains.provider_send_guard'=>null]);$mode='lost';$clock->instant=$clock->now()->modify('+901 seconds');Cache::flush();
 app()->instance(AccountBindings::class,$rb);
 $retry=RenewalRetries::recover($result->id,$clock);same([$result->id,'queued'],[$retry->id,$retry->state],'Existing unsent policy queues a separately sealed attempt on the same request');
-$GLOBALS['nsOperation']=$retry->id;$money=$nativeMoney();$lost=$engine->run($retry->id,$writer);same('uncertain',$lost->state,'Consumed lost reply remains uncertain: '.$lost->state.':'.$lost->safe_code);
+$GLOBALS['nsOperation']=$retry->id;$money=$nativeMoney();$before=nsUsage($binding);$lost=$engine->run($retry->id,$writer);same('uncertain',$lost->state,'Consumed lost reply remains uncertain: '.$lost->state.':'.$lost->safe_code);
+same($before['spend_micros']+8950000,nsUsage($binding)['spend_micros'],'The retry reserves the fresh funded amount once when it sends');
 commerceReject(fn()=>RefundProof::requireUnsent($retry->fresh(),$holding->fresh()));
 $sent=$GLOBALS['nsPhysical'];$engine->run($retry->id,$writer);same($sent,$GLOBALS['nsPhysical'],'Lost response has no replay');same($money,$nativeMoney(),'Lost response does not refund or alter invoices');
 echo "Dormant admitted renewal reservation, strict unsent replacement and lost-response retention passed.\n";$nativeSuccessful=true;

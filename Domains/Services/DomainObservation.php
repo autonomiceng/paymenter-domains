@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{CallConsumer,RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
@@ -21,7 +21,7 @@ final class DomainObservation
     public function __construct(private readonly AccountBindings $bindings, private readonly Clock $clock, private readonly ReadLimiter $budget, private readonly ?OwnerPorts $records=null, private readonly ?\Closure $recordGate=null, private readonly ?\Closure $observationReader=null) {}
     /** A core-only observer cannot fill record inventory; do not repeatedly wake it for missing families. */
     public function readsRecords(): bool { return $this->records!==null||$this->observationReader!==null; }
-    public function run(int $id, ?int $generation=null, ?string $fingerprint=null, bool $readRecords=true, ?\Closure $current=null, ?\Closure $completion=null, ?\Closure $attempted=null): string
+    public function run(int $id, ?int $generation=null, ?string $fingerprint=null, bool $readRecords=true, ?\Closure $current=null, ?\Closure $completion=null, ?\Closure $attempted=null, bool $scheduled=false): string
     {
         OperationClaims::outside(); if($current){$current();} $seed=Domain::findOrFail($id);
         if (($generation!==null&&$seed->authority_generation!==$generation)||($fingerprint!==null&&$seed->account_fingerprint!==$fingerprint)) { throw new ReadDeferred('Stale observation work.'); }
@@ -48,16 +48,19 @@ final class DomainObservation
         }:null;
         if(!\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::room(250)){throw new ReadDeferred('Runtime turn budget.');}
         $ctx=new RequestContext($binding,RequestOrigin::Background,$this->clock->now()->modify('+250 seconds'),new RequestBudget(25),$this->clock,$this->budget,stopOnReadFailure:true,readNameservers:true,current:$wireGuard,
-            observationName:$recordEnabled && $seed->status==='active' && !$recordOverflow ? $seed->domain : null);
+            observationName:$recordEnabled && $seed->status==='active' && !$recordOverflow ? $seed->domain : null,
+            retainDiscovery:$scheduled && $recordEnabled && $binding->registrarKey==='namesilo' ? ObservationRecords::weekly($seed, $this->clock->now()) : [],
+            observationCredential:$scheduled && empty($seed->observation['discovery_due']['contacts']) ? $credential : null);
         $snapshot=null; $transfer=TransferStatus::Unknown; $records=null; $failed=false; $recordFailed=false; $deferred=false; $failureCode=null; $failureDetail=null; $capabilities=null; $failedFamily=null;
         $recordHeld=ObservationRecords::held($seed) && !$readRecords;
         try {
             if($current){$current();}
             $reader=$this->bindings->reader($binding->serverId);
+            $consumer = $scheduled ? CallConsumer::Holding : CallConsumer::Staff;
             if ($attempt) {
-                $result=$reader->reconcile($attempt,$ctx); $result->requireAttempt($attempt); $facts=$result->result()->evidence();
+                $result=LiveReservations::forConsumer($consumer, fn () => $reader->reconcile($attempt,$ctx)); $result->requireAttempt($attempt); $facts=$result->result()->evidence();
                 $snapshot=$facts->domain; $transfer=$facts->transfer;
-            } else { $result=$reader->readDomain($seed->domain,$ctx); $binding->requireMatch($result->binding); $snapshot=$result->evidence()->domain; }
+            } else { $result=LiveReservations::forConsumer($consumer, fn () => $reader->readDomain($seed->domain,$ctx)); $binding->requireMatch($result->binding); $snapshot=$result->evidence()->domain; }
             if ($snapshot) { $binding->requireMatch($snapshot->binding); if ($snapshot->name!==$seed->domain) { throw new \DomainException(self::NAME_CHANGED); } }
             if ($this->clock->now()>=$ctx->deadline) { throw new \DomainException(self::DEADLINE_REACHED); }
             if (!$snapshot&&$transfer===TransferStatus::Unknown) { throw new \DomainException(self::UNAVAILABLE); }
@@ -80,7 +83,8 @@ final class DomainObservation
                     if ($dedicated!==null) { $capabilities=$port->observationCapabilities(); }
                     if (RegistrarRegistry::namedGlue($binding->registrarKey)) { $knownGlue=GlueRecords::known($seed,$knownGlue,$snapshot?->nameservers?->nameservers??[]); }
                     $r=new \Paymenter\Extensions\Servers\Domains\Data\ManagementRequest($binding,'observation:'.$seed->id,$seed->domain,'discovery',[],$seed->provider_domain_id,domainId:(int)$seed->id);
-                    $records=$port->discover($r,$ctx,$knownGlue);
+                    $records = LiveReservations::forConsumer($scheduled ? CallConsumer::Discovery : CallConsumer::Staff,
+                        fn () => $port->discover($r, $ctx, $knownGlue));
                     // A family the current delegation does not use is not expected, so it never holds the domain.
                     foreach ($records['not_applicable']??[] as $kind) { if (isset($capabilities['families'][$kind])) { $capabilities['families'][$kind]='unsupported'; } }
                     $failedFamily=$records['failed_family']??null;

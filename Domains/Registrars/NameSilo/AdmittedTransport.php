@@ -75,7 +75,7 @@ final class AdmittedTransport implements DeadlineTransport
     private function wire(string $origin,string $command,#[\SensitiveParameter] array $parameters,int $timeoutMs,#[\SensitiveParameter] ?string $expectedKey=null): TransportResponse
     {
         $handle=null;$deadline=hrtime(true)+max(0,$timeoutMs)*1000000;
-        $started = false; $write = true;
+        $started = false; $write = true; $return = null;
         try {
             OperationClaims::outside();$feature=self::feature($command);$write=$feature!=='catalogue';
             if($timeoutMs<1||$timeoutMs>25000||getenv('SSLKEYLOGFILE')||!function_exists('curl_init')
@@ -97,7 +97,7 @@ final class AdmittedTransport implements DeadlineTransport
                     if(strlen($chunk)>CurlTransport::BODY_LIMIT-strlen($body)){return 0;}$body.=$chunk;return strlen($chunk);
                 }];
             if(!curl_setopt_array($handle,$options)){throw new \RuntimeException;}
-            $day=$write?null:(new LiveReservations($this->policy,$this->binding->environment))->reserve($this->binding);
+            if (!$write) { [$day, $return] = (new LiveReservations($this->policy, $this->binding->environment))->reserveCall($this->binding, $command); }
             ProviderSendGuard::beforeSend('namesilo',$this->binding->environment->value,$command);
             $this->policy->requireFeature($this->binding,$feature);
             $prepareDeadline=static function()use($handle,$deadline):void {
@@ -128,7 +128,10 @@ final class AdmittedTransport implements DeadlineTransport
             if (!$write && !$started) { throw new ReadNotSent('NameSilo transport outcome unresolved.'); }
             throw new \RuntimeException('NameSilo transport outcome unresolved.');
         }
-        finally{if($handle!==null&&$handle!==false){curl_close($handle);}}
+        finally {
+            if ($handle !== null && $handle !== false) { curl_close($handle); }
+            if (!$started && $return !== null) { $return(); }
+        }
     }
     private function environment(): Environment
     {return $this->binding->environment===\Paymenter\Extensions\Servers\Domains\Data\Environment::Live?Environment::Live:Environment::Sandbox;}

@@ -30,6 +30,15 @@ final class HoldingObservationWork
             'domain_id'=>$d->id,'generation'=>$d->authority_generation,'phase'=>self::phase($d),'due_at'=>$now->getTimestamp(),
             'safe_code'=>self::firstRecordRead($d)?self::INITIAL_READ:null]);
     }
+    /** Bring forward the next routine read after a change to discovery data. */
+    public static function expedite(Domain $d, \DateTimeImmutable $now): void
+    {
+        if (!Schema::hasTable('domains_observation_work')) { return; }
+        self::queueInitial($d, $now);
+        self::idle(self::current($d), $now->getTimestamp())->where('tries', 0)
+            ->where('due_at', '>', $now->getTimestamp())->update(['due_at'=>$now->getTimestamp()]);
+    }
+
     /** Under holding locks, read again after the renewal settled this identity's expiry drift, with the normal retries for a failed read. */
     public static function renewed(Domain $d, \DateTimeImmutable $now): void
     {
@@ -190,7 +199,7 @@ final class HoldingObservationWork
         $credential=null;
         try{return BackgroundReads::run($b,function()use($job,$current,&$credential):string{return $this->observer->run((int)$job->domain_id,(int)$job->generation,$job->account_fingerprint,readRecords:true,current:$current,
             completion:function(string $code,?\Closure $credentials)use($job,$current,&$credential):string{return $this->finish($job,$code,$current,$credentials,$credential);},
-            attempted:static function(?string $revision)use(&$credential):void{$credential=$revision;});});}
+            attempted:static function(?string $revision)use(&$credential):void{$credential=$revision;}, scheduled:true);});}
         catch(ReadDeferred|EnomTestCallLimit){$code='read_deferred';}
         catch(\Throwable $error){$code=ReadFailure::code($error);}
         return $this->finish($job,$code,$current,credential:$credential);

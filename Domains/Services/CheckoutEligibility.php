@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
-use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Registrars\Dispatch\CallConsumer};
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin, SaleSelection};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{EligibilityReceipt, RegistrationAvailability};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
@@ -52,17 +52,18 @@ class CheckoutEligibility
         } catch (\DomainException) { return false; }
     }
 
-    public function observe(string $name, SaleSelection $selection, array $identity, ?CheckoutRefreshBudget $batch = null): string
+    public function observe(string $name, SaleSelection $selection, array $identity, ?CheckoutRefreshBudget $batch = null, CallConsumer $consumer = CallConsumer::Cart): string
     {
         if (DB::transactionLevel() !== 0) { throw new \LogicException(self::CART_LOCKED); }
-        if ($selection->action !== 'register') { return $this->observeFresh($name, $selection, $identity, $batch); }
+        $fresh = fn () => LiveReservations::forConsumer($consumer, fn () => $this->observeFresh($name, $selection, $identity, $batch));
+        if ($selection->action !== 'register') { return $fresh(); }
         $key = 'domains.checkout.refresh.'.hash('sha256', json_encode([$name, $identity, get_object_vars($selection)], JSON_THROW_ON_ERROR));
-        $read = function () use ($key, $name, $selection, $identity, $batch): string {
+        $read = function () use ($key, $name, $selection, $identity, $batch, $fresh): string {
             $batch?->remainingMilliseconds();
             $token = Cache::get($key);
             if (is_string($token) && $this->reusable($token, $name, $selection, $identity)) { return $token; }
             if (is_array($token)&&($token['refusal']??null)==='eligibility_unconfirmed') { throw new EligibilityUnconfirmed($token['registrar_code']??null); }
-            try { $token = $this->observeFresh($name, $selection, $identity, batch: $batch); }
+            try { $token = $fresh(); }
             catch (\DomainException $e) {
                 // Coalesce failed reads briefly too; retain every other guard's typed refusal.
                 if ($e instanceof EligibilityUnconfirmed) { Cache::put($key, ['refusal'=>'eligibility_unconfirmed','registrar_code'=>$e->registrarCode], 10); }

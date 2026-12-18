@@ -34,14 +34,14 @@ $snapshot=static function()use($service):array{
     $rows=['service'=>$service->fresh()->getRawOriginal()];
     foreach(['orders','invoices','invoice_items','invoice_transactions','credits','jobs','failed_jobs','domains_operations'] as $table){$rows[$table]=DB::table($table)->orderBy('id')->get()->toJson();}return $rows;
 };$finance=$snapshot();$d=$d->fresh();$expiry=$d->provider_expires_at;$anchor=$d->renewal_policy;$revision=$d->confirmed_revision;
-$state=(object)['calls'=>[]];
+$state=(object)['calls'=>[], 'contact'=>'900001'];
 $wire=new class($state) implements DeadlineTransport {
     public function __construct(private $state){}
     public function send($e,$c,$r,#[SensitiveParameter]string $key):TransportResponse{throw new LogicException('Only bounded reads');}
     public function sendWithin($e,$c,$r,#[SensitiveParameter]string $key,int $timeout):TransportResponse{
         same(0,DB::transactionLevel(),'Legacy holding reads outside locks');same('getDomainInfo',$r->command,'Scheduled legacy read has no offer or write command');
         expect($timeout>0&&$timeout<=25000,'Legacy read deadline bounded');$this->state->calls[]=$r->command;
-        return new TransportResponse(200,json_encode(['request'=>['operation'=>$r->command],'reply'=>['code'=>300,'detail'=>'synthetic','created'=>'2020-01-01','expires'=>'2028-01-01','status'=>'Active','auto_renew'=>'No','private'=>'No','locked'=>'Yes','contact_ids'=>array_fill_keys(['registrant','administrative','technical','billing'],'900001'),'nameservers'=>[['nameserver'=>'ns1.dnsowl.com'],['nameserver'=>'ns2.dnsowl.com']]]]));
+        return new TransportResponse(200,json_encode(['request'=>['operation'=>$r->command],'reply'=>['code'=>300,'detail'=>'synthetic','created'=>'2020-01-01','expires'=>'2028-01-01','status'=>'Active','auto_renew'=>'No','private'=>'No','locked'=>'Yes','contact_ids'=>array_fill_keys(['registrant','administrative','technical','billing'],$this->state->contact),'nameservers'=>[['nameserver'=>'ns1.dnsowl.com'],['nameserver'=>'ns2.dnsowl.com']]]]));
     }
 };
 $registry=new RegistrarRegistry;$registry->register('namesilo',['token'],new class implements Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier{
@@ -103,7 +103,7 @@ $adapterExchange=static function($origin,$cmd,$p,$timeout)use(&$adapterCalls,$co
             'nameservers'=>[['nameserver'=>'ns1.dnsowl.com'],['nameserver'=>'ns2.dnsowl.com']],'contact_ids'=>array_fill_keys(['registrant','administrative','technical','billing'],'900001')],
         'dnsListRecords'=>['resource_record'=>[['record_id'=>'fresh1','type'=>'A','host'=>'legacy-observed-placeholder.com','value'=>'192.0.2.3','ttl'=>'300','distance'=>'0']]],
         'dnsSecListRecords'=>['ds_record'=>[]],
-        'contactList'=>['contact'=>[...$contact,'contact_id'=>$p['contact_id']]],
+        'contactList'=>['contact'=>[...$contact,'contact_id'=>$p['contact_id'], 'email'=>$p['contact_id']==='900002'?'changed@example.com':$contact['email']]],
         default=>throw new LogicException('Refresh must not send '.$cmd),
     };
     return json_encode(['request'=>['operation'=>$cmd],'reply'=>$reply],JSON_THROW_ON_ERROR);
@@ -123,6 +123,19 @@ same(['complete',[['name'=>'@','type'=>'A','address'=>'192.0.2.3','mx_pref'=>10,
 same(['complete','complete','complete'],[$refreshed['settings']['nameservers']['state']??null,$refreshed['settings']['contacts']['state']??null,$refreshed['settings']['flags']['state']??null],'Refresh reads complete settings');
 same($port->observationCapabilities()['families'],$refreshed['expected_families'],'The refreshed row records what the adapter reads');
 same([false,'refreshed'],[$records::held($d->fresh()),$refreshCode],'A complete refresh holds nothing');
+// Daily reads keep checking DNS and DS while the complete weekly families are current.
+$adapterCalls=[];$state->calls=[];$clock->instant=$clock->now()->modify('+1 day');
+observationFixtureScheduler($refresh, $clock, $ports)->tick(2);
+$saved = $records::current($d->fresh(), $clock->now());
+same([
+    ['getDomainInfo'], ['dnsListRecords', 'dnsSecListRecords'], $refreshed['families']['glue'], $refreshed['settings']['contacts'],
+], [$state->calls, $adapterCalls, $saved['families']['glue'], $saved['settings']['contacts']], 'A scheduled read carries forward current glue and contacts with their original read times');
+$adapterCalls=[];$clock->instant=$clock->now()->modify('+1 day');$state->contact='900002';
+observationFixtureScheduler($refresh, $clock, $ports)->tick(2);
+$updated=$records::current($d->fresh(),$clock->now());
+same([['dnsListRecords','dnsSecListRecords','contactList'], 'changed@example.com', $saved['families']['glue']],
+    [$adapterCalls, $updated['settings']['contacts']['facts']['contacts']['registrant']['email_address'], $updated['families']['glue']],
+    'A changed contact profile on the daily lookup refreshes contacts before the weekly read');
 // A refused DS read (code 107) is a failed DS read: it proves no empty list and the record holding stays visible.
 $dsRefused=true;$adapterCalls=[];$clock->instant=$clock->now()->modify('+1 minute');
 same('refreshed',$refresh->run($d->id),'A refresh with a refused DS read still finishes');

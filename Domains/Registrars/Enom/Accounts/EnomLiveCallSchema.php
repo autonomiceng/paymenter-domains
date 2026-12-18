@@ -20,6 +20,7 @@ final class EnomLiveCallSchema extends TableSchema
                 $t->unsignedBigInteger('used')->default(0);
                 $t->unsignedBigInteger('spend_micros')->default(0);
                 $t->unsignedBigInteger('catalogue_used')->default(0);
+                $t->text('call_counts')->nullable();
                 $t->primary(['account', 'day']);
             },
         ];

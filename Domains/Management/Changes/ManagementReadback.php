@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\ReadToken;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EntryDeadline, FreshTransaction,
-    ManagementEvidence, ObservationProjection, OperationClaims, ProfileContactOperations, ReadDeferred, RequestAlerts, Runtime};
+    LiveReservations, ManagementEvidence, ObservationProjection, OperationClaims, ProfileContactOperations, ReadDeferred, RequestAlerts, Runtime};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
@@ -46,7 +46,7 @@ trait ManagementReadback
     }
     private function reconcileEntered(int $id, ManagementProtocol $driver, \DateTimeImmutable $deadline, bool $reviewed=false): Operation
     {
-        OperationClaims::outside(); $seed = Operation::findOrFail($id)->domain()->firstOrFail();
+        OperationClaims::outside(); $op = Operation::findOrFail($id); $seed = $op->domain()->firstOrFail();
         $read = $this->locked($seed, $id, $driver, function ($l, $op) use ($driver, $reviewed, $deadline): ?array {
             if (!self::canReconcile($op, $this->clock->now())) { return null; }
             $b = AccountBindings::binding($l['account']);
@@ -67,7 +67,10 @@ trait ManagementReadback
         }
         [$r, $stamp, $token] = $read;
         $ctx = new RequestContext($r->binding, RequestOrigin::Background, $deadline, new RequestBudget(10), $this->clock, Runtime::limiter());
-        try { return $this->finish($seed, $id, $driver, $driver->observe($r, $ctx), $token, $stamp); }
+        try {
+            return LiveReservations::forManagement($op, fn () => $this->finish($seed, $id, $driver, $driver->observe($r, $ctx), $token, $stamp),
+                reviewed: $reviewed);
+        }
         catch (\Throwable $error) {
             FreshTransaction::run(function () use ($id, $token): void {
                 Operation::whereKey($id)->lockForUpdate()->firstOrFail();
@@ -116,8 +119,17 @@ trait ManagementReadback
                     $projection['record_reads'][$facts['host']]=['identity'=>ObservationRecords::identity($l['domain']),...$entry];
                 }
             }
+            $discovery = $op->registrar_key === 'namesilo' && !$refused ? match ($op->action) {
+                'glue_add', 'glue_update', 'glue_delete' => 'glue',
+                'contacts' => 'contacts',
+                default => null,
+            } : null;
+            if ($discovery !== null) { $projection['discovery_due'][$discovery] = true; }
             // A read ranked below the newer inventory is not a later read, so a long history does not treat that inventory as stale.
             $projection['management_sequence']=max($projection['management_sequence']??0,$entry['sequence']); $l['domain']->update(['observation'=>$projection]);
+            if ($discovery !== null) {
+                \Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::expedite($l['domain'], $this->clock->now());
+            }
             if ($op->action==='dns' && $ok && $confirmed && !$newer && ManagementEvidence::resolved($op,$l['domain'])) {
                 ObservationRecords::saveDnsReadback($l['domain'],$facts,$this->clock->now(),$driver->observationCapabilities());
             }

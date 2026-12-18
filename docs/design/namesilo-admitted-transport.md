@@ -39,8 +39,8 @@ NS4 wiring contract:
 All sends use fixed HTTPS origins and commands. Writes use `/apibatch`; reads use `/api` or
 `/apibatch`. Redirects, proxies, alternate credential fields, card/payment profiles, implicit
 purchase auto-renew, renewal privacy changes and unproven multi-year terms are refused. The
-shared NS2 ledger reserves calls and exact USD cost, retains failures/unsent attempts, and
-rejects use across UTC midnight. Timeouts, redirects, oversized bodies and malformed replies
+shared daily ledger reserves calls and exact USD cost, rejects use across UTC midnight and
+returns reservations for requests stopped before transport. Timeouts, redirects, oversized bodies and malformed replies
 remain unresolved; diagnostics expose no key, URL, contact payload, response or chained error.
 
 Offline native tests substitute every cURL function and exercise actual encrypted account rows

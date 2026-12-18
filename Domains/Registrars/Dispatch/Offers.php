@@ -47,11 +47,12 @@ final class Offers
     /** The scope that books one catalogue read group against our send share for this account. */
     public static function share(AccountBinding $binding, string $identity): \Closure
     {
-        return $binding->environment === Environment::Test && $binding->registrarKey === 'enom'
+        $share = $binding->environment === Environment::Test && $binding->registrarKey === 'enom'
             ? static fn (\Closure $read) => EnomTestSendLimit::withCatalogueShare($identity, $read)
             : ($binding->environment === Environment::Live
                 ? static fn (\Closure $read) => LiveReservations::withCatalogueShare($binding->registrarKey, $identity, $read, $binding->environment)
                 : static fn (\Closure $read) => LiveReservations::withCheckoutHeadroom($binding->registrarKey, $identity, $read, CatalogueShare::PERCENT, $binding->environment));
+        return $binding->registrarKey === 'namesilo' ? static fn (\Closure $read) => LiveReservations::forConsumer(CallConsumer::Catalogue, fn () => $share($read)) : $share;
     }
 
     /** Catalogue reads still open to this account now, at most 25. `$revision` fences the current credentials

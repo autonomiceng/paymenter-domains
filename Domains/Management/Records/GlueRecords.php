@@ -44,6 +44,7 @@ final class GlueRecords
     public static function asOf(Domain $d, ?array $section=null): ?string
     {
         $section??=ObservationProjection::sections($d);
-        return $section['glue_at']??ObservationRecords::current($d)['at']??null;
+        $inventory = ObservationRecords::current($d);
+        return $section['glue_at'] ?? $inventory['families']['glue']['at'] ?? $inventory['at'] ?? null;
     }
 }

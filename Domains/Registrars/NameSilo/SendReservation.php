@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Money};
 use Paymenter\Extensions\Servers\Domains\Services\{LiveReservations, OperationClaims};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\LiveReservationLimit,Dispatch\CallConsumer};
 /** Worker-local transport guard. Armed after fresh funded admission, before the engine seals the attempt. */
 final class SendReservation implements \Paymenter\Extensions\Servers\Domains\Contracts\WriteReservation
 {
@@ -19,7 +19,12 @@ final class SendReservation implements \Paymenter\Extensions\Servers\Domains\Con
         $policyFeature=$contact?'management':$feature;
         $this->policy->requireFeature($this->binding,$policyFeature);
         $this->scope=['feature'=>$feature,'policy'=>$policyFeature,'contact'=>$contact,'id'=>$operationId,'grant'=>null,'consumed'=>false];
-        try{return $work();}finally{$this->scope=null;}
+        try { return $work(); }
+        finally {
+            $scope = $this->scope;
+            $this->scope = null;
+            if (!$scope['consumed'] && isset($scope['return'])) { $scope['return'](); }
+        }
     }
     public function reserve(string $command,#[\SensitiveParameter] array $parameters,?Money $cost=null): void
     {
@@ -30,8 +35,10 @@ final class SendReservation implements \Paymenter\Extensions\Servers\Domains\Con
         if($feature!==$s['policy']||($s['contact']&&$command!=='contactAdd')||in_array($command,['registerDomain','transferDomain','renewDomain'],true)&&($cost===null||$cost->currency!=='USD'||!preg_match('/[1-9]/',$cost->amount))){throw new LiveReservationLimit;}
         AdmittedTransport::parameters($command,$parameters);
         $this->policy->requireFeature($this->binding,$feature);
-        $day=(new LiveReservations($this->policy,$this->binding->environment))->reserve($this->binding,$cost);
-        $this->scope['grant']=[$command,self::digest($parameters),$day];
+        $digest = self::digest($parameters);
+        [$day, $return] = (new LiveReservations($this->policy, $this->binding->environment))->reserveCall($this->binding, $command, $cost, CallConsumer::operation($s['feature']));
+        $this->scope['grant'] = [$command, $digest, $day];
+        $this->scope['return'] = $return;
     }
     private static function digest(#[\SensitiveParameter] array $parameters): string
     {ksort($parameters);return hash('sha256',json_encode($parameters,JSON_THROW_ON_ERROR));}
