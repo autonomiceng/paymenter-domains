@@ -315,8 +315,8 @@ Auth::setUser($viewer);expect(str_contains((string)DomainNotices::head($active->
 $retryAt=$timestamp+86400;
 DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'read_failed','tries'=>HoldingReadRetry::LIMIT,'due_at'=>$retryAt]);
 same($retryAt,HoldingReadRetry::status($active->fresh())['read_retry_at'],'The exhausted read has a daily retry');
-// The reader's saved evidence: the failed family, and the streak's start and real count beside the capped tries. The hold's saved error
-// belongs to another failure code than this read's, so it is not shown.
+// The reader's saved evidence: the failed family and its safe error, and the streak's start and real count beside the capped tries.
+// A retryable family hold is this read_failed work's own attempt, so its saved error shows whatever the hold's code.
 $beforeRetry=$active->fresh()->observation;$failingSince=$timestamp-3*86400;
 ObservationRecords::hold($active->fresh(),'records_unavailable',new DateTimeImmutable('@'.($timestamp-3600)),'read_exception','dns','LogicException at ObservationReader.php:42');
 $p=$active->fresh()->observation;$p['read_retry']=['work_id'=>$work,'credential'=>null,'at'=>gmdate(DATE_ATOM,$timestamp-3600),'auto_resumed'=>false,'since'=>gmdate(DATE_ATOM,$failingSince),'failures'=>7];$active->fresh()->update(['observation'=>$p]);
@@ -334,7 +334,7 @@ expect(!str_contains($retryDom->saveHTML($readNotice->item(0)),'resume_observati
 $noticeFacts=static fn(string $kind)=>array_map(fn($n)=>trim($n->textContent),iterator_to_array($retryX->query('.//*[@data-domains-fact="'.$kind.'"]',$readNotice->item(0))));
 $noticeTimes=$times($retryX,$readNotice->item(0));
 same([$retryAt],array_values(array_intersect($noticeTimes,[$retryAt])),'The notice gives the next check once, as a time');
-same([true,['7'],[]],[in_array($failingSince,$noticeTimes,true),$noticeFacts('count'),$noticeFacts('code')],'The notice gives the streak start and its real count, and no other failure\'s error');
+same([true,['7'],['LogicException','ObservationReader.php:42']],[in_array($failingSince,$noticeTimes,true),$noticeFacts('count'),$noticeFacts('code')],'The notice gives the streak start, its real count and the saved error');
 $retryList=static fn()=>Livewire::actingAs($staff)->test(ListDomains::class)->searchTable($active->domain);
 $noteReason=static fn()=>($list=$retryList()->instance())->getTable()->getColumn('note')->record($list->getTableRecords()->firstWhere('id',$active->id))->getState();
 same($shared()['read_cause'],$noteReason(),'The list Note gives the reason the customer reads');
