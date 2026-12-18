@@ -24,7 +24,7 @@ $cases=[
     'no-expiry'=>[['domain.review'],['expiry'=>null],'active_no_expiry','Under review','Expiry missing'],
     'expired'=>[['domain.expired'],['expiry'=>$today],'expired','Expired',DomainStatus::LATE],
     'grace'=>[['domain.expired'],['expiry'=>$today],'grace','Expired',DomainStatus::LATE],
-    'redemption'=>[['domain.redemption'],[],'redemption','Redemption',DomainStatus::LATE],
+    'redemption'=>[['domain.redemption'],[],'redemption','Redemption',DomainStatus::RESTORE],
     'pending'=>[['domain.pending'],[],'registration_pending','Pending registration',null],
     'transfer'=>[['domain.transfer'],[],'transfer_pending','Pending transfer',null],
     'adoption'=>[['adopt.pending'],[],'adoption_pending','Under review','Import not confirmed'],

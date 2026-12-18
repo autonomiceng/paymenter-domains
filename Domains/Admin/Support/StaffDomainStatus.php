@@ -29,10 +29,10 @@ final class StaffDomainStatus
     /** Steps that wait on the customer or on work already running. Every other step is a job for staff. */
     private const WAITING = [RequestFacts::AUTO_TRANSFER,self::UNPAID, self::NO_CODE, self::NO_SETUP, self::REGISTERING, self::TRANSFERRING];
     private const CHECK = 'Check the domain.';
-    /** Customers read DomainStatus::LATE, which sends them to support. Staff are support, so they get this step instead. */
+    /** Customers read DomainStatus::LATE or RESTORE, which send them to support. Staff are support, so they get this step instead. */
     private const LATE = 'Check renewal options and status at the registrar.';
     /** Reasons written for the customer. Staff read their step. */
-    private const CUSTOMER_ONLY = [DomainStatus::LATE];
+    private const CUSTOMER_ONLY = [DomainStatus::LATE, DomainStatus::RESTORE];
     /** Departure ends registrar and renewal work. Retained money, loss and delivery alerts still name a staff step. */
     private const DEPARTED_STEPS = ['operation_review', 'held_obligation', 'departure_review', 'observation_review',
         'unknown_expiry', 'unknown_price', 'renewal_funds', 'renewal_unpaid', 'missing_execution', 'missing_obligation', 'imported_renewal_unproven'];

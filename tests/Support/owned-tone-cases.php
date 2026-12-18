@@ -14,7 +14,7 @@ require_once __DIR__.'/stored-waits.php';
         'registration_pending' => ['Pending registration', 'prog', null], 'transfer_pending' => ['Pending transfer', 'prog', null],
         'registration_rejected' => ['Failed', 'err', 'Registration did not finish'], 'transfer_rejected' => ['Failed', 'err', 'Transfer did not finish'],
         'needs_review' => ['Under review', 'prog', null], 'expired' => ['Expired', 'err', $late], 'grace' => ['Expired', 'err', $late],
-        'redemption' => ['Redemption', 'err', $late], 'cancelled' => ['Cancelled', 'off', null],
+        'redemption' => ['Redemption', 'err', \Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::RESTORE], 'cancelled' => ['Cancelled', 'off', null],
         'unknown_status' => ['Under review', 'prog', null],
     ];
     foreach ($cases as $state => $expected) {
