@@ -40,9 +40,9 @@ $changed='This request changed. Reload the page and try again.';$original='This 
 
 // The order's own contact grant, as the installed runtime gives it: a local cap refusal stops before any send.
 $grants=new OfflineProfileReservation($binding);
-$sent=(object)['contactAdd'=>0,'registerDomain'=>0,'unlisted'=>false,'lost'=>false,'reads'=>[],'made'=>false,'lists'=>0,'malformed'=>false];
+$sent=(object)['contactAdd'=>0,'registerDomain'=>0,'unlisted'=>false,'lost'=>false,'kill'=>false,'reads'=>[],'made'=>false,'lists'=>0,'malformed'=>false];
 $wire=static function($origin,$command,$parameters,$timeout)use($exchange,$sent,$grants):string {
-    if($command==='contactAdd'){$grants->consumed=true;$sent->contactAdd++;
+    if($command==='contactAdd'){$grants->consumed=true;$sent->contactAdd++;if($sent->kill){Fiber::suspend();}
         // made: NameSilo created the contact and only its reply was lost.
         if($sent->lost){if($sent->made){$exchange($origin,$command,$parameters,$timeout);}throw new RuntimeException('Synthetic lost contact response');}}
     if($command==='registerDomain'){$sent->registerDomain++;}
@@ -538,6 +538,30 @@ DB::transaction(static function()use($held,$clock):void {
 $done=$retried($held->fresh());
 same([$before[0]+1,$before[1]+1,$before[2]+1],[$sent->contactAdd,$sent->registerDomain,$sent->lists],'The next worker sent one contact request and bought once');
 echo "A restarted retry sends the contact step at most once.\n";
+
+// The worker is killed after the contact step sealed and before it saved NameSilo's reply. Once its lease ends, the next
+// worker records the contactAdd as unanswered, so the order takes the same retry and Cancel and refund as a lost reply.
+$op=$order('held-contact-killed-placeholder.com');$viaGateway($op,'receipt_held_contact_killed');$before=[$sent->contactAdd,$sent->registerDomain];
+// A worker killed mid-send keeps everything it committed and runs nothing more: a fiber left suspended at contactAdd.
+$sent->kill=true;$killed=new Fiber(fn()=>$execute($op));$killed->start();$sent->kill=false;$grants->active=null; // Its in-process send scope died with it.
+expect($killed->isSuspended()&&DB::transactionLevel()===0,'The worker stopped during contactAdd with no open transaction');
+same(['sealed','absent'],[ProfileAttempt::load($op->id)->state(),($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal']],'The contact step sealed with no reply and the purchase never sealed');
+$clock->instant=$clock->now()->modify('+'.(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::LEASE_SECONDS+60).' seconds');
+$held=$execute($op->fresh())->fresh();Auth::login($staff);
+same(['held',ContactProfileHold::CODE,'uncertain',AcquisitionLane::ContactWait],[$held->state,$held->safe_code,ProfileAttempt::load($op->id)->state(),
+    AcquisitionResult::continuation($held)?->lane],'The next worker records the unanswered contact step and schedules its one retry');
+same([true,$before[1]],[$actions($held,$staff)['refund']->isVisible(),$sent->registerDomain],'Cancel and refund is offered and nothing was bought');
+// The automatic retry's worker is killed the same way: the retry is spent, so the order waits for staff to cancel and refund.
+$sent->kill=true;$killedRetry=new Fiber(fn()=>$retried($held));$killedRetry->start();$sent->kill=false;$grants->active=null;
+expect($killedRetry->isSuspended(),'The retry worker stopped during contactAdd');
+$clock->instant=$clock->now()->modify('+'.(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::LEASE_SECONDS+60).' seconds');
+$held=$execute($op->fresh())->fresh();Auth::login($staff);
+same(['held',ContactProfileHold::CODE,'uncertain',null,ContactProfileHold::RETRIED_UNANSWERED],[$held->state,$held->safe_code,ProfileAttempt::load($op->id)->state(),
+    AcquisitionResult::continuation($held)?->lane,ContactProfileHold::releaseBlocked($held)],'The killed retry is unanswered too and nothing more is scheduled');
+$run($held,'refund');
+same(['rejected','original_payment',$before[0]+2,$before[1]],[$held->fresh()->state,MoneyFacts::returnOf($held->fresh())['to']??null,$sent->contactAdd,$sent->registerDomain],
+    'Cancel and refund returns the payment; two contact requests and no purchase');
+echo "A worker killed after the contact step sealed recovers without staff.\n";
 
 // Orders stay off past the saved check time. The dispatcher skips the retry, which stays due: the page gives no time, says
 // the retry waits for Orders and leads to the switch, and Cancel and refund stays by the invoice instead of becoming the way out.

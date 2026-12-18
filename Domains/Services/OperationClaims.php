@@ -126,6 +126,7 @@ final class OperationClaims
         return $this->locked($id, function ($op, $domain, $all, $funding, $server, $account) use ($startedAt, $recover): ?array {
             $op->setRelation('domain', $domain);
             $routeAt = $this->clock->now();
+            $this->endStoppedContact($op, $routeAt);
             $contact = $op->state !== 'queued' ? ContactProfileHold::forReadmission($op, $routeAt, true) : null;
             if ($contact || AcquisitionRetryProof::localRecovery($op, $routeAt)) {
                 return $this->recoverUnsent($op, $domain, $all, $funding, $server, $account, $contact);
@@ -217,6 +218,17 @@ final class OperationClaims
         });
     }
 
+    /** A worker stopped after its contactAdd sealed and before it saved the reply, and its lease ended. The contactAdd may have
+     * left, so it is unanswered: the order takes the same one retry, and staff the same Cancel and refund, as a lost reply. */
+    private function endStoppedContact(Operation $op, \DateTimeImmutable $now): void
+    {
+        if (!ProfileAttempt::applies($op) || !Operations::expiredClaim($op, $now)) { return; }
+        try { $step = ProfileAttempt::load((int) $op->id, true); } catch (\DomainException) { return; }
+        if ($step?->state() === 'sealed' && $step->facts->dispatchUntil <= $now) {
+            $this->attempts->recordReply($step->facts->token, WireOutcome::unknown());
+        }
+    }
+
     private function recoverUnsent(Operation $op, Domain $domain, Collection $all, InvoiceFunding $funding,
         Server $server, Account $account, ?ProfileAttempt $contact): ?array
     {
@@ -246,7 +258,13 @@ final class OperationClaims
                 fn (\DateTimeImmutable $at) => $this->claimWorker($op, $prior, $digest, $paid, $at, $contact !== null),
                 expectedContact: $contact?->facts->token->claimKey);
             if ($outcome === AcquisitionAdmissionOutcome::Unavailable) {
-                $this->holdRecovered($op, $prior, $window->blockedReason($now), $now);
+                // A contact step still unanswered after its one retry is why the order stops, not the ended window.
+                $reason = $window->blockedReason($now);
+                try {
+                    if (ProfileAttempt::applies($op) && ProfileAttempt::load((int) $op->id, true)?->state() === 'uncertain'
+                        && ProfileAttempt::retried((int) $op->id, true)) { $reason = ContactProfileHold::CODE; }
+                } catch (\DomainException) {}
+                $this->holdRecovered($op, $prior, $reason, $now);
             }
             return $outcome === AcquisitionAdmissionOutcome::Applied ? [$op, $domain, $binding] : null;
         }
