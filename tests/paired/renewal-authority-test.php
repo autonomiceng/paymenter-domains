@@ -9,7 +9,7 @@ require_once dirname(__DIR__).'/Support/ae-pair-clock.php';
 $GLOBALS['pairedAeClock'] = $clock;
 require dirname(__DIR__).'/Support/ae-pair.php';
 use App\Models\{BillingAgreement, Gateway};
-use Illuminate\Support\Facades\{Exceptions, Http, Mail, Queue};
+use Illuminate\Support\Facades\{Exceptions, Mail, Queue};
 use Paymenter\Extensions\Gateways\AeStripe\DomainsRenewal;
 use Paymenter\Extensions\Gateways\AeStripe\Payments\{Attempt, RenewalState};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, RenewalAuthority};
@@ -20,16 +20,15 @@ $nativeSuccessful = false;
 Queue::fake(); Mail::fake(); $reports = Exceptions::fake();
 $user->properties()->create(['key'=>'stripe_id','value'=>'cus_fixture']);
 $intents = $sent = []; $onCreate = null;
-Http::swap(new class extends Illuminate\Http\Client\Factory { protected function newPendingRequest(){return parent::newPendingRequest()->setHandler(static fn()=>throw new RuntimeException('Unexpected provider transport'));} });
-Http::fake(function ($request) use (&$intents, &$sent, &$onCreate) {
-    $path = parse_url($request->url(), PHP_URL_PATH); $data = $request->data(); $post = $request->method() === 'POST';
+fakePairedStripe(function ($method, $path, $data) use (&$intents, &$sent, &$onCreate) {
+    $post = $method === 'post';
     if ($post && $path === '/v1/payment_intents') {
         $id = 'pi_fixture'.(count($intents) + 1); $sent[] = 'create';
         $intents[$id] = ['id'=>$id, 'object'=>'payment_intent', 'status'=>'requires_confirmation', 'amount'=>(int) $data['amount'], 'amount_received'=>0,
             'currency'=>strtolower($data['currency']), 'customer'=>$data['customer'], 'payment_method'=>$data['payment_method'],
             'confirmation_method'=>'manual', 'metadata'=>$data['metadata'], 'last_payment_error'=>null];
         if ($onCreate) { $hook = $onCreate; $onCreate = null; $hook(); }
-        return Http::response($intents[$id]);
+        return $intents[$id];
     }
     if (preg_match('#^/v1/payment_intents/(pi_fixture\d+)(?:/(confirm|cancel))?$#D', $path, $match) && isset($intents[$match[1]])) {
         $intent = &$intents[$match[1]];
@@ -39,9 +38,9 @@ Http::fake(function ($request) use (&$intents, &$sent, &$onCreate) {
             $intent = ['status'=>'requires_payment_method', 'last_payment_error'=>['type'=>'card_error', 'code'=>'card_declined', 'decline_code'=>'generic_decline']] + $intent;
         } elseif ($post && ($match[2] ?? '') === 'cancel') { $sent[] = 'cancel'; $intent = ['status'=>'canceled'] + $intent; }
         elseif ($post) { throw new RuntimeException('Unexpected Stripe fixture write'); }
-        return Http::response($intent);
+        return $intent;
     }
-    if (!$post && str_starts_with($path, '/v1/payment_methods/')) { return Http::response(['id'=>basename($path), 'object'=>'payment_method', 'customer'=>'cus_fixture']); }
+    if (!$post && str_starts_with($path, '/v1/payment_methods/')) { return ['id'=>basename($path), 'object'=>'payment_method', 'customer'=>'cus_fixture']; }
     throw new RuntimeException('Unexpected Stripe fixture request');
 });
 $guard = new NativeDomainGuard(new HolderPricing(), $clock); $guard->boot();

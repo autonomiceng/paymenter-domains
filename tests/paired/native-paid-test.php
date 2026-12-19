@@ -76,11 +76,14 @@ app(Refunds::class)->refundHeld($staff,$op->id,'customer_cancelled');
 $a=MoneyFacts::returnOf($op->fresh())['allocations'][0];$record=InvoiceMoney::project($bill->fresh());
 same('void',InvoiceMoney::ledgerAllocation($record,$a,$a['key'])['state'],'Actual AE owner voids unsent allocation on outside refund');
 app(Refunds::class)->creditRejected($op->id);app(Refunds::class)->creditRejected($op->id);
-same([100,$line-100,-100,1,100],[PricingRule::minor((string)$user->credits()->sum('amount'))-$before,
+same([100,$line-100,-100,2,100],[PricingRule::minor((string)$user->credits()->sum('amount'))-$before,
     PricingRule::minor($bill->transactions()->where('amount','>',0)->sole()->refunded_amount),
     PricingRule::minor($bill->transactions()->where('amount','<',0)->sole()->amount),$bill->adjustmentNotes()->count(),
     MoneyFacts::released($op->fresh())[$a['key']]['minor']],'Void release returns only residual credit and retains the plan exactly once');
 echo "paired case: void release after outside refund\n";
+App\Helpers\ExtensionHelper::addPayment($bill->fresh(),null,($line+100)/100);
+app(Refunds::class)->creditRejected($op->id);app(Refunds::class)->creditRejected($op->id);
+same($line,PricingRule::minor((string)$user->credits()->sum('amount'))-$before,'New funding returns the rest of the line after a void release');
 $nativeSuccessful=true;
 $nativeSuccessful=false;$failures=[];
 [$op,$bill,$id]=$prepareMoneyCase('partial-return-placeholder');
@@ -96,4 +99,54 @@ $actual=PricingRule::minor((string)$user->credits()->sum('amount'))-$before;
 if($actual!==$line||MoneyFacts::returnRecords($op->fresh())['refund']!==$first){$failures[]='Partial return retry failed to return only the remaining line amount';}
 expect($failures===[],implode('; ',$failures));
 echo "paired case: signed credit identity and partial return retry\n";
+
+$checks = [];
+foreach (['partial-first', 'full-first', 'void-order'] as $case) {
+    $op = $new('single-line-'.$case.'-placeholder.com', false);
+    $bill = Invoice::findOrFail($op->invoice_id);
+    same(1, $bill->items()->count(), 'Refund fixture has one invoice line');
+    $op->update(['state'=>'held','safe_code'=>'staff_review']);
+    $line = PricingRule::minor($bill->total);
+    $id = $capture($bill, $line);
+    $residual = $case === 'full-first' ? 0 : 100;
+    $outside = ['id'=>'re_fixtureSingle'.str_replace('-', '', $case), 'payment_intent'=>$id,
+        'amount'=>$line-$residual, 'currency'=>'usd', 'status'=>'succeeded', 'created'=>time()];
+    $refunds[$outside['id']] = $outside;
+    $intents[$id]['latest_charge'] = ['id'=>'ch_fixtureSingle','amount_refunded'=>$outside['amount'],'disputed'=>false];
+    if ($case !== 'void-order') { $deliver('refund.updated', $outside); }
+    $before = PricingRule::minor((string)$user->credits()->sum('amount'));
+    $refused = null;
+    try { app(Refunds::class)->refundHeld($staff,$op->id,'customer_cancelled'); }
+    catch (OperationRefused $e) { $refused = $e->reason; }
+    app(Refunds::class)->creditRejected($op->id);app(Refunds::class)->creditRejected($op->id);
+    $op->refresh();
+    same($case === 'void-order' ? null : $line, $op->policy[InvoiceMoney::CLOSED_LINE_ENTITLEMENT] ?? null,
+        'A capped or absent waiver retains the full line entitlement across retries');
+    $checks[$case] = [
+        PricingRule::minor((string)$user->credits()->sum('amount'))-$before,
+        $op->state, $op->waiver_note_id !== null,
+        PricingRule::minor($bill->fresh()->total), $bill->adjustmentNotes()->count(), $refused,
+    ];
+}
+same([
+    'partial-first'=>[100,'rejected',true,0,2,null],
+    'full-first'=>[0,'rejected',false,0,1,null],
+    'void-order'=>[100,'rejected',true,0,1,null],
+],$checks,'Single-line cancellations return only unrefunded cash and finish without negative invoice totals');
+
+foreach ([true, false] as $refundFirst) {
+    [$op,$bill,$id] = $prepareMoneyCase('full-line-'.($refundFirst ? 'first' : 'void').'-placeholder');
+    $op->update(['state'=>'held','safe_code'=>'staff_review']);
+    $line = PricingRule::minor($op->amount);
+    $outside = ['id'=>'re_fixtureFullLine'.(int)$refundFirst,'payment_intent'=>$id,'amount'=>$line,
+        'currency'=>'usd','status'=>'succeeded','created'=>time()];
+    $refunds[$outside['id']] = $outside;
+    $intents[$id]['latest_charge'] = ['id'=>'ch_fixtureFullLine','amount_refunded'=>$line,'disputed'=>false];
+    if ($refundFirst) { $deliver('refund.updated', $outside); }
+    $before = PricingRule::minor((string)$user->credits()->sum('amount'));
+    app(Refunds::class)->refundHeld($staff,$op->id,'customer_cancelled');
+    app(Refunds::class)->creditRejected($op->id);app(Refunds::class)->creditRejected($op->id);
+    same([0,'rejected'],[PricingRule::minor((string)$user->credits()->sum('amount'))-$before,$op->fresh()->state],
+        'A fully refunded domain line adds no credit on a mixed invoice');
+}
 $nativeSuccessful=true;

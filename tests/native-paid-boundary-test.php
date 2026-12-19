@@ -8,7 +8,7 @@ use App\Admin\Resources\InvoiceResource\RelationManagers\TransactionsRelationMan
 use App\Helpers\ExtensionHelper;
 use App\Http\Requests\Api\Admin\Invoices\UpdateInvoiceRequest;
 use App\Models\{AdjustmentNote, Credit, Gateway, Invoice, InvoiceTransaction, Service};
-use Illuminate\Support\Facades\{DB, Event, Http, Schema};
+use Illuminate\Support\Facades\{DB, Event, Schema};
 use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 $paired = defined('NATIVE_PAID_PAIR');if ($paired) { require __DIR__.'/Support/ae-pair.php'; $user->properties()->create(['key'=>'stripe_id','value'=>'cus_fixture']); } else { echo "boot mode: native-only\n"; }
@@ -34,14 +34,12 @@ $api=function(Invoice $invoice,string $status) {
 };
 // Real AE owner with synthetic Stripe HTTP responses; no replacement of native payment events.
 $intents=[];$refunds=[];$disputes=[];if ($paired) {
-    Http::swap(new class extends Illuminate\Http\Client\Factory { protected function newPendingRequest(){return parent::newPendingRequest()->setHandler(static fn()=>throw new RuntimeException('Unexpected provider transport'));} });
-    Http::preventStrayRequests();Http::fake(function($request)use(&$intents,&$refunds,&$disputes){
-    $path=parse_url($request->url(),PHP_URL_PATH);$query=$request->data();if(!$query){parse_str(parse_url($request->url(),PHP_URL_QUERY)??'',$query);}
-    if($request->method()==='GET'&&str_starts_with($path,'/v1/payment_intents/')){return Http::response($intents[basename($path)]);}
-    if($request->method()==='GET'&&str_starts_with($path,'/v1/disputes/')){return Http::response($disputes[basename($path)]);}
-    if($request->method()==='GET'&&$path==='/v1/refunds'){return Http::response(['data'=>array_values(array_filter($refunds,fn($r)=>$r['payment_intent']===$query['payment_intent'])),'has_more'=>false]);}
-    if($request->method()==='GET'&&str_starts_with($path,'/v1/refunds/')){return Http::response($refunds[basename($path)]);}
-    if($request->method()==='POST'&&$path==='/v1/refunds'){return Http::response(['id'=>'re_fixtureReturn','payment_intent'=>$query['payment_intent'],'amount'=>(int)$query['amount'],'currency'=>'usd','status'=>'pending','metadata'=>$query['metadata']]);}
+fakePairedStripe(function($method, $path, $query)use(&$intents,&$refunds,&$disputes){
+    if($method==='get'&&str_starts_with($path,'/v1/payment_intents/')){return $intents[basename($path)];}
+    if($method==='get'&&str_starts_with($path,'/v1/disputes/')){return $disputes[basename($path)];}
+    if($method==='get'&&$path==='/v1/refunds'){return ['data'=>array_values(array_filter($refunds,fn($r)=>$r['payment_intent']===$query['payment_intent'])),'has_more'=>false];}
+    if($method==='get'&&str_starts_with($path,'/v1/refunds/')){return $refunds[basename($path)];}
+    if($method==='post'&&$path==='/v1/refunds'){return ['id'=>'re_fixtureReturn','payment_intent'=>$query['payment_intent'],'amount'=>(int)$query['amount'],'currency'=>'usd','status'=>'pending','metadata'=>$query['metadata']];}
     throw new RuntimeException('Unexpected Stripe fixture request: '.$path);
 }); }
 $deliver=function(string $type,array $object)use(&$gateway):void {

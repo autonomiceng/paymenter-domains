@@ -15,8 +15,8 @@ use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor\NameResolver;
 use PhpParser\ParserFactory;
 
-if ($argc !== 3) {
-    fwrite(STDERR, "Usage: php scripts/class-references.php PAYMENTER_RELEASE AE_STRIPE_SOURCE\n");
+if ($argc !== 4) {
+    fwrite(STDERR, "Usage: php scripts/class-references.php PAYMENTER_RELEASE AE_STRIPE_SOURCE AE_STRIPE_HTTP_FAKE\n");
     exit(2);
 }
 $loader = require $argv[1].'/vendor/autoload.php';
@@ -99,6 +99,7 @@ foreach (array_diff_key($names->imports, $names->namespaces) as $name => $locati
     $names->references[$name] = array_merge($locations, $names->references[$name] ?? []);
 }
 $names->definitions += ClassMapGenerator::createMap($argv[2]);
+$names->testDefinitions += array_flip(PhpFileParser::findClasses($argv[3]));
 $names->definitions += Facade::defaultAliases()->all();
 foreach (glob('Domains/Management/Contacts/Phone/*.zip') as $archive) {
     $zip = new ZipArchive;

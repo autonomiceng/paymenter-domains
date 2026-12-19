@@ -58,7 +58,7 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway implements \Pay
                 }
             }
             $invalid=$invalid||$refunded!==array_sum($confirmed_refunds);
-            $actual=$refunded+$loss+$credit;$facts[$row['id']]=compact('intent','gross','refunded','credit','loss','actual','reservation','hold','invalid','movements','confirmed_refunds','dispute_losses','credit_allocations')+['receipt_id'=>$row['id']];
+            $actual=$refunded+$loss+$credit;$facts[$row['id']]=compact('intent','gross','refunded','credit','loss','actual','reservation','hold','invalid','movements','confirmed_refunds','dispute_losses','credit_allocations')+['receipt_id'=>$row['id'],'cash_notes_minor'=>0];
         }
         return $facts;
     }

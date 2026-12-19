@@ -18,6 +18,7 @@ final class InvoiceMoney
 {
     public const OWNER_CHANGED = 'Invoice owner changed. Review the original invoice before retrying.';
     public const MOVING = [InvoiceTransactionStatus::Succeeded, InvoiceTransactionStatus::Processing];
+    public const CLOSED_LINE_ENTITLEMENT = 'closed_line_entitlement_minor';
 
     public static function net(InvoiceTransaction $row): int
     {
@@ -43,37 +44,48 @@ final class InvoiceMoney
         if (DB::transactionLevel() < 1 || ($l['advisory']??true) || $op->state !== 'rejected' || !$l['operations']->contains(fn($row)=>$row===$op)) {
             throw new OperationRefused(OperationFailure::PaymentReview,'Request closure isn’t confirmed. Check the request before crediting this invoice line.');
         }
-        if (self::waiverNote($op,$invoice)!==null) { return; }
-        $waivers=[];
-        foreach(Operation::where('invoice_id',$invoice->id)->where('id','!=',$op->id)->orderBy('id')->lockForUpdate()->get() as $peer){
-            if(($id=self::waiverNote($peer,$invoice))===null){continue;}
-            if($peer->invoice_item_id===$op->invoice_item_id||isset($waivers[$id])){throw new OperationRefused(OperationFailure::PaymentReview,'The domain line already has a credit note. Review the earlier request before returning payment.');}
-            $waivers[$id]=$peer->invoice_item_id;
+        if (self::waiverNote($op,$invoice)!==null || array_key_exists(self::CLOSED_LINE_ENTITLEMENT, $op->policy ?? [])) { return; }
+        $peers = Operation::where('invoice_id',$invoice->id)->orderBy('id')->lockForUpdate()->get();
+        $cashNotes = InvoiceProjection::lockedCashNotes($invoice, $l['transactions']->where('invoice_id', $invoice->id));
+        $lines = InvoiceProjection::lineAmounts($invoice, $peers, $cashNotes);
+        if (isset($lines['closedLineShares'][$op->invoice_item_id])) {
+            throw new OperationRefused(OperationFailure::PaymentReview,'The domain line already has a credit note. Review the earlier request before returning payment.');
         }
-        $minor=self::lineShares($invoice,PricingRule::minor($invoice->total),$waivers)[$op->invoice_item_id]??0;
-        if ($minor<=0 || PricingRule::minor($invoice->total) < $minor) {
+        $total = PricingRule::minor($invoice->total);
+        $share = $lines['lineShares'][$op->invoice_item_id] ?? 0;
+        if ($share <= 0 || $total < 0) {
             throw new OperationRefused(OperationFailure::PaymentReview,'This invoice line can’t be credited. Check the invoice and credit notes.');
         }
-        $note = new \App\Models\AdjustmentNote(['invoice_id'=>$invoice->id,'type'=>'credit','amount'=>PricingRule::decimal(-$minor),
-            'description'=>'Waived domain line #'.$op->invoice_item_id,'status'=>\App\Enums\AdjustmentNoteStatus::Active]);
-        if (!$note->save()) { throw new OperationRefused(OperationFailure::PaymentReview,'Credit note was not recorded. Review the invoice and retry the closure.'); }
-        Operations::apply($op, OperationEvent::Note, ['waiver_note_id'=>(int)$note->id]);
-        $invoice->adjustmentNotes->push($note);
+        $minor = min($share, $total);
+        $changes = [];
+        if ($minor > 0) {
+            $note = new \App\Models\AdjustmentNote(['invoice_id'=>$invoice->id,'type'=>'credit','amount'=>PricingRule::decimal(-$minor),
+                'description'=>'Waived domain line #'.$op->invoice_item_id,'status'=>\App\Enums\AdjustmentNoteStatus::Active]);
+            if (!$note->save()) { throw new OperationRefused(OperationFailure::PaymentReview,'Credit note was not recorded. Review the invoice and retry the closure.'); }
+            $invoice->adjustmentNotes->push($note);
+            $changes['waiver_note_id'] = (int)$note->id;
+        }
+        if ($minor < $share) {
+            $changes['policy'] = [...($op->policy ?? []), self::CLOSED_LINE_ENTITLEMENT => $share];
+        }
+        if (!Operations::apply($op, OperationEvent::Note, $changes)) {
+            throw new OperationRefused(OperationFailure::PaymentReview,'Request closure isn’t confirmed. Check the request before crediting this invoice line.');
+        }
     }
 
-    /** Allocate current debt over open positive lines; largest remainders first, then lower line id. */
-    public static function lineShares(Invoice $invoice,int $debt,array $waived): array
+    /** Allocate the line basis over open positive lines, largest remainders first and then lower line ID. */
+    public static function lineShares(Invoice $invoice,int $basis,array $closed): array
     {
-        $prices=$invoice->items->whereNotIn('id',$waived)->sortBy('id')->mapWithKeys(fn($row)=>[$row->id=>PricingRule::minor($row->price)*(int)$row->quantity])->filter(fn($minor)=>$minor>0)->all();
+        $prices=$invoice->items->whereNotIn('id',$closed)->sortBy('id')->mapWithKeys(fn($row)=>[$row->id=>PricingRule::minor($row->price)*(int)$row->quantity])->filter(fn($minor)=>$minor>0)->all();
         $issued=array_sum($prices);$shares=$remainders=[];
-        if($debt<0||(!$issued&&$debt!==0)){throw new OperationRefused(OperationFailure::PaymentReview,'The invoice total doesn’t match its lines. Check the invoice and credit notes.');}
+        if($basis<0||(!$issued&&$basis!==0)){throw new OperationRefused(OperationFailure::PaymentReview,'The invoice total doesn’t match its lines. Check the invoice and credit notes.');}
         foreach($prices as $id=>$price){
-            $weighted=bcmul((string)$debt,(string)$price,0);
+            $weighted=bcmul((string)$basis,(string)$price,0);
             $shares[$id]=(int)bcdiv($weighted,(string)$issued,0);
             $remainders[$id]=(int)bcmod($weighted,(string)$issued,0);
         }
         arsort($remainders,SORT_NUMERIC);
-        foreach(array_slice(array_keys($remainders),0,$debt-array_sum($shares)) as $id){$shares[$id]++;}
+        foreach(array_slice(array_keys($remainders),0,$basis-array_sum($shares)) as $id){$shares[$id]++;}
         return $shares;
     }
 

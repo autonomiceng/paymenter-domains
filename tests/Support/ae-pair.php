@@ -2,7 +2,21 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 use Paymenter\Extensions\Gateways\AeStripe\{AeStripe, ReceiptPresence as Presence};
+use Paymenter\Extensions\Gateways\AeStripe\Sdk\Lib\ApiRequestor;
 use Paymenter\Extensions\Servers\Domains\Money\StripeGateway as Owner;
+
+function fakePairedStripe(Closure $respond): void
+{
+    ApiRequestor::setHttpClient(new StripeHttp(static function ($method, $url, $headers, $data) use ($respond): array {
+        if ($method === 'get') {
+            parse_str(parse_url($url, PHP_URL_QUERY) ?? '', $data);
+        }
+        $reply = $respond($method, parse_url($url, PHP_URL_PATH), $data);
+
+        return [json_encode($reply, JSON_THROW_ON_ERROR), 200, []];
+    }));
+}
+
 // Reconstruct the Git tree identity from the regular exported bytes and modes.
 function pairTree(string $dir): string
 {
@@ -23,8 +37,16 @@ same($marker['commit'], $manifest['paymenter_pin'] ?? null, 'Paired native pin')
 $ae = $pair.'/extension/AeStripe'; expect(realpath($ae) === $ae, 'Regular AE source required');
 same($manifest['ae_tree'] ?? null, pairTree($ae), 'Paired AE tree identity');
 foreach (glob($ae.'/database/migrations/*.php') as $migration) { (require $migration)->up(); }
-require_once $ae.'/AeStripe.php'; App\Models\Gateway::create(['name'=>'AE Stripe','extension'=>'AeStripe','type'=>'gateway','enabled'=>true]);
-$gateway = new AeStripe(['stripe_webhook_secret'=>'synthetic-pair-signature','stripe_secret_key'=>'synthetic-pair-key']);
+require_once $ae.'/AeStripe.php';
+$http = $pair.'/tests/Support/StripeHttp.php';
+expect(realpath($http) === $http && is_file($http), 'Regular AE HTTP fake required');
+same($manifest['ae_http_sha256'] ?? null, hash_file('sha256', $http), 'Paired AE HTTP fake identity');
+require_once $http;
+fakePairedStripe(static fn () => throw new RuntimeException('Unexpected Stripe fixture request'));
+$gatewayRow = App\Models\Gateway::create(['name'=>'AE Stripe','extension'=>'AeStripe','type'=>'gateway','enabled'=>true]);
+$stripeKey = 'synthetic-pair-key';
+$gatewayRow->settings()->create(['key'=>'stripe_secret_key','value'=>$stripeKey]);
+$gateway = new AeStripe(['stripe_webhook_secret'=>'synthetic-pair-signature','stripe_secret_key'=>$stripeKey]);
 // Domains reads AE only through its published contract; a rename or signature change fails here.
 same([Presence::GATEWAY_EXTENSION, Presence::INSTALL_MIGRATION], [Owner::EXTENSION, Owner::INSTALL_MIGRATION], 'Domains reads AE install history by AE identities');
 expect(is_file($ae.'/database/migrations/'.Owner::INSTALL_MIGRATION.'.php') && !Owner::paidGateBooted(), 'AE settlement guard is inactive before boot');

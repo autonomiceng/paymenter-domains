@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/native-paid-cases.php';
 use App\Models\{Audit,Credit,Invoice,InvoiceTransaction,Service};
-use Illuminate\Support\Facades\{Auth,DB,Event,Http,Queue};
+use Illuminate\Support\Facades\{Auth,DB,Event,Queue};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\StaffRefund;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview,StaffReviewRefused};
@@ -48,19 +48,13 @@ Operation::updated(static function(Operation $op)use($unsent,&$committed):void {
         DB::afterCommit(static function()use(&$committed):void { $committed=true; });
     }
 });
-Http::swap(new class extends Illuminate\Http\Client\Factory {
-    protected function newPendingRequest(){return parent::newPendingRequest()->setHandler(static fn()=>throw new RuntimeException('Unexpected provider transport'));}
-});
-Http::preventStrayRequests();
-Http::fake(static function($request)use(&$intent,&$posts,&$committed){
-    $path=parse_url($request->url(),PHP_URL_PATH);
-    if ($path==='/v1/payment_intents/'.$intent['id']) { return Http::response($intent); }
-    if ($path==='/v1/refunds' && $request->method()==='GET') { return Http::response(['data'=>[],'has_more'=>false]); }
-    if ($path==='/v1/refunds' && $request->method()==='POST') {
-        $data=$request->data();
+fakePairedStripe(static function($method,$path,$data)use(&$intent,&$posts,&$committed){
+    if ($path==='/v1/payment_intents/'.$intent['id']) { return $intent; }
+    if ($path==='/v1/refunds' && $method==='get') { return ['data'=>[],'has_more'=>false]; }
+    if ($path==='/v1/refunds' && $method==='post') {
         $posts[]=[$committed,(int)$data['amount']];
-        return Http::response(['id'=>'re_nativeRefund','status'=>'succeeded','currency'=>'usd','created'=>time(),
-            'payment_intent'=>$intent['id'],'amount'=>(int)$data['amount'],'metadata'=>$data['metadata']]);
+        return ['id'=>'re_nativeRefund','status'=>'succeeded','currency'=>'usd','created'=>time(),
+            'payment_intent'=>$intent['id'],'amount'=>(int)$data['amount'],'metadata'=>$data['metadata']];
     }
     throw new RuntimeException('Unexpected Stripe fixture request');
 });
@@ -94,8 +88,8 @@ same([[$key],[],[],false],[$reserved,$allocations(),$posts,$committed],'Rollback
 $decision=$submit();
 same($decision,$submit(),'Real gateway replay after posting');
 same([[$key],[[true,200]]],[$allocations(),$posts],'Replay leaves one allocation and one send after the request closure commits');
-same(['refunded','paid',200,200,0,$amount-200],[$gateway->receiptReturnStatus($bill,$intent['id'],$key)['state'],$bill->fresh()->status,
+same(['refunded','paid',200,0,1,$amount-200],[$gateway->receiptReturnStatus($bill,$intent['id'],$key)['state'],$bill->fresh()->status,
     PricingRule::minor($payment->fresh()->refunded_amount),PricingRule::minor($bill->fresh()->remaining),$bill->adjustmentNotes()->count(),
-    InvoiceMoney::staffCardLimit(InvoiceMoney::project($bill->id),$payment->id)],'Real posting changes cash once and leaves a paid invoice with the outstanding balance');
+    InvoiceMoney::staffCardLimit(InvoiceMoney::project($bill->id),$payment->id)],'The refund posts one credit note and the paid invoice owes nothing');
 
 $nativeSuccessful=true;

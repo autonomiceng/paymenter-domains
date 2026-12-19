@@ -79,6 +79,7 @@ class NativeGuardTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp, mock.patch.dict(os.environ):
             ae, root = Path(temp)/'ae', Path(temp)/'domains'
             for name, text in {'extension/AeStripe/AeStripe.php': '<?php', 'extension/AeStripe/run.sh': '',
+                               native.AE_HTTP: '<?php class StripeHttp {}',
                                'paymenter.version': (Path(native.__file__).parents[1]/'paymenter.version').read_text()}.items():
                 (ae/name).parent.mkdir(parents=True, exist_ok=True); (ae/name).write_text(text)
             (ae/'extension/AeStripe/run.sh').chmod(0o755); root.mkdir()
@@ -93,7 +94,13 @@ class NativeGuardTests(unittest.TestCase):
                 # A caller's GIT_DIR, as a Git hook sets, does not redirect the export away from DOMAINS_TEST_AE.
                 os.environ['DOMAINS_TEST_AE'], os.environ['GIT_DIR'] = str(ae), str(root/'caller.git')
                 self.assertEqual(native.ae_source(root), {'ae_sha': native.AE_COMMIT, 'ae_tree': git('rev-parse', 'HEAD:extension/AeStripe'),
+                                                          'ae_http_sha256': native.hashlib.sha256((ae/native.AE_HTTP).read_bytes()).hexdigest(),
                                                           'paymenter_pin': native.COMMIT})
+                fake = root/'.cache/ae-pair'/native.AE_HTTP
+                self.assertEqual(fake.read_bytes(), (ae/native.AE_HTTP).read_bytes())
+                fake.write_text('<?php // changed')
+                with self.assertRaisesRegex(ValueError, r'not the tree of pinned AE'): native.ae_source(root)
+                fake.write_bytes((ae/native.AE_HTTP).read_bytes())
                 (root/'.cache/ae-pair/extension/AeStripe/AeStripe.php').write_text('<?php // changed')
                 with self.assertRaisesRegex(ValueError, r'not the tree of pinned AE'): native.ae_source(root)
 

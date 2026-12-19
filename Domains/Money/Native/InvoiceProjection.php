@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Allocations\InvoiceBalance;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\DisputeRecoveries;
 use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountMoneyHolds, OperationFailure, OperationRefused, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountMoneyHolds, InvoiceMoney, OperationFailure, OperationRefused, PricingRule};
 
 /** Read the same invoice, gateway and operation evidence for display and locked decisions.
  * Unreconciled losses hold the projection. Only the locked writer can recover credit. */
@@ -30,6 +30,48 @@ final class InvoiceProjection
 
     public static function ownerHeld(int $userId): bool
     { $owner=User::find($userId); return $owner!==null&&AccountMoneyHolds::open($owner)!==[]; }
+
+    public static function lineAmounts(Invoice $invoice, iterable $peers, int $cashNotes): array
+    {
+        $closedLineShares = [];
+        $unwaived = 0;
+        foreach ($peers as $op) {
+            $noteId = self::waiverNote($op, $invoice);
+            $policy = $op->policy ?? [];
+            $retained = array_key_exists(InvoiceMoney::CLOSED_LINE_ENTITLEMENT, $policy);
+            if ($noteId === null && !$retained) { continue; }
+            if (isset($closedLineShares[$op->invoice_item_id])) {
+                throw new OperationRefused(OperationFailure::PaymentReview, 'The domain line already has a credit note. Review the earlier request before returning payment.');
+            }
+            $waiver = $noteId === null ? 0 : -PricingRule::minor($invoice->adjustmentNotes->firstWhere('id', $noteId)->amount);
+            $share = $retained ? $policy[InvoiceMoney::CLOSED_LINE_ENTITLEMENT] : $waiver;
+            if (!is_int($share) || $share < $waiver) { throw InvoiceBalance::unbound(); }
+            $closedLineShares[$op->invoice_item_id] = $share;
+            $unwaived += $share - $waiver;
+        }
+        $lineBasis = max(0, PricingRule::minor($invoice->total) + $cashNotes - $unwaived);
+        $lineShares = InvoiceMoney::lineShares($invoice, $lineBasis, array_keys($closedLineShares));
+        return compact('lineBasis', 'lineShares', 'closedLineShares');
+    }
+
+    public static function cashNotes(array $facts): int
+    {
+        return array_sum(array_map(fn ($fact) => $fact['cash_notes_minor'], $facts));
+    }
+
+    /** Read note amounts before posting a waiver or copying retained invoice charges. */
+    public static function lockedCashNotes(Invoice $invoice, iterable $transactions): int
+    {
+        if ($invoice->adjustmentNotes->where('type', 'credit')->isEmpty()) { return 0; }
+        foreach ($transactions as $row) {
+            if ($row->status === InvoiceTransactionStatus::Succeeded && StripeGateway::known($row->gateway)) {
+                $posting = StripeGateway::checked($row->gateway)->facts($invoice, true);
+                if ($posting['invalid'] || !$posting['authoritative']) { throw InvoiceBalance::unbound(); }
+                return self::cashNotes($posting['receipts']);
+            }
+        }
+        return 0;
+    }
     public static function lockedRecord(array $l,int $invoiceId,iterable $peers,?bool $ownerHold=null): array
     {
         if(DB::transactionLevel()<1||($l['advisory']??true)){throw new \LogicException('Money reads require holding locks.');}
@@ -116,10 +158,10 @@ final class InvoiceProjection
                 $ledger[] = [...$entry, 'gateway_id'=>$payment['gateway_id']];
             }
         }
-        foreach($peers as $op){self::waiverNote($op,$invoice);}
+        $lines = self::lineAmounts($invoice, $peers, self::cashNotes($facts));
         $owners=collect($peers)->map(fn($op):array=>['id'=>(int)$op->id,'return_to'=>$op->return_to])->all();
         $decisions??=OperationAttempts::moneyDecisions(array_column($owners,'id'));
-        $record=InvoiceBalance::record($rows,$owners,$ledger,$ownerHold,PricingRule::minor($invoice->total),$invoice->status===Invoice::STATUS_CANCELLED,$facts,$gatewayHold,$decisions,self::externalRecovery($invoice,$decisions));
+        $record=InvoiceBalance::record($rows,$owners,$ledger,$ownerHold,PricingRule::minor($invoice->total),$invoice->status===Invoice::STATUS_CANCELLED,$facts,$gatewayHold,$decisions,self::externalRecovery($invoice,$decisions),$lines);
         $unreconciledLoss=false;
         foreach($ledger as $entry){
             if(($id=DisputeRecoveries::dispute($entry))===null){continue;}

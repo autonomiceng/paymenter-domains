@@ -160,13 +160,12 @@ trait CreditsRejectedRequests
             throw new \DomainException('Refund authorization identity changed.');
         }
         $timeout = RefundProof::transferTimeout($op, $l['domain']);
-        $terminal = !$timeout && OperationTerminalProof::safe($op, $l['domain']);
+        $terminal = !$timeout && (OperationTerminalProof::safe($op, $l['domain']) || PrivacyRetirement::safe($op, $l['domain']));
         if ($op->action === 'transfer' && $sentReason !== TransferRejections::CODE && !$timeout && !$terminal) {
             throw new \DomainException('Transfer timeout proof required.');
         }
         $approvedReturn = $approved && ($op->action !== 'register' || $sentReason !== null || $terminal);
-        if (!$approvedReturn && !$staffRequired && !$timeout && !$terminal
-            && !RefundProof::retired($op, $l['domain']) && !PrivacyRetirement::safe($op, $l['domain'])) {
+        if (!$approvedReturn && !$staffRequired && !$timeout && !$terminal && !RefundProof::retired($op, $l['domain'])) {
             throw new \DomainException('No retained refund disposition.');
         }
         if($op->funding_basis==='complimentary'){
@@ -187,9 +186,15 @@ trait CreditsRejectedRequests
             NativeDomainGuard::terminal($l, $op);
         }
         else { InvoiceMoney::waive($op, $l); }
-        $money = InvoiceMoney::load($l, (int)$op->invoice_id);$overdrawn=$money['overdrawn'];
+        $money = InvoiceMoney::load($l, (int)$op->invoice_id, $peers);$overdrawn=$money['overdrawn'];
         InvoiceMoney::requireDebt($money);
-        $left = min(ReceiptReturns::remainingLine($op,$money), $money['returnable']);
+        // A proved unsent closure of a dedicated invoice retains the issued amount after native cancellation.
+        $wholeCancellation = !$existing && $sentReason === null && ($terminal || $timeout)
+            && !isset($money['closedLineShares'][$op->invoice_item_id]) && $peers->count() === 1
+            && $l['invoices']->firstWhere('id',$op->invoice_id)?->status==='cancelled'
+            && $l['items']->where('invoice_id',$op->invoice_id)->count() === 1;
+        $cap = $wholeCancellation ? PricingRule::minor($op->amount) : ReceiptReturns::remainingLine($op,$money);
+        $left = min($cap, $money['returnable']);
         if ($left === 0) { $review?->record($l); return null; }
         $payment['amount'] = PricingRule::decimal($left); $payment['payments'] = [];
         $payment['invoice_total_minor']=$money['T'];

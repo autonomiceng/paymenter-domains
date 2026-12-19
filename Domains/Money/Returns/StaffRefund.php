@@ -187,7 +187,7 @@ final class StaffRefund
             $limit===0 => $receipt['refund_refusal']??self::FUNDS,
             default => null,
         };
-        $bindings = $waived = $stamps = $prior = $bases = [];
+        $bindings = $stamps = $prior = $bases = [];
         $holdings = [$l['domain']->id=>$l];
         foreach ($peers->sortBy(['domain_id','id']) as $peer) {
             if ($peer->funding_basis!=='paid_invoice') { throw new StaffReviewRefused(self::CHANGED); }
@@ -204,7 +204,6 @@ final class StaffRefund
             try { [, $item] = RefundPayment::requireLine($op,$holding); }
             catch (\DomainException $e) { throw new StaffReviewRefused(self::CHANGED,0,$e); }
             $stamps[] = StaffOperationReview::stamp($op,$holding['domain']);
-            if (InvoiceMoney::waiverNote($op,$invoice)!==null) { $waived[] = $item->id; }
             $prior[$item->id] = ($prior[$item->id]??0)+ReturnOutcome::of($op,$money)->amount();
             $previous = $bindings[$item->id][0]??null;
             if ($previous && ($previous->state!=='rejected' || $previous->domain_id!==$op->domain_id || $previous->action!==$op->action)) {
@@ -219,7 +218,7 @@ final class StaffRefund
                 $prior[$id] = ($prior[$id]??0)+$minor;
             }
         }
-        $shares = InvoiceMoney::lineShares($invoice,$money['T'],$waived);
+        $shares = $money['lineShares'];
         $lines = [];
         $left = $limit;
         foreach ($invoice->items->sortBy('id') as $item) {

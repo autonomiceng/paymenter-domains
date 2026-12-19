@@ -42,7 +42,7 @@ final class InvoiceBalance
     { return new OperationRefused(OperationFailure::PaymentReview,'Payment records do not match their original transactions. Reconcile the invoice with the payment gateway before retrying.'); }
 
     /** Native signed rows, retained local plans and the payment owner's verified posting facts. No queries or I/O. */
-    public static function record(iterable $rows, iterable $peers, array $ledger, bool $ownerHold = false,int $T=0,bool $cancelled=false,array $facts=[],bool $gatewayHold=false,array $decisions=[],array $externalRecovery=[]): array
+    public static function record(iterable $rows, iterable $peers, array $ledger, bool $ownerHold = false,int $T=0,bool $cancelled=false,array $facts=[],bool $gatewayHold=false,array $decisions=[],array $externalRecovery=[],array $lines=[]): array
     {
         $rows = [...$rows]; $peers = [...$peers];
         $receipts = []; $negative = []; $pending = false; $used = []; $U = 0; $N = 0; $local = $externalRecovery;
@@ -148,10 +148,18 @@ final class InvoiceBalance
         if ($pool !== $positive - $deficit) { throw new OperationRefused(OperationFailure::PaymentReview,'Invoice balance and payment shares differ. Reconcile the invoice payments before retrying.'); } $overdrawn = $pool < 0;
         $debt=self::debt($T,$cancelled);
         $held = ($overdrawn || $hold || $ownerHold || $debt['invalidDebt']) ? 0 : $pool;
-        $returnable=$debt['invalidDebt']?0:max(0,$held-$T);
+        $returnable=$debt['invalidDebt']?0:($cancelled?$held:self::returnable($debt+$lines+['held'=>$held]));
         $settled = $T===0 && !$debt['invalidDebt'] && $pool === 0 && $reserved === 0 && !$pending && !$hold && !$overdrawn;
         $fingerprint = hash('sha256', json_encode([$rows, $peers, $decisions, $entries, $facts, $T, $ownerHold], JSON_THROW_ON_ERROR));
-        return $debt+['ledger'=>array_values($entries)]+compact('hold','receipts', 'N', 'U', 'F', 'pending', 'ownerHold', 'deficit', 'pool', 'recoveredElsewhere', 'overdrawn', 'held', 'returnable', 'settled', 'fingerprint', 'returns', 'released', 'assessments', 'staffRefunds');
+        return $debt+$lines+['ledger'=>array_values($entries)]+compact('hold','receipts', 'N', 'U', 'F', 'pending', 'ownerHold', 'deficit', 'pool', 'recoveredElsewhere', 'overdrawn', 'held', 'returnable', 'settled', 'fingerprint', 'returns', 'released', 'assessments', 'staffRefunds');
+    }
+
+    /** Cash left after funding the open lines. A cancellation quote treats its own line as closed. */
+    public static function returnable(array $record, ?int $closingLine = null): int
+    {
+        $open = $record['T'];
+        if (isset($record['lineShares'])) { $open = array_sum($record['lineShares']) - ($record['lineShares'][$closingLine] ?? 0); }
+        return $record['invalidDebt'] ? 0 : max(0, $record['held'] - $open);
     }
     /**
      * Each operation's returns, read from what moved: Domains credit rows (their keys name the operation, cause, Credit and

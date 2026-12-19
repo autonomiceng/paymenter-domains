@@ -8,7 +8,7 @@ require __DIR__.'/Support/acquisition-retirement.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Illuminate\Support\Facades\{Artisan,DB,Event,Http,Queue};
+use Illuminate\Support\Facades\{Artisan,DB,Event,Queue};
 use App\Admin\Resources\InvoiceResource\Pages\ViewInvoice;
 use App\Helpers\ExtensionHelper;
 use App\Models\{Invoice,Service,ServiceCancellation};
@@ -68,20 +68,15 @@ $intents=$cardReturns=[];$sends=0;$reads=0;$failCard=false;
 if($paired){
     require __DIR__.'/Support/ae-pair.php';
     $user->properties()->create(['key'=>'stripe_id','value'=>'cus_fixture']);
-    App\Models\Gateway::where('extension','AeStripe')->sole()->settings()->create(['key'=>'stripe_secret_key','value'=>'synthetic-pair-key']);
-    Http::swap(new class extends Illuminate\Http\Client\Factory { protected function newPendingRequest(){return parent::newPendingRequest()->setHandler(static fn()=>throw new RuntimeException('Unexpected provider transport'));} });
-    Http::preventStrayRequests();
-    Http::fake(function($request)use(&$intents,&$cardReturns,&$sends,&$reads,&$failCard){
-        $path=parse_url($request->url(),PHP_URL_PATH);$query=$request->data();
-        if(!$query){parse_str(parse_url($request->url(),PHP_URL_QUERY)??'',$query);}
-        if($request->method()==='GET'&&str_starts_with($path,'/v1/payment_intents/')){++$reads;return Http::response($intents[basename($path)]);}
-        if($request->method()==='GET'&&str_starts_with($path,'/v1/refunds/')){return Http::response($cardReturns[basename($path)]);}
-        if($request->method()==='GET'&&$path==='/v1/refunds'){return Http::response(['data'=>array_values(array_filter($cardReturns,fn($r)=>$r['payment_intent']===$query['payment_intent'])),'has_more'=>false]);}
-        if($request->method()==='POST'&&$path==='/v1/refunds'){
+    fakePairedStripe(function($method,$path,$query)use(&$intents,&$cardReturns,&$sends,&$reads,&$failCard){
+        if($method==='get'&&str_starts_with($path,'/v1/payment_intents/')){++$reads;return $intents[basename($path)];}
+        if($method==='get'&&str_starts_with($path,'/v1/refunds/')){return $cardReturns[basename($path)];}
+        if($method==='get'&&$path==='/v1/refunds'){return ['data'=>array_values(array_filter($cardReturns,fn($r)=>$r['payment_intent']===$query['payment_intent'])),'has_more'=>false];}
+        if($method==='post'&&$path==='/v1/refunds'){
             $id='re_fixtureClosure'.(++$sends);$payment=$query['payment_intent'];
             $cardReturns[$id]=['id'=>$id,'payment_intent'=>$payment,'amount'=>(int)$query['amount'],'currency'=>'usd','status'=>$failCard?'failed':'succeeded','metadata'=>$query['metadata'],'created'=>time()];
             if(!$failCard){$intents[$payment]['latest_charge']['amount_refunded']=(int)$query['amount'];}
-            return Http::response($cardReturns[$id]);
+            return $cardReturns[$id];
         }
         throw new RuntimeException('Unexpected provider transport');
     });
