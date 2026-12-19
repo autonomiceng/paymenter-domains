@@ -45,9 +45,9 @@
     $day = static fn ($at) => $at ? \Paymenter\Extensions\Servers\Domains\Presentation\Fact::date($at, \Paymenter\Extensions\Servers\Domains\Presentation\Reader::Customer) : null;
     $failure = $day(strtotime($recordFamilies['read_failed_at'] ?? ''));
     $next = $day($recordFamilies['read_queued'] ? null : $recordFamilies['next_read']);
+    $times = array_filter(['Last complete read' => $recordFamilies['read_failed'] ? $day(strtotime($recordFamilies['last_complete_at'] ?? '')) : null, 'Last failure'.($failure == $next ? ' and next check' : '') => $failure, 'Next check' => $next != $failure ? $next : null]);
 @endphp
-@if ($failure)<span class="domains-sub">Last failure{{ $failure == $next ? ' and next check' : '' }} @include('domains::components.panel.fact',['fact'=>$failure])</span>@endif
-@if ($next && $next != $failure)<span class="domains-sub">Next check @include('domains::components.panel.fact',['fact'=>$next])</span>@endif
+@foreach ($times as $label => $time)<span class="domains-sub">{{ $label }} @include('domains::components.panel.fact',['fact'=>$time])</span>@endforeach
 @endif
 </x-domains::customer.notice>@endif
 <x-domains::customer.split>

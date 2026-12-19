@@ -88,6 +88,11 @@ $countDom=storefrontDom(view('domains::partials.owner-management',['domain'=>Rec
 $check(preg_match('/^0\b/',trim($countDom->query('//li[@id="dns"]/span[@class="domains-row__v"]')->item(0)?->textContent??''))===1,'Empty DNS keeps its confirmed count');
 $dnsTimes=$countDom->query('//*[@id="dns"]//time[@datetime]');
 $same([[substr($dnsAt,0,10),true]],array_map(fn($n)=>[(new DateTimeImmutable($n->getAttribute('datetime'),new DateTimeZone('UTC')))->format('Y-m-d'),trim($n->textContent)!==''],iterator_to_array($dnsTimes)),'The DNS row shows its own saved check time');
+// After a failed read, a family from the last complete read leaves its date to the section; an older one keeps its own.
+$older='2026-11-02T08:00:00+00:00';$dated=clone $d;$o=['records'=>[...$record,'last_complete_at'=>$record['at']]];$o['records']['settings']['contacts']=['state'=>'unknown','facts'=>[],'last_good'=>['at'=>$older,'facts'=>['contacts'=>['registrant'=>['first_name'=>'Test','last_name'=>'Owner','email_address'=>'owner@example.com']]]]];
+$o['record_failure']=['identity'=>ObservationRecords::identity($dated),'at'=>$now->format(DATE_ATOM),'code'=>'read_failed'];$dated->observation=$o;
+$datedDom=storefrontDom(view('domains::partials.record-families',['recordFamilies'=>RecordFamilies::read($dated,$now),'staff'=>true])->render());$familyTimes=fn(string $kind)=>array_map(fn($n)=>strtotime($n->getAttribute('datetime')),iterator_to_array($datedDom->query('//*[@data-record-family="'.$kind.'"]//time')));
+$same([[],[strtotime($older)]],[$familyTimes('nameservers'),$familyTimes('contacts')],'Only the family older than the last complete read shows its own date');
 // r16: a domain that ended without a registration has no expiry to show, so Renewal says nothing rather than Expires None.
 $ended=new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(name:'example.com',status:'Cancelled',tone:'off',expiry:null,renewal:'',renewalPrice:null,actions:['show'=>'/domains/1'],progress:[],setup:[],transfer:[],management:[],testEnvironment:false,order:['state'=>'cancelled','credit'=>'10.99']);
 $endedHtml=view('domains::partials.owner-renew',['domain'=>$ended,'summary'=>null,'support'=>null])->render();

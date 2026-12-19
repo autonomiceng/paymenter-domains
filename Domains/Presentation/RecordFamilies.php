@@ -39,7 +39,7 @@ final class RecordFamilies
         return $records;
     }
 
-    /** A single renderer for the two panels. A missing proof never borrows the time of the failed attempt. */
+    /** A single renderer for the two panels. A missing proof never borrows the time of the failed attempt. A value from the last complete read leaves its date to the section, which says it once. */
     public static function value(array $row, Reader $reader): Value
     {
         $state=$row['state']; $kind=$row['kind']??null;
@@ -49,7 +49,7 @@ final class RecordFamilies
             $proof=$row['confirmed']??null;
             $refusal=$kind==='ds'?$note:null;
             if (!$proof) { return Value::state(State::CouldntRead,$reader,$refusal); }
-            $at=isset($proof['at'])?Fact::date(strtotime($proof['at']),$reader):null; $v=$proof['value'];
+            $own=static fn(?string $when)=>$when&&Fact::date(strtotime($when),$reader)!=(($section=$proof['section_at']??null)?Fact::date(strtotime($section),$reader):null); $at=$own($proof['at']??null)?Fact::date(strtotime($proof['at']),$reader):null; $v=$proof['value'];
             if ($kind==='glue') {
                 $groups=[]; $items=[]; $dates=[];
                 foreach ($v as $host=>$entry) { $groups[$entry['at']][]=$reader===Reader::Staff?$host.' '.$entry['ip']:$host; }
@@ -57,17 +57,17 @@ final class RecordFamilies
                 foreach ($groups as $when=>$lines) {
                     array_push($items,...$lines);
                     $date=Fact::date(strtotime($when),$reader,$when===$proof['at']?'Last full list':'Last confirmed');
-                    foreach ($at?[end($lines)]:$lines as $line) { $dates[$line]=$date; }
+                    foreach ($own($when)?(isset($proof['at'])?[end($lines)]:$lines):[] as $line) { $dates[$line]=$date; }
                 }
                 $list=isset($groups[$proof['at']])?null:$at;
                 return Value::fact(Fact::lines($items?:['0 records'],$dates),$list?'Last full list':null,$list);
             }
-            if ($kind==='ds'||is_bool($v)) { return Value::plain($v?Plain::On:Plain::Off,trim($refusal.' Last confirmed'),$at); }
+            if ($kind==='ds'||is_bool($v)) { return Value::plain($v?Plain::On:Plain::Off,$at?trim($refusal.' Last confirmed'):$refusal,$at); }
             $items=match($kind) {
                 'nameservers','contacts'=>array_values($v),
                 default=>[count($v).' '.($kind==='flags'?'setting':'record').(count($v)===1?'':'s')],
             };
-            return Value::fact(Fact::lines($items),'Last confirmed',$at);
+            return Value::fact(Fact::lines($items),$at?'Last confirmed':null,$at);
         }
         if ($state==='complete') { return Value::fact(Fact::names([$row['counted']])); }
         if ($row['limited']??false) {
@@ -120,7 +120,7 @@ final class RecordFamilies
         $failed=!$absence&&!$notYet&&!$cancelled&&($stopped||$status['read_code']||$status['failed_family']||!empty($status['primary']));
         // A failed read still in its quick retries is waiting on the registrar, so it reads Checking; red stays for a stop.
         $status['notice']=$failed?(!$stopped&&$status['read_retry_at']!==null?State::Checking:State::Failed):(!$absence&&!$notYet&&!$cancelled&&$status['read_overdue']?State::OutOfDate:null);
-        $confirmed=$failed&&$readable?ReadProjection::confirmed($d,$now):[];
+        $confirmed=array_map(fn(array $proof)=>[...$proof,'section_at'=>$status['last_complete_at']],$failed&&$readable?ReadProjection::confirmed($d,$now):[]);
         $status['switches']=array_intersect_key($confirmed,array_flip(['locked','privacy','auto_renew']));
         $outside=$status['families']['dns']['expectation']==='unsupported';
         $rows=[];$caa=[];$caaAt=null;
