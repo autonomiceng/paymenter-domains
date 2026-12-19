@@ -67,12 +67,23 @@ final class DemoData
      * to true or to a callable returning true, as it sets domains.support_url; Domains reads only that setting. */
     public static function testTooltip(): string
     {
+        return self::testPayments() ? self::TEST_PAYMENTS_TOOLTIP : self::TEST_TOOLTIP;
+    }
+    public static function testPayments(): bool
+    {
         $test = config('domains.test_payments');
         try { $test = is_callable($test) ? $test() : $test; } catch (\Throwable) { $test = false; }
-        return $test === true ? self::TEST_PAYMENTS_TOOLTIP : self::TEST_TOOLTIP;
+        return $test === true;
+    }
+    /** A theme with its own store-wide Test tag can supply the customer item view. Without that view
+     * the registrar catalogue still decides which tags and banner to show, even with test payments. */
+    public static function tagView(): ?string
+    {
+        $view = config('domains.demo_tag_view');
+        return is_string($view) && view()->exists($view) ? $view : null;
     }
     /** $store: the store's Test mode (Storefront::testMode). The default partial shows a Test tag only where the item
-     * differs from it (Storefront::differs); a host theme that overrides the partial applies its own store rule. */
+     * differs from it (Storefront::differs); a host tag view applies its own store rule. */
     public static function tag(bool $inline = false, bool $test = false, bool|string $store = false): HtmlString
     {
         return new HtmlString(view('domains::partials.demo-tag', ['inline' => $inline, 'test' => $test, 'store' => $store])->render());
