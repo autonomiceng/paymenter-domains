@@ -194,6 +194,10 @@ same([false,$timestamp+420],[DomainDecisions::status($checking->fresh())['act'],
 same([true,null],[DomainDecisions::status($overdue->fresh())['act'],DomainDecisions::note(DomainDecisions::status($overdue->fresh()),null)['next']],'An overdue registrar check is a staff job again, with no next check time');
 $missing=ObligationAlerts::record($checking,'native_identity_missing',$timestamp);
 same([true,'native_identity_missing',null],[DomainDecisions::status($checking->fresh())['act'],DomainDecisions::status($checking->fresh())['alert'],DomainDecisions::note(DomainDecisions::status($checking->fresh()),null)['next']],'A booked check owns only its request review: another open alert stays a staff job');
+// An uncertain request reads its own step, and the other alert still leads while the check is booked.
+$checking->latestAcquisition->forceFill(['state'=>'uncertain'])->saveQuietly();
+same([true,'native_identity_missing'],[DomainDecisions::status($checking->fresh())['act'],DomainDecisions::status($checking->fresh())['alert']],'An uncertain request with a booked check keeps another open alert a staff job');
+$checking->latestAcquisition->forceFill(['state'=>'pending'])->saveQuietly();
 ObligationAlerts::resolveKey($missing,$timestamp);
 Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$checking->id])->assertDontSee('Still to fix');
 // The amber note is for staff jobs only.
