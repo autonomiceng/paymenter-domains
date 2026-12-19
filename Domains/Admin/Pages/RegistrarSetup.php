@@ -75,12 +75,15 @@ class RegistrarSetup extends QueryListPage
     protected function columns(): array
     {
         $row=fn(Server $s)=>$this->row($s);
-        // One line per account. The reason, a missing balance's cause, a low balance and missing costs go in Note, each with its step.
+        // The account link stays in view when the balance and note scroll off a phone.
+        $review=fn(Server $s): bool=>($row($s)['balance']['missing']??null)===State::CouldntRead;
         return [
-            Column::value('name','Account',fn(Server $s): Value=>Value::fact(Fact::names([(string)$s->name])))->searchable()->demoOf(fn(Server $s)=>$row($s)['account']),
+            Column::value('name','Account',fn(Server $s): Value=>Value::fact(Fact::names([(string)$s->name]),$review($s)?'Review balance':null))
+                ->link(fn(Server $s): ?string=>$review($s)?RegistrarAccount::getUrl(['account'=>$s->id,'review'=>'balance']).'#balance':null)
+                ->searchable()->demoOf(fn(Server $s)=>$row($s)['account']),
             Column::text('registrar','Registrar',fn(Server $s): ?string=>$row($s)['account']?TldFacts::registrar($row($s)['account']->registrar_key):null),
             Column::text('mode','Mode',fn(Server $s): ?string=>$row($s)['connected']?RegistrarFacts::mode($row($s)['account']):null),
-            Column::value('status','Status',fn(Server $s): Value=>Value::state(RegistrarFacts::state($row($s)['status']),Reader::Staff,null,'registrar-'.$s->id)),
+            Column::value('status','Account status',fn(Server $s): Value=>Value::state(RegistrarFacts::state($row($s)['status']),Reader::Staff,null,'registrar-'.$s->id)),
             Column::note('note','Note',fn(Server $s): ?string=>$row($s)['note']['text'])->actWhen(fn(Server $s): bool=>$row($s)['note']['act']),
             Column::value('balance','Balance',fn(Server $s): ?Value=>($b=$row($s)['balance'])===null?null:($b['value']===null?Value::state($b['missing']??State::CouldntRead,Reader::Staff,null,'balance-'.$s->id):Value::fact(Fact::moneyText($b['value']))))->end(),
             Column::value('due','Due in 30 days',fn(Server $s): ?Value=>($due=$row($s)['balance']['due']??null)===null?null:Value::fact(Fact::moneyText($due)))->end(),

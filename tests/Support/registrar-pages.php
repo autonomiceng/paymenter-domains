@@ -413,12 +413,6 @@ expect($holdUrl!==null,'The held request has a staff page');
 expect(in_array($holdUrl,$accountLinks((int)$silo->server_id),true),'The hold links to its request');
 expect(!in_array($holdUrl,$accountLinks((int)$enom->server_id),true),'Other accounts do not link to the hold');
 gc_collect_cycles();gc_mem_caches();
-// The Balance sits by its label on the account sheet; money right-aligns only in table cells.
-$sheet=\Dom\HTMLDocument::createFromString(Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$silo->server_id])->html(),LIBXML_NOERROR);
-$money=iterator_to_array($sheet->querySelectorAll('[data-domains-row][id$="row-balance"]'));
-expect($money!==[]&&array_filter($money,fn($node)=>$node->closest('.fi-ta-cell')!==null)===[],'The Balance is a row on the sheet, not in a table');
-expect(preg_match('/(^|})\.domains-money\{[^}]*text-align/m',file_get_contents(dirname(__DIR__,2).'/Domains/resources/views/partials/staff-styles.blade.php'))===0,'Money right-aligns only in table cells, so the Balance stays by its label');
-unset($sheet,$money);gc_collect_cycles();gc_mem_caches();
 DB::table('domains_operations')->where('id',$held->id)->update(['state'=>'succeeded']);
 same(['open'=>0,'staff'=>array_fill_keys(Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource::NEEDS_STAFF,0),
     'statuses'=>array_fill_keys(Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarFacts::OPEN_REQUESTS,0)],

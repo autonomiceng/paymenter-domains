@@ -80,7 +80,7 @@ final class InvoiceBalance
             if (isset($entries[$key]) && $entries[$key] !== $entry) { throw new OperationRefused(OperationFailure::PaymentReview,'Payment return records conflict. Reconcile the original payment before retrying.'); }
             $entries[$key] = $entry;
         }
-        [$returns,$released,$assessments,$staffRefunds]=self::owned($local,$receipts,$entries,$peers,$decisions);
+        [$returns,$released,$assessments,$staffRefunds,$recoveredElsewhere]=self::owned($local,$receipts,$entries,$peers,$decisions,$externalRecovery);
         // AE validates its own postings and exposure. Bind those facts to the exact native payment,
         // consuming each signed movement once; workflow rows only establish local entitlement and completion.
         foreach ($facts as $id=>$fact) {
@@ -143,7 +143,6 @@ final class InvoiceBalance
             $deficit += max(0, -$r['net']); $positive += max(0, $r['net']); $reserved += $r['reserved']; $hold = $hold || $r['hold'];
         }
         unset($r);
-        $recoveredElsewhere=array_sum(array_column($externalRecovery,'minor'));
         $pool = $N + $recoveredElsewhere - $reserved;
         if ($pool !== $positive - $deficit) { throw new OperationRefused(OperationFailure::PaymentReview,'Invoice balance and payment shares differ. Reconcile the invoice payments before retrying.'); } $overdrawn = $pool < 0;
         $debt=self::debt($T,$cancelled);
@@ -198,21 +197,22 @@ final class InvoiceBalance
      * to the request whose adoption record names it. Released void allocations and dispute assessments come from their decision rows.
      * Anything that does not tie back to an operation, a payment or a decision needs review. Adds Domains credit and
      * recovered credit to each receipt.
-     * @return array{0:array<int,list<array>>,1:array<int,array<string,array{minor:int,credit_id:?int,at:mixed}>>,2:list<array>,3:array<string,array>} returns per operation (refund first,
+     * @return array{0:array<int,list<array>>,1:array<int,array<string,array{minor:int,credit_id:?int,at:mixed}>>,2:list<array>,3:array<string,array>,4:int} returns per operation (refund first,
      *   then late returns, then the closed-invoice return; 'at' is its Domains credit row's time), released {minor, credit_id,
-     *   at: its decision's time} per operation and allocation key, dispute assessments, staff decisions keyed by allocation
+     *   at: its decision's time} per operation and allocation key, dispute assessments, staff decisions keyed by allocation, net credit applied to other bills
      */
-    private static function owned(array $local, array &$receipts, array $entries, array $peers, array $decisions): array
+    private static function owned(array $local, array &$receipts, array $entries, array $peers, array $decisions, array $externalRecovery): array
     {
         $disagree=static fn()=>new OperationRefused(OperationFailure::PaymentReview,'Payment return records do not agree. Review the invoice and credit history.');
         $to=array_column($peers,'return_to','id');ksort($to);$groups=$moved=$released=$assessments=$staffRefunds=[];
+        $recoveredElsewhere=0;
         foreach($local as $key=>['minor'=>$minor,'at'=>$at]){
             [$op,$increment,$credit,$split]=self::creditParts($key)??throw $disagree();
             $recovery=str_starts_with($increment,'recovery:');
             if(!array_key_exists($op,$to)||array_diff_key($split,$receipts)||array_sum($split)!==abs($minor)||($minor>0)!==$recovery){
                 throw new OperationRefused(OperationFailure::PaymentReview,'Account credit doesn’t match the refund. Check the invoice payments and credit history.');
             }
-            foreach($split as $id=>$share){$receipts[$id][$recovery?'recovered':'credit']+=$share;}
+            if(!$recovery){foreach($split as $id=>$share){$receipts[$id]['credit']+=$share;}}
             $moved[$op][$increment]=['credit'=>$credit,'split'=>$split,'at'=>$at,'key'=>$key];
         }
         $adopted=[];
@@ -259,6 +259,14 @@ final class InvoiceBalance
                     throw new OperationRefused(OperationFailure::PaymentReview,'Credit recovery records do not agree. Review the invoice and credit history.');
                 }
                 $removed=$native['split'][$d['payment']]??0;
+                // A late win restores credit used on the separate bill. Preserve the original payment as evidence.
+                if($removed && isset($externalRecovery[$native['key']])){
+                    $entry=self::ledgerAllocation(['ledger'=>$entries],$receipts[$d['payment']],'stripe:dispute:'.$d['dispute']);
+                    if(!empty($externalRecovery[$native['key']]['restored']) && ($entry['state']??null)==='won'
+                        && (int)($entry['bill_invoice_id']??0)===($d['bill_invoice_id']??null)){$removed=0;}
+                    $recoveredElsewhere+=$removed;
+                }
+                $receipts[$d['payment']]['recovered']+=$removed;
                 $assessments[]=['operation_id'=>$op,'dispute'=>$d['dispute'],'increment'=>$d['increment'],'payment'=>$d['payment'],'lost'=>$d['lost'],'owed'=>$d['owed'],'removed'=>$removed,'credit'=>$native['credit']??null,'at'=>$native['at']??null,'bill_invoice_id'=>$d['bill_invoice_id']??null];
             }
         }
@@ -281,7 +289,7 @@ final class InvoiceBalance
                 $returns[$op][]=$plan;
             }
         }
-        return [$returns,$released,$assessments,$staffRefunds];
+        return [$returns,$released,$assessments,$staffRefunds,$recoveredElsewhere];
     }
 
     /** Deterministic receipt-id order pays any invoice deficit before allowing another receipt out. */

@@ -123,11 +123,11 @@ final class RegistrarFacts
     public static function mode(?Account $account): ?string
     { return $account?($account->environment==='live'?'Live':'Test'):null; }
     /** The balance facts every page reads; 'missing' is the State for a balance it can't show (RegistrarBalances::facts).
-     * @return array{value:?string,checked:?string,low:bool,missing:?\Paymenter\Extensions\Servers\Domains\Presentation\State,cause:?string,due:string,without_cost:int,funds:?string} */
+     * @return array{value:?string,checked:?int,attempted:?int,low:bool,missing:?\Paymenter\Extensions\Servers\Domains\Presentation\State,cause:?string,due:string,without_cost:int,funds:?string} */
     public static function balance(Account $account): array
     {
         $f=RegistrarBalances::facts($account,app(Clock::class)->now());
-        return ['value'=>$f['balance'],'checked'=>$f['checked'],'low'=>$f['low'],'missing'=>$f['missing'],'cause'=>$f['cause'],'due'=>$f['total'],'without_cost'=>$f['unknown'],'unreadable'=>$f['unreadable'],'unpriced'=>$f['unpriced'],'unobserved'=>$f['unobserved'],
+        return ['value'=>$f['balance'],'checked'=>$f['checked'],'attempted'=>$f['attempted'],'low'=>$f['low'],'missing'=>$f['missing'],'cause'=>$f['cause'],'due'=>$f['total'],'without_cost'=>$f['unknown'],'unreadable'=>$f['unreadable'],'unpriced'=>$f['unpriced'],'unobserved'=>$f['unobserved'],
             'funds'=>RegistrarBalances::fundsUrl($account->registrar_key,$account->environment)];
     }
     /** Why Due in 30 days leaves renewals out, and who fills them. Only a gap staff must fix acts (amber).

@@ -1,6 +1,7 @@
 <?php
 // Offline gateway port fixture; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+use App\Models\{Invoice, InvoiceTransaction};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Services\PricingRule as FixturePrice;
 require_once __DIR__.'/money-facts.php';
@@ -207,3 +208,46 @@ app()->bind(\App\Listeners\InvoiceSettlementListener::class,static fn()=>new cla
         });
     }
 });
+
+class InvariantReceiptGateway extends MoneyReceiptGateway
+{
+    public static array $observations = [];
+    public static array $requests = []; public static array $ledger = []; public static bool $unreadable = false;
+    public static int $ledgerLocks=0; public static int $conflicts = 0; public static array $lostRows = [];
+    public function lostDisputes(int $afterAt,string $afterKey,int $limit):array
+    {
+        same(0,DB::transactionLevel(),'Discovery runs outside money transactions');
+        return array_slice(array_values(array_filter(self::$lostRows,fn($e)=>$e['updated_at']>$afterAt||$e['updated_at']===$afterAt&&strcmp($e['payment_intent_id'].':'.$e['allocation_key'],$afterKey)>0)),0,$limit);
+    }
+    public function allocateReceiptReturn(Invoice $invoice, string $receipt, string $key, int $minor): array
+    {
+        self::$requests[$key] = ['receipt'=>$receipt, 'amount'=>$minor];
+        return parent::allocateReceiptReturn($invoice, $receipt, $key, $minor);
+    }
+    public function receiptLedger(Invoice $invoice): array
+    { self::$ledgerLocks++;expect(DB::transactionLevel() > 0, 'Ledger reads require the caller transaction');return $this->receiptLedgerProjection($invoice); }
+    public function receiptLedgerProjection(Invoice $invoice):array
+    {
+        if(self::$conflicts>0){self::$conflicts--; $e=new PDOException('Synthetic contention');$e->errorInfo=['40001',1213,'Synthetic'];throw $e;}
+        if (self::$unreadable) { throw new RuntimeException('Synthetic unreadable ledger'); }
+        $ledger = [...array_filter(self::$ledger,fn($e)=>$e['invoice_id']===(int)$invoice->id),...parent::receiptLedger($invoice)];
+        foreach (self::$observations as $receipt=>$observations) {
+            foreach ($observations as $o) {
+                if ($o['invoice_id'] === (int)$invoice->id && InvoiceTransaction::where('invoice_id',$invoice->id)
+                    ->where('transaction_id',$receipt)->first()?->gateway?->extension === 'AeStripe') {
+                    $ledger[] = [...$o, 'allocation_key'=>'stripe:'.$o['kind'].':'.$o['id'], 'state'=>$o['status']];
+                }
+            }
+        }
+        return $ledger;
+    }
+    public function receiptReversalProjection(Invoice $invoice,string $receipt):array {return $this->receiptReversals($invoice,$receipt);}
+    public function receiptReversals(Invoice $invoice, string $receipt): array
+    {
+        return array_values(array_filter(self::$observations[$receipt]??[],fn($o)=>$o['invoice_id']===(int)$invoice->id));
+    }
+}
+class InvariantCreditGateway extends MoneyReceiptGateway
+{
+    public function receiptLedger(Invoice $invoice):array {throw new LogicException('Native credit gateway must not be read as AE');}
+}

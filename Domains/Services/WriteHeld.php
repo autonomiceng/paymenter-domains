@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{Disposition, DriverResult, Money,
 final class WriteHeld extends \DomainException
 {
     public const MESSAGE = 'Registrar write is held.';
-    /** A retry cannot change these answers, so the way out is to cancel and credit. */
+    /** Staff can cancel these unsent orders. Only a taken name proves a paid registration should close automatically. */
     public const FINAL_REFUSALS = ['name_unavailable', 'premium_name', 'order_not_supported'];
     /** Raised by preflight reads and order checks, before the seal, so nothing reached the registrar. */
     public const UNSENT_REFUSALS = [...self::FINAL_REFUSALS, 'registrar_price_missing', 'registrar_price_increased', 'registrar_read_failed', 'registrar_balance_insufficient'];

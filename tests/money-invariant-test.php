@@ -15,48 +15,6 @@ function fixtureMoneyRecord(array $rows,array $peers,array $ledger,bool $owner=f
     $facts=MoneyReceiptGateway::fixtureFacts($rows,$ledger);
     return InvoiceMoney::record($rows,$peers,$ledger,$owner,$total,false,$facts,false,array_merge(...array_column($peers,'decisions')),$external);
 }
-class InvariantReceiptGateway extends MoneyReceiptGateway
-{
-    public static array $observations = [];
-    public static array $requests = []; public static array $ledger = []; public static bool $unreadable = false;
-    public static int $ledgerLocks=0; public static int $conflicts = 0; public static array $lostRows = [];
-    public function lostDisputes(int $afterAt,string $afterKey,int $limit):array
-    {
-        same(0,DB::transactionLevel(),'Discovery runs outside money transactions');
-        return array_slice(array_values(array_filter(self::$lostRows,fn($e)=>$e['updated_at']>$afterAt||$e['updated_at']===$afterAt&&strcmp($e['payment_intent_id'].':'.$e['allocation_key'],$afterKey)>0)),0,$limit);
-    }
-    public function allocateReceiptReturn(Invoice $invoice, string $receipt, string $key, int $minor): array
-    {
-        self::$requests[$key] = ['receipt'=>$receipt, 'amount'=>$minor];
-        return parent::allocateReceiptReturn($invoice, $receipt, $key, $minor);
-    }
-    public function receiptLedger(Invoice $invoice): array
-    { self::$ledgerLocks++;expect(DB::transactionLevel() > 0, 'Ledger reads require the caller transaction');return $this->receiptLedgerProjection($invoice); }
-    public function receiptLedgerProjection(Invoice $invoice):array
-    {
-        if(self::$conflicts>0){self::$conflicts--; $e=new PDOException('Synthetic contention');$e->errorInfo=['40001',1213,'Synthetic'];throw $e;}
-        if (self::$unreadable) { throw new RuntimeException('Synthetic unreadable ledger'); }
-        $ledger = [...array_filter(self::$ledger,fn($e)=>$e['invoice_id']===(int)$invoice->id),...parent::receiptLedger($invoice)];
-        foreach (self::$observations as $receipt=>$observations) {
-            foreach ($observations as $o) {
-                if ($o['invoice_id'] === (int)$invoice->id && InvoiceTransaction::where('invoice_id',$invoice->id)
-                    ->where('transaction_id',$receipt)->first()?->gateway?->extension === 'AeStripe') {
-                    $ledger[] = [...$o, 'allocation_key'=>'stripe:'.$o['kind'].':'.$o['id'], 'state'=>$o['status']];
-                }
-            }
-        }
-        return $ledger;
-    }
-    public function receiptReversalProjection(Invoice $invoice,string $receipt):array {return $this->receiptReversals($invoice,$receipt);}
-    public function receiptReversals(Invoice $invoice, string $receipt): array
-    {
-        return array_values(array_filter(self::$observations[$receipt]??[],fn($o)=>$o['invoice_id']===(int)$invoice->id));
-    }
-}
-class InvariantCreditGateway extends MoneyReceiptGateway
-{
-    public function receiptLedger(Invoice $invoice):array {throw new LogicException('Native credit gateway must not be read as AE');}
-}
 class_alias(InvariantReceiptGateway::class, 'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 class_alias(InvariantCreditGateway::class, 'Paymenter\\Extensions\\Gateways\\InvariantCredit\\InvariantCredit');
 $receiptGateway = Gateway::create(['extension'=>'AeStripe', 'name'=>'Offline receipt', 'type'=>'gateway', 'enabled'=>true]);
@@ -541,6 +499,25 @@ $creditLoss=static function(string $id,int $lost,bool $pendingOriginal=false)use
     $credit->refresh()->update(['amount'=>'1.00']);$entry=$loss($op,$lost,'synthetic_'.$id);
     return [$op,$entry,MoneyReceiptGateway::$disputes[$user->id][$entry['allocation_key']]['bill_invoice_id']];
 };
+// A late payment on a cancelled order was returned as credit, then applied to a separate dispute bill.
+$op=$new('recovery-late-win-placeholder.com',false);
+DB::transaction(fn()=>Invoice::findOrFail($op->invoice_id)->update(['status'=>'cancelled']));
+\App\Helpers\ExtensionHelper::addPayment($op->invoice_id,null,$op->amount,'0.00');
+$entry=$loss($op,100,'synthetic_late_win');
+$payment=InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('amount','>',0)->sole();
+MoneyFacts::retain($op,MoneyFacts::credit($credit->id,[(int)$payment->id=>PricingRule::minor($op->amount)]));
+$credit->refresh()->update(['amount'=>'1.00']);$recovery->recover($entry);
+$billId=MoneyReceiptGateway::$disputes[$user->id][$entry['allocation_key']]['bill_invoice_id'];
+same([0,'paid'],[$balance(),Invoice::findOrFail($billId)->status],'The dispute bill took the unused credit');
+// Older wins cleared the loss before any compensating credit payment was posted.
+$won=[...$entry,'state'=>'won','bill_invoice_id'=>$billId];
+InvariantReceiptGateway::$ledger=[$won];MoneyReceiptGateway::observe($won);
+$record=DB::transaction(fn()=>InvoiceMoney::load(HoldingLocks::take($op->domain),(int)$op->invoice_id));
+same([0,100,100],[$balance(),$record['returnable'],$record['receipts'][$payment->id]['recovered']],'A win alone cannot prove that credit was restored');
+$movement($billId,'ae-win-'.$billId,-100,(int)$receiptGateway->id,true);
+$credit->refresh()->update(['amount'=>'1.00']);
+$record=DB::transaction(fn()=>InvoiceMoney::load(HoldingLocks::take($op->domain),(int)$op->invoice_id));
+same([0,0,0],[$record['pool'],$record['returnable'],$record['receipts'][$payment->id]['recovered']],'A win cannot make the restored credit returnable twice');
 // A historical loss without an invoice to pay never debits credit or takes later credit once assessed.
 [$op,$entry,$billId]=$creditLoss('no_bill',100);
 MoneyReceiptGateway::$disputes[$user->id][$entry['allocation_key']]['bill_invoice_id']=null;$recovery->recover($entry);

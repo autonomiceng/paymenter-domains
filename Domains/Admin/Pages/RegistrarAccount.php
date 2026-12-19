@@ -171,6 +171,7 @@ class RegistrarAccount extends DetailPage
             $control = $isSwitch ? ($r['buttons'][0] ?? ($r['action'] ? $this->setup($r['action']) : null)) : null;
             [, $link] = RegistrarRows::line($r['cause'] ?? null, 'row');
             $row = RegistrarRows::row($r, $isSwitch ? [] : [...$this->side($r), $link], $control !== null && $control->isVisible() ? $control : null);
+            if ($r['label'] === 'Balance') { $row->key('balance')->target(request()->query('review') === 'balance'); }
             $name = array_search($r['label'], RegistrarFacts::SWITCHES, true);
             $out[] = $name === false ? $row : $row->key('switch-'.$name)->target($name === $this->switch);
         }
@@ -230,6 +231,7 @@ class RegistrarAccount extends DetailPage
     {
         $b = $this->balance($a);
         $checked = $b['value'] === null ? $b['cause'] : 'Checked '.StaffTime::at($b['checked']).'.';
+        if ($b['value'] === null && $b['attempted']) { $checked .= ' Last attempt '.StaffTime::at($b['attempted']).'.'; }
         return [
             [...self::fact('Balance', $b['value'], $checked), 'state' => $b['low'] ? State::LowBalance : $b['missing'], 'buttons' => [$this->checkBalanceAction()]],
             self::fact('Due in 30 days', $b['due'], RegistrarFacts::dueLine(RegistrarFacts::dueGap($a, $b)), RegistrarFacts::DUE_HELP),
