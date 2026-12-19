@@ -192,6 +192,9 @@ $heads=[]; foreach ($cases as $name=>[$d]) { $s=DomainDecisions::status($d->fres
 same([],$heads,'Customers and staff read one head word for every status');
 same([false,$timestamp+420],[DomainDecisions::status($checking->fresh())['act'],DomainDecisions::note(DomainDecisions::status($checking->fresh()),null)['next']],'A booked registrar check is no staff job, and the note says when it runs');
 same([true,null],[DomainDecisions::status($overdue->fresh())['act'],DomainDecisions::note(DomainDecisions::status($overdue->fresh()),null)['next']],'An overdue registrar check is a staff job again, with no next check time');
+$missing=ObligationAlerts::record($checking,'native_identity_missing',$timestamp);
+same([true,'native_identity_missing',null],[DomainDecisions::status($checking->fresh())['act'],DomainDecisions::status($checking->fresh())['alert'],DomainDecisions::note(DomainDecisions::status($checking->fresh()),null)['next']],'A booked check owns only its request review: another open alert stays a staff job');
+ObligationAlerts::resolveKey($missing,$timestamp);
 Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$checking->id])->assertDontSee('Still to fix');
 // The amber note is for staff jobs only.
 same([true,false],array_map(fn(string $name)=>DomainDecisions::status($cases[$name][0]->fresh())['act'],['walk: paid registration held for staff (1)','unpaid invoice']),'A staff job gets the mark, waiting on the customer does not');

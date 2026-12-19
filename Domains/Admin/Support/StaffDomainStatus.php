@@ -60,7 +60,10 @@ final class StaffDomainStatus
         }
         // An automatic registrar check owns the request: staff read what it waits for, and the list adds when it runs (DomainDecisions::note).
         $next = $op && $request === (int) $op->id && in_array($d->status, self::ACQUIRING, true) ? self::nextCheck($op) : null;
-        if ($next !== null) { [$step, $act] = [PaidUncertainty::title($op), false]; }
+        // The check owns only its own request review. Another open alert is still a staff job, and it leads.
+        $others = $next === null || $specific ? [] : array_values(array_filter($alerts, static fn (array $a) => !($a['code'] === 'operation_review' && ($a['request'] ?? null) === (int) $op->id)));
+        if ($others) { $top = self::topAlert($others, $departed); [$step, $request] = self::alert($top, $d); [$act, $named, $next] = [true, $top['code'], null]; }
+        elseif ($next !== null) { [$step, $act] = [PaidUncertainty::title($op), false]; }
         // A held or unconfirmed transfer, and a state this version doesn't know, only say a request is in the way.
         // Staff read the customer's head word, then that request in their step. Amber only when staff must act.
         $unknown = !isset(DomainStatus::STATES[$state]);
