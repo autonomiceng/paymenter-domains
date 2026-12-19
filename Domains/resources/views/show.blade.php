@@ -13,7 +13,8 @@
     $day = static fn ($at) => $at ? \Paymenter\Extensions\Servers\Domains\Presentation\Fact::date($at, \Paymenter\Extensions\Servers\Domains\Presentation\Reader::Customer) : null;
     $failure = $day(strtotime($recordFamilies['read_failed_at'] ?? ''));
     $next = $day(($recordFamilies['read_queued'] ?? false) ? null : ($recordFamilies['next_read'] ?? null));
-    $noticeTimes = !$readHeld ? [] : array_filter(['Last complete read' => $day(strtotime($shownReads[0] ?? '')), 'Last failure'.($failure == $next ? ' and next check' : '') => $failure, 'Next check' => $next != $failure ? $next : null]);
+    $readLabel = 'Last complete read'; // Its line carries data-read-time: rows leave out a date this line already shows.
+    $noticeTimes = !$readHeld ? [] : array_filter([$readLabel => $day(strtotime($shownReads[0] ?? '')), 'Last failure'.($failure == $next ? ' and next check' : '') => $failure, 'Next check' => $next != $failure ? $next : null]);
     // The status reason is said once: the page notice already gives it, so the line under the status would repeat it.
     if ($pill && $notice && filled($pill['reason'] ?? null) && str_contains(strtolower($notice['text']), strtolower(rtrim($pill['reason'], '.')))) { $pill['reason'] = null; }
     // Work that is ours (a cyan or green head) is said once, by the notice; an amber or red head keeps its reason.
@@ -48,7 +49,7 @@
 @if ($domain->departureSuspected)<p class="domains-hint">Didn't move this domain? @include('domains::partials.contact-support')</p>@endif
 @include('domains::partials.notices', ['fieldKeys'=>['nameservers','contact','dns','srv','ds','glue']])
 @if ($notice)<x-domains::customer.notice :tone="$notice['tone']" :action="$notice['action']">{{ $notice['text'] }}
-@foreach ($noticeTimes as $label => $time)<span class="domains-sub" @if ($label === 'Last complete read') data-read-time @endif>{{ $label }} @include('domains::components.panel.fact',['fact'=>$time])</span>@endforeach
+@foreach ($noticeTimes as $label => $time)<span class="domains-sub" @if ($label === $readLabel) data-read-time @endif>{{ $label }} @include('domains::components.panel.fact',['fact'=>$time])</span>@endforeach
 </x-domains::customer.notice>@endif
 <x-domains::customer.split>
 {{-- Renewal leads the settings section, as in the approved customer layout. --}}
