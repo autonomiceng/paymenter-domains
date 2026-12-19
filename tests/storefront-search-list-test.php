@@ -37,7 +37,9 @@ storefrontViews(); $controller = new StorefrontController($store); $session = ap
 $search = static function (array $names) use ($controller, $session): array {
     $request = Request::create('/domains/check', 'POST', ['names' => $names], server: ['REMOTE_ADDR' => '192.0.2.41']);
     $request->setLaravelSession($session); $request->request->set('_request_key', FormKeys::issue($request, 'search'));
-    return $controller->check($request)->getData(true)['rows'];
+    $response = $controller->check($request);
+    same(200, $response->getStatusCode(), 'A search with names left in the guest quota is admitted');
+    return $response->getData(true)['rows'];
 };
 $names = [['domain' => 'example.com'], ...array_map(static fn ($ending) => ['domain' => 'example.'.$ending, 'tile' => 1], ['net', 'org', 'io'])];
 // The reply leaves out .io: only that name is unchecked.
@@ -63,7 +65,7 @@ $rows = $search([['domain' => 'example.com'], ['domain' => 'example.net', 'tile'
 same(['taken', 'taken'], array_column($rows, 'status'), 'A registered .com and its suggested alternative are taken');
 // The per-minute search limit has room for 5 of 12 names: the first 5 in page order are checked, the rest refused.
 $limit = 'domains.search.ip:'.hash('sha256', '192.0.2.41');
-Illuminate\Support\Facades\RateLimiter::clear($limit); Illuminate\Support\Facades\RateLimiter::increment($limit, 60, 25);
+Illuminate\Support\Facades\RateLimiter::clear($limit); Illuminate\Support\Facades\RateLimiter::increment($limit, 60, 43);
 $budget = array_map(static fn ($i) => 'budget-'.$i.'-placeholder.'.['net', 'org', 'io'][$i % 3], range(0, 11));
 $wire->calls = []; $wire->reply = ['available' => array_map(static fn ($name) => ['domain' => $name, 'price' => '9.99', 'premium' => 0, 'duration' => 1], array_slice($budget, 0, 5))];
 $rows = $search(array_map(static fn ($name) => ['domain' => $name], $budget));

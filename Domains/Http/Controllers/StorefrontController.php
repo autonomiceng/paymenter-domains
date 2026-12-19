@@ -171,7 +171,7 @@ final class StorefrontController extends Controller
         $input = $request->input('domain');
         abort_unless(is_string($input) && strlen($input) <= 253, 422);
         FormKeys::verify($request, 'order:'.$input);
-        if (!is_int($this->limit($request))) {
+        if (!is_int($this->limit($request, order: true))) {
             return $this->refused($request, $input, self::TOO_MANY);
         }
         FormKeys::consume($request, 'order:'.$input);
@@ -218,20 +218,18 @@ final class StorefrontController extends Controller
     }
 
     private const TOO_MANY = 'Too many searches. Wait a minute, then retry.';
-    /** Each name checked counts as one search toward the per-minute limits: how many leading names fit, or the refusal when none does. */
-    private function limit(Request $request, int $names = 1): int|\Illuminate\Http\JsonResponse
+    /** Count names in page order. Leave room for the native cart's ten adds even after a full minute of searches. */
+    private function limit(Request $request, int $names = 1, bool $order = false): int|\Illuminate\Http\JsonResponse
     {
-        $keys = ['domains.search.ip:'.hash('sha256', (string) $request->ip()) => 30];
-        if ($request->user()) { $keys['domains.search.user:'.$request->user()->id] = 60; }
-        $admitted = $names;
-        foreach ($keys as $key => $max) {
-            $admitted = min($admitted, max(0, $max - RateLimiter::attempts($key)));
-            if ($admitted === 0) {
-                return response()->json(['status' => 'error', 'message' => self::TOO_MANY], 429)
-                    ->header('Retry-After', (string) RateLimiter::availableIn($key));
-            }
+        $user = $request->user();
+        $key = $user ? 'domains.search.user:'.$user->id : 'domains.search.ip:'.hash('sha256', (string) $request->ip());
+        $max = ($user ? 60 : 48) + ($order ? 10 : 0);
+        $admitted = min($names, $max - RateLimiter::attempts($key));
+        if ($admitted <= 0) {
+            return response()->json(['status' => 'error', 'message' => self::TOO_MANY], 429)
+                ->header('Retry-After', (string) RateLimiter::availableIn($key));
         }
-        foreach ($keys as $key => $max) { RateLimiter::increment($key, 60, $admitted); }
+        RateLimiter::increment($key, 60, $admitted);
         return $admitted;
     }
     /** The TLD a search starts on: .com when it is on sale, otherwise the first A to Z. */

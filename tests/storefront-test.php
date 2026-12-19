@@ -269,13 +269,18 @@ $clock->instant = $now->modify('+2 days'); same([], $store->endings(), 'Age neve
 try { $controller->check($req(['domain' => 'example.com'])); expect(false, 'Missing form key refused'); }
 catch (Symfony\Component\HttpKernel\Exception\HttpException $e) { same(419, $e->getStatusCode(), 'Session key required'); }
 $ipKey = 'domains.search.ip:'.hash('sha256', '192.0.2.99');
-for ($i = 0; $i < 30; $i++) { RateLimiter::hit($ipKey, 60); }
+RateLimiter::increment($ipKey, 60, 48);
 $before = $reads->calls;
 $limited = $controller->check($req(['domain' => 'example.com', '_request_key' => $key], ip: '192.0.2.99'));
 same(429, $limited->getStatusCode(), 'Per-IP rate limit'); expect($limited->headers->has('Retry-After'), 'Retry-After supplied');
 same($before, $reads->calls, 'Rate-limited requests make zero reads');
-for ($i = 0; $i < 60; $i++) { RateLimiter::hit('domains.search.user:'.$user->id, 60); }
+$userKey = 'domains.search.user:'.$user->id;
+RateLimiter::clear($userKey);
+RateLimiter::increment($userKey, 60, 59);
+same(200, $controller->check($req(['domain' => 'example.com', '_request_key' => $key], user: $user, ip: '192.0.2.99'))->getStatusCode(), 'A full guest quota leaves the customer their last search');
+same(48, RateLimiter::attempts($ipKey), 'A signed-in search does not spend guest quota');
 same(429, $controller->check($req(['domain' => 'example.com', '_request_key' => $key], user: $user, ip: '192.0.2.100'))->getStatusCode(), 'User budget spans IPs');
+RateLimiter::increment($userKey, 60, 10);
 $orderKey = FormKeys::issue($req(), 'order:example.com');
 $limitedOrder = $req(['domain' => 'example.com', 'action' => 'register', 'term' => '1', '_request_key' => $orderKey], user: $user);
 $response = $controller->order($limitedOrder);
