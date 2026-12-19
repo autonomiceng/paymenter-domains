@@ -58,7 +58,17 @@ same([false, null], [$a->processing_enabled, $a->live_site], 'Authentication gra
 $reject(fn () => $local->reader(10));
 $local->confirmLiveSite(10, 'https://live.example.com');
 $before = count($wire->calls);
-expect($local->configurationAvailable(10), 'The original local composition accepts its saved account');
+DB::flushQueryLog();
+DB::enableQueryLog();
+try {
+    expect($local->configurationAvailable(10), 'The original local composition accepts its saved account');
+    $serverReads = array_filter(DB::getQueryLog(), static fn (array $query): bool =>
+        str_contains($query['query'], 'from "extensions"'));
+    same(2, count($serverReads), 'Status and credential validation each read the server once');
+} finally {
+    DB::disableQueryLog();
+    DB::flushQueryLog();
+}
 expect(!$bindings->configurationAvailable(10), 'A registry without local enrollment must refuse the saved local account');
 same('configuration_unavailable', $bindings->configurationStatus(10), 'Readiness reports the missing local composition safely');
 $reject(fn () => $bindings->reader(10));

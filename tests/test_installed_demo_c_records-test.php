@@ -88,6 +88,16 @@ $countDom=storefrontDom(view('domains::partials.owner-management',['domain'=>Rec
 $check(preg_match('/^0\b/',trim($countDom->query('//li[@id="dns"]/span[@class="domains-row__v"]')->item(0)?->textContent??''))===1,'Empty DNS keeps its confirmed count');
 $dnsTimes=$countDom->query('//*[@id="dns"]//time[@datetime]');
 $same([[substr($dnsAt,0,10),true]],array_map(fn($n)=>[(new DateTimeImmutable($n->getAttribute('datetime'),new DateTimeZone('UTC')))->format('Y-m-d'),trim($n->textContent)!==''],iterator_to_array($dnsTimes)),'The DNS row shows its own saved check time');
+// After a failed read, a family from the last complete read leaves its date to the section; an older one keeps its own.
+$older='2026-11-02T08:00:00+00:00';$dated=clone $d;$o=['records'=>[...$record,'last_complete_at'=>$record['at']]];$o['records']['settings']['contacts']=['state'=>'unknown','facts'=>[],'last_good'=>['at'=>$older,'facts'=>['contacts'=>['registrant'=>['first_name'=>'Test','last_name'=>'Owner','email_address'=>'owner@example.com']]]]];
+$o['record_failure']=['identity'=>ObservationRecords::identity($dated),'at'=>$now->format(DATE_ATOM),'code'=>'read_failed'];$dated->observation=$o;
+$datedDom=storefrontDom(view('domains::partials.record-families',['recordFamilies'=>RecordFamilies::read($dated,$now),'staff'=>true])->render());$familyTimes=fn(string $kind)=>array_map(fn($n)=>strtotime($n->getAttribute('datetime')),iterator_to_array($datedDom->query('//*[@data-record-family="'.$kind.'"]//time')));
+$same([[],[strtotime($older)]],[$familyTimes('nameservers'),$familyTimes('contacts')],'Only the family older than the last complete read shows its own date');
+// The customer page says the last complete read only in the read notice. When a Changes Off notice takes its place, the section says a later
+// partial read as Checked, so a row from the last complete read keeps its date.
+$o['records']=[...$o['records'],'at'=>'2026-11-05T08:00:00+00:00'];$o['records']['settings']['nameservers']=['state'=>'unknown','facts'=>[],'last_good'=>['at'=>$record['at'],'facts'=>$record['settings']['nameservers']['facts']]];
+$dated->observation=$o;$datedFacts=RecordFamilies::read($dated,$now);$customerTimes=fn(array $extra)=>storefrontDom(view('domains::show',['domain'=>RecordFamilies::owner(new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($owned),...$extra]),$datedFacts),'recordFamilies'=>$datedFacts,'summary'=>null])->render())->query('//*[@id="nameservers"]//time')->length;
+$same([0,1],[$customerTimes([]),$customerTimes(['changesUnavailable'=>true,'changesRefused'=>Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement::SWITCH_OFF])],'Rows leave out only a date the page shows');
 // r16: a domain that ended without a registration has no expiry to show, so Renewal says nothing rather than Expires None.
 $ended=new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(name:'example.com',status:'Cancelled',tone:'off',expiry:null,renewal:'',renewalPrice:null,actions:['show'=>'/domains/1'],progress:[],setup:[],transfer:[],management:[],testEnvironment:false,order:['state'=>'cancelled','credit'=>'10.99']);
 $endedHtml=view('domains::partials.owner-renew',['domain'=>$ended,'summary'=>null,'support'=>null])->render();
@@ -140,6 +150,9 @@ $known=clone $enom;$r['families']['glue']['records']=['ns1.orbit-placeholder.com
 $knownPage=RecordFamilies::owner($owned,RecordFamilies::read($known,$now));
 $glueRow=storefrontDom(view('domains::partials.owner-management',['domain'=>$knownPage,'caps'=>['glue']])->render())->query('//li[@id="glue"]')->item(0)->textContent;
 same([1,0],[substr_count($glueRow,'ns1.orbit-placeholder.com'),substr_count($glueRow,'ns2.orbit-placeholder.com')],'Show each confirmed host once and omit unchecked candidates');
+$checked=clone $enom;$c=$r;$c['families']['glue']=[...$c['families']['glue'],'records'=>['ns1.orbit-placeholder.com'=>'8.8.8.8','ns2.orbit-placeholder.com'=>'8.8.4.4'],'checked'=>['ns1.orbit-placeholder.com'],'last_good'=>['at'=>$older,'records'=>['ns2.orbit-placeholder.com'=>'8.8.4.4']]];$checked->observation=['records'=>$c];
+$hostTimes=storefrontDom(view('domains::partials.record-family-status',['family'=>array_column(RecordFamilies::read($checked,$now)['rows'],null,'kind')['glue'],'staff'=>true,'shownReads'=>[$r['at']]])->render())->query('//time');
+$same([strtotime($older)],array_map(fn($n)=>strtotime($n->getAttribute('datetime')),iterator_to_array($hostTimes)),'A known host checked at the shown read time leaves its date to the head; an older host keeps its own');
 $safe=$existing;$safe['glue']['actions']=['glue_add'=>'/add','glue_update'=>'/update','glue_delete'=>'/delete','glue'=>'/replace'];
 $projected=RecordFamilies::owner(new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($owned),'management'=>$safe]),RecordFamilies::read($enom,$now));
 same(['glue_add','glue_update','glue_delete'],array_keys($projected->management['glue']['actions']),'Partial glue preserves individual controls and blocks whole-list replacement');
@@ -196,12 +209,12 @@ $work->insert(['server_id'=>1,'account_fingerprint'=>$staffDomain->account_finge
 $management=['nameservers'=>['label'=>'Nameservers','current'=>$servers,'actions'=>[],'recordCheckHeld'=>true],
     'contacts'=>['label'=>'Contacts','actions'=>[]],'glue'=>['label'=>'Glue records','records'=>[],'actions'=>['glue_add'=>'/add'],'url'=>'/add']];
 $requested=new \Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($owned),'management'=>$management,'owner'=>['name'=>'Requested Owner','email'=>'requested@example.net']]);
-$checkHost=static function(DOMXPath $dom,DOMNode $row,string $reader,string $host,string $ip,string $when)use($check,$same):void{
+$checkHost=static function(DOMXPath $dom,DOMNode $row,string $reader,string $host,string $ip,?string $when)use($check,$same):void{
     $entry=$dom->query('.//li[contains(., "'.$host.'")]',$row)->item(0);
     $staff=$reader==='staff';
     $check($entry&&str_contains($entry->textContent,$ip)===$staff,$reader.' address for '.$host);
     $date=$entry?$dom->query('.//time',$entry)->item(0)?->getAttribute('datetime'):null;
-    $same($staff?strtotime($when):substr($when,0,10),$staff&&$date?strtotime($date):$date,$reader.' confirmation for '.$host);
+    $same($when===null?null:($staff?strtotime($when):substr($when,0,10)),$staff&&$date?strtotime($date):$date,$reader.' confirmation for '.$host);
 };
 foreach(['edit'=>'read_failed','held'=>'read_deadline'] as $case=>$code){
     if($case==='held'){
@@ -284,9 +297,11 @@ $staff=storefrontDom(Livewire\Livewire::actingAs($actor)->test(\Paymenter\Extens
 $customer=storefrontDom(view('domains::show',['domain'=>$owner,'recordFamilies'=>$status,'summary'=>null,'keys'=>['glue_add'=>str_repeat('a',64)]])->render());
 foreach(['staff'=>$staff,'customer'=>$customer] as $reader=>$dom){
     $row=$dom->query($dom===$staff?'//*[@data-piece="row"][starts-with(normalize-space(.),"Glue records")]':'//li[@id="glue"]')->item(0);
-    $checkHost($dom,$row,$reader,$first,'8.8.8.8',$glueAt);
+    // Staff read the first host's check time in the records head, so only the later edit has its own date. The customer's held-read notice
+    // shows no read time, so both hosts keep theirs.
+    $checkHost($dom,$row,$reader,$first,'8.8.8.8',$dom===$staff?null:$glueAt);
     $checkHost($dom,$row,$reader,$second,'8.8.4.4',$hostEdit['at']);
-    $same(2,$dom->query('.//time',$row)->length,$reader.' shows only the two host confirmations');
+    $same($dom===$staff?1:2,$dom->query('.//time',$row)->length,$reader.' shows only host dates the page does not already say');
 }
 $staffPage(staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]))->assertActionHidden('sync_now');
 expect($failures===[],implode("; ",$failures));

@@ -4,7 +4,7 @@
 <p class="domains-hint">No registrar records yet. They are read once the {{ $notYet === 'transfer' ? 'transfer finishes' : 'registration is confirmed' }}.</p>
 @elseif ($part !== 'tail')
 @if ($recordFamilies['stale'] && ($readScheduling ?? true) && !$staff)<p class="domains-hint">Waiting for a registrar update.</p>@endif
-@if (!$summarised && $recordFamilies['at'])<p class="domains-hint">Last registrar read: @include('domains::partials.moment', ['at'=>$recordFamilies['at']])</p>@endif
+@if (!$summarised && $recordFamilies['at'])<p class="domains-hint" data-read-time>Last registrar read: @include('domains::partials.moment', ['at'=>$recordFamilies['at']])</p>@endif
 @if ($staff && !$summarised && $recordFamilies['failed_family'])<p class="domains-hint">Last read failed for {{ collect($recordFamilies['rows'])->firstWhere('kind', $recordFamilies['failed_family'])['label'] ?? $recordFamilies['failed_family'] }}. {{ $recordFamilies['staff_hold'] }}</p>@endif
 @if ($staff && !$summarised && ($readScheduling ?? true) && !($recordFamilies['cancelled_without_records'] ?? false))
 @if (!empty($recordFamilies['read_running']) && !empty($recordFamilies['read_queued']))
@@ -17,13 +17,13 @@
 @if (($readScheduling ?? true) && !$summarised)
 @include('domains::partials.record-read-note', ['recordFamilies' => $recordFamilies, 'staff' => $staff])
 @endif
-@if ($staff && !($recordFamilies['cancelled_without_records'] ?? false) && $recordFamilies['last_complete_at'] && ($summarised || $recordFamilies['last_complete_at'] !== $recordFamilies['at']))<p class="domains-hint">Last complete read: @include('domains::partials.moment',['at'=>$recordFamilies['last_complete_at']])</p>@endif
+@if ($staff && !($recordFamilies['cancelled_without_records'] ?? false) && $recordFamilies['last_complete_at'] && ($summarised || $recordFamilies['last_complete_at'] !== $recordFamilies['at']))<p class="domains-hint" data-read-time>Last complete read: @include('domains::partials.moment',['at'=>$recordFamilies['last_complete_at']])</p>@endif
 @if ($recordFamilies['cancelled_without_records'] ?? false)
 <p class="domains-hint">{{ ($recordFamilies['cancelled_without_records'] ?? null) === 'transfer' ? 'Transfer' : 'Registration' }} cancelled; no registrar records to check</p>
 @elseif ($part === null)
 <dl class="domains-card">
 @foreach ($recordFamilies['rows'] as $family)
-<div><dt>{{ $family['label'] }}</dt><dd>@include('domains::partials.record-family-status',['family'=>$family,'staff'=>$staff,'readAt'=>$recordFamilies['at']])</dd></div>
+<div><dt>{{ $family['label'] }}</dt><dd>@include('domains::partials.record-family-status',['family'=>$family,'staff'=>$staff,'readAt'=>$recordFamilies['at'],'shownReads'=>[$summarised ? null : $recordFamilies['at'], $staff ? $recordFamilies['last_complete_at'] : null]])</dd></div>
 @endforeach
 </dl>
 @endif

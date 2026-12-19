@@ -39,17 +39,17 @@ final class RecordFamilies
         return $records;
     }
 
-    /** A single renderer for the two panels. A missing proof never borrows the time of the failed attempt. */
-    public static function value(array $row, Reader $reader): Value
+    /** A single renderer for the two panels. A missing proof never borrows the time of the failed attempt. $shown holds the read times the page says above the rows; a value at one of them gives no date of its own. */
+    public static function value(array $row, Reader $reader, array $shown = []): Value
     {
-        $state=$row['state']; $kind=$row['kind']??null;
+        $state=$row['state']; $kind=$row['kind']??null; $day=static fn(string $at)=>Fact::date(strtotime($at),$reader); $own=static fn(?string $at)=>$at&&!in_array($day($at),array_map($day,array_filter($shown)));
         $note=($row[$reader===Reader::Staff?'staff':'customer']??'')?:null;
         if ($state==='unsupported') { return Value::state(State::NotSupported,$reader,$note); }
         if ($row['read_failed']??false) {
             $proof=$row['confirmed']??null;
             $refusal=$kind==='ds'?$note:null;
             if (!$proof) { return Value::state(State::CouldntRead,$reader,$refusal); }
-            $at=isset($proof['at'])?Fact::date(strtotime($proof['at']),$reader):null; $v=$proof['value'];
+            $at=$own($proof['at']??null)?Fact::date(strtotime($proof['at']),$reader):null; $v=$proof['value'];
             if ($kind==='glue') {
                 $groups=[]; $items=[]; $dates=[];
                 foreach ($v as $host=>$entry) { $groups[$entry['at']][]=$reader===Reader::Staff?$host.' '.$entry['ip']:$host; }
@@ -57,24 +57,24 @@ final class RecordFamilies
                 foreach ($groups as $when=>$lines) {
                     array_push($items,...$lines);
                     $date=Fact::date(strtotime($when),$reader,$when===$proof['at']?'Last full list':'Last confirmed');
-                    foreach ($at?[end($lines)]:$lines as $line) { $dates[$line]=$date; }
+                    foreach ($own($when)?(isset($proof['at'])?[end($lines)]:$lines):[] as $line) { $dates[$line]=$date; }
                 }
                 $list=isset($groups[$proof['at']])?null:$at;
                 return Value::fact(Fact::lines($items?:['0 records'],$dates),$list?'Last full list':null,$list);
             }
-            if ($kind==='ds'||is_bool($v)) { return Value::plain($v?Plain::On:Plain::Off,trim($refusal.' Last confirmed'),$at); }
+            if ($kind==='ds'||is_bool($v)) { return Value::plain($v?Plain::On:Plain::Off,$at?trim($refusal.' Last confirmed'):$refusal,$at); }
             $items=match($kind) {
                 'nameservers','contacts'=>array_values($v),
                 default=>[count($v).' '.($kind==='flags'?'setting':'record').(count($v)===1?'':'s')],
             };
-            return Value::fact(Fact::lines($items),'Last confirmed',$at);
+            return Value::fact(Fact::lines($items),$at?'Last confirmed':null,$at);
         }
         if ($state==='complete') { return Value::fact(Fact::names([$row['counted']])); }
         if ($row['limited']??false) {
             $items=$dates=[];
             foreach ($row['known_glue'] as $host=>$ip) {
                 $items[]=$line=$reader===Reader::Staff?$host.' '.$ip:$host;
-                if ($when=$row['confirmed']['value'][$host]['at']??null) { $dates[$line]=Fact::date(strtotime($when),$reader,'Last confirmed'); }
+                if ($own($when=$row['confirmed']['value'][$host]['at']??null)) { $dates[$line]=Fact::date(strtotime($when),$reader,'Last confirmed'); }
             }
             return Value::fact(Fact::lines($items?:['No known records'],$dates),$note);
         }

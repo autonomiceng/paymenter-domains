@@ -5,7 +5,7 @@
 @endphp
 <span data-record-family="{{ $family['kind'] }}">
 @if (!$quiet || (($asValue ?? false) && empty($family['hosts'])))
-    {{ \Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::value($family, $reader) }}
+    {{ \Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::value($family, $reader, $shownReads ?? []) }}
 @endif
 </span>
 @if (empty($family['read_failed']) && empty($family['limited']) && $family['state'] !== 'unknown' && $family['at'] && strtotime($family['at']) !== strtotime($readAt ?? ''))

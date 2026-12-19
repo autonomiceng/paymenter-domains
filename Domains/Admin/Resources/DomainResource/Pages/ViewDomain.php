@@ -500,6 +500,8 @@ class ViewDomain extends RecordDetailPage
     private ?array $families=null;
     private function familyState(): array
     { return $this->families??=\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($this->getRecord(),app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()); }
+    /** The read times the records head says (record-families partial), which the rows below then leave out. */
+    private function shownReads(): array { return [$this->recordsLate($this->getRecord())?null:$this->familyState()['at'],$this->familyState()['last_complete_at']]; }
     /** A family row: the saved value with the family's read state under it when the read is not complete, or the read
      * state alone for families with no saved value (Domain settings, SRV), with SRV's change line. */
     private function familyRow(array $family, ?array $fact, array $side, ?array $progress = null): Row
@@ -507,15 +509,15 @@ class ViewDomain extends RecordDetailPage
         if ($fact===null||$family['read_failed']||($family['state']==='unsupported'&&!isset($fact['progress']))) {
             // A TLD that takes no DS changes says so under the neutral label; outside nameservers are not the reason.
             $refusal=$family['kind']==='ds'?\Paymenter\Extensions\Servers\Domains\Presentation\DsState::refusal($this->getRecord()):null;
-            $value=DomainRows::family($refusal===null?$family:[...$family,'staff'=>$refusal]);
+            $value=DomainRows::family($refusal===null?$family:[...$family,'staff'=>$refusal],$this->shownReads());
             return $this->row($family['label'],['value'=>$value,'progress'=>$progress??$fact['progress']??null],$side);
         }
         if ($family['label']==='DS records'&&is_string($fact['value'])&&$fact['value']!==\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ) { $fact['value']='DNSSEC: '.$fact['value']; }
         if ($family['kind']==='dns'&&$family['state']==='complete') { $fact['asOf']=$family['at']; }
         if (($fact['asOf']??null)===$this->familyState()['at']) { unset($fact['asOf']); }
-        if ($family['limited']??false) { return $this->row($family['label'],[...$fact,'value'=>DomainRows::family($family)],$side); }
+        if ($family['limited']??false) { return $this->row($family['label'],[...$fact,'value'=>DomainRows::family($family,$this->shownReads())],$side); }
         $row=$this->row($family['label'],$family['state']==='complete'?[...$fact,'read'=>'complete']:$fact,$side);
-        if (!in_array($family['state'],['complete','unknown'],true)&&!isset($fact['progress'])&&!in_array($fact['tone']??null,['danger','warning'],true)) { $row->result(DomainRows::family($family)); }
+        if (!in_array($family['state'],['complete','unknown'],true)&&!isset($fact['progress'])&&!in_array($fact['tone']??null,['danger','warning'],true)) { $row->result(DomainRows::family($family,$this->shownReads())); }
         return $row;
     }
     /** A row's actions: its edits or its link. Renewal draws the page's own actions. @return list<Action> */
@@ -551,7 +553,7 @@ class ViewDomain extends RecordDetailPage
         if ($label==='Transfer lock'&&$waiting) { $fact['sub']=RegistrarRows::sentence('Was '.strtolower((string)$fact['value']).'.'); }
         if ($label==='Service'&&$fact['value']!==null) { $fact['value']=$this->getRecord()->domain.' registration'; }
         $key=['Transfer lock'=>'locked','WHOIS privacy'=>'privacy','Registrar auto-renew'=>'auto_renew'][$label]??null;
-        if ($key) { $fact['confirmed']=$this->familyState()['switches'][$key]??null; }
+        if ($key) { $fact['confirmed']=$this->familyState()['switches'][$key]??null; $fact['shownReads']=$this->shownReads(); }
         $row=DomainRows::row($label,$fact,$side,self::SHOWN[$label]??null);
         if ($this->departureSuspected()) { if (in_array($label,['Nameservers','Contacts'],true)) { return $row->blocked('Paused while we check this domain.'); }
             // Phase B: nothing serves registrar DNS once the registry lists another registrar, so Edit and Edit SRV are muted.

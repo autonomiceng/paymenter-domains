@@ -520,24 +520,28 @@ final class AccountBindings
             if ($requireSite && $binding->environment === Environment::Live && $account->live_site !== self::site()) {
                 throw new \DomainException('Live mode is not bound to this site.');
             }
-            $credentials = json_decode($this->secret((int) $account->server_id, self::CREDENTIALS, $lockedServer, $advisory), true, 8, JSON_THROW_ON_ERROR);
+            $serverId = (int) $account->server_id;
+            $server = $lockedServer ?? $this->server($serverId);
+            // Loading a server here does not authorize locking its settings.
+            $advisory = $advisory || $lockedServer === null;
+            $credentials = json_decode($this->secret($serverId, self::CREDENTIALS, $server, $advisory), true, 8, JSON_THROW_ON_ERROR);
             $credentials = $this->registry->credentials($binding->registrarKey, $credentials);
-            if (!hash_equals($this->secret((int) $account->server_id, self::VERIFIED, $lockedServer, $advisory), $this->digest($binding, $credentials))) {
+            if (!hash_equals($this->secret($serverId, self::VERIFIED, $server, $advisory), $this->digest($binding, $credentials))) {
                 throw new \DomainException('Registrar credentials changed without verified rotation.');
             }
-            $localMarker = ($lockedServer ?? $this->server((int) $account->server_id))->settings()->where('key', LocalAccountEnrollment::KEY)->exists();
+            $localMarker = $server->settings()->where('key', LocalAccountEnrollment::KEY)->exists();
             if (LocalAccountEnrollment::enrolled($account) || $localMarker) {
                 if (!$this->registry->localEnrollment($binding->registrarKey)) {
                     throw new \DomainException('Local enrollment requires its original composition.');
                 }
-                $this->localEnrollmentRevision($account, $credentials, $lockedServer, $advisory);
+                $this->localEnrollmentRevision($account, $credentials, $server, $advisory);
             }
             if(NameSiloSandbox::enrolled($account)){
-                $facts=json_decode($this->secret((int)$account->server_id,NameSiloSandbox::KEY,$lockedServer,$advisory),true,8,JSON_THROW_ON_ERROR);
+                $facts=json_decode($this->secret($serverId,NameSiloSandbox::KEY,$server,$advisory),true,8,JSON_THROW_ON_ERROR);
                 if ($localMarker) { NameSiloSandbox::validateLineage($account,$facts); }
                 elseif ($sandboxUpgrade) { NameSiloSandbox::validateRetained($account,$facts,$credentials); }
                 else { NameSiloSandbox::validate($account,$facts,$credentials); }
-            }elseif($account->registrar_key==='namesilo'&&($lockedServer??$this->server((int)$account->server_id))->settings()->where('key',NameSiloSandbox::KEY)->exists()){
+            }elseif($account->registrar_key==='namesilo'&&$server->settings()->where('key',NameSiloSandbox::KEY)->exists()){
                 throw new \DomainException('Sandbox enrollment cannot be rebound.');
             }
             return $credentials;
@@ -575,10 +579,11 @@ final class AccountBindings
         // Shared validation also serves GETs; settings locks join only a caller transaction.
         if ($lockedServer && !$advisory && DB::transactionLevel() > 0) { $query->lockForUpdate(); }
         $setting = $query->first();
-        if (!$setting || !$setting->encrypted || !is_string($setting->value) || $setting->value === '') {
+        $value = $setting?->encrypted ? $setting->value : null;
+        if (!is_string($value) || $value === '') {
             throw new \DomainException(self::ENCRYPTION_REQUIRED);
         }
-        return $setting->value;
+        return $value;
     }
 
     private function digest(AccountBinding $binding, #[\SensitiveParameter] array $credentials): string
