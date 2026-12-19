@@ -4,9 +4,9 @@
 declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';
 use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\TldRegistrar;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{TldFacts,TldRegistrar};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,Intent,OfferState,Projection,Query,StaffCommands,Writer};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,Intent,OfferState,Projection,Query,StaffCatalogue,StaffCommands,Writer};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,SiteDnsDefault};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
@@ -45,17 +45,35 @@ same([false,'unknown_facts'],[$decision->available,$decision->reason],'Sales wai
 same(null,$t->fresh()->catalogue_facts,'Staff Allow cannot supply registrar facts');
 // Enom still inherits Sell when NameSilo takes registration. A known requirement still blocks a switch back.
 $other = $tlds[1];
+// Keep the registrar cost but remove the published registration price, as on a never-selected account.
+$plan = $native->annualPlan($native->product($other, 'register'));
+$plan->prices()->where('currency_code', 'USD')->delete();
+$catalogue = new StaffCatalogue($ports, $clock);
+$registrationState = static fn () => TldFacts::priceState(TldFacts::snapshot($other->fresh(), catalogue: $catalogue), 'register', refresh: false);
+$alternate = $registrationState();
+$intent = OfferState::decode($other->fresh()->catalogue_intent);
+DB::table('domains_tlds')->where('id', $other->id)->update(['catalogue_intent'=>OfferState::json([...$intent, 'pricing_rule'=>['mode'=>'invalid']])]);
+$invalid = $registrationState();
+DB::table('domains_tlds')->where('id', $other->id)->update(['catalogue_intent'=>OfferState::json($intent)]);
+expect($invalid['missing'] && $invalid['cause'] !== null, 'An invalid rule still needs repair on the alternate registrar');
+$moveReason = 'Change registration seller';
+$moveCounts = static fn () => array_map(static fn ($row) => collect(TldFacts::history($row->server_id, $row->id))
+    ->where('reason', $moveReason)->count(), [$t, $other]);
 $reviewSeller = static fn () => new Review($actor->id, $t->server_id, $t->id, 'seller',
     Review::ticket($actor->id, $t->server_id, $t->id, 'seller', StaffCommands::stamp($t->server_id, $t->id)),
-    'Change registration seller');
+    $moveReason);
 $commands->run($reviewSeller(), ['seller'=>$other->server_id, 'register'=>true, 'transfer'=>false]);
 $policy = DB::table('domains_sales_policies')->where('tld', 'com');
 $workingSeller = (array) $policy->sole();
 same($other->server_id, $workingSeller['server_id'], 'The other registrar takes new registrations');
+same([false, false, null, [1, 1]], [$alternate['money'], $alternate['missing'], $alternate['cause'], $moveCounts()],
+    'An unpublished alternate needs no price repair and each account shows the move once');
+same(true, $registrationState()['money'], 'Selecting the alternate publishes the registration price');
 $enomFacts['requiresNameservers'] = true; // No site default nameservers can be sent.
 DB::table('domains_tlds')->where('id', $t->id)->update(['catalogue_facts'=>OfferState::json($enomFacts)]);
 $disabled = TldRegistrar::choices($t->id, true, false)[$t->server_id]['disabled'];
 commerceReject(fn () => $commands->run($reviewSeller(), ['seller'=>$t->server_id, 'register'=>true, 'transfer'=>false]));
+same([1, 1], $moveCounts(), 'A refused move adds no history');
 same($workingSeller, (array) $policy->sole(), 'Refused change preserves the working registrar and actions');
 same(true, $disabled, 'The restricted registrar cannot be selected for registration');
 $refusal = new DomainException('Explicit verified widening required.');
@@ -67,6 +85,9 @@ foreach ([true, false] as $canEditDns) {
     expect(str_contains(TldRegistrar::refusal($refusal, $selection, $t->id), $fix), 'Refused seller change names the available DNS template fix');
 }
 $actor->role->update(['permissions'=>array_keys(Staff::permissions())]);
+$plan->prices()->where('currency_code', 'USD')->delete();
+$missing = $registrationState();
+expect($missing['missing'] && $missing['cause'] !== null, 'The same gap on the selected registrar needs repair');
 // A newer observation lifts the nameserver hold and allows only transfers.
 $enomFacts['requiresNameservers'] = false;
 $enomFacts['terms']['register'] = [];
@@ -75,6 +96,7 @@ $choice = TldRegistrar::choices($t->id, false, true)[$t->server_id];
 same(false, $choice['disabled'], 'Transfer-only terms allow a transfer-only switch');
 same(null, $choice['reason'], 'Fresh acquisition terms need no optional longer-renewal approval');
 $commands->run($reviewSeller(), ['seller'=>$t->server_id, 'register'=>false, 'transfer'=>true]);
+same([2, 2], $moveCounts(), 'Switching back from the destination page records the move once on each account');
 same(true, $ports->readOffers(new Query($binding,['com'],'transfer'),Context::Staff)[0]->available, 'Only the supported transfer goes on sale');
 same(false, $ports->readOffers(new Query($binding,['com'],'register'),Context::Staff)[0]->available, 'Registration stays off');
 

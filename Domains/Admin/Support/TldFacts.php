@@ -105,6 +105,11 @@ final class TldFacts
         $name=ucfirst(['register'=>'registration','renew'=>'renewal','transfer'=>'transfer'][$action]);
         $selected=$fact['selected']??false;$invalid=$fact['invalid_rule']??false;
         $value=$row[$field]??null;
+        // Selecting another registrar publishes its acquisition prices from saved costs.
+        if (($fact['alternate'] ?? false) && !$invalid && $field === 'retail' && $action !== 'renew'
+            && $value === null && ($row['synced'] ?? false) && !$notOffered && !in_array('cost_missing', $row['flags'], true)) {
+            return ['value'=>'Not for sale','cause'=>null,'tone'=>null,'missing'=>false,'money'=>false];
+        }
         // Bad account defaults stop sales only; holders keep their saved renewal price.
         $kept=$invalid&&$value!==null&&$action==='renew'&&$field==='retail'&&($fact['invalid_rule_kind']??null)==='account_defaults';
         $cause=match(true){
@@ -136,7 +141,7 @@ final class TldFacts
             $price=static function(string $action,string $field='retail')use($fact,&$causes,&$gap):array{
                 $state=self::priceState($fact,$action,$field,false);
                 if($state['cause']!==null&&$state['cause']!==''){$causes[]=$state['cause'];}
-                $gap=$gap||($state['value']!==null&&in_array($state['value'],[\Paymenter\Extensions\Servers\Domains\Presentation\Missing::LABEL,'Not for sale'],true));
+                $gap=$gap||($state['cause']!==null&&in_array($state['value'],[\Paymenter\Extensions\Servers\Domains\Presentation\Missing::LABEL,'Not for sale'],true));
                 return $state;
             };
             $both=static function(string $action)use($price,$first,$grants):array{

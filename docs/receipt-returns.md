@@ -3,7 +3,9 @@
 Domains returns proved unsent failed orders through `Money/StripeGateway.php`, its only AE Stripe caller.
 The configured native AE Stripe gateway owns its receipt ledger and returns. Its
 [Caller contract](https://github.com/autonomiceng/paymenter-stripe/blob/main/docs/receipt-returns.md#caller-contract)
-defines the service methods; Domains checks the eight methods it currently calls before using money evidence.
+defines the service methods. [StripeGateway::checked](../Domains/Money/StripeGateway.php) requires
+an `AeStripe` gateway row and an available `Contracts\ReceiptOwner` interface. It resolves the configured
+gateway through Paymenter and accepts it only if it implements that interface.
 Native payments from other gateways return as atomic account credit. A known AE Stripe gateway with an incomplete
 or unreadable contract refuses money authority instead of falling back to credit, for payments from other gateways
 too, because AE can hold a payment before any native row shows it. Even then, Domains attempts the

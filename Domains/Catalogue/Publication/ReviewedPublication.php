@@ -33,8 +33,8 @@ final class ReviewedPublication
             $review->check(false, $stamp);
             [$accepted, $refused] = $this->admit($entries);
             if (!$accepted) { throw new \DomainException(reset($refused)); }
-            $results = $this->writeAccepted($review, $entries, $accepted, $groups, $native);
-            $review->record('completed', ['rows' => array_keys($results), 'failures' => $refused]);
+            [$results, $sellerTlds] = $this->writeAccepted($review, $entries, $accepted, $groups, $native);
+            $review->record('completed', ['rows' => array_keys($results), 'failures' => $refused], sellerTlds: $sellerTlds);
             return ['rows' => $results, 'failures' => $refused];
         });
     }
@@ -103,10 +103,10 @@ final class ReviewedPublication
         return [$accepted, $refused];
     }
 
-    /** @return array<string,Revision> */
+    /** @return array{array<string,Revision>,array<int,Tld>} Published revisions and registrar rows affected by a move. */
     private function writeAccepted(StaffSettingsReview $review, array $entries, array $accepted, array $groups, ?array $native): array
     {
-        $results = []; $sales = []; $defaultsChanged = false;
+        $results = []; $sellerTlds = []; $sales = []; $defaultsChanged = false;
         foreach ($entries as $i => [$command, $expected]) {
             if (!isset($accepted[$i])) { continue; }
             $t = Tld::where('server_id', $command->binding()->serverId)->where('tld', $command->tld())->sole();
@@ -116,6 +116,16 @@ final class ReviewedPublication
             $salesEdit = $review->action === 'acceptance' && $command->kind === 'override';
             [$before, $after] = $salesEdit ? self::salesChange(OfferState::decode($t->catalogue_intent), $command->intent) : [[], []];
             $results[$command->tld()] = $this->publication->write($command, $current, $groups[$i], $native, true);
+            if ($command->kind === 'seller') {
+                // The dialog may be opened on either account. Use the locked policy for the previous registrar.
+                $from = (int) ($policy->server_id ?? 0);
+                $to = $command->actions ? $command->binding()->serverId : 0;
+                if ($from !== $to) {
+                    foreach ($groups[$i] as $offer) {
+                        if (in_array((int) $offer->server_id, [$from, $to], true)) { $sellerTlds[$offer->id] = $offer; }
+                    }
+                }
+            }
             if (!$salesEdit) { continue; }
             $transferBefore = (bool) ($policy->transfer_enabled ?? false);
             $transferAfter = (bool) DB::table('domains_sales_policies')->where('tld', $t->tld)->value('transfer_enabled');
@@ -123,7 +133,7 @@ final class ReviewedPublication
             if ($after !== []) { $sales[$command->tld()] = ['old' => $before, 'new' => $after]; }
         }
         if ($review->action === 'acceptance') { $review->salesRows($sales, $defaultsChanged); }
-        return $results;
+        return [$results, $sellerTlds];
     }
 
     /** Saved defaults that can't be read always differ from the valid ones replacing them. */
