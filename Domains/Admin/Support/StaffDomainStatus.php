@@ -84,11 +84,13 @@ final class StaffDomainStatus
         }
         return [...self::forStaff($shared), 'step' => $step, 'request' => $request, 'act' => $act, 'alert' => $named, 'next' => $next];
     }
-    /** When the request's scheduled registrar check runs, while it is inside its normal time (RequestFacts::checkState). */
+    /** When the request's scheduled registrar check runs, while it is inside its normal time (RequestFacts::checkState).
+     * A booked time already past means the check did not run, so staff keep their step. */
     private static function nextCheck(Operation $op): ?int
     {
-        try { return RegistrarCheck::scheduled($op) && RequestFacts::checkState($op) !== State::Delayed ? RegistrarCheck::nextAt($op) : null; }
+        try { $at = RegistrarCheck::scheduled($op) && RequestFacts::checkState($op) !== State::Delayed ? RegistrarCheck::nextAt($op) : null; }
         catch (\Throwable) { return null; }
+        return $at !== null && $at >= app(Clock::class)->now()->getTimestamp() ? $at : null;
     }
     /** Late money is checked first by the caller, so it takes the step. */
     public static function late(array $shared): array

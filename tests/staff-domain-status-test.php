@@ -63,11 +63,18 @@ $cases['nameservers hold']=[$d,'action_required','Action required','Finish setup
 $d=$row('registration_pending','register','uncertain');
 $cases['unconfirmed registration']=[$d,'pending_registration','Pending registration','Registrar has not confirmed the result. '.$req($d)];
 // Demo request #29: sent, a read left it unresolved, and the next registrar check is booked. The check owns it, so the note says what it waits for.
-$checking=$row('registration_pending','register','pending','registration_correction_required');$checkingOp=$checking->latestAcquisition;
-$checkingOp->forceFill(['policy'=>['status_check'=>['outcome'=>'scheduled','next_at'=>$timestamp+420],
-    'reconciliation'=>['polls'=>1,'staff_alert'=>true,'reason'=>'original_attempt_unresolved']]])->saveQuietly();
-ObligationAlerts::record($checking,'operation_review',$timestamp,(int)$checkingOp->id);
-$cases['registration with a booked registrar check']=[$checking->fresh(),'pending_registration','Pending registration',PaidUncertainty::title($checkingOp)];
+$booked=static function(int $at) use ($row, $timestamp): Domain {
+    $d=$row('registration_pending','register','pending','registration_correction_required');$op=$d->latestAcquisition;
+    $op->forceFill(['policy'=>['status_check'=>['outcome'=>'scheduled','next_at'=>$at],
+        'reconciliation'=>['polls'=>1,'staff_alert'=>true,'reason'=>'original_attempt_unresolved']]])->saveQuietly();
+    ObligationAlerts::record($d,'operation_review',$timestamp,(int)$op->id);
+    return $d->fresh();
+};
+$checking=$booked($timestamp+420);
+$cases['registration with a booked registrar check']=[$checking,'pending_registration','Pending registration',PaidUncertainty::title($checking->latestAcquisition)];
+// A booked time already past means the check did not run: staff keep the request check.
+$overdue=$booked($timestamp-60);
+$cases['registration whose booked check is overdue']=[$overdue,'pending_registration','Pending registration','Registrar request needs a check. '.$req($overdue)];
 $cases['queued registration']=[$row('registration_pending','register','queued'),'pending_registration','Pending registration','Registration in progress.'];
 // A transfer that needs the old registrar, or is sealed with no reply, is a real order: staff-transfer-status-test.php.
 $cases['queued with an alert']=[$row('registration_pending','register','queued',null,120,['unknown_cost']),'pending_registration','Pending registration',"Cost missing. Check the registrar account's price."];
@@ -184,6 +191,7 @@ foreach ($cases as $name=>$case) {
 $heads=[]; foreach ($cases as $name=>[$d]) { $s=DomainDecisions::status($d->fresh()); $customer=$s['key']==='on_hold'?'Under review':DomainStatus::SET[$s['key']][0]; if ($s['label']!==$customer) { $heads[]=$name.': staff "'.$s['label'].'", customer "'.$customer.'"'; } }
 same([],$heads,'Customers and staff read one head word for every status');
 same([false,$timestamp+420],[DomainDecisions::status($checking->fresh())['act'],DomainDecisions::note(DomainDecisions::status($checking->fresh()),null)['next']],'A booked registrar check is no staff job, and the note says when it runs');
+same([true,null],[DomainDecisions::status($overdue->fresh())['act'],DomainDecisions::note(DomainDecisions::status($overdue->fresh()),null)['next']],'An overdue registrar check is a staff job again, with no next check time');
 Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$checking->id])->assertDontSee('Still to fix');
 // The amber note is for staff jobs only.
 same([true,false],array_map(fn(string $name)=>DomainDecisions::status($cases[$name][0]->fresh())['act'],['walk: paid registration held for staff (1)','unpaid invoice']),'A staff job gets the mark, waiting on the customer does not');
