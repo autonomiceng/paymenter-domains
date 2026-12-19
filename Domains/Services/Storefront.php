@@ -240,7 +240,7 @@ class Storefront
             if ($driver->binding()->fingerprint !== $row['selection']->fingerprint) { yield $key => new \DomainException('Search account changed.'); }
             else { $names[$key] = $row['name']; }
         }
-        $budget = Runtime::limiter();
+        $budget = Runtime::limiter(CallConsumer::Storefront);
         if (!$driver instanceof AvailabilityList && $budget instanceof AccountReadBudget && count($names) > 1) {
             yield from $this->group($driver, $budget, $group, $names, $deadline);
             return;
@@ -291,8 +291,7 @@ class Storefront
     {
         $started = $this->clock->now();
         return $this->admission(function () use ($driver, $deadline, $read, $started): array {
-            // Installed contexts share interactive headroom with background work.
-            $context = new RequestContext($driver->binding(), RequestOrigin::Interactive, $deadline, new RequestBudget(1), $this->clock, Runtime::limiter());
+            $context = new RequestContext($driver->binding(), RequestOrigin::Interactive, $deadline, new RequestBudget(1), $this->clock, Runtime::limiter(CallConsumer::Storefront));
             return [LiveReservations::forConsumer(CallConsumer::Storefront, fn () => $read($context)), $context, $started, $this->clock->now()];
         });
     }

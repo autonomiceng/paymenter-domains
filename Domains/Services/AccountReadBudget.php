@@ -9,11 +9,15 @@ use Paymenter\Extensions\Servers\Domains\Models\Account;
 /** Local 60-wire/minute ceiling, shared across origins. Vendor limits are additional, never inferred. */
 final class AccountReadBudget implements ReadLimiter
 {
+    /** Search and background work stop at 48 shared reads, leaving 12 of 60 for cart and checkout rechecks. */
+    public const SEARCH_AND_BACKGROUND_LIMIT = 48;
     public const BINDING_CHANGED='Read budget binding changed.';
     public const UNAVAILABLE='Account read budget unavailable.';
     public function __construct(private readonly Clock $clock, private readonly int $backgroundLimit=60, private readonly int $interactiveLimit=60) {if($backgroundLimit<1||$backgroundLimit>60||$interactiveLimit<1||$interactiveLimit>60){throw new \InvalidArgumentException;}}
     /** A narrower background consumer shares usage and leases without double counting. */
     public function restricted(int $limit): self { return new self($this->clock,min($limit,$this->backgroundLimit),$this->interactiveLimit); }
+    public function forSearch(): self
+    { return new self($this->clock, $this->backgroundLimit, min(self::SEARCH_AND_BACKGROUND_LIMIT, $this->interactiveLimit)); }
     public function acquire(AccountBinding $binding, RequestOrigin $origin): string
     { return $this->reserve($binding,$origin,1); }
     /**
@@ -43,7 +47,8 @@ final class AccountReadBudget implements ReadLimiter
             // Enom searches and background reads share one slot. A search that found it busy leaves a short marker,
             // and background reads give way until it expires, so the search gets the next free slot.
             $waiting=isset($leases[self::WAITING]);
-            if ($active >= $cap || $used + $calls > ($interactive ? $this->interactiveLimit : $this->backgroundLimit)
+            // A group charges later, but must not hold the slot when even its first read cannot start.
+            if ($active >= $cap || $used + max(1, $calls) > ($interactive ? $this->interactiveLimit : $this->backgroundLimit)
                 || (!$interactive && $shared && $waiting)) {
                 if ($interactive && $shared && $active>=$cap && $row) {
                     $leases[self::WAITING]=['route'=>self::WAITING,'until'=>$now+self::WAIT_MICROS];

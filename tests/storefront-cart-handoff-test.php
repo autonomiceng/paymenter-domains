@@ -44,10 +44,11 @@ $request = static function (array $input = []) use ($session, $user): Request {
     $request = Request::create('/domains/order', 'POST', $input, server: ['REMOTE_ADDR' => '192.0.2.32']);
     $request->setLaravelSession($session); $request->setUserResolver(static fn () => $user); return $request;
 };
-$order = static function (string $name, string $term = '1') use ($controller, $request, $user): array {
+$order = static function (string $name, string $term = '1', int $searches = 0) use ($controller, $request, $user): array {
     RateLimiter::clear('cart-add:user:'.$user->id);
     RateLimiter::clear('domains.search.ip:'.hash('sha256', '192.0.2.32'));
     RateLimiter::clear('domains.search.user:'.$user->id);
+    if ($searches) { RateLimiter::increment('domains.search.user:'.$user->id, 60, $searches); }
     $key = FormKeys::issue($request(), 'order:'.$name);
     $req = $request(['domain' => $name, 'action' => 'register', 'term' => $term, 'quoted_total' => '780', '_request_key' => $key]);
     return [$controller->order($req), $req];
@@ -100,30 +101,29 @@ same($generic, $session->get('domains_notice'), 'A withdrawn offer keeps the gen
 Illuminate\Support\Facades\DB::table('products')->where('id',$product->id)->update(['stock'=>null]);
 // A used-up account read budget says to wait a minute, not the general notice: the name had passed its check.
 // The real account read budget, with this minute's reads used up, as the installed runtime reads it.
-$fillReadBudget = static function () use ($clock): void {
+$fillReadBudget = static function (int $used = 60) use ($clock): void {
     app()->instance(Paymenter\Extensions\Servers\Domains\Services\Runtime::class, new Paymenter\Extensions\Servers\Domains\Services\Runtime);
     app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class, new Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($clock));
     foreach (Paymenter\Extensions\Servers\Domains\Models\Account::all() as $account) {
         Illuminate\Support\Facades\DB::table('domains_read_budgets')->updateOrInsert(['server_id' => $account->server_id],
-            ['account_fingerprint' => $account->account_fingerprint, 'window_at' => (int) $clock->now()->format('U') * 1000000, 'used' => 60, 'leases' => '[]', 'next_api_at' => 0]);
+            ['account_fingerprint' => $account->account_fingerprint, 'window_at' => (int) $clock->now()->format('U') * 1000000, 'used' => $used, 'leases' => '[]', 'next_api_at' => 0]);
     }
 };
 $fillReadBudget();
 resetWire(['reply' => $reply]); $session->forget('domains_notice'); $order($name);
 same('We couldn’t recheck this name just now. Wait a minute, then try again.', $session->get('domains_notice'), 'A busy read budget says to wait a minute, then try again');
 same([0, []], [$cart->items()->count(), $GLOBALS['enomWire']['forms']], 'A busy read budget adds nothing and sends no read');
-app()->forgetInstance(Paymenter\Extensions\Servers\Domains\Services\Runtime::class); app()->forgetInstance(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class);
-Illuminate\Support\Facades\DB::table('domains_read_budgets')->delete();
-resetWire(['reply' => $reply]); [$response] = $order($name);
-same(route('cart'), $response->getTargetUrl(), 'Fresh user retry succeeds without widening any limits');
+$fillReadBudget(48);
+resetWire(['reply' => $reply]); [$response] = $order($name, searches: 60);
+same(route('cart'), $response->getTargetUrl(), 'Add can recheck after both customer and registrar search quotas are full');
 same(1, $cart->items()->count(), 'Retry adds exactly one native item');
 same(1, count($GLOBALS['enomWire']['forms']), 'Retry makes one independent fresh Check');
 $order($name); same('domain_already_in_cart', end($logger->warnings)[1]['exception_message_key'], 'Duplicate cart admission is distinct');
 
 $fillReadBudget();
-$searchLimit = 'domains.search.ip:'.hash('sha256', '192.0.2.32');
+$searchLimit = 'domains.search.user:'.$user->id;
 RateLimiter::clear($searchLimit);
-RateLimiter::increment($searchLimit, 60, 30);
+RateLimiter::increment($searchLimit, 60, 60);
 $line = $cart->items()->sole();
 $plan = $product->plans()->where('billing_period', 3)->sole();
 resetWire(['reply' => $reply]);
@@ -132,7 +132,7 @@ $changed = $line->fresh();
 same($plan->id, $changed->plan_id, 'Years change saves the new plan when the search and account read budgets are full');
 $selection = $eligibility->require($changed->checkout_config['domains_check'], $name, [(int) $cart->id, (int) $product->id, (int) $plan->id], true);
 same(3, $selection->term, 'Years change leaves checkout a valid receipt for the new term');
-same([30, []], [RateLimiter::attempts($searchLimit), $GLOBALS['enomWire']['forms']], 'Years change spends neither search quota nor a registrar call');
+same([60, []], [RateLimiter::attempts($searchLimit), $GLOBALS['enomWire']['forms']], 'Years change spends neither search quota nor a registrar call');
 
 $clock->instant = $now->modify('+6 minutes');
 $fillReadBudget();
@@ -140,9 +140,10 @@ App\Classes\Cart::add($product, $line->plan, [], $changed->checkout_config, 1, $
 same($line->plan_id, $line->fresh()->plan_id, 'An expired observation does not block saving Years');
 try { $admission->refresh(); expect(false, 'Checkout must recheck expired availability before proceeding'); }
 catch (Paymenter\Extensions\Servers\Domains\Services\ReadDeferred) { same([], $GLOBALS['enomWire']['forms'], 'Checkout still respects the registrar budget'); }
-Illuminate\Support\Facades\DB::table('domains_read_budgets')->delete();
+$fillReadBudget(59);
 $admission->refresh();
-same(1, count($GLOBALS['enomWire']['forms']), 'Checkout rechecks once when the registrar budget allows it');
+same(1, count($GLOBALS['enomWire']['forms']), 'Checkout rechecks with the last read of the minute');
+Illuminate\Support\Facades\DB::table('domains_read_budgets')->delete();
 $clock->instant = $now;
 
 config(['domains.enom_test_sends_per_day' => 0]); resetWire(['reply' => $reply]);

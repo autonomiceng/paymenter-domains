@@ -74,7 +74,7 @@ class CheckoutEligibility
     public function observe(string $name, SaleSelection $selection, array $identity, ?CheckoutRefreshBudget $batch = null, CallConsumer $consumer = CallConsumer::Cart): string
     {
         if (DB::transactionLevel() !== 0) { throw new \LogicException(self::CART_LOCKED); }
-        $fresh = fn () => LiveReservations::forConsumer($consumer, fn () => $this->observeFresh($name, $selection, $identity, $batch));
+        $fresh = fn () => LiveReservations::forConsumer($consumer, fn () => $this->observeFresh($name, $selection, $identity, $batch, $consumer));
         if ($selection->action !== 'register') { return $fresh(); }
         $key = 'domains.checkout.refresh.'.hash('sha256', json_encode([$name, $identity, get_object_vars($selection)], JSON_THROW_ON_ERROR));
         $read = function () use ($key, $name, $selection, $identity, $batch, $fresh): string {
@@ -98,7 +98,7 @@ class CheckoutEligibility
         }
     }
 
-    private function observeFresh(string $name, SaleSelection $selection, array $identity, ?CheckoutRefreshBudget $batch = null): string
+    private function observeFresh(string $name, SaleSelection $selection, array $identity, ?CheckoutRefreshBudget $batch, CallConsumer $consumer): string
     {
         if (DB::transactionLevel() !== 0) { throw new \LogicException(self::CART_LOCKED); }
         if (!in_array($selection->action, ['register', 'transfer'], true)) { throw new \DomainException(self::ACTION_UNAVAILABLE); }
@@ -111,7 +111,7 @@ class CheckoutEligibility
         if ($selection->action === 'transfer') {
             $deadline = $started->modify('+'.min(25000, $batch?->remainingMilliseconds() ?? 25000).' milliseconds');
             $transfer = ($this->transfers ?? throw new \DomainException(self::TRANSFERS_UNCONFIGURED))->check($name, $selection, $driver,
-                new RequestContext($driver->binding(), RequestOrigin::Interactive, $deadline, new RequestBudget(3), $this->clock, Runtime::limiter()));
+                new RequestContext($driver->binding(), RequestOrigin::Interactive, $deadline, new RequestBudget(3), $this->clock, Runtime::limiter($consumer)));
             $batch?->remainingMilliseconds();
         } else {
             $terms = RegistrationAvailability::check($name, $selection, $driver, $this->clock, $started, $batch);
