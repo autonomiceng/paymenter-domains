@@ -17,6 +17,14 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
 
+// A credit note ties the smaller lines. A debit note gives the larger line the only remaining cent.
+$prices = [30 => 2000, 20 => 1000, 10 => 1000];
+$items = collect($prices)->map(fn (int $price, int $id) => (object) ['id' => $id, 'price' => PricingRule::decimal($price), 'quantity' => 1]);
+$adjusted = (new Invoice)->setRelation('items', $items);
+foreach ([-2 => [10 => 1000, 20 => 999, 30 => 1999], 1 => [10 => 1000, 20 => 1000, 30 => 2001]] as $note => $expected) {
+    same($expected, InvoiceMoney::lineShares($adjusted, array_sum($prices) + $note, []), 'Adjusted debt goes by largest remainder, then lower line ID.');
+}
+
 class StaffCard extends MoneyReceiptGateway
 {
     public static bool $wrongAmount = false;
