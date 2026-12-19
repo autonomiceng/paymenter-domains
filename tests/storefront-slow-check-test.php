@@ -114,4 +114,11 @@ same(['busy', 'busy'], array_column($rows, 'status'), 'A second search group on 
 expect(str_contains($rows[0]['html'], 'Try again in a moment'), 'The busy row gives the next step'); same(0, $wire['sent'], 'No wire while the account is held');
 $clock->instant = $clock->instant->modify('+26 seconds');
 same(['available', 'available'], array_column($search([['domain' => 'example.com'], ['domain' => 'example.net', 'tile' => 1]]), 'status'), 'The lapsed lease frees the account');
+// One search read remains. The second grouped Check and a lone Check must leave the rest for checkout.
+Illuminate\Support\Facades\DB::table('domains_read_budgets')->where('server_id', $b->serverId)->update(['used' => 47]);
+$wire['sent'] = 0;
+$rows = $search(array_slice($names, 0, 2));
+same(['available', 'busy'], array_column($rows, 'status'), 'Only the first grouped Check fits before the checkout reserve');
+same('busy', $store->check('single-placeholder.com')['status'], 'A lone Check also respects the reserve');
+same([1, 48], [$wire['sent'], $used()], 'The refused searches spend no calls');
 $nativeSuccessful = true; echo "Storefront slow registrar Check passed.\n";

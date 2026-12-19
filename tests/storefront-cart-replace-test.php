@@ -162,9 +162,9 @@ foreach (range(1, 10) as $hit) { RateLimiter::hit('cart-add:user:'.$user->id, 60
 same($search, $controller->order($handoff)->getTargetUrl(), 'A refused cart handoff stays in replace mode');
 RateLimiter::clear('cart-add:user:'.$user->id);
 $handoff = $request('/domains/order', ['domain' => $second, 'action' => 'register', 'term' => '3', 'replace' => (string) $line->id, '_request_key' => FormKeys::issue($request('/domains/order'), 'order:'.$second)]);
-foreach (range(1, 30) as $hit) { RateLimiter::hit('domains.search.ip:'.hash('sha256', '192.0.2.33'), 60); }
+RateLimiter::increment('domains.search.user:'.$user->id, 60, 70);
 same($search, $controller->order($handoff)->getTargetUrl(), 'A rate-limited order stays in replace mode');
-RateLimiter::clear('domains.search.ip:'.hash('sha256', '192.0.2.33'));
+RateLimiter::clear('domains.search.user:'.$user->id);
 $intact = $line->fresh();
 same([$first, 3], [$intact->checkout_config['domain'], (int) $intact->plan->billing_period], 'Refusals leave the line as it was');
 

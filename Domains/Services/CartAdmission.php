@@ -91,8 +91,15 @@ class CartAdmission
         if (array_key_exists(self::QUOTED_TOTAL, $config) && $config[self::QUOTED_TOTAL] !== (string) PricingRule::units($retail, 2)) {
             throw new \App\Exceptions\DisplayException(self::QUOTE_CHANGED);
         }
-        $token = $this->eligibility->observe($name, $selected, $this->identity($item));
         $original = $item->getOriginal('checkout_config') ?? [];
+        $identity = $this->identity($item);
+        if ($selected->action === 'register' && $item->exists && $item->isDirty('plan_id') && !$item->isDirty(['cart_id', 'product_id'])
+            && ($original['domain'] ?? null) === $name) {
+            // Save the choice even if only the guarded cart refresh can confirm it.
+            $token = $this->eligibility->changeTerm($original['domains_check'] ?? '', $name, $selected, $identity, (int) $item->getOriginal('plan_id')) ?? '';
+        } else {
+            $token = $this->eligibility->observe($name, $selected, $identity);
+        }
         $sameOffer = $item->exists && !$item->isDirty(['cart_id', 'product_id', 'plan_id']) && ($original['domain'] ?? null) === $name;
         if (ComplimentaryAccounts::authorization((int) Auth::id())) { $retail = '0.00'; }
         // Drop arbitrary fields, including transfer codes and client-supplied authority claims.

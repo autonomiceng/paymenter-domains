@@ -195,7 +195,7 @@ $stale = $session->get('domains.form_keys'); $intent->merge(['_request_key' => $
 FormKeys::consume($intent, 'order:replay-placeholder.com'); $session->put('domains.form_keys', $stale);
 try { FormKeys::consume($intent, 'order:replay-placeholder.com'); expect(false, 'Concurrent stale session must not replay'); }
 catch (Symfony\Component\HttpKernel\Exception\HttpException $e) { same(419, $e->getStatusCode(), 'Atomic claim remains after simulated slow read'); }
-// Actual reserved holding: strangers, owners and guests get the exact same result and no read.
+// Actual reserved holding: strangers and guests get the exact same result and no read.
 // The environment boolean follows the public selected seller, never a reserved holding's account.
 $user = commerceUser(); $other = commerceUser(); $product = $native->product($tlds[0], 'register');
 $order = App\Models\Order::create(['user_id' => $user->id, 'currency_code' => 'USD', 'status' => 'pending']);
@@ -206,9 +206,7 @@ $domain = Domain::create(['domain' => 'private-placeholder.com', 'sld' => 'priva
     'user_id' => $user->id, 'service_id' => $service->id, 'server_id' => $tlds[0]->server_id, 'registrar_key' => 'enom',
     'account_fingerprint' => $tlds[0]->account_fingerprint, 'authority_generation' => 1, 'status' => 'needs_review']);
 $before = $reads->calls; $guest = $check('private-placeholder.com')->getData(true);
-foreach ([$user, $other] as $actor) {
-    same($guest, $controller->check($req(['domain' => 'private-placeholder.com', '_request_key' => $key], user: $actor))->getData(true), 'Cross-owner/held record privacy');
-}
+same($guest, $controller->check($req(['domain' => 'private-placeholder.com', '_request_key' => $key], user: $other))->getData(true), 'Cross-owner/held record privacy');
 same($before, $reads->calls, 'Reservations never trigger provider lookup or disclose holding state');
 // A transfer check of a name in the customer's own account says so and links to its page; anyone else gets the reserved answer.
 require dirname(__DIR__).'/Domains/routes/owned.php'; app('router')->getRoutes()->refreshNameLookups();
@@ -217,6 +215,11 @@ $own = $transferCheck($user); $ownRow = storefrontDom($own['html']);
 same('in_account', $own['status'], 'Own domain transfer check answers In your account');
 same(['In your account', route('domains.domains.show', $domain->id)], [trim($ownRow->query('//*[contains(@class,"domains-result__status")]')->item(0)->textContent),
     $ownRow->query('//*[contains(@class,"domains-result__action")]//a[normalize-space()="Go to domain"]/@href')->item(0)?->value], 'Own domain transfer links to the domain page');
+$ownRegistration = $controller->check($req(['domain' => 'private-placeholder.com', '_request_key' => $key], user: $user))->getData(true);
+same('in_account', $ownRegistration['status'], 'Registration search recognizes the owner');
+$links = storefrontDom($ownRegistration['html'])->query('//li//a/@href');
+same([route('domains.domains.show', $domain->id)], array_map(static fn ($href) => $href->value, iterator_to_array($links)),
+    'The registration result links only to the owned domain page');
 same($transferCheck(null), $transferCheck($other), 'Another customer gets the reserved transfer answer, as a guest does');
 same('transfer_refused', $transferCheck($other)['status'], 'Another customer cannot see the holding');
 same($before, $reads->calls, 'Own and reserved transfer checks need no registrar read');
@@ -266,13 +269,18 @@ $clock->instant = $now->modify('+2 days'); same([], $store->endings(), 'Age neve
 try { $controller->check($req(['domain' => 'example.com'])); expect(false, 'Missing form key refused'); }
 catch (Symfony\Component\HttpKernel\Exception\HttpException $e) { same(419, $e->getStatusCode(), 'Session key required'); }
 $ipKey = 'domains.search.ip:'.hash('sha256', '192.0.2.99');
-for ($i = 0; $i < 30; $i++) { RateLimiter::hit($ipKey, 60); }
+RateLimiter::increment($ipKey, 60, 48);
 $before = $reads->calls;
 $limited = $controller->check($req(['domain' => 'example.com', '_request_key' => $key], ip: '192.0.2.99'));
 same(429, $limited->getStatusCode(), 'Per-IP rate limit'); expect($limited->headers->has('Retry-After'), 'Retry-After supplied');
 same($before, $reads->calls, 'Rate-limited requests make zero reads');
-for ($i = 0; $i < 60; $i++) { RateLimiter::hit('domains.search.user:'.$user->id, 60); }
+$userKey = 'domains.search.user:'.$user->id;
+RateLimiter::clear($userKey);
+RateLimiter::increment($userKey, 60, 59);
+same(200, $controller->check($req(['domain' => 'example.com', '_request_key' => $key], user: $user, ip: '192.0.2.99'))->getStatusCode(), 'A full guest quota leaves the customer their last search');
+same(48, RateLimiter::attempts($ipKey), 'A signed-in search does not spend guest quota');
 same(429, $controller->check($req(['domain' => 'example.com', '_request_key' => $key], user: $user, ip: '192.0.2.100'))->getStatusCode(), 'User budget spans IPs');
+RateLimiter::increment($userKey, 60, 10);
 $orderKey = FormKeys::issue($req(), 'order:example.com');
 $limitedOrder = $req(['domain' => 'example.com', 'action' => 'register', 'term' => '1', '_request_key' => $orderKey], user: $user);
 $response = $controller->order($limitedOrder);

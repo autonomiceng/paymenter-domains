@@ -43,6 +43,25 @@ class CheckoutEligibility
         catch (CheckoutCheckExpired) { return null; }
     }
 
+    /** Use the saved line's observation for another year it proved, with the original expiry. */
+    public function changeTerm(string $token, string $name, SaleSelection $selection, array $identity, int $oldPlan): ?string
+    {
+        if (DB::transactionLevel() !== 0) { throw new \LogicException(self::CART_LOCKED); }
+        $receipt = Cache::get('domains.checkout.'.$token);
+        if (!in_array($selection->term, $receipt['registration_terms'] ?? [], true)) { return null; }
+        $now = $this->clock->now()->getTimestamp();
+        try { $previous = EligibilityReceipt::selection($receipt, $name, [$identity[0], $identity[1], $oldPlan], $now); }
+        catch (\DomainException) { return null; }
+        $source = static fn (SaleSelection $s) => [$s->action, $s->tld, $s->serverId, $s->registrar, $s->fingerprint,
+            $s->catalogue['generation'] ?? null, $s->catalogue['credential'] ?? null];
+        if ($source($previous) !== $source($selection)) { return null; }
+        $this->catalogue()->validate($selection, name: $name);
+        $token = bin2hex(random_bytes(32));
+        Cache::put('domains.checkout.'.$token, [...$receipt, 'identity' => $identity, 'selection' => get_object_vars($selection)],
+            $receipt['expires'] - $now);
+        return $token;
+    }
+
     private function reusable(string $token, string $name, SaleSelection $selection, array $identity): bool
     {
         try {
@@ -55,7 +74,7 @@ class CheckoutEligibility
     public function observe(string $name, SaleSelection $selection, array $identity, ?CheckoutRefreshBudget $batch = null, CallConsumer $consumer = CallConsumer::Cart): string
     {
         if (DB::transactionLevel() !== 0) { throw new \LogicException(self::CART_LOCKED); }
-        $fresh = fn () => LiveReservations::forConsumer($consumer, fn () => $this->observeFresh($name, $selection, $identity, $batch));
+        $fresh = fn () => LiveReservations::forConsumer($consumer, fn () => $this->observeFresh($name, $selection, $identity, $batch, $consumer));
         if ($selection->action !== 'register') { return $fresh(); }
         $key = 'domains.checkout.refresh.'.hash('sha256', json_encode([$name, $identity, get_object_vars($selection)], JSON_THROW_ON_ERROR));
         $read = function () use ($key, $name, $selection, $identity, $batch, $fresh): string {
@@ -79,7 +98,7 @@ class CheckoutEligibility
         }
     }
 
-    private function observeFresh(string $name, SaleSelection $selection, array $identity, ?CheckoutRefreshBudget $batch = null): string
+    private function observeFresh(string $name, SaleSelection $selection, array $identity, ?CheckoutRefreshBudget $batch, CallConsumer $consumer): string
     {
         if (DB::transactionLevel() !== 0) { throw new \LogicException(self::CART_LOCKED); }
         if (!in_array($selection->action, ['register', 'transfer'], true)) { throw new \DomainException(self::ACTION_UNAVAILABLE); }
@@ -88,17 +107,19 @@ class CheckoutEligibility
         if ($driver->binding()->fingerprint !== $selection->fingerprint) { throw new \DomainException(self::ACCOUNT_CHANGED); }
         $started = $this->clock->now();
         $transfer = null;
+        $terms = [];
         if ($selection->action === 'transfer') {
             $deadline = $started->modify('+'.min(25000, $batch?->remainingMilliseconds() ?? 25000).' milliseconds');
             $transfer = ($this->transfers ?? throw new \DomainException(self::TRANSFERS_UNCONFIGURED))->check($name, $selection, $driver,
-                new RequestContext($driver->binding(), RequestOrigin::Interactive, $deadline, new RequestBudget(3), $this->clock, Runtime::limiter()));
+                new RequestContext($driver->binding(), RequestOrigin::Interactive, $deadline, new RequestBudget(3), $this->clock, Runtime::limiter($consumer)));
             $batch?->remainingMilliseconds();
         } else {
-            RegistrationAvailability::check($name, $selection, $driver, $this->clock, $started, $batch);
+            $terms = RegistrationAvailability::check($name, $selection, $driver, $this->clock, $started, $batch);
         }
         $this->catalogue()->validate($selection, name: $name);
         $token = bin2hex(random_bytes(32));
-        Cache::put('domains.checkout.'.$token, EligibilityReceipt::issue($name, $selection, $identity, $transfer, $started),
+        $receipt = EligibilityReceipt::issue($name, $selection, $identity, $transfer, $started);
+        Cache::put('domains.checkout.'.$token, [...$receipt, 'registration_terms' => $terms],
             EligibilityReceipt::LIFETIME_SECONDS);
         return $token;
     }
