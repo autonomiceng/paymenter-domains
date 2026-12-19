@@ -92,11 +92,10 @@ final class StorefrontController extends Controller
             $input = $row['domain'] ?? null;
             try { $name = is_string($input) && strlen($input) <= 253 ? CanonicalName::normalize($input) : throw new \InvalidArgumentException; }
             catch (\InvalidArgumentException) { $answers[$index] = [['status' => 'invalid', 'message' => 'Enter a valid domain name.'], 422]; continue; }
+            // Only the owner gets the domain link. Other customers get the usual reserved-name answer.
+            if (($own = $this->owned($request, $name)) !== null) { $answers[$index] = [$this->inAccount($name, $own, $transfer, $mode), 200]; continue; }
             // A name already in the cart needs no registrar read: it is the customer's own line.
             if ($this->lines()->contains($name)) { $answers[$index] = [$this->inCart($request, $name, $transfer, $replace, !empty($row['tile']), $mode), 200]; continue; }
-            // A transfer of a name already in this customer's account needs no registrar read either: it links to the domain.
-            // Anyone else gets the same answer for every reserved name (Storefront::prepare).
-            if ($transfer && ($own = $this->owned($request, $name)) !== null) { $answers[$index] = [$this->inAccount($name, $own, $mode), 200]; continue; }
             $reads[$index] = [$input, !empty($row['tile'])];
         }
         // The order keys are issued together in this one request, so the session saves all of them.
@@ -138,9 +137,9 @@ final class StorefrontController extends Controller
         return $id === null ? null : (int) $id;
     }
 
-    private function inAccount(string $name, int $id, bool|string $mode): array
+    private function inAccount(string $name, int $id, bool $transfer, bool|string $mode): array
     {
-        $result = [...self::row($name, 'in_account', true), 'url' => route('domains.domains.show', $id)];
+        $result = [...self::row($name, 'in_account', $transfer), 'url' => route('domains.domains.show', $id)];
         return ['status' => 'in_account', 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'testEnvironment' => $mode])->render()];
     }
 
