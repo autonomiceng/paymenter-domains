@@ -128,13 +128,19 @@ final class StaffSettingsReview
     {
         return Audit::recentById((int)$s->id,$family,self::HISTORY_LIMIT,$lock);
     }
-    public function record(string $phase='completed',?array $outcome=null,array $outgoing=[]): void
+    /** @param array<int,Tld> $sellerTlds Source and destination rows keyed by TLD id. */
+    public function record(string $phase='completed',?array $outcome=null,array $outgoing=[],array $sellerTlds=[]): void
     {
         if(!$this->verified||DB::transactionLevel()!==1){throw new \LogicException('Locked review required.');}
         $entry=['key'=>$this->verified['key'],'actor_id'=>$this->actorId,'at'=>now()->utc()->format(DATE_ATOM),'action'=>self::ACTIONS[$this->action],
             'reason'=>$this->reason,'phase'=>$phase,...($outcome===null?[]:['outcome'=>$outcome]),'input'=>$this->input,'tld_id'=>$this->tldId,'before'=>$this->before,'after'=>$this->catalogueStamp!==null&&$this->action!=='default_pricing'?['snapshot'=>($this->catalogueStamp)()]:$this->state($this->serverId,$this->tldId)];
         // History is read per account, so a business-wide change is written to each one, disabled accounts too.
         foreach($this->serverId===self::ALL_ACCOUNTS?self::domainServers():[$this->serverId] as $id){self::append(Server::whereKey($id)->lockForUpdate()->firstOrFail(),$entry,$this->recordKey);$this->recordKey=null;}
+        foreach ($sellerTlds as $tld) {
+            if ($this->action !== 'seller') { throw new \LogicException('Registrar change review required.'); }
+            if ((int) $tld->id === $this->tldId) { continue; }
+            self::append(Server::whereKey($tld->server_id)->lockForUpdate()->firstOrFail(), [...$entry, 'tld_id' => (int) $tld->id]);
+        }
         foreach ($outgoing as $server => $endings) {
             if ($this->action !== 'sales_setup') { throw new \LogicException('Seller switch review required.'); }
             $changes = array_intersect_key($this->input['rows'], array_flip($endings));

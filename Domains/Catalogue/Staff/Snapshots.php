@@ -54,7 +54,7 @@ final class Snapshots
         [$chosen,$reason,$sold,$facts,$stopped]=$this->sales($t,$all,$raw,$d,$policy,$unreadable);
         $selected=!$unreadable&&$policy!==null&&TldTerms::chosen($t,(array)$policy,$d);
         $chosen=$invalidRule?null:$chosen;
-        [$label,$refreshed]=self::label($t,$reason,$stopped,$facts,$selected,$sellers,$unreadable,$prices,$queue,$policy,$accountNames);
+        [$label,$refreshed,$alternate]=self::label($t,$reason,$stopped,$facts,$selected,$sellers,$unreadable,$prices,$queue,$policy,$accountNames);
         $error=['invalid_rule_kind'=>$ruleKind];
         $pricing = match (true) {
             $unreadable => 'Pricing unreadable',
@@ -62,7 +62,7 @@ final class Snapshots
             ($raw['pricing_rule']['mode'] ?? null) === 'fixed' => 'Fixed price',
             default => 'Custom markup',
         };
-        return ['selected'=>(bool)$selected,'invalid_rule'=>$invalidRule,...$error,
+        return ['selected'=>(bool)$selected,'alternate'=>$alternate,'invalid_rule'=>$invalidRule,...$error,
             'refresh'=>$refreshed,
             'prices'=>$prices,'acquisition'=>$sold,'sales'=>['label'=>$chosen?'For sale':'Not for sale','tone'=>$chosen?'success':(!$invalidRule&&TldFacts::unsupported($label)?'warning':'gray'),'reason'=>$chosen?null:($invalidRule?TldFacts::ruleProblem($error):$label)],
             'checking_sales'=>!$chosen&&!$invalidRule&&$selected&&$label===TldFacts::TERMS_CHECKING,
@@ -133,7 +133,7 @@ final class Snapshots
         }
         return [$chosen,$reason,$sold,$facts,$stopped];
     }
-    /** @return array{0:string,1:array} the sales status words and the row's price refresh */
+    /** @return array{0:string,1:array,2:bool} Sales status, price refresh and whether another account takes new orders. */
     private static function label(Tld $t,?string $reason,bool $stopped,?Facts $facts,bool $selected,Collection $sellers,bool $unreadable,
         array $prices,?object $queue,?object $policy,array &$accountNames): array
     {
@@ -163,7 +163,7 @@ final class Snapshots
         }
         // This account can't take new orders anyway, so its own account check is not why the TLD isn't sold here.
         if($other!==null&&$label==='Check registrar account'){$label=$otherSeller();}
-        return [$label,$refreshed];
+        return [$label,$refreshed,$other!==null];
     }
     /** @return array{0:array,1:bool} the account's saved defaults, and whether they fail their own checks.
      * Bad defaults are the account's problem, never a TLD pricing error. */
