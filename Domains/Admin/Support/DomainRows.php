@@ -35,7 +35,7 @@ final class DomainRows
     /** A fact's value. $sub is the sentence under it. */
     public static function value(array $fact, ?string $sub): Value
     {
-        if (isset($fact['confirmed'])) { return self::family(['kind'=>'switch','state'=>'complete','read_failed'=>true,'confirmed'=>$fact['confirmed']]); }
+        if (isset($fact['confirmed'])) { return self::family(['kind'=>'switch','state'=>'complete','read_failed'=>true,'confirmed'=>$fact['confirmed']],$fact['shownReads']??[]); }
         $v = $fact['value'];
         if ($v instanceof Value) { return $v; }
         // A complete read that found nothing saved here is a setting to add, not a failed read.
@@ -60,10 +60,10 @@ final class DomainRows
         if (!is_int($at) && !$at instanceof \DateTimeInterface) { return Value::fact($f, $sub); }
         return Value::fact($f, trim($sub.' As of'), Fact::date($at, Reader::Staff));
     }
-    /** A registrar record family's read state, for a row with no saved value of its own. */
-    public static function family(array $family): Value
+    /** A registrar record family's read state, for a row with no saved value of its own. $shown: read times the page says above it. */
+    public static function family(array $family, array $shown = []): Value
     {
-        return \Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::value($family,Reader::Staff);
+        return \Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::value($family,Reader::Staff,$shown);
     }
     /** One notice for a section from its items, most urgent first: their sentences in order, with the first action.
      * @param list<array{0:State,1:mixed,2:?Action}> $items */

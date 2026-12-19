@@ -23,7 +23,7 @@
 @elseif ($part === null)
 <dl class="domains-card">
 @foreach ($recordFamilies['rows'] as $family)
-<div><dt>{{ $family['label'] }}</dt><dd>@include('domains::partials.record-family-status',['family'=>$family,'staff'=>$staff,'readAt'=>$recordFamilies['at']])</dd></div>
+<div><dt>{{ $family['label'] }}</dt><dd>@include('domains::partials.record-family-status',['family'=>$family,'staff'=>$staff,'readAt'=>$recordFamilies['at'],'shownReads'=>[$summarised ? null : $recordFamilies['at'], $staff ? $recordFamilies['last_complete_at'] : null]])</dd></div>
 @endforeach
 </dl>
 @endif

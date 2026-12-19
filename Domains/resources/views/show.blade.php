@@ -6,6 +6,14 @@
     // A departed page has no notice: its head says the departure with its saved reason.
     $notice = ($departed ?? null) ? null : \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::notice($domain, $support, $summary ?? null);
     $pill = \Paymenter\Extensions\Servers\Domains\Presentation\StatusPill::owned($domain, $summary ?? null);
+    $readHeld = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::readHeldSaid($notice);
+    $readAt = $recordFamilies['at'] ?? null;
+    // When reads are held, the page notice says so with its read times; otherwise the settings section says when it was Checked. Rows leave out a time said here.
+    $shownReads = [$readHeld && ($recordFamilies['read_failed'] ?? false) ? $recordFamilies['last_complete_at'] : null, !$readHeld && !(($recordFamilies['read_checking'] ?? false) && ($recordFamilies['read_running'] ?? false)) ? $readAt : null];
+    $day = static fn ($at) => $at ? \Paymenter\Extensions\Servers\Domains\Presentation\Fact::date($at, \Paymenter\Extensions\Servers\Domains\Presentation\Reader::Customer) : null;
+    $failure = $day(strtotime($recordFamilies['read_failed_at'] ?? ''));
+    $next = $day(($recordFamilies['read_queued'] ?? false) ? null : ($recordFamilies['next_read'] ?? null));
+    $noticeTimes = !$readHeld ? [] : array_filter(['Last complete read' => $day(strtotime($shownReads[0] ?? '')), 'Last failure'.($failure == $next ? ' and next check' : '') => $failure, 'Next check' => $next != $failure ? $next : null]);
     // The status reason is said once: the page notice already gives it, so the line under the status would repeat it.
     if ($pill && $notice && filled($pill['reason'] ?? null) && str_contains(strtolower($notice['text']), strtolower(rtrim($pill['reason'], '.')))) { $pill['reason'] = null; }
     // Work that is ours (a cyan or green head) is said once, by the notice; an amber or red head keeps its reason.
@@ -40,25 +48,14 @@
 @if ($domain->departureSuspected)<p class="domains-hint">Didn't move this domain? @include('domains::partials.contact-support')</p>@endif
 @include('domains::partials.notices', ['fieldKeys'=>['nameservers','contact','dns','srv','ds','glue']])
 @if ($notice)<x-domains::customer.notice :tone="$notice['tone']" :action="$notice['action']">{{ $notice['text'] }}
-@if (($notice['readHeld'] ?? false) && ($recordFamilies ?? null))
-@php
-    $day = static fn ($at) => $at ? \Paymenter\Extensions\Servers\Domains\Presentation\Fact::date($at, \Paymenter\Extensions\Servers\Domains\Presentation\Reader::Customer) : null;
-    $failure = $day(strtotime($recordFamilies['read_failed_at'] ?? ''));
-    $next = $day($recordFamilies['read_queued'] ? null : $recordFamilies['next_read']);
-    $times = array_filter(['Last complete read' => $recordFamilies['read_failed'] ? $day(strtotime($recordFamilies['last_complete_at'] ?? '')) : null, 'Last failure'.($failure == $next ? ' and next check' : '') => $failure, 'Next check' => $next != $failure ? $next : null]);
-@endphp
-@foreach ($times as $label => $time)<span class="domains-sub">{{ $label }} @include('domains::components.panel.fact',['fact'=>$time])</span>@endforeach
-@endif
+@foreach ($noticeTimes as $label => $time)<span class="domains-sub">{{ $label }} @include('domains::components.panel.fact',['fact'=>$time])</span>@endforeach
 </x-domains::customer.notice>@endif
 <x-domains::customer.split>
 {{-- Renewal leads the settings section, as in the approved customer layout. --}}
 @include('domains::partials.owner-renew')
 @if ($settings || $authCode)
-{{-- When reads are stopped, the page notice already says we can't read this domain and are on it. --}}
 @php
-    $readHeld = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::readHeldSaid($notice);
     $unreadRows = ($recordFamilies ?? null) && collect($recordFamilies['rows'] ?? [])->contains('state', 'unknown');
-    $readAt = isset($recordFamilies) ? ($recordFamilies['at'] ?? null) : null;
     // If every record is waiting on its first read, the section note gives that state once.
     $allUnread = !$readHeld && ($recordFamilies ?? null) && collect($settings)->every(function ($cap) use ($domain) {
         $section = $domain->management[$cap] ?? [];
@@ -93,7 +90,7 @@
 @if ($loop->first)
 @if (($recordFamilies ?? null) && $recordFamilies['stale'] && !($recordFamilies['initial_read_pending'] ?? false) && !$readHeld && !$unreadRows)<p class="domains-hint">Waiting for a registrar update.</p>@endif
 @if (($recordFamilies ?? null) && !$readHeld)@include('domains::partials.record-read-note', ['recordFamilies' => $recordFamilies])@endif
-@if ($readAt && !$readHeld && !(($recordFamilies['read_checking'] ?? false) && ($recordFamilies['read_running'] ?? false)))<p class="domains-hint">Checked @include('domains::partials.moment', ['at' => $readAt, 'dateOnly' => true, 'suffix' => '.'])</p>@endif
+@if ($shownReads[1])<p class="domains-hint">Checked @include('domains::partials.moment', ['at' => $readAt, 'dateOnly' => true, 'suffix' => '.'])</p>@endif
 @endif
 </x-slot:head>
 @if ($title === 'Ownership and transfer' && ($transferHeld = collect($domain->management)->first(fn($section) => isset($section['transferHeld']))))
