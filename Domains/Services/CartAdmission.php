@@ -93,12 +93,13 @@ class CartAdmission
         }
         $original = $item->getOriginal('checkout_config') ?? [];
         $identity = $this->identity($item);
-        $token = null;
         if ($selected->action === 'register' && $item->exists && $item->isDirty('plan_id') && !$item->isDirty(['cart_id', 'product_id'])
-            && ($original['domain'] ?? null) === $name && isset($original['domains_check'])) {
-            $token = $this->eligibility->changeTerm($original['domains_check'], $name, $selected, $identity, (int) $item->getOriginal('plan_id'));
+            && ($original['domain'] ?? null) === $name) {
+            // Save the choice even if only the guarded cart refresh can confirm it.
+            $token = $this->eligibility->changeTerm($original['domains_check'] ?? '', $name, $selected, $identity, (int) $item->getOriginal('plan_id')) ?? '';
+        } else {
+            $token = $this->eligibility->observe($name, $selected, $identity);
         }
-        $token ??= $this->eligibility->observe($name, $selected, $identity);
         $sameOffer = $item->exists && !$item->isDirty(['cart_id', 'product_id', 'plan_id']) && ($original['domain'] ?? null) === $name;
         if (ComplimentaryAccounts::authorization((int) Auth::id())) { $retail = '0.00'; }
         // Drop arbitrary fields, including transfer codes and client-supplied authority claims.

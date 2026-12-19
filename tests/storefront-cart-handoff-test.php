@@ -28,7 +28,8 @@ $bindings = new AccountBindings($registry); app()->instance(Clock::class, $clock
 $eligibility = activeFixtureEligibility($bindings, $clock, $offers);
 $store = activeFixtureStorefront($offers, $native, $bindings, $eligibility, $clock);
 $controller = new StorefrontController($store); storefrontViews();
-(activeFixtureAdmission($native, $offers, $eligibility))->boot();
+$admission = activeFixtureAdmission($native, $offers, $eligibility);
+$admission->boot();
  config(['domains.enom_test_sends_per_day' => 200, 'domains.enom_test_sends_per_minute' => 100000]);
 $logger = new class extends Psr\Log\AbstractLogger {
     public array $warnings = [];
@@ -132,7 +133,17 @@ same($plan->id, $changed->plan_id, 'Years change saves the new plan when the sea
 $selection = $eligibility->require($changed->checkout_config['domains_check'], $name, [(int) $cart->id, (int) $product->id, (int) $plan->id], true);
 same(3, $selection->term, 'Years change leaves checkout a valid receipt for the new term');
 same([30, []], [RateLimiter::attempts($searchLimit), $GLOBALS['enomWire']['forms']], 'Years change spends neither search quota nor a registrar call');
+
+$clock->instant = $now->modify('+6 minutes');
+$fillReadBudget();
+App\Classes\Cart::add($product, $line->plan, [], $changed->checkout_config, 1, $line->id);
+same($line->plan_id, $line->fresh()->plan_id, 'An expired observation does not block saving Years');
+try { $admission->refresh(); expect(false, 'Checkout must recheck expired availability before proceeding'); }
+catch (Paymenter\Extensions\Servers\Domains\Services\ReadDeferred) { same([], $GLOBALS['enomWire']['forms'], 'Checkout still respects the registrar budget'); }
 Illuminate\Support\Facades\DB::table('domains_read_budgets')->delete();
+$admission->refresh();
+same(1, count($GLOBALS['enomWire']['forms']), 'Checkout rechecks once when the registrar budget allows it');
+$clock->instant = $now;
 
 config(['domains.enom_test_sends_per_day' => 0]); resetWire(['reply' => $reply]);
 $order('budget-placeholder.com');
