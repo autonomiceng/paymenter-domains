@@ -177,14 +177,16 @@ final class RegistrarFacts
     public static function testCallFacts(?Account $account): string
     {return EnomTestSendLimit::facts($account ? EnomTestSendLimit::login($account) : null);}
 
-    /** Each Enom login shares our saved cap; TEST uses a 24-hour window and Live resets at UTC midnight. @return ?array{value:?string,tone:?string,sub:?string,help:?string} */
+    /** Each Enom login shares our saved cap; TEST uses a 24-hour window and Live resets at UTC midnight. A reached limit reads Paused,
+     * because calls resume by themselves; a missing or 0 limit stays Failed, because staff must fix it.
+     * @return ?array{value:?string,tone:?string,state:?\Paymenter\Extensions\Servers\Domains\Presentation\State,sub:?string,help:?string} */
     public static function calls(Account $account): ?array
     {
         if ($account->registrar_key === 'namesilo') {
             $counts = self::nameSiloCalls($account);
-            if ($counts === null) { return ['value'=>null, 'tone'=>null, 'sub'=>"Couldn't read our call count or limit.", 'help'=>null]; }
+            if ($counts === null) { return ['value'=>null, 'tone'=>null, 'state'=>null, 'sub'=>"Couldn't read our call count or limit.", 'help'=>null]; }
             $full = $counts['used'] >= $counts['limit'];
-            return ['value'=>number_format($counts['used']).' of '.number_format($counts['limit']), 'tone'=>$full?'danger':null,
+            return ['value'=>number_format($counts['used']).' of '.number_format($counts['limit']), 'tone'=>null, 'state'=>$full ? \Paymenter\Extensions\Servers\Domains\Presentation\State::Paused : null,
                 'sub'=>$full ? 'Limit reached. Resets at midnight UTC.' : null, 'help'=>null];
         }
         if ($account->registrar_key!=='enom') { return null; }
@@ -193,16 +195,16 @@ final class RegistrarFacts
                 $binding=AccountBindings::binding($account);
                 $u=EnomLive::deployment($binding)?\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits::usage($binding):null;
             } catch (\Throwable) { $u=null; }
-            if ($u===null) { return ['value'=>null,'tone'=>null,'sub'=>"Couldn't read our call count or limit. Check the API credentials and Live account setup.",'help'=>null]; }
+            if ($u===null) { return ['value'=>null,'tone'=>null,'state'=>null,'sub'=>"Couldn't read our call count or limit. Check the API credentials and Live account setup.",'help'=>null]; }
             $full=$u['used']>=$u['limit'];$off=$u['limit']===0;
-            return ['value'=>$u['used'].' of '.$u['limit'],'tone'=>$full?'danger':null,'sub'=>$off?'Our saved daily call limit is missing or 0. Ask your site admin to set a limit above 0 using Edit on API calls.':($full?'Limit reached. Further calls wait until the count resets.':null),
+            return ['value'=>$u['used'].' of '.$u['limit'],'tone'=>$off?'danger':null,'state'=>$full&&!$off?\Paymenter\Extensions\Servers\Domains\Presentation\State::Paused:null,'sub'=>$off?'Our saved daily call limit is missing or 0. Ask your site admin to set a limit above 0 using Edit on API calls.':($full?'Limit reached. Further calls wait until the count resets.':null),
                 'help'=>'Daily limit on registrar calls. Resets at midnight UTC. Failed and unsent reservations count too.'];
         }
         $uid=EnomTestSendLimit::login($account);$u=EnomTestSendLimit::usage((string)$uid);
-        if ($uid===null||$u['day_limit']===null||$u['minute_limit']===null||$u['day']===null) { return ['value'=>null,'tone'=>null,'sub'=>EnomTestSendLimit::facts($uid),'help'=>null]; }
+        if ($uid===null||$u['day_limit']===null||$u['minute_limit']===null||$u['day']===null) { return ['value'=>null,'tone'=>null,'state'=>null,'sub'=>EnomTestSendLimit::facts($uid),'help'=>null]; }
         $full=$u['day']>=$u['day_limit']||$u['minute']>=$u['minute_limit'];
         $off=$u['day_limit']===0||$u['minute_limit']===0;
-        return ['value'=>number_format($u['day']).' of '.number_format($u['day_limit']),'tone'=>$full?'danger':null,'sub'=>$off?EnomTestSendLimit::facts($uid):($full?'Limit reached. Try again later.':null),
+        return ['value'=>number_format($u['day']).' of '.number_format($u['day_limit']),'tone'=>$off?'danger':null,'state'=>$full&&!$off?\Paymenter\Extensions\Servers\Domains\Presentation\State::Paused:null,'sub'=>$off?EnomTestSendLimit::facts($uid):($full?'Limit reached. Try again later.':null),
             'help'=>'Our test send limit allows '.$u['day_limit'].' requests per login per 24-hour window and '.$u['minute_limit'].' per minute. Failed requests count too. Transfer checks stop at '.intdiv($u['day_limit'],2).' total requests to leave room for checkout and other work.'];
     }
     public static function nameSiloCalls(Account $account): ?array

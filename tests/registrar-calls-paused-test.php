@@ -1,0 +1,22 @@
+<?php
+// Native fixture: a reviewed NameSilo TEST account at its daily call limit. The account page's API calls row reads Paused,
+// because calls resume at midnight UTC without staff action. MIT, Copyright (c) 2026 Autonomic Engineering.
+declare(strict_types=1);
+require __DIR__.'/Support/namesilo-test-activation.php';
+use Livewire\Livewire;
+use Paymenter\Extensions\Servers\Domains\Admin\Pages\{ActivationStatus,RegistrarAccount,RegistrarBalances as BalancesPage,RegistrarHistory,RegistrarSetup};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarFacts;
+use Paymenter\Extensions\Servers\Domains\Presentation\State;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
+use Paymenter\Extensions\Servers\Domains\Services\LiveReservations;
+
+config(['domains.namesilo_test.daily_call_cap'=>2]);
+$ledger=new LiveReservations(Offers::reservations($binding),$binding->environment);
+$ledger->reserveCall($binding,'getDomainInfo');$ledger->reserveCall($binding,'getDomainInfo');
+same(State::Paused,RegistrarFacts::calls($account->fresh())['state']??null,'A reached NameSilo limit is Paused');
+config(['cache.default'=>'array']);staffPanel();$panel=Filament\Facades\Filament::getCurrentPanel();$pages=[RegistrarSetup::class,RegistrarAccount::class,RegistrarHistory::class,BalancesPage::class,ActivationStatus::class];$panel->pages($pages);
+Illuminate\Support\Facades\Route::name('filament.admin.')->prefix($panel->getPath())->group(function()use($panel,$pages){foreach($pages as $page){$page::registerRoutes($panel);}});app('router')->getRoutes()->refreshNameLookups();
+Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])
+    ->assertSeeInOrder(['API calls, today (UTC)',State::Paused->label(),'2 of 2. Limit reached. Resets at midnight UTC.']);
+echo "A reached NameSilo call limit reads Paused on the account page.\n";
+$nativeSuccessful=true;

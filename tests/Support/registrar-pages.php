@@ -319,6 +319,7 @@ $capKey='domains.enom_test.'.EnomTestSendLimit::account((string)$capAccount->sta
 config(['domains.enom_test_sends_per_day'=>50]);
 $capPage=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSee('50 of 50')->assertSee('Limit reached. Try again later.');
 same('50 of 50',$capFacts::calls($capAccount)['value'],'Window sends fill the limit');
+$capPage->assertSeeInOrder(['API calls, this 24-hour window',\Paymenter\Extensions\Servers\Domains\Presentation\State::Paused->label(),'50 of 50. Limit reached. Try again later.']);
 config(['domains.enom_test_sends_per_day'=>0]);same('50 of 0',$capFacts::calls($capAccount)['value'],'Zero explicitly refuses all test calls');
 foreach([[0,60],[50,0]] as [$dayLimit,$minuteLimit]){
     config(['domains.enom_test_sends_per_day'=>$dayLimit,'domains.enom_test_sends_per_minute'=>$minuteLimit]);
