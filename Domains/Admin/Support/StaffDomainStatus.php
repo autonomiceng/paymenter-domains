@@ -89,7 +89,7 @@ final class StaffDomainStatus
     private static function nextCheck(Operation $op): ?int
     {
         try { $at = RegistrarCheck::scheduled($op) && RequestFacts::checkState($op) !== State::Delayed ? RegistrarCheck::nextAt($op) : null; }
-        catch (\Throwable) { return null; }
+        catch (\Exception) { return null; }
         return $at !== null && $at >= app(Clock::class)->now()->getTimestamp() ? $at : null;
     }
     /** Late money is checked first by the caller, so it takes the step. */
