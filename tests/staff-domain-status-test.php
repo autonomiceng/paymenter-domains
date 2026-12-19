@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\{Auth, DB, Schema};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource, OperationResource};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{ListDomains, ViewDomain};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainNotices,Labels,RequestFacts};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainNotices,Labels,PaidUncertainty,RequestFacts};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries;
@@ -62,6 +62,12 @@ $d=$row('registration_pending','register','held','nameservers_required');
 $cases['nameservers hold']=[$d,'action_required','Action required','Finish setup. Not sent: nameservers missing. '.$req($d)];
 $d=$row('registration_pending','register','uncertain');
 $cases['unconfirmed registration']=[$d,'pending_registration','Pending registration','Registrar has not confirmed the result. '.$req($d)];
+// Demo request #29: sent, a read left it unresolved, and the next registrar check is booked. The check owns it, so the note says what it waits for.
+$checking=$row('registration_pending','register','pending','registration_correction_required');$checkingOp=$checking->latestAcquisition;
+$checkingOp->forceFill(['policy'=>['status_check'=>['outcome'=>'scheduled','next_at'=>$timestamp+420],
+    'reconciliation'=>['polls'=>1,'staff_alert'=>true,'reason'=>'original_attempt_unresolved']]])->saveQuietly();
+ObligationAlerts::record($checking,'operation_review',$timestamp,(int)$checkingOp->id);
+$cases['registration with a booked registrar check']=[$checking->fresh(),'pending_registration','Pending registration',PaidUncertainty::title($checkingOp)];
 $cases['queued registration']=[$row('registration_pending','register','queued'),'pending_registration','Pending registration','Registration in progress.'];
 // A transfer that needs the old registrar, or is sealed with no reply, is a real order: staff-transfer-status-test.php.
 $cases['queued with an alert']=[$row('registration_pending','register','queued',null,120,['unknown_cost']),'pending_registration','Pending registration',"Cost missing. Check the registrar account's price."];
@@ -177,6 +183,8 @@ foreach ($cases as $name=>$case) {
 // One head word: for every status, staff read the customer's word and add their detail in the step.
 $heads=[]; foreach ($cases as $name=>[$d]) { $s=DomainDecisions::status($d->fresh()); $customer=$s['key']==='on_hold'?'Under review':DomainStatus::SET[$s['key']][0]; if ($s['label']!==$customer) { $heads[]=$name.': staff "'.$s['label'].'", customer "'.$customer.'"'; } }
 same([],$heads,'Customers and staff read one head word for every status');
+same([false,$timestamp+420],[DomainDecisions::status($checking->fresh())['act'],DomainDecisions::note(DomainDecisions::status($checking->fresh()),null)['next']],'A booked registrar check is no staff job, and the note says when it runs');
+Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$checking->id])->assertDontSee('Still to fix');
 // The amber note is for staff jobs only.
 same([true,false],array_map(fn(string $name)=>DomainDecisions::status($cases[$name][0]->fresh())['act'],['walk: paid registration held for staff (1)','unpaid invoice']),'A staff job gets the mark, waiting on the customer does not');
 same(false,DomainDecisions::status($codeSaved->fresh())['act'],'A paid transfer with its code saved needs no staff action');

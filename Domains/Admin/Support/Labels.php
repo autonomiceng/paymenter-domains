@@ -46,9 +46,9 @@ final class Labels
             catch(\Illuminate\Contracts\Encryption\DecryptException){return DomainDecisions::UNREADABLE;}
             if($approved){return 'Captured registrar charge approved by staff';}
         }
-        // These codes outlive the send, so "Not sent" would be false once the registrar has the order.
+        // These codes outlive the send, so "Not sent" would be false once the registrar has the order. Corrections are staff's only once it is registered.
         if ($op->state!=='held'&&in_array($op->safe_code,['registration_correction_required','registration_evidence_required'],true)) {
-            return $op->state==='succeeded'||$op->safe_code==='registration_correction_required' ? 'Still to fix: '.self::corrections($op) : 'Sent. Waiting for the registrar charge.';
+            return $op->state==='succeeded' ? 'Still to fix: '.self::corrections($op) : 'Sent. Waiting for the registrar charge.';
         }
         // Money can still arrive after the order closes, so "not paid" may no longer be true.
         if ($op->safe_code===UnpaidAcquisitionProof::CODE) {

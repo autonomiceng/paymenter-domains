@@ -14,6 +14,8 @@ final class ListNote
     private const SHORT = [
         "/^couldn't confirm the order's contact at .+$/i" => 'Contact not confirmed at registrar',
         '/^registrar balance is too low$/i' => 'Registrar balance too low',
+        // A registration its booked registrar check owns (StaffDomainStatus); the list adds when the check runs.
+        '/^(Enom|NameSilo) has not confirmed this registration$/' => 'Waiting for $1',
     ];
     /** The first sentence, without its full stop. A leading "Sent.", "Not sent." or "Ready to send." (or "Not sent: ") is dropped, so the
      * clause is the reason, not the bare status the Status column already shows. A leading "Sync stopped." gives way to the step after it. A request it names reads "Request #N needs a check". */

@@ -4,9 +4,9 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
-use Paymenter\Extensions\Servers\Domains\Presentation\{DomainStatus, RequestStatus};
+use Paymenter\Extensions\Servers\Domains\Presentation\{DomainStatus, RequestStatus, State};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts;
+use Paymenter\Extensions\Servers\Domains\Services\{ObligationAlerts, RegistrarCheck};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 /** The staff view of a domain's status: the customer's status words, with the one staff step under them.
  * Status words come from DomainStatus, except held registrations and staff-held transfers: both read Under review, amber for staff and cyan for customers. The step is staff-only.
@@ -43,7 +43,7 @@ final class StaffDomainStatus
      * With no alert, an open renewal says what happens next on a domain that is otherwise Active.
      * @param array{key:string,label:string,tone:string,reason:?string} $shared
      * @param list<array{code:string,request:?int,failed?:bool,money?:bool}> $alerts
-     * @return array{key:string,label:string,tone:string,reason:?string,step:?string,request:?int,act:bool,alert:?string} $request is set when the step names one, $act when staff have a job here, $alert when the step is that open alert */
+     * @return array{key:string,label:string,tone:string,reason:?string,step:?string,request:?int,act:bool,alert:?string,next:?int} $request is set when the step names one, $act when staff have a job here, $alert when the step is that open alert, $next when an automatic registrar check owns the request */
     public static function for(array $shared, string $state, Domain $d, ?Operation $op, array $alerts, ?Operation $renewal=null, ?Operation $waiting=null, bool $ordersOff=false, ?array $accounts=null, ?array $release=null): array
     {
         $departed = in_array($state, ['departed', 'departed_deleted'], true);
@@ -58,6 +58,9 @@ final class StaffDomainStatus
             if ($alerts) { $top = self::topAlert($alerts, $departed); [$step, $request] = self::alert($top, $d); $act = true; $named = $top['code']; }
             elseif ($renewal && in_array($state, ['active', 'renewal_off_expiring', 'expires_today'], true)) { [$step, $request, $act] = self::renewal($renewal, $accounts, $release); }
         }
+        // An automatic registrar check owns the request: staff read what it waits for, and the list adds when it runs (DomainDecisions::note).
+        $next = $op && $request === (int) $op->id && in_array($d->status, self::ACQUIRING, true) ? self::nextCheck($op) : null;
+        if ($next !== null) { [$step, $act] = [PaidUncertainty::title($op), false]; }
         // A held or unconfirmed transfer, and a state this version doesn't know, only say a request is in the way.
         // Staff read the customer's head word, then that request in their step. Amber only when staff must act.
         $unknown = !isset(DomainStatus::STATES[$state]);
@@ -79,7 +82,13 @@ final class StaffDomainStatus
             [$label,$tone]=RequestFacts::STATUSES['on_hold'];
             $shared=[...$shared,'key'=>'on_hold','label'=>$label,'tone'=>$tone];
         }
-        return [...self::forStaff($shared), 'step' => $step, 'request' => $request, 'act' => $act, 'alert' => $named];
+        return [...self::forStaff($shared), 'step' => $step, 'request' => $request, 'act' => $act, 'alert' => $named, 'next' => $next];
+    }
+    /** When the request's scheduled registrar check runs, while it is inside its normal time (RequestFacts::checkState). */
+    private static function nextCheck(Operation $op): ?int
+    {
+        try { return RegistrarCheck::scheduled($op) && RequestFacts::checkState($op) !== State::Delayed ? RegistrarCheck::nextAt($op) : null; }
+        catch (\Throwable) { return null; }
     }
     /** Late money is checked first by the caller, so it takes the step. */
     public static function late(array $shared): array

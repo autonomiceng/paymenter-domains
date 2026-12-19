@@ -299,7 +299,7 @@ final class DomainDecisions
     public static function statusLine(array $status): ?string
     { return implode(' ',array_map(StaffDomainStatus::sentence(...),array_filter([$status['reason'],$status['step']])))?:null; }
     /** The Note in the Domains list: the status line, or what a sync problem needs. $act: staff have a job here, so the note is amber.
-     * 'next': when a failed read this note gives the reason for reads again by itself, a time the list shows after it.
+     * 'next': when the automatic check this note waits on runs (a failed read's daily retry, or the request's registrar check), a time the list shows after it.
      * The Registrar column is hidden by default, so a missing registrar account leads the note. $read: the domain's read state, else read here.
      * @return array{text:?string,act:bool,next:?int} */
     public static function note(array $status, ?string $sync, bool $noAccount=false, ?Domain $d=null, ?ReadState $read=null): array
@@ -310,7 +310,7 @@ final class DomainDecisions
         $text=match(true) { $line!==null=>$sync==='failed'&&!str_contains($line,'Sync ')&&$retry===null?'Sync stopped. '.$line:$line,
             $retry!==null=>$retry->reason,$sync==='failed'=>'Sync stopped. '.self::stoppedStep($d,' on the domain'),
             $sync==='paused'=>'Sync paused.',default=>null };
-        return ['text'=>$noAccount?trim(self::NO_ACCOUNT.' '.$text):$text,'act'=>$act,'next'=>$line===null?$retry?->nextCheck:null];
+        return ['text'=>$noAccount?trim(self::NO_ACCOUNT.' '.$text):$text,'act'=>$act,'next'=>$line===null?$retry?->nextCheck:$status['next']??null];
     }
     /** Whether the Note asks staff to act (note()'s act), without its words: the Needs attention filter and count read only this. */
     public static function act(array $status, ?string $sync, bool $noAccount=false, ?Domain $d=null, ?ReadState $read=null): bool
