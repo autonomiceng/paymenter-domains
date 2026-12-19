@@ -148,19 +148,50 @@ final class InvoiceBalance
         if ($pool !== $positive - $deficit) { throw new OperationRefused(OperationFailure::PaymentReview,'Invoice balance and payment shares differ. Reconcile the invoice payments before retrying.'); } $overdrawn = $pool < 0;
         $debt=self::debt($T,$cancelled);
         $held = ($overdrawn || $hold || $ownerHold || $debt['invalidDebt']) ? 0 : $pool;
+        $lines['staffByLine'] = self::staffByLine($staffRefunds);
         $returnable=$debt['invalidDebt']?0:($cancelled?$held:self::returnable($debt+$lines+['held'=>$held]));
         $settled = $T===0 && !$debt['invalidDebt'] && $pool === 0 && $reserved === 0 && !$pending && !$hold && !$overdrawn;
         $fingerprint = hash('sha256', json_encode([$rows, $peers, $decisions, $entries, $facts, $T, $ownerHold], JSON_THROW_ON_ERROR));
         return $debt+$lines+['ledger'=>array_values($entries)]+compact('hold','receipts', 'N', 'U', 'F', 'pending', 'ownerHold', 'deficit', 'pool', 'recoveredElsewhere', 'overdrawn', 'held', 'returnable', 'settled', 'fingerprint', 'returns', 'released', 'assessments', 'staffRefunds');
     }
 
-    /** Cash left after funding the open lines. A cancellation quote treats its own line as closed. */
+    /** Each line keeps the basis of its first non-void staff refund. */
+    private static function staffByLine(array $staffRefunds): array
+    {
+        $lines = [];
+        foreach ($staffRefunds as $decision) {
+            if ($decision['void']) { continue; }
+            foreach ($decision['lines'] as $id => $minor) {
+                $lines[$id] ??= ['basis'=>$decision['bases'][$id], 'returned'=>0];
+                $lines[$id]['returned'] += $minor;
+            }
+        }
+        return $lines;
+    }
+
+    public static function refundLine(array $record, int $id, int $prior = 0): array
+    {
+        $share = $record['lineShares'][$id] ?? 0;
+        $staff = $record['staffByLine'][$id] ?? null;
+        $basis = $staff['basis'] ?? $share;
+        $returned = $prior + ($staff['returned'] ?? 0);
+        // A later credit note can reduce the current share, but cannot consume the same refund twice.
+        return ['share_minor'=>$share, 'basis_minor'=>$basis, 'returned_minor'=>$returned,
+            'remaining_minor'=>max(0, min($share, $basis - $returned))];
+    }
+
+    /** Fund the remaining shares of other lines and any live debt beyond their original refund bases. */
     public static function returnable(array $record, ?int $closingLine = null): int
     {
-        $open = $record['T'];
-        if (isset($record['lineShares'])) { $open = array_sum($record['lineShares']) - ($record['lineShares'][$closingLine] ?? 0); }
-        return $record['invalidDebt'] ? 0 : max(0, $record['held'] - $open);
+        $debt = $record['T'] - ($record['lineShares'][$closingLine] ?? 0);
+        $open = 0;
+        foreach ($record['lineShares'] ?? [] as $id => $share) {
+            if ($id === $closingLine) { continue; }
+            $open += isset($record['staffByLine'][$id]) ? self::refundLine($record, $id)['remaining_minor'] : $share;
+        }
+        return $record['invalidDebt'] ? 0 : max(0, $record['held'] - max($debt, $open));
     }
+
     /**
      * Each operation's returns, read from what moved: Domains credit rows (their keys name the operation, cause, Credit and
      * shares), AE allocations keyed to the operation, and the gateway's closed-invoice return of a receipt, which belongs only

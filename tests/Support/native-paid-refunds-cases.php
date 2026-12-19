@@ -4,9 +4,9 @@ declare(strict_types=1);
 require __DIR__.'/native-paid-cases.php';
 use App\Models\{Audit,Credit,Invoice,InvoiceTransaction,Service};
 use Illuminate\Support\Facades\{Auth,DB,Event,Queue};
-use Paymenter\Extensions\Servers\Domains\Money\Returns\StaffRefund;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, StaffRefund};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview,StaffReviewRefused};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview,StaffOperations,StaffReviewRefused};
 use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, PricingRule};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, ContactRecovery, ContactSetup, Refunds};
@@ -38,9 +38,6 @@ $unsent=$new(placeholderComFixtureName('staff-card-native-placeholder.com'),paid
 $bill=Invoice::findOrFail($unsent->invoice_id);
 require __DIR__.'/ae-pair.php';
 $user->properties()->create(['key'=>'stripe_id','value'=>'cus_nativeRefund']);
-$amount=PricingRule::minor($bill->total);
-$intent=['id'=>'pi_nativeRefund','status'=>'succeeded','amount'=>$amount,'amount_received'=>$amount,'currency'=>'usd',
-    'customer'=>'cus_nativeRefund','metadata'=>['invoice_id'=>(string)$bill->id,'ae_stripe_gateway'=>'1']];
 $posts=[];
 $committed=false;
 Operation::updated(static function(Operation $op)use($unsent,&$committed):void {
@@ -48,27 +45,38 @@ Operation::updated(static function(Operation $op)use($unsent,&$committed):void {
         DB::afterCommit(static function()use(&$committed):void { $committed=true; });
     }
 });
-fakePairedStripe(static function($method,$path,$data)use(&$intent,&$posts,&$committed){
+fakePairedStripe(static function($method,$path,$data)use(&$intent,&$posts,&$committed,&$sent){
     if ($path==='/v1/payment_intents/'.$intent['id']) { return $intent; }
-    if ($path==='/v1/refunds' && $method==='get') { return ['data'=>[],'has_more'=>false]; }
+    if ($path==='/v1/refunds' && $method==='get') { return ['data'=>array_values($sent),'has_more'=>false]; }
+    if ($method==='get' && str_starts_with($path,'/v1/refunds/')) { return $sent[basename($path)]; }
     if ($path==='/v1/refunds' && $method==='post') {
         $posts[]=[$committed,(int)$data['amount']];
-        return ['id'=>'re_nativeRefund','status'=>'succeeded','currency'=>'usd','created'=>time(),
+        $intent['latest_charge']['amount_refunded']+=(int)$data['amount'];
+        $id='re_nativeRefund'.count($posts);
+        return $sent[$id]=['id'=>$id,'status'=>'succeeded','currency'=>'usd','created'=>time(),
             'payment_intent'=>$intent['id'],'amount'=>(int)$data['amount'],'metadata'=>$data['metadata']];
     }
     throw new RuntimeException('Unexpected Stripe fixture request');
 });
-$body=json_encode(['api_version'=>Paymenter\Extensions\Gateways\AeStripe\StripeRequest::API_VERSION,
-    'type'=>'payment_intent.succeeded','data'=>['object'=>$intent]],JSON_THROW_ON_ERROR);
-$time=time();$signature=hash_hmac('sha256',$time.'.'.$body,'synthetic-pair-signature');
-$request=Illuminate\Http\Request::create('/extensions/ae-stripe/webhook','POST',[],[],[],['HTTP_STRIPE_SIGNATURE'=>'t='.$time.',v1='.$signature],$body);
-$preflight->supported=false;
-same(200,$gateway->webhook($request)->getStatusCode(),'Gateway captures the domain payment');
-$preflight->supported=true;
-$payment=$bill->transactions()->sole();
-$intent['latest_charge']=['id'=>'ch_nativeRefund','disputed'=>false];
+$capture=static function(Invoice $bill)use(&$intent,&$sent,$gateway,$preflight):InvoiceTransaction {
+    $sent=[];
+    $amount=PricingRule::minor($bill->total);
+    $intent=['id'=>'pi_nativeRefund'.$bill->id,'status'=>'succeeded','amount'=>$amount,'amount_received'=>$amount,'currency'=>'usd',
+        'customer'=>'cus_nativeRefund','metadata'=>['invoice_id'=>(string)$bill->id,'ae_stripe_gateway'=>'1']];
+    $body=json_encode(['api_version'=>Paymenter\Extensions\Gateways\AeStripe\StripeRequest::API_VERSION,
+        'type'=>'payment_intent.succeeded','data'=>['object'=>$intent]],JSON_THROW_ON_ERROR);
+    $time=time();$signature=hash_hmac('sha256',$time.'.'.$body,'synthetic-pair-signature');
+    $request=Illuminate\Http\Request::create('/extensions/ae-stripe/webhook','POST',[],[],[],['HTTP_STRIPE_SIGNATURE'=>'t='.$time.',v1='.$signature],$body);
+    $preflight->supported=false;
+    same(200,$gateway->webhook($request)->getStatusCode(),'Gateway captures the domain payment');
+    $preflight->supported=true;
+    $intent['latest_charge']=['id'=>'ch_nativeRefund'.$bill->id,'amount_refunded'=>0,'disputed'=>false];
+    return $bill->transactions()->sole();
+};
+$amount=PricingRule::minor($bill->total);
+$payment=$capture($bill);
 $actor=staffUser(['admin.domains.view','admin.domains.manage','admin.domains.costs','admin.invoices.view','admin.invoices.update',
-    'admin.invoice_transactions.update',StaffOperationReview::permission('refund'),StaffHoldingReview::permission('stop')]);
+    'admin.invoice_transactions.update',StaffOperationReview::permission('refund'),StaffOperationReview::permission('hold'),StaffHoldingReview::permission('stop')]);
 Auth::setUser($actor);
 $key='staff:'.Illuminate\Support\Str::uuid();
 $q=StaffRefund::quote($actor,$bill->id,$payment->id,$key);
@@ -91,5 +99,38 @@ same([[$key],[[true,200]]],[$allocations(),$posts],'Replay leaves one allocation
 same(['refunded','paid',200,0,1,$amount-200],[$gateway->receiptReturnStatus($bill,$intent['id'],$key)['state'],$bill->fresh()->status,
     PricingRule::minor($payment->fresh()->refunded_amount),PricingRule::minor($bill->fresh()->remaining),$bill->adjustmentNotes()->count(),
     InvoiceMoney::staffCardLimit(InvoiceMoney::project($bill->id),$payment->id)],'The refund posts one credit note and the paid invoice owes nothing');
+
+// A hosting refund leaves the held registration's full share for Cancel and refund.
+$hosting=commerceHosting();
+$plan=$hosting->plans()->sole();
+$plan->prices()->update(['price'=>20]);
+$cart=commerceCart($user);
+commerceAdd($cart,$product,placeholderComFixtureName('cancel-after-hosting-placeholder.com'));
+$cart->items()->create(['product_id'=>$hosting->id,'plan_id'=>$plan->id,'quantity'=>1,'config_options'=>[],'checkout_config'=>[]]);
+commerceCheckout($user,$cart)->assertHasNoErrors();
+$held=Domain::where('domain','cancel-after-hosting-placeholder.com')->sole()->operations()->sole();
+$bill=Invoice::findOrFail($held->invoice_id);
+$host=$bill->items()->where('id','!=',$held->invoice_item_id)->sole();
+$payment=$capture($bill);
+Auth::setUser($actor);
+$act=static function(string $action)use($actor,$held,$clock):void {
+    $held->refresh();
+    $ticket=StaffOperationReview::ticket($actor->id,$held->domain_id,$held->id,$action,StaffOperationReview::stamp($held,$held->domain),$clock);
+    (new StaffOperations($clock))->run($actor,$held->domain_id,$held->id,$action,$ticket,'Customer cancelled registration');
+};
+$act('hold');
+$quote=fn()=>StaffRefund::quote($actor,$bill->id,$payment->id,'staff:'.Illuminate\Support\Str::uuid());
+StaffRefund::decide($actor,$bill->id,$payment->id,$quote()['ticket'],[$host->id=>1000],'Partial hosting refund');
+$lines=$quote()['lines'];
+$refunded=fn()=>PricingRule::minor($payment->fresh()->refunded_amount);
+same(['held',1000,1000,780],[$held->refresh()->state,$refunded(),$lines[$host->id]['remaining_minor'],$lines[$held->invoice_item_id]['remaining_minor']],
+    'Staff can still refund half the hosting charge and all of the registration');
+$closing=ReceiptReturns::closingRefund($held);
+$before=$user->credits()->sum('amount');
+$act('refund');
+$after=$refunded();
+$refunds->creditRejected($held->id);
+same([780,1780,1780,$before],[$closing,$after,$refunded(),$user->credits()->sum('amount')],
+    'Cancel quotes and returns the registration share once, including on retry');
 
 $nativeSuccessful=true;

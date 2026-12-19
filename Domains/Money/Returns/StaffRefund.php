@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\{Auth, Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Money\Allocations\InvoiceBalance;
 use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, Operations, OperationWriter, StepKey, Transition};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
@@ -187,7 +188,7 @@ final class StaffRefund
             $limit===0 => $receipt['refund_refusal']??self::FUNDS,
             default => null,
         };
-        $bindings = $stamps = $prior = $bases = [];
+        $bindings = $stamps = $prior = [];
         $holdings = [$l['domain']->id=>$l];
         foreach ($peers->sortBy(['domain_id','id']) as $peer) {
             if ($peer->funding_basis!=='paid_invoice') { throw new StaffReviewRefused(self::CHANGED); }
@@ -211,33 +212,21 @@ final class StaffRefund
             }
             $bindings[$item->id] = [$op,$holding];
         }
-        foreach ($money['staffRefunds'] as $decision) {
-            if ($decision['void']) { continue; }
-            foreach ($decision['lines'] as $id=>$minor) {
-                $bases[$id]??=$decision['bases'][$id];
-                $prior[$id] = ($prior[$id]??0)+$minor;
-            }
-        }
-        $shares = $money['lineShares'];
         $lines = [];
         $left = $limit;
         foreach ($invoice->items->sortBy('id') as $item) {
             $id = $item->id;
             [$op,$holding] = $bindings[$id]??[null,null];
-            $share = $shares[$id]??0;
-            $basis = $bases[$id]??$share;
-            $returned = $prior[$id]??0;
-            // A later credit note can reduce the current share, but cannot consume the same refund twice.
-            $remaining = max(0,min($share,$basis-$returned));
+            $amounts = InvoiceBalance::refundLine($money, $id, $prior[$id] ?? 0);
             [$effect,$blocked] = $op ? self::effect($op,$holding) : ['none',null];
             if ($op && !$blocked && ($blocked = OwnerAutoRenew::staffOffRefusal($holding))) { $effect = 'wait'; }
-            $suggested = $blocked ? 0 : min($left,$remaining);
+            $suggested = $blocked ? 0 : min($left,$amounts['remaining_minor']);
             $left -= $suggested;
             $cost = $op?->cost['actual']??null;
             $lines[$id] = ['item_id'=>$id,'operation_id'=>$op?->id,'action'=>$op?->action,'domain'=>$holding['domain']->domain??null,
                 'cost'=>isset($cost['amount'],$cost['currency']) ? ['amount'=>$cost['amount'],'currency'=>$cost['currency']] : null,
                 'auto_renew_off'=>$op ? RenewalStop::ownerOff($holding) : null,'effect'=>$effect,'refusal'=>$blocked,
-                'share_minor'=>$share,'basis_minor'=>$basis,'returned_minor'=>$returned,'remaining_minor'=>$remaining,'suggested_minor'=>$suggested];
+                ...$amounts,'suggested_minor'=>$suggested];
         }
         $quote = ['currency'=>$invoice->currency_code,'refundable_minor'=>$limit,'refusal'=>$refusal,'lines'=>$lines,
             'delete_refusal'=>'Registrar deletion is unavailable. Keep completed domains or close a whole unsent request.'];
