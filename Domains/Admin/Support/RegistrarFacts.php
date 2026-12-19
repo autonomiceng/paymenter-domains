@@ -187,7 +187,7 @@ final class RegistrarFacts
             if ($counts === null) { return ['value'=>null, 'tone'=>null, 'state'=>null, 'sub'=>"Couldn't read our call count or limit.", 'help'=>null]; }
             $off = !is_int($counts['limit']) || $counts['limit'] < 1;
             if ($off) { return ['value'=>number_format($counts['used']).' of 0', 'tone'=>'danger', 'state'=>null,
-                'sub'=>'Our daily call limit is 0, so no NameSilo requests are sent. Ask your site admin to set a limit above 0 in the site config.', 'help'=>null]; }
+                'sub'=>'NameSilo requests are off. Ask your site admin to set a positive daily call limit in the site configuration.', 'help'=>null]; }
             $full = $counts['used'] >= $counts['limit'];
             return ['value'=>number_format($counts['used']).' of '.number_format($counts['limit']), 'tone'=>null, 'state'=>$full ? \Paymenter\Extensions\Servers\Domains\Presentation\State::Paused : null,
                 'sub'=>$full ? 'Limit reached. Resets at midnight UTC.' : null, 'help'=>null];
