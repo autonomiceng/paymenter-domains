@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
 
+use Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, RegistrarDriver};
 use Paymenter\Extensions\Servers\Domains\Data\{Action, Disposition, Query, RequestBudget, RequestContext, RequestOrigin, SaleSelection};
 use Paymenter\Extensions\Servers\Domains\Services\{CheckoutRefreshBudget, CheckoutRefreshTimeout, EligibilityUnconfirmed, Runtime};
@@ -10,8 +11,9 @@ use Paymenter\Extensions\Servers\Domains\Services\{CheckoutRefreshBudget, Checko
 /** One bounded availability read for the selected account and registration term. */
 final class RegistrationAvailability
 {
+    /** @return list<int> Years allowed by the observation, subject to the catalogue term policy. */
     public static function check(string $name, SaleSelection $selection, RegistrarDriver $driver, Clock $clock,
-        \DateTimeImmutable $started, ?CheckoutRefreshBudget $batch): void
+        \DateTimeImmutable $started, ?CheckoutRefreshBudget $batch): array
     {
         $deadline = $started->modify('+'.min(10000, $batch?->remainingMilliseconds() ?? 10000).' milliseconds');
         $result = $driver->availability(new Query($name, Action::Register, $selection->term),
@@ -22,5 +24,6 @@ final class RegistrationAvailability
         if ($result->disposition !== Disposition::Accepted || $result->evidence()->premium !== false || $result->evidence()->available !== true
             || !$result->evidence()->allowsRegistrationTerm($selection->term)
             || $clock->now() >= $deadline) { throw new EligibilityUnconfirmed($result->registrarCode); }
+        return $result->evidence()->registrationTerms?->terms ?? TermSupport::years();
     }
 }
