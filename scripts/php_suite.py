@@ -79,10 +79,11 @@ def image_container(image):
 
 def extract_image(image, root):
     root.mkdir()
+    root.chmod(0o755)
     with image_container(image) as cid:
         with subprocess.Popen(['docker', 'export', cid], stdout=subprocess.PIPE, env=host_environment()) as export:
             try:
-                subprocess.run(['tar', '--no-same-owner', '--exclude=dev/*', '-xf', '-', '-C', str(root)],
+                subprocess.run(['tar', '--no-same-owner', '--same-permissions', '--exclude=dev/*', '-xf', '-', '-C', str(root)],
                                stdin=export.stdout, check=True, env=host_environment())
             finally:
                 export.stdout.close()
@@ -96,7 +97,8 @@ def image_root(bundle):
     root = bundle/'rootfs'
     cache = Path(os.environ.get('XDG_CACHE_HOME') or Path.home()/'.cache').resolve()/'domains-php-suite'
     cache.mkdir(mode=0o700, parents=True, exist_ok=True)
-    extracted = cache/('image-'+hashlib.sha256(image.encode()).hexdigest())
+    # Invalidate images extracted with the caller's umask.
+    extracted = cache/('image-'+hashlib.sha256(('preserve-modes:'+image).encode()).hexdigest())
     # Protect publication and copying from a concurrent run replacing the cached image.
     with (cache/'lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
