@@ -2,37 +2,46 @@
 
 Set `DOMAINS_TEST_FIXTURE_COSTS=1` to record fixture setup CPU and database preparation counts for native PHP commands in the suite receipt.
 
-## Explicit offline pricing filter check
+## Standalone browser checks
 
-Using the pinned native environment and existing Playwright setup below, render real Blade and run Chromium:
+Run these examples from the repository root. Prepare the [suite image](#suite-setup) and
+[offline native fixture](#offline-native-fixture) first. Export `TMPDIR` as a writable scratch
+directory. The renderer needs the host libraries for PHP and GD. The browser checks use local
+Node.js, Playwright (tested with 1.60.0) and Chromium. Set `NODE_PATH` if Playwright is installed
+in an external `node_modules` directory and `CHROME_BIN` to use a different browser executable.
+
+### Pricing filter
 
 ```sh
 PRICING_RENDER_DIR=$(mktemp -d "${TMPDIR:?Set TMPDIR}/pricing-render.XXXXXX")
-suite-slot --quick python3 scripts/render-reminders.py "$PRICING_RENDER_DIR" tests/Support/pricing-scale-render.php
-suite-slot --quick node scripts/check-pricing-filter.cjs "$PRICING_RENDER_DIR"
+python3 scripts/render-reminders.py "$PRICING_RENDER_DIR" tests/Support/pricing-scale-render.php
+node scripts/check-pricing-filter.cjs "$PRICING_RENDER_DIR"
 ```
 
 This checks 599 source rows, popular order, filtering, counts, empty results, Show all and no-script fallback
 at desktop and phone widths, plus the scrollable activation cost table. It blocks network requests and saves
 screenshots and a receipt. It does not establish installed-theme or live activation acceptance.
 
-## Explicit offline button layout check
+### Row labels
 
-These standalone render checks use existing
-Node.js, Playwright (tested with 1.60.0) and Chromium/Chrome, downloading nothing. Set `NODE_PATH` to external
-installed `node_modules` if needed, and `CHROME_BIN` to an existing browser executable. Use the pinned
-native/PHP environment below and a fresh output directory under `TMPDIR`:
+Check that words in customer labels stay intact at widths from 320 to 1920 pixels.
 
 ```sh
-suite-slot --quick python3 scripts/render-reminders.py "$BUTTON_RENDER_DIR" tests/Support/button-layout-render.php tests/domain-page-render.php
-suite-slot --quick node scripts/check-button-layout.cjs "$BUTTON_RENDER_DIR"
-suite-slot --quick node scripts/check-row-labels.cjs
+node scripts/check-row-labels.cjs
 ```
 
-The renderer verifies the pinned read-only native dependency and renders real Blade with synthetic DTOs.
-The browser blocks network/application scripts and measures both text axes: Transfer at 320px with 14px/32px text,
-wrapped height/padding, and the real Renewal card's Pay invoice link on one line at default size in both modes at 320/360/768/1280px.
-It compares Register/Transfer/Retry geometry with prior inline-flex/normal-wrap/1.25rem rules. Output artifacts and `button-layout-receipt.json` include failures; this minimal shell proves neither installed-theme nor browser-zoom acceptance.
+### Button fixtures
+
+Render the search and domain pages with synthetic data for inspection.
+
+```sh
+BUTTON_RENDER_DIR=$(mktemp -d "${TMPDIR:?Set TMPDIR}/button-render.XXXXXX")
+python3 scripts/render-reminders.py "$BUTTON_RENDER_DIR" tests/Support/button-layout-render.php tests/domain-page-render.php
+```
+
+`scripts/check-button-layout.cjs` still expects a Transfer button under
+`.domains-result[data-state="transferable"]`. The current search fixture uses tiles, so the
+checker stops before measuring the buttons. Rendering alone does not verify layout.
 
 ## Rendered data and links
 
@@ -42,6 +51,8 @@ invoice-due Blade fixture with populated history. Screenshots beside the approve
 Set `DOMAINS_PANEL_SETUP` to a PHP file that configures `$panel` and returns its
 built theme to render with a host skin. The UI suite (`tests/test_staff_refund_browser.py`) uses the image’s Node.js,
 Playwright 1.60.0 and matching Chromium headless shell.
+
+## Suite setup
 
 Build the PHP suite image with `python3 scripts/bootstrap.py --download`, then run
 `scripts/test.py` offline. Bootstrap without `--download` checks the local image only.
@@ -82,7 +93,7 @@ categories, omitting native and UI without a dependency. Empty categories are un
 Native `test_client_scripts.py` needs Node.js on PATH, renders the shared client script and every
 including view with real Blade, then checks each inline script with `node --check`.
 
-For change checks, `scripts/test.py --suite lint --lint-base github/main` lints PHP changed against
+For change checks, `scripts/test.py --suite lint --lint-base origin/main` lints PHP changed against
 that commit, including staged, unstaged and untracked files under `Domains/` and `tests/`.
 Deleted files are omitted. The PHP 8.3 compatibility check still runs over all shipped PHP.
 Lint uses the parallel worker pool (`--jobs` controls its size). Receipts record `lint_base`;
@@ -92,18 +103,23 @@ Clean environment/PHP settings disable URL streams, cURL execution, sockets, pro
 Exception arguments are hidden except in explicit redaction cases; synthetic namespaced cURL inspects
 configuration without sockets. These are runtime guards, not an OS sandbox. Native PDO loads only SQLite.
 Failure, timeout (60 seconds), or changed runtime bytes stops the run; timeout kills the command process
-group and nested children before fixture cleanup. Private `/tmp/domains-tests-*/receipt.json` records
+group and nested children before fixture cleanup. The runner writes a private `domains-tests-*/receipt.json`
+under the temporary directory. It records
 exits, partial outputs, hashes and omitted/unimplemented categories, including setup failures. Final dependency
 guard failures preserve results. Laravel suites must mark completion: framework error rendering can return zero.
 
 ## Offline native fixture
 
 The same prepared image includes the native modules. Supply a pristine extracted release archive with vendor
-and the original uncompressed tar at `.paymenter-source.tar`. Use the download and Composer install steps in
-`.github/workflows/native.yml` to prepare it.
+and the original uncompressed tar at `.paymenter-source.tar`. Follow the download and Composer install steps in
+[the native workflow](../.github/workflows/native.yml). For native tests, also supply a
+[paymenter-stripe](https://github.com/autonomiceng/paymenter-stripe) Git checkout containing
+`AE_COMMIT` from [scripts/native.py](../scripts/native.py). The runner exports that commit to
+`.cache/ae-pair`. Replace the example paths below with absolute paths.
 
 ```sh
-PAYMENTER_TEST_APP=/canonical/path/to/paymenter scripts/test.py
+export PAYMENTER_TEST_APP=/canonical/path/to/paymenter
+export DOMAINS_TEST_AE=/canonical/path/to/paymenter-stripe
 ```
 
 The dependency guard checks the pinned Paymenter release in `paymenter.version`: its commit, the SHA-256 of its
@@ -711,7 +727,7 @@ python3 scripts/test.py --only tests/test_runner.py tests/test_native.py
 python3 scripts/test.py --only tests/test_installed_package_fresh.py
 ```
 
-The second command requires `PAYMENTER_TEST_APP`, like the native suite. Selection follows scheduled plan
+The second command requires the [offline native fixture](#offline-native-fixture). Selection follows scheduled plan
 order, deduplicates paths and adds no implicit lint. Unknown paths, invalid manifests or mixing `--only`
 with `--suite` fail; `--suite` still selects categories. Focused passes are not full boundary acceptance:
 receipts record `only_tests`, `omitted_tests` and selected/omitted categories. `complete` covers the selected
