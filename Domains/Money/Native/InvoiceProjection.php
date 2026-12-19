@@ -60,16 +60,18 @@ final class InvoiceProjection
         $invoices=collect($invoices);if($invoices->isEmpty()){return [];}
         (new \Illuminate\Database\Eloquent\Collection($invoices->all()))->loadMissing(['items','adjustmentNotes']);
         $rows=collect($rows)->groupBy('invoice_id');$peers=collect($peers)->groupBy('invoice_id');
-        $decisions=collect(OperationAttempts::moneyDecisions($peers->flatten(1)->pluck('id')->all()))->groupBy('operation_id');
+        $decisionRows=OperationAttempts::moneyDecisionRows($peers->flatten(1)->pluck('id')->all())->groupBy('operation_id');
         $out=[];$invoiceGateways=StripeGateway::discover();$receipts=null;$held=[];
         // Dispute holds come only from the AE gateway, so without one there is no owner to read.
         $users=$invoiceGateways?User::whereIn('id',$invoices->pluck('user_id')->unique())->get()->keyBy('id'):collect();
         if(!$invoiceGateways){try{$receipts=StripeGateway::receiptReader();}catch(\DomainException $refused){$receipts=fn()=>throw $refused;}}
         foreach($invoices as $invoice){
             $owned=$peers->get($invoice->id,collect());
-            try{$held[$invoice->user_id]??=($owner=$users->get($invoice->user_id))!==null&&AccountMoneyHolds::open($owner)!==[];
+            try{
+                $decisions=$owned->flatMap(fn($op)=>$decisionRows->get($op->id,collect()))->map(OperationAttempts::decodeMoneyDecision(...))->all();
+                $held[$invoice->user_id]??=($owner=$users->get($invoice->user_id))!==null&&AccountMoneyHolds::open($owner)!==[];
                 $out[$invoice->id]=self::readRecord($invoice,$rows->get($invoice->id,collect()),$owned,$held[$invoice->user_id],invoiceGateways:$invoiceGateways,receipts:$receipts,
-                decisions:$owned->flatMap(fn($op)=>$decisions->get($op->id,collect()))->all());}
+                decisions:$decisions);}
             catch(\Throwable){$out[$invoice->id]=null;}
         }
         return $out;

@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
@@ -13,8 +14,15 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 final class NameSiloFeatureSettings
 {
     public static function enabled(AccountBinding $b,string $feature): bool
-    {return $b->environment===Environment::Test?TestRuntime::enabled($b,$feature):(new ActivationEvidence)->enabled($b,$feature);}
+    {
+        return AccountPageReads::get(__METHOD__, $b->fingerprint.':'.$feature,
+            fn () => $b->environment===Environment::Test?TestRuntime::enabled($b,$feature):(new ActivationEvidence)->enabled($b,$feature));
+    }
     public static function stored(AccountBinding $b,string $feature): bool
+    {
+        return AccountPageReads::get(__METHOD__, $b->fingerprint.':'.$feature, fn () => self::storedFeature($b, $feature));
+    }
+    private static function storedFeature(AccountBinding $b,string $feature): bool
     {
         try{
             $s=Server::findOrFail($b->serverId)->settings()->where('key',SettingsInventory::namesilo($feature))->first();

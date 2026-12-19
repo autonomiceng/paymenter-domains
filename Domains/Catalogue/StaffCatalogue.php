@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{NextSteps, Snapshots};
 use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
@@ -21,10 +22,15 @@ final class StaffCatalogue
 {
     public static function routed(): ?self { return CallerRouting::resolve(self::class); }
     /** Staff stops that Start selling can lift. */
+    public const ACCOUNT_BATCH = 350;
     public const STARTS=['staff_stopped','staff_term_stopped','renewal_stopped'];
     public function __construct(private readonly CallerPorts $ports,private readonly Clock $clock,private readonly ?OfferWork $work=null,private readonly ?\Closure $readable=null) {}
     public function readable(\Paymenter\Extensions\Servers\Domains\Data\AccountBinding $b,bool $requireFeed=true): bool
-    {Staff::requireView();return $this->readable!==null&&($this->readable)($b,$requireFeed);}
+    {
+        Staff::requireView();
+        return AccountPageReads::get(__METHOD__, $b->fingerprint.':'.(int) $requireFeed,
+            fn () => $this->readable!==null&&($this->readable)($b,$requireFeed));
+    }
     public function progress(int $server): array
     {
         Staff::requireView();
@@ -198,6 +204,11 @@ final class StaffCatalogue
     }
     /** Each call is at most one table page. Same evaluator and observation evidence as the public adapter. */
     public function page(Collection $tlds): array { return $this->pageFor($tlds,Staff::requireView()); }
+    /** Account-wide summaries only need the sales decisions and can use a full offer batch. */
+    public function accountSales(Collection $tlds): array
+    {
+        return (new Snapshots($this->ports, $this->clock))->load($tlds, Staff::requireView(), salesOnly: true);
+    }
     /** One rights read covers the page: snapshot costs and the offers left for staff without costs. */
     private function pageFor(Collection $tlds,StaffGrants $grants): array
     {

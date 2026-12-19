@@ -2,6 +2,7 @@
 // Enom 444f31c pricing/setup action layout; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value;
@@ -61,7 +62,7 @@ final class SettingsActions
         $request=request();$key=self::class.'.staff_visibility';
         $snapshot=$request->attributes->get($key);
         if($snapshot===null||$snapshot['actor']!==$actor->getKey()){
-            $snapshot=['actor'=>$actor->getKey(),'user'=>User::with('role')->find($actor->getKey())];
+            $snapshot=['actor'=>$actor->getKey(),'user'=>Staff::viewer($actor)];
             $request->attributes->set($key,$snapshot);
         }
         $current=$snapshot['user'];
@@ -391,7 +392,7 @@ final class SettingsActions
                 ??collect($fields)->first(fn($f)=>$f instanceof Select||$f instanceof Textarea))?->hintAction(HelpHint::make($help));}
             $processing=fn()=>(bool)Account::where('server_id',$server)->value('processing_enabled');
             $cannotEnable=fn()=>$name==='processing'&&!$processing()&&!app(AccountBindings::class)->configurationAvailable($server);
-            $registrar=fn()=>Account::where('server_id',$server)->value('registrar_key');
+            $registrar=fn()=>AccountPageReads::get(self::class.'.registrar', $server, fn()=>Account::where('server_id',$server)->value('registrar_key'));
             // Setup buttons that can't run are hidden, not disabled (layout.md section 6).
             $blocked=fn()=>$cannotEnable()||($name==='enroll_sandbox'&&(!\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox::enabled()||Account::where('server_id',$server)->exists()))
                 ||($name==='configure'&&!app(StaffSettingsWrites::class)->connectionAvailable($registrar()))||($name==='probe'&&!app(StaffSettingsWrites::class)->connectionAvailable((string)$registrar()))||($name==='call_limits'&&$registrar()!=='enom');
@@ -600,11 +601,14 @@ final class SettingsActions
     private static function featureSwitch(int $server,string $name,bool $visibility=false): bool
     {
         if(!preg_match('/^(test|live)_(renewal|management|transfer)$/',$name,$m)){return $visibility;}
-        try{
-            $a=Account::where('server_id',$server)->sole();
-            if($visibility&&$a->environment!==$m[1]){return false;}
-            return RegistrarRegistry::settings(AccountBindings::binding($a))->switch($m[2])[$visibility?'available':'on'];
-        }catch(\Exception){return false;}
+        $read = static function () use ($server, $m, $visibility): bool {
+            try {
+                $a=Account::where('server_id',$server)->sole();
+                if($visibility&&$a->environment!==$m[1]){return false;}
+                return RegistrarRegistry::settings(AccountBindings::binding($a))->switch($m[2])[$visibility?'available':'on'];
+            } catch (\Exception) { return false; }
+        };
+        return $visibility ? AccountPageReads::get(__METHOD__, $server.':'.$name, $read) : $read();
     }
     private static function switchOn(string $id,int $server): bool
     {

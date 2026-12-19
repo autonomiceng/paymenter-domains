@@ -25,7 +25,7 @@ final class DomainQueries
     }
     /** Rows whose visible Note asks staff to act, including a stopped sync or a missing account without an alert row.
      * The account page's count, the Open alerts filter and the menu badge all use this one rule.
-     * It asks only whether staff must act (DomainDecisions::act), so it reads a fixed number of queries per 200 rows (StaffDomainInputs $release),
+     * It asks only whether staff must act (DomainDecisions::act), so it reads a batched domain and request inputs (StaffDomainInputs $release),
      * daily sync retries included: a stopped sync that reads again daily by itself needs no one. */
     public static function alerting(Builder $q): Builder
     {
@@ -35,7 +35,7 @@ final class DomainQueries
     private static function rows(Builder $q, \Closure $keep, ?array $ordersOff=null, bool $release=false): Builder
     {
         $ids=[];
-        (clone $q)->reorder()->with(['latestAcquisition' => fn ($q) => $q->withAcquisitionStep()])->chunkById(200,function ($page) use (&$ids,$keep,$ordersOff,$release): void {
+        (clone $q)->reorder()->with(['latestAcquisition' => fn ($q) => $q->withAcquisitionStep()])->chunkById($release ? 500 : 200,function ($page) use (&$ids,$keep,$ordersOff,$release): void {
             $inputs=StaffDomainInputs::for($page,$ordersOff,$release);
             foreach ($page as $d) {
                 if($release){

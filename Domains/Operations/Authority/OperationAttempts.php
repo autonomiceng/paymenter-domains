@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Operations\Authority;
 
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -377,10 +378,21 @@ final class OperationAttempts
      * timestamp). An unreadable row throws, so the invoice's money needs review. */
     public static function moneyDecisions(array $operationIds): array
     {
-        if (!$operationIds) { return []; }
+        return self::moneyDecisionRows($operationIds)->map(self::decodeMoneyDecision(...))->all();
+    }
+
+    /** Load the batch before decoding, so display callers can handle unreadable evidence per invoice. */
+    public static function moneyDecisionRows(array $operationIds): Collection
+    {
+        if (!$operationIds) { return collect(); }
         return DB::table(OperationSchema::EVIDENCE)->whereIn('operation_id', $operationIds)->whereIn('kind', OperationWriter::MONEY_DECISIONS)->orderBy('id')
-            ->get(['operation_id', 'kind', 'evidence', 'recorded_at'])->map(fn ($row) => ['operation_id' => (int) $row->operation_id, 'kind' => $row->kind,
-                'recorded_at' => self::time($row->recorded_at)?->getTimestamp()] + self::decodeEvidence($row->evidence))->all();
+            ->get(['operation_id', 'kind', 'evidence', 'recorded_at']);
+    }
+
+    public static function decodeMoneyDecision(object $row): array
+    {
+        return ['operation_id' => (int) $row->operation_id, 'kind' => $row->kind,
+            'recorded_at' => self::time($row->recorded_at)?->getTimestamp()] + self::decodeEvidence($row->evidence);
     }
 
     public static function decodeEvidenceRow(object $row): array

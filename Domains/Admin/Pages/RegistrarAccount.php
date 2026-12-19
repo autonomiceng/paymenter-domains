@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Pages;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use App\Models\Server;
 use Filament\Actions\Action;
 use Filament\Pages\Enums\SubNavigationPosition;
@@ -16,8 +17,9 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{DetailPage,Section};
+use Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue;
 use Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness;
-use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
+use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Tld};
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Reader,StaffTime,State};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomLiveActivation,RegistrarBalances,SiteDnsDefault};
 /** One registrar account (a Domains server): its own state in the head, then Account, Balance, Sales,
@@ -29,6 +31,7 @@ class RegistrarAccount extends DetailPage
     /** Read projections shared by the sheet and rail within this request; never in a Livewire snapshot. */
     private ?array $checklist = null;
     private ?array $balance = null;
+    private ?array $sales = null;
     protected static ?string $slug = 'registrar-account';
     protected static bool $shouldRegisterNavigation = false;
     protected static ?SubNavigationPosition $subNavigationPosition = SubNavigationPosition::Top;
@@ -41,12 +44,34 @@ class RegistrarAccount extends DetailPage
         $this->openAccount($account);
         $switch = request()->query('switch');$this->switch = is_string($switch) && isset(RegistrarFacts::SWITCHES[$switch]) ? $switch : null;
     }
+    public function rendering(): void { AccountPageReads::begin(); }
+    public function rendered(): void { AccountPageReads::end(); }
+    public function exception(): void { AccountPageReads::end(); }
+
     /** Rebuild the page after a System checks action changed what it shows. */
-    private function resetContent(): void { $this->checklist = null; $this->balance = null; unset($this->cachedSchemas['content']); }
+    private function resetContent(): void { $this->checklist = null; $this->balance = null; $this->sales = null; unset($this->cachedSchemas['content']); }
     protected function afterActionCalled(Action $action): void
     { $this->resetContent(); $this->accountActionCalled($action); }
+    protected function saleSnapshots(Account $account): ?array
+    {
+        if ($this->sales !== null) { return $this->sales; }
+        $catalogue = StaffCatalogue::routed();
+        if ($catalogue === null) { return null; }
+        $binding = AccountBindings::binding($account);
+        $sales = [];
+        Tld::where('server_id', $binding->serverId)->where('account_fingerprint', $binding->fingerprint)
+            ->chunkById(StaffCatalogue::ACCOUNT_BATCH, function ($rows) use ($catalogue, &$sales): void {
+                $sales += $catalogue->accountSales($rows);
+            });
+        return $this->sales = $sales;
+    }
     private function checklist(Account $account): array
-    { return $this->checklist ??= array_column([...AccountChecklist::setup($account, $this->status()), ...AccountChecklist::renewals((int) $account->server_id)], null, 'label'); }
+    {
+        return $this->checklist ??= array_column([
+            ...AccountChecklist::setup($account, $this->status(), sales: fn () => $this->saleSnapshots($account)),
+            ...AccountChecklist::renewals((int) $account->server_id, fn () => $this->saleSnapshots($account)),
+        ], null, 'label');
+    }
     private function balance(Account $account): array { return $this->balance ??= RegistrarFacts::balance($account); }
     public function checkBalance(): void
     {

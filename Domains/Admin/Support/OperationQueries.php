@@ -25,9 +25,24 @@ final class OperationQueries
     public static function status(Builder $q, array $keys, ?array $ordersOff=null): Builder
     {
         if (!$keys) { return $q; }
-        $in=fn(string $state)=>in_array(RequestStatus::key($state),$keys,true);
+        return self::applyStatus($q, $keys, $ordersOff, self::statusCandidates($q));
+    }
+
+    /** Counts for one account use the same status filters, with one read of the exceptional requests. */
+    public static function statusCounts(Builder $q, array $keys, ?array $ordersOff = null): array
+    {
+        $candidates = self::statusCandidates($q);
+        $counts = [];
+        foreach ($keys as $key) {
+            $counts[$key] = self::applyStatus(clone $q, [$key], $ordersOff, $candidates)->count();
+        }
+        return $counts;
+    }
+
+    private static function statusCandidates(Builder $q): array
+    {
         $automatic=[];$delayed=[];$staff=[];
-        (clone $q)->reorder()->withAcquisitionStep()->where(fn($q)=>$q
+        (clone $q)->reorder()->withAcquisitionStep()->withCloseAuthority()->where(fn($q)=>$q
             ->where(fn($q)=>$q->where('action','transfer')->whereIn('state',['pending','uncertain','held']))
             ->orWhere(fn($q)=>$q->whereIn('action',['register','renew'])->where('state','uncertain'))
             ->orWhere(fn($q)=>$q->where('action','register')->where('state','held')->where('safe_code',ContactProfileHold::CODE))
@@ -41,6 +56,13 @@ final class OperationQueries
                     elseif ($check===State::Checking || RequestFacts::automaticTransfer($op)) { $automatic[]=(int)$op->id; }
                 }
             },'domains_operations.id','id');
+        return [$automatic, $delayed, $staff];
+    }
+
+    private static function applyStatus(Builder $q, array $keys, ?array $ordersOff, array $candidates): Builder
+    {
+        [$automatic, $delayed, $staff] = $candidates;
+        $in=fn(string $state)=>in_array(RequestStatus::key($state),$keys,true);
         return $q->where(function($query)use($automatic,$delayed,$staff,$keys,$in,$ordersOff):void {
         if(in_array('in_progress',$keys,true)){$query->orWhereIn('domains_operations.id',$automatic);}
         if(in_array('delayed',$keys,true)){$query->orWhereIn('domains_operations.id',$delayed);}

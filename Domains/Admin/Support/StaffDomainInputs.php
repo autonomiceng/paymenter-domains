@@ -2,11 +2,11 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
-use App\Models\{Invoice, Service, ServiceCancellation};
+use App\Models\{Invoice, InvoiceTransaction, Service, ServiceCancellation};
 use Illuminate\Support\Facades\Schema;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
-use Paymenter\Extensions\Servers\Domains\Services\{NativeCancellation, ObligationAlerts, OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, NativeCancellation, ObligationAlerts, OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ReadStates;
@@ -44,6 +44,7 @@ final class StaffDomainInputs
         $statuses=Service::whereIn('id',$services)->pluck('status','id');
         $cancel=NativeCancellation::withIntents(ServiceCancellation::whereIn('service_id',$services)->get(),$services,true);
         $invoices=Invoice::whereIn('id',$domains->map(fn(Domain $d)=>$d->latestAcquisition?->invoice_id)->filter()->unique()->all())->get(['id','user_id','status'])->keyBy('id');
+        $moneyFor = $release ? self::orderMoney($domains->pluck('latestAcquisition')->filter()) : null;
         $waiting=($release?$operations->flatten(1)->filter(fn(Operation $op)=>in_array($op->state,[...StaffDomainStatus::MOVING,'held','uncertain'],true))
             :Operation::withAcquisitionStep()->whereIn('domain_id',$ids)->whereIn('state',[...StaffDomainStatus::MOVING,'held','uncertain'])->orderBy('id')->get())->keyBy('domain_id');
         $requests=[...$domains->pluck('latestAcquisition')->filter()->all(),...$operations->flatten(1)->all(),...$waiting->all()];
@@ -71,9 +72,21 @@ final class StaffDomainInputs
                 'renewal'=>$current&&in_array($current->state,self::OPEN_RENEWAL,true)?$current:null,'off'=>$off,
                 'invoice'=>(int)$invoice?->user_id===(int)$d->user_id?$invoice:null,'closed'=>OwnedDomains::closed($statuses->get($d->service_id),$stops->isNotEmpty()),'waiting'=>$waiting->get($d->id),
                 'orders_off'=>$queued->has($d->getKey())&&OperationQueries::ordersOff($d->latestAcquisition,$ordersOff),'accounts'=>$ordersOff,'reads'=>$reads,
-                ...($accounts?['release'=>$accounts]:[])];
+                ...($accounts?['release'=>$accounts,'order_money'=>$moneyFor]:[])];
         }
         return $inputs;
+    }
+    /** A cancelled order's payment outcome can change whether its alert still waits for staff. */
+    private static function orderMoney(\Illuminate\Support\Collection $orders): \Closure
+    {
+        $ids = $orders->filter(OwnedDomains::readsOrderMoney(...))->pluck('invoice_id')->filter()->unique()->values();
+        $money = [];
+        if ($ids->isNotEmpty()) {
+            $invoices = Invoice::whereIntegerInRaw('id', $ids)->get();
+            $rows = InvoiceTransaction::with('gateway')->whereIntegerInRaw('invoice_id', $ids)->orderBy('id')->get();
+            $money = InvoiceMoney::projectBatch($invoices, $rows, InvoiceMoney::peers($ids->all()));
+        }
+        return static fn (int $id): array => $money[$id] ?? throw new \DomainException('Order payment outcome is unavailable.');
     }
     /** Each request invoice's status in one query, by invoice id; null when the invoice is missing.
      * @param list<Operation> $requests

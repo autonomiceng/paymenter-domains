@@ -10,7 +10,7 @@ final readonly class StaffGrants
 {
     private function __construct(public bool $costs, public bool $metadata, public bool $policy, public bool $approveCosts, public bool $reviewPayment, public bool $orders, public bool $manage, public bool $release, public bool $fund) {}
     private static function viewer(): ?User
-    {return ($user=Auth::user()) instanceof User ? User::with('role')->find($user->getKey()) : null;}
+    {return ($user=Auth::user()) instanceof User ? Staff::viewer($user) : null;}
     /** Require each right. A list gives alternatives for one requirement, such as the two ways to save prices. */
     public static function step(string $action,string|array ...$rights): string
     {

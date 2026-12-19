@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\{DB,Schema};
 use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource,TldResource};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Capabilities,Facts,OfferState,StaffCatalogue};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Price};
@@ -44,14 +45,14 @@ final class AccountChecklist
     private static function siteOff(Account $a): string
     { return ($a->environment==='live'?'Live sales are not set up on this site yet.':'This site does not offer this yet.').' Your site admin can turn it on.'; }
     /** @return list<array> */
-    public static function setup(Account $a,array $status,?\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue $offers=null): array
+    public static function setup(Account $a,array $status,?StaffCatalogue $offers=null, ?\Closure $sales=null): array
     {
         $check='Checks this site can log in to the registrar with the saved API details.';
         $connection=match($status['label']){AccountStatus::SET['connection_failed'][0]=>self::row('API connection','Connection failed','danger',$status['reason'],'probe',$check),
             AccountStatus::SET['not_connected'][0]=>self::row('API connection','Not connected','gray',$status['reason'],'configure',$check),
             default=>self::row('API connection','OK','success',null,'probe',$check)};
         try { $binding=AccountBindings::binding($a); } catch (\Throwable) { $binding=null; }
-        $tlds=self::tlds($a,$binding,$offers);
+        $tlds=self::tlds($a,$binding,$offers,$sales);
         $rows=[$connection,$tlds,...self::pricing($a,$offers,$tlds['using_default']),self::prices($a,$binding),self::orders($a)];
         $gates=app(RuntimePorts::class)->acquisitionGates($a);
         $off=fn(?bool $gate)=>match(true){$gate===null=>'Not set up on this site yet. See System checks.',default=>self::siteOff($a)};
@@ -182,14 +183,15 @@ final class AccountChecklist
         if($blocked!==null&&!$on){return self::row('Customer can renew early',$blocked,null,null,null,$help);}
         return self::row('Customer can renew early',$on?'On':'Off',$on?'success':null,$blocked,$blocked===null?'renew_early':null,$help);
     }
-    private static function tlds(Account $a,?object $binding,?\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue $offers=null): array
+    private static function tlds(Account $a,?object $binding,?StaffCatalogue $offers,?\Closure $sales): array
     {
         try {
             $offers??=\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue::routed();$endings=[];$chosen=[];$defaults=0;
             if($offers){
+                $snapshot=$sales?->__invoke();
                 \Paymenter\Extensions\Servers\Domains\Models\Tld::where('server_id',$binding->serverId)->where('account_fingerprint',$binding->fingerprint)
-                    ->orderBy('id')->chunkById(100,function($rows)use($offers,&$endings,&$chosen,&$defaults):void {
-                        $page=$offers->page($rows);
+                    ->orderBy('id')->chunkById(\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue::ACCOUNT_BATCH,function($rows)use($offers,$snapshot,&$endings,&$chosen,&$defaults):void {
+                        $page=$snapshot??$offers->accountSales($rows);
                         foreach($rows as $t){$sales=$page[$t->id]['acquisition'];if($page[$t->id]['selected']){$chosen[]=$t->tld;}if($sales['register']||$sales['transfer']){$endings[]=$t->tld;if(!$page[$t->id]['own']){$defaults++;}}}
                     });
             }
@@ -259,7 +261,7 @@ final class AccountChecklist
         return [$sync,Action::make('open_tlds_'.$a->server_id)->label('Open TLDs')->link()->size('sm')->url($url)->visible(fn()=>$url!==null&&!$sync->isVisible())];
     }
     /** @return list<array> */
-    public static function renewals(int $server): array
+    public static function renewals(int $server,?\Closure $sales=null): array
     {
         $billing=RenewalBillingSettings::read($server);$rows=[];
         foreach(['issue_days'=>['Invoice issued','How long before expiry the renewal invoice goes out.'],'due_days'=>['Invoice due','How long before expiry the customer must pay.']] as $key=>[$label,$help]){
@@ -272,19 +274,28 @@ final class AccountChecklist
             $sold=[];$defaultSell=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($a->catalogue_defaults)['defaultSell']??true;$offers=\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue::routed();
             $query=\Paymenter\Extensions\Servers\Domains\Models\Tld::where('server_id',$server)->where('account_fingerprint',$binding->fingerprint)->orderBy('tld');
             $fallback=(clone $query)->limit(10)->get();
+            $snapshot=$sales?->__invoke();
             // An explicit selling stop cannot become an effective offer. Filter it before loading costs.
             (clone $query)->where(function($q)use($defaultSell):void{
                 $q->where('catalogue_intent->sell',true);
                 if($defaultSell){$q->orWhereNull('catalogue_intent->sell');}
-            })->chunk(100,function($tlds)use($offers,&$sold):bool{
-                $states=$offers?->page($tlds)??[];
+            })->chunk(StaffCatalogue::ACCOUNT_BATCH,function($tlds)use($offers,$snapshot,&$sold):bool{
+                $states=$snapshot??$offers?->accountSales($tlds)??[];
                 foreach($tlds as $t){$sales=$states[$t->id]['acquisition']??[];
                     if((($sales['register']??false)||($sales['transfer']??false))&&count($sold)<10){$sold[]=$t;}
                 }
                 return count($sold)<10;
             });
-            foreach(collect($sold)->concat($fallback)->unique('id')->take(10) as $t){
-                $terms=self::termReadiness($binding,$t->tld)[0];$unknown=$terms[1]==='Missing';
+            $preview=collect($sold)->concat($fallback)->unique('id')->take(10);
+            try { $facts=Capabilities::routed()?->staffTermFacts($binding,$preview->pluck('tld')->all())??[]; }
+            catch (\Throwable) { $facts=[]; }
+            try { $work=OfferState::decode($a->offer_work)['facts']??[]; }
+            catch (\Throwable) { $work=[]; }
+            foreach($preview as $t){
+                $terms=(isset($facts[$t->tld])
+                    ?self::termRows($facts[$t->tld]['ready'],$facts[$t->tld]['facts'])
+                    :self::missingTermRows($t->tld,$work[$t->tld]['due_at']??null))[0];
+                $unknown=$terms[1]==='Missing';
                 $rows[]=[...self::row(($unknown?'Unknown term range ':'').'.'.$t->tld,$terms[1],null,$terms[2],null,'Registration terms confirmed for this TLD. Review the current registry rules in Edit terms.'),'buttons'=>[Sheet::link('terms_'.$t->id,$unknown?'Review TLD rules':'Edit terms',WhatYouSell::salesUrl(['account'=>$server,'tld'=>$t->tld]))]];
             }
         }catch(\Throwable){/* Current setup remains visible when term facts cannot be read. */}
@@ -378,16 +389,7 @@ final class AccountChecklist
             $caps=\Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::routed() ?? throw new \DomainException;
             $ready=$caps->termReadiness($binding,$ending);
             $facts=$caps->facts($binding,$ending);
-            $register=$facts->terms['register']??[];
-            $renew=array_keys(array_filter($ready['renew'],fn($t)=>$t['available']));
-            $held=array_values(array_filter($ready['renew'],fn($t)=>!$t['available']));
-            return [
-                ['Registration',self::termYears($register),$register===[1]?'Only the annual term is confirmed. Longer terms stay off.':null],
-                ['Early renewal',self::termYears($renew),$held?self::termReason($held[0]['reason']):null],
-                ['Renewal horizon','10 years from today','The time left on the registration reduces the years that can be added.'],
-                ['Grace renewal','Off','Review registry rules and safe deadlines before enabling grace renewal.'],
-                ['Redemption','Off','Restoration is separate. Review the restoration options on the domain.'],
-            ];
+            return self::termRows($ready,$facts);
         } catch (\Throwable) {
             // Price update times come from the price feed on the TLD page and in the price rows; this row names only the next terms read.
             $due=null;
@@ -395,9 +397,26 @@ final class AccountChecklist
                 $work=DB::table('domains_accounts')->where('server_id',$binding->serverId)->where('account_fingerprint',$binding->fingerprint)->value('offer_work');
                 $due=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($work)['facts'][$ending]['due_at']??null;
             }}catch(\Throwable){/* Saved refresh metadata is also missing; never invent a next check. */}
-            return [['Supported terms','Missing',"We haven't read the registrar's terms for .".$ending.', so terms longer than 1 year stay off.'
-                .($due?' Next terms check '.\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at((int)$due).'.':'')]];
+            return self::missingTermRows($ending,$due);
         }
+    }
+    private static function termRows(array $ready,Facts $facts): array
+    {
+        $register=$facts->terms['register']??[];
+        $renew=array_keys(array_filter($ready['renew'],fn($t)=>$t['available']));
+        $held=array_values(array_filter($ready['renew'],fn($t)=>!$t['available']));
+        return [
+            ['Registration',self::termYears($register),$register===[1]?'Only the annual term is confirmed. Longer terms stay off.':null],
+            ['Early renewal',self::termYears($renew),$held?self::termReason($held[0]['reason']):null],
+            ['Renewal horizon','10 years from today','The time left on the registration reduces the years that can be added.'],
+            ['Grace renewal','Off','Review registry rules and safe deadlines before enabling grace renewal.'],
+            ['Redemption','Off','Restoration is separate. Review the restoration options on the domain.'],
+        ];
+    }
+    private static function missingTermRows(string $ending,mixed $due): array
+    {
+        return [['Supported terms','Missing',"We haven't read the registrar's terms for .".$ending.', so terms longer than 1 year stay off.'
+            .($due?' Next terms check '.\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at((int)$due).'.':'')]];
     }
     public static function termYears(array $years): string
     { sort($years);return $years===[]?'Off':(count($years)>1&&$years===range(min($years),max($years))?min($years).' to '.max($years):implode(', ',$years)).' '.($years===[1]?'year':'years'); }

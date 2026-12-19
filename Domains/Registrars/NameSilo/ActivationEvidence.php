@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Contracts\LiveActivationEvidence;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
@@ -15,10 +16,12 @@ final class ActivationEvidence implements LiveActivationEvidence
     {
         if($binding->registrarKey!=='namesilo'||$binding->environment!==Environment::Test
             ||config('domains.namesilo_account.environment')!=='test'){throw new \DomainException('TEST NameSilo account required.');}
-        $account=Account::where('server_id',$binding->serverId)->sole();
-        $binding->requireMatch(AccountBindings::binding($account));
-        app(AccountBindings::class)->credentialRevision($binding);
-        return $account;
+        return AccountPageReads::get(__METHOD__, $binding->fingerprint, static function () use ($binding): Account {
+            $account=Account::where('server_id',$binding->serverId)->sole();
+            $binding->requireMatch(AccountBindings::binding($account));
+            app(AccountBindings::class)->credentialRevision($binding);
+            return $account;
+        });
     }
     public function deployment(AccountBinding $binding): bool
     {return $binding->registrarKey==='namesilo'&&$binding->environment===Environment::Live&&config('domains.namesilo_account.environment')==='live';}

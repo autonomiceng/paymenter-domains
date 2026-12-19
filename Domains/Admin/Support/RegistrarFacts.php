@@ -47,7 +47,7 @@ final class RegistrarFacts
     }
     /** The account's own state. A request that needs review shows on the Registrar requests row, not here.
      * @return array{label:string,tone:string,reason:?string} */
-    public static function status(Server $server, ?Account $account): array
+    public static function status(Server $server, ?Account $account, ?\Closure $sales = null): array
     {
         $configuration=app(AccountBindings::class)->configurationStatus((int)$server->id);
         if ($configuration==='configuration_unavailable'&&$account&&NameSiloSandbox::enrolled($account)&&!NameSiloSandbox::enabled()) {
@@ -55,13 +55,13 @@ final class RegistrarFacts
         }
         if ($configuration!=='matched'||!$account) { return AccountStatus::for($configuration); }
         if (DemoData::paused($account)) { return AccountStatus::for($configuration,false,AccountStatus::DEMO_PAUSED); }
-        if ($account->processing_enabled&&($why=self::notSelling($account))!==null) { return AccountStatus::notSelling($why); }
+        if ($account->processing_enabled&&($why=self::notSelling($account, $sales))!==null) { return AccountStatus::notSelling($why); }
         return AccountStatus::for($configuration,(bool)$account->processing_enabled);
     }
     /** Why an account sells no TLD to new customers, with the fix, or null while it sells one (or its sales can't be read).
      * Only TLDs whose new orders go to this account can sell, so only those are read, and the first one for sale ends the read.
      * The most common reason names the cause; its fix is the one the TLD page gives. */
-    public static function notSelling(Account $account): ?string
+    public static function notSelling(Account $account, ?\Closure $sales = null): ?string
     {
         $selling=false;$reasons=[];
         try {
@@ -70,9 +70,10 @@ final class RegistrarFacts
             $b=AccountBindings::binding($account);
             $chosen=DB::table('domains_sales_policies')->where('server_id',$account->server_id)->where('account_fingerprint',$b->fingerprint)->where('registrar_key',$b->registrarKey)
                 ->where(fn($q)=>$q->where('register_enabled',true)->orWhere('transfer_enabled',true))->pluck('tld');
+            $snapshot = $chosen->isEmpty() ? null : $sales?->__invoke($account);
             \Paymenter\Extensions\Servers\Domains\Models\Tld::where('server_id',$account->server_id)->where('account_fingerprint',$b->fingerprint)->where('registrar_key',$b->registrarKey)
-                ->whereIn('tld',$chosen)->orderBy('id')->chunkById(100,function($rows)use($catalogue,&$selling,&$reasons):bool {
-                    $page=$catalogue->page($rows);
+                ->whereIn('tld',$chosen)->orderBy('id')->chunkById(\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue::ACCOUNT_BATCH,function($rows)use($catalogue,$snapshot,&$selling,&$reasons):bool {
+                    $page=$snapshot??$catalogue->accountSales($rows);
                     foreach ($rows as $t) {
                         if (in_array(true,$page[$t->id]['acquisition'],true)) { $selling=true;return false; }
                         $reasons[$page[$t->id]['sales']['reason']??'Check TLD settings'][]=$t->tld;
@@ -96,8 +97,7 @@ final class RegistrarFacts
     {
         // One read of the Orders switches, so the counts agree with each other.
         $off=OperationQueries::ordersOffAccounts();
-        $count=fn(array $keys)=>OperationQueries::status(OperationResource::getEloquentQuery()->where('server_id',$server),$keys,$off)->count();
-        $statuses=array_combine(self::OPEN_REQUESTS,array_map(fn(string $key)=>$count([$key]),self::OPEN_REQUESTS));
+        $statuses=OperationQueries::statusCounts(OperationResource::getEloquentQuery()->where('server_id',$server),self::OPEN_REQUESTS,$off);
         return ['open'=>array_sum($statuses),'staff'=>array_intersect_key($statuses,array_flip(OperationResource::NEEDS_STAFF)),'statuses'=>$statuses];
     }
     /** The Registrar requests list for this account with these statuses ticked in its Status filter. Null without access. */

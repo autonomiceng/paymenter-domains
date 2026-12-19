@@ -159,16 +159,23 @@ class NativeCatalogue
             foreach (['register', 'transfer'] as $action) { $slugs[self::slug($tld, $action)] = [$tld->id, $action]; }
         }
         if ($slugs === []) { return []; }
+        $grammar = DB::getQueryGrammar();
+        // Group USD prices before joining. Native prices has no plan index on MariaDB, so the
+        // direct join can rescan it for each plan. The count still rejects duplicate prices.
+        $usd = DB::table('prices')->where('currency_code', 'USD')->groupBy('plan_id')->select('plan_id')
+            ->selectRaw('COUNT(*) AS price_count, MIN('.$grammar->wrap('price').') AS price');
         $rows = DB::table('products')->join('plans', 'plans.priceable_id', '=', 'products.id')
-            ->leftJoin('prices', static fn ($j) => $j->on('prices.plan_id', '=', 'plans.id')->where('prices.currency_code', 'USD'))
+            ->leftJoinSub($usd, 'usd_prices', 'usd_prices.plan_id', '=', 'plans.id')
             ->where('plans.priceable_type', (new Product)->getMorphClass())->where('plans.type', 'recurring')->where('plans.billing_unit', 'year')
             ->whereIn('products.slug', array_keys($slugs))
-            // Wrap the raw column so a configured table prefix applies.
-            ->select('products.slug', 'plans.id as plan', 'plans.billing_period')->selectRaw('CAST('.DB::getQueryGrammar()->wrap('prices.price').' AS CHAR) AS price')->get();
+            ->select('products.slug', 'plans.billing_period', 'usd_prices.price_count')
+            ->selectRaw('CAST('.$grammar->wrap('usd_prices.price').' AS CHAR) AS price')->get();
         foreach ($rows->groupBy(static fn ($r) => $r->slug.':'.$r->billing_period) as $matches) {
-            [$id, $action] = $slugs[$matches[0]->slug]; $term = (int) $matches[0]->billing_period;
-            if ($matches->count() !== 1 || !TermSupport::valid($term) || $action === 'transfer' && $term !== 1) { continue; }
-            try { $retail[$id][$action.':'.$term] = RetailLine::decimal($matches[0]->price); }
+            $row = $matches[0];
+            [$id, $action] = $slugs[$row->slug];
+            $term = (int) $row->billing_period;
+            if ($matches->count() !== 1 || (int) $row->price_count !== 1 || !TermSupport::valid($term) || $action === 'transfer' && $term !== 1) { continue; }
+            try { $retail[$id][$action.':'.$term] = RetailLine::decimal($row->price); }
             catch (\DomainException) { continue; }
         }
         return $retail;

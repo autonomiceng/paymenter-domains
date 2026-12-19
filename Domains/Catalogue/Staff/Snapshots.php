@@ -9,6 +9,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{StaffGrants,TldFacts,TldTerms};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\{Models\Account, Models\Domain, Models\Tld, Money\MoneyDisplay};
 use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
 
@@ -16,25 +17,31 @@ use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
 final class Snapshots
 {
     public function __construct(private readonly CallerPorts $ports,private readonly Clock $clock) {}
-    public function load(Collection $tlds,StaffGrants $grants): array
+    public function load(Collection $tlds,StaffGrants $grants, bool $salesOnly = false): array
     {
-        if($tlds->count()>100){throw new \DomainException('Staff page exceeds 100 rows.');}
+        if($tlds->count()>($salesOnly ? StaffCatalogue::ACCOUNT_BATCH : 100)){throw new \DomainException('Staff page exceeds its row limit.');}
         if($tlds->isEmpty()){return [];}
         $accounts=Account::whereIn('server_id',$tlds->pluck('server_id'))->get()->keyBy('server_id');$queries=[];
         foreach($tlds->groupBy('server_id') as $server=>$rows){$queries[]=new Query(AccountBindings::binding($accounts[$server]),$rows->pluck('tld')->all(),'register');}
-        $loaded=$this->ports->displayBatch($queries, Context::Staff);$offers=[];
-        foreach($queries as $i=>$q){foreach($loaded[$i] as $name=>$offer){$offers[$q->binding->serverId.':'.$name]=$offer;}}
         $policies=DB::table('domains_sales_policies')->whereIn('tld',$tlds->pluck('tld'))->get()->keyBy('tld');
         $sellers=$policies->pluck('server_id','tld');
         $accountNames=[];
         $holders=Domain::whereIn('server_id',$tlds->pluck('server_id'))->whereIn('tld',$tlds->pluck('tld'))->whereNotNull('reservation_name')
             ->selectRaw('server_id,tld,account_fingerprint,count(*) as holders')->groupBy('server_id','tld','account_fingerprint')->get()->keyBy(fn($r)=>$r->server_id.':'.$r->tld.':'.$r->account_fingerprint);
+        $byIdentity = $tlds->keyBy(fn (Tld $t) => $t->server_id.':'.$t->tld);
         $out=[];$pricingOnce=[];$defaultsOnce=[];
-        foreach($tlds as $t){
+        // Reduce each ending to its page row while the offer batch is evaluated. Account summaries
+        // keep just the sales data, so they do not retain hundreds of endings' full offer graphs.
+        $this->ports->displayBatch($queries, Context::Staff, function (AccountBinding $b, string $name, array $offers) use (
+            $byIdentity, $accounts, $policies, $sellers, $holders, $grants, $salesOnly, &$out, &$pricingOnce, &$defaultsOnce, &$accountNames
+        ): void {
+            $t = $byIdentity[$b->serverId.':'.$name];
             [$d,$badDefaults]=$defaultsOnce[$t->server_id]??=self::accountDefaults($accounts[$t->server_id]);
-            $out[$t->id]=$this->row($t,$d,$badDefaults,$offers[$t->server_id.':'.$t->tld]??[],$policies[$t->tld]??null,$sellers,
+            $row=$this->row($t,$d,$badDefaults,$offers,$policies[$t->tld]??null,$sellers,
                 $accounts[$t->server_id]??null,(int)($holders[$t->server_id.':'.$t->tld.':'.$t->account_fingerprint]->holders??0),$accounts[$t->server_id],$grants,$pricingOnce,$accountNames);
-        }
+            $out[$t->id] = $salesOnly ? array_intersect_key($row, array_flip(['selected', 'own', 'acquisition', 'sales'])) : $row;
+        });
+        $out = array_replace(array_fill_keys($tlds->pluck('id')->all(), null), $out);
         return $out;
     }
     private function row(Tld $t,array $d,bool $badDefaults,array $offers,?object $policy,Collection $sellers,?object $queue,int $holders,
