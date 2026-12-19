@@ -27,33 +27,13 @@ $arrive = static function (string $name) use ($registrar, $tick): void {
 };
 $expiry = (new DateTimeImmutable($registrar->transferExpiry))->modify('+1 year')->format('Y-m-d');
 
-$scenario('Paid inbound transfer waits until the customer supplies an auth code', static function () use (
-    $paidTransfer, $submitCode, $arrive, $tick, $outcome, $expiry
+$scenario('Paid inbound transfer waits for the owner code, sends once and reads arrival', static function () use (
+    $paidTransfer, $submitCode, $arrive, $tick, $http, $buyer, $ownerPage, $outcome, $expiry
 ): void {
     [$user, $name, $page] = $paidTransfer('transfer-awaiting-code-placeholder');
     $tick();
     same(['active', 'paid', 0.0, 0, 0, 0, null], $outcome($name), 'Missing code keeps the paid transfer unsent');
-    $submitCode($user, $page);
-    $tick('+16 minutes');
-    $arrive($name);
-    same(['active', 'paid', 0.0, 0, 0, 1, $expiry], $outcome($name), 'The same transfer arrives after code submission');
-});
-
-$scenario('Another customer cannot access the paid transfer code form', static function () use (
-    $paidTransfer, $submitCode, $arrive, $http, $buyer, $tick, $outcome, $expiry
-): void {
-    [$user, $name, $page] = $paidTransfer('transfer-private-code-placeholder');
     $http->asOwner($buyer('unrelated-transfer-owner'))->get($page.'/transfer-code')->assertNotFound();
-    $submitCode($user, $page);
-    $tick('+16 minutes');
-    $arrive($name);
-    same(['active', 'paid', 0.0, 0, 0, 1, $expiry], $outcome($name), 'The rightful owner can complete the same paid transfer');
-});
-
-$scenario('Inbound transfer sends once and reads registrar arrival', static function () use (
-    $paidTransfer, $submitCode, $arrive, $tick, $http, $ownerPage, $outcome, $expiry
-): void {
-    [$user, $name, $page] = $paidTransfer('transfer-accepted-placeholder');
     $submitCode($user, $page);
     $tick('+16 minutes');
     $http->asOwner($user)->get($page.'/transfer-code')->assertOk()->assertDontSee(AcceptanceRegistrar::TRANSFER_CODE);
@@ -87,20 +67,15 @@ $scenario('Registrar rejects an inbound transfer without resubmitting it', stati
     same(['cancelled', 'paid', 13.0, 0, 0, 1, null], $outcome($name), 'Final evidence permits one full credit without resending');
 });
 
-$scenario('An unconfirmed request cannot email the transfer-out code', static function () use (
+$scenario('The registrar emails the transfer-out code only after confirmation', static function () use (
     $holding, $manage, $tick, $outcome, $registrar
 ): void {
-    [$owner, , $name, $page, $expiry] = $holding('unconfirmed-email-placeholder');
+    [$owner, , $name, $page, $expiry] = $holding('confirmed-email-placeholder');
     $manage($owner, $page, 'auth_code_email', [])->assertUnprocessable();
     $tick();
     same(0, $registrar->count('SynchAuthInfo', $name), 'The registrar is never asked to send an unconfirmed code');
     same(['active', 'paid', 0.0, 1, 0, 0, $expiry], $outcome($name), 'Refusal preserves the original holding');
-});
 
-$scenario('Transfer-out auth code is emailed by the registrar', static function () use (
-    $holding, $manage, $tick, $outcome, $registrar
-): void {
-    [$owner, , $name, $page, $expiry] = $holding('confirmed-email-placeholder');
     $manage($owner, $page, 'auth_code_email', ['confirmed' => '1'])->assertRedirect($page)->assertSessionHasNoErrors();
     $tick();
     same(1, $registrar->count('SynchAuthInfo', $name), 'One registrar request to send the code');
