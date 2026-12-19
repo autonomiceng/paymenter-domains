@@ -27,9 +27,9 @@ $assertFamily=static function(?State $expected,?int $queued=null,string $kind='d
    same($expected->label(),trim($node->textContent),$surface.' checks the first read');
    expect($surface==='customer'?substr_count($html,e(\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::INITIAL_READ))===1:$xp->query('//time[@datetime="'.gmdate(DATE_ATOM,$queued).'"]')->length>0,$surface.' shows one queued read');
   }elseif($expected===null){
-   // The family dates its count only when the surface's read time line above the rows does not already say that day.
+   // The family dates its count only when a read time line above the rows (data-read-time) does not already say that day.
    $day=substr((string)(collect($status['rows'])->firstWhere('kind',$kind)['confirmed']['at']??''),0,10);
-   $said=$day!==''&&$xp->query('//*[self::p or self::span][starts-with(normalize-space(.),"Last complete read") or starts-with(normalize-space(.),"Last registrar read") or starts-with(normalize-space(.),"Checked")]//time[starts-with(@datetime,"'.$day.'")]')->length>0;
+   $said=$day!==''&&$xp->query('//*[@data-read-time]//time[starts-with(@datetime,"'.$day.'")]')->length>0;
    expect(preg_match('/^0\b/',trim($node->textContent))===1&&$xp->query('.//time',$node)->length===($said?0:1),$surface.' keeps the complete '.$kind.' count, dated once');
   }else{
    same($expected->label(),trim($node->textContent),$surface.' unread state');

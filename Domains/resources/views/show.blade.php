@@ -48,7 +48,7 @@
 @if ($domain->departureSuspected)<p class="domains-hint">Didn't move this domain? @include('domains::partials.contact-support')</p>@endif
 @include('domains::partials.notices', ['fieldKeys'=>['nameservers','contact','dns','srv','ds','glue']])
 @if ($notice)<x-domains::customer.notice :tone="$notice['tone']" :action="$notice['action']">{{ $notice['text'] }}
-@foreach ($noticeTimes as $label => $time)<span class="domains-sub">{{ $label }} @include('domains::components.panel.fact',['fact'=>$time])</span>@endforeach
+@foreach ($noticeTimes as $label => $time)<span class="domains-sub" @if ($label === 'Last complete read') data-read-time @endif>{{ $label }} @include('domains::components.panel.fact',['fact'=>$time])</span>@endforeach
 </x-domains::customer.notice>@endif
 <x-domains::customer.split>
 {{-- Renewal leads the settings section, as in the approved customer layout. --}}
@@ -90,7 +90,7 @@
 @if ($loop->first)
 @if (($recordFamilies ?? null) && $recordFamilies['stale'] && !($recordFamilies['initial_read_pending'] ?? false) && !$readHeld && !$unreadRows)<p class="domains-hint">Waiting for a registrar update.</p>@endif
 @if (($recordFamilies ?? null) && !$readHeld)@include('domains::partials.record-read-note', ['recordFamilies' => $recordFamilies])@endif
-@if ($shownReads[1])<p class="domains-hint">Checked @include('domains::partials.moment', ['at' => $readAt, 'dateOnly' => true, 'suffix' => '.'])</p>@endif
+@if ($shownReads[1])<p class="domains-hint" data-read-time>Checked @include('domains::partials.moment', ['at' => $readAt, 'dateOnly' => true, 'suffix' => '.'])</p>@endif
 @endif
 </x-slot:head>
 @if ($title === 'Ownership and transfer' && ($transferHeld = collect($domain->management)->first(fn($section) => isset($section['transferHeld']))))
