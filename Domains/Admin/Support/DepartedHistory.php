@@ -43,6 +43,14 @@ final class DepartedHistory
         }
         return [];
     }
+    /** Use the issued renewal line, as confirmation does. The invoice total includes the cancellation adjustment. */
+    public static function unpaidRenewal(Domain $d, array $outcome): string
+    {
+        $renewal = is_int($outcome['operation_id'] ?? null)
+            ? $d->operations()->where('action', 'renew')->where('invoice_id', $outcome['invoice_id'])->find($outcome['operation_id']) : null;
+        try { $amount = $renewal?->amount; } catch (\DomainException) { $amount = null; }
+        return 'unpaid renewal'.($amount === null ? '' : ', '.MoneyDisplay::charge($amount)).'.';
+    }
     /** @param array $entry the confirmation's staff_holdings entry @return list<array> newest first by __order */
     public static function rows(Domain $d, array $entry, ?\DateTimeImmutable $at, string $by): array
     {
@@ -60,9 +68,7 @@ final class DepartedHistory
                 $rows[] = ['event' => $name.' cancelled', 'sub' => self::CANCELLED.' Paid renewal, never sent to the registrar.', 'status' => ['label' => 'Cancelled', 'tone' => 'gray'], 'by' => 'System'];
                 $credits[] = ['event' => 'Added to account credit', 'sub' => MoneyDisplay::charge((int) ($outcome['credit_minor'] ?? 0)).' from '.$name.'.', 'status' => $done, 'by' => 'System'];
             } else {
-                $invoice = \App\Models\Invoice::find($outcome['invoice_id']);
-                $total = $invoice ? MoneyDisplay::charge((string) $invoice->total, $invoice->currency_code) : '';
-                $rows[] = ['event' => $name.' cancelled', 'sub' => self::CANCELLED.' Unpaid renewal'.($total !== '' ? ', '.$total : '').'.', 'status' => ['label' => 'Cancelled', 'tone' => 'gray'], 'by' => 'System'];
+                $rows[] = ['event' => $name.' cancelled', 'sub' => self::CANCELLED.' '.ucfirst(self::unpaidRenewal($d, $outcome)), 'status' => ['label' => 'Cancelled', 'tone' => 'gray'], 'by' => 'System'];
             }
         }
         $rows = [...$rows, ...$credits, ['event' => 'Name released', 'sub' => 'The name is available to order.', 'status' => $done, 'by' => 'System']];

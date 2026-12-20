@@ -326,6 +326,11 @@ final readonly class OwnedDomains
                 $wanted=array_keys($section['actions']);
                 $section['actions']=array_intersect_key($section['actions'],array_flip($allowed));
                 if (DepartureChecks::suspected($d)&&($key==='ds'||in_array($key,DepartureChecks::REGISTRAR,true))) { $section['departurePaused']=true;continue; }
+                // Keep the saved records for copying when registrar DNS no longer serves them.
+                if (in_array($key, ['dns', 'srv'], true) && DepartureChecks::dnsStopped($d) !== null) {
+                    $section['unavailable']=true;
+                    continue;
+                }
                 if (isset($transferHeld[$key])) { $section['transferHeld']=$transferHeld[$key]; continue; }
                 if ($section['actions'] || isset($progressBySetting[ManagementProgress::setting($key)])) { continue; }
                 $supported=$caps!==null&&collect($wanted)->contains(fn($action)=>$caps->get(DomainManagement::capability($action))->support===Support::Supported);

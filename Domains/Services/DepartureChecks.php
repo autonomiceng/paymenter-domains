@@ -47,6 +47,9 @@ final class DepartureChecks
     { return ['state'=>$now>=($d->observation['departure_check']['at']??$now)+172800?'delayed':'needs_review','expiry'=>$d->provider_expires_at?->format('Y-m-d')]; }
     public static function dnsNote(Domain $d): ?string
     {
+        if (self::dnsStopped($d) !== null) {
+            return 'DNS service here ended when the domain transferred. Set up DNS at your new host.';
+        }
         return match(self::dnsCase($d)){
             'registrar'=>"This domain uses our registrar's DNS. Its records stop when the transfer completes, so set up DNS at your new host first.",
             default=>null};

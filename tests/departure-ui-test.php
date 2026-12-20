@@ -33,8 +33,13 @@ foreach($controls as $button){
     $check($button->getAttribute('type')==='button','Paused controls cannot submit a form');
     $check($dom->getElementById($button->getAttribute('aria-describedby'))!==null,'Paused controls name their reason');
 }
-// DNS stays editable while suspected, so the customer keeps the record values they would copy to a new host.
-$check($dom->querySelector('table.domains-dns-inventory')!==null,'The suspected customer page keeps its DNS records table');
+// The registry lists another registrar. The owner can copy the old records but can't edit them here.
+$check(str_contains((string)$dom->querySelector('#dns [data-read-only]')?->textContent,'exact  TXT'),'The customer keeps the saved DNS value for copying');
+$check(str_contains((string)$dom->getElementById('srv')?->textContent,'sip.example.com'),'The customer keeps the saved SRV target for copying');
+foreach(['dns','srv'] as $kind){
+    $edit=$dom->querySelector('#'.$kind.' button[aria-disabled="true"][aria-describedby]');
+    $check($edit && $dom->getElementById($edit->getAttribute('aria-describedby')) && !$dom->querySelector('#'.$kind.' form, #'.$kind.' [data-dialog-open]'),'The stopped '.$kind.' editor gives its reason without an active form');
+}
 $check($dom->getElementById('glue')!==null,'The suspected customer page keeps its Glue records row');
 // The staff head says where and when the absence was read; Registration dates the absence read.
 $staffDom=Dom\HTMLDocument::createFromString('<!doctype html><meta charset="utf-8">'.$page->html(),LIBXML_NOERROR);
@@ -136,6 +141,12 @@ $clock->instant=$clock->now()->modify('+61 seconds');
 $job()->failed(null);
 $check($readDates($staffPage())===[[$absenceAt],[$clock->now()->getTimestamp(),$answerAt]],
     'A later manual failure keeps the retained recheck date');
+// An editor opened before the registry answer cannot queue a change afterwards.
+$count=$d->operations()->count();
+$input=['records'=>[['name'=>'@','type'=>'A','address'=>'8.8.8.8']],'preimage_digest'=>$domain->management['dns']['digest']];
+try{$management->request($user,$d->id,'dns',$input,hash('sha256','transferred-dns'),$driver);expect(false,'A transferred DNS change was admitted');}
+catch(DomainException $error){same(DepartureChecks::dnsStopped($d->fresh()),$error->getMessage(),'A stale save is refused for the registry change');}
+same($count,$d->operations()->count(),'The stale save queues no registrar request');
 // Phase B, registrar DNS: when the registry lists another registrar nothing serves the records, so Edit and Edit SRV are
 // muted by the row's own reason. While it lists ours the row has no such reason: Edit stays paused only because the
 // sealed renewal is still open, as every registrar change waits for it. The review itself does not pause DNS.

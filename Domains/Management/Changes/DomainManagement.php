@@ -214,6 +214,9 @@ final class DomainManagement
     {
         $d = $l['domain']; $b = AccountBindings::binding($l['account']);
         if(DepartureChecks::suspected($d)&&in_array($action,DepartureChecks::REGISTRAR,true)){throw new \DomainException(DepartureChecks::PAUSED);}
+        if (in_array($action, ['dns', 'srv'], true) && ($stopped = DepartureChecks::dnsStopped($d)) !== null) {
+            throw new \DomainException($stopped);
+        }
         if($this->localCheck&&($this->localCheck)($b)!==true){throw new ManagementDeferred('Management acceptance required.');}
         $driver->requireChange($b, $action, $correction !== null);
         if(in_array($action,['privacy_purchase','privacy_renew'],true)){
