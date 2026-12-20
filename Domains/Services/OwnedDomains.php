@@ -260,7 +260,13 @@ final readonly class OwnedDomains
             $labels=['glue'=>'Glue records','nameservers'=>'Nameservers','contacts'=>'Contacts','lock'=>'Transfer lock','privacy'=>'WHOIS privacy','auto_renew_off'=>'Renewal settings','auth_code_email'=>'Auth code'];
             if ($d->registrar_key==='enom') { $labels+=['dns'=>'DNS records','srv'=>'SRV records','ds'=>'DNSSEC']; }
             if ($d->registrar_key==='namesilo') { $labels+=['dns'=>'DNS records']; }
+            $dnsStopped=DepartureChecks::dnsStopped($d)!==null;
             foreach ($labels as $cap=>$label) {
+                // Even without an editor or an active registrar connection, keep the saved records for copying.
+                if ($dnsStopped && in_array($cap,['dns','srv'],true)) {
+                    $management[$cap]=['label'=>$label,'unavailable'=>true];
+                    continue;
+                }
                 $supported=self::supported($d,$caps,$cap);
                 if ($policy!==null && ($cap!=='contacts'||$contacts!==null) && $supported && !RenewalStop::blocksExisting($renewalState) && !($policy['automatic_spend_paused']??false)) { $management[$cap]=['label'=>$label]; }
             }
@@ -307,6 +313,7 @@ final readonly class OwnedDomains
         try { if($service?->currency_code==='USD'){$price=MoneyDisplay::charge(HolderPricing::shown($d,$service,$this->clock->now()));} } catch(\Throwable){}
         foreach ($management as $key=>&$section) {
             $section['url']=route('domains.domains.manage',[$d->id,$key]); $section['actions']=[];
+            if (!empty($section['unavailable'])) { continue; }
             $intents=match($key) { 'contacts'=>['contacts'],
                 'ds'=>['ds_add','ds_delete'],'glue'=>['glue_add','glue_update','glue_delete'],
                 'privacy'=>['privacy_enable','privacy_disable',...(!$section['free']&&$section['price']?['privacy_purchase','privacy_renew']:[])],default=>[$key] };
@@ -326,13 +333,8 @@ final readonly class OwnedDomains
                 $wanted=array_keys($section['actions']);
                 $section['actions']=array_intersect_key($section['actions'],array_flip($allowed));
                 if (DepartureChecks::suspected($d)&&($key==='ds'||in_array($key,DepartureChecks::REGISTRAR,true))) { $section['departurePaused']=true;continue; }
-                // Keep the saved records for copying when registrar DNS no longer serves them.
-                if (in_array($key, ['dns', 'srv'], true) && DepartureChecks::dnsStopped($d) !== null) {
-                    $section['unavailable']=true;
-                    continue;
-                }
                 if (isset($transferHeld[$key])) { $section['transferHeld']=$transferHeld[$key]; continue; }
-                if ($section['actions'] || isset($progressBySetting[ManagementProgress::setting($key)])) { continue; }
+                if (!empty($section['unavailable']) || $section['actions'] || isset($progressBySetting[ManagementProgress::setting($key)])) { continue; }
                 $supported=$caps!==null&&collect($wanted)->contains(fn($action)=>$caps->get(DomainManagement::capability($action))->support===Support::Supported);
                 if ($busyLabel!==null && $supported) { $section['waiting']='Opens when the '.$busyLabel.' change finishes.'; } else { unset($management[$key]); }
             } unset($section);
