@@ -45,9 +45,13 @@
 </x-domains::customer.split>
 @include('domains::partials.client-script')
 @else
-<x-domains::customer.head :title="$domain->name" :demo="$domain->demo" :test="$domain->testEnvironment" :store="$storeMode ?? false" :crumbs="[['Domains', route('domains.domains.index')], [$domain->name, null]]" :state="$state">
+<x-domains::customer.head :title="$domain->name" :demo="$domain->demo" :test="$domain->testEnvironment" :store="$storeMode ?? false" :crumbs="[['Domains', route('domains.domains.index')], [$domain->name, null]]">
+@if ($state)
+<x-slot:state><div class="domains-row">{{ $state }}
 @if (!$domain->departureSuspected && view()->exists('components.domain-actions'))
-<x-slot:actions><x-dynamic-component component="domain-actions" :domain="$domain->name" /></x-slot:actions>
+<x-dynamic-component component="domain-actions" :domain="$domain->name" />
+@endif
+</div></x-slot:state>
 @endif
 </x-domains::customer.head>
 @if ($domain->departureSuspected)<p class="domains-hint">Didn't move this domain? @include('domains::partials.contact-support')</p>@endif
