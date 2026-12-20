@@ -179,8 +179,8 @@ $accountPage=Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domai
     ->assertSeeInOrder(['Sales','Renewals','On','DNS, nameservers and contacts','On'])->assertSee(['Live account ID',$binding->fingerprint])->assertDontSee('LIVE-SECRET-TOKEN');
 $accountHtml=new DOMDocument();@$accountHtml->loadHTML($accountPage->html());
 $copy=(new DOMXPath($accountHtml))->query('//*[@data-copy and normalize-space(.)="Copy"]')->item(0);
-same($binding->fingerprint,$copy?->getAttribute('data-copy'),'Copy uses the displayed Live account ID');
-same('window.navigator.clipboard.writeText($el.dataset.copy)',$copy->getAttribute('x-on:click'),'The complete clipboard call survives HTML parsing');
+expect($binding->fingerprint===$copy?->getAttribute('data-copy'),'Copy uses the displayed Live account ID');
+expect('window.navigator.clipboard.writeText($el.dataset.copy)'===$copy?->getAttribute('x-on:click'),'The complete clipboard call survives HTML parsing');
 $user=commerceUser();$user->update(['email'=>'live-owner@example.com']);
 foreach(['address'=>'1 Synthetic Street','city'=>'Seattle','state'=>'WA','zip'=>'98101','country'=>'US','phone'=>'(206) 555-0100'] as $key=>$value){$user->properties()->create(['key'=>$key,'name'=>$key,'value'=>$value]);}
 $write('publish',[],$tld->id);$product=app(NativeCatalogue::class)->product($tld,'register');$worker=app(RuntimeWork::class);
