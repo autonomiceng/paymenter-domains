@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Presentation\TermChoice;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\StorefrontController;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CartAdmission, CartLines, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CartAdmission, CartLines, PricingRule, Storefront};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 require dirname(__DIR__).'/Domains/routes/web.php';
 extract(commerceFixture(true)); $clock ??= new FakeClock($now); app()->instance(Clock::class, $clock);
@@ -59,8 +59,13 @@ $refresh = static function ($response) use ($controller, $request, $check): DOMX
 };
 $first = placeholderComFixtureName('first-placeholder.com'); $second = placeholderComFixtureName('second-placeholder.com');
 $oldTotal = $quote(3);
+same(['domain' => $first, CartAdmission::QUOTED_TOTAL => $oldTotal], Storefront::registrationConfig($first, $oldTotal),
+    'A host checkout passes the same domain and checked cents to native cart admission');
 $publish('50.00');
 $calls = $reads->calls;
+$order($first, '3', ['quoted_total' => (int) $quote(3)]);
+same([0, $calls, CartAdmission::QUOTE_CHANGED], [$cart->items()->count(), $reads->calls, $session->get('domains_notice')],
+    'A non-string quote is refused even if it contains the current number of cents');
 $stale = $order($first, '3', ['quoted_total' => $oldTotal]);
 same(0, $cart->items()->count(), 'Publishing a new price before Add leaves the cart intact');
 same($calls, $reads->calls, 'A stale Add stops before checking the registrar');

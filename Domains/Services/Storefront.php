@@ -418,6 +418,12 @@ class Storefront
         return $offers;
     }
 
+    /** Native cart input for a registration. Pass the cents shown at Check so admission can reject a changed quote. */
+    public static function registrationConfig(string $domain, string $quotedCents): array
+    {
+        return ['domain' => $domain, CartAdmission::QUOTED_TOTAL => $quotedCents];
+    }
+
     /** Server-only resolution; links and forms never carry native identities. Cart admission rechecks independently. */
     public function offer(string $ending, string $action, int $term): array
     {

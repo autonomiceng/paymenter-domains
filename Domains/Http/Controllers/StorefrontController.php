@@ -226,8 +226,9 @@ final class StorefrontController extends Controller
         if($cart->exists && $cart->user_id!==null && (int)$cart->user_id!==(int)\Illuminate\Support\Facades\Auth::id()){
             request()->cookies->remove('cart');
         }
-        $config = ['domain' => $name];
-        if ($action === 'register') { $config[CartAdmission::QUOTED_TOTAL] = $quotedTotal ?? ''; }
+        $config = $action === 'register'
+            ? Storefront::registrationConfig($name, is_string($quotedTotal) ? $quotedTotal : '')
+            : ['domain' => $name];
         return \App\Classes\Cart::add($offer['product'], $offer['plan'], [], $config, 1, $replace);
     }
 
