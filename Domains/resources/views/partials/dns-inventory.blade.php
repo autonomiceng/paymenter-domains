@@ -14,7 +14,7 @@ $mixed=count(array_filter($inventory,$readOnly))>0 && count(array_filter($invent
 <tr @if ($readOnly($record)) data-read-only @endif>
     <td data-label="Host" class="domains-mono"><span>{!! str_replace('.', '.<wbr>', e($record['name'] ?? '@')) !!}</span></td>
     <td data-label="Type">{{ $record['type'] }}</td>
-    <td data-label="Value" class="domains-cell-wide domains-mono"><span>{!! str_replace(['.', ':'], ['.<wbr>', ':<wbr>'], e($record['address'])) !!}
+    <td data-label="Value" class="domains-cell-wide domains-mono"><span>@if ($record['type'] === 'TXT')<span class="domains-dns-txt">{{ $record['address'] }}</span>@else{!! str_replace(['.', ':'], ['.<wbr>', ':<wbr>'], e($record['address'])) !!}@endif
         @if ($record['type']==='MX' && isset($record['mx_pref']) && $readOnly($record))<span class="domains-sub">MX priority {{ $record['mx_pref'] }}</span>@endif
         @if ($mixed && $readOnly($record))<span class="domains-sub">Read-only</span>@endif</span></td>
     @if ($reportsTtl)<td data-label="TTL" class="domains-nowrap">{{ $record['ttl'] ?? 'Not reported' }}</td>@endif
