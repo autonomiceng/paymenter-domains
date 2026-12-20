@@ -35,6 +35,14 @@ foreach (['com', 'test'] as $ending) {
     $answers[$offer['domain']] = view('domains::partials.result', ['result' => $offer])->render();
     $answers['tile:'.$offer['domain']] = ['status' => 'available', 'html' => view('domains::partials.result', ['result' => $offer, 'tile' => true])->render()];
 }
+$replace = ['name' => 'example.com', 'id' => 41, 'term' => 1, 'price' => '$10.99', 'compare' => 1099,
+    'facts' => storefrontTermFacts([1 => '10.99'])];
+$offers = [[...$typed, 'facts' => storefrontTermFacts([1 => '1.99', 2 => '12.98', 3 => '23.97'])], $suggested[0]];
+$replacement = [...$registration, 'replace' => $replace, 'results' => array_slice($registration['results'], 0, 2)];
+writeRenderArtifact($out.'/replace.html', view('domains::search', $replacement)->render());
+foreach ($offers as $index => $offer) {
+    $answers['replace:'.$offer['domain']] = view('domains::partials.result', ['replace' => $replace, 'result' => $offer, 'tile' => $index > 0])->render();
+}
 writeRenderArtifact($out.'/registration-results.json', json_encode($answers, JSON_THROW_ON_ERROR));
 $cases = [
     'partials.client-script' => [],

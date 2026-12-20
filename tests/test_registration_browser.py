@@ -62,6 +62,7 @@ const localUrl = path => new URL(path, localOrigin).href;
         };
         const pages = new Map([
             [localUrl('/'), 'search'],
+            [localUrl('/replace'), 'replace'],
             [localUrl('/checkout'), 'checkout'],
             [localUrl('/checkout-us'), 'checkout-us'],
             [localUrl('/transfer-quote'), 'transfer-quote'],
@@ -95,12 +96,12 @@ const localUrl = path => new URL(path, localOrigin).href;
             if (method === 'POST' && url.href === orderUrl) return route.fulfill({status: 204});
             if (method !== 'POST' || url.href !== checkUrl) return refuse('Unexpected method or destination');
             // One request answers every row of a search; an expired session refuses the whole request.
-            const {names} = request.postDataJSON();
+            const {names, replace} = request.postDataJSON();
             if (expired && names.some(row => row.domain === 'retry.test')) return route.fulfill({status: 419});
             return route.fulfill({json: {rows: names.map(({domain, tile}) => {
                 if (domain === 'example.net' && !tile && retryCount++ === 0) return {status: 'error', message: 'Couldn’t check this name.'};
                 if (domain === 'retry.test' && suggestionFailures++ === 0) return {status: 'error', message: 'Couldn’t check this name.'};
-                const answer = answers[(tile ? 'tile:' : '') + domain];
+                const answer = answers[(replace === '41' ? 'replace:' : tile ? 'tile:' : '') + domain];
                 assert.ok(answer, 'Lookup asks for a rendered name: ' + domain);
                 return typeof answer === 'string' ? {status: 'available', html: answer} : answer;
             })}});
@@ -150,6 +151,24 @@ const localUrl = path => new URL(path, localOrigin).href;
         assert.equal(await name.inputValue(), 'example.net', 'A sold ending other than the first stays in the field');
         assert.equal(await page.getByRole('status').filter({hasText: '.invalid'}).count(), 0);
         console.log('Registration retry, chosen term, available-only suggestions, suggestion retry and native form submission passed.');
+
+        await page.goto(localUrl('/replace'));
+        const term = page.getByRole('combobox', {name: 'Registration term'});
+        const replaceNet = page.getByRole('button', {name: 'Replace example.com with example.net'});
+        const replaceOrg = page.getByRole('button', {name: 'Replace example.com with example.org'});
+        const net = page.getByRole('listitem').filter({has: replaceNet});
+        await replaceNet.waitFor();
+        assert.match(await net.innerText(), /\$9 off[\s\S]*\$1\.99[\s\S]*−\$9\.00/);
+        await term.selectOption('2');
+        assert.equal(await replaceOrg.isDisabled(), true, 'A name without the selected term cannot be ordered');
+        assert.match(await net.innerText(), /\$9 off[\s\S]*\$12\.98[\s\S]*\+\$1\.99/);
+        await term.selectOption('1');
+        assert.equal(await replaceOrg.isEnabled(), true);
+        await term.selectOption('3');
+        submitted = page.waitForRequest(request => request.method() === 'POST' && request.url() === orderUrl);
+        await replaceNet.click();
+        assert.deepEqual(await fields(submitted), ['example.net', '3', '2397'], 'The new registration uses the displayed quote');
+        assert.equal(new URLSearchParams((await submitted).postData()).get('replace'), '41', 'Replacement retains its cart line');
 
         expired = true;
         await page.goto(localUrl('/'));
