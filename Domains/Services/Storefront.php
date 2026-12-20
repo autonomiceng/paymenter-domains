@@ -375,6 +375,7 @@ class Storefront
             'transfer_pending_delete' => 'This domain is pending deletion. Contact your current registrar about recovery before transferring it.',
             'transfer_maximum_term' => 'A transfer would exceed this domain’s maximum registration term.',
             'premium', 'premium_name' => 'We don’t offer transfers for premium domains.',
+            'registrar_read_failed' => 'The registrar didn’t confirm whether this domain can transfer. Try again in a few minutes.',
             default => 'We couldn’t check this transfer right now. Try again in a few minutes.',
         };
         if ($registrarLocked && in_array($reason, ['transfer_creation_lock', 'transfer_previous_lock'], true)) { $message .= ' Unlock this domain at your current registrar before transferring it.'; }
