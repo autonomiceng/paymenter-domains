@@ -6,13 +6,14 @@
 .domains .domains-price-filter .domains-input { width: min(18rem, 100%); }
 .domains.domains-registration [data-register-results], .domains.domains-registration [data-register-none] { margin-top: 1.5rem; }
 .domains .domains-register-results {
-    container-type: inline-size; border-radius: .5rem;
+    container: registration / inline-size; border-radius: .5rem;
     --register-columns: fit-content(60%) minmax(6.5rem, 1fr) 7rem 13rem 9.5rem;
 }
 /* A checked transfer already carries its price. Restore the preview while editing or retrying. */
 .domains form:has(+ [data-mode="transfer"]:not([hidden]) [data-state="transferable"]) .domains-endings { display: none; }
 .domains .domains-register-results[data-mode="transfer"] {
-    --register-columns: fit-content(50%) minmax(7rem, 1fr) max-content max-content 9.5rem;
+    container-name: transfer;
+    --register-columns: fit-content(50%) minmax(7rem, 1fr) max-content max-content minmax(6.5rem, 9.5rem);
 }
 .domains .domains-register-results :is(.domains-register-columns, .domains-result) {
     display: grid; grid-template-columns: var(--register-columns); gap: .375rem 1rem; padding-inline: 1.25rem;
@@ -29,7 +30,7 @@
 .domains .domains-register-results .domains-result:has(.domains-btn--primary) { background: color-mix(in srgb, var(--e-bg) 40%, transparent); }
 .domains .domains-register-results .domains-result__name { grid-area: name; font-family: var(--e-mono); font-weight: 400; letter-spacing: 0; }
 .domains .domains-register-results .domains-result__name .domains-tld { color: inherit; font-weight: 700; }
-.domains .domains-register-results .domains-result__status { grid-area: status; }
+.domains .domains-register-results .domains-result__status { grid-area: status; justify-self: start; }
 .domains .domains-register-results .domains-result__price { grid-area: total; justify-self: end; white-space: nowrap; }
 .domains .domains-saving--default {
     display: inline-block; padding: .0625rem .4375rem; border-radius: .25rem; white-space: nowrap;
@@ -40,18 +41,26 @@
 .domains .domains-result:has(.domains-term-menu:open) .domains-result__price .domains-saving { visibility: hidden; }
 .domains .domains-register-results .domains-result__action { grid-area: action; justify-content: stretch; width: 100%; min-width: 0; }
 .domains .domains-register-results .domains-result__action:not(:has(> *)) { display: none; }
-.domains .domains-register-results .domains-result:has(.domains-register-years) { row-gap: 0; }
 .domains .domains-register-years { grid-area: years; }
 @container (width > 55rem) {
     .domains .domains-register-results [data-state="in_cart"]:not(:has(.domains-result__action > *)) .domains-result__status { grid-area: action; justify-self: center; }
 }
-@container (width <= 55rem) {
+/* The transfer term is fixed, so its row fits well below the registration menu breakpoint. */
+@container transfer (width <= 37rem) {
+    .domains .domains-register-results .domains-result {
+        display: flex; flex-wrap: wrap; gap: .75rem; padding-inline: 1rem;
+    }
+    .domains .domains-register-results .domains-result__name { flex: 0 0 auto; max-width: 100%; }
+    .domains .domains-register-results .domains-register-years { flex: 1 0 calc(100% - 7rem); }
+    .domains .domains-register-results .domains-result__note { width: 100%; }
+}
+@container registration (width <= 55rem) {
     .domains .domains-register-results .domains-register-columns { display: none; }
     .domains .domains-register-results .domains-result {
         grid-template: "name name" "status action" "total total" / minmax(0, 1fr) minmax(0, 1fr);
     }
     .domains .domains-register-results .domains-result:has(.domains-register-years) {
-        display: flex; flex-wrap: wrap; align-items: center; column-gap: .75rem;
+        display: flex; flex-wrap: wrap; align-items: center; gap: 0 .75rem;
     }
     .domains .domains-register-results :is(.domains-result__name, .domains-result__status, .domains-result__note) { width: 100%; }
     .domains .domains-register-results .domains-result:has(.domains-register-years) > :not(.domains-result__name, .domains-result__note) { margin-top: .75rem; }
