@@ -94,7 +94,7 @@ final readonly class OwnerActionController
         $nonce=FormKeys::verify($request,$context); FormKeys::consume($request,$context);
         // A saved editor can predate the transfer. Refuse before even asking for a removal confirmation.
         if (in_array($action,['dns','srv'],true) && DepartureChecks::dnsStopped($owned)!==null) {
-            return $this->failed($request,$domain,$action,['owner_action'=>DepartureChecks::DNS_STOPPED]);
+            return $this->failed($request,$domain,$action,['owner_action'=>DepartureChecks::DNS_SAVE_STOPPED]);
         }
         try { $work($nonce); return redirect()->route('domains.domains.show',$domain)->with('domains_status',$message); }
         catch (OwnerConfirmRequired|OwnerFormValidation $error) {

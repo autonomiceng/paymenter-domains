@@ -168,7 +168,7 @@ Illuminate\Support\Facades\Auth::setUser($user);
 foreach([$input,$remove] as $i=>$draft){
     $session->forget('errors');
     $response=$controller->manage($post('dns',$draft),$d->id,'dns');
-    $check($response->isRedirect(route('domains.domains.show',$d->id)) && $session->get('errors')?->first('owner_action')===$domain->dnsNotice,'Stale DNS form '.$i.' returns the transfer guidance');
+    $check($response->isRedirect(route('domains.domains.show',$d->id)) && $session->get('errors')?->first('owner_action')===\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::DNS_SAVE_STOPPED,'Stale DNS form '.$i.' returns the transfer guidance');
 }
 Illuminate\Support\Facades\Auth::setUser($actor);
 same($count,$d->operations()->count(),'The stale save queues no registrar request');
