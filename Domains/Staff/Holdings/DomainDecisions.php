@@ -329,10 +329,12 @@ final class DomainDecisions
         $read??=ReadStates::read($d); return $read->nextCheck===null?null:$read;
     }
     public const ADD_CONTACTS='Add them with Edit';
-    /** While changes are on hold, Contacts' Missing says what comes before Edit, not just Edit. */
+    /** Keep the existing contact details. Hide the Edit hint unless there is a specific prerequisite. */
     public static function whileHeld(array $facts, ?string $first): array
     {
-        if (($facts['Contacts']['sub']??null)===self::ADD_CONTACTS) { $facts['Contacts']['sub']=($first??'Wait until changes are back on').', then add them with Edit.'; }
+        if (($facts['Contacts']['sub']??null)===self::ADD_CONTACTS) {
+            $facts['Contacts']['sub']=$first===null?null:$first.', then add them with Edit.';
+        }
         return $facts;
     }
     private const ORDERS_PAUSED='orders paused';

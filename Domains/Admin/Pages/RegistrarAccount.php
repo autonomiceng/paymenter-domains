@@ -222,7 +222,9 @@ class RegistrarAccount extends DetailPage
         if ($a->registrar_key === 'enom' && $a->environment === 'live') {
             try { $fingerprint = AccountBindings::binding($a)->fingerprint; } catch (\Throwable) { $fingerprint = null; }
             // Operators copy it into domains.enom_live.accounts (release-runbook.md).
-            $copy = $fingerprint === null ? [] : [Action::make('copy_live_account_id')->label('Copy')->link()->size('sm')->alpineClickHandler('window.navigator.clipboard.writeText('.json_encode($fingerprint).')')];
+            $copy = $fingerprint === null ? [] : [Action::make('copy_live_account_id')->label('Copy')->link()->size('sm')
+                ->extraAttributes(['data-copy' => e($fingerprint)])
+                ->alpineClickHandler('window.navigator.clipboard.writeText($el.dataset.copy)')];
             $rows[] = [...self::fact('Live account ID', $fingerprint, $fingerprint === null ? "Saved credentials can't be read. Use More, then Edit API credentials." : null), 'mono' => true, 'buttons' => $copy];
         }
         return $rows;
