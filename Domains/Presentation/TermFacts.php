@@ -35,6 +35,23 @@ final class TermFacts implements \JsonSerializable
     public function years(): array
     { return array_keys($this->totals); }
 
+    /** One saving for the whole registration. Only compare actual registration offers, never a renewal rate. */
+    public function registrationSaving(): ?int
+    { return $this->register ? self::savingForTotals($this->totals) : null; }
+
+    /** @param array<int, int> $totals registration quotes in cents, keyed by years */
+    public static function savingForTotals(array $totals): ?int
+    {
+        if (!isset($totals[1], $totals[2])) { return null; }
+        $first = $totals[1];
+        $increment = $totals[2] - $first;
+        if ($first <= 0 || $increment <= $first) { return null; }
+        foreach ($totals as $years => $total) {
+            if ($total !== $first + ($years - 1) * $increment) { return null; }
+        }
+        return $increment - $first;
+    }
+
     /** The line's own term while it is on sale, else the shortest one that is. */
     public function pick(?int $years): int
     { return $years !== null && isset($this->totals[$years]) ? $years : array_key_first($this->totals); }

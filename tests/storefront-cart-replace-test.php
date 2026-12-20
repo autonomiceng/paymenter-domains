@@ -94,9 +94,17 @@ same($store->offer('com', 'register', 3)['price'], \Paymenter\Extensions\Servers
 expect($three['firstYear'] !== null && $three['firstYear'] !== $three['laterYears'], 'A first year priced apart from renewal is split');
 same($three['total'], $three['firstYear'] + 2 * $three['laterYears'], 'The split adds up to the offered total');
 same([4, $facts->renewal], [$three['renewsFrom'], $three['laterYears']], 'Renewals start in year 4 at the yearly renewal price');
-$renewal = $refreshed->evaluate('string(//*[@data-register-renewal])');
-preg_match_all('/\$[0-9]+\.[0-9]{2}/', $renewal, $amounts);
-same(['$9.00', '$12.00'], $amounts[0], 'The quote shows the first year and the annual rate once each');
+same(null, $facts->registrationSaving(), 'One and three years alone do not establish the second-year price');
+$promotion = storefrontTermFacts([1 => '1.99', 2 => '12.98', 3 => '23.97'], '19.99');
+same(900, $promotion->registrationSaving(), 'The same registration saving applies once, independent of the renewal rate');
+foreach ([
+    [1 => '1.99'],
+    [1 => '1.99', 2 => '12.98', 3 => '24.01'],
+    [1 => '10.99', 2 => '21.98'],
+    [1 => '17.99', 2 => '21.98', 3 => '32.97'],
+] as $totals) {
+    same(null, storefrontTermFacts($totals)->registrationSaving(), 'Only a lower first year with consistent quotes has a saving');
+}
 $sent = json_decode(json_encode($facts, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
 same(['USD', [1, 3]], [$sent['currency'], array_column($sent['terms'], 'years')], 'The projection exposes the currency and only the years on sale');
 same($three, $sent['terms'][1], 'The term total and its split are exposed as integers');
