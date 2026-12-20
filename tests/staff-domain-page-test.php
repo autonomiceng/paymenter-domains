@@ -50,7 +50,7 @@ $liveManagement=StaffSettingsReview::permission('live_management');
 foreach ([[],[$testManagement],[Staff::POLICY,$liveManagement]] as $extra) {
     Auth::setUser(staffUser([...$manager,...$extra]));
     $restricted=DomainEditActions::held($active,DomainManagement::SWITCH_OFF);
-    expect(is_string($restricted['note'])&&str_contains($restricted['held'],'Ask staff')&&str_contains($restricted['first'],'Ask staff'),
+    expect(is_string($restricted['note'])&&str_contains($restricted['held'],'Ask staff')&&$restricted['first']===null,
         'An editor without this account’s settings rights is sent to other staff, not the switch');
 }
 Auth::setUser(staffUser([...$manager,Staff::POLICY,$testManagement]));
@@ -83,7 +83,7 @@ same(['text'=>'Not sent. Nothing changed at the registrar.','request'=>null,'wai
 expect(!isset(DomainDecisions::withProgress($rows,['contacts'=>['pending'=>false,'text'=>'Replaced by your latest choice.','replaced'=>true]])['Contacts']['progress']),'A replaced change says nothing to staff');
 // A Missing row never points at a blocked button: it says what comes first, and the blocked button keeps its real label.
 $noContacts=['Contacts'=>['value'=>null,'sub'=>DomainDecisions::ADD_CONTACTS]];
-same('DNS, nameservers and contacts are Off. Turn them on, then add them with Edit.',DomainDecisions::whileHeld($noContacts,$switch['first'])['Contacts']['sub'],'Contacts names the Off switch before Edit');
+same(null,DomainDecisions::whileHeld($noContacts,$switch['first'])['Contacts']['sub'],'Missing contacts do not repeat the account notice or suggest a disabled editor');
 same($rows,DomainDecisions::whileHeld($rows,$switch['first']),'Contacts on file keep their email');
 same(['Change','Turn off','Turn on','Change','Edit'],[ViewDomain::blockedLabel('Transfer lock',['value'=>null]),ViewDomain::blockedLabel('Transfer lock',['value'=>'On']),ViewDomain::blockedLabel('Transfer lock',['value'=>'Off']),ViewDomain::blockedLabel('Nameservers',['value'=>['ns1.example.test']]),ViewDomain::blockedLabel('Contacts',['value'=>null])],'A blocked button reads like the real one');
 // Registration and Billing: one value per row, Missing as null, rows that do not apply are absent.

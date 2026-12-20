@@ -80,10 +80,9 @@ final class DomainEditActions
         $canEnable=in_array($environment,['test','live'],true) && Staff::can(Staff::POLICY)
             && Staff::can(StaffSettingsReview::permission($environment.'_management'));
         $url=$canEnable?RegistrarFacts::accountUrl((int)$d->server_id,'dns'):null;
-        $first='DNS, nameservers and contacts are Off. '.($url===null?'Ask staff who can change registrar accounts to turn them on':'Turn them on');
-        if ($url===null) { $held=$off.' Ask staff who can change registrar accounts.'; return ['held'=>$held,'note'=>$held,'request'=>null,'first'=>$first]; }
+        if ($url===null) { $held=$off.' Ask staff who can change registrar accounts.'; return ['held'=>$held,'note'=>$held,'request'=>null,'first'=>null]; }
         $held=$off.' Reload this page after turning them on.';
-        return ['held'=>$held,'note'=>new HtmlString(e($held).' '.DomainNotices::requestLink($url,'Open account')),'request'=>null,'first'=>$first];
+        return ['held'=>$held,'note'=>new HtmlString(e($held).' '.DomainNotices::requestLink($url,'Open account')),'request'=>null,'first'=>null];
     }
     private static function nameservers(Domain $d, array $m): Action
     {
