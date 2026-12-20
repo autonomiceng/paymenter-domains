@@ -1,5 +1,7 @@
 {{-- Adapted from Enom 444f31c search + client-script; MIT, Copyright (c) 2026 Autonomic Engineering. --}}
-@if ($tile ?? false)
+@if (($replace ?? null) && $result['status'] === 'available')
+@include('domains::storefront.replacement')
+@elseif ($tile ?? false)
 @include('domains::storefront.result-tile')
 @else
 @php
@@ -53,7 +55,7 @@
                     @include('domains::storefront.transfer-terms')
                 @endif
                 @if ($replace)
-                    <button type="submit" class="domains-btn domains-btn--secondary" aria-label="Use {{ $result['domain'] }}{{ $replace['name'] ? ' instead of '.$replace['name'] : '' }}">Use this domain</button>
+                    <button type="submit" class="domains-btn domains-btn--secondary" aria-label="Replace {{ $replace['name'] }} with transfer of {{ $result['domain'] }}">Replace</button>
                 @elseif ($state === 'transferable')
                     <button type="submit" class="domains-btn domains-btn--secondary" aria-label="Transfer {{ $result['domain'] }} to us">Transfer</button>
                 @elseif ($instead)

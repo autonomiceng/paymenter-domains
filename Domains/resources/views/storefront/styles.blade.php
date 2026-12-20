@@ -97,3 +97,30 @@
     .domains .domains-tile:not(:has(form)) { animation: domains-tile-wait 1.4s ease-in-out infinite alternate; }
     @keyframes domains-tile-wait { to { opacity: .45; } }
 }
+
+/* The header names the old line once. Each alternative aligns its quote and action in the same columns. */
+.domains.domains-replace { max-width: 58.75rem; }
+.domains [data-domains-replacing] .domains-title { overflow-wrap: anywhere; }
+.domains [data-domains-replacing] > a { margin-bottom: .75rem; }
+.domains .domains-replace-term { display: flex; justify-content: flex-end; gap: .75rem; align-items: center; margin-bottom: 1rem; color: var(--e-muted); font-size: .875rem; }
+.domains .domains-replace-term .domains-input { width: 7rem; }
+.domains .domains-replacements { container-type: inline-size; border-radius: .5rem; margin: 0; padding: 0; list-style: none; }
+.domains .domains-replacements:not(:has([data-domains-result]:not([hidden]))) { display: none; }
+.domains :is(.domains-replace-columns, .domains-replacement) {
+    display: grid; grid-template-columns: minmax(0, 1fr) max-content 8rem; align-items: center;
+    gap: .375rem 1rem; padding: .75rem 1.25rem;
+}
+.domains .domains-replace-columns { color: var(--e-muted); font-size: .875rem; }
+.domains .domains-replacement { border-top: 1px solid var(--e-line); min-height: 4.25rem; }
+.domains .domains-replacement .domains-mono { overflow-wrap: anywhere; font-weight: 600; }
+.domains .domains-replacement form { justify-self: end; }
+.domains .domains-replace-price { display: flex; align-items: baseline; gap: .375rem; font-variant-numeric: tabular-nums; text-align: right; }
+.domains .domains-replace-price small { display: block; color: var(--e-muted); font-size: .8125rem; }
+@container (width <= 36rem) {
+    .domains .domains-replace-columns { display: none; }
+    .domains .domains-replacement { grid-template-columns: minmax(0, 1fr) auto; padding: .75rem; column-gap: .5rem; font-size: .875rem; }
+    .domains .domains-replacement form { grid-area: 1 / 2 / 3; }
+    .domains .domains-replace-price { flex-wrap: wrap; text-align: left; }
+    .domains .domains-replace-price small { display: inline; white-space: nowrap; }
+    .domains .domains-replacement .domains-btn { min-height: 2.75rem; padding-inline: .625rem; }
+}

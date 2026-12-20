@@ -244,6 +244,28 @@
             selectedOrder = button;
             selectedOrder.classList.replace('domains-btn--secondary', 'domains-btn--primary');
         };
+        // Every replacement quotes the same term. A name without that term cannot submit another one silently.
+        const term = list.querySelector('[data-replace-term]');
+        const compare = () => {
+            if (!term) return;
+            const years = new Set([...list.querySelectorAll('[data-replace-quote]')].map(quote => quote.dataset.replaceQuote));
+            term.parentElement.hidden = !years.size;
+            if (!years.size) return;
+            for (const option of term.options) option.hidden = option.disabled = !years.has(option.value);
+            if (!years.has(term.value)) term.value = [...term.options].find(option => !option.disabled).value;
+            list.querySelectorAll('.domains-replacement').forEach(row => {
+                const form = row.querySelector('form');
+                const offer = row.querySelector('[data-replace-quote="' + term.value + '"]');
+                row.querySelectorAll('[data-replace-quote]').forEach(quote => quote.hidden = quote !== offer);
+                row.querySelector('[data-replace-unavailable]').hidden = !!offer;
+                const saving = row.querySelector('.domains-saving');
+                if (saving) saving.hidden = !offer;
+                form.querySelector('button').disabled = !offer;
+                form.elements.namedItem('term').value = offer ? term.value : '';
+                form.elements.namedItem('quoted_total').value = offer?.dataset.cents ?? '';
+            });
+        };
+        term?.addEventListener('change', compare);
         const summary = () => {
             const states = [...list.querySelectorAll('[data-domains-result]')].map(row => row.dataset.state);
             if (none) none.hidden = !states.length || !states.every(state => ['taken', 'premium', 'held'].includes(state));
@@ -258,6 +280,7 @@
                     : 'Couldn’t check this transfer. Retry to check it.');
                 return;
             }
+            compare();
             const available = states.filter(state => state === 'available').length;
             const pending = unchecked();
             const count = pending.length;

@@ -122,7 +122,10 @@ foreach ([$first, $second] as $name) {
     same(1, substr_count($dom->evaluate('string(//body)'), $first), 'The replacement names the current line once');
     same(1, $dom->query('//*[@data-domains-replacing]//a[@href="'.route('cart').'"]')->length, 'One link returns to the cart');
     same(1, $dom->query('//form[@role="search"]//input[@type="hidden"][@name="replace"][@value="'.$line->id.'"]')->length, 'A new search stays in replace mode');
-    same((string) $line->id, $dom->query('//*[@data-domains-results]')->item(0)?->getAttribute('data-replace'), 'Checks carry the line being replaced');
+    same(0, $dom->query('//li[@data-domain="'.$first.'"]')->length, 'The current name is never offered back as a replacement');
+    if ($name === $second) {
+        same((string) $line->id, $dom->query('//*[@data-domains-results]')->item(0)?->getAttribute('data-replace'), 'Checks carry the line being replaced');
+    }
 }
 foreach (['999999', 'x', ''] as $bogus) {
     $html = $controller->search($request('/domains/register', ['name' => $first, 'replace' => $bogus], 'GET'))->render();
@@ -131,7 +134,7 @@ foreach (['999999', 'x', ''] as $bogus) {
 
 // In replace mode an available name offers to take the line's place, on the line's term.
 $dom = storefrontDom($check($second, ['replace' => (string) $line->id])->getData(true)['html']);
-same(1, $dom->query('//form//button[@aria-label="Use '.$second.' instead of '.$first.'"]')->length, 'Replace mode offers to use the name instead of the line');
+same(1, $dom->query('//form//button[@aria-label="Replace '.$first.' with '.$second.'"]')->length, 'Replace mode offers to use the name instead of the line');
 same(1, $dom->query('//form//input[@type="hidden"][@name="replace"][@value="'.$line->id.'"]')->length, 'The form names the line');
 same('3', $dom->query('//form//input[@name="term"]')->item(0)?->getAttribute('value'), 'The line keeps its 3-year term');
 $nativePrice = $line->plan->prices()->where('currency_code', 'USD')->sole();
