@@ -46,6 +46,7 @@ $assertRefusal = static function (array $result, string $reason) : void {
     expect(!str_contains($result['html'], '>Taken<'), 'Transfer refusal does not say Taken');
 };
 $assertRefusal($check(), 'Unlock this domain at your current registrar, then try again.');
+same('transfer_refused', $store->transferForRegistered('transfer-placeholder.com')['status'], 'A hosting choice does not bypass the transfer lock');
 $taken=$check(false); same('taken', $taken['status'], 'Registration search keeps its Taken result');
 // Someone who owns the name gets a way forward from Register: the transfer search for that name.
 expect(str_contains($taken['html'],'href="'.e(route('domains.domains.transfer',['name'=>'transfer-placeholder','tld'=>'com'])).'"')&&str_contains($taken['html'],'Transfer it here'),'A taken name on Register links to the transfer search');
@@ -72,6 +73,11 @@ expect(str_contains($unknown['html'],'data-domains-retry'),'Unknown eligibility 
 $state->transferable='true';
 $result = $check();
 same('transferable', $result['status'], 'Eligible name offers a transfer');
+$reads = $state->calls;
+same('taken', $store->check('transfer-placeholder.com',false,true)['status'], 'Hosting can use the name before the transfer check');
+same($reads + 1, $state->calls, 'The hosting lookup only reads registration');
+same('transferable', $store->transferForRegistered('transfer-placeholder.com')['status'], 'The separate check can offer a transfer');
+same($reads + 2, $state->calls, 'The transfer check did not repeat the registration lookup');
 expect(str_contains($result['html'], 'value="transfer"'), 'Eligible name has the Transfer action');
 // The first registrar read succeeds; admission defers the second, transfer-specific read.
 $limiter = new class implements Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter {
@@ -163,6 +169,7 @@ $order=App\Models\Order::create(['user_id'=>$user->id,'currency_code'=>'USD','st
 $service=App\Models\Service::withoutEvents(fn()=>App\Models\Service::create(['order_id'=>$order->id,'user_id'=>$user->id,'product_id'=>$product->id,'plan_id'=>$product->plans()->where('billing_period',1)->sole()->id,'price'=>10,'quantity'=>1,'currency_code'=>'USD','status'=>'pending']));
 Paymenter\Extensions\Servers\Domains\Models\Domain::create(['domain'=>'transfer-placeholder.com','sld'=>'transfer-placeholder','tld'=>'com','reservation_name'=>'transfer-placeholder.com','user_id'=>$user->id,'service_id'=>$service->id,'server_id'=>$tlds[0]->server_id,'registrar_key'=>'enom','account_fingerprint'=>$tlds[0]->account_fingerprint,'authority_generation'=>1,'status'=>'needs_review']);
 $reads=$state->calls;$reserved=$check();
+same('transfer_refused', $store->transferForRegistered('transfer-placeholder.com')['status'], 'A reserved name still cannot transfer');
 if($reserved['status']!=='transfer_refused'||!str_contains($reserved['html'],'Contact support')||str_contains($reserved['html'],'data-domains-retry')||str_contains($reserved['html'],'name="action"')){$failures[]='Local reservation must refuse with support and no retry or purchase';}
 same($reads,$state->calls,'Reserved names never reach the provider');
 same('taken',$check(false)['status'],'Registration reservation remains Taken');

@@ -205,8 +205,14 @@ class Storefront
         return array_replace(array_fill_keys(array_keys($names), null), $results);
     }
 
+    /** Follow a taken result with the independent transfer precheck, without repeating the registration lookup. */
+    public function transferForRegistered(string $name): array
+    {
+        return $this->prepare($name, true, false, registered: true);
+    }
+
     /** The result decided before any registrar read, or ['read' => what the availability read needs]. */
-    private function prepare(string $input, bool $transferOnly, bool $suggestion): array
+    private function prepare(string $input, bool $transferOnly, bool $suggestion, bool $registered = false): array
     {
         $name = CanonicalName::normalize($input);
         $ending = PolicyEndings::parse($name)['tld'];
@@ -224,6 +230,7 @@ class Storefront
             return isset($transferOpen[$ending])
                 ? [...$base, 'status' => 'transfer_quote', 'message' => TransferWay::QUOTE_NOTE] : $this->transferRefusal($base, 'ending');
         }
+        if ($registered) { return $this->transferResult($name, $transfer, $base, true); }
         $offers = $this->registerOffers($display);
         if (!$offers && !$transfer) { return [...$base, 'status' => 'held']; }
         if (!$offers) { return $suggestion ? [...$base, 'status' => 'held'] : $this->transferResult($name, $transfer, $base, $transferOnly); }
