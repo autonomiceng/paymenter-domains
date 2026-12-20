@@ -119,7 +119,13 @@ $registry->registerBoundReader($b,static function($binding,$credentials)use($wir
         public function accountCapabilities(RequestContext $c):Capabilities{return $this->driver->accountCapabilities($c);}
         public function balance(RequestContext $c):DriverResult{return $this->driver->balance($c);}
         public function quote(Query $q,RequestContext $c):DriverResult{return $this->driver->quote($q,$c);}
-        public function availability(Query $q,RequestContext $c):DriverResult{if(isset($this->state->exception)){$this->state->plainThrown=($this->state->plainThrown??0)+1;throw $this->state->exception;}return $this->driver->availability($q,$c);}
+        public function availability(Query $q,RequestContext $c):DriverResult{
+            if ($q->action->value === 'register' || ($this->state->missingTransferClass ?? false)) {
+                $r = $this->driver->availability($q, $c);
+                return new DriverResult($r->binding, $r->disposition, $r->sendState, $r->reason,
+                    new Paymenter\Extensions\Servers\Domains\Data\Evidence(available: $q->action->value === 'transfer'));
+            }
+            if(isset($this->state->exception)){$this->state->plainThrown=($this->state->plainThrown??0)+1;throw $this->state->exception;}return $this->driver->availability($q,$c);}
         public function readDomain(string $n,RequestContext $c):DriverResult{return $this->driver->readDomain($n,$c);}
         public function readRenewalDomain(string $n,RequestContext $c):DriverResult{return $this->driver->readRenewalDomain($n,$c);}
         public function renewalAssessment(Query $q,RequestContext $c):DriverResult{return $this->driver->renewalAssessment($q,$c);}
@@ -127,6 +133,12 @@ $registry->registerBoundReader($b,static function($binding,$credentials)use($wir
     public function reconcile(AttemptEvidence $a,RequestContext $c, StatusRead $mode = StatusRead::Full):ReconciliationResult{return $this->driver->reconcile($a,$c,$mode);}
     };
 });
+// A taken registration may lack premium metadata. Only the independent transfer read can grant eligibility.
+same('taken', $check(false)['status'], 'A negative registration answer alone never offers a transfer purchase');
+same('transferable', $check()['status'], 'A taken name without registration pricing still gets the transfer check');
+$state->missingTransferClass = true;
+same('transfer_unconfirmed', $check()['status'], 'A transfer with unknown premium status remains blocked');
+$state->missingTransferClass = false;
 $q = new Paymenter\Extensions\Servers\Domains\Catalogue\Query($b,['com'],'register');
 $ports->apply(Paymenter\Extensions\Servers\Domains\Catalogue\Edit::seller($b,'com',['transfer']),$ports->readOffers($q,Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision);
 foreach ([true,false] as $transferMode) {
