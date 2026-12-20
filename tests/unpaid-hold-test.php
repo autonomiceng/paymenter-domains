@@ -64,7 +64,7 @@ $short=$new(placeholderComFixtureName('hold-short-placeholder.com'),paid:false);
 same('cancelled',Invoice::whereKey($short->invoice_id)->value('status'),'The saved hold applies');
 $row->update(['value'=>'0']);same(UnpaidHoldSetting::DEFAULT,UnpaidHoldSetting::minutes($serverId),'A bad saved value uses the default');
 
-// The registrar refuses after payment: the money comes back with no staff step.
+// Only a taken name closes automatically after payment.
 $refused=$new(placeholderComFixtureName('refused-placeholder.com'));$before=$cash();
 $preflight->during=static fn()=>throw new WriteHeld('name_unavailable');$held=$engine->execute($refused->id);$preflight->during=null;
 same(['held','name_unavailable'],[$held->state,$held->safe_code],'The refusal holds before the sweep');
@@ -75,6 +75,22 @@ $fresh=$refused->fresh();$o=OwnedDomains::order($fresh->domain,$fresh,Invoice::f
 // A transfer refusal can be fixed by the customer, so it stays with staff.
 $transfer=$new(placeholderComFixtureName('refused-transfer-placeholder.com'),action:'transfer');DB::table('domains_operations')->where('id',$transfer->id)->update(['state'=>'held','safe_code'=>'name_unavailable']);
 $tick();same('held',$transfer->fresh()->state,'A refused transfer keeps its hold');
+
+// A premium name or missing local support still needs a staff decision.
+$billing = staffUser(['admin.domains.manage', 'admin.invoices.update']);
+foreach (['premium_name', 'order_not_supported'] as $code) {
+    $order = $new(placeholderComFixtureName(str_replace('_', '-', $code).'-placeholder.com'));
+    $preflight->during = static fn () => throw new WriteHeld($code);
+    $held = $assertNoSend($order);
+    $preflight->during = null;
+    $before = nativeFinancialSnapshot($held);
+    $tick(); $tick();
+    same(['held', $code], [$held->refresh()->state, $held->safe_code], 'The paid registration stays with staff');
+    same($before, nativeFinancialSnapshot($held), 'The sweep leaves the service, reservation and payment intact');
+    $returned = app(Refunds::class)->refundHeld($billing, $held->id, 'staff_review');
+    same(['amount' => $held->amount, 'currency' => 'USD'], $returned, 'Staff can still cancel and refund the paid line');
+    same(null, app(Refunds::class)->creditRejected($held->id), 'The return cannot be applied twice');
+}
 
 // A form left open pays a closed order. Each path ends in credit for each payment, once, and nothing starts.
 Mail::fake();$paidEvents=0;Event::listen(App\Events\Invoice\Paid::class,function()use(&$paidEvents):void {$paidEvents++;});

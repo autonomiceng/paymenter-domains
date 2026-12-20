@@ -2,7 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 use App\Models\Server;
-use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
+use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarSetup;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarFacts;
@@ -19,9 +20,21 @@ $note=static function()use($staff,$server):string {
 };
 $shown=$note();
 expect($cause!==null&&str_contains($shown,$cause),'Failed balance check names its recovery step');
+// A past settings failure on a now matched account needs a new check, not a credential change.
+$attempt=$clock->now()->getTimestamp()+120;
+fixtureBalance((int)$server->id,['last_error_code'=>'configuration_unavailable','attempted_at'=>$attempt]);
+$failed=Livewire::actingAs($staff)->test(RegistrarSetup::class)->assertSuccessful();
+$dom=new DOMDocument;@$dom->loadHTML($failed->html());
+$url=RegistrarAccount::getUrl(['account'=>$server->id,'review'=>'balance']).'#balance';
+same(1,(new DOMXPath($dom))->query('//a[@href="'.$url.'" and contains(.,"Review balance")]')->length,'Failed balance links to the affected account check');
+$matched=RegistrarFacts::balance($enom);
+same(null,$matched['value'],'The previous balance stays hidden after a failed check');
+$detail=Livewire::actingAs($staff)->withQueryParams(['review'=>'balance'])->test(RegistrarAccount::class,['account'=>$server->id])->assertSuccessful();
+$detail->assertSeeHtml('id="balance"')->assertSee(StaffTime::at($attempt))->assertActionVisible('checkBalance');
 // When the saved settings themselves cannot load, the balance cause already explains that failure.
 $server->settings()->where('key','domains_credentials')->delete();
 expect(!$bindings->configurationAvailable((int)$server->id),'Missing saved credentials make the configuration unavailable');
 $cause=RegistrarFacts::balance($enom)['cause'];$shown=$note();
+expect($matched['cause']!==$cause,'A saved failure and a current settings problem have different recovery steps');
 expect($cause!==null&&str_contains($shown,$cause),'A balance configuration failure keeps its recovery step without repeating the status reason');
 $nativeSuccessful=true;

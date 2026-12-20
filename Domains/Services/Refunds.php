@@ -64,13 +64,16 @@ final readonly class Refunds
         ReceiptReturns::decide($op, 'late');
         return ['amount' => PricingRule::decimal(array_sum(array_column($payments, 'amount_minor'))), 'currency' => 'USD'];
     }
-    /** A registration the registrar refused for good cannot succeed on a retry, so its money returns as credit with no staff step.
-     * A proof that refuses leaves the hold and the staff refund button in place. */
+    /** Only a taken name ends a paid registration here. Staff review premium names and unsupported orders.
+     * Complimentary registrations have no payment to return. FundsWaits owns the separate funding deadline. */
     public function closeRefused(Account $account,bool $funds=true): void
     {
         OperationClaims::outside();
         if($funds){(new RuntimeDiagnostics($this->clock))->attempt('funds_wait',fn()=>FundsWaits::sweep($account,$this->clock->now()),(int)$account->server_id);}
-        $q=Operation::where('server_id',$account->server_id)->where('action','register')->where('state','held')->whereIn('safe_code',WriteHeld::FINAL_REFUSALS)->select('id');
+        $q=Operation::where('server_id',$account->server_id)->where('action','register')->where('state','held')
+            ->whereIn('safe_code',WriteHeld::FINAL_REFUSALS)
+            ->where(fn($query) => $query->where('safe_code','name_unavailable')->orWhere('funding_basis','complimentary'))
+            ->select('id');
         foreach(FairDueScan::rows('refused',(int)$account->server_id,$q,25) as $row){
             $id=$row->id;
             try { OperationTerminalProof::encode(app(OperationClaims::class), (int) $id); $this->creditRejected((int) $id); }

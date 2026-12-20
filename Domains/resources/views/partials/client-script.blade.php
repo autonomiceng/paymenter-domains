@@ -179,6 +179,18 @@
     });
     document.addEventListener('keydown', event => { if (event.key === 'Escape') helps.forEach(help => help.close()); });
     document.addEventListener('click', event => helps.forEach(help => { if (!help.contains(event.target)) help.close(); }));
+    // The phone layout can shift after the browser follows the transfer link. Keep the whole row clear of the header.
+    const authRow = document.getElementById('auth_code_email');
+    if (authRow && location.hash === '#auth_code_email') {
+        const reveal = async () => {
+            await document.fonts.ready;
+            requestAnimationFrame(() => {
+                if (location.hash === '#auth_code_email') authRow.scrollIntoView({block: 'center', behavior: 'instant'});
+            });
+        };
+        if (document.readyState === 'complete') reveal();
+        else window.addEventListener('load', reveal, {once: true});
+    }
     if (document.querySelectorAll('[data-record-disclosure]').length) {
         const revealRecord = () => {
             const row = document.getElementById(location.hash.slice(1));

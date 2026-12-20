@@ -184,8 +184,9 @@ final class InvoiceProjection
     {
         $expected=array_filter($decisions,fn($d)=>isset($d['credit_key'],$d['bill_invoice_id'])&&(int)$d['bill_invoice_id']!==(int)$invoice->id);
         if(!$expected){return [];}
-        $rows=InvoiceTransaction::with('invoice')->whereIn('transaction_id',array_column($expected,'credit_key'))->get()->groupBy('transaction_id');
-        $result=[];
+        $restorations=array_map(fn($id)=>'ae-win-'.$id,array_unique(array_column($expected,'bill_invoice_id')));
+        $rows=InvoiceTransaction::with(['invoice','gateway'])->whereIn('transaction_id',[...array_column($expected,'credit_key'),...$restorations])->get()->groupBy('transaction_id');
+        $result=$bills=[];
         foreach($expected as $d){
             $key=$d['credit_key'];$matches=$rows->get($key,collect());$row=$matches->first();
             if($matches->count()!==1||isset($result[$key])||(int)$row->invoice_id!==(int)$d['bill_invoice_id']
@@ -193,6 +194,17 @@ final class InvoiceProjection
                 ||$row->status!==InvoiceTransactionStatus::Succeeded||!$row->is_credit_transaction||$row->gateway_id!==null
                 ||PricingRule::minor($row->amount)<=0||PricingRule::minor($row->refunded_amount??'0.00')!==0){throw InvoiceBalance::unbound();}
             $result[$key]=['minor'=>PricingRule::minor($row->amount),'at'=>$row->created_at?->getTimestamp()];
+            $bills[$row->invoice_id][$key]=$result[$key]['minor'];
+        }
+        // One win restores all credit on the bill, including any paid directly by the customer.
+        foreach($bills as $bill=>$shares){
+            $matches=$rows->get('ae-win-'.$bill);
+            if(!$matches){continue;}
+            $row=$matches->first();
+            if($matches->count()!==1||(int)$row->invoice_id!==$bill||$row->status!==InvoiceTransactionStatus::Succeeded
+                ||!$row->is_credit_transaction||!StripeGateway::known($row->gateway)||PricingRule::minor($row->refunded_amount??'0.00')!==0
+                ||-PricingRule::minor($row->amount)<array_sum($shares)){throw InvoiceBalance::unbound();}
+            foreach($shares as $key=>$minor){$result[$key]['restored']=true;}
         }
         return $result;
     }

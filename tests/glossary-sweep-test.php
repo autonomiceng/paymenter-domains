@@ -65,9 +65,18 @@ same(255,mb_strlen(InvoiceDescription::privacy($long,null,$issued)),'Long privac
 
 // Transfer keeps its existing storefront terms.
 $data=storefrontData();
+$data['preferred']='net';
+$data['endings'][1]['transfer']='$0.00';
 $transfer=view('domains::transfer',[...$data,'results'=>[]])->render();$dom=storefrontDom($transfer);
 expect(str_contains($plain($transfer),'Turn off the transfer lock. Get the auth code (also called EPP code). You’ll enter it after checkout.'),'Transfer steps');
-same(['TLD','Transfer (adds 1 year)'],array_map(fn($n)=>trim($n->textContent),iterator_to_array($dom->query('//thead/tr/th'))),'Transfer price columns');
+$price=$dom->query('//output[@for="domains-transfer-tld"]')->item(0)?->textContent ?? '';
+expect(str_contains($price,'.net') && str_contains($price,'$0.00') && str_contains($price,'adds 1 year'),'The selected free transfer shows its price and term');
+same(1,$dom->query('//a[@href="'.route('domains.domains.pricing').'"]')->length,'Transfer links to the full price list');
+$data['endings'][1]['transfer']=null;
+$data['endings'][1]['transfersOn']=true;
+$request=storefrontDom(view('domains::transfer',[...$data,'results'=>[]])->render());
+$price=$request->query('//output[@for="domains-transfer-tld"]')->item(0)?->textContent ?? '';
+expect(str_contains($price,'.net') && str_contains($price,'By request') && !str_contains($price,'$'),'An unpriced transfer offers a request without quoting a price');
 $none($plain($transfer),['ending','Ending','transfer code','auth or EPP','registrar lock','includes 1 year'],'Transfer page');
 // Exercise the real controller and Blade with only the public display rows it consumes.
 // Catalogue policy/price writers are outside this copy regression and need no commerce fixture.
