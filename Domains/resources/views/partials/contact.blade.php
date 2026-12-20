@@ -19,13 +19,13 @@
         // Saved phones are stored in registry form; show them in + form. Retained input stays as typed.
         return $field === 'phone' && empty($useOld) ? \Paymenter\Extensions\Servers\Domains\Services\ContactDetails::phoneField($v, is_string($values['country'] ?? null) ? $values['country'] : '') : $v;
     };
-    // Country comes before Phone, whose calling code it sets.
+    // Country determines the state suggestions, required fields and phone prefix.
     $layout = [
         'first_name' => ['First name', 'given-name', 'text', ''], 'last_name' => ['Last name', 'family-name', 'text', ''],
         'organization_name' => ['Organization', 'organization', 'text', 'domains-span'],
         'address1' => ['Street address', 'address-line1', 'text', 'domains-span'], 'address2' => ['Apartment, suite, etc.', 'address-line2', 'text', 'domains-span'],
-        'city' => ['City', 'address-level2', 'text', ''], 'state_province' => ['State or province', 'address-level1', 'text', ''],
-        'postal_code' => ['Postal code', 'postal-code', 'text', ''], 'country' => ['Country', 'country', 'select', ''],
+        'country' => ['Country', 'country', 'select', ''], 'city' => ['City', 'address-level2', 'text', ''],
+        'state_province' => ['State or province', 'address-level1', 'text', ''], 'postal_code' => ['Postal code', 'postal-code', 'text', ''],
         'email_address' => ['Email', 'email', 'email', ''], 'phone' => ['Phone', 'tel', 'tel', ''],
     ];
     $callingCodes = \Paymenter\Extensions\Servers\Domains\Management\Contacts\PhoneNumber::callingCodes();
