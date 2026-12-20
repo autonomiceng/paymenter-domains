@@ -197,7 +197,7 @@ final class StorefrontController extends Controller
             if (!in_array($action, ['register', 'transfer'], true) || $term === null) { throw new \DomainException; }
             $this->add($name, $action, $term, $replace['id'] ?? null, $request->input('quoted_total', ''));
         } catch (\App\Exceptions\DisplayException $e) {
-            return $this->refused($request, $input, $e->getMessage(), $e->getMessage() === CartAdmission::QUOTE_CHANGED ? $term : null);
+            return $this->refused($request, $input, $e->getMessage());
         } catch (\Throwable $e) {
             $key = CartHandoffFailure::key($e);
             \Illuminate\Support\Facades\Log::warning('Domains cart handoff failed.',CartHandoffFailure::context($e,'cart_handoff'));
@@ -207,10 +207,11 @@ final class StorefrontController extends Controller
         return redirect()->route('cart');
     }
 
-    /** A refused replacement stays in replace mode with the line's term, so a retry cannot add a second name. */
-    private function refused(Request $request, string $input, string $notice, ?int $term = null)
+    /** Recheck the chosen replacement term, which may differ from the unchanged cart line. */
+    private function refused(Request $request, string $input, string $notice)
     {
         $replace = $this->lines()->find($request->input('replace'));
+        $term = $replace || $notice === CartAdmission::QUOTE_CHANGED ? TermSupport::parse($request->input('term')) : null;
         return redirect()->route('domains.domains.search', ['name' => $input, ...array_filter(['replace' => $replace['id'] ?? null, 'term' => $term])])
             ->with('domains_notice', $notice);
     }

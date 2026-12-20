@@ -175,24 +175,28 @@ $hosting = commerceHosting();
 $other = $cart->items()->create(['product_id' => $hosting->id, 'plan_id' => $hosting->plans()->firstOrFail()->id, 'quantity' => 1, 'config_options' => [], 'checkout_config' => []]);
 $otherBefore = $other->fresh()->getRawOriginal();
 
-// A refused replacement stays in replace mode with the line's term, so the retry below cannot add a second name.
-$search = route('domains.domains.search', ['name' => $second, 'replace' => $line->id]);
+// Change from three years to one. Every refusal must preserve both the target and the chosen term for a retry.
+$search = route('domains.domains.search', ['name' => $second, 'replace' => $line->id, 'term' => 1]);
 $reads->available = false;
-same($search, $order($second, '3', ['replace' => (string) $line->id])->getTargetUrl(), 'A refused name stays in replace mode');
+same($search, $order($second, '1', ['replace' => (string) $line->id])->getTargetUrl(), 'A refused name stays in replace mode');
 $reads->available = true;
-$handoff = $request('/domains/order', ['domain' => $second, 'action' => 'register', 'term' => '3', 'quoted_total' => $quote(3), 'replace' => (string) $line->id, '_request_key' => FormKeys::issue($request('/domains/order'), 'order:'.$second)]);
+$handoff = $request('/domains/order', ['domain' => $second, 'action' => 'register', 'term' => '1', 'quoted_total' => $quote(1), 'replace' => (string) $line->id, '_request_key' => FormKeys::issue($request('/domains/order'), 'order:'.$second)]);
 foreach (range(1, 10) as $hit) { RateLimiter::hit('cart-add:user:'.$user->id, 60); }
 same($search, $controller->order($handoff)->getTargetUrl(), 'A refused cart handoff stays in replace mode');
 RateLimiter::clear('cart-add:user:'.$user->id);
-$handoff = $request('/domains/order', ['domain' => $second, 'action' => 'register', 'term' => '3', 'replace' => (string) $line->id, '_request_key' => FormKeys::issue($request('/domains/order'), 'order:'.$second)]);
+$handoff = $request('/domains/order', ['domain' => $second, 'action' => 'register', 'term' => '1', 'replace' => (string) $line->id, '_request_key' => FormKeys::issue($request('/domains/order'), 'order:'.$second)]);
 RateLimiter::increment('domains.search.user:'.$user->id, 60, 70);
-same($search, $controller->order($handoff)->getTargetUrl(), 'A rate-limited order stays in replace mode');
+$limited = $controller->order($handoff);
+same($search, $limited->getTargetUrl(), 'A rate-limited order retains the chosen term');
 RateLimiter::clear('domains.search.user:'.$user->id);
 $intact = $line->fresh();
 same([$first, 3], [$intact->checkout_config['domain'], (int) $intact->plan->billing_period], 'Refusals leave the line as it was');
 
 // Picking it swaps the line in place after the failed-check backoff.
 Illuminate\Support\Carbon::setTestNow(Illuminate\Support\Carbon::now()->addSeconds(11));
+$retry = $fields($refresh($limited));
+same([(string) $line->id, '1', $quote(1)], [$retry['replace'], $retry['term'], $retry['quoted_total']],
+    'The retry submits one year at its new quote even though the original registration still holds three years');
 $dom = storefrontDom($check($second, ['replace' => (string) $line->id])->getData(true)['html']);
 $publish('70.00');
 $calls = $reads->calls;
