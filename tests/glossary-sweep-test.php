@@ -71,7 +71,7 @@ $transfer=view('domains::transfer',[...$data,'results'=>[]])->render();$dom=stor
 expect(str_contains($plain($transfer),'Turn off the transfer lock. Get the auth code (also called EPP code). You’ll enter it after checkout.'),'Transfer steps');
 $price=$dom->query('//output[@for="domains-transfer-tld"]')->item(0)?->textContent ?? '';
 expect(str_contains($price,'.net') && str_contains($price,'$0.00') && str_contains($price,'adds 1 year'),'The selected free transfer shows its price and term');
-same(1,$dom->query('//a[@href="'.route('domains.domains.pricing').'"]')->length,'Transfer links to the full price list');
+same(0,$dom->query('//a[@href="'.route('domains.domains.pricing').'"]')->length,'Transfer keeps pricing in the selected term instead of a second navigation control');
 $data['endings'][1]['transfer']=null;
 $data['endings'][1]['transfersOn']=true;
 $request=storefrontDom(view('domains::transfer',[...$data,'results'=>[]])->render());
