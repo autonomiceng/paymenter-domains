@@ -16,9 +16,9 @@ $domain = new OwnedDomain('example.com', 'Active', 'ok', '2027-10-01', 'On', '$1
     ['show' => '/domains/1'], [], ['contacts' => false, 'required' => false], [], [], false);
 $registration = storefrontData();
 $registration['endings'][] = [...$registration['endings'][0], 'tld' => 'test'];
-// The typed name fails once, then offers 1 or 3 years; one suggestion is available, one taken and one never answers.
+// The typed name fails once, then offers 1 to 3 years; one suggestion is available, one taken and one never answers.
 $typed = [...$registration['results'][0], 'domain' => 'example.net', 'sld' => 'example', 'tld' => 'net',
-    'term' => 1, 'facts' => storefrontTermFacts([1 => '12.00', 3 => '40.00'])];
+    'term' => 1, 'facts' => storefrontTermFacts([1 => '12.00', 2 => '26.00', 3 => '40.00'])];
 $suggested = [
     [...$typed, 'domain' => 'example.org', 'tld' => 'org', 'facts' => storefrontTermFacts([1 => '12.00'])],
     [...$typed, 'domain' => 'example.example', 'tld' => 'example', 'status' => 'taken'],
