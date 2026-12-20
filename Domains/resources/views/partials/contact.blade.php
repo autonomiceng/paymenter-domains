@@ -37,15 +37,16 @@
 <script>
 window.domainsPhone ??= (() => {
     const codes = @json($callingCodes);
-    const national = value => !value.trim().startsWith('+');
-    const group = digits => [digits.slice(0, 3), digits.slice(3, 6), digits.slice(6)].filter(Boolean).join(' ');
+    const compact = value => value.replace(/[ ().-]/g, '');
+    const international = (digits, code) => /^(\+|00)/.test(digits) || (code === '1' && digits.startsWith('011'));
     const parts = field => {
         const fields = field.closest('.domains-fields');
         return fields && {country: fields.querySelector('[name$="[country]"]'), phone: fields.querySelector('[name$="[phone]"]'),
             code: fields.querySelector('[data-phone-code]')};
     };
     const sync = (element, country, phone) => {
-        const show = !!codes[country] && national(String(phone ?? ''));
+        const digits = compact(String(phone ?? '')), code = codes[country];
+        const show = !!code && !international(digits, code) && !(code === '1' && digits.startsWith('1'));
         element.hidden = !show; element.textContent = show ? `+${codes[country]}` : '';
     };
     document.addEventListener('input', event => {
@@ -53,10 +54,10 @@ window.domainsPhone ??= (() => {
         if (!found || !found.country) return;
         const {country, phone, code} = found;
         // Group US-style numbers while typing at the end; leave edits elsewhere and deletions alone.
-        const digits = phone.value.replace(/[ ()-]/g, '');
-        if (codes[country.value] === '1' && /^[0-9]{1,10}$/.test(digits) && event.inputType?.startsWith('insert')
+        const digits = compact(phone.value), one = digits.startsWith('1') ? '1' : '', n = digits.slice(one.length);
+        if (codes[country.value] === '1' && !international(digits, '1') && /^\d{1,10}$/.test(n) && event.inputType?.startsWith('insert')
             && phone.selectionStart === phone.value.length) {
-            const grouped = group(digits);
+            const grouped = [one, n.slice(0, 3), n.slice(3, 6), n.slice(6)].filter(Boolean).join(' ');
             if (grouped !== phone.value) { phone.value = grouped; phone.dispatchEvent(new Event('input', {bubbles: true})); }
         }
         sync(code, country.value, phone.value);
@@ -66,13 +67,15 @@ window.domainsPhone ??= (() => {
         if (!found || !found.phone || !found.code) return;
         sync(found.code, found.country.value, found.phone.value);
     });
-    // Catch obvious omissions on blur. Only the server interprets international prefixes and validates the number.
+    // Count only unambiguous +1 numbers here. Leave other dialing plans to the server.
     const hint = (value, country) => {
         if (/\p{L}/u.test(value)) return @json(\Paymenter\Extensions\Servers\Domains\Management\Contacts\PhoneNumber::DIGITS_ONLY);
-        const digits = value.replace(/[ ()-]/g, '');
-        if (/^\+1[0-9]{0,9}$/.test(digits) || (['US', 'CA'].includes(country) && /^[2-9][0-9]{0,8}$/.test(digits))) {
-            return @json(\Paymenter\Extensions\Servers\Domains\Management\Contacts\PhoneNumber::TEN_DIGITS);
-        }
+        const digits = compact(value);
+        if (!digits) return;
+        const local = digits.startsWith('+1') ? digits.slice(2) : codes[country] === '1' ? digits.replace(/^1/, '') : null;
+        if (local === null || !/^([2-9]\d*)?$/.test(local)) return;
+        if (local.length < 10) return @json(\Paymenter\Extensions\Servers\Domains\Management\Contacts\PhoneNumber::TEN_DIGITS);
+        if (local.length > 10) return @json(\Paymenter\Extensions\Servers\Domains\Management\Contacts\PhoneNumber::TOO_MANY_DIGITS);
     };
     return {sync, hint};
 })();
@@ -90,12 +93,14 @@ window.domainsPhone ??= (() => {
             $error = $errors->first($key);
             $current = $value($field);
             $described = trim(($field === 'phone' ? $id.'-code ' : '').($error ? $id.'-error' : ''));
-            $showCode = $field === 'phone' && $callingCode !== null && !str_starts_with(trim($current), '+');
+            $showCode = $field === 'phone' && $callingCode !== null
+                && !preg_match($callingCode === '1' ? '/^(\+|00|011|1)/' : '/^(\+|00)/', preg_replace('/[\s().-]/', '', $current));
         @endphp
         <div class="{{ $span }}@if ($field === 'phone') domains-phone @endif" data-field>
             <label for="{{ $id }}" class="domains-label">{{ $label }}@if (!$isRequired && $field !== 'state_province') <span class="domains-opt">(optional)</span>@endif</label>
+            {{-- Checkout keeps the edited phone on refusal. Its prefix follows that draft through a Livewire redraw. --}}
             @if ($field === 'phone')<span id="{{ $id }}-code" class="domains-phone__code" data-phone-code @unless ($showCode) hidden @endunless
-                @isset($modelPrefix) x-effect="window.domainsPhone?.sync($el, {{ $modelPrefix }}.country, {{ $modelPrefix }}.phone)" @endisset>{{ $showCode ? '+'.$callingCode : '' }}</span>@endif
+                @isset($modelPrefix) wire:ignore x-effect="window.domainsPhone?.sync($el, {{ $modelPrefix }}.country, {{ $modelPrefix }}.phone)" @endisset>{{ $showCode ? '+'.$callingCode : '' }}</span>@endif
             @include('domains::partials.input', ['list'=>$field==='state_province'?$id.'-codes':null, 'model'=>isset($modelPrefix)?$modelPrefix.'.'.$field:null, 'name'=>$prefix.'['.$field.']', 'current'=>$type==='select'?strtoupper($current):$current, 'limit'=>$limits[$field], 'required'=>$isRequired, 'requiredWhen'=>$requiredWhen, 'auto'=>($section ? $section.' ' : '').$auto, 'description'=>$described, 'invalid'=>(bool)$error, 'placeholder'=>null, 'machine'=>false, 'options'=>$type==='select'?[''=>'Choose a country']+array_filter($countries, fn($key)=>$key!=='', ARRAY_FILTER_USE_KEY):null])
             @if ($field === 'state_province')
                 <datalist id="{{ $id }}-codes" data-state-codes="{{ json_encode($stateCodes) }}"

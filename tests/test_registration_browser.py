@@ -220,7 +220,23 @@ const localUrl = path => new URL(path, localOrigin).href;
             && (el.getAttribute('aria-describedby') || '').split(' ').some(id => id.endsWith('-error') && document.getElementById(id)?.textContent));
         await change.click();
         await street.fill('42 Order Street');
+        const phoneCode = page.locator('#order-contact-phone-code');
+        await phone.fill('12065550100');
+        assert.deepEqual([await phoneCode.isVisible(), await phone.inputValue()], [false, '1 206 555 0100'],
+            'A pasted calling code appears once and stays outside the area code');
+        await phone.fill('');
+        await phone.pressSequentially('12065550100');
+        assert.deepEqual([await phoneCode.isVisible(), await phone.inputValue()], [false, '1 206 555 0100'],
+            'Typing the same digits groups them like paste');
+        await phone.press('9');
+        await phone.blur();
+        assert.equal(await hasError(phone), true, 'An extra digit gets guidance without submitting');
+        assert.equal((await phone.inputValue()).replace(/\D/g, ''), '120655501009', 'No digit is silently discarded');
+        await phone.fill('00442079460958');
+        await phone.blur();
+        assert.deepEqual([await phoneCode.isVisible(), await hasError(phone)], [false, false], 'An international prefix replaces the inferred one');
         await phone.fill('206 555');
+        assert.equal(await phoneCode.textContent(), '+1', 'Local input gets the calling code back');
         await phone.blur();
         assert.equal(await hasError(phone), true, 'A short local phone gets inline guidance before checkout');
         await phone.fill('200 555 0192');
