@@ -72,7 +72,8 @@ window.domainsPhone ??= (() => {
         if (/\p{L}/u.test(value)) return @json(\Paymenter\Extensions\Servers\Domains\Management\Contacts\PhoneNumber::DIGITS_ONLY);
         const digits = compact(value);
         if (!digits) return;
-        const local = digits.startsWith('+1') ? digits.slice(2) : codes[country] === '1' ? digits.replace(/^1/, '') : null;
+        // Some other +1 regions accept a seven-digit local number.
+        const local = digits.startsWith('+1') ? digits.slice(2) : ['US', 'CA'].includes(country) ? digits.replace(/^1/, '') : null;
         if (local === null || !/^([2-9]\d*)?$/.test(local)) return;
         if (local.length < 10) return @json(\Paymenter\Extensions\Servers\Domains\Management\Contacts\PhoneNumber::TEN_DIGITS);
         if (local.length > 10) return @json(\Paymenter\Extensions\Servers\Domains\Management\Contacts\PhoneNumber::TOO_MANY_DIGITS);
