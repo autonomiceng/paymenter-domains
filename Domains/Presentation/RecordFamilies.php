@@ -16,6 +16,12 @@ final class RecordFamilies
         foreach($facts['rows'] as $family){$key=$family['kind'];
             $section=$management[$key]??['label'=>$family['label'],'actions'=>[],'url'=>null,'family_only'=>true];
             $section['family']=$family;
+            // A failed recheck can leave only the last confirmed DNS list for the owner to copy.
+            if ($key === 'dns' && !empty($section['unavailable']) && !$facts['current_read'] && isset($family['confirmed'])) {
+                $section['inventory'] = $family['confirmed']['value'];
+                $section['caa'] = $facts['caa'];
+                $section['caa_at'] = $facts['caa_at'];
+            }
             // Missing inventory and legacy reads without settings cannot revoke controls granted by management.
             if(!$facts['current_read']||($facts['settings'][$key]['expectation']??null)==='unknown'){$management[$key]=$section;continue;}
             if($family['state']!=='complete'){
@@ -163,6 +169,6 @@ final class RecordFamilies
         $status['customer_scope']=match(true){!$failed=>'',!$missing||($ownership&&array_diff($missing,$ownership))=>' This affects both DNS and Ownership and transfer.',
             $ownership!==[]=>' This affects Ownership and transfer.',default=>' This affects DNS.'};
         if($cancelled){$status['stale']=false;}
-        return [...$status,'read_failed'=>$failed,'read_queued'=>$status['next_read']!==null&&$status['next_read']<=$now->getTimestamp(),'initial_read_pending'=>$initial,'registrar_key'=>$d->registrar_key,'cancelled_without_records'=>$cancelled,'not_at_registrar'=>$notYet,'current_read'=>$currentRead,'rows'=>$rows,'caa'=>$caa,'caa_at'=>$caaAt,'staff_hold'=>match($hold){'budget_exhausted','call_cap'=>'Account call limit reached.','caa_unsupported'=>'CAA records cannot be read from Enom here. Manage DNS at Enom.',default=>null}];
+        return [...$status,'read_failed'=>$failed,'read_queued'=>$status['next_read']!==null&&$status['next_read']<=$now->getTimestamp(),'initial_read_pending'=>$initial,'registrar_key'=>$d->registrar_key,'cancelled_without_records'=>$cancelled,'not_at_registrar'=>$notYet,'current_read'=>$currentRead,'rows'=>$rows,'caa'=>$caa,'caa_at'=>$caa ? $caaAt : null,'staff_hold'=>match($hold){'budget_exhausted','call_cap'=>'Account call limit reached.','caa_unsupported'=>'CAA records cannot be read from Enom here. Manage DNS at Enom.',default=>null}];
     }
 }
