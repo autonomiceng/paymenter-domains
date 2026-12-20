@@ -125,8 +125,8 @@ final class ResponseParser
             if (!array_key_exists($field, $reply)) { continue; }
             $records = $reply[$field];
             if (!is_array($records)) { throw new \UnexpectedValueException('Invalid availability shape.'); }
-            // OTE wraps its single registration row in available.domain, unlike multi-name lists.
-            if ($request->command === 'checkRegisterAvailability' && $field === 'available'
+            // OTE can wrap a single registration or transfer offer in available.domain.
+            if ($field === 'available'
                 && count($requested) === 1 && array_keys($records) === ['domain']
                 && is_array($records['domain']) && !array_is_list($records['domain'])) {
                 $records = [$records['domain']];
