@@ -7,6 +7,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\DepartedHistory;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
 
 $nativeSuccessful=false;
+$amount='$'.number_format((float)$invoice->items->sole()->price,2);
+expect(str_contains($mail->render(),$amount),'The departure email shows the issued renewal amount before the cancellation adjustment');
 $held=$d->fresh();$entry=DepartedHistory::entry($held);
 $confirmed=(new DateTimeImmutable($held->renewal_policy['departure']['confirmed_at']))->getTimestamp();
 $accepted=$confirmed+300;

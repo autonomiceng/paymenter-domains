@@ -53,7 +53,20 @@
 <x-domains::customer.settings-row :id="$cap" :label="$label" :help="array_key_exists($cap, \Paymenter\Extensions\Servers\Domains\Services\OwnerHelp::SECTIONS)" :help-note="$inventory && !$reportsTtl ? 'The registrar doesn’t report TTLs for these records.' : null" :pending="$section['progress']['pending'] ?? false">
 <x-slot:status>@if (!$display && $familyLabel && !$departurePaused)@include('domains::partials.record-family-status',['family'=>$section['family']])@endif
 @if (!$departurePaused && ($section['progress'] ?? null) && !$section['progress']['pending'])<span @class(['domains-sub', 'domains-tone-text-err' => ($section['progress']['tone'] ?? null) === 'err']) role="status">{{ $section['progress']['text'] }}@if ($section['progress']['support'] ?? false)@include('domains::partials.contact-support', ['before' => ' '])@endif</span>@endif</x-slot:status>
-@if ($departurePaused)
+@if ($section['unavailable'] ?? false)
+<span class="domains-row__v">
+@if ($cap === 'srv')
+@forelse ($records ?? [] as $record)
+<span class="domains-sub domains-mono">_{{ $record['service'] }}._{{ $record['protocol'] }} SRV {{ $record['priority'] }} {{ $record['weight'] }} {{ $record['port'] }} {{ $record['target'] }}</span>
+@empty
+{{ $records === null ? $value::state($st::NotReadYet, $customer) : '0 records' }}
+@endforelse
+@else
+<span id="departure-dns-stopped">DNS hosting ended at transfer<span class="domains-sub">{{ $domain->dnsNotice }}</span></span>
+@endif
+</span>
+<span class="domains-row__a"><button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" aria-label="Edit {{ $label }}" aria-disabled="true" aria-describedby="departure-dns-stopped">Edit</button></span>
+@elseif ($departurePaused)
 <span class="domains-row__v">@if ($cap === 'nameservers')@include('domains::partials.nameserver-list', ['servers' => $section['current'] ?? []])@elseif ($cap === 'contacts'){{ $domain->owner['name'] ?? 'Not read yet' }}@if ($domain->owner)<span class="domains-sub">{{ $domain->owner['email'] }}</span>@endif @elseif ($cap === 'auth_code_email')Goes to your {{ $section['recipient'] }}<span class="domains-sub">Never shown here.</span>@else{{ $pausedState === null ? $value::state($st::NotReadYet, $customer) : $value::plain($pausedState ? $plain::On : $plain::Off) }}@endif<span class="domains-sub" id="departure-{{ $cap }}-pause">Paused while we check this domain.</span></span>
 <span class="domains-row__a"><button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" aria-disabled="true" aria-describedby="departure-{{ $cap }}-pause">{{ match($cap) { 'lock' => $state === true ? 'Turn off' : 'Turn on', 'auth_code_email' => 'Email code', 'ds' => 'Add DS record', default => 'Edit' } }}</button></span>
 @elseif (!$display && ($section['family_only'] ?? false) && !($section['off'] ?? false) && !($section['progress']['pending'] ?? false))
@@ -199,7 +212,7 @@
 @endif
 @endif
 @if ($cap==='ds' && ($departurePaused || ($section['off']??false)))<span class="domains-row__v">@if ($section['records'] ?? [])<span class="domains-sub">Observed DS records</span>@foreach ($section['records'] as $ds)<span class="domains-sub domains-mono">Key tag {{ $ds['key_tag'] }}, algorithm {{ $ds['algorithm'] }}, digest type {{ $ds['digest_type'] }}: {{ $ds['digest'] }}</span>@endforeach @endif</span>@endif
-@if ($cap==='dns' && $domain->dnsNotice)<span class="domains-row__v domains-row__full domains-sub">{{ $domain->dnsNotice }}</span>@endif
+@if ($cap==='dns' && $domain->dnsNotice && empty($section['unavailable']))<span class="domains-row__v domains-row__full domains-sub">{{ $domain->dnsNotice }}</span>@endif
 @if ($inventory)<div class="domains-row__v domains-row__full">@include('domains::partials.dns-inventory')</div>@endif
 @if (!$departurePaused && ($section['waiting'] ?? null))<span class="domains-row__v domains-row__full domains-sub" role="status" data-management-waiting="{{ $cap }}">{{ $section['waiting'] }}</span>@endif
 </x-domains::customer.settings-row>

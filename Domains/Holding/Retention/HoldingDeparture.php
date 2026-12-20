@@ -150,8 +150,9 @@ final class HoldingDeparture
             foreach($record['invoices'] as $o){
                 if(!in_array($o['outcome'],['cancelled_unpaid','credited'],true)){continue;}
                 $invoice=$l['invoices']->firstWhere('id',$o['invoice_id']);$credited=$o['outcome']==='credited';
+                $amount=$credited?PricingRule::decimal((int)$o['credit_minor']):$l['operations']->firstWhere('id',$o['operation_id'])->amount;
                 $renewals[]=['invoice'=>(string)($invoice?->number??$o['invoice_id']),'credited'=>$credited,
-                    'amount'=>MoneyDisplay::notice($credited?PricingRule::decimal((int)$o['credit_minor']):(string)$invoice?->total,allowZero:true)];
+                    'amount'=>MoneyDisplay::notice($amount,allowZero:true)];
             }
             $zone=new \DateTimeZone(config('domains.time_zone')?:config('app.timezone'));
             $data=['domain'=>$d->domain,'deleted'=>$record['reason']==='deleted','same_registrar'=>$record['reason']==='other_account',

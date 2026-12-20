@@ -6,7 +6,7 @@ use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys,RawPost};
 use Paymenter\Extensions\Servers\Domains\Presentation\{PrivacyVisibility,TransferNotice};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionSetup, ContactDetails, ContactRecovery, NewDomainDns, OwnedDomains, OwnerConfirmRequired, OwnerFormValidation, OwnerPorts, OwnerRecordDraft, OwnerSetup, ReadDeferred};
+use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionSetup, ContactDetails, ContactRecovery, DepartureChecks, NewDomainDns, OwnedDomains, OwnerConfirmRequired, OwnerFormValidation, OwnerPorts, OwnerRecordDraft, OwnerSetup, ReadDeferred};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementForms, OwnerNameservers};
 /** Dormant owner POST boundary. Never calls a driver write. Contact correction wakes only the existing paid registration. */
@@ -92,6 +92,10 @@ final readonly class OwnerActionController
     {
         $owned=$this->owners->owned($request->user(),$domain); $context='owner:'.$domain.':'.$action;
         $nonce=FormKeys::verify($request,$context); FormKeys::consume($request,$context);
+        // A saved editor can predate the transfer. Refuse before even asking for a removal confirmation.
+        if (in_array($action,['dns','srv'],true) && DepartureChecks::dnsStopped($owned)!==null) {
+            return $this->failed($request,$domain,$action,['owner_action'=>DepartureChecks::DNS_SAVE_STOPPED]);
+        }
         try { $work($nonce); return redirect()->route('domains.domains.show',$domain)->with('domains_status',$message); }
         catch (OwnerConfirmRequired|OwnerFormValidation $error) {
             $input=$request->request->all();$confirm=$error instanceof OwnerConfirmRequired;

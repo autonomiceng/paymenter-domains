@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\Vi
 use Paymenter\Extensions\Servers\Domains\Contracts\DnsReader;
 use Paymenter\Extensions\Servers\Domains\Dns\{DnsAnswer,DnsContext,DnsQuery};
 use Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords;
-use Paymenter\Extensions\Servers\Domains\Services\{DepartureChecks,PublicRegistryReader};
+use Paymenter\Extensions\Servers\Domains\Services\{DepartureChecks,OwnedDomains,OwnerPorts,PublicRegistryReader};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
 $failures=[];$check=static function(bool $ok,string $why)use(&$failures):void{if(!$ok){$failures[]=$why;}};
 $record=$list->instance()->getTableRecords()->firstWhere('id',$d->id);$table=$list->instance()->getTable();
@@ -33,8 +33,22 @@ foreach($controls as $button){
     $check($button->getAttribute('type')==='button','Paused controls cannot submit a form');
     $check($dom->getElementById($button->getAttribute('aria-describedby'))!==null,'Paused controls name their reason');
 }
-// DNS stays editable while suspected, so the customer keeps the record values they would copy to a new host.
-$check($dom->querySelector('table.domains-dns-inventory')!==null,'The suspected customer page keeps its DNS records table');
+// The registry lists another registrar. The owner can copy the old records but can't edit them here.
+$check(str_contains((string)$dom->querySelector('#dns [data-read-only]')?->textContent,'exact  TXT'),'The customer keeps the saved DNS value for copying');
+$check(str_contains((string)$dom->getElementById('srv')?->textContent,'sip.example.com'),'The customer keeps the saved SRV target for copying');
+foreach(['dns','srv'] as $kind){
+    $edit=$dom->querySelector('#'.$kind.' button[aria-disabled="true"][aria-describedby]');
+    $check($edit && $dom->getElementById($edit->getAttribute('aria-describedby')) && !$dom->querySelector('#'.$kind.' form, #'.$kind.' [data-dialog-open]'),'The stopped '.$kind.' editor gives its reason without an active form');
+}
+// Mail hosts need their priority in the read-only inventory, even when it is zero.
+$mx=$domain->management['dns'];
+$mx['inventory']=[['name'=>'@','type'=>'MX','address'=>'mail.example.com.','mx_pref'=>0],['name'=>'@','type'=>'MX','address'=>'backup.example.com.','mx_pref'=>25]];
+$mail=Dom\HTMLDocument::createFromString(view('domains::partials.dns-inventory',['section'=>$mx])->render(),LIBXML_NOERROR);
+$mxRows=$mail->querySelectorAll('tr[data-read-only]');
+foreach($mx['inventory'] as $i=>$record){
+    $text=$mxRows->item($i)?->textContent??'';
+    $check(str_contains($text,$record['address']) && str_contains($text,(string)$record['mx_pref']),'Saved MX priority accompanies '.$record['address']);
+}
 $check($dom->getElementById('glue')!==null,'The suspected customer page keeps its Glue records row');
 // The staff head says where and when the absence was read; Registration dates the absence read.
 $staffDom=Dom\HTMLDocument::createFromString('<!doctype html><meta charset="utf-8">'.$page->html(),LIBXML_NOERROR);
@@ -117,6 +131,11 @@ foreach([0,1] as $registryDelay){
 // Use the original registrar history and the worker's real marker. A later definite answer is retained through an automatic failure.
 $saved['departure_reads']=$originalFacts['departure_reads'];
 $d->refresh()->update(['observation'=>$saved]);
+// A fresh page can compose its read-only rows solely from the last record read.
+$readOnly=(new OwnedDomains($clock,new OwnerPorts))->present($d->fresh());
+$readOnly=\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::owner($readOnly,$families);
+$check(!empty($readOnly->management['dns']['unavailable']) && !empty($readOnly->management['srv']['unavailable']),'Read-only record families keep the DNS transfer refusal');
+$check(($readOnly->management['srv']['records'][0]['target']??null)==='sip.example.com.','Read-only record families keep the SRV target');
 $clock->instant=$clock->now()->modify('+61 seconds');
 $answerAt=$clock->now()->getTimestamp();
 same('domain_not_in_account',$observer->run($d->id,readRecords:true),'The registrar confirms a recheck');
@@ -136,6 +155,23 @@ $clock->instant=$clock->now()->modify('+61 seconds');
 $job()->failed(null);
 $check($readDates($staffPage())===[[$absenceAt],[$clock->now()->getTimestamp(),$answerAt]],
     'A later manual failure keeps the retained recheck date');
+// An editor opened before the registry answer cannot queue a change afterwards.
+$count=$d->operations()->count();
+$input=['records'=>[['name'=>'@','type'=>'A','address'=>'8.8.8.8']],'preimage_digest'=>$domain->management['dns']['digest']];
+try{$management->request($user,$d->id,'dns',$input,hash('sha256','transferred-dns'),$driver);expect(false,'A transferred DNS change was admitted');}
+catch(DomainException $error){same(DepartureChecks::dnsStopped($d->fresh()),$error->getMessage(),'A stale save is refused for the registry change');}
+// Both a normal save and a removal awaiting confirmation return the owner to the same next step.
+$remove=$input;
+$remove['confirmed']='0';
+array_unshift($remove['records'],['_delete'=>'1','_source'=>'0']);
+Illuminate\Support\Facades\Auth::setUser($user);
+foreach([$input,$remove] as $i=>$draft){
+    $session->forget('errors');
+    $response=$controller->manage($post('dns',$draft),$d->id,'dns');
+    $check($response->isRedirect(route('domains.domains.show',$d->id)) && $session->get('errors')?->first('owner_action')===\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::DNS_SAVE_STOPPED,'Stale DNS form '.$i.' returns the transfer guidance');
+}
+Illuminate\Support\Facades\Auth::setUser($actor);
+same($count,$d->operations()->count(),'The stale save queues no registrar request');
 // Phase B, registrar DNS: when the registry lists another registrar nothing serves the records, so Edit and Edit SRV are
 // muted by the row's own reason. While it lists ours the row has no such reason: Edit stays paused only because the
 // sealed renewal is still open, as every registrar change waits for it. The review itself does not pause DNS.

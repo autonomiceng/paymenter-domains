@@ -13,6 +13,11 @@ $entries=DomainHistory::entries($held);
 same('departed-0',is_array($entries[0])?($entries[0]['__key']??null):null,'History leads with the departure confirmation');
 same([],array_values(array_filter($entries,fn($e)=>is_array($e)&&($e['__key']??null)==='ended-'.$closed)),'The closed renewal adds no separate ended row');
 same(1,count(array_filter($entries,fn($e)=>$e instanceof Paymenter\Extensions\Servers\Domains\Models\Operation&&(int)$e->id===$closed)),'The renewal request itself stays in History');
+// Cancellation brings the invoice to zero. Both staff views still identify the issued renewal amount.
+$amount='$'.number_format((float)$price,2);
+$overview=panelRowText($page($staff)->html(),'Renewal');
+$history=collect($entries)->first(fn($row)=>is_array($row)&&($row['__key']??null)==='departed-1');
+same([true,true],[str_contains((string)$overview,$amount),str_contains((string)$history['sub'],$amount)],'Overview and History show the original renewal amount');
 // Customer History: the departure's own rows tell what happened to the renewal, so the request adds no row.
 $progress=$owners->present($held)->progress;
 same([],array_values(array_filter($progress,fn($row)=>($row['label']??null)==='Renewal')),'The closed renewal adds no customer History row');
