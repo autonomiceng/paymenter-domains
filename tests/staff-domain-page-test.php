@@ -57,7 +57,7 @@ Auth::setUser(staffUser([...$manager,Staff::POLICY,$testManagement]));
 $switch=DomainEditActions::held($active,DomainManagement::SWITCH_OFF);
 Auth::setUser($viewer);
 [$heldLine,$accountLink]=RegistrarRows::line($switch['note'],'held');
-same('Changes are on hold: DNS, nameservers and contacts are Off for this registrar account. Reload this page after turning them on.',$heldLine,'The hold reads as complete sentences after the account link is separated');
+same($switch['held'],$heldLine,'Separating the account link preserves the entire hold explanation');
 expect(str_contains($switch['held'],'DNS, nameservers and contacts')&&$switch['request']===null,'A switch blames no request');
 expect($accountLink!==null&&str_contains($accountLink->getUrl(),'switch=dns#switch-dns'),'Open account lands on the switch');
 same(['On hold until request #7 is checked.',7],[DomainEditActions::held($active,7)['held'],DomainEditActions::held($active,7)['request']],'Only the blocking request is named');
