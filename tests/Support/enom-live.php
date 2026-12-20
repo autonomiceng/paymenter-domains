@@ -175,8 +175,12 @@ same($offerCalls,count($GLOBALS['enomWire']['forms']),'Unactivated public search
 require __DIR__.'/enom-live-activation.php';
 $observations=app(ObservationWork::class);$q=DB::table('domains_accounts')->where('server_id',$server->id);$work=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($q->value('offer_work'));$work['feed_due']=$clock->now()->getTimestamp()+86400;$work['credential_revision']=$bindings->offerCredentialRevision($binding);$work['catalogue_generation']=\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation::generation();$q->update(['offer_work'=>json_encode($work,JSON_THROW_ON_ERROR)]);$before=count($GLOBALS['enomWire']['forms']);$observations->tick();same($before,count($GLOBALS['enomWire']['forms']),'Not-due active catalogue keeps this financial turn off wire');same(null,DB::table('domains_accounts')->where('server_id',$server->id)->value('offer_feed_failure'),'No spurious automatic catalogue failure');
 config(['domains.enom_live.catalogue'=>false]);$observations->tick();same($before,count($GLOBALS['enomWire']['forms']),'Catalogue opt-out sends no scheduled refresh');same(null,DB::table('domains_accounts')->where('server_id',$server->id)->value('offer_feed_failure'),'Catalogue opt-out creates no false failure');config(['domains.enom_live.catalogue'=>true]);
-Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$server->id])
+$accountPage=Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$server->id])
     ->assertSeeInOrder(['Sales','Renewals','On','DNS, nameservers and contacts','On'])->assertSee(['Live account ID',$binding->fingerprint])->assertDontSee('LIVE-SECRET-TOKEN');
+$accountHtml=new DOMDocument();@$accountHtml->loadHTML($accountPage->html());
+$copy=(new DOMXPath($accountHtml))->query('//*[@data-copy and normalize-space(.)="Copy"]')->item(0);
+same($binding->fingerprint,$copy?->getAttribute('data-copy'),'Copy uses the displayed Live account ID');
+same('window.navigator.clipboard.writeText($el.dataset.copy)',$copy->getAttribute('x-on:click'),'The complete clipboard call survives HTML parsing');
 $user=commerceUser();$user->update(['email'=>'live-owner@example.com']);
 foreach(['address'=>'1 Synthetic Street','city'=>'Seattle','state'=>'WA','zip'=>'98101','country'=>'US','phone'=>'(206) 555-0100'] as $key=>$value){$user->properties()->create(['key'=>$key,'name'=>$key,'value'=>$value]);}
 $write('publish',[],$tld->id);$product=app(NativeCatalogue::class)->product($tld,'register');$worker=app(RuntimeWork::class);
