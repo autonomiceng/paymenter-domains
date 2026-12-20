@@ -62,7 +62,7 @@
 {{ $records === null ? $value::state($st::NotReadYet, $customer) : '0 records' }}
 @endforelse
 @else
-<span id="departure-dns-stopped">Read-only after transfer<span class="domains-sub">{{ $domain->dnsNotice }}</span></span>
+<span id="departure-dns-stopped">DNS hosting ended at transfer<span class="domains-sub">{{ $domain->dnsNotice }}</span></span>
 @endif
 </span>
 <span class="domains-row__a"><button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" aria-label="Edit {{ $label }}" aria-disabled="true" aria-describedby="departure-dns-stopped">Edit</button></span>
