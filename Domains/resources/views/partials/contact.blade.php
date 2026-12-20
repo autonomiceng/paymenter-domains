@@ -32,8 +32,7 @@
     $callingCode = $callingCodes[strtoupper($value('country'))] ?? null;
     $section = $section ?? null; // autocomplete section token keeps browsers from mixing contacts
 @endphp
-{{-- Contact phone: calling code from Country and US-style grouping as typed; only the server reads the number. Also shows
-     the server's refusals of a draft's fields, which typing or a reset clears. Listens on the document, so Livewire redraws keep it. --}}
+{{-- Contact phone: calling code from Country and US-style grouping as typed; only the server reads the number. Listens on the document, so Livewire redraws keep it. --}}
 @once
 <script>
 window.domainsPhone ??= (() => {
@@ -49,24 +48,7 @@ window.domainsPhone ??= (() => {
         const show = !!codes[country] && national(String(phone ?? ''));
         element.hidden = !show; element.textContent = show ? `+${codes[country]}` : '';
     };
-    const clear = field => {
-        const id = field.id + '-client-error';
-        field.setCustomValidity('');
-        document.getElementById(id)?.remove();
-        const refs = (field.getAttribute('aria-describedby') || '').split(' ').filter(ref => ref && ref !== id);
-        if (refs.length) field.setAttribute('aria-describedby', refs.join(' ')); else field.removeAttribute('aria-describedby');
-        if (!refs.some(ref => ref.endsWith('-error'))) field.removeAttribute('aria-invalid');
-    };
-    const mark = (field, text) => {
-        const id = field.id + '-client-error', error = document.createElement('p');
-        clear(field);
-        error.id = id; error.className = 'domains-error'; error.textContent = text;
-        field.setCustomValidity(text); field.setAttribute('aria-invalid', 'true');
-        field.setAttribute('aria-describedby', [...(field.getAttribute('aria-describedby') || '').split(' ').filter(Boolean), id].join(' '));
-        field.after(error);
-    };
     document.addEventListener('input', event => {
-        if (event.target.validity?.customError && event.target.closest?.('.domains-fields')) clear(event.target);
         const found = event.target.matches?.('.domains-phone input') && parts(event.target);
         if (!found || !found.country) return;
         const {country, phone, code} = found;
@@ -82,20 +64,9 @@ window.domainsPhone ??= (() => {
     document.addEventListener('change', event => {
         const found = event.target.matches?.('.domains-fields select[name$="[country]"]') && parts(event.target);
         if (!found || !found.phone || !found.code) return;
-        // A phone refused under the old country is read again at Apply.
-        if (found.phone.validity?.customError) clear(found.phone);
         sync(found.code, found.country.value, found.phone.value);
     });
-    // The server's refusals of a draft, {'contact.state_province': message}, on the fields of form root.
-    const refuse = (root, refusals) => Object.entries(refusals).forEach(([key, text]) => {
-        const field = root.elements.namedItem(key.replace(/\.([^.]+)/g, '[$1]'));
-        if (field) mark(field, text);
-    });
-    // A restored draft (Cancel) drops refusals left on fields it no longer holds; Alpine's model writes fire no input event.
-    const reset = root => root.querySelectorAll('input, select').forEach(field => {
-        if (field.validity.customError || (field.id && document.getElementById(field.id + '-client-error'))) clear(field);
-    });
-    return {sync, refuse, reset};
+    return {sync};
 })();
 </script>
 @endonce

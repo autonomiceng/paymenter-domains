@@ -187,104 +187,103 @@ const localUrl = path => new URL(path, localOrigin).href;
         const startContact = () => page.addScriptTag({type: 'module', content: `
             import {Alpine} from '/livewire.js';
             window.contactCalls = [];
-            // Apply's server check answers window.refusal's field refusals, yes at once, or waits for releaseCheck while holdCheck is set.
-            Alpine.magic('wire', () => ({checkout: payload => window.contactCalls.push(payload),
-                call: () => window.refusal ? Promise.resolve(window.refusal)
-                    : window.holdCheck ? new Promise(resolve => { window.releaseCheck = resolve; }) : Promise.resolve(true)}));
+            Alpine.magic('wire', () => ({checkout: payload => {
+                window.contactCalls.push(payload);
+                if (window.refusePhone) {
+                    const field = document.getElementById('order-contact-phone');
+                    const message = document.createElement('p');
+                    message.id = field.id + '-error';
+                    message.textContent = 'Check the area code.';
+                    field.after(message);
+                    field.setAttribute('aria-invalid', 'true');
+                    field.setAttribute('aria-describedby', field.id + '-code ' + message.id);
+                }
+                if (window.holdCheckout) return new Promise(resolve => { window.releaseCheckout = resolve; });
+            }}));
             Alpine.start();
         `});
         await startContact();
         const change = page.getByRole('button', {name: 'Change domain contact details'});
-        await change.click({timeout: 4000});
+        const cancel = page.getByRole('button', {name: 'Cancel changes to domain contact details'});
         const country = page.getByLabel('Country', {exact: true});
         const state = page.getByLabel('State or province');
         const street = page.getByLabel('Street address');
-        const apply = page.getByRole('button', {name: 'Apply domain contact details'});
-        const cancel = page.getByRole('button', {name: 'Cancel changes to domain contact details'});
+        const phone = page.getByLabel('Phone', {exact: true});
         const save = page.getByRole('checkbox', {name: /save this address and phone/});
         const submit = () => page.locator('#domains-checkout-contact').evaluate(form => form.requestSubmit());
         const calls = () => page.evaluate(() => window.contactCalls);
+        const focused = field => field.evaluate(el => el === document.activeElement);
+        const hasError = field => field.evaluate(el => el.getAttribute('aria-invalid') === 'true'
+            && (el.getAttribute('aria-describedby') || '').split(' ').some(id => id.endsWith('-error') && document.getElementById(id)?.textContent));
+        await change.click();
+        await street.fill('42 Order Street');
+        await phone.fill('206 555 0192');
+        assert.equal((await calls()).length, 0, 'Editing alone places no order');
+        await submit();
+        let [order] = await calls();
+        assert.ok(order, 'Place order submits the edited contact directly');
+        assert.deepEqual([order.contact.address1, order.contact.phone, order.save_account],
+            ['42 Order Street', '206 555 0192', false], 'Checkout receives the current address and phone without changing the account');
+        await save.check();
         await country.selectOption('CA');
         assert.equal(await state.evaluate(el => el.required), true, 'Canada requires a province for Enom');
         await state.fill('');
-        await apply.click();
-        assert.equal(await state.isVisible(), true, 'A required field must be provided before Apply');
+        await state.blur();
+        assert.equal(await hasError(state), true, 'A missing province gets inline guidance on blur');
+        await submit();
+        assert.equal(await focused(state), true, 'Place order focuses the first invalid field');
+        assert.equal((await calls()).length, 1, 'A required field blocks checkout');
         await country.selectOption('GB');
         assert.equal(await state.evaluate(el => el.required), false, 'The United Kingdom has an optional state for Enom');
-        await street.fill('42 Order Street');
-        await submit();
-        assert.equal((await calls()).length, 0, 'Checkout cannot submit an unapplied contact');
-        await apply.click();
-        await change.click();
-        await street.fill('15 Discarded Street');
-        await save.check();
+        assert.equal(await hasError(state), false, 'Changing country clears the old province error');
         await cancel.click();
         await page.waitForFunction(() => document.activeElement?.matches('#domains-checkout-contact [x-ref="change"]'));
-        assert.equal(await change.evaluate(el => el === document.activeElement), true, 'Cancel returns focus to Change');
-        assert.equal((await calls()).length, 0, 'Apply and Cancel never place an order');
-        await submit();
-        let [order] = await calls();
-        assert.deepEqual([order.contact.address1, order.contact.country, order.save_account],
-            ['42 Order Street', 'GB', false], 'Native checkout gets the last applied address and opt-in');
-        await change.click();
-        await save.check();
-        await apply.click();
         await submit();
         [, order] = await calls();
-        assert.deepEqual([order.contact.address1, order.save_account], ['42 Order Street', true], 'Applied account consent rides on native checkout');
-        // An edit made while Apply's check runs is never applied unchecked.
-        await change.click();
-        await street.fill('7 Checked Street');
-        await page.evaluate(() => { window.holdCheck = true; });
-        await apply.click();
-        await page.waitForFunction(() => window.releaseCheck);
-        const busy = await street.isDisabled();
-        await street.evaluate(el => { el.value = ''; el.dispatchEvent(new Event('input', {bubbles: true})); });
-        // The answer lands between frames, before x-show reveals Change.
-        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => {
-            window.holdCheck = false; window.releaseCheck(true); resolve();
-        })));
-        await page.waitForFunction(() => document.activeElement?.matches('#domains-checkout-contact [x-ref="change"]'));
+        assert.deepEqual([order.contact.address1, order.contact.phone, order.save_account],
+            ['1 Synthetic Street', '+1 206-555-0100', false], 'Cancel restores the saved contact and drops account consent');
+        // A refusal during checkout must reveal the affected field, even from the compact account summary.
+        await page.evaluate(() => { window.refusePhone = true; });
         await submit();
-        [, , order] = await calls();
-        assert.equal(order.contact.address1, '7 Checked Street', 'Apply accepts only the details it checked');
-        assert.equal(busy, true, 'The fields wait while Apply checks them');
-        // A field the server refuses shows on that field and belongs to the draft: Cancel drops it, typing clears it.
-        const applied = await state.inputValue();
-        const refusal = state => state.evaluate(el => [el.getAttribute('aria-invalid'), el.validity.customError,
-            !!document.getElementById(el.id + '-client-error')]);
-        const answered = () => page.waitForFunction(() => document.activeElement?.matches('#order-contact-state_province, [x-ref="change"]'));
-        await page.evaluate(() => { window.refusal = {'contact.state_province': 'Enter your state or province.'}; });
-        await change.click();
-        await state.fill('Washington');
-        await apply.click();
-        await answered();
-        assert.deepEqual(await refusal(state), ['true', true, true], 'Apply shows the server refusal on its field');
-        await cancel.click();
-        await change.click();
-        assert.deepEqual([await state.inputValue(), ...await refusal(state)], [applied, null, false, false], 'Change after Cancel shows no refusal');
-        await state.fill('Washington');
-        await apply.click();
-        await answered();
-        await state.fill('WA');
-        assert.deepEqual(await refusal(state), [null, false, false], 'Typing in a refused field clears its refusal');
-        await page.evaluate(() => { window.refusal = null; });
-        await cancel.click();
-        // A checkout refusal marks the .us choice outside the contact editor.
+        await page.waitForFunction(() => document.activeElement?.matches('#order-contact-phone'));
+        assert.equal(await hasError(phone), true);
+        await phone.fill('206 555 0101');
+        assert.equal(await hasError(phone), false, 'Editing clears the checkout refusal');
+        assert.equal(await phone.getAttribute('aria-describedby'), 'order-contact-phone-code', 'Calling code stays associated');
+        await save.check();
+        await page.evaluate(() => { window.refusePhone = false; window.holdCheckout = true; });
+        await submit();
+        await page.waitForFunction(() => window.releaseCheckout);
+        await submit();
+        assert.equal((await calls()).length, 4, 'An order in progress cannot be sent twice');
+        assert.equal(await street.isDisabled(), true, 'Contact stays fixed during checkout');
+        order = (await calls()).at(-1);
+        assert.deepEqual([order.contact.phone, order.save_account], ['206 555 0101', true], 'Explicit account consent goes with the corrected order');
+        await page.evaluate(() => window.releaseCheckout());
         await page.goto(localUrl('/checkout-us'));
         await startContact();
-        const category = page.locator('[data-us] select').first();
-        await category.evaluate(el => el.setAttribute('aria-invalid', 'true'));
+        const category = page.locator('[data-us] select[name$="[category]"]');
+        const purpose = page.locator('[data-us] select[name$="[purpose]"]');
+        const foreign = page.locator('[data-us] [data-country]');
+        await submit();
+        assert.ok(await focused(category) && await hasError(category), 'A missing .us connection is focused and explained');
         await change.click();
-        await page.waitForFunction(() => document.activeElement?.matches('[data-us] select, [x-ref="editor"] input'));
-        const focused = await page.evaluate(() => document.activeElement.name);
-        if (focused !== 'contact[first_name]') {
-            console.error('Contact focus:', page.url(), await page.evaluate(() => document.activeElement.outerHTML));
-            console.error('Contact screenshot (PNG base64):', (await page.screenshot()).toString('base64'));
-        }
-        assert.equal(focused, 'contact[first_name]', 'Change focuses the first contact field after a refused .us choice');
+        await page.waitForFunction(() => document.activeElement?.matches('#order-contact-first_name'));
+        await cancel.click();
+        await category.selectOption('C32');
+        await purpose.selectOption('P1');
+        await submit();
+        assert.ok(await focused(foreign) && await hasError(foreign), 'A foreign organization needs its country');
+        assert.equal((await calls()).length, 0, 'Registry requirements block checkout');
+        await foreign.selectOption('GB');
+        await submit();
+        await category.selectOption('C11');
+        await submit();
+        assert.deepEqual((await calls()).map(payload => Object.values(payload.us)[0]), [
+            {category: 'C32', purpose: 'P1', country: 'GB'}, {category: 'C11', purpose: 'P1'},
+        ], 'Only an active .us country goes in the order');
         assert.deepEqual(errors, []);
-        console.log('Order contact requirements, Apply, Cancel and checkout payload passed.');
+        console.log('Order contact guidance, Cancel, consent and checkout payload passed.');
 
         await page.goto(localUrl('/transfer-quote'));
         const ticket = page.getByRole('link', {name: 'Open a transfer ticket'});

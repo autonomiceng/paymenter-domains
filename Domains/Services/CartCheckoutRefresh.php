@@ -12,9 +12,6 @@ use Livewire\Livewire;
 /** Scoped to the native Cart, before its transaction. No native replacement or global request hook. */
 final class CartCheckoutRefresh
 {
-    /** Not a native Cart method: the hook answers it before Livewire looks for one. */
-    public const CHECK_CONTACT = 'domainsCheckContact';
-
     public static function boot(CartAdmission $admission): void
     {
         Livewire::listen('mount', static function ($component) use ($admission): void {
@@ -48,7 +45,6 @@ final class CartCheckoutRefresh
                     \Livewire\store($component)->set('domains.removal',null);$component->dispatch('cartUpdated');
                 };
             }
-            if ($method === self::CHECK_CONTACT) { $returnEarly(self::checkContact($component, $admission, $params[0] ?? null)); return; }
             if ($method !== 'checkout') { return; }
             OrderContact::clear();
             if (!Auth::check()) { return; }
@@ -82,10 +78,11 @@ final class CartCheckoutRefresh
                 }
             } catch (ContactValidation $e) {
                 self::contactErrors($component, $e, $tld->registrar_key ?? 'enom');
-                if (!str_starts_with($e->fields[0] ?? '', 'us.')) {
-                    $component->notify($params === []
-                        ? 'Check your '.implode(', ', $e->labels()).' in Account. Save your details, then return to the cart and try checkout again.'
-                        : 'Check the domain contact details below before payment.', 'error');
+                // The contact form focuses the field and shows its correction. Themes without it need directions to Account.
+                if ($params === [] && !str_starts_with($e->fields[0] ?? '', 'us.')) {
+                    $component->notify('Check your '.implode(', ', $e->labels()).' in Account. Save your details, then return to the cart and try checkout again.', 'error');
+                } elseif (in_array('contact', $e->fields, true)) {
+                    $component->notify('Reload the cart and check your domain contact details.', 'error');
                 }
                 OrderContact::clear(); $returnEarly();
             } catch (\Throwable $e) { OrderContact::clear(); self::unavailable($component, $e); $returnEarly(); }
@@ -167,39 +164,11 @@ final class CartCheckoutRefresh
         });
     }
 
-    /**
-     * The checkout contact form's Apply: checkout's own contact check, nothing saved. Answers the phone as it will be saved
-     * (+44 2079460958), for the summary, or the field refusals (field => message) for the form to show on the draft; the
-     * error bag keeps only checkout's refusals of the applied contact.
-     * @return true|string|array<string, string>
-     */
-    private static function checkContact(Cart $component, CartAdmission $admission, #[\SensitiveParameter] mixed $input): bool|string|array
-    {
-        if (!Auth::check()) { return []; }
-        try {
-            OrderContact::begin(Auth::user(), $input); $phone = true;
-            foreach ($admission->contactLines() as ['tld'=>$tld]) {
-                $saved = ContactDetails::validate($tld->registrar_key, OrderContact::contacts(Auth::user()))['registrant'];
-                $phone = ContactDetails::readablePhone($saved['phone'], $saved['country']);
-            }
-            return $phone;
-        } catch (ContactValidation $e) {
-            return self::contactRefusals($e, $tld->registrar_key ?? 'enom');
-        } catch (\Throwable $e) {
-            self::unavailable($component, $e);
-        } finally {
-            OrderContact::clear();
-        }
-        return [];
-    }
-
-    /** @return array<string, string> field => message, as checkout shows them */
-    private static function contactRefusals(ContactValidation $error, string $registrar): array
-    { return OwnerFormValidation::contact($error)->messages('', registrar:$registrar); }
-
     private static function contactErrors(Cart $component, ContactValidation $error, string $registrar): void
     {
-        foreach (self::contactRefusals($error, $registrar) as $field => $message) { $component->addError($field, $message); }
+        foreach (OwnerFormValidation::contact($error)->messages('', registrar:$registrar) as $field => $message) {
+            $component->addError($field, $message);
+        }
     }
 
     private static function removed(Cart $component, CartLinesRemoved $removed): void

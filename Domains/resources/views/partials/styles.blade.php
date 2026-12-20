@@ -225,16 +225,12 @@
 .domains .domains-order-contact [x-cloak] { display: none !important; }
 .domains .domains-order-contact .domains-panel__h { font-family: var(--font-display, inherit); line-height: 1.5rem; word-spacing: .1em; }
 .domains .domains-contact-body { padding: 0 1.5rem 1rem; }
-.domains .domains-contact-body > p { margin-bottom: 1rem; }
 .domains .domains-order-contact [data-us] { border-top: 1px solid var(--e-line); }
 .domains [data-us] :is(.domains-label, .domains-input) { font-size: .84375rem; line-height: 1.1875rem; }
 .domains [data-us] select.domains-input { padding-inline: .5rem 1.75rem; background-position: right .25rem center; }
-.domains .domains-contact-summary, .domains .domains-contact-actions { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+.domains .domains-contact-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.domains .domains-contact-head button { flex: none; font-family: var(--font-sans, inherit); font-weight: 500; }
 .domains .domains-contact-summary address { display: grid; font-style: normal; overflow-wrap: anywhere; }
-.domains .domains-contact-summary button { flex: none; font-weight: 500; }
-@media (pointer: fine) and (min-width: 640px) { .domains .domains-contact-summary button { min-height: 1.5rem; } }
-.domains .domains-contact-actions { justify-content: flex-end; margin-top: 1rem; }
-@media (max-width: 639px) { .domains .domains-contact-actions .domains-btn { min-height: 2.75rem; } }
 .domains .domains-fields { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .domains .domains-fields .domains-span { grid-column: 1 / -1; }
 .domains .domains-contact-edit { min-width: 0; margin: 0; padding: 0; border: 0; }
