@@ -15,6 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Relation
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{AcquisitionActions, DomainEditActions, DomainNotices, HoldingActions};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{DateEvidence, DomainSnapshot, ExpiryPrecision, TransferStatus};
@@ -43,7 +44,18 @@ $sub=static fn(Domain $d,string $label)=>DomainDecisions::for($d->fresh())[$labe
 // A hold says what is really in the way, and never a request that doesn't exist.
 Illuminate\Support\Facades\Route::get('/admin/registrar-account/{account}',fn()=>'')->name('filament.admin.pages.registrar-account'); app('router')->getRoutes()->refreshNameLookups();
 $processing=Account::where('server_id',$active->server_id)->value('processing_enabled'); Account::where('server_id',$active->server_id)->update(['processing_enabled'=>true]);
+$manager=[Staff::VIEW,'admin.domains.manage'];
+$testManagement=StaffSettingsReview::permission('test_management');
+$liveManagement=StaffSettingsReview::permission('live_management');
+foreach ([[],[$testManagement],[Staff::POLICY,$liveManagement]] as $extra) {
+    Auth::setUser(staffUser([...$manager,...$extra]));
+    $restricted=DomainEditActions::held($active,DomainManagement::SWITCH_OFF);
+    expect(is_string($restricted['note'])&&str_contains($restricted['held'],'Ask staff')&&str_contains($restricted['first'],'Ask staff'),
+        'An editor without this account’s settings rights is sent to other staff, not the switch');
+}
+Auth::setUser(staffUser([...$manager,Staff::POLICY,$testManagement]));
 $switch=DomainEditActions::held($active,DomainManagement::SWITCH_OFF);
+Auth::setUser($viewer);
 same('Changes are on hold: DNS, nameservers and contacts are Off for this registrar account. Turn them on, then reload this page.',strip_tags($switch['note'] instanceof Htmlable?$switch['note']->toHtml():$switch['note']),'The hold names the switch');
 expect(str_contains($switch['held'],'DNS, nameservers and contacts')&&$switch['request']===null,'A switch blames no request');
 expect(str_contains($switch['note']->toHtml(),'switch=dns#switch-dns'),'Turn them on lands on the switch');

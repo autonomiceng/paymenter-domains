@@ -14,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, ContactValida
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementForms, ManagementProgress, TransferOutHeld};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 /** Staff edits on the domain page: the owner's form path and every check it runs, credited to the staff member. */
 final class DomainEditActions
 {
@@ -75,7 +76,10 @@ final class DomainEditActions
     private static function switchOff(Domain $d): array
     {
         $off='Changes are on hold: DNS, nameservers and contacts are Off for this registrar account.';
-        $url=RegistrarFacts::accountUrl((int)$d->server_id,'dns');
+        $environment=Account::where('server_id',$d->server_id)->value('environment');
+        $canEnable=in_array($environment,['test','live'],true) && Staff::can(Staff::POLICY)
+            && Staff::can(StaffSettingsReview::permission($environment.'_management'));
+        $url=$canEnable?RegistrarFacts::accountUrl((int)$d->server_id,'dns'):null;
         $first='DNS, nameservers and contacts are Off. '.($url===null?'Ask staff who can change registrar accounts to turn them on':'Turn them on');
         if ($url===null) { $held=$off.' Ask staff who can change registrar accounts.'; return ['held'=>$held,'note'=>$held,'request'=>null,'first'=>$first]; }
         return ['held'=>$off.' Turn them on, then reload this page.','note'=>new HtmlString(e($off).' '.DomainNotices::requestLink($url,'Turn them on').', then reload this page.'),'request'=>null,'first'=>$first];
