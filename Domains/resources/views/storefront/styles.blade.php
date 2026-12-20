@@ -25,7 +25,7 @@
 .domains .domains-register-results .domains-result__name .domains-tld { color: inherit; font-weight: 700; }
 .domains .domains-register-results .domains-result__status { grid-area: status; }
 .domains .domains-register-results .domains-result__price { grid-area: total; justify-self: end; white-space: nowrap; }
-.domains .domains-saving {
+.domains .domains-saving--default {
     display: inline-block; padding: .0625rem .4375rem; border-radius: .25rem; white-space: nowrap;
     background: color-mix(in srgb, var(--e-ok) 14%, transparent); color: var(--e-ok);
     font-size: .8125rem; line-height: 1.3125rem; font-weight: 600;
@@ -100,8 +100,8 @@
 
 /* The header names the old line once. Each alternative aligns its quote and action in the same columns. */
 .domains.domains-replace { max-width: 58.75rem; }
-.domains [data-domains-replacing] .domains-title { overflow-wrap: anywhere; }
-.domains [data-domains-replacing] > a { margin-bottom: .75rem; }
+.domains.domains-replace .domains-title { overflow-wrap: anywhere; }
+.domains.domains-replace .domains-register-head > a { margin-bottom: .75rem; }
 .domains .domains-replace-term { display: flex; justify-content: flex-end; gap: .75rem; align-items: center; margin-bottom: 1rem; color: var(--e-muted); font-size: .875rem; }
 .domains .domains-replace-term .domains-input { width: 7rem; }
 .domains .domains-replacements { container-type: inline-size; border-radius: .5rem; margin: 0; padding: 0; list-style: none; }
