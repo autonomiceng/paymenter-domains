@@ -1,6 +1,5 @@
 @php
     use Paymenter\Extensions\Servers\Domains\Support\DemoData;
-    use Paymenter\Extensions\Servers\Domains\Management\Contacts\PhoneNumber;
     use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, ContactDetails, ContactValidation, RegistryInputs};
     $lines = app(CartAdmission::class)->contactLines();
     $owner = auth()->user();
@@ -47,13 +46,19 @@
         const value = field.value.trim();
         let text = field.validationMessage;
         if (field.required && !value) {
-            text = field.tagName === 'SELECT' ? field.options[0].text + '.' : 'Enter your ' + field.labels[0].textContent.trim().toLowerCase() + '.';
+            text = field.dataset.required || (field.tagName === 'SELECT' ? 'Choose a country.'
+                : 'Enter your ' + field.labels[0].textContent.trim().toLowerCase() + '.');
         } else if (field.type === 'email' && (text || !value.split('@')[1]?.includes('.'))) {
             text = 'Enter an email address such as name@example.com.';
-        } else if (field.type === 'tel' && /\p{L}/u.test(value)) {
-            text = {{ Js::from(PhoneNumber::DIGITS_ONLY) }};
-        } else if (field.list?.options.length && {{ Js::from($stateRequired) }} && !Array.from(field.list.options).some(option => option.value === value)) {
-            text = 'Choose a two-letter code from the list.';
+        } else if (field.type === 'tel') {
+            text = window.domainsPhone?.hint?.(value, this.draft.contact.country);
+        } else if (field.list?.options.length && {{ Js::from($stateRequired) }}) {
+            const code = value.toUpperCase();
+            if (!Array.from(field.list.options).some(option => option.value === code)) text = 'Choose a two-letter code from the list.';
+            else if (code !== field.value) {
+                field.value = code;
+                field.dispatchEvent(new Event('input', { bubbles: true }));
+            }
         }
         if (!text) return;
         const error = document.createElement('p');
@@ -88,7 +93,7 @@
         if (this.checking) return;
         this.$root.querySelectorAll('.domains-input:enabled').forEach(field => {
             this.clear(field);
-            this.guide(field);
+            if (this.editing || !this.$refs.editor.contains(field)) this.guide(field);
         });
         if (this.$root.querySelector('[aria-invalid=true]:enabled')) return this.focusError();
         const payload = { contact: { ...this.draft.contact }, save_account: this.draft.save_account };
@@ -151,7 +156,7 @@
             @endphp
             <div class="domains-span" data-field @if ($field === 'country') x-show="{{ $foreign }}" x-cloak @endif>
                 <label class="domains-label" for="{{ $id }}">{{ $labels[$field] }}</label>
-                <select class="domains-input" id="{{ $id }}" name="us[{{ $item }}][{{ $field }}]" required
+                <select class="domains-input" id="{{ $id }}" name="us[{{ $item }}][{{ $field }}]" required data-required="{{ RegistryInputs::US_REQUIRED[$field] }}"
                     x-model="us[{{ $item }}].{{ $field }}" @if ($field === 'country') data-country x-bind:disabled="checking || !{{ $foreign }}" @else x-bind:disabled="checking" @endif
                     @if ($error) aria-invalid="true" aria-describedby="{{ $id }}-error" @endif>
                     <option value="">Choose {{ $field === 'country' ? 'a country' : 'an option' }}</option>

@@ -66,7 +66,15 @@ window.domainsPhone ??= (() => {
         if (!found || !found.phone || !found.code) return;
         sync(found.code, found.country.value, found.phone.value);
     });
-    return {sync};
+    // Catch obvious omissions on blur. Only the server interprets international prefixes and validates the number.
+    const hint = (value, country) => {
+        if (/\p{L}/u.test(value)) return @json(\Paymenter\Extensions\Servers\Domains\Management\Contacts\PhoneNumber::DIGITS_ONLY);
+        const digits = value.replace(/[ ()-]/g, '');
+        if (/^\+1[0-9]{0,9}$/.test(digits) || (['US', 'CA'].includes(country) && /^[2-9][0-9]{0,8}$/.test(digits))) {
+            return @json(\Paymenter\Extensions\Servers\Domains\Management\Contacts\PhoneNumber::TEN_DIGITS);
+        }
+    };
+    return {sync, hint};
 })();
 </script>
 @endonce

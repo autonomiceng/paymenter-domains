@@ -15,6 +15,8 @@ final class RegistryInputs
     private const PURPOSE = ['P1'=>'For-profit business', 'P2'=>'Nonprofit, club, association or faith group',
         'P3'=>'Personal', 'P4'=>'Education', 'P5'=>'Government'];
     public const FOREIGN = ['C31', 'C32'];
+    public const US_REQUIRED = ['category'=>'Choose your connection to the US.', 'purpose'=>'Choose how you will use this domain.',
+        'country'=>'Choose the country where the organization is registered.'];
 
     public static function needsUsDetails(string $tld, string $action): bool
     {
@@ -84,15 +86,13 @@ final class RegistryInputs
 
     public static function usAttributes(string $registrar, array $schema, #[\SensitiveParameter] mixed $input, ?int $item = null): array
     {
-        $messages = ['category'=>'Choose your connection to the US.', 'purpose'=>'Choose how you will use this domain.',
-            'country'=>'Choose the country where the organization is registered.'];
         $errors = $values = [];
         $names = $registrar === 'enom' ? self::ENOM : ['category'=>'usnc','purpose'=>'usap'];
         foreach (self::choices($registrar, $schema) as $key=>$options) {
             if ($key === 'country' && !in_array($input['category'] ?? null, self::FOREIGN, true)) { continue; }
             $value = $input[$key] ?? null;
             if (is_string($value) && isset($options[$value])) { $values[$names[$key]] = $value; }
-            else { $errors["us.$item.$key"] = $messages[$key]; }
+            else { $errors["us.$item.$key"] = self::US_REQUIRED[$key]; }
         }
         if ($errors && $item === null) { throw new \DomainException(self::UNSUPPORTED); }
         if ($errors) { throw new ContactValidation(array_keys($errors), $errors); }

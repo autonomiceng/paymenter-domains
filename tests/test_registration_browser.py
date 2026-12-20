@@ -184,24 +184,27 @@ const localUrl = path => new URL(path, localOrigin).href;
         await page.goto(localUrl('/checkout'));
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
-        const startContact = () => page.addScriptTag({type: 'module', content: `
-            import {Alpine} from '/livewire.js';
-            window.contactCalls = [];
-            Alpine.magic('wire', () => ({checkout: payload => {
-                window.contactCalls.push(payload);
-                if (window.refusePhone) {
-                    const field = document.getElementById('order-contact-phone');
-                    const message = document.createElement('p');
-                    message.id = field.id + '-error';
-                    message.textContent = 'Check the area code.';
-                    field.after(message);
-                    field.setAttribute('aria-invalid', 'true');
-                    field.setAttribute('aria-describedby', field.id + '-code ' + message.id);
-                }
-                if (window.holdCheckout) return new Promise(resolve => { window.releaseCheckout = resolve; });
-            }}));
-            Alpine.start();
-        `});
+        const startContact = async () => {
+            await page.addScriptTag({type: 'module', content: `
+                import {Alpine} from '/livewire.js';
+                window.contactCalls = [];
+                Alpine.magic('wire', () => ({checkout: payload => {
+                    window.contactCalls.push(payload);
+                    if (window.refusePhone) {
+                        const field = document.getElementById('order-contact-phone');
+                        const message = document.createElement('p');
+                        message.id = field.id + '-error';
+                        message.textContent = 'Check the area code.';
+                        field.after(message);
+                        field.setAttribute('aria-invalid', 'true');
+                        field.setAttribute('aria-describedby', field.id + '-code ' + message.id);
+                    }
+                    if (window.holdCheckout) return new Promise(resolve => { window.releaseCheckout = resolve; });
+                }}));
+                Alpine.start();
+            `});
+            await page.waitForFunction(() => Array.isArray(window.contactCalls));
+        };
         await startContact();
         const change = page.getByRole('button', {name: 'Change domain contact details'});
         const cancel = page.getByRole('button', {name: 'Cancel changes to domain contact details'});
@@ -217,13 +220,21 @@ const localUrl = path => new URL(path, localOrigin).href;
             && (el.getAttribute('aria-describedby') || '').split(' ').some(id => id.endsWith('-error') && document.getElementById(id)?.textContent));
         await change.click();
         await street.fill('42 Order Street');
-        await phone.fill('206 555 0192');
+        await phone.fill('206 555');
+        await phone.blur();
+        assert.equal(await hasError(phone), true, 'A short local phone gets inline guidance before checkout');
+        await phone.fill('200 555 0192');
+        await page.evaluate(() => { window.refusePhone = true; });
         assert.equal((await calls()).length, 0, 'Editing alone places no order');
         await submit();
         let [order] = await calls();
         assert.ok(order, 'Place order submits the edited contact directly');
         assert.deepEqual([order.contact.address1, order.contact.phone, order.save_account],
-            ['42 Order Street', '206 555 0192', false], 'Checkout receives the current address and phone without changing the account');
+            ['42 Order Street', '200 555 0192', false], 'Checkout receives the current address and phone without changing the account');
+        await page.waitForFunction(() => document.activeElement?.matches('#order-contact-phone'));
+        assert.deepEqual([await street.inputValue(), await phone.inputValue(), await hasError(phone)],
+            [order.contact.address1, order.contact.phone, true], 'A refusal keeps the order edits and explains the phone error');
+        await page.evaluate(() => { window.refusePhone = false; });
         await save.check();
         await country.selectOption('CA');
         assert.equal(await state.evaluate(el => el.required), true, 'Canada requires a province for Enom');
@@ -270,10 +281,13 @@ const localUrl = path => new URL(path, localOrigin).href;
         await change.click();
         await page.waitForFunction(() => document.activeElement?.matches('#order-contact-first_name'));
         await cancel.click();
+        await page.waitForFunction(() => document.activeElement?.matches('#domains-checkout-contact [x-ref="change"]'));
         await category.selectOption('C32');
+        await foreign.waitFor();
         await purpose.selectOption('P1');
         await submit();
-        assert.ok(await focused(foreign) && await hasError(foreign), 'A foreign organization needs its country');
+        assert.equal(await hasError(foreign), true, 'A foreign organization needs its country');
+        assert.equal(await focused(foreign), true, 'The registration country gets focus');
         assert.equal((await calls()).length, 0, 'Registry requirements block checkout');
         await foreign.selectOption('GB');
         await submit();
