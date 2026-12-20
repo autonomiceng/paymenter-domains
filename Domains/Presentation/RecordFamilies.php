@@ -16,6 +16,12 @@ final class RecordFamilies
         foreach($facts['rows'] as $family){$key=$family['kind'];
             $section=$management[$key]??['label'=>$family['label'],'actions'=>[],'url'=>null,'family_only'=>true];
             $section['family']=$family;
+            // A failed recheck can leave only the last confirmed DNS list for the owner to copy.
+            if ($key === 'dns' && !empty($section['unavailable']) && !$facts['current_read'] && isset($family['confirmed'])) {
+                $section['inventory'] = $family['confirmed']['value'];
+                $section['caa'] = $facts['caa'];
+                $section['caa_at'] = $facts['caa_at'];
+            }
             // Missing inventory and legacy reads without settings cannot revoke controls granted by management.
             if(!$facts['current_read']||($facts['settings'][$key]['expectation']??null)==='unknown'){$management[$key]=$section;continue;}
             if($family['state']!=='complete'){
