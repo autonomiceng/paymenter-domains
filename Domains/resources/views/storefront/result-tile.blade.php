@@ -12,7 +12,7 @@
         $instead ?? false => 'Add '.$result['domain'].' instead',
         default => 'Add to cart, '.$result['domain'],
     };
-    // The button is named by its action, shown under the name; its price, renewal, term and Test tag are read after it.
+    // The button is named by its action, shown under the name; its price, term and Test tag are read after it.
     $id = 'domains-tile-'.str_replace('.', '-', $result['domain']);
     $test = \Paymenter\Extensions\Servers\Domains\Services\Storefront::tagged($result, $testEnvironment ?? false);
 @endphp
@@ -29,8 +29,11 @@
             <span class="domains-tile__name"><span>{{ $result['sld'] }}</span><wbr><span class="domains-tld">.{{ $result['tld'] }}</span>
                 @if ($test)<span id="{{ $id }}-test">{{ \Paymenter\Extensions\Servers\Domains\Support\DemoData::label(false, true) }}</span>@endif</span>
             <span class="domains-tile__verb">{{ $replace || ($instead ?? false) ? $name : 'Add to cart' }}</span>
-            <span class="domains-tile__price" id="{{ $id }}-price"><strong>{{ MoneyDisplay::charge($facts->totals[$term]) }}</strong>
-                <small>{{ $term > 1 ? TermChoice::years($term).', renews' : 'Renews' }} at {{ MoneyDisplay::perYear(MoneyDisplay::charge($facts->renewal)) }}</small></span>
+            <span class="domains-tile__price" id="{{ $id }}-price">
+                <span>@include('domains::storefront.saving', ['saving' => $facts->registrationSaving(), 'currency' => $facts->currency])
+                    <strong>{{ MoneyDisplay::charge($facts->totals[$term], $facts->currency) }}</strong></span>
+                <small>{{ TermChoice::years($term) }}</small>
+            </span>
         </button>
     </form>
 @endif

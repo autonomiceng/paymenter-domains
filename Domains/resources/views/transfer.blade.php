@@ -61,7 +61,6 @@
         @endif
         transfer (adds 1 year) <b class="domains-num">{{ $selected['transfer'] ?? 'By request' }}</b>
     </output>
-    <a class="domains-a domains-a--alone domains-tap" href="{{ route('domains.domains.pricing') }}">All prices</a>
 </div>
 </form>
 <script>

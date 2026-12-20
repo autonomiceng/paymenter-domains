@@ -14,11 +14,7 @@
     @include('domains::partials.test-banner', ['test' => $testEnvironment])
     <div class="domains-store-head domains-register-head" @if ($replace) data-domains-replacing @endif>
         @if ($hasSteps)<x-dynamic-component component="steps" :at="$replace ? 2 : 1" />@endif
-        <x-domains::customer.head :title="$title" :crumbs="$crumbs">
-            @if ($endings)
-                <x-slot:actions><a class="domains-a domains-a--alone domains-tap" href="{{ route('domains.domains.pricing') }}">All prices</a></x-slot:actions>
-            @endif
-        </x-domains::customer.head>
+        <x-domains::customer.head :title="$title" :crumbs="$crumbs" />
         @if (($replace['name'] ?? null) && $replace['name'] !== ($results[0]['domain'] ?? null))
             @php($cartEnding = collect($endings)->firstWhere('tld', \Illuminate\Support\Str::after($replace['name'], '.')))
             <p class="domains-lede">In your cart: <bdi class="domains-mono">{{ $replace['name'] }}</bdi>{{ \Paymenter\Extensions\Servers\Domains\Support\DemoData::label(false, \Paymenter\Extensions\Servers\Domains\Services\Storefront::tagged($cartEnding, $testEnvironment)) }}</p>
@@ -54,7 +50,7 @@
                     data-support-url="{{ \Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl() }}" data-domains-results="{{ route('domains.domains.check') }}"
                     data-request-key="{{ $checkKey }}" @if ($replace) data-replace="{{ $replace['id'] }}" @endif @if ($notice) data-instead="1" @endif>
                     <ul class="domains-results domains-register-results">
-                        <li class="domains-register-columns" aria-hidden="true"><span>Domain</span><span>Years</span><span class="domains-end">Total</span></li>
+                        <li class="domains-register-columns" aria-hidden="true"><span>Domain</span><span>Term</span><span class="domains-end">Total</span></li>
                         @include('domains::partials.result', ['result' => $results[0]])
                     </ul>
                     @if (count($results) > 1)

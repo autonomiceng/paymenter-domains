@@ -356,7 +356,6 @@
                 const quote = select.selectedOptions[0].dataset;
                 select.form.elements.namedItem('quoted_total').value = quote.cents;
                 row.querySelector('[data-register-total]').textContent = quote.total;
-                row.querySelector('[data-register-renewal]').textContent = quote.renewal;
                 selectOrder(select.form.querySelector('[data-register-order]'));
             });
         }

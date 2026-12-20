@@ -25,7 +25,13 @@
 .domains .domains-register-results .domains-result__name .domains-tld { color: inherit; font-weight: 700; }
 .domains .domains-register-results .domains-result__status { grid-area: status; }
 .domains .domains-register-results .domains-result__price { grid-area: total; justify-self: end; white-space: nowrap; }
-.domains .domains-term-total small { display: block; white-space: nowrap; color: var(--e-muted); font-size: .75rem; font-weight: 400; }
+.domains .domains-saving {
+    display: inline-block; padding: .0625rem .4375rem; border-radius: .25rem; white-space: nowrap;
+    background: color-mix(in srgb, var(--e-ok) 14%, transparent); color: var(--e-ok);
+    font-size: .8125rem; line-height: 1.3125rem; font-weight: 600;
+}
+.domains .domains-result__price .domains-saving, .domains .domains-term-total .domains-saving { margin-inline-end: .375rem; }
+.domains .domains-result:has(.domains-term-menu:open) .domains-result__price .domains-saving { visibility: hidden; }
 .domains .domains-register-results .domains-result__action { grid-area: action; justify-content: stretch; width: 100%; min-width: 0; }
 .domains .domains-register-results .domains-result__action:not(:has(> *)) { display: none; }
 .domains .domains-register-results .domains-result:has(.domains-register-years) { row-gap: 0; }
@@ -58,12 +64,12 @@
     .domains .domains-term-menu selectedcontent .domains-term-total { display: none; }
     .domains .domains-term-menu::picker(select) { margin-block: .25rem; padding: .25rem; border: 1px solid var(--e-line); border-radius: .5rem;
         background: var(--e-panel); color: var(--e-fg); box-shadow: 0 .75rem 2rem rgb(0 0 0 / .35); }
-    .domains .domains-term-menu option { display: grid; grid-template-columns: max-content 1fr; column-gap: 1rem; padding: .5rem .75rem;
+    .domains .domains-term-menu option { display: grid; grid-template-columns: max-content 1fr; align-items: center; column-gap: 1rem; padding: .5rem .75rem;
         border-radius: .375rem; font-size: .875rem; line-height: 1.25rem; font-variant-numeric: tabular-nums; }
     .domains .domains-term-menu option::checkmark { display: none; }
     .domains .domains-term-menu option:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--e-fg) 8%, transparent); outline: none; }
     .domains .domains-term-menu option:checked { background: color-mix(in srgb, var(--e-accent) 16%, transparent); font-weight: 600; }
-    .domains .domains-term-menu .domains-term-total { text-align: right; }
+    .domains .domains-term-menu .domains-term-total { text-align: right; white-space: nowrap; }
 }
 
 /* Suggestions: available names only, in a dense grid. A tile waits as an empty placeholder in its own place. */
@@ -81,7 +87,8 @@
 .domains .domains-tile__name { min-width: 0; overflow-wrap: anywhere; font-family: var(--e-mono); font-size: .9375rem; color: var(--e-muted); }
 .domains .domains-tile__name .domains-tld { color: var(--e-fg); font-weight: 700; }
 .domains .domains-tile__price { display: contents; text-align: right; font-variant-numeric: tabular-nums; line-height: 1.25rem; }
-.domains .domains-tile__price strong { display: block; font-size: 1rem; font-weight: 700; }
+.domains .domains-tile__price > span { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .375rem; align-items: center; }
+.domains .domains-tile__price strong { font-size: 1rem; font-weight: 700; }
 .domains .domains-tile__price small { grid-column: 2; white-space: nowrap; font-size: .75rem; color: var(--e-muted); }
 /* The verb reads as a link, underlined while its tile is hovered; a host theme may restyle .domains-tile__verb. */
 .domains .domains-tile__verb { grid-area: 2 / 1; font-size: .875rem; text-decoration: underline transparent; text-underline-offset: 2px; min-width: 0; overflow-wrap: anywhere; }
