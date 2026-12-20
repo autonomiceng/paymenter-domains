@@ -65,6 +65,7 @@ const localUrl = path => new URL(path, localOrigin).href;
             [localUrl('/replace'), 'replace'],
             [localUrl('/checkout'), 'checkout'],
             [localUrl('/checkout-us'), 'checkout-us'],
+            [localUrl('/transfer'), 'transfer'],
             [localUrl('/transfer-quote'), 'transfer-quote'],
             [localUrl('/transfer-refused'), 'transfer-refused'],
             [searchSubmission('example.invalid'), 'refused'],
@@ -96,12 +97,12 @@ const localUrl = path => new URL(path, localOrigin).href;
             if (method === 'POST' && url.href === orderUrl) return route.fulfill({status: 204});
             if (method !== 'POST' || url.href !== checkUrl) return refuse('Unexpected method or destination');
             // One request answers every row of a search; an expired session refuses the whole request.
-            const {names, replace} = request.postDataJSON();
+            const {names, replace, mode} = request.postDataJSON();
             if (expired && names.some(row => row.domain === 'retry.test')) return route.fulfill({status: 419});
             return route.fulfill({json: {rows: names.map(({domain, tile}) => {
                 if (domain === 'example.net' && !tile && retryCount++ === 0) return {status: 'error', message: 'Couldn’t check this name.'};
                 if (domain === 'retry.test' && suggestionFailures++ === 0) return {status: 'error', message: 'Couldn’t check this name.'};
-                const answer = answers[(replace === '41' ? 'replace:' : tile ? 'tile:' : '') + domain];
+                const answer = answers[(mode === 'transfer' ? 'transfer:' : replace === '41' ? 'replace:' : tile ? 'tile:' : '') + domain];
                 assert.ok(answer, 'Lookup asks for a rendered name: ' + domain);
                 return typeof answer === 'string' ? {status: 'available', html: answer} : answer;
             })}});
@@ -319,6 +320,19 @@ const localUrl = path => new URL(path, localOrigin).href;
         assert.deepEqual(errors, []);
         console.log('Order contact guidance, Cancel, consent and checkout payload passed.');
 
+        await page.goto(localUrl('/transfer'));
+        const transfer = page.getByRole('button', {name: 'Transfer example.com to us'});
+        await transfer.waitFor();
+        await name.fill('other');
+        assert.equal(await transfer.isVisible(), false, 'An edited name cannot submit the previous transfer');
+        await name.fill('example');
+        await search.getByRole('combobox').selectOption('net');
+        assert.equal(await transfer.isVisible(), false, 'An edited ending cannot submit the previous transfer');
+        await search.getByRole('combobox').selectOption('com');
+        assert.deepEqual(await money(page.locator('body')), ['$11.00'], 'The checked transfer has one price');
+        submitted = page.waitForRequest(request => request.method() === 'POST' && request.url() === orderUrl);
+        await transfer.click();
+        assert.deepEqual(await fields(submitted), ['example.com', '1', null], 'Returning to a checked name keeps its original term');
         await page.goto(localUrl('/transfer-quote'));
         const ticket = page.getByRole('link', {name: 'Open a transfer ticket'});
         assert.equal(await ticket.getAttribute('href'), support, 'Quote uses the existing native support route');

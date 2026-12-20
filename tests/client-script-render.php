@@ -43,6 +43,9 @@ writeRenderArtifact($out.'/replace.html', view('domains::search', $replacement)-
 foreach ($offers as $index => $offer) {
     $answers['replace:'.$offer['domain']] = view('domains::partials.result', ['replace' => $replace, 'result' => $offer, 'tile' => $index > 0])->render();
 }
+$transfer = storefrontData();
+$checked = [...$transfer['results'][1], 'domain' => 'example.com', 'sld' => 'example', 'transferPage' => true, 'price' => '$11.00'];
+$answers['transfer:example.com'] = ['status' => $checked['status'], 'html' => view('domains::partials.result', ['result' => $checked])->render()];
 writeRenderArtifact($out.'/registration-results.json', json_encode($answers, JSON_THROW_ON_ERROR));
 $cases = [
     'partials.client-script' => [],
@@ -50,7 +53,7 @@ $cases = [
     'show' => ['domain' => $domain, 'keys' => []],
     'setup' => ['domain' => $domain],
     'search' => $registration,
-    'transfer' => storefrontData(),
+    'transfer' => [...$transfer, 'sld' => 'example', 'results' => [[...$checked, 'status' => 'idle']]],
     'pricing' => ['rows' => storefrontData()['endings'], 'guest' => true, 'testEnvironment' => false],
 ];
 $recordManagement=[];
