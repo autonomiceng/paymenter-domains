@@ -9,6 +9,11 @@
     container-type: inline-size; border-radius: .5rem;
     --register-columns: fit-content(60%) minmax(6.5rem, 1fr) 7rem 13rem 9.5rem;
 }
+/* A checked transfer already carries its price. Restore the preview while editing or retrying. */
+.domains form:has(+ [data-mode="transfer"]:not([hidden]) [data-state="transferable"]) .domains-endings { display: none; }
+.domains .domains-register-results[data-mode="transfer"] {
+    --register-columns: fit-content(50%) minmax(7rem, 1fr) max-content max-content 9.5rem;
+}
 .domains .domains-register-results :is(.domains-register-columns, .domains-result) {
     display: grid; grid-template-columns: var(--register-columns); gap: .375rem 1rem; padding-inline: 1.25rem;
 }
@@ -18,8 +23,9 @@
 .domains.domains-registration [data-register-results]:focus { outline: none; }
 .domains .domains-register-results .domains-result {
     grid-template-areas: "name status years total action";
-    align-items: center; padding-block: 1rem; border-top: 1px solid var(--e-line);
+    align-items: center; padding-block: 1rem;
 }
+.domains .domains-register-columns + .domains-result { border-top: 1px solid var(--e-line); }
 .domains .domains-register-results .domains-result:has(.domains-btn--primary) { background: color-mix(in srgb, var(--e-bg) 40%, transparent); }
 .domains .domains-register-results .domains-result__name { grid-area: name; font-family: var(--e-mono); font-weight: 400; letter-spacing: 0; }
 .domains .domains-register-results .domains-result__name .domains-tld { color: inherit; font-weight: 700; }

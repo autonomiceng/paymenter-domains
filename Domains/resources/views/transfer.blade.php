@@ -51,7 +51,7 @@
             @selected($ending['tld'] === $preferred)>.{{ $ending['tld'] }}</option>
     @endforeach
 </select>
-<button type="submit" class="domains-btn {{ $quote ? 'domains-btn--secondary' : 'domains-btn--primary' }}">Continue</button></div>
+<button type="submit" class="domains-btn {{ $quote || $results ? 'domains-btn--secondary' : 'domains-btn--primary' }}">Check</button></div>
 @if ($error)<p id="domains-transfer-error" class="domains-error" role="alert">{{ $error }}</p>@endif
 <div class="domains-endings domains-row">
     <output for="domains-transfer-tld" id="domains-transfer-price">
@@ -59,28 +59,37 @@
         @if ($testEnvironment === 'some')
             <span data-test-tag @if (!Storefront::tagged($selected, $testEnvironment)) hidden @endif>{{ DemoData::label(false, true) }}</span>
         @endif
-        transfer (adds 1 year) <b class="domains-num">{{ $selected['transfer'] ?? 'By request' }}</b>
+        transfer <b class="domains-num">{{ $selected['transfer'] ?? 'By request' }}</b>
     </output>
 </div>
 </form>
+@if ($results)
+<ul class="domains-results domains-register-results" data-mode="transfer" data-support-url="{{ $desk }}" data-domains-results="{{ route('domains.domains.check') }}" data-request-key="{{ $checkKey }}">
+    @foreach ($results as $result)
+        @include('domains::partials.result', ['result' => [...$result, 'transferPage' => true]])
+    @endforeach
+</ul>
+@endif
 <script>
 (() => {
     const picker = document.getElementById('domains-transfer-tld');
+    const name = document.getElementById('domains-transfer-name');
+    const results = document.querySelector('[data-mode="transfer"]');
     const price = document.getElementById('domains-transfer-price');
     const tag = price.querySelector('[data-test-tag]');
     const update = () => {
         const option = picker.selectedOptions[0];
+        // A transfer offer applies only to the name that was checked, including after Back.
+        if (results) results.hidden = !option.defaultSelected || name.value.trim().toLowerCase() !== name.defaultValue;
         price.querySelector('bdi').textContent = '.' + option.value;
         price.querySelector('b').textContent = option.dataset.transfer;
         if (tag) tag.hidden = !option.hasAttribute('data-test');
     };
+    name.addEventListener('input', update);
     picker.addEventListener('change', update);
     window.addEventListener('pageshow', update);
 })();
 </script>
-@if ($results)
-<ul class="domains-results" data-mode="transfer" data-support-url="{{ \Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl() }}" data-domains-results="{{ route('domains.domains.check') }}" data-request-key="{{ $checkKey }}">@foreach ($results as $result)@include('domains::partials.result', ['first' => true, 'result' => [...$result, 'transferPage' => true]])@endforeach</ul>
-@endif
 <div class="domains-sheet" data-piece="sheet">
 <x-domains::customer.section id="domains-before" title="Before you start" note="Do these at your current registrar.">
 {{-- Steps to do, in order, so they are numbered (not a history trace). --}}

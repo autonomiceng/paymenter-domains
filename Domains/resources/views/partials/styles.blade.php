@@ -293,7 +293,6 @@
 
 /* Search */
 .domains .domains-acquire-tabs { margin: 1.25rem 0 1.5rem; }
-.domains .domains-term-rows .domains-term-select { width: auto; max-width: 100%; }
 .domains .domains-searchbar { display: flex; align-items: stretch; gap: .25rem; padding: .25rem; border: 1px solid hsl(var(--color-control, var(--color-neutral))); border-radius: .5rem;
     transition: border-color .15s; }
 .domains .domains-searchbar:focus-within { border-color: var(--e-accent); }
@@ -353,7 +352,7 @@
     .domains .domains-result__price:empty { display: none; }
     .domains .domains-result__action { width: 7.5rem; grid-column: 2; grid-row: 2 / span 2; align-self: center; min-width: 7.5rem; }
     /* Without a price the note moves up into row 3, so no empty track is left. */
-    .domains .domains-result:has(> .domains-result__price:empty):not(:has(.domains-term-rows)) .domains-result__action { grid-row: 2; }
+    .domains .domains-result:has(> .domains-result__price:empty) .domains-result__action { grid-row: 2; }
 }
 
 /* Price list */
@@ -707,20 +706,7 @@
     .domains .domains-row__a .domains-a { min-height: 2.75rem; }
 }
 .domains-total{display:block;font-size:1.5rem;font-weight:600;line-height:1.25;font-variant-numeric:tabular-nums}
-/* Labeled term choices share the sheet's quiet label/value rhythm. */
-.domains .domains-term-rows{display:grid;gap:.5rem;margin:0}
-.domains .domains-result__action > .domains-term-rows{width:100%}
-.domains .domains-term-rows>div{display:grid;grid-template-columns:7rem minmax(0,1fr);align-items:center;gap:.75rem}
-.domains .domains-term-rows dt{color:var(--e-muted)}
-.domains .domains-term-rows dd{min-width:0;margin:0;text-align:right}
-.domains .domains-term-rows .domains-result__price{grid-column:auto;grid-row:auto;text-align:right}
 .domains .domains-result__price:empty{display:none}
-.domains .domains-result:has(.domains-term-rows){grid-template-columns:minmax(0,1fr) auto}
-.domains .domains-result:has(.domains-term-rows) .domains-result__name{grid-column:1 / -1}
-.domains .domains-result:has(.domains-term-rows) .domains-result__status{grid-column:1 / -1;grid-row:2}
-.domains .domains-result:has(.domains-term-rows) .domains-result__action{grid-column:1 / -1;grid-row:3;width:100%;min-width:0}
-.domains .domains-result:has(.domains-term-rows) .domains-result__action form{display:grid;gap:.75rem}
-.domains .domains-result:has(.domains-term-rows) .domains-btn{justify-self:end;width:auto}
 @media(max-width:639px){
     .domains .domains-dialog-sheet .domains-card>div{display:grid;grid-template-columns:minmax(0,1fr);gap:.25rem}
     .domains .domains-dialog-sheet .domains-card dd { grid-template-columns: minmax(0, 1fr); text-align: left; }

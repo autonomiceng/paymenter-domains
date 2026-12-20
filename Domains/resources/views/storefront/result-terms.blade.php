@@ -25,7 +25,7 @@
             @endforeach
         </select>
     @else
-        {{ TermChoice::years($years) }}
+        {{ $state === 'transferable' ? 'Adds ' : '' }}{{ TermChoice::years($years) }}
     @endif
 </div>
 <div class="domains-result__price" id="{{ $id }}-total">
