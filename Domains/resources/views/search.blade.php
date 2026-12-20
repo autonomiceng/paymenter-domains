@@ -19,12 +19,12 @@
         @if ($replace)<a class="domains-a domains-a--alone domains-tap" href="{{ route('cart') }}">Back to order</a>@endif
         <x-domains::customer.head :title="$title" :crumbs="$crumbs" :test="Storefront::tagged($cartEnding, $testEnvironment)" />
         @if ($replace)
-            <p class="domains-lede">
+            <div class="domains-lede">
                 @if (isset($replace['price'])){{ $replace['price'] }} for {{ TermChoice::years($replace['term']) }}.@endif
                 @if (view()->exists('components.domain-replacement-note'))
                     <x-dynamic-component component="domain-replacement-note" :domain="$replace['name']" />
                 @endif
-            </p>
+            </div>
         @elseif ($tabs)
             @include('domains::partials.acquire-tabs', ['current' => 'register'])
         @endif
@@ -54,7 +54,7 @@
         @elseif ($results)
             <section aria-labelledby="domains-results-heading">
                 <h2 id="domains-results-heading" class="domains-sr">Results for {{ $sld }}</h2>
-                {{-- One serial check queue: the typed name first, then each suggestion fills its tile or drops out. --}}
+                {{-- The requested domain and all suggestions share a single availability check. --}}
                 <div tabindex="-1" autofocus aria-labelledby="domains-results-heading" data-register-results
                     data-support-url="{{ \Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl() }}" data-domains-results="{{ route('domains.domains.check') }}"
                     data-request-key="{{ $checkKey }}" @if ($replace) data-replace="{{ $replace['id'] }}" @endif @if ($notice) data-instead="1" @endif>

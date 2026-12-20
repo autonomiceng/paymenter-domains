@@ -55,7 +55,7 @@
                     @include('domains::storefront.transfer-terms')
                 @endif
                 @if ($replace)
-                    <button type="submit" class="domains-btn domains-btn--secondary" aria-label="Replace {{ $replace['name'] }} with transfer of {{ $result['domain'] }}">Replace</button>
+                    <button type="submit" class="domains-btn domains-btn--secondary" aria-label="Transfer {{ $result['domain'] }} instead of {{ $replace['name'] ?? 'the current domain' }}">Transfer</button>
                 @elseif ($state === 'transferable')
                     <button type="submit" class="domains-btn domains-btn--secondary" aria-label="Transfer {{ $result['domain'] }} to us">Transfer</button>
                 @elseif ($instead)

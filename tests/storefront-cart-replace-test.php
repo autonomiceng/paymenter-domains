@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\{DB, RateLimiter};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Edit, Intent, Query};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
+use Paymenter\Extensions\Servers\Domains\Presentation\TermChoice;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\StorefrontController;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CartAdmission, CartLines, PricingRule};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
@@ -95,6 +96,17 @@ expect($three['firstYear'] !== null && $three['firstYear'] !== $three['laterYear
 same($three['total'], $three['firstYear'] + 2 * $three['laterYears'], 'The split adds up to the offered total');
 same([4, $facts->renewal], [$three['renewsFrom'], $three['laterYears']], 'Renewals start in year 4 at the yearly renewal price');
 same(null, $facts->registrationSaving(), 'One and three years alone do not establish the second-year price');
+// Insert a synthetic two-year plan in the picker only. No database change or new term sold.
+$two = $facts->plans[3]->replicate();
+$two->billing_period = 2;
+$twoPrice = $facts->plans[3]->prices->firstWhere('currency_code', 'USD')->replicate();
+$twoPrice->price = '21.00';
+$two->setRelation('prices', collect([$twoPrice]));
+$plans = $facts->plans + [2 => $two];
+same('$21.00', TermChoice::cartTotal($line, $two), 'The cart prices the new term on the same domain');
+same(300, TermChoice::cartSaving($line, $plans), 'The cart uses the same registration calculation on its selectable totals');
+$discounted = (clone $line)->setRelation('cart', (clone $cart)->forceFill(['coupon_id' => 1]));
+same(null, TermChoice::cartSaving($discounted, $plans), 'Coupon savings stay separate from registration comparisons');
 $promotion = storefrontTermFacts([1 => '1.99', 2 => '12.98', 3 => '23.97'], '19.99');
 same(900, $promotion->registrationSaving(), 'The same registration saving applies once, independent of the renewal rate');
 foreach ([

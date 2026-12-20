@@ -30,9 +30,10 @@ final class TermChoice
         return MoneyDisplay::charge(self::cartCents($item, $plan));
     }
 
-    /** Compare the same priced registration terms shown in the cart, including any adjustments. */
+    /** A fixed coupon could make an ordinary registration look introductory. It has its own discount line. */
     public static function cartSaving(CartItem $item, iterable $plans): ?int
     {
+        if ($item->cart?->coupon_id) { return null; }
         $totals = [];
         foreach ($plans as $plan) {
             $totals[(int) $plan->billing_period] = self::cartCents($item, $plan);
