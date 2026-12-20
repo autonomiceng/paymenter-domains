@@ -66,6 +66,7 @@ $calls = $reads->calls;
 $order($first, '3', ['quoted_total' => (int) $quote(3)]);
 same([0, $calls, CartAdmission::QUOTE_CHANGED], [$cart->items()->count(), $reads->calls, $session->get('domains_notice')],
     'A non-string quote is refused even if it contains the current number of cents');
+same(true, $session->get('domains_refused'), 'A refused cart change must announce an error.');
 $stale = $order($first, '3', ['quoted_total' => $oldTotal]);
 same(0, $cart->items()->count(), 'Publishing a new price before Add leaves the cart intact');
 same($calls, $reads->calls, 'A stale Add stops before checking the registrar');

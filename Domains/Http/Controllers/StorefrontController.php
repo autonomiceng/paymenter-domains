@@ -213,7 +213,7 @@ final class StorefrontController extends Controller
         $replace = $this->lines()->find($request->input('replace'));
         $term = $replace || $notice === CartAdmission::QUOTE_CHANGED ? TermSupport::parse($request->input('term')) : null;
         return redirect()->route('domains.domains.search', ['name' => $input, ...array_filter(['replace' => $replace['id'] ?? null, 'term' => $term])])
-            ->with('domains_notice', $notice);
+            ->with('domains_notice', $notice)->with('domains_refused', true);
     }
 
     /** A replaced line keeps its cart line id: native Cart updates it in place and admission re-checks it. */
@@ -277,7 +277,7 @@ final class StorefrontController extends Controller
             return ['sld' => null, 'ending' => null, 'error' => 'Use only letters a–z, numbers and hyphens, without a hyphen at the start or end.'];
         }
         if ($ending !== null && !preg_match('/\A[a-z0-9]+(?:\.[a-z0-9]+)*\z/', $ending)) {
-            return ['sld' => $sld, 'ending' => null, 'error' => 'Check the TLD after the dot, for example '.$sld.'.com.'];
+            return ['sld' => $sld, 'ending' => null, 'error' => 'Enter a domain like '.$sld.'.com.'];
         }
 
         return ['sld' => $sld, 'ending' => $ending, 'error' => null];
