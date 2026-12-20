@@ -39,8 +39,8 @@ class RegistrarSetup extends QueryListPage
     {
         $resource=\App\Admin\Resources\ServerResource::class;
         if(self::resourceUrl($resource,'create')===null||!$resource::canCreate()){return [];}
-        return [Action::make('add_account')->label('Add registrar account')->modalHeading('Add registrar account?')
-            ->schema([\Filament\Forms\Components\TextInput::make('name')->label('Name')->placeholder('Enom live account')->required()->maxLength(255)])
+        return [Action::make('add_account')->label('Add registrar account')->modalWidth('md')
+            ->schema([\Filament\Forms\Components\TextInput::make('name')->label('Name')->required()->maxLength(255)])
             ->modalSubmitActionLabel('Add')
             ->action(function(array $data)use($resource):void {
                 if(!$resource::canCreate()){throw new \Illuminate\Auth\Access\AuthorizationException;}
