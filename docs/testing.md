@@ -269,7 +269,7 @@ The renewal-billing and native-renewal-guard tests adapt Enom444f31c (DomainBill
 confirmed 21/7 calendar, native null-reference invoices, fixed multi-year obligations, repeated billing,
 manual/scheduled gates, old-seller retail, below-cost/unknown-margin alerts, native paid/cron expiry,
 immutable issued debt and actual Filament recalc/persistence methods under an explicit transaction. Tax, plan-null/coupon, configs,
-annual mapping, zero-price and stale-price/lifecycle scenarios run offline against Paymenter1.5.9.
+annual mapping, zero-price and stale-price/lifecycle scenarios run offline against the pinned Paymenter release.
 These suites do not prove provider renewal, refunds, reminders or installed MariaDB races.
 
 Renewal tests cover split offline execution, safety, cycles, completion and NameSilo execution suites.
