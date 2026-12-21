@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 $registrationNames=['owner-renew-placeholder.com','owner-renew-late-placeholder.com'];
 require __DIR__.'/Support/owner-renewal-fixture.php';
 require __DIR__.'/Support/owner-renewal-terms.php';
-$binding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$d->server_id)->sole());
+$binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$d->server_id)->sole());
 $publishOwnerCalendarTerms($binding);
 $setting('domains_manual_renewals_enabled',true);$setting('domains_billing_enabled',true);
 // Late requests keep horizon-bounded terms and share the preview's expiry limit with the writer.

@@ -2,8 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
-use Paymenter\Extensions\Servers\Domains\Services\ManagementPayload;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementForms, ManagementPayload};
 /** Pure provider deltas and unique independent readback. No grants, queue or sender. */
 final class DnsSequence
 {

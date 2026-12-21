@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue;
 
-use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 
 final class TermSupport
 {

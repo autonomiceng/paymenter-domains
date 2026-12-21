@@ -4,10 +4,12 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,SendFailure};
-use Paymenter\Extensions\Servers\Domains\Registrars\CurlExchange;
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{Runtime, RuntimeComposition};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registrars\{CurlExchange, SendFailure};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as WireEnvironment,ManagementCommand,ReadCommand,RegistrationCommand,ResponseParser};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,OperationClaims,Runtime,RuntimeComposition,WriteAcceptance,WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
@@ -84,7 +86,7 @@ final class RuntimeFactory
                     throw new EnomTestCallLimit;
                 }
                 $body='';$handle=curl_init();
-                if ($handle===false) { throw new \Paymenter\Extensions\Servers\Domains\Data\SendFailure('other',max(1,min(25000,$timeoutMs))); }
+                if ($handle===false) { throw new \Paymenter\Extensions\Servers\Domains\Registrars\SendFailure('other',max(1,min(25000,$timeoutMs))); }
                 $options=[
                     CURLOPT_URL=>$this->origin(),CURLOPT_POST=>true,
                     CURLOPT_POSTFIELDS=>http_build_query(['Command'=>$named->value,'UID'=>$uid,'PW'=>$token,'ResponseType'=>'XML']+$parameters,'','&',PHP_QUERY_RFC3986),
@@ -104,7 +106,7 @@ final class RuntimeFactory
                 $reserved=($role==='renewal'||$role==='management'&&$named instanceof ManagementCommand)?\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestWriteReservation::prepare($this->binding,$role):null;
                 if($this->binding->environment===Environment::Live&&($role==='renewal'||$named instanceof ManagementCommand)&&$reserved===null){throw new EnomTestCallLimit;}
                 $day=$reserved??\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::prepareSend($this->binding,$purchase);
-                \Paymenter\Extensions\Servers\Domains\Services\ProviderSendGuard::beforeSend('enom',$this->binding->environment->value,$named->value);
+                \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\ProviderSendGuard::beforeSend('enom',$this->binding->environment->value,$named->value);
                 // Counted before the last deadline check, so DB time cannot stretch the deadline.
                 \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit::admit($this->binding->environment,$uid,$named->value);
                 if ($purchase && $this->binding->environment === Environment::Live
@@ -132,16 +134,16 @@ final class RuntimeFactory
                 $body = $reply['body'];
                 // Classify malformed Purchase replies here, where the actual cURL limit is known.
                 if ($named===RegistrationCommand::Purchase && in_array((new ResponseParser)->parse($named,$body)->code,['invalid_response','invalid_envelope'],true)) {
-                    throw new \Paymenter\Extensions\Servers\Domains\Data\SendFailure('parse',$timeoutMs);
+                    throw new \Paymenter\Extensions\Servers\Domains\Registrars\SendFailure('parse',$timeoutMs);
                 }
                 return $body;
             } catch (EnomTestCallLimit $error) {
                 throw new EnomTestCallLimit($error->reason);
-            } catch (\Paymenter\Extensions\Servers\Domains\Data\SendFailure $error) {
-                throw new \Paymenter\Extensions\Servers\Domains\Data\SendFailure($error->category,$error->timeoutMs);
+            } catch (\Paymenter\Extensions\Servers\Domains\Registrars\SendFailure $error) {
+                throw new \Paymenter\Extensions\Servers\Domains\Registrars\SendFailure($error->category,$error->timeoutMs);
             } catch (\Throwable) {
                 // Discard cURL/raw-response/credential-bearing exceptions, including their causes.
-                throw new \Paymenter\Extensions\Servers\Domains\Data\SendFailure('other',max(1,min(25000,$timeoutMs)));
+                throw new \Paymenter\Extensions\Servers\Domains\Registrars\SendFailure('other',max(1,min(25000,$timeoutMs)));
             } finally {
                 if ($handle!==null&&$handle!==false) { curl_close($handle); }
             }

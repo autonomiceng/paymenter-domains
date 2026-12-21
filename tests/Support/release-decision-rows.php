@@ -1,14 +1,14 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-use Paymenter\Extensions\Servers\Domains\Data\RenewalCode;
-use Paymenter\Extensions\Servers\Domains\Services\BalanceRetries;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
+use Paymenter\Extensions\Servers\Domains\Renewal\RenewalCode;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\ReleaseFacts;
 
 /** Every hold code staff can see: the Labels::reason vocabulary, every RenewalCode, no code and a code added later. */
 function releaseRowCodes(): array
 {
-    $tokens=token_get_all((string)file_get_contents(dirname(__DIR__,2).'/Domains/Admin/Support/Labels.php'));
+    $tokens=token_get_all((string)file_get_contents(dirname(__DIR__,2).'/Domains/Staff/Requests/Labels.php'));
     $start=null;
     foreach($tokens as $i=>$token){
         if(is_array($token)&&$token[0]===T_FUNCTION){

@@ -4,9 +4,9 @@ declare(strict_types=1);
 require __DIR__.'/Support/management.php';
 use App\Models\Role;
 use Illuminate\Support\Facades\Cache;
-use Paymenter\Extensions\Servers\Domains\Data\{ManagementRequest,RequestBudget,RequestContext,RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence, WriteFeatures};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
+use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementEvidence, ManagementRequest};
 $off=new DomainManagement($bindings,$clock);
 [$d,$driver]=$holding(placeholderComFixtureName('manage-default-dns-placeholder.com'));$state->ns=['dns1.name-services.com','dns2.name-services.com'];$state->apply=false;$op=$submit($d,$driver,'nameservers',['nameservers'=>['dns3.name-services.com','dns4.name-services.com']]);same('succeeded',$management->run($op->id,$driver)->state,'Equivalent Enom default DNS sets');
 Cache::flush();$state->apply=true;$state->renew=true;$op=$submit($d,$driver,'auto_renew_off');same('succeeded',$management->run($op->id,$driver)->state,'Provider renewal disabled with fresh readback');
@@ -37,8 +37,8 @@ $free=new class($driver->capabilities()->binding,static function($origin,$comman
     protected function validateRead(string $command,#[\SensitiveParameter] array $parameters):void{if($parameters!==[]){throw new \DomainException('Invalid synthetic read.');}}
     protected function writeCommand(string $action):string{return 'toggle';}
     protected function origin(RequestContext $c, string $command):string{return 'https://synthetic.invalid/'.$c->origin->value;}
-    protected function apply(ManagementRequest $r,RequestContext $c):\Paymenter\Extensions\Servers\Domains\Data\ManagementResult{$this->write($r,$c,'toggle',$r->payload());return $this->observe($r,$c);}
-    public function observe(ManagementRequest $r,RequestContext $c):\Paymenter\Extensions\Servers\Domains\Data\ManagementResult{return new \Paymenter\Extensions\Servers\Domains\Data\ManagementResult($this->read($r,$c,'read',[])===($r->payload()['enabled']?'1':'0'));}
+    protected function apply(ManagementRequest $r,RequestContext $c):\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementResult{$this->write($r,$c,'toggle',$r->payload());return $this->observe($r,$c);}
+    public function observe(ManagementRequest $r,RequestContext $c):\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementResult{return new \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementResult($this->read($r,$c,'read',[])===($r->payload()['enabled']?'1':'0'));}
 };
 commerceReject(fn()=>$submit($d,$free,'privacy_purchase'));same([],$freeCalls,'Free capability refuses paid purchase before billing reads');$op=$submit($d,$free,'privacy_disable');same(null,$op->invoice_id,'Free privacy toggle has no invoice');same('succeeded',$management->run($op->id,$free)->state,'Neutral free privacy one write and fresh readback');same(['toggle','read'],$freeCalls,'Free driver contract enforced');
 $nativeSuccessful=true;echo "Native management scenario passed\n";

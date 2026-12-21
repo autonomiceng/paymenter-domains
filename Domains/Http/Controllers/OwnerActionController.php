@@ -6,9 +6,18 @@ use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys,RawPost};
 use Paymenter\Extensions\Servers\Domains\Presentation\{PrivacyVisibility,TransferNotice};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionSetup, ContactDetails, ContactRecovery, DepartureChecks, NewDomainDns, OwnedDomains, OwnerConfirmRequired, OwnerFormValidation, OwnerPorts, OwnerRecordDraft, OwnerSetup, ReadDeferred};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
+use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecordDraft;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\{
+    AcquisitionSetup, ContactRecovery, NewDomainDns, OwnerSetup,
+};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementForms, OwnerNameservers};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{
+    DomainManagement, ManagementForms, OwnerConfirmRequired, OwnerFormValidation, OwnerNameservers, OwnerPorts,
+};
 /** Dormant owner POST boundary. Never calls a driver write. Contact correction wakes only the existing paid registration. */
 final readonly class OwnerActionController
 {
@@ -42,7 +51,7 @@ final readonly class OwnerActionController
             $d=$this->owners->owned($request->user(),$domain);
             $privacy=$request->request->get('privacy','0');
             if (!PrivacyVisibility::SHOWN && $privacy==='1') { throw new OwnerFormValidation(['privacy']); }
-            if (!in_array($privacy,['0','1'],true)) { throw new \Paymenter\Extensions\Servers\Domains\Services\SetupValidation(['privacy']); }
+            if (!in_array($privacy,['0','1'],true)) { throw new \Paymenter\Extensions\Servers\Domains\Registration\Execution\SetupValidation(['privacy']); }
             $op=$this->owners->operation($d);
             $defaults=$op ? AcquisitionSetup::ownerDefaults($d,$op,NewDomainDns::forOperation($op)) : $d->registrar_key==='enom';
             $servers=OwnerNameservers::parse(($request->request->all()['nameservers']??null),$defaults,$d->registrar_key,$d->domain);
@@ -54,11 +63,11 @@ final readonly class OwnerActionController
         return $this->submit($request,$domain,'recovery',function()use($request,$domain):void {
             $op=$this->owners->operation($this->owners->owned($request->user(),$domain));
             $p=$request->request->all();
-            if (!is_array($p['contact']??null)) { throw new \Paymenter\Extensions\Servers\Domains\Services\ContactValidation(['contact']); }
+            if (!is_array($p['contact']??null)) { throw new \Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactValidation(['contact']); }
             if (!in_array($p['save_account']??'0',['0','1'],true)) { throw new \DomainException('Invalid account choice.'); }
             $saved=ContactRecovery::replaceDetails($request->user(),$op?->id??0,$p['contact'],($p['save_account']??'0')==='1');
             if ($saved->action==='register') {
-                try { app(\Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch::class)->enqueue((int)$saved->id,true); }
+                try { app(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDispatch::class)->enqueue((int)$saved->id,true); }
                 catch (\Throwable) { \Illuminate\Support\Facades\Log::warning('Registration dispatch deferred after contact correction.'); }
             }
         },'Contact details saved.');
@@ -71,7 +80,7 @@ final readonly class OwnerActionController
             $contactsDigest=$action==='contacts'&&is_string($p['opened_contacts_digest']??null)?$p['opened_contacts_digest']:null;
             // Like the staff editor, the form carries the saved details it opened on, so a newer save is never overwritten.
             if ($action==='contacts' && !hash_equals(OwnedDomains::contactsFormDigest($d),$contactsDigest??'')) {
-                throw new \Paymenter\Extensions\Servers\Domains\Services\OwnerFormStale;
+                throw new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale;
             }
             if (in_array($action,['dns','srv'],true)) {
                 $p=RawPost::body($request);
@@ -109,10 +118,10 @@ final readonly class OwnerActionController
                 $view->with('errors',(new \Illuminate\Support\ViewErrorBag)->put('default',new \Illuminate\Support\MessageBag($messages)));
             }
             return response($view,422)->header('Cache-Control','no-store, private');
-        } catch (\Paymenter\Extensions\Servers\Domains\Services\SetupValidation $error) {
+        } catch (\Paymenter\Extensions\Servers\Domains\Registration\Execution\SetupValidation $error) {
             return $this->failed($request,$domain,$action,array_intersect_key([
                 'nameservers'=>Offers::transferKeepsNameservers($owned->registrar_key)&&$this->owners->operation($owned)?->action==='transfer'?'Keep your current nameservers during this transfer. You can change them after the transfer finishes.':'These nameservers cannot be used for this order. Contact support.','privacy'=>'WHOIS privacy isn’t available for this domain.'],array_flip($error->fields)));
-        } catch (\Paymenter\Extensions\Servers\Domains\Services\ContactValidation $error) {
+        } catch (\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactValidation $error) {
             $messages=OwnerFormValidation::contact($error)->messages($owned->domain,[],$owned->registrar_key);
             if ($action==='recovery') {
                 $view=(new OwnedDomainController($this->owners))->setup($request,$domain);
@@ -120,9 +129,9 @@ final readonly class OwnerActionController
                 return response($view->with(['recoveryContact'=>$request->request->all()['contact']??[], 'saveAccount'=>($request->request->all()['save_account']??'0')==='1', 'errors'=>$errors]),422)->header('Cache-Control','no-store, private');
             }
             return $this->failed($request,$domain,$action,$messages);
-        } catch (\Paymenter\Extensions\Servers\Domains\Services\OwnerFormStale) {
+        } catch (\Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale) {
             // Nothing typed is kept, so Edit opens on the current saved details.
-            return redirect()->route('domains.domains.show',$domain)->withErrors(['owner_action'=>\Paymenter\Extensions\Servers\Domains\Services\OwnerFormStale::MESSAGE]);
+            return redirect()->route('domains.domains.show',$domain)->withErrors(['owner_action'=>\Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale::MESSAGE]);
         } catch (\Paymenter\Extensions\Servers\Domains\Management\Changes\TransferOutHeld $error) {
             return $this->failed($request,$domain,$action,['owner_action'=>$error->customer]);
         } catch (ReadDeferred) {

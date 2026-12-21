@@ -9,9 +9,10 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\{HelpHint,StaffTabs};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Row,SettingsRow,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{SettingsPage,Section};
-use Paymenter\Extensions\Servers\Domains\Dns\DohEndpoint;
+use Paymenter\Extensions\Servers\Domains\Dns\{DnsResolverSettings, DohEndpoint};
+use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactStepRetries;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Plain,Reader,State};
-use Paymenter\Extensions\Servers\Domains\Services\{ContactStepRetries, DnsResolverSettings, FundsWaits};
 use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites;
 class DnsResolver extends SettingsPage
 {

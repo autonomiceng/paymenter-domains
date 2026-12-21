@@ -2,10 +2,12 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, ManagementRequest};
+use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\ProfileContactOperations;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence, ManagementReadRecovery, ProfileContactOperations};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementSequence;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{
+    ManagementEvidence, ManagementReadRecovery, ManagementRequest, ManagementSequence,
+};
 /** Durable creation and association are separate management operations, each with one grant. */
 final class ManagementProfiles
 {

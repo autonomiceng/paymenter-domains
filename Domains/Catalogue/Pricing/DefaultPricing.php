@@ -7,8 +7,9 @@ use App\Models\Server;
 use Illuminate\Support\Facades\{DB, Log};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CatalogueActivation, Edit, OfferState, Pricing, StaffCommands, Writer};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BusinessSetting, CardFee, PricingRule, PricingRules, StorefrontCatalogueCache};
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Storefront\StorefrontCatalogueCache;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{BusinessSetting, StaffSettingsReview};
 
 /** One global review saves once; each account then publishes independently, matching the legacy F51 result. */
 final class DefaultPricing

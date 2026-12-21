@@ -3,7 +3,10 @@
 declare(strict_types=1);
 namespace OteContract;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEvidence, DispatchSeal, ExecutionRecord, Money, Query, RequestBudget, RequestContext, RequestOrigin, SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    AccountBinding, Action, AttemptEvidence, Money, Query, RequestBudget, RequestContext, RequestOrigin, SendState,
+};
+use Paymenter\Extensions\Servers\Domains\Operations\{DispatchSeal, ExecutionRecord};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client, Driver};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Outcome, PurchaseMapping, RegistrarRequest, ResponseParser};
 

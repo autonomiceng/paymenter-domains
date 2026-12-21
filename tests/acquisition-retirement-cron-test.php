@@ -6,16 +6,20 @@ require __DIR__.'/Support/acquisition-retirement.php';
 use App\Models\{Service,ServiceCancellation};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement,DomainReservations,HolderPricing,NativeCancellation,NativeIntentSchema};
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\AcquisitionActions;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\{
+    DomainReservations, HoldingLocks, NativeCancellation, NativeIntentSchema,
+};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEvidence,UnpaidAcquisitionProof};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\AcquisitionActions;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
+    AcquisitionRetirement, CheckoutEvidence, UnpaidAcquisitionProof,
+};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,Intent,Query};
-use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
 (new NativeDomainGuard(new HolderPricing(),$clock))->boot();
 // Native full cron, shared hosting invoice, cancellation events and all-null stock.
 $cart=commerceCart($user);commerceAdd($cart,$product,placeholderComFixtureName('unpaid-mixed-placeholder.com'));$hosting=commerceHosting();
@@ -93,10 +97,10 @@ for($i=1;$i<25;$i++){
 foreach($retained as $op){
     // Invalid copies must fail here instead of surviving because the review sweep catches identity refusals.
     same($op->id,DB::transaction(fn()=>UnpaidAcquisitionProof::require(HoldingLocks::take($op->domain,foreignInvoices:true))->id),'Review fixture retains valid unpaid acquisition proof');
-    \Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::record($op->domain,'acquisition_retirement_review',$clock->now()->getTimestamp());
+    \Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::record($op->domain,'acquisition_retirement_review',$clock->now()->getTimestamp());
 }
 $obsolete=$new(placeholderComFixtureName('review-fair-obsolete-placeholder.com'));
-\Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::record($obsolete->domain,'acquisition_retirement_review',$clock->now()->getTimestamp());
+\Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::record($obsolete->domain,'acquisition_retirement_review',$clock->now()->getTimestamp());
 $account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$obsolete->server_id)->sole();
 $open=static fn($op)=>DB::table('domains_obligation_alerts')->where('domain_id',$op->domain_id)->where('code','acquisition_retirement_review')->whereNull('resolved_at')->exists();
 $money=$nativeMoney();

@@ -11,10 +11,13 @@ require __DIR__.'/Support/renewal-execution.php';
 use App\Models\{InvoiceTransaction, ServiceCancellation};
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Data\{Action, AdmittedOperation, DateEvidence, ExpiryPrecision, Money, Query, RequestBudget, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    Action, DateEvidence, ExpiryPrecision, Money, Query, RequestBudget, RequestContext, RequestOrigin,
+};
+use Paymenter\Extensions\Servers\Domains\Operations\AdmittedOperation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
 \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema::install();
-$invoicePresenter=new \Paymenter\Extensions\Servers\Domains\Services\NativePresenter(new \Paymenter\Extensions\Servers\Domains\Services\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Services\OwnerPorts),$native,new \Paymenter\Extensions\Servers\Domains\Services\HolderPricing());
+$invoicePresenter=new \Paymenter\Extensions\Servers\Domains\Holding\Customer\NativePresenter(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts),$native,new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing());
 $admissionReads = [ReadCommand::Info, ReadCommand::RenewalInfo, ReadCommand::Check, ReadCommand::Info, ReadCommand::Renewal, ReadCommand::Balance];
 $confirmationReads = [ReadCommand::Info, ReadCommand::Renewal, ReadCommand::Info, ReadCommand::Expiry, ReadCommand::Order];
 // Funds can arrive days after the first hold, up to the existing provider-safe boundary.
@@ -25,20 +28,20 @@ foreach(['topup','return','unknown'] as $case){
     $account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->sole();
     $clock->instant=new DateTimeImmutable('2027-10-12T12:00:00Z');$state->balance='0.00';$writes=$state->writes;
     same('queued',$engine->run($op->id,$writer)->state,'Paid funds-short renewal waits without sending');
-    $until=new DateTimeImmutable('@'.\Paymenter\Extensions\Servers\Domains\Services\FundsWaits::renewalDeadline($op->fresh()));same('2027-10-18T12:00:00+00:00',$until->format(DATE_ATOM),'Funds wait retains the exact existing ordinary expiry');
+    $until=new DateTimeImmutable('@'.\Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits::renewalDeadline($op->fresh()));same('2027-10-18T12:00:00+00:00',$until->format(DATE_ATOM),'Funds wait retains the exact existing ordinary expiry');
     $clock->instant=$clock->now()->modify('+1 day');Cache::flush();same('queued',$engine->run($op->id,$writer)->state,'Funds-short renewal retries on the same obligation');
     $clock->instant=new DateTimeImmutable('2027-10-16T12:00:00Z');Cache::flush(); // Native cache TTL uses wall time; these jumps stand for separate daily ticks.
-    \Paymenter\Extensions\Servers\Domains\Services\FundsWaits::sweep($account,$clock->now());same('queued',$op->fresh()->state,'No three-day renewal cutoff');
+    \Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits::sweep($account,$clock->now());same('queued',$op->fresh()->state,'No three-day renewal cutoff');
     if($case==='topup'){
         $state->balance='100.00';$topped=$engine->run($op->id,$writer);same('pending',$topped->state,'Top-up two days before expiry still renews: '.($topped->safe_code??'none'));
         $state->expiry='2028-10-18';$state->charge='8.00';$state->billDate='10/16/2027 5:00:01 AM';same('succeeded',$completion->run($op->id)->state,'Topped-up renewal finishes');
         same($writes+1,$state->writes,'Top-up sends once');continue;
     }
-    $clock->instant=$until->modify('-1 second');\Paymenter\Extensions\Servers\Domains\Services\FundsWaits::sweep($account,$clock->now());same('queued',$op->fresh()->state,'Wait remains open immediately before the boundary');
+    $clock->instant=$until->modify('-1 second');\Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits::sweep($account,$clock->now());same('queued',$op->fresh()->state,'Wait remains open immediately before the boundary');
     if($case==='unknown'){sealRenewal($op,at:$clock->now());}
-    $credit=fn()=>\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)(App\Models\Credit::where('user_id',$d->user_id)->where('currency_code','USD')->value('amount')??'0.00'));$before=$credit();
+    $credit=fn()=>\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor((string)(App\Models\Credit::where('user_id',$d->user_id)->where('currency_code','USD')->value('amount')??'0.00'));$before=$credit();
     $clock->instant=$until;$reads=count($state->calls);$engine->run($op->id,$writer);same($reads,count($state->calls),'Elapsed funds wait cannot start another admission');
-    \Paymenter\Extensions\Servers\Domains\Services\FundsWaits::sweep($account,$clock->now());
+    \Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits::sweep($account,$clock->now());
     if($case==='unknown'){
         same('queued',$op->fresh()->state,'Possible send remains unresolved');same($before,$credit(),'Uncertain attempt receives no return');
         expect(DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','funds_wait_review')->whereNull('resolved_at')->exists(),'Uncertain elapsed renewal retains review');continue;
@@ -46,16 +49,16 @@ foreach(['topup','return','unknown'] as $case){
     same(['rejected','renewal_funds_expired'],[$op->fresh()->state,$op->fresh()->safe_code],'Definitely-unsent paid renewal closes at the boundary');
     same('cancelled',$invoice->fresh()->status,'Closed cycle invoice fences further collection');
     same('renewal_funds_expired',$invoicePresenter->invoiceOutcome($user,(int)$invoice->id)->kind,'Funds-expired closure is distinct from unpaid cancellation');
-    same($before+\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($op->amount),$credit(),'Unsupported gateway returns the payment once as bridge credit');
-    \Paymenter\Extensions\Servers\Domains\Services\FundsWaits::sweep($account,$clock->now());app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class)->creditRejected($op->id);$engine->run($op->id,$writer);
-    same($before+\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($op->amount),$credit(),'Repeated sweeps and return retries cannot duplicate money');same($writes,$state->writes,'Closed renewal never sends');
+    same($before+\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($op->amount),$credit(),'Unsupported gateway returns the payment once as bridge credit');
+    \Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits::sweep($account,$clock->now());app(\Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds::class)->creditRejected($op->id);$engine->run($op->id,$writer);
+    same($before+\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($op->amount),$credit(),'Repeated sweeps and return retries cannot duplicate money');same($writes,$state->writes,'Closed renewal never sends');
     commerceReject(fn()=>$billing->invoice($d->id,$d->service->user,1));
     commerceReject(fn()=>DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::next(\Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($d))));
     \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules::enroll($op->server_id);$notices=new \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders($clock,$renewBindings);
     expect($notices->remind($d->id),'Customer receives the actual payment-return notice');same(false,$notices->remind($d->id),'Return notice keeps its one delivery identity');
     same('domains_domain_order_refunded',Illuminate\Support\Facades\Mail::queued(\Paymenter\Extensions\Servers\Domains\Mail\DomainNotice::class)->last()->emailTemplate->key,'Boundary uses the existing return notice');
     // A stale payment form can settle this cancelled invoice; reuse incremental returns after the first refund.
-    $refunds=app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class);$before=$credit();
+    $refunds=app(\Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds::class);$before=$credit();
     InvoiceTransaction::create(['invoice_id'=>$invoice->id,'amount'=>'0.50','fee'=>'0.00','status'=>'succeeded']);
     same('cancelled',$invoice->fresh()->status,'Native late settlement leaves the closed renewal invoice cancelled');
     same(1,$refunds->retryPending(),'Ordinary refund sweep returns late money on the funds-closed renewal');
@@ -68,7 +71,7 @@ foreach(['topup','return','unknown'] as $case){
     InvoiceTransaction::create(['invoice_id'=>$invoice->id,'amount'=>'0.75','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'receipt_funds_closed']);
     $plan=static fn()=>array_map(fn($a)=>[$a['receipt'],$a['amount_minor']],\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::plans($op->fresh())[0]['allocations']??[]);$refunds->creditRejected($op->id);
     same([[['receipt_funds_closed',75]],1,$before+50],[$plan(),MoneyReceiptGateway::$sends,$credit()],'The first attempt retains and sends the exact late receipt return');$refunds->creditRejected($op->id);
-    $money=\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project((int)$invoice->id);$own=array_values(array_filter($money['ledger'],fn($r)=>$r['payment_intent_id']==='receipt_funds_closed'));
+    $money=\Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney::project((int)$invoice->id);$own=array_values(array_filter($money['ledger'],fn($r)=>$r['payment_intent_id']==='receipt_funds_closed'));
     same([true,[[75,'refunded']],[['receipt_funds_closed',75]]],[$money['settled'],array_map(fn($r)=>[$r['amount_minor'],$r['state']],$own),$plan()],'The closed receipt completes its own allocation; the repeat keeps the exact plan');
     same([1,$before+50],[MoneyReceiptGateway::$sends,$credit()],'Only the original payment returned this late receipt, with no second account credit');
     expect(!DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','refund_repair')->whereNull('resolved_at')->exists(),'The own return leaves no repair alert');
@@ -179,8 +182,8 @@ foreach (['term', 'wrong_term', 'order_expiry', 'charge', 'owner', 'id', 'second
     elseif ($case === 'auto_drift') {
         same(['auto_renew'], \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($done)->settlement()['evidence']['observed_corrections'], 'Enom auto-renew drift is correction evidence, not a completion veto');
         // The settled renewal's read proof schedules its own auto-renew correction; scheduling makes no registrar call.
-        $scheduled = \Paymenter\Extensions\Servers\Domains\Services\CorrectionWork::produce($d->fresh(),
-            new \Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement($bindings, $clock, new \Paymenter\Extensions\Servers\Domains\Services\WriteFeatures(management: true), true),
+        $scheduled = \Paymenter\Extensions\Servers\Domains\Management\Changes\CorrectionWork::produce($d->fresh(),
+            new \Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement($bindings, $clock, new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures(management: true), true),
             new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management($b, static fn () => throw new LogicException('Scheduling makes no management exchange')));
         same(['auto_renew_off', 'queued', $op->operation_key], [$scheduled?->action, $scheduled?->state, $scheduled?->policy['management']['correction'] ?? null],
             'A settled Enom renewal with auto-renew on schedules its auto-renew correction');

@@ -8,11 +8,10 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
-use Paymenter\Extensions\Servers\Domains\Services\ObservationWork;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffSyncReview;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
-\Paymenter\Extensions\Servers\Domains\Services\RuntimeSchema::install();
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationRecords, ObservationWork};
+\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeSchema::install();
 // Recreate the original completed request through the same audited staff writer.
 [$check]=$prepare(placeholderComFixtureName('staff-recheck-placeholder.com'));
 $run($check,'recheck');
@@ -22,7 +21,7 @@ $preflight->cost='8.95';
 expect(($check->fresh()->acquisitionAttempt()?->reply()['evidence']['execution']??null)!==null,'Completed fixture retains a known send response');
 $closed=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$check->id])->assertDontSee('More')
     ->assertSee('Completed')->assertDontSee('has not confirmed');
-$notice=Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($check->fresh());
+$notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($check->fresh());
 same([null,'domain'],[$notice['action']??null,$notice['link']??null],'Completed request with details to fix offers no request action, only the domain');
 $before=[$check->fresh()->getRawOriginal(),$check->domain->fresh()->getRawOriginal()];
 foreach(array_keys(StaffOperationReview::ACTIONS) as $action){

@@ -28,7 +28,7 @@
 @endphp
 <li class="domains-result {{ ($first ?? false) ? 'is-first' : '' }}" data-domains-result data-domain="{{ $result['domain'] }}" data-state="{{ $state }}" @if ($state === 'idle' && isset($result['term'])) data-term="{{ $result['term'] }}" @endif>
     <div class="domains-result__name"><span>{{ $result['sld'] }}</span><wbr><span class="domains-tld">.{{ $result['tld'] }}</span>
-        @if (\Paymenter\Extensions\Servers\Domains\Services\Storefront::tagged($result, $testEnvironment ?? false))
+        @if (\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::tagged($result, $testEnvironment ?? false))
             @if ($registration)
                 {{ \Paymenter\Extensions\Servers\Domains\Support\DemoData::label(false, true) }}
             @else

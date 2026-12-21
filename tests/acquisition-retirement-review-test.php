@@ -7,10 +7,18 @@ require_once __DIR__.'/Support/fixture-checkpoint.php';
 use App\Models\{InvoiceTransaction,Server};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
-use Paymenter\Extensions\Servers\Domains\Data\{Capabilities,DateEvidence,DispatchReadiness,Disposition,DomainSnapshot,DriverResult,Environment,Evidence,ExpiryPrecision,HistoryAcceptance,Money,OrderEvidence,RegistrationEvidence,RequestBudget,RequestContext,RequestOrigin,ResultReason,SendState,TransferStatus};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    Capabilities, DateEvidence, Disposition, DomainSnapshot, DriverResult, Environment, Evidence, ExpiryPrecision,
+    Money, OrderEvidence, RegistrationEvidence, RequestBudget, RequestContext, RequestOrigin, ResultReason,
+    SendState, TransferStatus,
+};
+use Paymenter\Extensions\Servers\Domains\Operations\DispatchReadiness;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, HistoryAcceptances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\PayCheck;
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, HistoryAcceptances, ObligationAlerts, OperationClaims, PayCheck};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, OperationSchema};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
 

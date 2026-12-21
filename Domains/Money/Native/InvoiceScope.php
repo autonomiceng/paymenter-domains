@@ -3,7 +3,6 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Native;
 
-use Paymenter\Extensions\Servers\Domains\Services\MoneyScopeChanged;
 
 /** Invoice-scoped decisions retry on the full owner scope when a reader requires more rows. */
 final class InvoiceScope

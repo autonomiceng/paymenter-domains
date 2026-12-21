@@ -10,8 +10,9 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController,OwnerAutoRenewController};
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Models\{Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainSummaries,OwnerAutoRenew,RuntimeIneligible,RuntimeReason};
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeIneligible, RuntimeReason};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{OwnerAutoRenew, RenewalStop};
 // Hard stops retain their current authority and hide the switch, including when owner Off is also set.
 foreach(['staff','cancellation'] as $stop){
     [$held]=$holder(placeholderComFixtureName('owner-hard-'.$stop.'-placeholder.com'));$policy=$held->renewal_policy;
@@ -43,7 +44,7 @@ DB::table('domains_domains')->where('id',$held->id)->update(['provenance'=>'purc
 // Staff can add a hard stop while the owner's reversible switch is Off.
 $staffActor=staffUser([Staff::VIEW,'admin.domains.manage','admin.domains.holdings.stop','admin.domains.holdings.resume']);Auth::login($staffActor);
 $preference->set($user,$second->id,false);
-$actions=\Paymenter\Extensions\Servers\Domains\Admin\Support\HoldingActions::make($second->fresh());
+$actions=\Paymenter\Extensions\Servers\Domains\Admin\Actions\HoldingActions::make($second->fresh());
 $byName=[];foreach($actions as $action){$byName[$action->getName()]=$action;}
 expect($byName['stop']->isVisible()&&!$byName['resume']->isVisible(),'Staff can hard-stop an owner-Off holding');
 $l=DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($second));

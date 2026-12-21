@@ -3,8 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/Support/owner-records.php';
 use Illuminate\Support\Facades\{Cache, DB};
-use Paymenter\Extensions\Servers\Domains\Services\ObservationSchema;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationRecords, ObservationSchema};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationSchema};
 ObservationSchema::install();
 [$d,$driver]=$holding(placeholderComFixtureName('dns-summary-placeholder.com'));
@@ -21,7 +20,7 @@ $long='alpha.bravo.charlie.delta.echo.foxtrot.golf.hotel.india.juliet.example.co
 $wanted=[...$state->dns,['name'=>'saved-alias','type'=>'CNAME','address'=>$long,'mx_pref'=>10]];
 $clock->instant=$clock->now()->modify('+2 minutes');
 Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
-$op=$submit($d,$driver,'dns',['records'=>$wanted,'preimage_digest'=>\Paymenter\Extensions\Servers\Domains\Services\ManagementPayload::digest($state->dns)]);
+$op=$submit($d,$driver,'dns',['records'=>$wanted,'preimage_digest'=>\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload::digest($state->dns)]);
 same('succeeded',$management->run($op->id,$driver)->state,'DNS save has confirmed management readback');
 $saved=ObservationRecords::current($d->fresh(),$clock->now());
 same($wanted,$saved['families']['dns']['records'],'Confirmed DNS save replaces the registrar inventory');
@@ -39,7 +38,7 @@ same($io,count($state->calls),'Reloading the summary performs no provider reads'
 // An uncertain write retains the confirmed inventory; read-only reconciliation then publishes deletion.
 Cache::flush();$clock->instant=$clock->now()->modify('+2 minutes');
 Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
-$op=$submit($d,$driver,'dns',['records'=>[$wanted[0]],'preimage_digest'=>\Paymenter\Extensions\Servers\Domains\Services\ManagementPayload::digest($wanted)]);
+$op=$submit($d,$driver,'dns',['records'=>[$wanted[0]],'preimage_digest'=>\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload::digest($wanted)]);
 $state->afterWrite=static function()use($state){$state->fault='GetHosts';};
 same('uncertain',$management->run($op->id,$driver)->state,'Missing readback cannot publish desired records');
 same($saved,ObservationRecords::current($d->fresh(),$clock->now()),'Unconfirmed save cannot change inventory or checked time');
@@ -52,7 +51,7 @@ same(2,count(array_filter($state->calls,fn($call)=>$call[0]==='SetHosts')),'Reco
 Cache::flush();$clock->instant=$clock->now()->modify('+2 minutes');
 Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
 $next=[$wanted[0],['name'=>'www','type'=>'A','address'=>'8.8.4.4','mx_pref'=>10]];
-$op=$submit($d,$driver,'dns',['records'=>$next,'preimage_digest'=>\Paymenter\Extensions\Servers\Domains\Services\ManagementPayload::digest([$wanted[0]])]);
+$op=$submit($d,$driver,'dns',['records'=>$next,'preimage_digest'=>\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload::digest([$wanted[0]])]);
 $newer=[['name'=>'@','type'=>'A','address'=>'1.1.1.1','mx_pref'=>10]];
 $state->afterWrite=static function()use(&$op,$d,$driver,$clock,$newer):void {
     $attempt = $op->fresh()->managementAttempt()->facts;
@@ -64,11 +63,11 @@ $state->afterWrite=static function()use(&$op,$d,$driver,$clock,$newer):void {
 };
 same('succeeded',$management->run($op->id,$driver)->state,'The write still confirms from its own readback');
 same($newer,ObservationRecords::current($d->fresh(),$clock->now())['families']['dns']['records'],'An older write readback cannot replace newer saved DNS records');
-same($newer,\Paymenter\Extensions\Servers\Domains\Services\ObservationProjection::sections($d->fresh())['dns']['facts']['records']??null,'The DNS editor shows the newer saved records, not the older readback');
+same($newer,\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection::sections($d->fresh())['dns']['facts']['records']??null,'The DNS editor shows the newer saved records, not the older readback');
 $reads=$op->fresh()->managementAttempt()->reads;same($next,end($reads)['facts']['records']??null,'The older confirmed readback stays in the request history');
 // More than 100 requests on the domain: the older readback is not a read after the saved records, so they still show.
 foreach(range(1,100) as $i){$filler=$op->fresh()->replicate();$filler->operation_key=$op->operation_key.':history:'.$i;$filler->save();}
-same($newer,\Paymenter\Extensions\Servers\Domains\Services\ObservationProjection::sections($d->fresh())['dns']['facts']['records']??null,'A long request history keeps the newer saved DNS records');
+same($newer,\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection::sections($d->fresh())['dns']['facts']['records']??null,'A long request history keeps the newer saved DNS records');
 same(ObservationRecords::current($d->fresh(),$clock->now())['sequence'],$d->fresh()->observation['management_sequence'],'The older readback does not advance past the saved records');
 
 $nativeSuccessful=true;echo "Confirmed DNS readback refreshes the customer summary.\n";

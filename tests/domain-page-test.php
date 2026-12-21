@@ -6,8 +6,10 @@ require_once __DIR__.'/Support/reserved-fixtures.php';
 require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Domains/routes/owned.php';
 use Carbon\CarbonImmutable;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController;
-use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, DomainSummary, OwnedDomain, RenewalPayment};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainSummaryStrings, OwnerHelp};
+use Paymenter\Extensions\Servers\Domains\Presentation\{
+    DomainPage, DomainSummary, OwnedDomain, OwnerHelp, RenewalPayment,
+};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaryStrings;
 
 config(['settings.company_name'=>'Example Hosting']);
 storefrontViews();CarbonImmutable::setTestNow('2026-10-23 12:00:00');\Carbon\Carbon::setTestNow('2026-10-23 12:00:00');
@@ -25,7 +27,7 @@ $management=static function(array $more=[]):array {
     $m['ds']+=['records'=>[],'recordCheckHeld'=>false];$m['ds']['actions']=['ds_add'=>'/domains/1/manage/ds_add','ds_delete'=>'/domains/1/manage/ds_delete'];
     $m['lock']['state']=true;
     $m['privacy']+=['free'=>false,'price'=>'$8.00','state'=>false];$m['privacy']['actions']=['privacy_enable'=>'/domains/1/manage/privacy_enable','privacy_disable'=>'/domains/1/manage/privacy_disable','privacy_purchase'=>'/domains/1/manage/privacy_purchase'];
-    $m['contacts']+=['staged'=>false,'limits'=>\Paymenter\Extensions\Servers\Domains\Services\ContactDetails::limits('enom'),'saved'=>['first_name'=>'Jane','country'=>'US','phone'=>'+1.6505550100'],'role'=>'registrant','approved'=>null];
+    $m['contacts']+=['staged'=>false,'limits'=>\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::limits('enom'),'saved'=>['first_name'=>'Jane','country'=>'US','phone'=>'+1.6505550100'],'role'=>'registrant','approved'=>null];
     $m['auth_code_email']['recipient']='owner';
     return array_replace_recursive($m,$more);
 };
@@ -48,7 +50,7 @@ foreach (['held','uncertain'] as $state) {
     $record=new \Paymenter\Extensions\Servers\Domains\Models\Domain(['status'=>'transfer_pending','registrar_key'=>'enom']);
     $op=new \Paymenter\Extensions\Servers\Domains\Models\Operation(['action'=>'transfer','state'=>$state,'payload'=>['epp'=>'SyntheticOnly'],'policy'=>[]]);
     $invoice=new \App\Models\Invoice(['status'=>'paid']);
-    $order=\Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::order($record,$op,$invoice);
+    $order=\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::order($record,$op,$invoice);
     same($state,$order['progress']??null,'Paid order retains held or unresolved transfer progress');
     $notice=DomainPage::notice($domain(['order'=>$order,'status'=>'Under review','management'=>[]]),'/support');
     same('prog',$notice['tone']??null,'Transfer check belongs to staff');
@@ -201,7 +203,7 @@ foreach (['dns' => [
     ['service'=>'xmpp','protocol'=>'tcp','priority'=>0,'weight'=>0,'port'=>5222,'target'=>'chat.example.com.'],
 ]] as $cap => $records) {
     $section=['label'=>strtoupper($cap).' records','records'=>$records,'digest'=>str_repeat('b',64),'actions'=>[$cap=>'/domains/1/manage/'.$cap]];
-    $recordDom=storefrontDom(view('domains::partials.owner-dns',['section'=>$section,'cap'=>$cap,'domain'=>$domain()])->render());
+    $recordDom=storefrontDom(view('domains::management.owner-dns',['section'=>$section,'cap'=>$cap,'domain'=>$domain()])->render());
     $buttons=$recordDom->query('//form//button[@type="submit"][not(@disabled)]');
     $default=$buttons->item(0);
     same('Save',trim($default?->textContent ?? ''),'Enter defaults to Save before any Delete: '.$cap);
@@ -223,12 +225,12 @@ foreach (['dns' => [
     };
     $saved=$post($default);
     foreach($saved['records']as$record){expect(!isset($record['_delete']),'Implicit Save posts no deletion marker: '.$cap);}
-    same(2,count(\Paymenter\Extensions\Servers\Domains\Services\OwnerRecordInput::payload($cap,$saved,'example.com')['records']),'Implicit Save retains both records without script: '.$cap);
+    same(2,count(\Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecordInput::payload($cap,$saved,'example.com')['records']),'Implicit Save retains both records without script: '.$cap);
     $deletes=$recordDom->query('//button[@data-delete-record]');same(2,$deletes->length,'Both explicit Delete controls remain: '.$cap);
     foreach($deletes as$i=>$delete){
         $deleted=$post($delete);
         same([strval($i)],array_map('strval',array_keys(array_filter($deleted['records'],fn($r)=>isset($r['_delete'])))),'Explicit Delete selects only its own row: '.$cap);
-        $kept=\Paymenter\Extensions\Servers\Domains\Services\OwnerRecordInput::payload($cap,$deleted,'example.com')['records'];
+        $kept=\Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecordInput::payload($cap,$deleted,'example.com')['records'];
         same([array_map('strval',$records[1-$i])],$kept,'Explicit Delete retains the other row: '.$cap);
     }
 }

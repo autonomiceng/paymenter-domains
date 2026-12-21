@@ -1,53 +1,105 @@
 # Runtime layout
 
 Where code belongs under `Domains/`. Namespaces follow folders from `Paymenter\Extensions\Servers\Domains`.
-Most runtime code still sits in a few large folders. Moving a class touches every caller, so a move lands in its
-own move-only PR; a behaviour PR leaves existing files where they are. New code goes straight to its target folder.
+
+## Choosing a folder
+
+1. Name the business job the class does, not its technical kind. There is no `Services/`, `Helpers/` or `Utils/` folder.
+2. Find that job in the table below and put the class there, beside the classes it changes with.
+3. If two features use it, the feature that writes the data or makes the decision owns it. The other one calls it.
+4. If no folder fits, add one named after the job, with a row here in the same change.
+
+A value type, exception, schema or notice lives with the feature that creates it. Only types with no single owner
+go in `Data/`.
 
 ## Rules
 
-- A directory holds at most 40 PHP files of its own. `Services/`, `Admin/Support/`, `Data/` and
-  `resources/views/partials/` are above that today and may only shrink; `tests/test_directory_sizes.py` holds
-  their counts.
-- `Registrars/<Provider>/Api/` is wire protocol code and names only its own namespace, global PHP names such as
-  `\InvalidArgumentException`, and the shared contract types listed in `tests/test_registrar_api_imports.py`;
-  its list of other references is empty.
+- A directory holds at most 40 PHP files of its own (`tests/test_directory_sizes.py`, no exceptions). Split a full
+  folder by job, not by class kind.
+- `Registrars/<Provider>/Api/` is wire protocol code. It names only its own namespace, global PHP names such as
+  `\InvalidArgumentException` and the shared contract types listed in `tests/test_registrar_api_imports.py`.
 - Other code reaches a provider through `Registrars/Dispatch/`. Today's direct references to provider classes,
-  including the `Enom*` and `NameSilo*` classes in `Services/`, are listed in `tests/registrar-reverse-imports.json`
-  and may only shrink.
-- A feature folder owns its writer, rules and read projection. Other features read its published types and ports;
-  shared value types keep their current contract.
-- A class moved out of a folder keeps a narrow entry point at its old name only while proven outside callers use
-  it: host integrations, Blade, reflection, discovery, schema registration or test file names. Check both names
-  resolve to the same object. Remove the entry point once callers move.
+  including the `Enom*` and `NameSilo*` classes in `Registrars/Accounts/`, are listed in
+  `tests/registrar-reverse-imports.json` and may only shrink.
+- A provider folder never names the other provider. Code that must name both goes in `Registrars/Accounts/`.
+- A feature folder owns its writer, rules and read projection. Other features read its published types and ports.
+- Moving a class touches every caller, so a move lands in its own move-only PR. A behaviour PR leaves files in place.
+- A moved class leaves nothing at its old name. Update every caller in the same release set, including
+  the host panel and AE Stripe. Keep the names below that installed sites store.
+
+## Names that are stored or used outside
+
+- Queued jobs in `Jobs/`, models in `Models/` and casts in `Casts/` keep their names: queued jobs and saved rows hold them.
+- `Catalogue/CallerRouting` hashes the short names of the classes it wires. Installed sites store that hash, so these
+  classes may move but not change name. `tests/offer-contract-admission-test.php` checks it.
+- `scripts/build.py` packs a top folder only when `Domains.php`, `Admin/` or a folder they reach names it.
+- The Paymenter panel uses `Domains`, `Holding/Customer/NativePresenter`, `Storefront/Storefront`,
+  `Storefront/Checkout/CartNotice`, `Catalogue/Publication/PolicyEndings`, `Registrars/Accounts/ProviderSendGuard`,
+  `Installation/FreshInstallation`, `Support/DemoData`, parts of `Admin/Support/`, `Presentation/`, `Contracts/` and `Data/`.
+  Its full list is `PEER_PUBLIC` in the panel's `scripts/pin_evidence.py`.
 
 ## Feature folders
 
-Status: **exists** when the folder is in the tree today, **target** when it is still planned. Class names are
-today's names in `Services/` unless a folder is given.
+| Folder | Owns |
+|---|---|
+| `Registration/Checkout` | Offers for new orders, eligibility receipts, availability, contact and registry fields, invoice binding, the check before payment, unpaid order closure and late payment reviews |
+| `Registration/Execution` | A paid order: registration and transfer setup, the registrar send, its result, first DNS, contact profiles, contact recovery and refusals |
+| `Renewal` | Types shared by the renewal folders: request, decision, eligibility, phase and billing calendar |
+| `Renewal/Cycle` | Renewal cycles, billing, Auto Pay, renewal acceptance, late renewal quotes and renewal stops |
+| `Renewal/Execution` | The admitted attempt, its authority, proof, completion, retries, refusals and holds |
+| `Renewal/Reminders` | Reminder schedules, templates, delivery and the alert table |
+| `Transfer/Input` | Transfer checks, restrictions and the transfer code |
+| `Transfer/Execution` | Transfer polling, follow-up, rejections, notices, payments and the time a transfer may run |
+| `Operations` | Types every operation shares: dispatch seal, execution record, refusal, hold and the fair due scan |
+| `Operations/Authority` | The operation, step, attempt and evidence tables, every operation write, claims and send decisions |
+| `Operations/Reconciliation` | Comparing an unclear outcome with the registrar: charge review, history, answers and proof |
+| `Operations/Work` | Due work: candidates, dispatch, deadlines, diagnostics and balance retries |
+| `Management/Changes` | Changes to an owned domain: request, approval, send, readback, corrections and owner form checks |
+| `Management/Records` | DNS templates, record inventory, record forms and nameserver hosts |
+| `Management/Contacts` | Contact values and their validation |
+| `Holding/Identity` | Domain name, owner, reservation, native service link, cancellation, expiry and user deletion |
+| `Holding/Adoption` | Importing domains already at a registrar |
+| `Holding/Observation` | Reading domains at the registrar and storing what was seen |
+| `Holding/Retention` | Domains that left, the proof and the event sweep |
+| `Holding/Customer` | What a customer sees of their domains: ownership reads, state, summaries and the native service view |
+| `Money` | Entry points for invoice money and decisions, price display and the AE Stripe boundary |
+| `Money/Native` | Invoice and receipt locks, invoice projections, paid hooks and money request types |
+| `Money/Allocations` | Renewal reservations, funding waits, postings and invoice balances |
+| `Money/Returns` | Refunds, returned receipts, reversals, disputes and account money holds |
+| `Money/Complimentary` | Free domains granted to a customer: grant, cost and invoices |
+| `Catalogue` | Offer facts, evaluation, writer, routing, activation and staff commands |
+| `Catalogue/Feed` | Reading registrar prices and offers on schedule |
+| `Catalogue/Pricing` | Costs, pricing rules, card fee, retail and renewal prices and native price projection |
+| `Catalogue/Publication` | Which TLDs are offered, published revisions and native stock |
+| `Catalogue/Staff` | Staff catalogue tables, price list, sales setup, TLD facts and import failures |
+| `Storefront` | Public search and prices, and their cache |
+| `Storefront/Checkout` | Cart lines, cart admission, refresh, handoff and notices |
+| `Storefront/Search` | Public DNS and RDAP lookups, quotas and suggestions |
+| `Staff/Access` | Staff permissions and grants |
+| `Staff/Alerts` | Alerts to staff about requests and obligations |
+| `Staff/Holdings` | Staff reads and reviews of a domain and its history |
+| `Staff/Release` | Releasing held work |
+| `Staff/Requests` | Staff reads, reviews, reasons and writes for a request |
+| `Staff/Settings` | Settings inventory, reviews, writes, site-wide choices and account checklists |
+| `Registrars` | HTTP transport shared by the providers |
+| `Registrars/Accounts` | Registrar accounts: binding, enrolment, Live activation, call and spending limits, balances and provider switches |
+| `Registrars/Contract` | Types every provider driver shares |
+| `Registrars/Dispatch` | Choosing and building the provider for a call |
+| `Registrars/Enom`, `Registrars/NameSilo` | One provider: driver, mapping, reads and writes. `Accounts/` holds its account rules, `Api/` its wire protocol |
+| `Audit` | Encrypted events and subject history. `Holding/Retention` owns the sweep |
+| `Installation` | Install, verification, table definitions with several owners and the schema registry. `Baseline/` holds the frozen first schema |
+| `Installation/Runtime` | Starting the extension: container bindings, hooks, ports and the native server guard |
 
-| Folder | Owns | Status and code to move there |
-|---|---|---|
-| `Registration/Checkout`, `Registration/Execution` | Registration order and frozen acquisition intent, admissibility, first send, result, initial DNS and profile handoff | `Checkout/` owns offer admission and payment quotes, eligibility receipts, registration availability, frozen checkout evidence, preflight, unpaid closure proof and late payment reviews. `AcquisitionOffers` and `CheckoutEligibility` remain the catalogue and cart entry points. Purchase decisions in `CartAdmission` and `ContactSetup` still belong here. `Execution/` is the target for registration in `DomainOperations`, acquisition ports, setup and the remaining `Registration*` classes |
-| `Renewal/Execution`, `Renewal/Cycle`, `Renewal/Reminders` | Renewal obligation, admitted attempt, completion and expiry; cycles, Auto Pay and billing; reminder schedules and notices | `Execution/` exists with the admitted attempt, renewal authority, decision, proof, completion, repeat wait, refund replacements, retries, refusals, holds and contention; `Cycle/` exists with renewal cycles, Auto Pay, Auto Pay authority, renewal acceptance, renewal stops, billing settings and ownership; `Reminders/` exists with the reminder run, renewal reminders, delivery, reminder schedules, templates and alert table, and notice reviews. `DomainBilling`. Funding stays with Money |
-| `Transfer/Input`, `Transfer/Execution` | Precheck, auth code acceptance, deadline, transfer attempt, provider pending and completion | `Execution/` exists with observation, polling, follow-up, rejections, notifications, read budget and payments; `Input/` exists with the preflight, precheck, restriction and `TransferInputs`. Transfer execution still uses the acquisition ports in `Services/` |
-| `Operations/Authority`, `Operations/Reconciliation`, `Operations/Work` | Shared operation and attempt writer, authority revision, send certainty, reconciler, due work and status projection | `Authority/` owns the operation, step, attempt and evidence tables, `Operations` (every operation state, reason and revision write, issue and the lease rule), `OperationWriter` and `OperationAttempts`. `Reconciliation/` owns acquisition reconciliation, charge matching and local terminal proof. `Work/` exists with the paused-site lifecycle proof and is the target for shared `Runtime*` work and dispatch. `OperationClaims`, `ReconciliationEvidence` and `CapturedChargeReview` remain in `Services/` |
-| `Management/Changes`, `Management/Records`, `Management/Contacts` | Management writer and step readback; DNS templates and record inventory; contact profiles and recovery | `Changes/` owns the engine, step approval, readback, sequence and progress. `Records/` owns the DNS template tables and writer, owner record inventory and glue. `Contacts/` holds contact profiles. `OwnerSetup`, `ContactDetails` and `ContactValidation` remain in `Services/`. Neutral DNS value types and wire contracts stay in `Dns/` |
-| `Holding/Identity`, `Holding/Adoption`, `Holding/Observation`, `Holding/Retention` | Canonical name, verified owner, epoch and registrar; adoption; observation and read budgets; departure and archive | `Identity/` (holding identity, holding locks, renewal anchors, native identity, native domain guards, marker failures, identity discrepancies and user deletion), `Adoption/`, `Observation/` (observation records, eligibility, work and read retries) and `Retention/` (holding departure and archive) exist. `Holding*` (except `HoldingNativeLocks`, which goes to Money), `DomainReservations`, `Adoption*`, `Observation*`, `DomainObservation`, `Departure*`, `History*`, `Retention*`, `PrivacyRetirement`. `OwnedDomains`, `DomainState*` and `NativePresenter` read from here. `Models/Domain` stays the ORM record |
-| `Money/Native`, `Money/Allocations`, `Money/Returns` | Native invoice and receipt locks, settled amounts, funding reservations and allocations, returns, reversals and disputes | `Native/` owns invoice locks, paid hooks and `InvoiceProjection` reads for display and locked decisions. `Allocations/` owns renewal reservations, signed native postings and `InvoiceBalance` calculations for receipts and returns. `Returns/` owns receipt returns, reversals and disputes. `Services/InvoiceMoney` keeps the public entry points, waiver writes and locked recovery. Shared billing policies and some return callers remain in `Services/` |
-| `Catalogue/Publication`, `Catalogue/Pricing`, `Catalogue/Feed`, `Catalogue/Staff` | Seller selection, publish revision, admitted terms, native price projection, offer feed and expiry; staff catalogue next steps, snapshots and settings reads | `Catalogue/`, `Publication/`, `Pricing/`, `Feed/` and `Staff/` exist. `Publication/` owns `NativeStock` and `NativeActivationInformation`. `Pricing/` owns `NativeCatalogue`. `PolicyEndings`, `PriceCatalogue`, `PricingRules`, `HolderPricing`; split the `Catalogue/` root by role |
-| `Storefront/Checkout`, `Storefront/Search` | Query translation, cart refresh and handoff, public lookup quotas | `Search/` exists with the DNS and RDAP quotas; `Checkout/` is target. `Storefront*`, `Cart*`, `EndingChoices`, `PriceList`, `Rdap*`, `PublicRegistryReader`. Reads published facts through Catalogue; Registration approves acquisition |
-| `Staff/Access`, `Staff/Release`, `Staff/Requests`, `Staff/Holdings`, `Staff/Settings` | Staff authorization, actions and request, holding and settings projections | `Access/` owns staff authorization and financial permissions. `Requests/` owns request reads, staff operations and their writes, reviews, refusals, reasons and notices. `Holdings/` owns holding and sync reviews. `Release/` exists. `Settings/` owns the settings inventory, writes and reviews. `Admin/Support/` classes move as their screens change |
-| `Registrars/Accounts`, `Registrars/Enom`, `Registrars/NameSilo`, `Registrars/Dispatch` | Verified registrar assignment and environment, enrolment, provider caps, send grants, factories and driver results | `Enom/` (including `Enom/Accounts/` for live accounts, call and send limits, reservations, bill date zones, registration, renewal, late renewal and transfer), `NameSilo/` (including `NameSilo/Accounts/` for sandbox enrolment) and `Dispatch/` (`RegistrarRegistry`, `RegistrarFactories`, `Accounts`, `Offers`, `RenewalWriter`, `RenewalUnsent`) exist; `Accounts/` is target. `AccountBindings`, the `Enom*` and `NameSilo*` classes in `Services/`, balance code and `AccountReadBudget` |
-| `Audit` | Encrypted events and bounded subject history | Owns the event schema and append API; Holding/Retention owns the sweep |
-| `Installation`, `Installation/Runtime` | Fresh install and verification, autoload and bootstrap, native composition, one registry of feature-owned table definitions | `Installation/` exists; `Runtime/` is target. `FreshInstallation`, `Installation`, `Runtime`, `RuntimePorts`, `RuntimeComposition`, `NativeServerGuard`, hook registration |
-| `Support` | Clock and typed shared infrastructure | Exists |
+## Shared folders
 
-## Folders that keep their role
-
-- `Admin/`: Filament pages, resources and their presentation adapters. `Admin/Support/` classes that only configure
-  Filament (for example `DialogFooter`) stay; classes that decide access or read facts move to Staff subfolders.
+- `Admin/`: Filament pages and resources. `Admin/Actions/` holds dialogs and buttons. `Admin/Support/` holds only page
+  parts, table and form setup and styles; a class that reads facts or decides access goes in `Staff/` or `Catalogue/Staff/`.
   `Admin/CustomerPage/` holds the panels Domains adds to the native customer page.
-- `Data/`: genuinely shared value types. Feature-owned types move to their feature or a named contract subfolder.
-- `Contracts/`, `Dns/`, `Models/`, `Presentation/`, `Http/`, `Jobs/`, `Mail/`, `Console/`, `Policies/`, `Casts/`,
-  `resources/`, `routes/`, `database/`: unchanged.
+- `Data/`: value types with no single owner, such as money, account binding, registrar evidence and request context.
+- `Contracts/`: interfaces implemented by another folder or by tests.
+- `Presentation/`: customer and staff view values. New ones take their facts as arguments instead of querying.
+- `Dns/`: resolvers, resolver settings and neutral DNS types.
+- `Support/`: the clock, demo data and the fresh transaction helper. Nothing about domains.
+- `Http/`, `Jobs/`, `Mail/`, `Console/`, `Models/`, `Policies/`, `Casts/`, `routes/`, `database/`: Laravel roles.
+- `resources/views/`: `admin/` staff pages, `storefront/` search and cart, `management/` the owner's domain page and
+  forms, `components/` Blade components, `partials/` parts used by more than one of these.

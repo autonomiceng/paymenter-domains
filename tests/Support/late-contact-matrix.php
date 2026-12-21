@@ -4,7 +4,7 @@ declare(strict_types=1);
 use App\Models\{InvoiceTransaction,Service};
 use Illuminate\Support\Facades\{DB,Queue};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
-use Paymenter\Extensions\Servers\Domains\Services\ContactRecovery;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 require_once __DIR__.'/staff-panel.php';
 require_once __DIR__.'/reserved-fixtures.php';

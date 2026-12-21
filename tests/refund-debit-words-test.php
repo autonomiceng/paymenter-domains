@@ -5,11 +5,13 @@ $fixtureReadyRegistration = true;
 require __DIR__.'/Support/renewal-execution.php';
 use App\Models\{Credit,Invoice,Role};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Cost,FeedObserved,Query};
 use Paymenter\Extensions\Servers\Domains\Data\CostUnit;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,PricingRule,Refunds};
 
 $binding=AccountBindings::binding(Account::where('server_id',$tlds[0]->server_id)->sole());
 $query=new Query($binding,[$tlds[0]->tld],'register');

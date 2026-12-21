@@ -7,11 +7,14 @@ use App\Models\{Credit, Gateway, Invoice, InvoiceTransaction, Role};
 use Illuminate\Database\{DeadlockException, QueryException};
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, InvoiceMoney, MoneyDecisions, MoneyOutcome, MoneyRequest, MoneyScope, MoneyScopeChanged, NativeIntentSchema, PricingRule, Refunds};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney, MoneyDecisions};
+use Paymenter\Extensions\Servers\Domains\Money\Native\{MoneyOutcome, MoneyRequest, MoneyScope, MoneyScopeChanged};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\{HoldingLocks, NativeIntentSchema};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionRetirement, UnpaidAcquisitionProof};
 
 require __DIR__.'/Support/money-receipt.php';
 class ContentionCreditGateway extends MoneyReceiptGateway
@@ -94,7 +97,7 @@ $refunds->retryPending($op->id - 1, 1); $inject = null;
 same([$money,$funding,false],[$nativeMoney(),MoneyFacts::evidence($op->fresh()),$repaired($op)],'A repeated scan deferral changes nothing');
 // Operations-only mode uses the same scan without requiring observation enrollment.
 expect(in_array($op->id,fixtureCandidates('refund')[$account->server_id]??[],true),'Shared refund scan selects deferred debt');
-(new \Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,new \Paymenter\Extensions\Servers\Domains\Services\RuntimePorts))->tickOperations();
+(new \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork($clock,new \Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts))->tickOperations();
 same($before+PricingRule::minor($op->amount),$balance(),'Operations-only scan credits the deferred debt');
 same([0,$before+PricingRule::minor($op->amount)],[$refunds->retryPending($op->id-1,1),$balance()],'The next refund scan cannot credit recovered debt twice');
 

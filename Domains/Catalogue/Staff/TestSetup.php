@@ -13,7 +13,11 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{AvailabilityList, Clock, Reg
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Disposition, RequestBudget, RequestContext, RequestOrigin, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, SalesPolicy, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, RegistrarRegistry};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, ReadDeferred, Runtime, SiteDnsDefault, Storefront};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
+use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
@@ -336,7 +340,7 @@ final class TestSetup
     }
 
     /** "Enom TEST" or "NameSilo TEST" for refusals and the saved review reason. */
-    private function label(): string { return \Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts::registrar($this->binding->registrarKey).' TEST'; }
+    private function label(): string { return \Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::registrar($this->binding->registrarKey).' TEST'; }
 
     private function write(string $action, array $data, ?int $tld = null, ?string $reason = null): void
     {

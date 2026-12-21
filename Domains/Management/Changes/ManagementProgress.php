@@ -9,7 +9,8 @@ use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{ManagementEvidenceKind, OperationSchema};
-use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence, ManagementReadRecovery, ObservationProjection, OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 /** Stored state only. Shared by both controls and the owner status endpoint. */
 final class ManagementProgress

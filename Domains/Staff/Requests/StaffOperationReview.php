@@ -7,12 +7,18 @@ use App\Models\User;
 use Illuminate\Support\Facades\{Crypt,DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, OperationAttempts, Operations, ProfileAttempt, PurchaseFinalAnswer, OperationEvent};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
+    AcquisitionAttempt, OperationAttempts, OperationClaims, OperationEvent, Operations, ProfileAttempt,
+    PurchaseFinalAnswer,
+};
+use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
+use Paymenter\Extensions\Servers\Domains\Operations\OperationFailure;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactProfileHold;
+use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalProof;
-use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, ReturnOutcome};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundProof, ReturnOutcome};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
-use Paymenter\Extensions\Servers\Domains\Services\{ContactProfileHold, FreshTransaction, InvoiceMoney, OperationClaims, OperationFailure, RefundProof};
 /** One-use, actor/action/domain-bound review. All mutation checks run under the writer's locks. */
 final class StaffOperationReview
 {

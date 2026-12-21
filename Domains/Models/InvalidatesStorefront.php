@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Models;
 
-use Paymenter\Extensions\Servers\Domains\Services\StorefrontCatalogueCache;
+use Paymenter\Extensions\Servers\Domains\Storefront\StorefrontCatalogueCache;
 
 /** Owned catalogue writers use ordinary model saves; raw/quiet maintenance uses the display TTL. */
 trait InvalidatesStorefront

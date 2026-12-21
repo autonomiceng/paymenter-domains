@@ -20,8 +20,8 @@ App\Models\Invoice::retrieved(static function($invoice)use($old,$clock,&$interru
         $visited[$invoice->id]=true;if(!$interrupted&&$invoice->id===$old[0]->invoice_id){$interrupted=true;$clock->instant=$clock->now()->modify('+781 seconds');}
     }
 });
-$runtime=new Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,new Paymenter\Extensions\Servers\Domains\Services\RuntimePorts);
+$runtime=new \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork($clock,new \Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts);
 for($turn=0;$turn<5;$turn++){Illuminate\Support\Facades\Cache::flush();$clock->instant=$clock->now()->modify('+61 seconds');$runtime->tickOperations();if($turn===0){same([$old[0]->invoice_id],array_keys($visited),'No second money row enters after the tick budget expires');}}
 expect($interrupted&&MoneyFacts::lateReturns($late->fresh())!==[],'Interrupted receipt pass recovers the late payment beyond 100 settled invoices through cache loss');
-$minor=Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor(...);same($minor($before)+$minor($late->amount),$minor($credit->fresh()->amount),'Late payment posts exactly once');
+$minor=\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor(...);same($minor($before)+$minor($late->amount),$minor($credit->fresh()->amount),'Late payment posts exactly once');
 $nativeSuccessful=true;

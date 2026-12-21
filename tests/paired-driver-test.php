@@ -5,7 +5,9 @@ require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/paired-driver.php';
 use App\Models\{Invoice, Order, Service};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainReservations, HolderPricing, RefundProof};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
 
 $holdings = [];
 foreach ([0, 1] as $i) {
@@ -63,10 +65,10 @@ foreach ([0, 1] as $i) {
     same($money, scenarioMoney(), 'Cart refusal creates no native finance');
 }
 // Retained holder retail is per account even when another, cheaper account sells.
-$b=Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[1]->server_id)->sole());
+$b=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[1]->server_id)->sole());
 $q=new Paymenter\Extensions\Servers\Domains\Catalogue\Query($b,['com'],'register');
 $ports->apply(Paymenter\Extensions\Servers\Domains\Catalogue\Edit::override($b,'com',new Paymenter\Extensions\Servers\Domains\Catalogue\Intent(sell:true,longest:1,transfers:true),
-    Paymenter\Extensions\Servers\Domains\Services\PricingRule::DEFAULT),$ports->readOffers($q,Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision);
+    \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::DEFAULT),$ports->readOffers($q,Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision);
 saveDefaultRule(['mode' => 'fixed', 'markup' => '0', 'round_up' => 'none',
     'fixed' => ['register' => '100.00', 'renew' => '40.00', 'transfer' => '100.00']], static fn($ending)=>activeFixtureRepublish($fixturePorts,$fixtureClock,$ending));
 scenarioSwitch($fixturePorts, $tlds[1]->server_id);

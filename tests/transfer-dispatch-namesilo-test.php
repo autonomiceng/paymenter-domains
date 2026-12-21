@@ -2,9 +2,10 @@
 // Enom 444f31c request-gates/provider-disposition/transfer-codes; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, OperationClaims, RefundProof};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\ProfileAttempt;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, ProfileAttempt};
 use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 

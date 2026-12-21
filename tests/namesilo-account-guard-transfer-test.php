@@ -15,6 +15,6 @@ $make=static function(string $case)use($newTransfer,$makeTransfer,&$engine):arra
     $op=$newTransfer(placeholderComFixtureName('local-guard-transfer-'.$case.'-placeholder.com'),1);$makeTransfer(1);return [$op,$engine];
 };
 // The native fixture starts with Enom; each factory selects the enrolled NameSilo account.
-$localBinding=Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[1]->server_id)->sole());
+$localBinding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[1]->server_id)->sole());
 assertLocalNameSiloAcquisition($make,$localBinding,$clock,$guard,static function()use(&$paid){return $paid;},$claims);
 echo "Local NameSilo funded transfer guard passed\n";$nativeSuccessful=true;

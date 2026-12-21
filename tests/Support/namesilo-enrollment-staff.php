@@ -5,12 +5,14 @@ use App\Models\Server;
 use Illuminate\Support\Facades\{Auth,DB,Log};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, IdentityRefused, RegistrarBalances};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, IdentityRefused, ObservationSchema, RegistrarBalances, RuntimePorts};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
@@ -26,8 +28,8 @@ $balanceClock=new Paymenter\Extensions\Servers\Domains\Tests\FakeClock(new DateT
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$balanceClock);
 // Prepare retained C6 catalogue behavior before exercising the extension lifecycle.
 // Installation republishes the retail rule through the runtime, so register it first as every production caller does.
-Paymenter\Extensions\Servers\Domains\Services\Runtime::register();
-(new \Paymenter\Extensions\Servers\Domains\Services\Installation)->install();
+\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::register();
+(new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();
 (new Paymenter\Extensions\Servers\Domains\Domains)->installed();(new Paymenter\Extensions\Servers\Domains\Domains)->boot();
 same(['namesilo'],app(RegistrarRegistry::class)->keys(),'Production boot composes sandbox only');
 $bindings=app(AccountBindings::class);$writes=app(StaffSettingsWrites::class);
@@ -83,7 +85,7 @@ $page->setActionData([...$input,'api_key'=>'synthetic-ote-key','reason'=>'Enroll
 $GLOBALS['enrollmentExpectedContext']='api';$GLOBALS['enrollmentExpectedTimeout']=10000;
 $page->callMountedAction()->assertHasNoActionErrors()->assertNotified('Account connected')->assertSet('mountedActions',[]);
 $page->assertActionDoesNotExist($action('enroll_sandbox',$s));unset($page);gc_collect_cycles();
-same($n+1,$GLOBALS['enrollmentCalls'],'Staff enrollment exactly one OTE read');$a=Account::where('server_id',$s->id)->sole();$binding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($a);
+same($n+1,$GLOBALS['enrollmentCalls'],'Staff enrollment exactly one OTE read');$a=Account::where('server_id',$s->id)->sole();$binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($a);
 expect(NameSiloSandbox::enrolled($a),'Distinct local enrollment identity');
 foreach(['sandbox@example.test','synthetic-ote-key','123','456','789','999','9876.54'] as $substitute){expect($a->stable_identity!==$substitute,'No identity substitute');}
 same('test',$a->environment,'Fixed sandbox environment');same(false,$a->processing_enabled,'Processing starts off');same(null,$a->live_site,'No live site');
@@ -102,10 +104,10 @@ same('matched',$bindings->configurationStatus($s->id),'Enrolled sandbox API conn
 $page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$s->id])->assertSeeInOrder(['API connection','OK'])->assertDontSee('Verified')->assertDontSee('OTE only')->assertDontSee('NameSilo did not confirm which account this key belongs to.')->assertDontSee('synthetic-ote-key')->assertDontSee('9876.54');unset($page);gc_collect_cycles();
 $configurePage=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$s->id])->mountAction($action('configure',$s))->assertActionMounted($action('configure',$s));
 same('Checks the key with one balance read, then saves it. Orders stay paused. This does not confirm who owns the account.',$configurePage->instance()->getMountedAction()->getModalDescription(),'NameSilo connection description preserves the ownership disclaimer');
-$configurePage->setActionData(['registrar'=>'enom']);same(Paymenter\Extensions\Servers\Domains\Admin\Support\SettingsActions::description('configure'),$configurePage->instance()->getMountedAction()->getModalDescription(),'Changing registrar updates description');
+$configurePage->setActionData(['registrar'=>'enom']);same(\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::description('configure'),$configurePage->instance()->getMountedAction()->getModalDescription(),'Changing registrar updates description');
 unset($configurePage);gc_collect_cycles();
 // A separate read works without processing or acceptance. It is not ownership proof.
-ObservationSchema::install();Paymenter\Extensions\Servers\Domains\Services\RuntimeSchema::install();
+ObservationSchema::install();\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeSchema::install();
 $GLOBALS['enrollmentExpectedTimeout']=10000;
 $n=$GLOBALS['enrollmentCalls'];$probePage=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$s->id])->mountAction($action('probe',$s));
 $probePage->assertActionEnabled($action('probe',$s))->setActionData(['reason'=>'Check sandbox balance'])->callMountedAction()
@@ -125,9 +127,9 @@ $GLOBALS['enrollmentExpectedTimeout']=25000;
 Log::shouldNotHaveReceived('warning');Log::shouldNotHaveReceived('error');
 // The price fill for What you sell has its own daily turn, so mark it done to watch only the balance read.
 DB::table('domains_accounts')->where(['server_id'=>$s->id])->update(['offer_feed_tried_at'=>$balanceClock->now()->getTimestamp(),'offer_work'=>json_encode(['feed_due'=>$balanceClock->now()->getTimestamp()+86400])]);
-$n=$GLOBALS['enrollmentCalls'];app(Paymenter\Extensions\Servers\Domains\Services\RuntimeWork::class)->tick();same($n+1,$GLOBALS['enrollmentCalls'],'First runtime tick sends one scheduled OTE balance read');
+$n=$GLOBALS['enrollmentCalls'];app(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork::class)->tick();same($n+1,$GLOBALS['enrollmentCalls'],'First runtime tick sends one scheduled OTE balance read');
 same('/apibatch/getAccountBalance',$GLOBALS['enrollmentLastRead']['path']??null,'Scheduled runtime read uses the OTE batch balance route');
-$n=$GLOBALS['enrollmentCalls'];app(Paymenter\Extensions\Servers\Domains\Services\RuntimeWork::class)->tick();same($n,$GLOBALS['enrollmentCalls'],'Following runtime tick does not repeat the daily balance read');
+$n=$GLOBALS['enrollmentCalls'];app(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork::class)->tick();same($n,$GLOBALS['enrollmentCalls'],'Following runtime tick does not repeat the daily balance read');
 $balanceRow=fixtureBalance((int) $s->id);same('daily',$balanceRow->source,'Scheduled read records its source');same(null,$balanceRow->last_error_code,'Scheduled OTE read stays healthy');
 $GLOBALS['enrollmentExpectedContext']='api';
 $balanceClock->instant=$balanceClock->now()->modify('+2 seconds');$n=$GLOBALS['enrollmentCalls'];same('refreshed',$balanceService->refresh($s->id),'Manual refresh uses the enrolled OTE balance composition');
@@ -157,7 +159,7 @@ $preflightPage=Livewire::actingAs($staff)->test(RegistrarAccount::class,['accoun
     ->callMountedAction()->assertHasNoActionErrors()->assertSet('mountedActions',[]);
 $sent=fixtureNotifications();$notice=$sent?end($sent):null;
 same("Couldn't confirm the connection",$notice['title']??null,'Preflight outcome title');expect(str_contains($notice['body']??'','We can’t tell if a key check was sent'),'Preflight fallback does not claim a request was sent');
-same(\Paymenter\Extensions\Servers\Domains\Admin\Support\SettingsActions::GENERIC_OUTCOME_UNKNOWN,$notice['body']??null,'Preflight failure gives the generic uncertainty refusal');
+same(\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::GENERIC_OUTCOME_UNKNOWN,$notice['body']??null,'Preflight failure gives the generic uncertainty refusal');
 same($n,$GLOBALS['enrollmentCalls'],'Preflight failure sends no OTE request');same(0,Account::where('server_id',$preflight->id)->count(),'Preflight failure saves no enrollment');unset($preflightPage);gc_collect_cycles();app()->instance(StaffSettingsWrites::class,$writes);
 $usedReviewServer=$fresh();$usedTicket=Review::ticket($staff->id,$usedReviewServer->id,null,'enroll_sandbox',Review::stamp($usedReviewServer->id,null));
 (new Review($staff->id,$usedReviewServer->id,null,'enroll_sandbox',$usedTicket,'Consume review for recovery copy'))->local(fn()=>null);
@@ -167,7 +169,7 @@ $n=$GLOBALS['enrollmentCalls'];$usedReviewPage=Livewire::actingAs($staff)->test(
 $sent=fixtureNotifications();$notice=$sent?end($sent):null;
 same("Couldn't save",$notice['title']??null,'Used review refusal title');expect(str_contains($notice['body']??'','An earlier try may still be running, and this page can’t show that. Wait for it to finish.'),'Used review copy delays a second request');
 same($n,$GLOBALS['enrollmentCalls'],'Used review sends no additional OTE request');same(0,Account::where('server_id',$usedReviewServer->id)->count(),'Used review creates no binding');unset($usedReviewPage);gc_collect_cycles();
-$unknownBody=\Paymenter\Extensions\Servers\Domains\Admin\Support\SettingsActions::SAVED_OUTCOME_UNKNOWN;
+$unknownBody=\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::SAVED_OUTCOME_UNKNOWN;
 $n=$GLOBALS['enrollmentCalls'];$uncertainPage=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$uncertain->id])->mountAction($action('enroll_sandbox',$uncertain))
     ->setActionData([...$input,'api_key'=>'uncertain-save-key','reason'=>'Exercise uncertain save copy'])
     ->callMountedAction()->assertHasNoActionErrors()->assertSet('mountedActions',[]);
@@ -244,11 +246,11 @@ $legacy->settings()->create(['key'=>'domains_credentials','encrypted'=>true,'typ
 $legacy->settings()->create(['key'=>'domains_verified_credentials','encrypted'=>true,'type'=>'string','value'=>hash_hmac('sha256',$legacyBinding->fingerprint.json_encode($legacyCredentials,JSON_THROW_ON_ERROR),(string)config('app.key'))]);
 expect($bindings->configurationAvailable($legacy->id),'Legacy local settings can match their stored digest');$n=$GLOBALS['enrollmentCalls'];
 $refuse(fn()=>$bindings->reader($legacy->id,true),'Legacy synthetic NameSilo binding cannot use the OTE balance reader');same($n,$GLOBALS['enrollmentCalls'],'Legacy binding refuses without an OTE call');
-$legacyStatus=Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarFacts::status($legacy->fresh(),Account::where('server_id',$legacy->id)->sole());expect(!str_contains(implode(' ',$legacyStatus),'Verified'),'Legacy NameSilo is never described as verified');
+$legacyStatus=\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::status($legacy->fresh(),Account::where('server_id',$legacy->id)->sole());expect(!str_contains(implode(' ',$legacyStatus),'Verified'),'Legacy NameSilo is never described as verified');
 $corrupt=$fresh();Account::withVerifiedBindingWrite(fn()=>Account::create(['server_id'=>$corrupt->id,'registrar_key'=>'namesilo','environment'=>'test','stable_identity'=>NameSiloSandbox::PREFIX.'corrupt']));
 DB::table('domains_accounts')->where('server_id',$corrupt->id)->update(['stable_identity'=>'corrupt-ciphertext']);$corruptAccount=Account::where('server_id',$corrupt->id)->sole();
 same(false,NameSiloSandbox::enrolled($corruptAccount),'Undecryptable identity fails closed as not enrolled');
-$corruptStatus=Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarFacts::status($corrupt->fresh(),$corruptAccount);
+$corruptStatus=\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::status($corrupt->fresh(),$corruptAccount);
 same(['Connection failed','Could not load account settings'],[$corruptStatus['label'],$corruptStatus['reason']],'Corrupt retained identity reports settings failure without assuming credential rotation');
 $corruptEnrollment=$attempt(['api_key'=>'corrupt-marker-key']);$corruptEnrollmentAccount=Account::where('server_id',$corruptEnrollment->id)->sole();
 $savedIdentity=$corruptEnrollmentAccount->getRawOriginal('stable_identity');

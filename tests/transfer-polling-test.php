@@ -3,9 +3,14 @@
 declare(strict_types=1);
 // Native funding/authority locks and the real read adapter are needed to prove automatic completion without another purchase.
 require __DIR__.'/Support/transfer-completion-namesilo-fixture.php';
-use Paymenter\Extensions\Servers\Domains\Services\HistoryAcceptances;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{RuntimeComposition, RuntimePorts};
+use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeDispatch, RuntimeSchema, RuntimeWork};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountReadBudget, HistoryAcceptances, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{HistoryAcceptance, ReadDeferred};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
-use Paymenter\Extensions\Servers\Domains\Data\HistoryAcceptance;
 $op=$prepare('automatic-wait');
 HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',0,8*86400,'namesilo_transfer_v1'));
 $observe->status='Pending at Registry'; $sent=$state->calls;
@@ -20,14 +25,12 @@ same('succeeded',$reconcile->run($op->id)->state,'Transfer completes automatical
 same($sent,$state->calls,'Waiting and completion never resend the transfer');
 // Restart/manual calls cannot defeat pacing; failed reservations retain their place in the schedule.
 use Illuminate\Support\Facades\{DB,Queue};
-use Paymenter\Extensions\Servers\Domains\Services\{RuntimeSchema,RuntimeDispatch,RuntimePorts,RuntimeWork,RuntimeComposition,WriteFeatures,Rdap,AccountReadBudget,ReadDeferred};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\{TransferPolling,TransferReadBudget};
 use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{RequestFacts,OperationActions};
 use Paymenter\Extensions\Servers\Domains\Presentation\TransferNotice;
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 RuntimeSchema::install(); Queue::fake();
@@ -128,15 +131,15 @@ $outage=new class implements Paymenter\Extensions\Servers\Domains\Registrars\Nam
 };
 $failureRegistry=new Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $failureRegistry->register('namesilo',['token'],$verifier,fn($b,$c)=>new Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Driver(new Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Client($b,$c['token'],$outage),['renew'],$clock),authenticator:$verifier);
-$failureReconcile=new OperationReconciliation($claims,new Paymenter\Extensions\Servers\Domains\Services\AccountBindings($failureRegistry),$clock);
+$failureReconcile=new OperationReconciliation($claims,new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings($failureRegistry),$clock);
 $writes=$state->calls;$r=$failureReconcile->run($op->id);
 expect($outage->calls>0,'Outage attempted registrar requests');same($writes,$state->calls,'Outage never resends transfer');
 same('uncertain',$r->state,'Outage never completes transfer');
-same('Cannot check registrar',Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::for($r)['title'],'Failed due read must not claim it was not due');
+same('Cannot check registrar',\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck::for($r)['title'],'Failed due read must not claim it was not due');
 same('unavailable',$r->policy['status_check']['outcome'],'No successful reply remains unavailable');
 same(null,$r->policy['status_check']['reason'],'A future reservation is not a scheduled deferral');
 expect($r->policy['reconciliation']['next_at']>$clock->now()->getTimestamp(),'Existing future retry remains reserved');
-$order=Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::order($r->domain->fresh(),$r->fresh(),App\Models\Invoice::findOrFail($r->invoice_id));
+$order=\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::order($r->domain->fresh(),$r->fresh(),App\Models\Invoice::findOrFail($r->invoice_id));
 same([true,false],[$order['retrying']??null,Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::orderHeld($order)],'A failed read with a reserved retry shows a scheduled check, not a stopped order');
 
 $op = $prepare('daily-cap-refusal');

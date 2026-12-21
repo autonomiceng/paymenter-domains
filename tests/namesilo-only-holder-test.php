@@ -4,7 +4,7 @@ declare(strict_types=1);
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/paired-driver.php';
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\HolderPricing;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
 foreach (['register', 'transfer'] as $action) {
     $op = $scenarioNew(1, $action, placeholderComFixtureName('only-namesilo-'.$action.'-placeholder.com'));
     $scenarioCompose(1, $action); $state->calls = [];

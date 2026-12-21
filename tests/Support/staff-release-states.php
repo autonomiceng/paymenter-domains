@@ -6,7 +6,8 @@ require __DIR__ . "/staff-release-fixture.php";
 use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{Labels,OperationActions,RequestFacts};
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, RequestFacts};
 
 $reset=nativeFixtureCheckpoint();$seeds=[];
 $kind = STAFF_RELEASE_KIND;
@@ -41,13 +42,13 @@ foreach(['ready','unpaid','registry','contacts','cancel','status','mixed-invoice
     if($fault==='unpaid'&&$kind==='register'){StoredWait::unpaid($row,'pending')->check('Genuine unpaid registration before staff hold');}
     if($fault!=='contact-recovery'){$user->properties()->where('key','phone')->update(['value'=>'+1.2025550100']);}
     if($fault==='registry'){
-        \Paymenter\Extensions\Servers\Domains\Services\ContactSetup::recoveryWrite(fn()=>$row->update(['payload'=>array_replace($row->payload,['registry_schema'=>[['name'=>'unaccepted']],'registry_supported'=>false])]));
-        \Paymenter\Extensions\Servers\Domains\Services\ContactRecovery::hold($row->id);
+        \Paymenter\Extensions\Servers\Domains\Registration\Checkout\ContactSetup::recoveryWrite(fn()=>$row->update(['payload'=>array_replace($row->payload,['registry_schema'=>[['name'=>'unaccepted']],'registry_supported'=>false])]));
+        \Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery::hold($row->id);
         same('registry_details_unsupported',$row->fresh()->safe_code,'Genuine unsupported registry hold');
     }elseif(str_starts_with($fault,'retained-cap')){
         $claim=$claims->claim($row->id);expect($claim!==null,'Real unsealed claim for cap refusal');
         $claims->holdTestCallCap($claim[0]);expect(\Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof::testCallRefusalRetryable($row->fresh()),'Actual retained cap refusal proof');
-    }elseif(str_starts_with($fault,'contact-')){\Paymenter\Extensions\Servers\Domains\Services\ContactRecovery::hold($row->id);}
+    }elseif(str_starts_with($fault,'contact-')){\Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery::hold($row->id);}
     else{$run($row,'hold');}
     Auth::setUser($staff);$financialKeys=array_flip(['invoice','invoice_sub','refund','refund_sub','refund_fix','cost','cost_sub']);
     $financialFacts=array_intersect_key(RequestFacts::for($row->fresh()),$financialKeys);

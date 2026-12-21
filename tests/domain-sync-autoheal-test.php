@@ -4,12 +4,13 @@ declare(strict_types=1);
 require __DIR__.'/Support/demo-c-c1-observation.php';
 use Illuminate\Support\Facades\{Auth,Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\DomainNotices;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ObservationReader;
-use Paymenter\Extensions\Servers\Domains\Services\DomainObservation;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingObservationWork,HoldingReadRetry};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
+    DomainObservation, HoldingObservationWork, HoldingReadRetry,
+};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 
 staffPanel();$actor=staffUser([Staff::VIEW,'admin.domains.manage']);Auth::setUser($actor);

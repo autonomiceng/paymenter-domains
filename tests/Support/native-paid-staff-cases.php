@@ -5,11 +5,14 @@ require __DIR__.'/native-paid-cases.php';
 use App\Models\{Credit,Invoice,InvoiceTransaction,Service};
 use Illuminate\Support\Facades\{DB,Event,Queue};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, ContactRecovery, ContactSetup, Refunds};
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\AcquisitionPaymentReview;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\NativeActivationInformation;
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\AcquisitionPaymentReview;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
+    AcquisitionRetirement, ContactSetup, UnpaidAcquisitionProof,
+};
 // Arrange the three visible states through native payment and closure paths.
 $cart=commerceCart($user);commerceAdd($cart,$product,placeholderComFixtureName('paid-mixed-placeholder.com'));$hosting=commerceHosting();
 $cart->items()->create(['product_id'=>$hosting->id,'plan_id'=>$hosting->plans()->sole()->id,'quantity'=>1,'config_options'=>[],'checkout_config'=>[]]);commerceCheckout($user,$cart)->assertHasNoErrors();

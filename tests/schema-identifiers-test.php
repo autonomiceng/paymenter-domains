@@ -8,7 +8,7 @@ use Illuminate\Database\MySqlConnection;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\SQLiteBuilder;
 use Illuminate\Support\Facades\{DB,Schema};
-use Paymenter\Extensions\Servers\Domains\Services\Installation;
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 
 final class IdentifierSweepBuilder extends SQLiteBuilder
 {
@@ -116,7 +116,7 @@ Schema::swap($builder);
 // Exercise both retained install() and verify() entry points (including reminder install).
 foreach (Installation::SCHEMAS as $schema) { $schema::install(); }
 $sites = [];
-foreach ([...glob(dirname(__DIR__).'/Domains/Installation/*.php'), ...glob(dirname(__DIR__).'/Domains/Services/*.php')] as $file) {
+foreach (glob(dirname(__DIR__).'/Domains/Installation/*.php') as $file) {
     foreach (file($file) as $line => $text) {
         $count = substr_count($text, 'SchemaVerifier::verify(');
         if ($count) { $sites[str_replace(dirname(__DIR__).'/', '', $file).':'.($line+1)] = $count; }

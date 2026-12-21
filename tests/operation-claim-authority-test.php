@@ -25,7 +25,7 @@ foreach (['reversal', 'generation', 'reservation', 'owner', 'pause', 'payload', 
         $result = $assertNoSend($op); same('absent', ($result->acquisitionAttempt()?->attempt() ?? [])['seal'], 'Authority changes block final seal');
         $preflight->during = null; if ($change === 'pause') {
             $bindings->setProcessing($op->server_id,true,syntheticActivation());
-            $b=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->sole());
+            $b=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->sole());
             $q=new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($b,[$op->domain->tld],'register');
             $ports->apply(\Paymenter\Extensions\Servers\Domains\Catalogue\Edit::republish($b,$op->domain->tld),$ports->readOffers($q,\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision);
         }

@@ -11,11 +11,16 @@ $paidRegistration ??= $new;
 // Batch and multi-year orders here exceed the new account limit; they test reconciliation, not that hold.
 commerceEstablishedOwner($user, $clock->now());
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, DateEvidence, Disposition, DriverResult, Environment, Evidence, ExpiryPrecision, HistoryAcceptance, RegistrationEvidence, RequestBudget, RequestContext, RequestOrigin, ResultReason, SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    AccountBinding, DateEvidence, Disposition, DriverResult, Environment, Evidence, ExpiryPrecision,
+    RegistrationEvidence, RequestBudget, RequestContext, RequestOrigin, ResultReason, SendState,
+};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, HistoryAcceptances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, Transport, Environment as EnomEnvironment};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, HistoryAcceptances, OperationClaims};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $observation = (object) ['name' => '', 'nameservers'=>[], 'years' => 1, 'expiryYears' => null, 'reference' => '9001', 'fault' => '', 'billDate' => '10/18/2026 6:00:01 AM', 'calls' => [], 'during' => null];

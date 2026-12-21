@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue;
 
 use Paymenter\Extensions\Servers\Domains\Data\{Capability, Support};
-use Paymenter\Extensions\Servers\Domains\Services\RegistryInputs;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs;
 
 final readonly class Facts
 {

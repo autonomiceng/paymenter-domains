@@ -9,7 +9,7 @@ foreach ([0,1] as $i) {
     $name=$i?'other-placeholder.com':$maxSld.'.com';
     $op=$newTransfer(placeholderComFixtureName($name),$i,false,false);$d=$op->domain; storefrontViews();
     $dto=$owners->present($d);$snapshots[]=$dto;
-    $unavailable=(new Paymenter\Extensions\Servers\Domains\Services\OwnedDomains($clock,new Paymenter\Extensions\Servers\Domains\Services\OwnerPorts))->present($d);
+    $unavailable=(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts))->present($d);
     same([],$unavailable->management,'Unavailable capability port grants no management form');expect(!isset($unavailable->actions['setup']),'Unavailable capability port offers no setup form');
     same(['Unpaid','prog','Invoice not paid'],[$dto->status,$dto->tone,$dto->statusReason],'Native unpaid transfer is explicit');
     same(null,$dto->transfer['deadline'],'Unpaid order has no invented UTC cutoff');
@@ -33,9 +33,9 @@ foreach ([0,1] as $i) {
     $op->update(['state'=>'held','safe_code'=>'contact_details_required']);
     expect(str_contains($controller->setup($request($user),$d->id)->render(),'Save details and continue'),'Held contact recovery affordance');
     same(1,storefrontDom($controller->setup($request($user),$d->id)->render())->query('//input[@name="contact[address1]"]')->length,'Inline recovery includes the shared address field');
-    Paymenter\Extensions\Servers\Domains\Services\ContactSetup::recoveryWrite(fn()=>$op->update(['safe_code'=>'registry_details_unsupported']));
+    \Paymenter\Extensions\Servers\Domains\Registration\Checkout\ContactSetup::recoveryWrite(fn()=>$op->update(['safe_code'=>'registry_details_unsupported']));
     expect(!$owners->present($d->fresh())->transfer['open'],'Unsupported held input remains closed');expect(!isset($owners->present($d->fresh())->actions['setup']),'Unsupported hold offers no impossible setup');
-    Paymenter\Extensions\Servers\Domains\Services\ContactSetup::recoveryWrite(fn()=>$op->update(['state'=>'pending','safe_code'=>'transfer_pending']));
+    \Paymenter\Extensions\Servers\Domains\Registration\Checkout\ContactSetup::recoveryWrite(fn()=>$op->update(['state'=>'pending','safe_code'=>'transfer_pending']));
     $html=$controller->code($request($user),$d->id)->render();expect(str_contains($html,'Your current registrar may email the domain owner'),'Sent pending transfer is not called a hold');
     expect(!str_contains($html,'Your transfer is on hold.'),'Healthy pending transfer never receives support hold text');
     $op->update(['state'=>'uncertain']);$html=$controller->code($request($user),$d->id)->render();expect(str_contains($html,'You don’t need to do anything.'),'Unknown outcome has no replay affordance');
@@ -60,7 +60,7 @@ Illuminate\Support\Facades\DB::table('domains_accounts')->update(['environment'=
 $d=Domain::firstOrFail();Illuminate\Support\Facades\DB::table('services')->where('id',$d->service_id)->update(['user_id'=>$other->id]);
 try{$owners->owned($user,$d->id);expect(false,'Native ownership drift refused');}catch(Illuminate\Database\Eloquent\ModelNotFoundException){}
 $store=activeFixtureStorefront($offers, $native,$bindings,
-    new Paymenter\Extensions\Servers\Domains\Services\CheckoutEligibility($bindings,$clock,new Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck($rdap)),$clock);
+    new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEligibility($bindings,$clock,new Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck($rdap)),$clock);
 $entry=new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedTransferController($store);
 $r=$request($user);$r->query->set('name',placeholderComFixtureName($maxSld.'.com'));$before=count($state->calls);$data=$entry->show($r)->getData();
 same(placeholderComFixtureName($maxSld.'.com'),$data['results'][0]['domain'],'Dedicated transfer entry preserves the exact canonical name');

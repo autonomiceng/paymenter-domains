@@ -5,18 +5,19 @@ require __DIR__.'/Support/acquisition-retirement.php';
 use App\Models\{Service,ServiceCancellation};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement,DomainReservations,NativeCancellation,NativeIntentSchema};
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\AcquisitionActions;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\{
+    DomainReservations, HoldingLocks, NativeCancellation, NativeIntentSchema,
+};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\AcquisitionActions;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionRetirement, UnpaidAcquisitionProof};
 // A cancelled service cannot start an unpaid order, so no page asks for payment.
 // Nothing was paid, so the customer reads a plain cancel: Cancelled, no failure and no Contact support.
 require dirname(__DIR__).'/Domains/routes/owned.php';require dirname(__DIR__).'/Domains/routes/web.php';app('router')->getRoutes()->refreshNameLookups();
 $open=$new(placeholderComFixtureName('unpaid-open-invoice-placeholder.com'),paid:false);
-$owned=new Paymenter\Extensions\Servers\Domains\Services\OwnedDomains($clock,new Paymenter\Extensions\Servers\Domains\Services\OwnerPorts);
+$owned=new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts);
 $orderWords=static function()use($open,$owned):array {$page=$owned->present($open->domain->fresh());return [$page->order['state']??null,$page->status,$page->statusReason];};
 same(['unpaid','Unpaid','Invoice not paid'],$orderWords(),'An open order on a live service offers payment');
 DB::table('services')->where('id',$open->service_id)->update(['status'=>'cancelled']);

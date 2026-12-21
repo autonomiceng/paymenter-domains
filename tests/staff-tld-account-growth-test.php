@@ -4,7 +4,7 @@
 declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';require_once __DIR__.'/Support/accounts.php';
 use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\Price;
 extract(commerceFixture(nameSiloLocal:false,identities:['namesilo'=>'demo-namesilo']));tldPanel();[$enom,$silo]=$tlds;
@@ -42,7 +42,7 @@ foreach($all as $i=>$row){
     same((string)$first('transfer')['retail'],$detail[$i]['transfer']['value'],'Detail transfer agrees with saved reader');
     same(TldFacts::holders($row),$detail[$i]['holders'],'Detail values agree with saved reader');
 }
-$viewerGrants=Paymenter\Extensions\Servers\Domains\Admin\Support\StaffGrants::current();
+$viewerGrants=\Paymenter\Extensions\Servers\Domains\Staff\Access\StaffGrants::current();
 Auth::setUser(staffUser([Staff::VIEW]));$withoutCosts=Staff::requireView();Auth::setUser($u);
 [$hidden]=$detailRead($withoutCosts);expect($hidden[0]['register']['cost']===null,'Supplied grants hide cost even when current staff may read it');
 [$shown]=$detailRead($viewerGrants);expect($shown[0]['register']['cost']!==null,'Supplied cost grant keeps cost');

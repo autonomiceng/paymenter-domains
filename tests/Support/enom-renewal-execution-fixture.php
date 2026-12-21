@@ -3,7 +3,8 @@
 declare(strict_types=1);
 use Illuminate\Support\Facades\{Cache,DB};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
-use Paymenter\Extensions\Servers\Domains\Services\{RuntimePorts,RuntimeWork};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
 $ops=[];foreach($holders as $case=>$domain){if($case!=='issuance'){$ops[$case]=$make($domain);}}
 
 config(['domains.enom_writes.registration'=>false]);

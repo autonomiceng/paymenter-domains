@@ -6,12 +6,12 @@ require __DIR__.'/Support/acquisition-retirement.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Illuminate\Support\Facades\Auth;
-use Paymenter\Extensions\Servers\Domains\Services\AcquisitionRetirement;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionRetirement;
 // Match the installed after-commit wake used by the original modal scenarios.
 AcquisitionRetirement::boot();
 // Real staff modal success and refusal use the same locked authority. The panel and its routes are registered
 // once, before the checkpoint; each case makes its own order and the reset restores rows, auth and listeners.
-Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();staffPanel();Auth::login($staff);
+\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();staffPanel();Auth::login($staff);
 $pageClass=Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class;
 $fixture=compact('new','staff','pageClass');
 $cases['success']=static function()use($fixture):void{extract($fixture);

@@ -9,7 +9,7 @@ require __DIR__.'/Support/staff-tlds.php';
 use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
-use Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts;
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 staffPanel();[, $active]=staffData(true);$actor=staffUser([Staff::VIEW]);Auth::setUser($actor);
 $op=$active->operations()->sole();DB::table('domains_operations')->where('id',$op->id)->update(['action'=>'renew']);$op=$op->fresh();$op->update([...StoredWait::seed('payment'),'policy'=>['price'=>['annual_gross'=>'10.99','retained'=>true,'staff_alert'=>'retained_renewal']]]);
 // This is the catalogue's explicit retained-price marker, not absent cost evidence.

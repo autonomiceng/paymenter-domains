@@ -11,8 +11,8 @@ function tldPanel(): void
 {
     \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema::install();
     \Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplatesSchema::install();
-    // The Registrars list reads balances; bind the clock as Services/Runtime.php does when nothing else did.
-    if(!app()->bound(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)){app()->singleton(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,\Paymenter\Extensions\Servers\Domains\Data\SystemClock::class);}
+    // The Registrars list reads balances; bind the clock as Installation/Runtime/Runtime.php does when nothing else did.
+    if(!app()->bound(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)){app()->singleton(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,\Paymenter\Extensions\Servers\Domains\Support\SystemClock::class);}
     \Illuminate\Support\Facades\View::addNamespace('domains',dirname(__DIR__,2).'/Domains/resources/views');
     \Paymenter\Extensions\Servers\Domains\Admin\Support\SellToolbar::boot();\Paymenter\Extensions\Servers\Domains\Admin\Support\TableMenus::boot();
     staffPanel();$panel=Filament::getCurrentPanel();$panel->resources([TldResource::class])->pages([RegistrarSetup::class,RegistrarAccount::class,WhatYouSell::class]);
@@ -54,7 +54,7 @@ function staffNoButtonActions(): array
 /** The Default pricing dialog sends rule and fee together; a test names only what it changes. */
 function pricingForm(array $form=[],?array $fee=null): array
 {
-    $fee??=\Paymenter\Extensions\Servers\Domains\Services\CardFee::read();$rule=(new \Paymenter\Extensions\Servers\Domains\Services\PricingRules)->defaultRule(false,$fee);
+    $fee??=\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\CardFee::read();$rule=(new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRules)->defaultRule(false,$fee);
     return ['mode'=>$rule['mode'],'markup'=>$rule['markup'],'round_up'=>$rule['round_up'],'fixed_register'=>$rule['fixed']['register'],'fixed_renew'=>$rule['fixed']['renew'],'fixed_transfer'=>$rule['fixed']['transfer'],
         'fee_percent'=>$fee['percent'],'fee_fixed'=>$fee['fixed'],...$form];
 }
@@ -80,7 +80,7 @@ function staffSalesFixture(): void
     config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,
         'domains.enom_writes.registration'=>true,'domains.enom_writes.renewal'=>true,'domains.enom_writes.transfer'=>true]);
     foreach(\Paymenter\Extensions\Servers\Domains\Models\Account::where('registrar_key','enom')->get() as $account){
-        $binding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account);
+        $binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account);
         foreach([\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::class,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::class] as $policy){
             \App\Models\Server::findOrFail($binding->serverId)->settings()->updateOrCreate(['key'=>$policy::KEY],
                 ['type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$binding->fingerprint,...$policy::protocol($binding)],JSON_THROW_ON_ERROR)]);

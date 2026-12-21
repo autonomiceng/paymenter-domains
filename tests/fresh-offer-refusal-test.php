@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\{DB, Schema};
 use Illuminate\Database\Schema\Blueprint;
 use Paymenter\Extensions\Servers\Domains\Domains;
 use Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation;
-use Paymenter\Extensions\Servers\Domains\Services\Installation;
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 
 $entry = new Domains;
 $legacy = static function (string $why): void {

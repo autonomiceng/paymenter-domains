@@ -3,9 +3,14 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrationProtocol;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AdmittedOperation, DispatchReadiness, Query, DateEvidence, Discrepancy, Disposition, DomainSnapshot, DriverResult, Evidence, ExpiryPrecision, Money, NameserverEvidence, RegistrationEvidence, RegistrationRefusal, RejectionBasis, RequestContext, ResultReason, SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    AccountBinding, DateEvidence, Discrepancy, Disposition, DomainSnapshot, DriverResult, Evidence, ExpiryPrecision,
+    Money, NameserverEvidence, Query, RegistrationEvidence, RejectionBasis, RequestContext, ResultReason, SendState,
+};
+use Paymenter\Extensions\Servers\Domains\Operations\{AdmittedOperation, DispatchReadiness};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\{RegistrationProfiles, RegistrationRefusal};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Outcome, PurchaseMapping, RegistrarRequest, ResponseParser};
-use Paymenter\Extensions\Servers\Domains\Services\{OperationClaims, RegistrationProfiles};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 final class Registration extends RegistrationProtocol
 {
@@ -24,7 +29,7 @@ final class Registration extends RegistrationProtocol
         $privacy = $payload['privacy'] ?? false;
         if (!is_bool($privacy)) { throw new \DomainException('Invalid privacy policy.'); }
         $parts = explode('.', $query->name);
-        $nexus = \Paymenter\Extensions\Servers\Domains\Services\RegistryInputs::nameSiloNexus(end($parts), $payload['registry'] ?? null);
+        $nexus = \Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs::nameSiloNexus(end($parts), $payload['registry'] ?? null);
         return PurchaseMapping::register($query->name, $query->years, $privacy, $roles['registrant'], $payload['nameservers'] ?? [], $nexus);
     }
     protected function sendRegistration(AdmittedOperation $op, RequestContext $ctx, #[\SensitiveParameter] array $payload, string $origin, int $timeoutMs): DriverResult

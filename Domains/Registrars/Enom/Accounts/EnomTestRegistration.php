@@ -8,7 +8,11 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt,OperationAttempts,StepKey};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceRetries, EnomLiveActivation, EnomTestManagement, TestCatalogue, WriteAcceptance, WriteFeatures, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
+    AccountBindings, EnomLiveActivation, EnomTestManagement, TestCatalogue, WriteAcceptance, WriteFeatures,
+};
 /** Built-in deployment policy. Staff owns catalogue acceptance and processing. */
 final class EnomTestRegistration
 {

@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/departure-late-receipt.php';
 require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 use App\Models\Gateway;
-use Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney;
+use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;

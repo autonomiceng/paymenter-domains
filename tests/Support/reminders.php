@@ -5,7 +5,9 @@ require __DIR__.'/reconciliation-fixture.php';
 require_once __DIR__.'/staff-panel.php';
 use Illuminate\Support\Facades\{Mail,Queue};
 use Paymenter\Extensions\Servers\Domains\Models\{Operation,Price};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling,HolderPricing,ObservationSchema};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderSchema,ReminderSchedules,ReminderTemplates};
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
@@ -27,7 +29,7 @@ $make=static function(string $name,bool $invoice=true,int $years=1)use($prepare,
     $clock->instant=new DateTimeImmutable('2027-10-11T12:00:00Z');
     // Arrange independently current normalized costs before the reminder; it never calls a provider.
     foreach(Price::where('action','renew')->get() as $p){
-        $b=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$p->server_id)->sole());
+        $b=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$p->server_id)->sole());
         $q=new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($b,[$p->tld],'renew',1);
         $cost=new \Paymenter\Extensions\Servers\Domains\Catalogue\Cost('renew',1,true,'8.0000',\Paymenter\Extensions\Servers\Domains\Data\CostUnit::TermTotal,'synthetic',$clock->now(),$clock->now()->modify('+1 day'));
         $ports->apply(new \Paymenter\Extensions\Servers\Domains\Catalogue\FeedObserved($b,$p->tld,[$cost]),$ports->readOffers($q,\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision);

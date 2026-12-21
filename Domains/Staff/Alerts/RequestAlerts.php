@@ -1,0 +1,73 @@
+<?php
+// MIT, Copyright (c) 2026 Autonomic Engineering.
+declare(strict_types=1);
+namespace Paymenter\Extensions\Servers\Domains\Staff\Alerts;
+use Illuminate\Support\Facades\{DB,Log};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementEvidence, ManagementReadRecovery};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult;
+use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
+/** Staff bell notice when a domain change request starts to need staff: Failed, or Under review once a registrar read has
+ * not confirmed it, or held with no automatic retry left. The receipt key is the request and its status word, so later
+ * reads of the same request never notify again. A paid order held with no automatic retry notifies once per hold, and
+ * its notice is marked read when the hold ends. */
+final class RequestAlerts
+{
+    private const WORDS=['under_review'=>['Registrar request needs a check',' is under review.'],'failed'=>['Registrar request failed',' failed.']];
+    private const ROUTE='filament.admin.resources.registrar-requests.view';
+    public static function changed(Operation $op): void
+    {
+        if (!$op->wasChanged('state')) { return; }
+        if (self::paidOrder($op)) { self::order($op); return; }
+        self::notify($op);
+    }
+
+    /** A committed ledger readback can leave the operation state unchanged. */
+    public static function readback(Operation $op): void
+    {
+        if (!$op->wasChanged('state')) { self::notify($op); }
+    }
+
+    private static function notify(Operation $op): void
+    {
+        try{
+            // Staff who mark a change as failed already know; History says who and why.
+            if(!isset($op->policy['management'])||ManagementEvidence::staffFailed($op)){return;}
+            $status=RequestStatus::key(RequestStatus::readsAs($op->state,$op->safe_code));
+            if(!isset(self::WORDS[$status])){return;}
+            // Automatic checks and retries are still working on these, so staff have nothing to do yet.
+            if($status==='under_review'&&($op->state==='uncertain'?ManagementReadRecovery::latest($op)===[]:ManagementEvidence::recoverable($op))){return;}
+            $id=(int)$op->id;
+            DB::afterCommit(static fn()=>self::send($op,$status,'request:'.$id.':'.$status));
+        }catch(\Throwable){Log::warning('Registrar request notice could not be prepared.',['operation_id'=>$op->id]);}
+    }
+
+    private static function paidOrder(Operation $op): bool
+    { return in_array($op->action,['register','transfer'],true)&&$op->funding_basis==='paid_invoice'; }
+
+    /** The hold's retry is saved after the hold, so the decision reads the committed request. Orders off and a staff hold are staff choices. */
+    private static function order(Operation $op): void
+    {
+        try{
+            $id=(int)$op->id;
+            if(($op->getPrevious()['state']??null)==='held'){StaffAlert::clear(self::WORDS['under_review'][0],self::ROUTE,['record'=>$id]);}
+            if($op->state!=='held'){return;}
+            DB::afterCommit(static function()use($id):void{
+                try{
+                    $op=Operation::find($id);
+                    if($op?->state!=='held'||in_array($op->safe_code,['processing','staff_review_required'],true)||AcquisitionResult::continuation($op)?->lane!==null){return;}
+                    self::send($op,'under_review','request:'.$id.':held:'.$op->transition_revision);
+                }catch(\Throwable){Log::warning('Registrar request notice could not be prepared.',['operation_id'=>$id]);}
+            });
+        }catch(\Throwable){Log::warning('Registrar request notice could not be prepared.',['operation_id'=>$op->id]);}
+    }
+
+    private static function send(Operation $op,string $status,string $key): void
+    {
+        [$title,$end]=self::WORDS[$status];
+        $body=Labels::action($op->action).' for '.($op->domain()->value('domain')??'a domain').$end;
+        StaffAlert::send($title,$body,self::ROUTE,Staff::VIEW,$key,['record'=>(int)$op->id]);
+    }
+}

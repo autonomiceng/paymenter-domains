@@ -11,9 +11,12 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController,OwnerActionController};
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
-use Paymenter\Extensions\Servers\Domains\Services\{ObservationProjection, OwnedDomains, OwnerPorts, OwnerSetup, Refunds};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerPorts};
 // Removing the last record is done only once an explicit empty inventory proves it.
 $setup('dns-form-last',[]);$seed=$submit($d,$driver,'dns',['records'=>[array_diff_key($a,['record_id'=>true])]]);Cache::flush();$management->run($seed->id,$driver);$wire->writes=[];
 $rows=$form();same(1,count($rows),'One saved record');$rows[0]['_delete']='1';$post($rows);$op=$latest();

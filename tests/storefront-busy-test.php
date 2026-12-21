@@ -10,12 +10,14 @@ use Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter;
 use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\StorefrontController;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, Runtime, Storefront};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 extract(commerceFixture(true));
 $eligibility = activeFixtureEligibility($bindings, $clock, $offers);
 $store = new class($native, $bindings, $eligibility, $clock) extends Storefront {
-    public Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers $fixtureOffers;
-    protected function catalogue(): ?Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers { return $this->fixtureOffers; }
+    public \Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers $fixtureOffers;
+    protected function catalogue(): ?\Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers { return $this->fixtureOffers; }
     public ?Closure $onWait = null;
     public int $waits = 0;
     protected function waitForRead(): void { $this->waits++; if ($this->onWait) { ($this->onWait)(); } }
@@ -55,10 +57,10 @@ same(3, $store->waits, 'The search stops waiting once it is admitted'); same(1, 
 $store->onWait = null; $store->waits = 0;
 $lease = $budget->acquire($b, RequestOrigin::Background);
 try { $budget->acquire($b, RequestOrigin::Interactive); throw new LogicException('A held slot must refuse the search'); }
-catch (Paymenter\Extensions\Servers\Domains\Services\ReadDeferred) {}
+catch (\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred) {}
 $budget->release($b, RequestOrigin::Background, $lease);
 $refused = false;
-try { $budget->acquire($b, RequestOrigin::Background); } catch (Paymenter\Extensions\Servers\Domains\Services\ReadDeferred) { $refused = true; }
+try { $budget->acquire($b, RequestOrigin::Background); } catch (\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred) { $refused = true; }
 expect($refused, 'Background reads give way while a search waits for the slot');
 // The search takes the slot and clears the marker; background reads then go on as before.
 $search = $budget->acquire($b, RequestOrigin::Interactive); $budget->release($b, RequestOrigin::Interactive, $search);
@@ -82,7 +84,7 @@ $budget->release($b, RequestOrigin::Background, $lease);
 $clock->instant = $clock->instant->modify('+61 seconds');
 $lease = $budget->acquire($b, RequestOrigin::Background);
 try { $budget->acquire($b, RequestOrigin::Interactive); throw new LogicException('A held slot must refuse the search'); }
-catch (Paymenter\Extensions\Servers\Domains\Services\ReadDeferred) {}
+catch (\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred) {}
 $budget->release($b, RequestOrigin::Background, $lease);
 $leases = static fn (): array => json_decode((string) Illuminate\Support\Facades\DB::table('domains_read_budgets')->where('server_id', $b->serverId)->value('leases'), true);
 same([AccountReadBudget::WAITING], array_keys($leases()), 'Fixture: only the waiting marker is left');
@@ -97,7 +99,7 @@ $drained = static function (): bool {
 };
 expect($drained(), 'A waiting search marker satisfies the activation drain check');
 $refused = false;
-try { $budget->acquire($b, RequestOrigin::Background); } catch (Paymenter\Extensions\Servers\Domains\Services\ReadDeferred) { $refused = true; }
+try { $budget->acquire($b, RequestOrigin::Background); } catch (\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred) { $refused = true; }
 expect($refused, 'Background reads give way while the marker lasts');
 $clock->instant = $clock->instant->modify('+3 seconds');
 $lease = $budget->acquire($b, RequestOrigin::Background);

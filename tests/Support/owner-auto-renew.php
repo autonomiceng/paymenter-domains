@@ -14,10 +14,11 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController,OwnerAutoRenewController};
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Models\{Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainSummaries,OwnerAutoRenew,RuntimeIneligible,RuntimeReason};
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeIneligible, RuntimeReason};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{OwnerAutoRenew, RenewalStop};
 
-\Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();
+\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();
 \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema::install();
 $preference=new OwnerAutoRenew($clock);$controller=new OwnerAutoRenewController($owners,$preference);
 $session=app('request')->session();$other=commerceUser();

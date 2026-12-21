@@ -6,7 +6,7 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationWriter;
-use Paymenter\Extensions\Servers\Domains\Services\LocalAccountEnrollment;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LocalAccountEnrollment;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections;
 $registrarsPart='performance';require __DIR__.'/Support/registrar-pages.php';
 $nativeSuccessful=false;

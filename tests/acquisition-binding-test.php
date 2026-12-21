@@ -5,10 +5,13 @@ $fixtureEnding='example.com';
 require __DIR__.'/Support/registration-fixture.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionPort, OperationClaims, Rdap, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\AcquisitionPort;
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{Registration,Transfer};
-$binding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id',$tlds[0]->server_id)->sole());
+$binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id',$tlds[0]->server_id)->sole());
 $writes=0;$exchange=static function()use(&$writes):string{$writes++;return 'malformed';};
 $features=new WriteFeatures(registration:true,transfer:true);$accepted=new WriteAcceptance($binding,true,true,25,catalogue: $GLOBALS['caps']??null);
 $ports=[

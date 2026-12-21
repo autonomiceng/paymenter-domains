@@ -8,13 +8,15 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CatalogueFreshness};
+use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
+use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers;
 use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\CanonicalName, Dispatch\Offers};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferPublication, OfferReader, OfferTerms, SellerAvailability};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionOffers, CardFee, PricingRules, SiteDnsDefault};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, NativeCatalogue, PricingRules};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 
 /** A normalized selection. Both the preview and the locked writer rebuild its local evidence. */

@@ -5,11 +5,14 @@ require __DIR__.'/native-paid-cases.php';
 use App\Models\{Credit,Invoice,InvoiceTransaction,Service};
 use Illuminate\Support\Facades\{DB,Event,Queue};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, ContactRecovery, ContactSetup, Refunds};
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\AcquisitionPaymentReview;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\NativeActivationInformation;
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\AcquisitionPaymentReview;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
+    AcquisitionRetirement, ContactSetup, UnpaidAcquisitionProof,
+};
 // Missing account contacts keep native callbacks from automatically readmitting the hold.
 $phone=$user->properties()->where('key','phone')->sole();$savedPhone=$phone->value;$phone->update(['value'=>'']);
 $late=$new(placeholderComFixtureName('paid-late-contact-placeholder.com'),paid:false,setup:false);$before=$writer->calls;$paid($late);

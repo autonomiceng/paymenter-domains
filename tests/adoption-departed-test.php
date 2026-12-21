@@ -9,9 +9,11 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\Target;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain};
-use Paymenter\Extensions\Servers\Domains\Services\{DepartureProof,MoneyOutcome,PricingRule,Refunds};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Money\Native\MoneyOutcome;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
-use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\{DepartureProof, HoldingDeparture};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionCommit;
 
@@ -157,7 +159,7 @@ same($newRow,$new->fresh()->getAttributes(),'The late receipt leaves the new hol
 same($newService,$service->fresh()->getAttributes(),'The late receipt leaves the new service unchanged');
 same(0,$new->operations()->count(),'No old receipt work attaches to the new holding');
 App\Models\InvoiceItem::withoutEvents(fn () => $invoice->items()->create(['reference_type'=>$service->getMorphClass(),'reference_id'=>$service->id,'quantity'=>1,'price'=>'1.00','description'=>'Foreign owner historical item']));
-$presenter = new \Paymenter\Extensions\Servers\Domains\Services\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Services\OwnerPorts());
+$presenter = new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts());
 same([], $presenter->present($new->fresh(),false)->history, 'Even a native item on the new service cannot expose the old owner invoice');
 echo "Adoption of a departed name isolates owners, history and late receipts, and refuses invalid departures.\n";
 $nativeSuccessful=true;

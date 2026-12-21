@@ -13,7 +13,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewT
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts,Context,Facts,FactsObserved,OfferScheduler,OfferState,Query};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Price,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,Storefront};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
@@ -26,7 +27,7 @@ app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$cl
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,
     'domains.enom_writes.registration'=>true,'domains.enom_writes.renewal'=>true,
     'domains.enom_test_sends_per_day'=>500,'domains.enom_test_sends_per_minute'=>100000]);
-(new \Paymenter\Extensions\Servers\Domains\Services\Installation)->install();
+(new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();
 $entry=new \Paymenter\Extensions\Servers\Domains\Domains;$entry->installed();$entry->boot();
 tldPanel();$staff=staffUser(array_keys(Staff::permissions()));Auth::setUser($staff);
 Currency::firstOrCreate(['code'=>'USD'],['name'=>'US Dollar','format'=>'1,000.00','prefix'=>'$','suffix'=>'']);

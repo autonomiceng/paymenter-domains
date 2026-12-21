@@ -90,7 +90,7 @@ commerceReject(fn()=>$storefront->offer('com','transfer',1));
 $refused=$storefront->check('example.com',true);
 same(['transfer_refused',true,false],[$refused['status'],$refused['support'],$refused['register']],'A withdrawn term refuses the transfer without offering a quote or registration');
 expect($storefront->offer('com','register',1)!==null,'Registration stays open when transfers stop');
-$choices=Paymenter\Extensions\Servers\Domains\Admin\Support\TldRegistrar::choices($tlds[0]->id,true,true);
+$choices=\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldRegistrar::choices($tlds[0]->id,true,true);
 same(true,$choices[$binding->serverId]['disabled'],'Staff cannot select this registrar for transfers');
 $setFacts($facts);
 // The same explicit switch also updates Change registrar when it is turned off.

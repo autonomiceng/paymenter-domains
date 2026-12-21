@@ -58,7 +58,7 @@
                     <tbody id="domains-price-rows">
                         @foreach ($rows as $row)
                             <tr data-tld="{{ $row['tld'] }}">
-                                <th scope="row" class="domains-domain domains-mono">.{{ $row['tld'] }}@if (\Paymenter\Extensions\Servers\Domains\Services\Storefront::tagged($row, $testEnvironment)){{ \Paymenter\Extensions\Servers\Domains\Support\DemoData::label(false, true) }}@endif</th>
+                                <th scope="row" class="domains-domain domains-mono">.{{ $row['tld'] }}@if (\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::tagged($row, $testEnvironment)){{ \Paymenter\Extensions\Servers\Domains\Support\DemoData::label(false, true) }}@endif</th>
                                 <td class="domains-end domains-num" data-label="First year">@if (($row['register'] ?? null) !== null){{ $row['register'] }}@else<span data-not-for-sale>{{ $notForSale() }}</span>@endif</td>
                                 <td class="domains-end domains-num" data-label="Renewal">@if ($row['renew']){{ $row['renew'] }}@else{{ $askFirst }}@endif</td>
                                 <td @class(['domains-end domains-num' => $online($row)]) data-label="Transfer">@include('domains::storefront.transfer-price')</td>

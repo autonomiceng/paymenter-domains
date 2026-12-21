@@ -7,16 +7,19 @@ require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 require __DIR__.'/Support/operation-fixture.php';
 use App\Models\{Credit,Invoice,InvoiceTransaction,Role,Service};
 use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{OperationActions,RequestFacts};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, RequestReads};
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
+use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
+use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
-use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts,FundsWaits,OwnerPorts,OwnerSetup};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferNotifications;
-(new Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard(new Paymenter\Extensions\Servers\Domains\Services\HolderPricing(),$clock))->boot();
+(new Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard(new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing(),$clock))->boot();
 Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
 $staff=commerceUser();$staff->update(['role_id'=>Role::create(['name'=>'Complimentary recovery','permissions'=>['admin.domains.view','admin.domains.manage','admin.domains.fund','admin.domains.operations.release']])->id]);
 ComplimentaryAccounts::set($user->id,$staff,true,'Audited recovery account',$clock);
@@ -58,11 +61,11 @@ $transfer=$newRegistration(placeholderComFixtureName('comp-code-notice-placehold
 $check('complimentary transfer receives missing-code and deadline notices',function()use($transfer,$transfers,$clock):void {
     same($transfer->created_at->utc()->format(DATE_ATOM),$transfer->policy['paid_at']??null,'Receipt issuance freezes the transfer input clock');
     StoredWait::missingCode($transfer)->check('Missing-code complimentary transfers await their input immediately');
-    same([$transfer->id],\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::transfer(\Paymenter\Extensions\Servers\Domains\Models\Operation::whereKey($transfer->id))->pluck('id')->all(),'Native runtime discovers the complimentary transfer');
-    $bindingsBefore=[];foreach([Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs::class,Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch::class]as$class){$bindingsBefore[$class]=app()->bound($class)?app($class):null;}
+    same([$transfer->id],\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates::transfer(\Paymenter\Extensions\Servers\Domains\Models\Operation::whereKey($transfer->id))->pluck('id')->all(),'Native runtime discovers the complimentary transfer');
+    $bindingsBefore=[];foreach([Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs::class,\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDispatch::class]as$class){$bindingsBefore[$class]=app()->bound($class)?app($class):null;}
     app()->instance(\Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs::class,$transfers);
-    app()->instance(\Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch::class,new \Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch($clock));
-    $runtime=new \Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,new \Paymenter\Extensions\Servers\Domains\Services\RuntimePorts);
+    app()->instance(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDispatch::class,new \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDispatch($clock));
+    $runtime=new \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork($clock,new \Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts);
     $beforeRuntime=$clock->instant;$fixed=$transfer->policy['paid_at'];
     try{foreach([1,2]as$pass){
         $clock->instant=$beforeRuntime->modify('+'.$pass.' minutes');
@@ -80,8 +83,8 @@ $check('complimentary transfer receives missing-code and deadline notices',funct
 $coded=$newRegistration(placeholderComFixtureName('comp-runtime-code-placeholder.com'),'transfer');
 $check('runtime-discovered complimentary transfer accepts an owner code',function()use($coded,$transfers,$clock,$user,$money):void {
     $fixed=$coded->policy['paid_at'];$before=$money();
-    expect(\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::transfer(\Paymenter\Extensions\Servers\Domains\Models\Operation::whereKey($coded->id))->exists(),'Native runtime discovers the code-bound transfer');
-    $work=new \Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,new \Paymenter\Extensions\Servers\Domains\Services\RuntimePorts);$work->service($coded->service_id);
+    expect(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates::transfer(\Paymenter\Extensions\Servers\Domains\Models\Operation::whereKey($coded->id))->exists(),'Native runtime discovers the code-bound transfer');
+    $work=new \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork($clock,new \Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts);$work->service($coded->service_id);
     $request=Illuminate\Http\Request::create('/transfer-code','POST',['transfer_code'=>'Synthetic-code']);$request->setUserResolver(fn()=>$user);$transfers->submitCode($request,$coded->id);
     same([$fixed,'Synthetic-code'],[$coded->fresh()->policy['paid_at'],$coded->fresh()->payload['epp']],'Owner code retains the original input deadline');
     same($before,$money(),'Runtime and auth-code entry invent no payment or credit');
@@ -115,7 +118,7 @@ $check('complimentary missing-code transfer closes exactly at its cutoff without
     same('transfer_code_timeout',$closed->safe_code,'Closure retains the timeout reason');
     same('transfer_rejected',$closed->domain->status,'Domain shows the rejected transfer');
     same('cancelled',Service::findOrFail($closed->service_id)->status,'Native service is cancelled');
-    expect(Paymenter\Extensions\Servers\Domains\Services\RefundProof::transferTimeout($closed,$closed->domain),'Closure retains definitely-unsent timeout proof');
+    expect(\Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof::transferTimeout($closed,$closed->domain),'Closure retains definitely-unsent timeout proof');
     same($closed->domain->domain,$closed->domain->reservation_name,'Closure retains the name reservation');
     same($before,$money(),'Timeout changes no invoice, transaction or credit');
     same('paid',Invoice::findOrFail($closed->invoice_id)->status,'Zero receipt stays Paid');
@@ -134,14 +137,14 @@ $check('complimentary price hold release only retries until its cost is approved
         $priced->update(['state'=>'held','safe_code'=>'registrar_price_increased','policy'=>[...$priced->policy,'complimentary_cost_review'=>['amount'=>'8.01','usual'=>'8.00']]]);
         Auth::login($staff);$op=$priced->fresh();$account=RequestReads::account($op)['account'];
         expect(EnomTestRegistration::releaseSends($op,$account),'Release would send this complimentary registration to Enom');
-        expect(Paymenter\Extensions\Servers\Domains\Services\ComplimentaryCosts::awaitingApproval($op),'The held cost is above the usual with no approval');
+        expect(\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryCosts::awaitingApproval($op),'The held cost is above the usual with no approval');
         $release=static fn(Paymenter\Extensions\Servers\Domains\Models\Operation $op)=>collect(OperationActions::make($op,'price-check-stamp'))->first(fn($a)=>$a->getName()==='release')->getModalHeading();
         expect(collect(OperationActions::make($op,'price-check-stamp'))->first(fn($a)=>$a->getName()==='release')->isDisabled(),'Release cannot resolve a missing cost approval');
         expect($release($op)!=='Send to Enom now?','Without approval release asks nothing about sending');
         // An approval that already covers this cost still asks before sending.
         $op->update(['policy'=>[...$op->policy,'staff_actions'=>[['action'=>'release','phase'=>'completed','actor_id'=>$staff->id,'approved_cost'=>'8.01','reason'=>'Approved exact registrar quote','at'=>$clock->now()->format(DATE_ATOM)]]]]);
         $op=$op->fresh();
-        expect(EnomTestRegistration::releaseSends($op,$account)&&!Paymenter\Extensions\Servers\Domains\Services\ComplimentaryCosts::awaitingApproval($op),'The approval covers the held cost and release still sends');
+        expect(EnomTestRegistration::releaseSends($op,$account)&&!\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryCosts::awaitingApproval($op),'The approval covers the held cost and release still sends');
         same('Send to Enom now?',$release($op),'With approval release asks before it sends');
         $op->update(['state'=>'rejected','safe_code'=>'staff_review_required']);
     }finally{$clock->instant=$prior;}
@@ -159,7 +162,7 @@ $check('ordinary paid transfer timeout still adds its exact account credit once'
     same('cancelled',Service::findOrFail($paid->service_id)->status,'Paid timeout still cancels its native service');
     same('transfer_code_timeout',$paid->fresh()->safe_code,'Paid credit retains its timeout reason');
     same(1,Credit::count(),'Only the paid transfer receives account credit');
-    same(Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($paid->amount),Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)Credit::sole()->amount),'Credit equals the paid transfer line');
+    same(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($paid->amount),\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor((string)Credit::sole()->amount),'Credit equals the paid transfer line');
     $closed=$money();same(null,$transfers->expireMissingCode($paid->id),'Paid timeout cannot credit twice');
     same($closed,$money(),'Paid replay preserves native money history');
 });

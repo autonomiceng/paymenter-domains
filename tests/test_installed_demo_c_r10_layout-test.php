@@ -10,9 +10,9 @@ $families=['next_read'=>null,'read_stopped'=>false,'read_code'=>null,'stale'=>fa
     ['label'=>'Contacts','kind'=>'contacts','state'=>'partial','value'=>'Partial','staff'=>'Registrant returned; some contacts did not. Refresh contacts before editing.','customer'=>'We’re checking the rest.','at'=>null,'last_good_at'=>null],
     ['label'=>'Nameservers','kind'=>'nameservers','state'=>'complete','counted'=>'2 nameservers','staff'=>'2 nameservers checked.','customer'=>'2 nameservers checked.','at'=>null,'last_good_at'=>null],
     ['label'=>'Glue records','kind'=>'glue','state'=>'unsupported','value'=>'Unsupported','staff'=>'No supported read contract.','customer'=>'These records cannot be read here.','at'=>null,'last_good_at'=>null]]];
-$staff=view('domains::partials.record-families',['recordFamilies'=>$families,'staff'=>true])->render();
+$staff=view('domains::management.record-families',['recordFamilies'=>$families,'staff'=>true])->render();
 $section=['inventory'=>[['name'=>'@','type'=>'A','address'=>'192.0.2.10','ttl'=>3600],['name'=>'www','type'=>'CNAME','address'=>'hosting.example.com','ttl'=>300]],'caa'=>[['name'=>'@','value'=>'0 issue "ca.example"','ttl'=>3600]],'actions'=>[]];
-$customer=view('domains::partials.dns-inventory',compact('section'))->render();
+$customer=view('domains::management.dns-inventory',compact('section'))->render();
 $failures=[];
 $check=static function(bool $ok,string $message)use(&$failures):void{if(!$ok){$failures[]=$message;}};
 $dom=storefrontDom($customer);
@@ -26,7 +26,7 @@ foreach(['contacts'=>State::NeedsReview->label(),'nameservers'=>$families['rows'
 }
 // An unread family and a failed read need different next steps, even without a skin.
 $families['rows'][0]['read_failed']=true;
-$failed=storefrontDom(view('domains::partials.record-families',['recordFamilies'=>$families,'staff'=>true])->render());
+$failed=storefrontDom(view('domains::management.record-families',['recordFamilies'=>$families,'staff'=>true])->render());
 $check(str_contains($failed->query('//*[@data-record-family="dns"]')->item(0)?->textContent??'',State::CouldntRead->label()),'Failed DNS is distinct from a first read');
 expect($failures===[],implode('; ',$failures));
 $nativeSuccessful=true;echo "Demo C R10 native layouts passed.\n";

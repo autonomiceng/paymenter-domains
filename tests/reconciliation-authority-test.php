@@ -7,9 +7,9 @@ require_once __DIR__.'/Support/staff-panel.php';
 $fixtureReadyRegistration = true;
 require __DIR__.'/Support/reconciliation-fixture.php';
 use Illuminate\Support\Facades\{Auth, Crypt, DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck;
 same(5,Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation::POLL_LIMIT,'Shared engine poll limit stays five');
 foreach (['generation', 'cancelled', 'reversal', 'changed', 'paused'] as $race) {
     // These cases share the catalogue at the same fixture instant until processing is re-enabled.
@@ -45,7 +45,7 @@ foreach (['info_missing', 'expiry_missing'] as $missing) {
 $reconcile->run($op->id); same([], $observation->calls, 'Live sealed worker cannot race reconciliation');
 [$op, $binding] = $prepare(placeholderComFixtureName('before-dispatch-placeholder.com'), 'preseal', refreshCatalogue: false);
 $clock->instant = new DateTimeImmutable('2026-10-18T12:06:01Z');
-\Paymenter\Extensions\Servers\Domains\Services\HistoryAcceptances::save(new \Paymenter\Extensions\Servers\Domains\Data\HistoryAcceptance($binding, 'America/Los_Angeles', 0, 86400, 'enom_registration_v1'));
+\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\HistoryAcceptances::save(new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance($binding, 'America/Los_Angeles', 0, 86400, 'enom_registration_v1'));
 same('uncertain', $reconcile->run($op->id)->state, 'Charge before sealed dispatch cannot belong to original attempt');
 [$op] = $prepare(placeholderComFixtureName('atomic-completion-placeholder.com'), refreshCatalogue: false); $failOnce = true;
 App\Models\Service::updated(static function ($service) use ($op, &$failOnce): void {

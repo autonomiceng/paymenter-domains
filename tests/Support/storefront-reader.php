@@ -1,6 +1,6 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering. Real read adapter, synthetic transport only.
-function storefrontTransferReader(object $state): Paymenter\Extensions\Servers\Domains\Services\AccountBindings
+function storefrontTransferReader(object $state): \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings
 {
     $registry = new Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
     $verifier = new class implements Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier {
@@ -20,5 +20,5 @@ function storefrontTransferReader(object $state): Paymenter\Extensions\Servers\D
         return new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver(
             new Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter($binding, $credentials['token'], 'synthetic', $wire), ['com']);
     });
-    return new Paymenter\Extensions\Servers\Domains\Services\AccountBindings($registry);
+    return new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings($registry);
 }

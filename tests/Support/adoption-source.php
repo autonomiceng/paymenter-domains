@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier,AdoptionSour
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,DateEvidence,Environment,ExpiryPrecision};
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\{AdoptionReadback,Target};
 use Paymenter\Extensions\Servers\Domains\Models\{Operation,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionMapping, AdoptionReader};
 

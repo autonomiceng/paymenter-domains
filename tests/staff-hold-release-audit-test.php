@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewHistory;
 // Every visible Filament action the rendered page offers, by name, however it draws: the header actions, then every action in the
 // content schema, notice actions and sheet links included. A menu reads as its label with its visible members, so More's are its own.
 $actionSet=static function(Testable $page): array {
@@ -57,7 +57,7 @@ same(['Customer asked to wait','Release hold','Customer confirmed the next attem
 same(['Put on hold','Hold released','Put on hold','Hold released'],array_column(StaffReviewHistory::rows($op->fresh()),'event'),'Exact visible audit events');
 same(['Customer asked to wait',null,'Customer confirmed the next attempt',null],array_column(StaffReviewHistory::rows($op->fresh()),'sub'),'Only entered reasons appear below events');
 // Keep the same browser component through a further hold and release: no remount or refresh between actions.
-$page->callAction('hold')->assertNotified(\Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::DONE['hold'])->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::UnderReview->label())->assertSee(trim($staff->first_name.' '.$staff->last_name))
+$page->callAction('hold')->assertNotified(\Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions::DONE['hold'])->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::UnderReview->label())->assertSee(trim($staff->first_name.' '.$staff->last_name))
     ->assertActionVisible('release')->assertActionHidden('hold');
 $page->callAction('release')->assertNotified('Hold released')->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::Queued->label())->assertSee('Hold released')
     ->assertDontSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::UnderReview->label())->assertDontSee('Put on hold by '.trim($staff->first_name.' '.$staff->last_name))->assertActionVisible('hold')->assertActionHidden('release');

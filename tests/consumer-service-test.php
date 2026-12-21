@@ -8,7 +8,7 @@ require_once __DIR__.'/Support/stored-waits.php';
 use App\Models\{Invoice, Order, Server, Service};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
-use Paymenter\Extensions\Servers\Domains\Services\NativePresenter;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\NativePresenter;
 use Paymenter\Extensions\Servers\Domains\Tests\ConsumerFixtures as Fixtures;
 
 $owner = commerceUser();

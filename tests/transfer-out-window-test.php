@@ -8,7 +8,7 @@ require __DIR__.'/Support/management.php';
 require __DIR__.'/Support/owner-pages.php';
 app('router')->getRoutes()->refreshNameLookups();
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 $now=new DateTimeImmutable('2026-11-10T07:00:00+00:00');
 $op=static fn(string $action,string $state,?string $at)=>(new Operation)->forceFill(['action'=>$action,'state'=>$state,'completed_at'=>$at]);
 $line=OwnedDomains::transferOutFrom($op('register','succeeded','2026-11-10T06:52:00+00:00'),$now);

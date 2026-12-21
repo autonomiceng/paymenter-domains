@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts
 staffPanel();
 $viewer=staffUser([Staff::VIEW]);
 $pages=static function($d, ?array $expected, string $why, bool $formsExpected=true) use($owners,$user,$clock): void {
-    $summary=(new \Paymenter\Extensions\Servers\Domains\Services\DomainSummaries)->one($user,(int)$d->id,$clock->now()->getTimestamp());
+    $summary=(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries)->one($user,(int)$d->id,$clock->now()->getTimestamp());
     expect($summary!==null,$why.' customer summary exists');
     same($expected,($summary->nameservers['state']??null)==='observed'?$summary->nameservers['nameservers']:null,$why.' customer summary');
     $forms=$owners->present($d->fresh())->management;
@@ -21,14 +21,14 @@ $pages=static function($d, ?array $expected, string $why, bool $formsExpected=tr
     same($expected,DomainDecisions::for($d->fresh())['Nameservers']['value'],$why.' staff');
 };
 $overflowFlag=static function($holding,string $section,string $fact,?bool $expected,string $why)use($owners):void {
-    same($expected,\Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::storedFlag($holding->fresh(),$section,$fact),$why.' shared customer flag');
+    same($expected,\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::storedFlag($holding->fresh(),$section,$fact),$why.' shared customer flag');
     $label=$section==='lock'?'Transfer lock':'WHOIS privacy';
     same($expected===null||($label==='WHOIS privacy'&&!$expected)?null:($expected?'On':'Off'),DomainDecisions::for($holding->fresh())[$label]['value']??null,$why.' staff flag');
     same([],array_filter($owners->present($holding->fresh())->management,fn($section)=>$section['actions']),$why.' keeps every action blocked');
 };
-\Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();
-$budget=new \Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($clock);
-$observer=new \Paymenter\Extensions\Servers\Domains\Services\DomainObservation($readBindings,$clock,$budget);
+\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();
+$budget=new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock);
+$observer=new \Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation($readBindings,$clock,$budget);
 
 // The projection boundary is history size, not repeated request admission. Retire one real
 // unsent request, then recreate the retired rows and their operation-level proof.

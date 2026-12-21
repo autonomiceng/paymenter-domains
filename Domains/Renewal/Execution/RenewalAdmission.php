@@ -3,8 +3,15 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Execution;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{Action, Disposition, ExpiryPrecision, Query, RenewalCode, RenewalDecision, RenewalRequest, RenewalStatus, RequestBudget, RequestContext, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceReads, EntryDeadline, OperationClaims, ReadDeferred, Runtime, WriteMoney};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    Action, Disposition, ExpiryPrecision, Query, RenewalStatus, RequestBudget, RequestContext, RequestOrigin,
+};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\EntryDeadline;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, BalanceReads, WriteMoney};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Paymenter\Extensions\Servers\Domains\Renewal\{RenewalCode, RenewalDecision, RenewalRequest};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 /** Prospective admission only: no obligation, invoice, claim, seal, funding grant or provider write. */

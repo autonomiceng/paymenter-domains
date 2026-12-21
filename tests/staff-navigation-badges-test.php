@@ -9,7 +9,7 @@ use Illuminate\Support\Carbon;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource, OperationResource};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts;
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 staffPanel(); [$held, $done, $long]=staffData(); Auth::setUser(staffUser([Staff::VIEW]));
 Carbon::setTestNow('2026-11-02 18:00:00');
 $advance=fn()=>Carbon::setTestNow(now()->addSeconds(61));

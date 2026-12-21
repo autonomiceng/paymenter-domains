@@ -12,7 +12,9 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, Edit, FeedObserved, Intent, OfferState, Query};
 use Paymenter\Extensions\Servers\Domains\Data\{Action, Capabilities, CostUnit, Disposition, DriverResult, Evidence, Money, Query as OrderQuery, QuoteEvidence, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionOffers, PayCheck, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionOffers, PayCheck};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 require __DIR__.'/Support/offer-commerce.php';
 extract(offerCommerceFixture());
@@ -106,7 +108,7 @@ $refused = $pay->stop($invoice);
 same(['unavailable', 'The price of staff-save-placeholder.com went up after this invoice was issued. You have not been charged. Try again later, or contact us for a new invoice.'],
     [$refused['why'] ?? null, $refused['text'] ?? null], 'A refreshed quote above the fixed retail shows the plain no-charge message');
 $log = array_values(array_filter($logged, static fn ($l) => $l[0] === 'Domains pay refused.'));
-same(['price_changed', Paymenter\Extensions\Servers\Domains\Services\PaymentPriceChanged::class], [$log[2][1]['reason'] ?? null, $log[2][1]['exception_class'] ?? null],
+same(['price_changed', \Paymenter\Extensions\Servers\Domains\Registration\Checkout\PaymentPriceChanged::class], [$log[2][1]['reason'] ?? null, $log[2][1]['exception_class'] ?? null],
     'A refreshed-quote cost refusal logs the price reason');
 same($issued, $frozen(), 'A refreshed-quote cost refusal leaves the issued invoice untouched');
 // A fresh over-ceiling acquisition quote survives a later renewal-read failure.
@@ -132,7 +134,7 @@ $missing = DB::table('domains_prices')->where('server_id',$binding->serverId)->w
 DB::table('domains_prices')->where('id',$missing->id)->update([...costColumns(null)]);
 try {
     $offers->checkoutSelection('missing-cost-placeholder.com','com','register',1,null,
-        new Paymenter\Extensions\Servers\Domains\Services\CheckoutRefreshBudget,$binding->serverId,$binding->fingerprint);
+        new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutRefreshBudget,$binding->serverId,$binding->fingerprint);
     throw new RuntimeException('Missing acquisition observation must refuse checkout');
 } catch (DomainException) {}
 DB::table('domains_prices')->where('id',$missing->id)->update([...costColumns(costEvidence($missing))]);

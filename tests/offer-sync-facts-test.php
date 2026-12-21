@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/Support/current-catalogue.php';
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 use Paymenter\Extensions\Servers\Domains\Domains;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 

@@ -11,7 +11,9 @@ use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, Edit, Facts, FactsObserved, FeedObserved, Intent, OfferState, Query, Retail};
 use Paymenter\Extensions\Servers\Domains\Data\CostUnit;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionOffers, InvoiceBinding, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionOffers, InvoiceBinding};
 
 extract(commerceFixture(true, ending: 'example.net', registrars: ['enom']));
 $binding = AccountBindings::binding(Account::where('server_id', $tlds[0]->server_id)->sole());
@@ -70,7 +72,7 @@ foreach (['markup_percent', 'fixed'] as $mode) {
         $renewal = \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::class;
         App\Models\Server::findOrFail($binding->serverId)->settings()->updateOrCreate(['key' => $renewal::KEY],
             ['type' => 'string', 'encrypted' => true, 'value' => json_encode(['fingerprint' => $binding->fingerprint, ...$renewal::protocol($binding)])]);
-        (new \Paymenter\Extensions\Servers\Domains\Services\Installation)->install();
+        (new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();
         // Check before synthetic fixture ports or a later edit can repair the installed publication.
         Illuminate\Support\Once::flush();
         same($expected, $nativeTotals(), 'Upgrade republishes the native amounts the storefront compares: '.json_encode($nativeTotals()));
@@ -80,7 +82,7 @@ foreach (['markup_percent', 'fixed'] as $mode) {
         same($readsBefore, $reads->calls, 'Upgrade republication never resolves a provider');
         $priceRows = DB::table('domains_prices')->orderBy('id')->get()->map(fn ($row) => (array) $row)->all();
         $nativeRows = DB::table('prices')->orderBy('id')->get()->toJson();
-        (new \Paymenter\Extensions\Servers\Domains\Services\Installation)->install();
+        (new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();
         same($priceRows, DB::table('domains_prices')->orderBy('id')->get()->map(fn ($row) => (array) $row)->all(), 'Already-current installation does not republish');
         same($nativeRows, DB::table('prices')->orderBy('id')->get()->toJson(), 'Already-current installation leaves native prices untouched');
         $installedOffers = \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::resolve(AcquisitionOffers::class);
@@ -96,15 +98,15 @@ foreach (['markup_percent', 'fixed'] as $mode) {
         $beforeFailure = $publication();
         DB::statement('CREATE TRIGGER refuse_retail_projection BEFORE UPDATE ON prices WHEN OLD.id = '.$twoYearPrice->id." BEGIN SELECT RAISE(ABORT, 'synthetic retail projection refusal'); END");
         $deferrals=[];Illuminate\Support\Facades\Log::listen(static function($event)use(&$deferrals):void{if($event->message==='Domains retail upgrade deferred.'){$deferrals[]=$event->context;}});
-        (new \Paymenter\Extensions\Servers\Domains\Services\Installation)->install(); // One retained TLD may defer without aborting installation.
+        (new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install(); // One retained TLD may defer without aborting installation.
         same([['server_id'=>(int)$binding->serverId,'tld_id'=>(int)$tlds[0]->id]],$deferrals,'First install attempted and deferred the exact failing TLD once');
         DB::statement('DROP TRIGGER refuse_retail_projection');
         same($beforeFailure, $publication(), 'Native projection failure rolls back Domains publication and native prices together');
-        (new \Paymenter\Extensions\Servers\Domains\Services\Installation)->install();
+        (new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();
         Illuminate\Support\Once::flush();
         same($expected, $nativeTotals(), 'Upgrade retry projects every native amount');
         config(['domains.enom_writes.registration' => true, 'domains.enom_writes.renewal' => true]);
-        $installedStore = new \Paymenter\Extensions\Servers\Domains\Services\Storefront($native, $bindings, $eligibility, $clock);
+        $installedStore = new \Paymenter\Extensions\Servers\Domains\Storefront\Storefront($native, $bindings, $eligibility, $clock);
         Cache::flush();
         // This native component fixture installs Domains without booting the extension's runtime.
         Illuminate\Support\Facades\Artisan::registerCommand(new Paymenter\Extensions\Servers\Domains\Console\PriceMatch);
@@ -132,7 +134,7 @@ foreach (['markup_percent', 'fixed'] as $mode) {
         if ($mode !== 'fixed') { continue; }
         // Landing's breakdown reads this native annual plan and this same-account holder renewal.
         $first = $item->product->availablePlans()->first(fn ($plan) => $plan->billing_unit === 'year' && $plan->billing_period === 1)->price('USD');
-        $annual = (new \Paymenter\Extensions\Servers\Domains\Services\HolderPricing($caps))->renewal(
+        $annual = (new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing($caps))->renewal(
             new \Paymenter\Extensions\Servers\Domains\Models\Domain(['server_id' => $binding->serverId, 'registrar_key' => $binding->registrarKey,
                 'account_fingerprint' => $binding->fingerprint, 'tld' => 'example.net']), 'USD', $clock->now());
         $breakdown = \Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport::lines(number_format((float) $first->total, 2, '.', ''), $annual->retail, $years);
@@ -226,7 +228,7 @@ $refreshed = Operation::whereHas('domain', fn ($q) => $q->where('domain', 'refre
 same([2, '18.00', '18.0000', '18.00', '18.00'], [(int) $refreshed->term, $refreshed->amount, $refreshed->cost['estimated'],
     InvoiceItem::findOrFail($refreshed->invoice_item_id)->price, $refreshed->policy['price']['retail']], 'Refreshed cart/invoice agree while selected wholesale and term stay separate: '.json_encode([$refreshed->term, $refreshed->amount, $refreshed->cost, InvoiceItem::findOrFail($refreshed->invoice_item_id)->price]));
 // Dependency observation drift must invalidate the saved longer-term quote.
-$selection = new \Paymenter\Extensions\Servers\Domains\Data\SaleSelection(...$refreshed->domain->snapshot['checkout']['catalogue']);
+$selection = new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\SaleSelection(...$refreshed->domain->snapshot['checkout']['catalogue']);
 $annual = DB::table('domains_prices')->where('server_id', $binding->serverId)->where('tld', 'example.net')->where('action', 'register')->where('term', 1)->sole();
 $changed = OfferState::decode(costEvidence($annual)); $changed['total'] = '25.9900';
 DB::table('domains_prices')->where('id', $annual->id)->update([...costColumns(OfferState::json($changed))]);

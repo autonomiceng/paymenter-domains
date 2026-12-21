@@ -8,16 +8,16 @@
     $idPrefix = $idPrefix ?? 'contact';
     $requiredFields = ['first_name','last_name','email_address','phone','address1','city','postal_code','country'];
     if ($stateRequired ?? false) { $requiredFields[] = 'state_province'; }
-    $limits = $limits ?? \Paymenter\Extensions\Servers\Domains\Services\ContactDetails::limits('enom');
+    $limits = $limits ?? \Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::limits('enom');
     $countries = config('app.countries', []);
-    $stateCountries = \Paymenter\Extensions\Servers\Domains\Services\ContactDetails::STATE_REQUIRED_COUNTRIES;
-    $stateCodes = ['US' => \Paymenter\Extensions\Servers\Domains\Services\ContactDetails::stateCodes('US'),
-        'CA' => \Paymenter\Extensions\Servers\Domains\Services\ContactDetails::stateCodes('CA')];
+    $stateCountries = \Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::STATE_REQUIRED_COUNTRIES;
+    $stateCodes = ['US' => \Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::stateCodes('US'),
+        'CA' => \Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::stateCodes('CA')];
     $value = function (string $field) use ($useOld, $values, $errorPrefix) {
         $v = !empty($useOld) ? old($errorPrefix.'.'.$field, '') : ($values[$field] ?? '');
         $v = is_string($v) ? $v : '';
         // Saved phones are stored in registry form; show them in + form. Retained input stays as typed.
-        return $field === 'phone' && empty($useOld) ? \Paymenter\Extensions\Servers\Domains\Services\ContactDetails::phoneField($v, is_string($values['country'] ?? null) ? $values['country'] : '') : $v;
+        return $field === 'phone' && empty($useOld) ? \Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::phoneField($v, is_string($values['country'] ?? null) ? $values['country'] : '') : $v;
     };
     // Country determines the state suggestions, required fields and phone prefix.
     $layout = [

@@ -11,7 +11,8 @@ use Illuminate\Support\Facades\{DB,Schema};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,Money};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,BalanceReads,Installation};
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, BalanceReads};
 [$bindings,$clock,$io,$staff,$noNative,$nativeOnly]=nativeSettingsFixture();
 expect(!Schema::hasTable('domains_accounts'),'Fresh native form begins with no extension schema');
 // Native policy denials are deliberately not-found responses.

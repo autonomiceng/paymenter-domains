@@ -4,7 +4,7 @@ declare(strict_types=1);
 // Native DatabaseStore is required: ArrayStore cannot expose prefixed database key overflow.
 require __DIR__.'/native-app.php';
 use Illuminate\Support\Facades\{Cache, DB, Schema};
-use Paymenter\Extensions\Servers\Domains\Services\StorefrontCatalogueCache;
+use Paymenter\Extensions\Servers\Domains\Storefront\StorefrontCatalogueCache;
 
 Schema::create('cache', static function (Illuminate\Database\Schema\Blueprint $table): void {
     $table->string('key', 255)->primary(); $table->text('value'); $table->integer('expiration');

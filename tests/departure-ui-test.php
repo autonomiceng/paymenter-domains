@@ -13,7 +13,10 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\Vi
 use Paymenter\Extensions\Servers\Domains\Contracts\DnsReader;
 use Paymenter\Extensions\Servers\Domains\Dns\{DnsAnswer,DnsContext,DnsQuery};
 use Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords;
-use Paymenter\Extensions\Servers\Domains\Services\{DepartureChecks,OwnedDomains,OwnerPorts,PublicRegistryReader};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\PublicRegistryReader;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
 $failures=[];$check=static function(bool $ok,string $why)use(&$failures):void{if(!$ok){$failures[]=$why;}};
 $record=$list->instance()->getTableRecords()->firstWhere('id',$d->id);$table=$list->instance()->getTable();
@@ -43,7 +46,7 @@ foreach(['dns','srv'] as $kind){
 // Mail hosts need their priority in the read-only inventory, even when it is zero.
 $mx=$domain->management['dns'];
 $mx['inventory']=[['name'=>'@','type'=>'MX','address'=>'mail.example.com.','mx_pref'=>0],['name'=>'@','type'=>'MX','address'=>'backup.example.com.','mx_pref'=>25]];
-$mail=Dom\HTMLDocument::createFromString(view('domains::partials.dns-inventory',['section'=>$mx])->render(),LIBXML_NOERROR);
+$mail=Dom\HTMLDocument::createFromString(view('domains::management.dns-inventory',['section'=>$mx])->render(),LIBXML_NOERROR);
 $mxRows=$mail->querySelectorAll('tr[data-read-only]');
 foreach($mx['inventory'] as $i=>$record){
     $text=$mxRows->item($i)?->textContent??'';
@@ -63,10 +66,10 @@ $check($railReads->length===1,'Activity lists the absence read at its recorded t
 $absenceRow=$railReads->item(0)?->closest('[data-domains-tone]');
 $check($absenceRow?->getAttribute('data-domains-tone')===State::UnderReview->tone(\Paymenter\Extensions\Servers\Domains\Presentation\Reader::Staff)->value,'The absence read has the staff review state');
 // Nameservers and DNS records say where DNS is served while the domain is under review.
-$case=\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::staffDnsCase($fresh);$rows=[];
+$case=\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::staffDnsCase($fresh);$rows=[];
 foreach($staffDom->querySelectorAll('[data-piece="row"]') as $row){$rows[trim((string)$row->querySelector('.domains-panel-row-k')?->textContent)]=$row->textContent;}
 $check($case!==null,'The suspected fixture has read nameservers, so its DNS case is known');
-$check($case!==null&&str_contains($rows['Nameservers']??'',$case[0])&&array_filter(\Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::storedNameservers($fresh)??[''],fn($ns)=>!str_contains($rows['Nameservers']??'',$ns))===[],'Nameservers names the DNS case and keeps the read nameservers');
+$check($case!==null&&str_contains($rows['Nameservers']??'',$case[0])&&array_filter(\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::storedNameservers($fresh)??[''],fn($ns)=>!str_contains($rows['Nameservers']??'',$ns))===[],'Nameservers names the DNS case and keeps the read nameservers');
 $check($case!==null&&str_contains($rows['DNS records']??'',$case[1]),'DNS records names the DNS case');
 $staffPage=static function()use($actor,$d):Dom\HTMLDocument {
     $page=Livewire\Livewire::actingAs($actor)->test(ViewDomain::class,['record'=>$d->id])->assertSuccessful();
@@ -175,7 +178,7 @@ Illuminate\Support\Facades\Auth::setUser($user);
 foreach([$input,$remove] as $i=>$draft){
     $session->forget('errors');
     $response=$controller->manage($post('dns',$draft),$d->id,'dns');
-    $check($response->isRedirect(route('domains.domains.show',$d->id)) && $session->get('errors')?->first('owner_action')===\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::DNS_SAVE_STOPPED,'Stale DNS form '.$i.' returns the transfer guidance');
+    $check($response->isRedirect(route('domains.domains.show',$d->id)) && $session->get('errors')?->first('owner_action')===\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::DNS_SAVE_STOPPED,'Stale DNS form '.$i.' returns the transfer guidance');
 }
 Illuminate\Support\Facades\Auth::setUser($actor);
 same($count,$d->operations()->count(),'The stale save queues no registrar request');
@@ -193,7 +196,7 @@ $dnsButtons=static function()use($d,$departer,$actor):array{
         foreach($row->querySelectorAll('button,a') as $b){$why=$dom->getElementById((string)$b->getAttribute('aria-describedby'));$out[trim($b->textContent)]=['disabled'=>$b->getAttribute('aria-disabled')==='true','reason'=>$why!==null&&$row->contains($why)];}}
     return $out;
 };
-$check(\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::dnsCase($d->fresh())==='registrar','The suspected fixture uses our registrar DNS');
+$check(\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::dnsCase($d->fresh())==='registrar','The suspected fixture uses our registrar DNS');
 $other=$dnsButtons();
 $check(isset($other['Edit'])&&$other['Edit']['disabled']&&$other['Edit']['reason'],'Another registrar at the registry mutes DNS Edit with its reason');
 $check(!isset($other['Edit SRV'])||$other['Edit SRV']['disabled']&&$other['Edit SRV']['reason'],'Another registrar at the registry mutes Edit SRV with its reason');

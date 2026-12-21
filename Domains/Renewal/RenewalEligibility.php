@@ -3,9 +3,9 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal;
 
-use Paymenter\Extensions\Servers\Domains\Data\{RenewalCode, RenewalRequest};
+use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, ComplimentaryAccounts};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingAnchor;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;

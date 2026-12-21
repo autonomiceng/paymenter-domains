@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Requests;
 use Illuminate\Support\Facades\{DB,Log};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{StaffAlert,StaffReviewHistory};
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\StaffAlert;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 /** Staff actions reach the native bell only after their audited change commits. */

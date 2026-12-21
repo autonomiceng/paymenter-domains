@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{OperationQueries,StaffDomainInputs};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\OperationQueries;
 use Illuminate\Database\Eloquent\Builder;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 /** Exact holding binding, independent of today's seller. No financial interpretation of state labels. */

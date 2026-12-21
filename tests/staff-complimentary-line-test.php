@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\ComplimentaryAccountSetting;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts,FoundationSchema};
+use Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema;
+use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
 /** A customer page that, like a store's own page, lists the domain price actions in its "..." menu. */
 final class ComplimentaryMenuUserPage extends EditUser
 {
@@ -28,7 +29,7 @@ $line=fn()=>Livewire::actingAs($staff)->test(ComplimentaryAccountSetting::class,
 $confirm=static function($test,array $words){$a=$test->instance()->getMountedAction();$d=$a?->getModalDescription();
     $modal=html_entity_decode($a?->getModalHeading().' '.($d instanceof Illuminate\Contracts\Support\Htmlable?strip_tags($d->toHtml()):$d),ENT_QUOTES);foreach($words as $w){expect(str_contains($modal,$w),'Confirm says: '.$w);}return $test;};
 // The last change as the next confirm shows it.
-$last=function()use($line,$customer):string {$on=(bool)(Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::current($customer->id)['enabled']??false);
+$last=function()use($line,$customer):string {$on=(bool)(\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::current($customer->id)['enabled']??false);
     return $line()->instance()->{$on?'turnOffAction':'turnOnAction'}()->getModalDescription()->toHtml();};
 // Never set: only the turn on action, and no last change.
 $line()->assertActionVisible('turnOn')->assertActionHidden('turnOff');expect(!str_contains($last(),'Turned'),'No last change before the first');
@@ -51,21 +52,21 @@ foreach(['Ilya Kravchenko turned on complimentary domains for User (#'.$customer
 // Like the registrar cost approval, a confirm only applies the setting it showed: a change made after it opened refuses with no row and no audit.
 $stale=$line()->mountAction('turnOn')->setActionData(['reason'=>'Opened before the change']);
 $other=staffUser(['admin.domains.fund']);$clock=app(Clock::class);
-Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::set($customer->id,$other,true,'Second staff on',$clock);
-Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::set($customer->id,$other,false,'Second staff off',$clock);
+\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::set($customer->id,$other,true,'Second staff on',$clock);
+\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::set($customer->id,$other,false,'Second staff off',$clock);
 $stale->callMountedAction()->assertHasNoErrors()
     ->assertNotified(Filament\Notifications\Notification::make()->danger()->title('Complimentary domains changed after this opened')->body('Reload the customer and check the current setting.'));
 same([4,'Second staff off',4],[ComplimentaryAccounts::current($customer->id)['revision'],
-    Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::current($customer->id)['reason'],$customer->audits()->count()],'An unseen change stays as it is, with no extra row or audit');
+    \Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::current($customer->id)['reason'],$customer->audits()->count()],'An unseen change stays as it is, with no extra row or audit');
 // A same-state write changes nothing and adds no audit row.
-Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::set($customer->id,$staff,false,'Again',app(Clock::class));
+\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::set($customer->id,$staff,false,'Again',app(Clock::class));
 same(4,$customer->audits()->count(),'No audit row for a change that did not happen');
 // A store in Los Angeles saves each change in UTC and shows the clock's own instant, in summer, in winter and in both runs of the repeated autumn hour.
 $priorZone=date_default_timezone_get();$priorAppZone=config('app.timezone');$priorClock=app(Clock::class);
 date_default_timezone_set('America/Los_Angeles');config(['app.timezone'=>'America/Los_Angeles']);
 try{foreach([['2026-07-01T03:30:00+00:00','2026-07-01 03:30:00'],['2026-11-06T18:52:00+00:00','2026-11-06 18:52:00'],['2026-11-01T08:30:00+00:00','2026-11-01 08:30:00'],['2026-11-01T09:30:00+00:00','2026-11-01 09:30:00']] as [$instant,$utc]){
     app()->instance(Clock::class,new class($instant) implements Clock {public function __construct(private string $at){}public function now():DateTimeImmutable{return new DateTimeImmutable($this->at);}});
-    $on=(bool)(Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::current($customer->id)['enabled']??false);
+    $on=(bool)(\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::current($customer->id)['enabled']??false);
     $line()->callAction($on?'turnOff':'turnOn',['reason'=>'Store time zone'])->assertHasNoErrors();expect(str_contains($last(),'<time datetime="'.$instant.'"'),'The confirm shows the change time: '.$instant);
     same($instant,ComplimentaryAccounts::current($customer->id)['at'],'The setting keeps UTC: '.$instant);}
     // Changing the store time zone later does not move a saved change.
@@ -79,7 +80,7 @@ Livewire::actingAs($plain)->test(ComplimentaryAccountSetting::class,['customer'=
 // A page that lists the actions in its own "..." menu hosts them: the hook adds nothing, and the menu action switches only
 // this customer, both ways, and only for staff with domain funding.
 $other=App\Models\User::create(['first_name'=>'Other','last_name'=>'Customer','email'=>'other-customer@example.test','password'=>'synthetic-password']);
-$on=static fn(App\Models\User $u):bool=>(bool)(Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::current($u->id)['enabled']??false);
+$on=static fn(App\Models\User $u):bool=>(bool)(\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::current($u->id)['enabled']??false);
 $otherBefore=$on($other);$menu=fn($actor)=>Livewire::actingAs($actor)->test(ComplimentaryMenuUserPage::class,['record'=>$customer->id]);
 expect(!str_contains($menu($staff)->html(),'class="domains-comp"'),'A page that hosts the actions gets no second copy');
 $first=$on($customer);

@@ -53,7 +53,7 @@ foreach (['America/Los_Angeles', 'Asia/Kolkata'] as $timezone) {
     $roundTrip = $new('clock-roundtrip-'.($timezone === 'Asia/Kolkata' ? 'east' : 'west').'.example.com');
     try {
         date_default_timezone_set($timezone); $entry = new DateTimeImmutable('2026-10-18T12:00:00Z'); Carbon\CarbonImmutable::setTestNow($entry);
-        $elapsed = 0; $systemClock = new \Paymenter\Extensions\Servers\Domains\Data\SystemClock(static function () use (&$elapsed): int { return $elapsed; });
+        $elapsed = 0; $systemClock = new \Paymenter\Extensions\Servers\Domains\Support\SystemClock(static function () use (&$elapsed): int { return $elapsed; });
         $systemClock->withinExecution(function () use ($systemClock, $roundTrip, $entry, $timezone, &$elapsed): void {
             $elapsed = 2500000000;
             $instant = $systemClock->now();

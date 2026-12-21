@@ -4,7 +4,7 @@ declare(strict_types=1);
 use App\Models\Setting;
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Models\DnsTemplate;
-use Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault;
+use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
 $siteServers=['ns1.site.example.org','ns2.site.example.org'];
 config(['domains.site_dns_default.nameservers'=>['ns1.deploy.example.net','ns2.deploy.example.net']]);
 $siteProfile=DB::transaction(fn()=>DnsTemplate::create(['name'=>'Saved site DNS','nameservers'=>$siteServers,'enabled'=>true,'edited_by'=>$user->id,'reason'=>'Synthetic saved site default']));

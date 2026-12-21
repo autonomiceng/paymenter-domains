@@ -7,7 +7,9 @@ use App\Models\{Gateway, Invoice, InvoiceTransaction, Role};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts, HolderPricing, PricingRule, Refunds};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{HolderPricing, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 require __DIR__.'/Support/money-receipt.php';
 class ComplimentaryRefundGateway extends MoneyReceiptGateway {
@@ -24,7 +26,7 @@ $staff->update(['role_id' => Role::create(['name' => 'Complimentary refunded rec
 ComplimentaryAccounts::set($user->id, $staff, true, 'Complimentary refunded fixture', $clock);
 $credit = static fn () => PricingRule::minor((string) ($user->credits()->where('currency_code', 'USD')->value('amount') ?? '0.00'));
 require __DIR__.'/Support/owner-pages.php';
-$presenter=new \Paymenter\Extensions\Servers\Domains\Services\NativePresenter($owners,$native,new HolderPricing());
+$presenter=new \Paymenter\Extensions\Servers\Domains\Holding\Customer\NativePresenter($owners,$native,new HolderPricing());
 $results = []; $expected = [];
 // The gateway refunded part or all of a 10.00 payment on the zero receipt before the missed handler's sweep.
 foreach ([0 => 1000, 400 => 600, 1000 => 0] as $refunded => $owed) {

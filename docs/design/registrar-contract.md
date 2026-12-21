@@ -3,7 +3,7 @@
 Immutable typed values and the driver seam between Domains and the registrar adapters.
 `RegistrarDriver` exposes named read/reconcile methods with an explicit bound context.
 `AdmittedRegistrarDriver` is the writer interface for registration and transfer. Both methods use `AdmittedOperation`;
-no generic execute/command/parameter map exists. `Services/RegistrationBridge` implements the writer
+no generic execute/command/parameter map exists. `Registration/Execution/RegistrationBridge` implements the writer
 interface over each registrar's named registration protocol.
 
 ## Identity, requests and capabilities

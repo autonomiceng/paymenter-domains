@@ -9,8 +9,8 @@ use App\Models\{Invoice, Order};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Query};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers;
-expect(is_file(dirname(__DIR__).'/Domains/Services/AcquisitionOffers.php'), 'Public and native checkout need a shared offer batch adapter');
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers;
+expect(is_file(dirname(__DIR__).'/Domains/Registration/Checkout/AcquisitionOffers.php'), 'Public and native checkout need a shared offer batch adapter');
 require __DIR__.'/Support/offer-commerce.php';
 extract(offerCommerceFixture());
 // Fresh native install: replace fixture evidence with the account bulk table and independently dated metadata.

@@ -9,7 +9,8 @@ use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{Installation, LiveReservations};
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 expect(is_file(dirname(__DIR__).'/Domains/Registrars/NameSilo/AdmittedTransport.php'),'NameSilo must provide a budgeted, one-send admitted transport');
@@ -41,7 +42,7 @@ $server=Server::create(['name'=>'Synthetic NameSilo','type'=>'server','extension
 $account=Account::withVerifiedBindingWrite(fn()=>Account::create(['server_id'=>$server->id,'registrar_key'=>'namesilo','environment'=>'live',
     'stable_identity'=>'local-account-1']));
 Account::withVerifiedBindingWrite(fn()=>$account->update(['live_site'=>'https://billing.example.com','processing_enabled'=>true]));
-$binding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account);
+$binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account);
 $settings=['fingerprint'=>$binding->fingerprint,'daily_call_cap'=>100,'daily_spend_limit_usd'=>'20.00','currency'=>'USD','balance_funding'=>true];
 config(['app.url'=>'https://billing.example.com','domains.namesilo_live.site'=>'https://billing.example.com',
     'domains.namesilo_live.accounts'=>['local-account-1'=>$settings]]);
@@ -147,7 +148,7 @@ resetWire(['status'=>500,'chunks'=>['SENSITIVE_PURCHASE_RESPONSE_BODY_51']]);
 $grant->run('registration',51,function()use($grant,$exchange,$origin):void {
     $mapping=Api\PurchaseMapping::register('example.com',1,false,'123',['ns1.example.net','ns2.example.net']);
     $grant->reserve($mapping->command,$mapping->parameters(),new Money('1.00','USD'));
-    $failure=null;try{$exchange($origin,$mapping->command,$mapping->parameters(),20000);}catch(\Paymenter\Extensions\Servers\Domains\Data\SendFailure $error){$failure=$error;}
+    $failure=null;try{$exchange($origin,$mapping->command,$mapping->parameters(),20000);}catch(\Paymenter\Extensions\Servers\Domains\Registrars\SendFailure $error){$failure=$error;}
     same(['category'=>'http 500','timeout_ms'=>20000],$failure?->facts(),'Purchase HTTP error keeps only its status for staff');
     same('Registrar exchange failed.',$failure->getMessage(),'Failure names no single registrar');same(null,$failure->getPrevious(),'No raw cause');expect(!str_contains($failure->getMessage().$failure->getTraceAsString(),'placeholder-api-key'),'Failure redacts credentials');
     foreach([$failure->facts(),$failure->getMessage(),(string)$failure,$failure->getTrace()] as $exposed){
@@ -166,7 +167,7 @@ $kind=static function(string $feature,int $id,array $wire)use($grant,$exchange,$
             default=>[($m=Api\PurchaseMapping::register('example.com',1,false,'123',['ns1.example.net','ns2.example.net']))->command,$m->parameters()],
         };
         $grant->reserve($command,$parameters,new Money('1.00','USD'));
-        try{$exchange($origin,$command,$parameters,20000);}catch(\Paymenter\Extensions\Servers\Domains\Data\SendFailure $error){$failure=$error;}
+        try{$exchange($origin,$command,$parameters,20000);}catch(\Paymenter\Extensions\Servers\Domains\Registrars\SendFailure $error){$failure=$error;}
     });
     return $failure?->facts();
 };

@@ -3,8 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\{GlueDiscoveryLimit, ManagementPayload, RecordInventory};
-use Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload;
+use Paymenter\Extensions\Servers\Domains\Management\Records\{GlueDiscoveryLimit, GlueRecords, RecordInventory};
 /** Encrypted inventory with explicit completeness, current identity and readback-sequence binding. */
 final class ObservationRecords
 {

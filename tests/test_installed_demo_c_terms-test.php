@@ -8,7 +8,7 @@ require __DIR__.'/Support/offer-commerce.php';
 require __DIR__.'/Support/storefront.php';
 use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\TldTerms;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldTerms;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting,StaffCatalogue,Capabilities,OfferState};
 use Paymenter\Extensions\Servers\Domains\Models\OfferRow;
@@ -26,7 +26,7 @@ $row=(new StaffCatalogue($ports,$clock))->rows([$binding],$t->tld)->sole();
 same(null,$row->transfer,'The real query has no transfer intent override');
 $fields=$edit->invoke($page,$row);$transfer=collect($fields)->first(fn($f)=>method_exists($f,'getName')&&$f->getName()==='transfer');
 same('Leave as is (Off)',$transfer->getOptions()['keep'],'Default pricing does not replace saved transfer Off');
-$rows=Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::termReadiness($binding,'com');
+$rows=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::termReadiness($binding,'com');
 same('1 year',$rows[1][1],'Without longer prices only one year can be renewed');
 same('Off',$rows[3][1],'Grace stays separate');
 $summary=TldTerms::summary($binding->serverId);
@@ -37,11 +37,11 @@ for($i=0;$i<11;$i++){
     $unsold=$t->replicate();$unsold->tld='aaa'.chr(ord('a')+$i).'.pro';$unsold->catalogue_facts=null;
     $unsold->catalogue_intent=OfferState::json(['sell'=>false]);$unsold->save();
 }
-$accountRows=Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::renewals($binding->serverId);
+$accountRows=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::renewals($binding->serverId);
 $r10Check(TldTerms::summary($binding->serverId)===$summary,'Unsold alphabetic catalogue does not change the complete selected TLD summary');
 $r10Check(count(array_filter($accountRows,fn($r)=>str_starts_with($r['label'],'.aaa')))===0,'Unsold TLDs do not add account readiness rows');
-same('1 to 10 years',Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::termYears(range(1,10)),'Contiguous term range is compact');
-$prices=Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::termPrices($t);
+same('1 to 10 years',\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::termYears(range(1,10)),'Contiguous term range is compact');
+$prices=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::termPrices($t);
 $threeYear=collect($prices)->firstWhere('term',3);
 expect($threeYear!==null&&$threeYear['current']!==null&&$threeYear['cost']!==null,'The fixture has both three-year amounts');
 $opened=Livewire\Livewire::actingAs($actor)->test(WhatYouSell::class);
@@ -79,7 +79,7 @@ $schema=$gift->getSchema(\Filament\Schemas\Schema::make($page)->statePath('data'
 $r10Check(str_contains(storefrontDom($text)->query('//div[dt="Next annual renewal"]/dd')->item(0)?->textContent??'','$10.99 / year'),'Complimentary dialog retains the domain annual price when customer-request eligibility is closed');
 // A short preview must not evaluate every explicitly unsold catalogue entry.
 $priceQueries=0;DB::listen(static function($query)use(&$priceQueries):void{$priceQueries++;});
-Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::renewals($binding->serverId);$smallQueries=$priceQueries;
+\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::renewals($binding->serverId);$smallQueries=$priceQueries;
 for ($i = 0; $i < 1100; $i++) {
     $unsold = $t->replicate();
     $unsold->tld = 'unsold'.strtr((string) $i, '0123456789', 'abcdefghij').'.example';
@@ -87,21 +87,21 @@ for ($i = 0; $i < 1100; $i++) {
     $unsold->catalogue_intent = OfferState::json(['sell' => false]);
     $unsold->save();
 }
-$priceQueries=0;Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::renewals($binding->serverId);
+$priceQueries=0;\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::renewals($binding->serverId);
 $r10Check($priceQueries<=$smallQueries+4,'Ten-row preview skips offer evaluation for explicitly unsold catalogue entries ('.$smallQueries.' vs '.$priceQueries.' queries)');
 // Confirmed annual-only terms and missing facts are different states.
 $originalFacts=$t->fresh()->catalogue_facts;$annual=OfferState::decode($originalFacts);$annual['terms']['register']=[1];
 DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>OfferState::json($annual)]);
 $r10Check(TldTerms::summary($binding->serverId)===$summary,'Confirmed annual terms count as complete selected TLD readiness');
 DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>null]);
-$missingRows=Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::renewals($binding->serverId);
+$missingRows=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::renewals($binding->serverId);
 $r10Check(collect($missingRows)->contains(fn($r)=>$r['label']==='Unknown term range .aaaa.pro'&&$r['value']==='Missing'),'Missing registrar facts are labeled unknown');
 DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>$originalFacts]);
 $probe->setValue(null,null);
 storefrontViews();require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Domains/routes/owned.php';app('router')->getRoutes()->refreshNameLookups();
 $domain=new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(name:'orbit-placeholder.com',status:'Active',tone:'ok',expiry:'2027-11-20',renewal:'On',renewalPrice:'$14.00',actions:['show'=>'/domains/1'],progress:[],setup:[],transfer:[],management:[],testEnvironment:false,renewNow:['url'=>'/domains/1/renew','terms'=>[1,2]]);
 $choices=['lines'=>[1=>['years'=>1,'first_year'=>'14.00','renewal'=>'14.00','total'=>'14.00','expiry'=>'2028-11-20'],2=>['years'=>2,'first_year'=>'14.00','renewal'=>'14.00','total'=>'28.00','expiry'=>'2029-11-20']],'next_annual'=>'14.00'];
-$html=view('domains::partials.owner-renew',['domain'=>$domain,'summary'=>null,'support'=>null,'keys'=>['renew'=>str_repeat('a',64)],'renewalChoices'=>$choices])->render();
+$html=view('domains::management.owner-renew',['domain'=>$domain,'summary'=>null,'support'=>null,'keys'=>['renew'=>str_repeat('a',64)],'renewalChoices'=>$choices])->render();
 $dom = storefrontDom($html);
 $terms = $dom->query('//select[@name="years"]/option');
 same(['$14.00','$28.00'],array_map(fn ($term) => $term->getAttribute('data-total'),iterator_to_array($terms)),'The form keeps the quoted total for each term');
@@ -111,7 +111,7 @@ expect(str_contains($noScript[1]??'','$28.00')&&str_contains($noScript[1]??'',$r
 expect(!str_contains($html,'exact-term')&&!str_contains($html,'registry'),'No staff eligibility reason in customer form');
 foreach([null,[],['lines'=>[]]] as $missingChoices){
     try{
-        $fallback=view('domains::partials.owner-renew',['domain'=>$domain,'summary'=>null,'support'=>null,'keys'=>['renew'=>str_repeat('a',64)],'renewalChoices'=>$missingChoices])->render();
+        $fallback=view('domains::management.owner-renew',['domain'=>$domain,'summary'=>null,'support'=>null,'keys'=>['renew'=>str_repeat('a',64)],'renewalChoices'=>$missingChoices])->render();
         preg_match('/<noscript>(.*?)<\/noscript>/s',$fallback,$noScript);
         $r10Check(!str_contains($noScript[1]??'','$'),'No-script renewal leaves the unquoted price to the invoice');
     }catch(Throwable $error){$r10Check(false,'Missing renewal choices must render safely: '.get_class($error));}

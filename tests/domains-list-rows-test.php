@@ -6,7 +6,7 @@ require_once __DIR__.'/Support/reserved-fixtures.php';
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
-use Paymenter\Extensions\Servers\Domains\Services\{HolderPricing};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
 
 $op=$newTransfer(placeholderComFixtureName('rows-placeholder.com'),0,false,false); $d=$op->domain; storefrontViews();
 
@@ -73,7 +73,7 @@ foreach(['net','org'] as $i=>$ending){
     DB::table('domains_domains')->where('sld','rows'.$i.'-placeholder')->update(['tld'=>$ending,'sld'=>'example','domain'=>'example.'.$ending,'reservation_name'=>'example.'.$ending]);
 }
 DB::flushQueryLog();DB::enableQueryLog();
-$summaries=(new Paymenter\Extensions\Servers\Domains\Services\DomainSummaries)->listed($user,$clock->now()->getTimestamp());
+$summaries=(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries)->listed($user,$clock->now()->getTimestamp());
 $taxReads=array_filter(DB::getQueryLog(),static fn($q)=>str_contains($q['query'],'from "tax_rates"'));DB::disableQueryLog();DB::flushQueryLog();
 foreach(['net','org'] as $i=>$ending){
     $id=DB::table('domains_domains')->where('domain','example.'.$ending)->value('id');
@@ -85,13 +85,13 @@ $taxFailure=true;$taxAttempts=0;
 DB::connection()->beforeExecuting(static function($query)use(&$taxFailure,&$taxAttempts):void {
     if($taxFailure&&str_contains($query,'from "tax_rates"')){++$taxAttempts;throw new RuntimeException('Synthetic advisory tax failure');}
 });
-$failedTax=(new Paymenter\Extensions\Servers\Domains\Services\DomainSummaries)->listed($user,$clock->now()->getTimestamp());
+$failedTax=(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries)->listed($user,$clock->now()->getTimestamp());
 foreach(Paymenter\Extensions\Servers\Domains\Models\Domain::where('user_id',$user->id)->with('service')->get() as $domain){
     same('$'.number_format((float)$domain->service->price,2,'.',''),$failedTax['managed:'.$domain->id]->renewalPrice,'Failed tax keeps the saved price for '.$domain->tld);
 }
 same(1,$taxAttempts,'Several distinct TLD quotes share one failed tax attempt');
 $taxFailure=false;
-$recoveredTax=(new Paymenter\Extensions\Servers\Domains\Services\DomainSummaries)->listed($user,$clock->now()->getTimestamp());
+$recoveredTax=(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries)->listed($user,$clock->now()->getTimestamp());
 foreach(['net','org'] as $i=>$ending){
     $id=DB::table('domains_domains')->where('domain','example.'.$ending)->value('id');
     same('$18.00',$recoveredTax['managed:'.$id]->renewalPrice,'A new batch recovers after failed tax selection');

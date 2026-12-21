@@ -27,7 +27,7 @@ $page->setActionData(['pricing'=>'default'])->call('$refresh');
 same(['Register, 1 year'=>'$8.00','Register, 3 years'=>'$28.00','Renew, 1 year'=>'$10.00','Transfer, 1 year'=>'$9.00'],$after($page),'Edit prices shows the Default pricing amounts');
 // Saving Edit prices from the TLD page publishes the amounts its preview showed.
 $data=['pricing'=>'custom','mode'=>'markup_amount','markup'=>'1.20','round_up'=>'half'];
-$expected=array_column(StaffCatalogue::routed()->preview($tlds[0],Paymenter\Extensions\Servers\Domains\Services\PricingRule::validate($data)),'new');
+$expected=array_column(StaffCatalogue::routed()->preview($tlds[0],\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::validate($data)),'new');
 $page=Livewire\Livewire::actingAs(Auth::user())->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewTld::class,['record'=>$tlds[0]->id])
     ->mountAction('override')->setActionData($data)->call('$refresh');
 $modal=$page->effects['partials']['action-modals.0']??'';foreach($expected as $amount){expect(str_contains($modal,'$'.$amount),'Edit prices previews $'.$amount);}

@@ -2,16 +2,23 @@
 // Enom 444f31c reconciliation-registration/provider-disposition; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Operations\Reconciliation;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, FreshTransaction, HistoryResumption, OperationClaims, ReconciliationEvidence, RegistrarCheck, Runtime};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomBillZones, EnomTestCallLimit};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\{TransferFollowup, TransferPolling, TransferReadBudget};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{PurchaseReadFact, ReadRefusal, StatusRead};
-use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence, Evidence, HistoryScan, RequestBudget, RequestContext, RequestOrigin, SendState, TransferStatus};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{HistoryScan, PurchaseReadFact, ReadRefusal, StatusRead};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    AttemptEvidence, Evidence, RequestBudget, RequestContext, RequestOrigin, SendState, TransferStatus,
+};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionRetryProof, OperationWriter, PurchaseReadOutcome, ReadToken, Transition, Operations, OperationEvent};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
+    AcquisitionAttempt, AcquisitionRetryProof, OperationClaims, OperationEvent, Operations, OperationWriter,
+    PurchaseReadOutcome, ReadToken, Transition,
+};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementCorrections;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferObservation;
 /** Observation never replays a write. No rejection/refund can be inferred from an empty read. */

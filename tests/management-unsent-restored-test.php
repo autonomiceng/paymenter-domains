@@ -5,9 +5,9 @@ $fixtureRegistrars=['enom'];
 require __DIR__.'/Support/management.php';
 use App\Models\Role;
 use Illuminate\Support\Facades\Cache;
-use Paymenter\Extensions\Servers\Domains\Data\{ManagementRequest,RequestBudget,RequestContext,RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence, WriteFeatures};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
+use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementEvidence, ManagementRequest};
 // Sealed uncertainty is read only; an expired unsealed claim can prepare again within our bounded retry budget.
 [$d,$driver]=$holding(placeholderComFixtureName('manage-unsent-restored-placeholder.com'));$op=$submit($d,$driver,'lock',['locked'=>false]);$state->fault='GetDomainInfo';$management->run($op->id,$driver);
 $state->fault='';$clock->instant=$clock->now()->modify('+16 minutes');Cache::flush();same('succeeded',$management->run($op->id,$driver)->state,'Unsent preparation recovers automatically when reads return');

@@ -16,7 +16,7 @@ $completing->update(['state'=>'pending','policy'=>[...$completing->policy,'recon
 fixturePurchaseAttempt($completing, $clock->now());
 $peer=$completing->replicate();$peer->operation_key='unreadable-sibling';$peer->invoice_item_id=null;$peer->state='succeeded';$peer->save();
 \Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$peer->id)->update(['policy'=>'unreadable']);
-$key=\Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::record($completing->domain,'operation_review',$clock->now()->getTimestamp(),$completing->id);
+$key=\Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::record($completing->domain,'operation_review',$clock->now()->getTimestamp(),$completing->id);
 \Illuminate\Support\Facades\DB::transaction(function()use($completing):void{
     \Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::apply($completing,\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent::Done);
     $completing->domain->update(['status'=>'active']);
@@ -32,7 +32,7 @@ fixturePurchaseAttempt($done, $clock->now(), \Paymenter\Extensions\Servers\Domai
     'corrections' => ['contacts' => ['state' => 'authorization_required', 'readback_required' => true]],
 ]));
 $force($done,['state'=>'succeeded','safe_code'=>'registration_correction_required']);
-$open($done)->assertSee('Completed')->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Support\Labels::corrections($done->fresh()))->assertSee('Open domain')->assertDontSee('Not sent');
+$open($done)->assertSee('Completed')->assertSee(\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::corrections($done->fresh()))->assertSee('Open domain')->assertDontSee('Not sent');
 $force($done,['state'=>'pending','safe_code'=>'registration_evidence_required']);
 $open($done)->assertDontSee('Not sent');
 // The registrar accepted it, then the account changed before the purchase finished.

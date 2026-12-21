@@ -4,13 +4,13 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';require __DIR__.'/Support/offer-commerce.php';
 use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\{ListTlds,ViewTld};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting,FactsObserved,OfferState,PricedFeed,StaffCatalogue};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Data\RequestContext;
-use Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget;
 extract(offerCommerceFixture());tldPanel();pinStaffClock($now);staffSalesFixture();
 $actor=staffUser(array_keys(Staff::permissions()));Auth::setUser($actor);$t=$tlds[0]->fresh();
 // Keep real catalogue snapshots while the synthetic fixture supplies local account readiness.

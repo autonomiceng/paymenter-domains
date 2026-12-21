@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Catalogue;
 
 use Illuminate\Support\Facades\{Auth, DB, Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 
 /** Local staff preview and one confirmation for a specific set of target offers. */

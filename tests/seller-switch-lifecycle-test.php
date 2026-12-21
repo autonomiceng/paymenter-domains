@@ -6,7 +6,8 @@ require __DIR__.'/Support/paired-driver.php';
 use App\Models\{Invoice, Order, Service};
 use Illuminate\Support\Facades\{DB, Event};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation, SalesPolicy};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainReservations, RefundProof};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
 
 // A post-admission switch attempt is refused by the policy lock-order guard; checkout rolls back.
 $checkoutSwitch = null;

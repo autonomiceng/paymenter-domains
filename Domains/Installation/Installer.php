@@ -8,7 +8,9 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Migrations\Migrator;
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting,CatalogueActivation,OfferState,Writer};
-use Paymenter\Extensions\Servers\Domains\Services\{OperationClaims,Runtime,SiteDnsDefault};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
+use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderTemplates;
 

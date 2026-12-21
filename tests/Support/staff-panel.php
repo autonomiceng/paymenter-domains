@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 function staffPanel(): void
 {
     Illuminate\Support\Facades\View::addNamespace('domains',dirname(__DIR__,2).'/Domains/resources/views');
-    if (!app()->bound(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)) { app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$GLOBALS['clock']??new Paymenter\Extensions\Servers\Domains\Data\SystemClock); }
+    if (!app()->bound(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)) { app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$GLOBALS['clock']??new \Paymenter\Extensions\Servers\Domains\Support\SystemClock); }
     PHPUnit\TextUI\Configuration\Registry::init((new PHPUnit\TextUI\CliArguments\Builder)->fromParameters([]),
         PHPUnit\TextUI\XmlConfiguration\DefaultConfiguration::create());
     $panel=Filament::getPanel('admin'); $panel->resources([DomainResource::class,OperationResource::class]);
@@ -84,10 +84,10 @@ function staffRenewalsOn(\Paymenter\Extensions\Servers\Domains\Models\Domain ...
 }
 function staffData(bool $ordinaryCompleted = false): array
 {
-    \Paymenter\Extensions\Servers\Domains\Services\FoundationSchema::install();
+    \Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema::install();
     \Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferSchema::install();
     \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceSchema::install();
-    \Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();
+    \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();
     \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema::install();\Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install();
     require_once __DIR__.'/accounts.php';
     $a=fixtureAccount(1,'namesilo','PRIVATE-ACCOUNT-IDENTITY'); $b=fixtureAccount(2,'enom','PRIVATE-OTHER-IDENTITY');

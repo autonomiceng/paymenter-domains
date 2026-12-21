@@ -7,7 +7,7 @@ use App\Models\{Server,User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
-use Paymenter\Extensions\Servers\Domains\Services\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Carbon\CarbonImmutable;
 

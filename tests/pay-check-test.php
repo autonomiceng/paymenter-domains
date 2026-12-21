@@ -14,7 +14,11 @@ use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Capabilities,Capability,Support,CostUnit,Disposition,DriverResult,Environment,Evidence,Money,QuoteEvidence,ResultReason,SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,Intent,Query};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, OperationClaims, PayCheck, PricingRule, RetailLine, RuntimeWork};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{PricingRule, RetailLine};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\PayCheck;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
 

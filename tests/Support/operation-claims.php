@@ -13,7 +13,14 @@ $new = static function (string $name, bool $paid = true, bool $setup = true, str
 use App\Models\{Invoice, InvoiceTransaction};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\{AdmittedRegistrarDriver, OperationPreflight};
-use Paymenter\Extensions\Servers\Domains\Data\{AdmittedOperation, Capabilities, Capability, DispatchReadiness, Disposition, DriverResult, Evidence, Money, RequestContext, ResultReason, SendState, Support};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    Capabilities, Capability, Disposition, DriverResult, Evidence, Money, RequestContext, ResultReason, SendState,
+    Support,
+};
+use Paymenter\Extensions\Servers\Domains\Operations\{AdmittedOperation, DispatchReadiness};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEligibility, InvoiceBinding};
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\DomainOperations;
+use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CheckoutEligibility, DomainOperations, InvoiceBinding, OperationClaims};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;

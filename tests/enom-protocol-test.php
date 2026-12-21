@@ -113,7 +113,7 @@ $parsePurchase = static function (string $body) use ($parser): array {
     $diagnostic = null;
     $reply = $parser->parse(RegistrationCommand::Purchase, $body,
         static function (?string $code, #[SensitiveParameter] mixed $message) use (&$diagnostic): void {
-            $diagnostic = \Paymenter\Extensions\Servers\Domains\Data\RegistrarReply::capture($code, $message);
+            $diagnostic = \Paymenter\Extensions\Servers\Domains\Registrars\Contract\RegistrarReply::capture($code, $message);
         });
     return [$reply, $diagnostic];
 };
@@ -132,7 +132,7 @@ foreach ([['Error 545 - Name server does not exist; PW=PRIVATE-TOKEN','Error 545
     .'<errors><Err1>Invalid nameserver information</Err1></errors><responses><response><ResponseNumber>316153</ResponseNumber>'
     .'</response></responses></interface-response>');
 same(['code'=>'316153','text'=>'Invalid nameserver information'],get_object_vars($diagnostic),'Nested eNom response number survives');
-same(null,\Paymenter\Extensions\Servers\Domains\Data\RegistrarReply::fromArray(['code'=>'545','text'=>'PRIVATE-TOKEN']),
+same(null,\Paymenter\Extensions\Servers\Domains\Registrars\Contract\RegistrarReply::fromArray(['code'=>'545','text'=>'PRIVATE-TOKEN']),
     'Malformed saved diagnostics cannot expose arbitrary text');
 
 foreach (['<RRPCode>545</RRPCode>','<RRPCode>200</RRPCode><Err1>Invalid nameserver information</Err1>'] as $unconfirmed) {

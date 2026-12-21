@@ -2,10 +2,9 @@
 // Native checkout, funding and transfer admission; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 use Illuminate\Support\Facades\{Cache,DB};
-use Paymenter\Extensions\Servers\Domains\Data\SaleSelection;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionOffers, SaleSelection};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
-use Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\Environment as WireEnvironment;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer as Policy;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
@@ -16,7 +15,7 @@ $deny=static function(callable $work):void {try{$work();throw new RuntimeExcepti
 $deny(fn()=>$write('live_transfer',['accept'=>true,'verified'=>true]));
 expect(!Policy::accepted($binding),'Activate is required even with verified input');
 $publicOffers=static function(bool $expected,string $stage):void {
-    $store=app(\Paymenter\Extensions\Servers\Domains\Services\Storefront::class);$calls=$GLOBALS['enomWire']['forms'];Cache::flush();
+    $store=app(\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::class);$calls=$GLOBALS['enomWire']['forms'];Cache::flush();
     same($expected,$store->hasTransferOffers(),$stage.' cold Live transfer offer');
     $rows=array_column($store->endings(),null,'tld');same($expected,($rows['com']['transfer']??null)!==null,$stage.' full Live transfer price');
     same($expected,($rows['com']['transfersOn']??false),$stage.' Live transfer entry fallback');
@@ -37,7 +36,7 @@ config(['domains.enom_live.accounts.live-uid.evidence.history.transfer'=>null]);
 $deny($activate);expect(!Policy::accepted($binding),'Missing transfer history still refuses activation without a pilot veto');
 config(['domains.enom_live.accounts.live-uid.evidence'=>$evidence]);
 $activate();expect(Policy::accepted($binding),'Independent Live acceptance');$write('publish',[],$tld->id);$transferProduct=app(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class)->product($tld,'transfer');expect($transferProduct!==null,'Reviewed active Live transfer has its published native product');$publicOffers(true,'After acceptance');config(['domains.enom_live.transfer'=>false]);$publicOffers(false,'Deployment off');config(['domains.enom_live.transfer'=>true]);$publicOffers(true,'Deployment restored');
-$liveStore = app(\Paymenter\Extensions\Servers\Domains\Services\Storefront::class);
+$liveStore = app(\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::class);
 $livePrice = $transferProduct->plans()->sole()->prices()->sole()->getRawOriginal();
 DB::table('prices')->where('id', $livePrice['id'])->delete();
 Cache::flush();
@@ -51,9 +50,9 @@ same('transfer_quote', $liveStore->check('example.com', true)['status'], 'Live l
 same($liveCalls, $GLOBALS['enomWire']['forms'], 'The Live quote path never contacts the registrar');
 DB::table('prices')->insert($livePrice);
 Cache::flush();
-$write('live_transfer',['accept'=>false]);expect(!Policy::accepted($binding),'Live acceptance can be revoked');same(false,app(\Paymenter\Extensions\Servers\Domains\Services\Storefront::class)->hasTransferOffers(),'Revocation invalidates the warm Live offer');$publicOffers(false,'After revoke');
-same(false,\Paymenter\Extensions\Servers\Domains\Services\EnomLiveActivation::defaults($a->fresh())['transfer'],'Saved Enom transfer Off remains the proposed choice');
-$write('activate',[...\Paymenter\Extensions\Servers\Domains\Services\EnomLiveActivation::defaults($a->fresh()),'confirmed'=>true]);
+$write('live_transfer',['accept'=>false]);expect(!Policy::accepted($binding),'Live acceptance can be revoked');same(false,app(\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::class)->hasTransferOffers(),'Revocation invalidates the warm Live offer');$publicOffers(false,'After revoke');
+same(false,\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomLiveActivation::defaults($a->fresh())['transfer'],'Saved Enom transfer Off remains the proposed choice');
+$write('activate',[...\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomLiveActivation::defaults($a->fresh()),'confirmed'=>true]);
 expect(!Policy::accepted($binding),'Reconfirming defaults preserves deliberate account Off');
 $write('live_transfer',['accept'=>true]);
 same([60,60],TransferPrecheck::rules($selection),'What you sell is used only after Live acceptance');
@@ -75,7 +74,7 @@ $op=Domain::where('domain',placeholderComFixtureName('live-transfer-placeholder.
 foreach(['feature_off','evidence_removed'] as $missing){
     if($missing==='feature_off'){$write('live_transfer',['accept'=>false]);}else{config(['domains.enom_live.accounts.live-uid.evidence'=>null]);}
     $calls=count($GLOBALS['enomWire']['forms']);
-    expect(app(\Paymenter\Extensions\Servers\Domains\Services\PayCheck::class)->stop(App\Models\Invoice::findOrFail($op->invoice_id))!==null,$missing.' blocks payment on an issued transfer invoice');
+    expect(app(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\PayCheck::class)->stop(App\Models\Invoice::findOrFail($op->invoice_id))!==null,$missing.' blocks payment on an issued transfer invoice');
     same($calls,count($GLOBALS['enomWire']['forms']),'Transfer payment refusal uses local facts only');
     config(['domains.enom_live.accounts.live-uid.evidence'=>$evidence]);if($missing==='feature_off'){$write('live_transfer',['accept'=>true]);}
 }
@@ -91,12 +90,12 @@ $refusedPayment->assertDispatched('notify',fn($event,$params)=>$params[0]===['me
 same($calls,count($GLOBALS['enomWire']['forms']),'Partial-payment refusal makes no name read');
 $write('live_transfer',['accept'=>true]);$pay();same('paid',App\Models\Invoice::findOrFail($op->invoice_id)->status,'Restored acceptance allows the remaining native credit payment');
 $write('live_transfer',['accept'=>false]);$calls=count($GLOBALS['enomWire']['forms']);
-same(null,app(\Paymenter\Extensions\Servers\Domains\Services\PayCheck::class)->stop(App\Models\Invoice::findOrFail($op->invoice_id)),'A fully paid Live invoice stays outside the pay gate');
+same(null,app(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\PayCheck::class)->stop(App\Models\Invoice::findOrFail($op->invoice_id)),'A fully paid Live invoice stays outside the pay gate');
 same($calls,count($GLOBALS['enomWire']['forms']),'A fully paid Live invoice makes no name read');$write('live_transfer',['accept'=>true]);
 $write('live_transfer',['accept'=>false]);
 $write('tld_settings',['enabled'=>true,'register'=>true,'transfer'=>false,'renew'=>true,'max_years'=>1],$tld->id);
 $offIntent=$tld->fresh()->catalogue_intent;
-$write('activate',[...\Paymenter\Extensions\Servers\Domains\Services\EnomLiveActivation::defaults($a->fresh()),'confirmed'=>true]);
+$write('activate',[...\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomLiveActivation::defaults($a->fresh()),'confirmed'=>true]);
 same($offIntent,$tld->fresh()->catalogue_intent,'Activation preserves deliberate TLD transfer Off');
 $publicOffers(false,'Retained account and TLD Off');
 echo "Live transfer admission and partial-payment refusals passed without sockets.\n";$nativeSuccessful=true;

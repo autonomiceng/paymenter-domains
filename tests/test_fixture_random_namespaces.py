@@ -32,7 +32,7 @@ def drawing_namespaces() -> dict[str, list[str]]:
 class FixtureRandomNamespacesTest(unittest.TestCase):
     def test_every_drawing_namespace_is_seeded(self) -> None:
         seeded = set(SHIM.findall(SHIMS.read_text(encoding='utf-8')))
-        self.assertIn('Paymenter\\Extensions\\Servers\\Domains\\Services', seeded, 'shim pattern no longer matches')
+        self.assertIn('Paymenter\\Extensions\\Servers\\Domains\\Registrars\\Accounts', seeded, 'shim pattern no longer matches')
         missing = {name: files for name, files in drawing_namespaces().items() if name not in seeded}
         self.assertEqual({}, missing, 'add a seeded random_bytes shim for each namespace in tests/Support/fixture-random.php')
 

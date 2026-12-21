@@ -3,7 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Tests;
 use Paymenter\Extensions\Servers\Domains\Contracts\AdmittedRegistrarDriver;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AdmittedOperation, Capabilities, DriverResult, RequestContext};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Capabilities, DriverResult, RequestContext};
+use Paymenter\Extensions\Servers\Domains\Operations\AdmittedOperation;
 /** A separate synthetic writer handle; never obtainable by upgrading a reader. */
 final class FakeWriter implements AdmittedRegistrarDriver
 {

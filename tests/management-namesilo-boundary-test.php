@@ -5,9 +5,10 @@ require_once __DIR__.'/Support/fixture-checkpoint.php';
 require __DIR__.'/Support/management-namesilo.php';
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol;
-use Paymenter\Extensions\Servers\Domains\Data\{Capabilities, Capability, ManagementRequest, ManagementResult, RequestContext, Support};
-use Paymenter\Extensions\Servers\Domains\Services\ManagementPayload;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementCorrections;
+use Paymenter\Extensions\Servers\Domains\Data\{Capabilities, Capability, RequestContext, Support};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{
+    ManagementCorrections, ManagementPayload, ManagementRequest, ManagementResult,
+};
 [$d,$driver]=$holding('adverse');
 $restoreHolding=nativeRegistrarCheckpoint($clock,$ms);
 foreach (['replace','add','remove','old_ip','privacy_terms'] as $mode) {

@@ -7,9 +7,8 @@ require __DIR__.'/mariadb-bootstrap.php';
 use Illuminate\Support\Facades\{Artisan,DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Domains;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Price};
-use Paymenter\Extensions\Servers\Domains\Installation\{Registry,SchemaVerifier,Verification};
+use Paymenter\Extensions\Servers\Domains\Installation\{Installation, Registry, SchemaVerifier, Verification};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
-use Paymenter\Extensions\Servers\Domains\Services\{Installation};
 
 same(getenv('DB_SOCKET'), DB::connection()->getConfig('unix_socket'), 'Resolved socket belongs to this disposable fixture');
 same(getenv('DB_DATABASE'), DB::connection()->getDatabaseName(), 'Resolved database belongs to this disposable fixture');
@@ -115,7 +114,7 @@ try {
 same($beforeCreation, $snapshot(), 'Operation creation rolls back');
 // Exercise finally cleanup on a real metadata mismatch as well as successful verification.
 Schema::table('domains_domains', static fn ($t) => $t->string('unexpected')->nullable());
-try { \Paymenter\Extensions\Servers\Domains\Services\FoundationSchema::verify(); throw new LogicException('Schema drift accepted'); }
+try { \Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema::verify(); throw new LogicException('Schema drift accepted'); }
 catch (RuntimeException $error) { same('Retained Domains schema mismatch: domains_domains', $error->getMessage(), 'Specific drift refusal'); }
 $after = Schema::getTableListing($database, false); sort($after); same($tables, $after, 'Failed verification also removes reference tables');
 Schema::table('domains_domains', static fn ($t) => $t->dropColumn('unexpected'));
@@ -146,8 +145,8 @@ same($evidenceKeys, Schema::getForeignKeys(OperationSchema::EVIDENCE), 'Restored
 $guardServer=\App\Models\Server::create(['name'=>'Freshness guard','type'=>'server','extension'=>'Domains','enabled'=>true]);
 Schema::create('domains_freshness_guard',static function($table):void {$table->id();$table->unsignedBigInteger('server_id');});
 DB::table('domains_freshness_guard')->insert(['server_id'=>$guardServer->id]);
-try{(new \ReflectionMethod(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class,'freshEnrollment'))
-    ->invoke(app(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class),(int)$guardServer->id);
+try{(new \ReflectionMethod(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class,'freshEnrollment'))
+    ->invoke(app(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class),(int)$guardServer->id);
     throw new LogicException('Prefixed retained Domains table passed the fresh-server guard');
 }catch(DomainException $error){same('Account enrollment requires a fresh server.',$error->getMessage(),'Prefixed retained table blocks account enrollment');}
 Schema::drop('domains_freshness_guard');$guardServer->newQuery()->whereKey($guardServer->id)->delete();

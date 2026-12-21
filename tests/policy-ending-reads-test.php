@@ -11,7 +11,10 @@ use Illuminate\Support\Facades\{Auth, Cache, DB, Schema};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\StorefrontController;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainSummaries, PolicyEndings, Rdap, Storefront};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\PolicyEndings;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries;
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 
 extract(commerceFixture(true, static fn() => null));
@@ -97,7 +100,7 @@ $paths = [
     },
 ];
 // The intent table check runs once per connection; warm it so both sizes compare steady reads.
-\Paymenter\Extensions\Servers\Domains\Services\NativeCancellation::withIntents(collect(), [], true);
+\Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeCancellation::withIntents(collect(), [], true);
 // Full (cold) and warm reads are separate named cases on the one storefront fixture. The reset restores the policy rows,
 // the price, the array cache contents and the session, so each case starts from the prepared catalogue.
 // Pin each case to the prepared read and Carbon clocks explicitly, whatever a reset restores.
@@ -146,7 +149,7 @@ nativeFixtureCases([
         $response = $controller->order($request(['domain' => 'changed-placeholder.com', 'action' => 'register', 'term' => '1', 'quoted_total' => '780', '_request_key' => $key]));
         // The native plan price is the published price, so the quoted total no longer matches it.
         same(route('domains.domains.search', ['name' => 'changed-placeholder.com', 'term' => 1]), $response->getTargetUrl(), 'Order refuses a changed authoritative price inside display TTL');
-        same(\Paymenter\Extensions\Servers\Domains\Services\CartAdmission::QUOTE_CHANGED, session('domains_notice'), 'The customer is told the price changed');
+        same(\Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission::QUOTE_CHANGED, session('domains_notice'), 'The customer is told the price changed');
     },
     'warm' => static function () use ($pin, $fill, $measure, $store): void {
         $pin();

@@ -17,13 +17,15 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{Driver, OfferFeed, Rea
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, Transport, Environment as EnomEnvironment};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client as NsClient, Driver as NsDriver, OfferFeed as NsFeed};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, Environment as NsEnvironment, RegistrarRequest, RequestContext as NsContext, TransportResponse};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, Installation, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 
 // Real SQLite account checkpoints and Writer transactions; only the wire and clock are fake.
 (new Installation)->install();
 extract(commerceFixture(active:true));
-$b = \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id', $tlds[0]->server_id)->sole());
-$n = \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id', $tlds[1]->server_id)->sole());
+$b = \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id', $tlds[0]->server_id)->sole());
+$n = \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id', $tlds[1]->server_id)->sole());
 (new \Paymenter\Extensions\Servers\Domains\Tests\OfferFixture)->batch($b); (new \Paymenter\Extensions\Servers\Domains\Tests\OfferFixture)->batch($n);
 DB::table('domains_tlds')->where('server_id', $b->serverId)->update(['catalogue_intent' => json_encode(['sell' => false])]);
 $clock = new class($now->modify('+1 minute')) implements Clock {

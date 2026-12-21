@@ -6,7 +6,8 @@ require __DIR__.'/Support/storefront.php';
 require __DIR__.'/../Domains/routes/owned.php';
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController;
 use Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain;
-use Paymenter\Extensions\Servers\Domains\Services\{OwnedDomains, OwnerRecordDraft};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecordDraft;
 storefrontViews();
 app('view')->share('keys',array_fill_keys(['setup','recovery','code','renew','auto-renew',...OwnerActionController::ACTIONS],str_repeat('a',64)));
 app('view')->share('errors',new Illuminate\Support\ViewErrorBag);
@@ -21,7 +22,7 @@ $management=static fn(?array $current)=>[
 ];
 $dto=static fn(array $m)=>new OwnedDomain('example.com','Active','ok','2027-01-15','On','$14.00',['show'=>'/domains/1'],[],
     ['contacts'=>false,'required'=>false,'nameservers'=>true,'privacy'=>false,'defaults'=>true,'maxNameservers'=>12],[],$m,false);
-$render=static fn(OwnedDomain $d)=>storefrontDom(view('domains::partials.owner-management',['domain'=>$d])->render());
+$render=static fn(OwnedDomain $d)=>storefrontDom(view('domains::management.owner-management',['domain'=>$d])->render());
 
 // Known nameservers prefill the form; unknown ones leave it empty with a neutral placeholder, never a guess.
 $dom=$render($dto($management(['ns2.host.example','ns1.host.example'])));
@@ -35,7 +36,7 @@ same(1,$dom->query('//dialog[@id="confirm-nameservers"]//div[dt="Current"][@hidd
 same(implode("\n",$siteServers),$dom->query('//form[@data-default-servers]')->item(0)?->getAttribute('data-default-servers'),'Default list ready to fill the textarea');
 $fill=$dom->query('//button[@data-fill-defaults]')->item(0);
 same(['submit','fill_site_default','1'],[$fill->getAttribute('type'),$fill->getAttribute('name'),$fill->getAttribute('value')],'Use site defaults resolves the explicit nameservers without script');
-preg_match('/\*\*(Use [^*]+ nameservers)\*\*/',(string)file_get_contents(Paymenter\Extensions\Servers\Domains\Services\OwnerHelp::path()),$named);
+preg_match('/\*\*(Use [^*]+ nameservers)\*\*/',(string)file_get_contents(\Paymenter\Extensions\Servers\Domains\Presentation\OwnerHelp::path()),$named);
 expect(isset($named[1])&&preg_match('/\A'.str_replace('\.\.\.','.+',preg_quote($named[1],'/')).'\z/',trim($fill->textContent))===1,'Help names the fill button as the page draws it');
 expect($fill->hasAttribute('formnovalidate'),'Defaults can fill an empty field without attempting a save');
 same(1,$dom->query('//li[@id="nameservers"]//dialog[@id="edit-nameservers"]//button[contains(@class,"domains-btn--primary")][not(ancestor::dialog[@data-confirm-dialog])]')->length,'One primary Save button');
@@ -80,5 +81,5 @@ foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__.'/
         }
     }
 }
-expect(!str_contains(json_encode(\Paymenter\Extensions\Servers\Domains\Services\DomainSummaryStrings::all(),JSON_UNESCAPED_UNICODE),'—'),'Summary strings have no em dash');
+expect(!str_contains(json_encode(\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaryStrings::all(),JSON_UNESCAPED_UNICODE),'—'),'Summary strings have no em dash');
 $nativeSuccessful=true;echo "Owner declutter checks passed.\n";

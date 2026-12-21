@@ -2,19 +2,27 @@
 // Enom d1392a8 renewal completion; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Execution;
-use Paymenter\Extensions\Servers\Domains\Money\Native\{MoneyDecisions, MoneyLockContext};
+use Paymenter\Extensions\Servers\Domains\Money\Native\{MoneyDecisions, MoneyLockContext, MoneyOutcome, MoneyRequest};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
+use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFunding;
+use Paymenter\Extensions\Servers\Domains\Money\Complimentary\{ComplimentaryCosts, ComplimentaryInvoices};
+use Paymenter\Extensions\Servers\Domains\Operations\Work\EntryDeadline;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Holding\HoldingWriter;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CapturedChargeReview, ComplimentaryCosts, ComplimentaryInvoices, EntryDeadline, FreshTransaction, HistoryResumption, MoneyOutcome, MoneyRequest, ObservationProjection, OperationClaims, ReadDeferred, ReconciliationEvidence, RegistrarCheck, RenewalFunding, Runtime};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingObservationWork, ObservationProjection};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomBillZones, EnomTestCallLimit};
-use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{
+    CapturedChargeReview, HistoryResumption, OperationReconciliation, ReconciliationEvidence, RegistrarCheck,
+};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, OperationEvent};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 /** Bounded observation of the original sealed renewal. Never retries, refunds or invents expiry. */
 final readonly class RenewalCompletion

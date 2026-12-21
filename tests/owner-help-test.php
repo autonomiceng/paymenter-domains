@@ -7,8 +7,7 @@ require __DIR__.'/../Domains/routes/owned.php';
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnerActionController, OwnerHelpController};
-use Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain;
-use Paymenter\Extensions\Servers\Domains\Services\OwnerHelp;
+use Paymenter\Extensions\Servers\Domains\Presentation\{OwnedDomain, OwnerHelp};
 storefrontViews();
 app('view')->share('keys',array_fill_keys(['setup','recovery','code','renew','auto-renew',...OwnerActionController::ACTIONS],str_repeat('a',64)));
 

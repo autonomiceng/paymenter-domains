@@ -9,9 +9,13 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\ProfileAttempt;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainOperations,Installation,LiveReservations,ProfileContactOperations,RegistrationProfiles,WriteAcceptance,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{LiveReservations, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\{
+    DomainOperations, ProfileContactOperations, RegistrationProfiles,
+};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
-expect(is_file(dirname(__DIR__).'/Domains/Services/ProfileContactOperations.php'),'Installed profile creation needs dedicated durable send authority');
+expect(is_file(dirname(__DIR__).'/Domains/Registration/Execution/ProfileContactOperations.php'),'Installed profile creation needs dedicated durable send authority');
 (new Installation)->install();$installedFixture=true;$fixtureEnvironment=Environment::Live;
 config(['app.url'=>'https://billing.example.com']);
 require __DIR__.'/Support/namesilo-registration-fixture.php';
@@ -72,7 +76,7 @@ foreach(['ok','unsent','lost','badread','readfail','refused','guarded','drift'] 
     $profiles=new RegistrationProfiles($binding,$profileOps);
     $accepted=new WriteAcceptance($binding,true,true,25,$profiles,catalogue: $GLOBALS['caps']??null);$fresh=new RegistrationPreflight($freshBindings,$features,$accepted,$profiles);
     $protocol=new Registration($binding,$profiles,$purchaseTransport->exchange());$protocol->useReservation($purchaseTransport->reservation);
-    $bridge=new \Paymenter\Extensions\Servers\Domains\Services\RegistrationBridge($binding,$features,$accepted,static function()use(&$engine){return $engine;},$protocol);$engine=new DomainOperations($claims,$fresh,$bridge,$clock);
+    $bridge=new \Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationBridge($binding,$features,$accepted,static function()use(&$engine){return $engine;},$protocol);$engine=new DomainOperations($claims,$fresh,$bridge,$clock);
     \Illuminate\Support\Facades\Cache::flush();$before=$ledger->usage($binding);$money=$nativeMoney();$result=$runRegistration($op);
     same(match($mode){'ok'=>'verified','unsent'=>'unsent','lost'=>'uncertain',default=>'created'},ProfileAttempt::load($op->id)->state(),'Durable physical profile outcome');
     same($mode==='ok'?'pending':'held',$result->state,'Only proven profile reaches purchase');

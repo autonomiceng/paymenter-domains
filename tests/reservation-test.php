@@ -11,7 +11,8 @@ use Paymenter\Extensions\Servers\Domains\Data\Query;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainReservations, FoundationSchema};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations;
+use Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema;
 
 FoundationSchema::install();
 $accounts = [1 => fixtureAccount(1, 'enom', 'account-one'), 2 => fixtureAccount(2, 'namesilo', 'account-two')];

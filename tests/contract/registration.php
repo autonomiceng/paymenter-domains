@@ -2,11 +2,19 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 use OteContract\GuardedTransport;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEvidence, Environment, ExecutionRecord, Query, RequestBudget, RequestContext, RequestOrigin, SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    AccountBinding, Action, AttemptEvidence, Environment, Query, RequestBudget, RequestContext, RequestOrigin,
+    SendState,
+};
+use Paymenter\Extensions\Servers\Domains\Operations\ExecutionRecord;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\{
+    DomainOperations, RegistrationBridge, RegistrationProfiles,
+};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client, Driver, Registration};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\RegistrarRequest;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainOperations, OperationClaims, RegistrationBridge, RegistrationProfiles, WriteAcceptance, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
 
 // Native funding/account identity/catalogue policy are synthetic and disposable. No real account
@@ -17,13 +25,13 @@ require dirname(__DIR__).'/Support/registration-fixture.php';
 $now = new DateTimeImmutable('now', new DateTimeZone('UTC')); $clock->instant = $now;
 $binding = $bindingFor(1); $rates = [];
 foreach ([['register', '6.00'], ['renew', '8.00'], ['transfer', '7.00']] as [$action, $cost]) {
-    $rates[] = new \Paymenter\Extensions\Servers\Domains\Data\CatalogueRate($action, 1, $cost, 'synthetic', $now, $now->modify('+1 day'));
+    $rates[] = new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\CatalogueRate($action, 1, $cost, 'synthetic', $now, $now->modify('+1 day'));
 }
 fixtureObserveOfferEntry($fixturePorts,$fixtureClock,$binding,'com',$rates);
 activeCommerceFacts($now,$now->modify('+1 day'));
 activeFixtureRepublish($fixturePorts,$fixtureClock,$tlds[1]->id, $now); $tlds[1]->refresh();
 config(['logging.default' => 'null', 'logging.channels.null' => ['driver' => 'monolog', 'handler' => \Monolog\Handler\NullHandler::class]]);
-$clock = new \Paymenter\Extensions\Servers\Domains\Data\SystemClock;
+$clock = new \Paymenter\Extensions\Servers\Domains\Support\SystemClock;
 activeFixtureSeller($fixturePorts,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[1]->server_id, true, true);
 $cart = commerceCart($user); commerceAdd($cart, $native->product($tlds[1], 'register'), $wire->domain); commerceCheckout($user, $cart);
 $op = Domain::where('domain', $wire->domain)->sole()->operations()->sole();
@@ -37,7 +45,7 @@ $claims = new OperationClaims($freshBindings, $clock);
 $profileParameters = []; $profileId = null;
 $authority = static function () use ($claims, &$op, $binding): bool {
     try { [$current] = $claims->profileAuthority($op); $binding->requireMatch($current); return true; }
-    catch (\Paymenter\Extensions\Servers\Domains\Services\ProfileAuthorityMismatch|\Paymenter\Extensions\Servers\Domains\Data\AccountBindingMismatch) { return false; }
+    catch (\Paymenter\Extensions\Servers\Domains\Registration\Execution\ProfileAuthorityMismatch|\Paymenter\Extensions\Servers\Domains\Data\AccountBindingMismatch) { return false; }
 };
 $wire->purchaseAuthorization(static function (string $command) use (&$op) {
     if ($command !== 'registerDomain') { throw new RuntimeException('Registration authorization only.'); }
@@ -70,7 +78,7 @@ if (($mode ?? '') === '--profile-read') {
     try {
         $wire->check('profile_claim', true);
         $wire->check('profile_authority_before', $authority());
-        $parameters = RegistrationProfiles::parameters(\Paymenter\Extensions\Servers\Domains\Services\ContactDetails::validate('namesilo', $op->payload['contacts'])['registrant']);
+        $parameters = RegistrationProfiles::parameters(\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::validate('namesilo', $op->payload['contacts'])['registrant']);
         $body = $wire->raw(\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\Environment::Sandbox->url('contactList', true), 'contactList', []);
         $data = json_decode($body, true);
         $wire->check('profile_contact_list_success', ($data['request']['operation'] ?? null) === 'contactList'

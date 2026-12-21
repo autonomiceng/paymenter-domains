@@ -1,6 +1,6 @@
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. --}}
 @php
-    $counts = \Paymenter\Extensions\Servers\Domains\Admin\Support\SalesSetupReview::summary($page->review['rows'] ?? []);
+    $counts = \Paymenter\Extensions\Servers\Domains\Catalogue\Staff\SalesSetupReview::summary($page->review['rows'] ?? []);
     $labels = [
         'selling' => 'Starts or stays for sale',
         'checking' => 'Checking first',
@@ -18,5 +18,5 @@
             @endif
         @endforeach
     </dl>
-    @if (\Paymenter\Extensions\Servers\Domains\Admin\Support\SalesSetupReview::saves($page->review['rows'] ?? []) === 0)<p>Nothing to save.</p>@endif
+    @if (\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\SalesSetupReview::saves($page->review['rows'] ?? []) === 0)<p>Nothing to save.</p>@endif
 </div>

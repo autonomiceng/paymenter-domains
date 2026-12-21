@@ -6,7 +6,8 @@ require __DIR__.'/Support/reconciliation-fixture.php';
 use App\Models\{Invoice, Service};
 use Illuminate\Support\Facades\{Artisan, DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation, Price};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, HolderPricing};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
@@ -15,7 +16,7 @@ $guard = new NativeDomainGuard(new HolderPricing(), $clock); $guard->boot(); $gu
 $billing = new DomainBilling($bindings, $guard, $clock,catalogue: $GLOBALS['caps']??null); Queue::fake();
 $server = $product->server; $setting = static fn ($key, $value) => $server->settings()->updateOrCreate(['key' => $key], ['value' => $value, 'type' => 'boolean']);
 $tld=$tlds[0]->fresh();
-$holderBinding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server->id)->sole());
+$holderBinding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server->id)->sole());
 $renewQuery=new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($holderBinding,['com'],'renew');
 // A separate real completed domain exercises scheduled issue and bill+alert below wholesale.
 $bindings->setProcessing($server->id, true, syntheticActivation());
@@ -32,7 +33,7 @@ $clock->instant = new DateTimeImmutable('2027-09-27T00:00:00Z');
 // The site's own TEST account: no new debt while it can't send, whether the site flag or the send permission is what's missing.
 $billingOff = static function (?App\Models\User $owner = null) use ($billing, $next): void {
     try { $billing->invoice($next->domain_id, $owner); throw new LogicException('New invoice must refuse'); }
-    catch (Paymenter\Extensions\Servers\Domains\Services\RuntimeIneligible $e) { same(Paymenter\Extensions\Servers\Domains\Services\RuntimeReason::BillingOff, $e->reason, 'Site account that cannot send gets no new invoice'); }
+    catch (\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible $e) { same(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason::BillingOff, $e->reason, 'Site account that cannot send gets no new invoice'); }
 };
 config(['domains.enom_identity.environment' => 'test', 'domains.enom_writes.renewal' => false, 'domains.enom_catalogue.enabled' => true]); $billingOff();
 config(['domains.enom_writes.renewal' => true]); $billingOff();

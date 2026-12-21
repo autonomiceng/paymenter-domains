@@ -3,7 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Native;
 
-use Paymenter\Extensions\Servers\Domains\Services\{HookRegistration, RuntimeWork};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookRegistration;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
 use App\Models\Service;
 use Illuminate\Support\Facades\{DB,Event,Log};
 /** Public capability checks only; native billing and unrelated work always continue. */

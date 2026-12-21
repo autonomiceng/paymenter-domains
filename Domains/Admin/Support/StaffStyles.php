@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Filament\Support\Facades\FilamentView;
 use Filament\View\PanelsRenderHook;
-use Paymenter\Extensions\Servers\Domains\Services\HookRegistration;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookRegistration;
 /** Layout Domains staff pages need on a plain Filament install, and the keyboard reveal of cut one-line text. Neutral
  * colours only, through a skin's tokens when it has them: the look belongs to a skin. */
 final class StaffStyles

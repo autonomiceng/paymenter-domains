@@ -7,7 +7,10 @@ require __DIR__.'/Support/native-commerce.php';
 require __DIR__.'/Support/observation-work.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, DomainObservation, LocalAccountEnrollment};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
+    AccountBindings, AccountReadBudget, LocalAccountEnrollment,
+};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client,Driver};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport,TransportResponse};

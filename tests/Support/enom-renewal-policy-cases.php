@@ -4,7 +4,9 @@ declare(strict_types=1);
 use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
 use Illuminate\Support\Facades\{Auth,Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{Refunds, RuntimePorts, RuntimeWork};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
@@ -28,11 +30,11 @@ $write('test_renewal',['accept'=>true,'verified'=>true]);expect(EnomTestRenewal:
 $saved=App\Models\Server::find($server->id)->settings()->where('key',EnomTestRenewal::KEY)->sole();expect($saved->encrypted,'Renewal review stored encrypted');
 expect(!EnomTestRenewal::accepted(new Paymenter\Extensions\Servers\Domains\Data\AccountBinding('enom',$binding->serverId,Paymenter\Extensions\Servers\Domains\Data\Environment::Test,'foreign-uid')),'Accepted fingerprint cannot cross accounts');
 $server->settings()->updateOrCreate(['key'=>'domains_manual_renewals_enabled'],['value'=>false,'type'=>'boolean']);
-try{$billing->invoice($holders['success']->id,$user);throw new LogicException('Manual gate stays off');}catch(Paymenter\Extensions\Servers\Domains\Services\RuntimeIneligible){}
+try{$billing->invoice($holders['success']->id,$user);throw new LogicException('Manual gate stays off');}catch(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible){}
 $server->settings()->updateOrCreate(['key'=>'domains_manual_renewals_enabled'],['value'=>true,'type'=>'boolean']);
 $server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'],['value'=>true,'type'=>'boolean']);
 $calendar=BillingCalendar::dates($holders['calendar']->provider_expires_at);same(['expiry'=>'2027-10-21','issue'=>'2027-09-30','due'=>'2027-10-14'],$calendar,'Installed billing calendar uses day boundaries');
-foreach(['2027-09-29','2027-10-14'] as $day){$clock->at=new DateTimeImmutable($day.'T00:00:00Z');try{$billing->invoice($holders['calendar']->id);throw new LogicException('Calendar boundary must refuse');}catch(Paymenter\Extensions\Servers\Domains\Services\RuntimeIneligible){}}
+foreach(['2027-09-29','2027-10-14'] as $day){$clock->at=new DateTimeImmutable($day.'T00:00:00Z');try{$billing->invoice($holders['calendar']->id);throw new LogicException('Calendar boundary must refuse');}catch(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible){}}
 $clock->at=new DateTimeImmutable('2027-09-30T00:00:00Z');$calendarInvoice=$billing->invoice($holders['calendar']->id);same('2027-10-14',$calendarInvoice->due_at->format('Y-m-d'),'Issue day creates due-day debt');
 $nativeSuccessful=true;
 echo "Installed renewal policy passed.\n";

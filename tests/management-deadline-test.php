@@ -10,8 +10,8 @@ use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
 
 // Exercise the real monotonic branch and cleanup independently of the synthetic wait clock. The test sets wall time
 // through the framework clock and elapsed time through the clock's source, so a wall step during entry is visible.
-$elapsed = 0; $systemClock = new \Paymenter\Extensions\Servers\Domains\Data\SystemClock(static function () use (&$elapsed): int { return $elapsed; });
-$entryDeadline = \Paymenter\Extensions\Servers\Domains\Services\EntryDeadline::class;
+$elapsed = 0; $systemClock = new \Paymenter\Extensions\Servers\Domains\Support\SystemClock(static function () use (&$elapsed): int { return $elapsed; });
+$entryDeadline = \Paymenter\Extensions\Servers\Domains\Operations\Work\EntryDeadline::class;
 $framework = Carbon\CarbonImmutable::getTestNow(); $entry = new DateTimeImmutable('2026-10-18T12:00:00Z'); $utc = new DateTimeZone('UTC');
 try {
     foreach ([270, 250] as $seconds) {

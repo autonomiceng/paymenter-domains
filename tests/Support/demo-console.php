@@ -16,7 +16,10 @@ use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, Offers, RegistrarFactories, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, LocalAccountEnrollment, PriceCatalogue, RuntimePorts, Storefront};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceCatalogue;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LocalAccountEnrollment};
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{SettingsInventory, StaffSettingsReview, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 
@@ -425,7 +428,7 @@ final class TestFacts extends TestConsole
             RegistrarFactories::bootstrap($registry);
             app()->instance(RegistrarRegistry::class, $registry);
         }
-        if (!app()->bound(Clock::class)) { app()->instance(Clock::class, new \Paymenter\Extensions\Servers\Domains\Data\SystemClock); }
+        if (!app()->bound(Clock::class)) { app()->instance(Clock::class, new \Paymenter\Extensions\Servers\Domains\Support\SystemClock); }
         $accounts = Schema::hasTable((new Account)->getTable()) ? Account::orderBy('server_id')->get() : collect();
         $extra = [];
         if (($ending = $this->option('ending')) !== null) {

@@ -5,16 +5,18 @@ require_once __DIR__.'/Support/fixture-checkpoint.php';
 $reuseRenewalHolding = true;
 require __DIR__.'/Support/renewal-execution.php';
 use Illuminate\Support\Facades\Cache;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, RegistrarAnswers, RegistrarCheck, RuntimeCandidates};
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, StaffOperationReview};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
-use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{
+    OperationReconciliation, RegistrarAnswers, RegistrarCheck,
+};
 app()->instance(Clock::class, $clock); app()->instance(AccountBindings::class, $bindings);
 $settings = new StaffSettingsWrites($bindings);
 $staffWith = static function (array $permissions, string $name) {
@@ -101,21 +103,21 @@ same(number_format((float) $before + (float) $op->amount, 2, '.', ''), number_fo
 same('9002', $op->policy['enom_answer']['unproven_order'] ?? null, 'The answer keeps the order number Enom returned');
 $after = $credit();
 expect($record($op, $full, 'not_processed') !== null, 'A second answer is refused');
-app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class)->creditRejected($op->id); $engine->run($op->id, $writer); $completion->run($op->id);
+app(\Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds::class)->creditRejected($op->id); $engine->run($op->id, $writer); $completion->run($op->id);
 same([$after, $writes, 'rejected'], [$credit(), $state->writes, $op->fresh()->state], 'No second credit, no second renewal');
 // The audited answer is return proof, never local-refusal proof, and it stays tied to the sealed attempt row.
 $refusedBy = static function (Closure $check): bool { try { $check(); return false; } catch (DomainException) { return true; } };
 $answered = $op->fresh();
 same($answered->policy['enom_answer'], renewalAttempt($answered)?->unprocessedAnswer(), 'The audited answer is retained on the sealed attempt');
-expect(!$refusedBy(fn () => Paymenter\Extensions\Servers\Domains\Services\RefundProof::requireReturnable($answered, $answered->domain)), 'Not processed is return proof');
-expect($refusedBy(fn () => Paymenter\Extensions\Servers\Domains\Services\RefundProof::requireUnsent($answered, $answered->domain)), 'Not processed grants no same-debt retry');
+expect(!$refusedBy(fn () => \Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof::requireReturnable($answered, $answered->domain)), 'Not processed is return proof');
+expect($refusedBy(fn () => \Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof::requireUnsent($answered, $answered->domain)), 'Not processed grants no same-debt retry');
 // The return was fully settled as account credit, so the audited answer allows a replacement of this cycle. Automatic
 // recovery runs only before the cycle's expiry, so the check runs at a time inside it.
 $answeredAt = $clock->instant; $clock->instant = new DateTimeImmutable('2027-10-17T00:00:00Z');
 Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements::recoverDomain($answered->domain, $clock); $clock->instant = $answeredAt;
 expect(Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements::reviewed($answered->fresh(), $answered->domain), 'A fully credited audited return allows a replacement');
 Illuminate\Support\Facades\DB::transaction(fn () => Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationWriter::at($clock->now())->recordObservation(renewalAttempt($answered)->attempt()->token, ['identity' => 'late'], $clock->now()));
-expect($refusedBy(fn () => Paymenter\Extensions\Servers\Domains\Services\RefundProof::requireReturnable($answered->fresh(), $answered->domain)), 'Positive proof on the sealed attempt voids the answer');
+expect($refusedBy(fn () => \Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof::requireReturnable($answered->fresh(), $answered->domain)), 'Positive proof on the sealed attempt voids the answer');
 expect(!Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements::reviewed($answered->fresh(), $answered->domain), 'Positive proof on the sealed attempt voids the replacement');
 
 // 3. Not processed is refused once a check saw a matching charge or an advanced expiry.
@@ -140,11 +142,11 @@ $limiter = new class implements Paymenter\Extensions\Servers\Domains\Contracts\R
     public function acquire($binding, $origin): string { if ($this->armed) { $this->armed = false; throw new LogicException('Unexpected read failure.'); } return 'read'; }
     public function release($binding, $origin, string $token): void {}
 };
-app()->bind(Paymenter\Extensions\Servers\Domains\Services\Runtime::class, static fn () => throw new LogicException('Runtime is not resolved here.'));
+app()->bind(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class, static fn () => throw new LogicException('Runtime is not resolved here.'));
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class, $limiter);
 $state->duringCommand = ReadCommand::Renewal; $state->during = static function () use ($limiter) { $limiter->armed = true; };
 $completion->run($thrown->id); $state->duringCommand = null;
-app()->offsetUnset(Paymenter\Extensions\Servers\Domains\Services\Runtime::class); app()->offsetUnset(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class);
+app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class); app()->offsetUnset(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class);
 same([1, false], [$thrown->fresh()->policy['renewal_polls'] ?? 0, $limiter->armed], 'The check that threw after the info read counts');
 $state->expiry = '10/18/2027 5:00:00 AM';
 for ($i = 2; $i <= OperationReconciliation::POLL_LIMIT; $i++) { $clock->instant = $clock->now()->modify('+10 minutes'); $completion->run($thrown->id); }
@@ -161,14 +163,14 @@ $seen['an advanced expiry in a second info read'] = $refused($second);
 [$deferred, , , $completion] = $sent('renew-proof-deferred-placeholder.com', '2027-10-18', 'later info, old expiry read');
 $deferring = new class implements Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter {
     public bool $armed = false;
-    public function acquire($binding, $origin): string { if ($this->armed) { $this->armed = false; throw new Paymenter\Extensions\Servers\Domains\Services\ReadDeferred('Synthetic read allowance.'); } return 'read'; }
+    public function acquire($binding, $origin): string { if ($this->armed) { $this->armed = false; throw new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred('Synthetic read allowance.'); } return 'read'; }
     public function release($binding, $origin, string $token): void {}
 };
-app()->bind(Paymenter\Extensions\Servers\Domains\Services\Runtime::class, static fn () => throw new LogicException('Runtime is not resolved here.'));
+app()->bind(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class, static fn () => throw new LogicException('Runtime is not resolved here.'));
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class, $deferring);
 $state->duringCommand = ReadCommand::Renewal; $state->during = static function () use ($deferring) { $deferring->armed = true; };
 $completion->run($deferred->id); $state->duringCommand = null;
-app()->offsetUnset(Paymenter\Extensions\Servers\Domains\Services\Runtime::class); app()->offsetUnset(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class);
+app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class); app()->offsetUnset(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class);
 same([0, false], [$deferred->fresh()->policy['renewal_polls'] ?? 0, $deferring->armed], 'The deferred check does not count');
 $state->expiry = '10/18/2027 5:00:00 AM';
 for ($i = 1; $i <= OperationReconciliation::POLL_LIMIT; $i++) { $clock->instant = $clock->now()->modify('+10 minutes'); $completion->run($deferred->id); }
@@ -212,7 +214,7 @@ same(null, $record($op, $full, 'not_processed'), 'Not processed is recorded for 
 $op = $op->fresh();
 same(['rejected', 'account_credit', 0], [$op->state, MoneyFacts::returnOf($op)['to'] ?? null, MoneyReceiptGateway::$sends], 'The payment goes to account credit, not back to the card');
 same(number_format((float) $before + (float) $op->amount, 2, '.', ''), number_format((float) $credit(), 2, '.', ''), 'The card payment comes back once as account credit');
-$after = $credit(); app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class)->creditRejected($op->id); $engine->run($op->id, $writer);
+$after = $credit(); app(\Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds::class)->creditRejected($op->id); $engine->run($op->id, $writer);
 same([$after, 0, $writes], [$credit(), MoneyReceiptGateway::$sends, $state->writes], 'No second credit, no card refund, no second renewal');
 // Readoption moves the holding to a new generation; staff still read this renewal's own answer, credit by choice.
 Illuminate\Support\Facades\Auth::setUser($full);

@@ -5,7 +5,8 @@ $useFundedRegistration = true;
 require __DIR__.'/Support/management.php';
 require_once __DIR__.'/Support/observation-work.php';
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,DomainObservation,ObservationSchema,ObservationWork};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationSchema, ObservationWork};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 ObservationSchema::install();$budget=new AccountReadBudget($clock);$observer=new DomainObservation($readBindings,$clock,$budget);
 [$d,$driver,$original]=$holding(fundedRegistrationFixtureName());
 $work=observationFixtureScheduler($observer,$clock,$ports);$work->tick(2);
@@ -45,7 +46,7 @@ same(0,DB::table('domains_observation_work')->whereIn('domain_id',array_map(fn($
 foreach($unsent as $u){
     DB::table('domains_observation_work')->insert(['server_id'=>$u->server_id,'account_fingerprint'=>$u->account_fingerprint,'domain_id'=>$u->id,'generation'=>$u->authority_generation,'due_at'=>0,'safe_code'=>'read_failed','tries'=>1]);
     expect(!ObservationWork::stopped($u),'Old false failure is not a current sync stop');
-    try{$observer->run($u->id);expect(false,'Unsent direct read must defer');}catch(\Paymenter\Extensions\Servers\Domains\Services\ReadDeferred){}
+    try{$observer->run($u->id);expect(false,'Unsent direct read must defer');}catch(\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred){}
 }
 $reads=new Paymenter\Extensions\Servers\Domains\Holding\Observation\ReadStates($unsent);same([],array_filter($unsent,fn($u)=>$reads->of($u)->stopped),'Batched sync status also ignores old unsent failures');
 $work->tick(2);same($calls,count($observation->calls),'Retained unsent work and direct reads spend no provider reads');

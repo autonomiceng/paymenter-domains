@@ -9,17 +9,17 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Paymenter\Extensions\Servers\Domains\Domains;
-use Paymenter\Extensions\Servers\Domains\Installation\{Registry, SchemaVerifier};
+use Paymenter\Extensions\Servers\Domains\Installation\{FoundationSchema, Registry, SchemaVerifier};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Price, Tld};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
-use Paymenter\Extensions\Servers\Domains\Services\{FoundationSchema, ObservationSchema};
 
 // The extension lifecycle owns fresh-install authority through catalogue retirement.
-(new \Paymenter\Extensions\Servers\Domains\Services\Installation)->install();
+(new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();
 $installedTables = Schema::getTableListing(); sort($installedTables);
 // Resuming Orders verifies this installation; repeated schema dependencies must not create hundreds of reference tables.
 DB::flushQueryLog(); DB::enableQueryLog();
-(new \Paymenter\Extensions\Servers\Domains\Services\Installation)->verify();
+(new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->verify();
 $verificationQueries=DB::getQueryLog(); DB::disableQueryLog();
 $referenceCreates=count(array_filter($verificationQueries,static fn(array $q):bool=>str_starts_with(strtolower($q['query']),'create table ')));
 expect($referenceCreates<=100,'One verification uses at most 100 reference tables, got '.$referenceCreates);

@@ -5,10 +5,10 @@ declare(strict_types=1);
 require __DIR__.'/Support/namesilo-test-activation.php';
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{ActivationStatus,RegistrarAccount,RegistrarBalances as BalancesPage,RegistrarHistory,RegistrarSetup};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarFacts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
-use Paymenter\Extensions\Servers\Domains\Services\LiveReservations;
 
 config(['domains.namesilo_test.daily_call_cap'=>2]);
 $ledger=new LiveReservations(Offers::reservations($binding),$binding->environment);

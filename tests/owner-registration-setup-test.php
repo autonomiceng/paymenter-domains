@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\{DB, Cache};
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController, OwnerActionController};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\OwnerSetup;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 foreach([0,1]as$i){
     $newTransfer('owner-register-route-'.$i.'-placeholder.com',$i,false,false); // choose the account through native seller policy
@@ -52,8 +52,8 @@ foreach([0,1]as$i){
             expect(!isset($registration->fresh()->policy['owner_setup']),'Invalid settings never freeze');
         }
         $us=clone $registration->domain;$us->domain=reservedFixtureName('synthetic.example.com');$us->tld='us';
-        try{Paymenter\Extensions\Servers\Domains\Services\AcquisitionSetup::validate($us,$registration,['ns1.example.com','ns2.example.com'],true);expect(false,'Restricted privacy refused');}
-        catch(Paymenter\Extensions\Servers\Domains\Services\SetupValidation $e){same(['privacy'],$e->fields,'Restricted privacy has a safe field error');}
+        try{\Paymenter\Extensions\Servers\Domains\Registration\Execution\AcquisitionSetup::validate($us,$registration,['ns1.example.com','ns2.example.com'],true);expect(false,'Restricted privacy refused');}
+        catch(\Paymenter\Extensions\Servers\Domains\Registration\Execution\SetupValidation $e){same(['privacy'],$e->fields,'Restricted privacy has a safe field error');}
         storefrontViews();app('view')->share('errors',$session->get('errors'));
         $html=(new OwnedDomainController($owners))->setup($r,$registration->domain_id)->render();
         same(1,storefrontDom($html)->query('//textarea[@name="nameservers"][@aria-invalid="true"]')->length,'Real Blade identifies setup error');

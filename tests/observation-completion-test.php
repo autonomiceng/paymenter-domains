@@ -7,7 +7,8 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,DomainObservation,ObservationSchema,ObservationWork};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationSchema, ObservationWork};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 ObservationSchema::install(); $budget=new AccountReadBudget($clock);
 [$d,$unused,$original]=$holding(placeholderComFixtureName('completion-holder-placeholder.com'));
 $before=$original->fresh()->getAttributes();
@@ -15,7 +16,7 @@ $registry=new Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Registrar
 $registry->register('enom',['token'],new class implements Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier {
     public function verify(Environment $e,array $c):string {return 'account-enom';}
 },fn($b,$c)=>new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver(new Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter($b,'account-enom',$c['token'],$wire),['com']));
-$readBindings=new Paymenter\Extensions\Servers\Domains\Services\AccountBindings($registry);
+$readBindings=new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings($registry);
 $work=observationFixtureScheduler(new DomainObservation($readBindings,$clock,$budget),$clock,$ports);
 $afterProjection=null; $projected=false;
 Domain::updated(static function(Domain $saved)use(&$afterProjection,&$projected,$d):void {

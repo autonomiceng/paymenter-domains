@@ -7,12 +7,13 @@ require __DIR__.'/Support/commerce.php';require __DIR__.'/Support/native-commerc
 use App\Models\{Price as NativePrice,Product};
 use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Support\Facades\{Auth,DB,Event};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, PricingRules};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Edit,OfferState,Pricing,Projection,StaffCommands,CatalogueActivation,Writer};
-use Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness;
+use Paymenter\Extensions\Servers\Domains\Catalogue\{
+    CatalogueActivation, CatalogueFreshness, Edit, OfferState, Pricing, Projection, StaffCommands, Writer,
+};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{CardFee,PricingRules};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 require __DIR__.'/Support/offer-commerce.php';
@@ -122,8 +123,8 @@ same('$10.00', $storefront->offer('com', 'register', 1)['price'], 'The later fee
 same(['published' => 0, 'failed' => [], 'skipped' => []], $result,
     'A superseded writer refusal contributes no publication outcome: '.json_encode($result));
 // Saved fixed defaults still read and publish, and fixed TLD overrides remain supported above.
-DB::transaction(static fn()=>\Paymenter\Extensions\Servers\Domains\Services\BusinessSetting::saveLocked(PricingRules::KEY,
-    \Paymenter\Extensions\Servers\Domains\Services\PricingRule::validate(['mode'=>'fixed','round_up'=>'none','fixed'=>['register'=>'55','renew'=>'56','transfer'=>'57']])));
+DB::transaction(static fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Settings\BusinessSetting::saveLocked(PricingRules::KEY,
+    \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::validate(['mode'=>'fixed','round_up'=>'none','fixed'=>['register'=>'55','renew'=>'56','transfer'=>'57']])));
 $commands->publish($com->id);
 same('$55.00',$storefront->offer('com','register',1)['price'],'An existing fixed default still publishes');
 // The same explicit all-accounts command must be fenced throughout the quiet conversion window.
@@ -133,7 +134,7 @@ same($ids,Product::orderBy('id')->pluck('id')->all(),'All saves retain native pr
 
 // Publication prechecks use the account's current age policy, not the feed's original deadline.
 foreach([$binding,$second] as $b){
-    App\Models\Server::findOrFail($b->serverId)->settings()->updateOrCreate(['key'=>\Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness::KEY],['value'=>'72','type'=>'integer','encrypted'=>false]);
+    App\Models\Server::findOrFail($b->serverId)->settings()->updateOrCreate(['key'=>\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness::KEY],['value'=>'72','type'=>'integer','encrypted'=>false]);
     foreach(DB::table('domains_prices')->where('server_id',$b->serverId)->get() as $p){
         $cost=OfferState::decode(costEvidence($p));$cost['source']='enom_bulk_bucket_'.((int)$p->term===3?2:1);
         $cost['observed_at']=$now->modify('-60 hours')->format(DATE_ATOM);$cost['fresh_until']=$now->modify('-12 hours')->format(DATE_ATOM);
@@ -145,7 +146,7 @@ same('$47.00',$storefront->offer('com','register',1)['price'],'Fresh-under-polic
 DB::table('domains_prices')->where(['server_id' => $binding->serverId, 'tld' => 'com', 'action' => 'register', 'term' => 3])
     ->update(['cost_enabled' => false, 'wholesale' => null, 'observed_at' => $now->modify('-4 days'), 'fresh_until' => $now->modify('-3 days')]);
 same([], $save('41.50')['failed'], 'An expired withdrawal cannot block Default pricing for the remaining terms');
-foreach([$binding,$second] as $b){App\Models\Server::findOrFail($b->serverId)->settings()->where('key',\Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness::KEY)->update(['value'=>'24']);}
+foreach([$binding,$second] as $b){App\Models\Server::findOrFail($b->serverId)->settings()->where('key',\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness::KEY)->update(['value'=>'24']);}
 $result=$save('42.00');expect(count($result['failed'])>=2,'Shorter account policy rejects the same old observations');
 same($calls,$reads->calls,'Account freshness uses retained prices without provider I/O');
 $nativeSuccessful=true;echo "Offer global pricing and account freshness: ok\n";

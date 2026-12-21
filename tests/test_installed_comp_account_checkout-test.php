@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require_once __DIR__.'/bootstrap.php';
-expect(is_file(__DIR__.'/../Domains/Services/ComplimentaryAccounts.php'),'Account complimentary funding must be implemented');
+expect(is_file(__DIR__.'/../Domains/Money/Complimentary/ComplimentaryAccounts.php'),'Account complimentary funding must be implemented');
 // Native checkout, invoice observers and retained financial locks require the real Paymenter fixture.
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/commerce.php';
@@ -11,7 +11,10 @@ require_once __DIR__.'/Support/money-receipt.php';
 use App\Models\{Invoice,InvoiceTransaction,Role,Service};
 use Illuminate\Support\Facades\{DB,Event,Queue};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts, CartAdmission, InvoiceBinding, HolderPricing};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
+use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\InvoiceBinding;
+use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
@@ -51,7 +54,7 @@ expect($pending->order['complimentary']??false,'Pending registration retains its
 $notice=Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::notice($pending);
 expect(str_contains($notice['text']??'','Complimentary.'),'Pending registration notice states complimentary even while choosing nameservers');
 same($pending->actions['setup'],$notice['action']['url'],'Complimentary notice preserves the pending setup action');
-$summary=(new Paymenter\Extensions\Servers\Domains\Services\DomainSummaries)->one($user,$d->id,$clock->now()->getTimestamp());
+$summary=(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries)->one($user,$d->id,$clock->now()->getTimestamp());
 $expires=Paymenter\Extensions\Servers\Domains\Presentation\DomainListRow::expires($summary);
 expect(str_contains($expires['cause']??'','Complimentary.'),'Pending list expiry states the same complimentary funding');
 $proof=fn()=>DB::transaction(function()use($op,$d){$f=InvoiceFunding::lock($op->invoice_id);return $f->requireInitial($op->fresh(),$d->fresh());});
@@ -61,28 +64,28 @@ same(1,$d->operations()->count(),'Repeated invoice events cannot create another 
 ComplimentaryAccounts::set($user->id,$staff,false,'Gift ended',$clock);
 same('standard',$d->fresh()->price_mode,'Switch off restores future standard terms');same('complimentary',$proof()['basis'],'An issued term retains its funding after switch off');
 // The real native claim and preflight accept the frozen account grant at zero, after switch-off.
-$claims=new \Paymenter\Extensions\Servers\Domains\Services\OperationClaims($bindings,$clock,$caps);
+$claims=new \Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims($bindings,$clock,$caps);
 $claim=$claims->claim($op->id);expect($claim!==null,'Complimentary acquisition receives the existing guarded claim');
 [$claimed,$held,$binding]=$claim;
 $registry=new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $registry->register('enom',['token'],new class implements \Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier {
     public function verify(\Paymenter\Extensions\Servers\Domains\Data\Environment $environment,array $credentials):string{return $credentials['token'];}
 },function($b)use($op,$clock){
-    $query=\Paymenter\Extensions\Servers\Domains\Services\OperationClaims::query($op,$op->domain);
+    $query=\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims::query($op,$op->domain);
     $quote=new \Paymenter\Extensions\Servers\Domains\Data\QuoteEvidence($query,new \Paymenter\Extensions\Servers\Domains\Data\Money('6.00','USD'),\Paymenter\Extensions\Servers\Domains\Data\CostUnit::TermTotal,'synthetic',$clock->now(),$clock->now()->modify('+120 seconds'));
     return new \Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar($b,new \Paymenter\Extensions\Servers\Domains\Data\Capabilities($b,[]),new \Paymenter\Extensions\Servers\Domains\Data\DriverResult($b,\Paymenter\Extensions\Servers\Domains\Data\Disposition::Accepted,\Paymenter\Extensions\Servers\Domains\Data\SendState::Sent,\Paymenter\Extensions\Servers\Domains\Data\ResultReason::Acknowledged,new \Paymenter\Extensions\Servers\Domains\Data\Evidence(quote:$quote,balance:new \Paymenter\Extensions\Servers\Domains\Data\Money('100.00','USD'),available:true,premium:false)));
 });
-$features=new \Paymenter\Extensions\Servers\Domains\Services\WriteFeatures(registration:true);
-$accepted=new \Paymenter\Extensions\Servers\Domains\Services\WriteAcceptance($binding,true,true,25,catalogue:$caps);
-$preflight=new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight(new \Paymenter\Extensions\Servers\Domains\Services\AccountBindings($registry),$features,$accepted);
+$features=new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures(registration:true);
+$accepted=new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteAcceptance($binding,true,true,25,catalogue:$caps);
+$preflight=new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight(new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings($registry),$features,$accepted);
 $context=new \Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background,$clock->now()->modify('+300 seconds'),new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(10),$clock);
 $ready=$preflight->inspect($claimed,$held,$context);$sealed=$claims->seal($claimed,$ready,$clock->now(),$preflight);
 expect($sealed!==null,'Complimentary registration seals through existing registrar safeguards');same('complimentary',$sealed->acquisitionAttempt()->sealFunding()['basis'],'The invoice did not supply a second payment basis');
 same([true,false,$staff->id],[$op->fresh()->policy['account_complimentary']['enabled'],ComplimentaryAccounts::current($user->id)['enabled'], $op->fresh()->policy['account_complimentary']['actor']], 'Issued grant keeps the original authorization after switch-off');
 // A payment on the gift registration's zero receipt is recorded, the receipt stays paid, and the money returns once as
 // account credit: after commit, or through the sweep when that handler was missed.
-$refundsClass=\Paymenter\Extensions\Servers\Domains\Services\Refunds::class;
-$cash=static fn()=>\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)(App\Models\Credit::where('user_id',$user->id)->where('currency_code','USD')->value('amount')??'0.00'));$before=$cash();
+$refundsClass=\Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds::class;
+$cash=static fn()=>\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor((string)(App\Models\Credit::where('user_id',$user->id)->where('currency_code','USD')->value('amount')??'0.00'));$before=$cash();
 $history=fn()=>$gift->transactions()->orderBy('id')->get()->map->getRawOriginal()->all();
 $payment=DB::transaction(fn()=>App\Helpers\ExtensionHelper::addPayment($gift->fresh(),null,'1.00','0.00','gift-late')->fresh()->getRawOriginal());
 $return=MoneyReceiptGateway::signedCredit($op,'late:0',[$payment['id']=>100])->getRawOriginal();

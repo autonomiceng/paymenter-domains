@@ -5,12 +5,13 @@ require __DIR__.'/Support/renewal-execution.php';
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, PricingRule, RegistrarAnswers};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
-use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{OperationReconciliation, RegistrarAnswers};
 app()->instance(Clock::class, $clock);
 $staff = commerceUser();
 $staff->update(['role_id' => App\Models\Role::create(['name' => 'Renewal proof observed', 'permissions' => [
@@ -65,7 +66,7 @@ $deferred = [$atReply, $contend, renewalRead($fresh) !== null,
 
 // The deferred check ended its claim once its read and proof were saved. The next check (a lagging read) counts the last poll.
 $state->after = '2027-10-18'; $state->duringCommand = null; $clock->instant = $clock->now()->modify('+1 hour');
-same('renewal_completion',\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($op->fresh(),$clock->now(),true,true),'The next operation scan selects the deferred check');
+same('renewal_completion',\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates::handler($op->fresh(),$clock->now(),true,true),'The next operation scan selects the deferred check');
 $calls = count($state->calls); $check($op, $completion); $fresh = $op->fresh();
 $takeover = [count($state->calls) > $calls, $polls($op), renewalRead($fresh) !== null];
 $taken = [$record($op), $credit() - $before, $op->fresh()->state, $state->writes - $writes];

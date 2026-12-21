@@ -6,10 +6,11 @@ require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::c
 
 use App\Models\{Credit, Gateway, Invoice, InvoiceTransaction};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, PricingRule, Refunds};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
-use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundPayment, Refunds};
 
 $refunds = new Refunds($clock); $failures = [];
 $check = static function(bool $ok, string $message) use (&$failures): void {

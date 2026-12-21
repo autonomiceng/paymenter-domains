@@ -7,12 +7,11 @@ use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Locked;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\DnsTemplateActions;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\DnsTemplateActions;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Partial,Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailPage,Section};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Plain,Reader,State};
-use Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault;
-use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites as Writes;
+use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsTemplateWrites as Writes, SiteDnsDefault};
 
 class EditConfiguration extends RecordDetailPage
 {

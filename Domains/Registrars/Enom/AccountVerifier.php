@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier as Verifier;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Client, Environment as WireEnvironment, ReadCommand, Transport};
-use Paymenter\Extensions\Servers\Domains\Services\IdentityRefused;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\IdentityRefused;
 /** GetBalance authentication confirmed against the Enom reseller test environment, 2026-10.
  * Success does not echo UID: proof is authentication of this exact submitted UID/token pair.
  */

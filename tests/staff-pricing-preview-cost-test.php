@@ -9,7 +9,7 @@ require __DIR__.'/Support/offer-commerce.php';
 use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewTld;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting,Context,Edit,Intent,OfferState,Projection,Query,StaffCatalogue,StaffCommands,Writer};
 use Paymenter\Extensions\Servers\Domains\Models\Price;
@@ -18,7 +18,7 @@ extract(offerCommerceFixture());staffSalesFixture();tldPanel();pinStaffClock($no
 $actor=staffUser(array_keys(Staff::permissions()));Auth::setUser($actor);
 $source=new StaffCatalogue($ports,$clock,readable:static fn()=>true);$t=$tlds[0]->fresh();
 
-$rule=Paymenter\Extensions\Servers\Domains\Services\PricingRule::validate(['mode'=>'markup_percent','markup'=>'25','round_up'=>'ending_99']);
+$rule=\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::validate(['mode'=>'markup_percent','markup'=>'25','round_up'=>'ending_99']);
 $query=new Query($binding,['com'],'register');
 $revision=$ports->readOffers($query,Context::Staff)[0]->revision;
 $ports->apply(Edit::override($binding,'com',new Intent(sell:true,longest:3,transfers:false)),$revision);
@@ -37,7 +37,7 @@ same('$8.99',$amount('Transfer, 1 year'),'Show the calculated price with transfe
 same('$29.97',$amount('Register, 3 years'),'Show the calculated price when the exact term cost is stale');
 same('$7.99',$amount('Register, 1 year'),'Show the price that saving will publish for the fresh term');
 
-$fixed=Paymenter\Extensions\Servers\Domains\Services\PricingRule::validate([
+$fixed=\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::validate([
     'mode'=>'fixed','round_up'=>'none','fixed'=>['register'=>'5','renew'=>'10','transfer'=>'5'],
 ]);
 $held=collect($source->preview($t->fresh(),$fixed))->firstWhere('action','transfer');

@@ -7,18 +7,27 @@ require_once __DIR__.'/Support/stored-waits.php';
 $unpaidNativeOrders=true;require __DIR__.'/Support/runtime-native-holdings.php';$nativeSuccessful=false;require __DIR__.'/Support/reminder-mail.php';require __DIR__.'/Support/FakeWriter.php';
 require_once __DIR__.'/Support/offline-acquisition.php';
 use Illuminate\Support\Facades\{DB,Mail,Queue};
-use Paymenter\Extensions\Servers\Domains\Services\{Runtime, RuntimeWork, RuntimePorts, OperationClaims, DomainOperations, WriteFeatures, AccountBindings, DomainBilling};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{Runtime, RuntimePorts};
+use Paymenter\Extensions\Servers\Domains\Operations\DispatchReadiness;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\DomainOperations;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalAcceptance};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Data\{Capabilities,Capability,Support,DispatchReadiness,RequestContext,RequestOrigin,RequestBudget,Money,DriverResult,Disposition,SendState,ResultReason,Evidence,RegistrationEvidence,DateEvidence,ExpiryPrecision,DomainSnapshot,OrderEvidence};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    Capabilities, Capability, DateEvidence, Disposition, DomainSnapshot, DriverResult, Evidence, ExpiryPrecision,
+    Money, OrderEvidence, RegistrationEvidence, RequestBudget, RequestContext, RequestOrigin, ResultReason,
+    SendState, Support,
+};
 use Paymenter\Extensions\Servers\Domains\Contracts\{OperationPreflight,AccountVerifier};
 use Paymenter\Extensions\Servers\Domains\Tests\{FakeRegistrar,FakeWriter};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RenewalWriter;
@@ -34,7 +43,7 @@ $limit::admit(\Paymenter\Extensions\Servers\Domains\Data\Environment::Test,'fixt
 Illuminate\Support\Facades\Cache::flush();
 same(1,$limit::usage('fixture-flush-uid')['day'],'Ordinary cache flush keeps the TEST send allowance');
 foreach(Domain::orderBy('id')->get() as $i=>$d){
-    $clock->instant=$now;activeCommerceFacts($clock->now(),$clock->now()->modify('+1 day'),$offerPorts);$a=Account::where('server_id',$d->server_id)->sole();$b=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($a);$op=$d->operations()->sole();
+    $clock->instant=$now;activeCommerceFacts($clock->now(),$clock->now()->modify('+1 day'),$offerPorts);$a=Account::where('server_id',$d->server_id)->sole();$b=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($a);$op=$d->operations()->sole();
     StoredWait::unpaid($op,'pending')->check('Native checkout leaves the order waiting for payment');
     $registry=new RegistrarRegistry;$verify=new class implements AccountVerifier {public function verify($e,array $c):string{return $c['token'];}};
     $query=OperationClaims::query($op,$d);$expiry=new DateEvidence('2027-10-18',ExpiryPrecision::Date,'synthetic');
@@ -46,12 +55,12 @@ foreach(Domain::orderBy('id')->get() as $i=>$d){
     $protocolClass='Paymenter\\Extensions\\Servers\\Domains\\Registrars\\'.($b->registrarKey==='enom'?'Enom':'NameSilo').'\\Management';$protocol=new $protocolClass($b,static fn()=>throw new LogicException('No management transport in lifecycle acceptance'));
     $noExchange=static fn()=>throw new LogicException('No acquisition exchange in reconciliation fixture');
     $profiles=$b->registrarKey==='namesilo'?offlineRegistrationProfiles($b,$claims,$clock,$noExchange):null;
-    $writeAccept=new \Paymenter\Extensions\Servers\Domains\Services\WriteAcceptance($b,true,true,25,$profiles,catalogue: $GLOBALS['caps']??null);
+    $writeAccept=new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteAcceptance($b,true,true,25,$profiles,catalogue: $GLOBALS['caps']??null);
     $namespace='Paymenter\\Extensions\\Servers\\Domains\\Registrars\\'.($b->registrarKey==='enom'?'Enom':'NameSilo').'\\';
     $registration=$b->registrarKey==='enom'?new ($namespace.'Registration')($b,$noExchange):new ($namespace.'Registration')($b,$profiles,$noExchange);
     $transfer=$b->registrarKey==='enom'?new ($namespace.'Transfer')($b,$noExchange):new ($namespace.'Transfer')($b,$profiles,$noExchange);
-    $composition=\Paymenter\Extensions\Servers\Domains\Services\RuntimeComposition::make($b,$bindings,$clock,$features,$writeAccept,$accept,
-        new \Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck(new \Paymenter\Extensions\Servers\Domains\Services\Rdap($noExchange)),
+    $composition=\Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimeComposition::make($b,$bindings,$clock,$features,$writeAccept,$accept,
+        new \Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck(new \Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap($noExchange)),
         $registration,$transfer,$noExchange,$protocol,true,$profiles);
     $composition['reconciliation']=$reconcile;
     $ports->register($b->fingerprint,fn()=>$composition);expect($ports->accepted($a),'Complete synthetic composition accepted');same($composition['management'],Runtime::management($d,null),'Owner actions use accepted current engine');
@@ -61,8 +70,8 @@ foreach(Domain::orderBy('id')->get() as $i=>$d){
     if($b->registrarKey==='namesilo'){
         // Each Orders prerequisite has its own words, on the Off row and in the refusal toast. Staff read the row.
         $priorUser=Illuminate\Support\Facades\Auth::user();Illuminate\Support\Facades\Auth::setUser($staff);
-        $ordersStep=static fn()=>array_column(\Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::setup($a->fresh(),['label'=>'Active','reason'=>null]),null,'label')['Orders']['cause'];
-        $ordersToast=static fn()=>\Paymenter\Extensions\Servers\Domains\Admin\Support\SettingsActions::refusal(new DomainException('Runtime acceptance and shared workers are required.'),'processing',[],(int)$a->server_id);
+        $ordersStep=static fn()=>array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup($a->fresh(),['label'=>'Active','reason'=>null]),null,'label')['Orders']['cause'];
+        $ordersToast=static fn()=>\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::refusal(new DomainException('Runtime acceptance and shared workers are required.'),'processing',[],(int)$a->server_id);
         foreach([[['cache.default'=>'array'],'Use a shared cache (database, Redis or Memcached), then try Orders again.'],
             [['cache.limiter'=>'array'],'Use a shared cache (database, Redis or Memcached), then try Orders again.'],
             [['session.driver'=>'array'],'Use shared sessions (database, Redis or Memcached), then try Orders again.'],
@@ -135,8 +144,8 @@ foreach(Domain::orderBy('id')->get() as $i=>$d){
 }
 same($mailPairs[0],$mailPairs[1],'Actual installed holder planners produce identical normalized renewal/expired emails');
 Queue::fake();$clock->instant=$now;
-$balances=app(\Paymenter\Extensions\Servers\Domains\Services\RegistrarBalances::class);$balanceOrder=[];
-app()->instance(\Paymenter\Extensions\Servers\Domains\Services\RegistrarBalances::class,new class($balanceOrder) {
+$balances=app(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\RegistrarBalances::class);$balanceOrder=[];
+app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\RegistrarBalances::class,new class($balanceOrder) {
     public function __construct(private array &$seen){}
     public function daily($account): void {
         Queue::assertNotPushed(\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class);
@@ -148,17 +157,17 @@ try{
     app(RuntimeWork::class)->tick();same(2,count(array_unique($balanceOrder)),'A failed first balance does not block the next account');
     app(RuntimeWork::class)->tick();same(2,count($balanceOrder),'No early repeated balance visit');
     $clock->instant=$now->modify('+61 seconds');app(RuntimeWork::class)->tick();same(4,count($balanceOrder),'Both due accounts get another visit');
-}finally{app()->instance(\Paymenter\Extensions\Servers\Domains\Services\RegistrarBalances::class,$balances);}
+}finally{app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\RegistrarBalances::class,$balances);}
 // Event-suppressed maintenance has no deleted event; the existing durable cursor detects its orphan.
 $orphan=Domain::create(['user_id'=>$user->id,'service_id'=>987654,'domain'=>'sweep-orphan-placeholder.com','sld'=>'sweep-orphan-placeholder','tld'=>'com',
     'server_id'=>$tlds[0]->server_id,'registrar_key'=>'enom','account_fingerprint'=>$tlds[0]->account_fingerprint,'status'=>'registration_pending']);
 $clock->instant=$now->modify('+122 seconds');app(RuntimeWork::class)->tick();
 expect(DB::table('domains_obligation_alerts')->where('domain_id',$orphan->id)->where('code','native_identity_missing')->whereNull('resolved_at')->exists(),'Durable turn records missed deletion discrepancy');
-$clock->instant=$now->modify('+2 hours');$b=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id',$tlds[0]->server_id)->sole());$limiter=app(\Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class);
+$clock->instant=$now->modify('+2 hours');$b=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id',$tlds[0]->server_id)->sole());$limiter=app(\Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class);
 for($n=0;$n<48;$n++){$token=$limiter->acquire($b,RequestOrigin::Background);$limiter->release($b,RequestOrigin::Background,$token);}
-try{$limiter->acquire($b,RequestOrigin::Background);expect(false,'Background headroom enforced');}catch(\Paymenter\Extensions\Servers\Domains\Services\ReadDeferred){}
+try{$limiter->acquire($b,RequestOrigin::Background);expect(false,'Background headroom enforced');}catch(\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred){}
 for($n=0;$n<12;$n++){$token=$limiter->acquire($b,RequestOrigin::Interactive);$limiter->release($b,RequestOrigin::Interactive,$token);}
-try{$limiter->acquire($b,RequestOrigin::Interactive);expect(false,'Shared ceiling enforced');}catch(\Paymenter\Extensions\Servers\Domains\Services\ReadDeferred){}
+try{$limiter->acquire($b,RequestOrigin::Interactive);expect(false,'Shared ceiling enforced');}catch(\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred){}
 // The existing domain cursor cancels both manual and scheduled debts, even when renewal is Off.
 foreach($expiryDebts as [$holding,$debt]){$holding->update(['renewal_policy'=>[...($holding->renewal_policy??[]),'owner_auto_renew'=>false]]);}
 // The same sweep closes an early renewal nobody paid. Its billing window here opens after this tick.
@@ -186,7 +195,7 @@ for($i=0;$i<7;$i++){fixtureAccount((int)App\Models\Server::max('id')+1,'enom','f
 $events=[];$probePorts=new RuntimePorts;$probePorts->registerInitialManagedRecordObservations(static function($kind='holding')use(&$events,$clock):void {
     $events[]=$kind;$clock->instant=$clock->now()->modify($kind==='holding'?'+531 seconds':'+756 seconds');
 });
-app()->instance(\Paymenter\Extensions\Servers\Domains\Services\RegistrarBalances::class,new class($events) {
+app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\RegistrarBalances::class,new class($events) {
     public function __construct(private array &$events){}
     public function daily($a):void{$this->events[]=(int)$a->server_id;}
 });
@@ -197,5 +206,5 @@ try{
         $all=[...$all,...$events];
     }
     expect(in_array('holding',$all,true)&&in_array('offer',$all,true)&&count(array_unique(array_filter($all,'is_int')))===9,'Interrupted turns reach both slow producers and all nine actual accounts');
-}finally{app()->instance(\Paymenter\Extensions\Servers\Domains\Services\RegistrarBalances::class,$balances);}
+}finally{app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\RegistrarBalances::class,$balances);}
 echo "Installed activation, original-order reconciliation, paired renewal/expired notices and durable worker rotation passed.\n";$nativeSuccessful=true;

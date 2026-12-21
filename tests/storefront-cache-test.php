@@ -34,7 +34,7 @@ same($healthy,$storefront->endings(),'Next display rechecks repaired native pric
 $root=Cache::getFacadeRoot();$committed=false;Cache::swap(new class(new Illuminate\Cache\ArrayStore) extends Illuminate\Cache\Repository {
     public function forever($key,$value){throw new RuntimeException('Synthetic cache outage');}
 });
-try{DB::transaction(function()use(&$committed){\Paymenter\Extensions\Servers\Domains\Services\StorefrontCatalogueCache::invalidateAfterCommit();DB::afterCommit(static function()use(&$committed){$committed=true;});});}finally{Cache::swap($root);}
+try{DB::transaction(function()use(&$committed){\Paymenter\Extensions\Servers\Domains\Storefront\StorefrontCatalogueCache::invalidateAfterCommit();DB::afterCommit(static function()use(&$committed){$committed=true;});});}finally{Cache::swap($root);}
 same(true,$committed,'Display invalidation outage cannot suppress other committed callbacks');
 same(0,App\Models\Invoice::count(),'Display cache never creates debt');same(0,App\Models\Service::count(),'Display cache never creates services');
 $nativeSuccessful=true;echo "Active storefront cache: ok\n";

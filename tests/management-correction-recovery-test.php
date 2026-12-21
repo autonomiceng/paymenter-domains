@@ -4,8 +4,8 @@ declare(strict_types=1);
 $fixtureRegistrars=['enom'];
 require __DIR__.'/Support/management.php';
 use Illuminate\Support\Facades\{Cache,DB};
-use Paymenter\Extensions\Servers\Domains\Services\{CorrectionWork, EnomTestManagement, WriteFeatures};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{EnomTestManagement, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{CorrectionWork, DomainManagement};
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.management'=>true]);

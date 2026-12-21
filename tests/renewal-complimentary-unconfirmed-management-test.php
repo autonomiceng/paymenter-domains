@@ -5,7 +5,8 @@ require __DIR__.'/Support/management.php';
 use App\Models\Role;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\Money;
-use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence, RenewalFunding};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence;
+use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFunding;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 

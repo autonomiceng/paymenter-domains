@@ -9,12 +9,15 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Illuminate\Support\Facades\{Cache, Crypt, DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, FeedObserved, OfferState, Query, TermSupport};
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, CostUnit, Environment, HistoryAcceptance, Money};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, CostUnit, Environment, Money};
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\CapturedChargeReview;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDispatch;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, HistoryAcceptances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalCompletion;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CapturedChargeReview, HistoryAcceptances, RuntimeDispatch};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
@@ -27,13 +30,13 @@ staffPanel();
 
 $review = static function ($d) use ($ports, $clock): void {
     $t = Tld::where('server_id', $d->server_id)->where('tld', 'com')->sole();
-    $b = \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $d->server_id)->sole());
+    $b = \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $d->server_id)->sole());
     $q = new Query($b, ['com'], 'renew');
     $ports->apply(new FeedObserved($b, 'com', [new Cost('renew', 2, true, '16.0000', CostUnit::TermTotal,
         'enom_bulk_bucket_2', $clock->now(), $clock->now()->modify('+30 days'))]), $ports->readOffers($q, Context::Staff)[0]->revision);
     $choices = $GLOBALS['billing']->renewalChoices($d);
     same([1, 2], $choices['terms'], 'Normal owner panel offers reviewed Enom TEST two-year renewal');
-    same(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::total($choices['next_annual'], 2), $choices['lines'][2]['total'], 'Panel charges twice annual sell price');
+    same(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::total($choices['next_annual'], 2), $choices['lines'][2]['total'], 'Panel charges twice annual sell price');
 };
 
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.renewal'=>true]);
@@ -101,7 +104,7 @@ foreach ($capturedCase === 'captured' ? $chargeCases : [] as $case => [$limit, $
             $page = Livewire::actingAs($staff)->test(ViewOperation::class, ['record' => $op->id]);
             $page->assertActionVisible('resume_reads')->callAction('resume_reads')->assertNotified('Status checks restarted');
             same($calls, count($state->calls), 'Audited action makes no inline provider request');
-            same('recheck', \Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($op->fresh())['action'] ?? null,
+            same('recheck', \Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op->fresh())['action'] ?? null,
                 'A queued audited read offers Check status');
             Livewire::actingAs($staff)->test(ViewOperation::class, ['record' => $op->id])
                 ->assertActionVisible('recheck')->assertActionHidden('resume_reads');
@@ -286,14 +289,14 @@ if ($capturedCase === 'history') {
 $cases['current-history'] = static function () use ($bindings, $clock, $makeRenewal, $cycles, $review, $staff, $state,
     $compose, $renewBindings, $renewalRuntime, $accept): void {
 // Accepted renewal history can prove a captured charge after a lost reply. Eligibility and approval accept it alike, with no other send.
-app()->instance(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class,$bindings);config(['domains.enom_identity.environment'=>null]);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class,$bindings);config(['domains.enom_identity.environment'=>null]);
 [$seed,$d,$b]=$makeRenewal(placeholderComFixtureName('captured-history-placeholder.com'),false);$cycles->retireUnpaid($seed->id);
 $clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');$review($d);$op=$cycles->complimentary($d->id,$staff,2,new Money('20.00','USD'),'staff_reviewed');
 $state->years=2;$state->after='2029-10-18';$state->expiry='10/18/2027 5:00:00 AM';$state->charge='16.01';$state->fail=null;$clock->instant=new DateTimeImmutable('2027-10-18T11:59:00Z');Cache::flush();config(['domains.enom_identity.environment'=>'test']);
 [$engine,$writer,$completion]=$compose($b);$state->lost=true;same('uncertain',$engine->run($op->id,$writer)->state,'Lost two-year reply');$state->lost=false;$writes=$state->writes;
 $accept($b);
 $clock->instant=$clock->now()->modify('+10 minutes');$state->expiry='2029-10-18';
-app()->instance(\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalCompletion::class,$completion);app()->instance(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class,$renewBindings);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalCompletion::class,$completion);app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class,$renewBindings);
 $held=$completion->run($op->id);same(['actual_charge_changed','accepted_history'],[$held->safe_code,renewalAttempt($held)->readProof()['source']??null],'Accepted history proves the captured charge');
 $rawProof=[renewalRecord($held),$held->getRawOriginal('cost')];$work=$renewalRuntime($b,$engine,$writer,$completion);
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->callAction('resume_reads');(new \Paymenter\Extensions\Servers\Domains\Jobs\RunOperation($op->id))->handle($work);
@@ -312,26 +315,26 @@ expect($d->fresh()->renewal_policy['automatic_spend_paused'],'History approval k
 $cases['expired-history'] = static function () use ($bindings, $clock, $makeRenewal, $cycles, $review, $staff, $state,
     $compose, $renewBindings, $renewalRuntime, $accept): void {
 // History that stops covering the attempt cannot approve, even from an open dialog, and an audited read after that is used up as unavailable.
-$clockBefore=$clock->instant;app()->instance(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class,$bindings);config(['domains.enom_identity.environment'=>null]);
+$clockBefore=$clock->instant;app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class,$bindings);config(['domains.enom_identity.environment'=>null]);
 [$seed,$d,$b]=$makeRenewal(placeholderComFixtureName('captured-history-expired-placeholder.com'),false);$cycles->retireUnpaid($seed->id);
 $clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');$review($d);$op=$cycles->complimentary($d->id,$staff,2,new Money('20.00','USD'),'staff_reviewed');
 $state->years=2;$state->after='2029-10-18';$state->expiry='10/18/2027 5:00:00 AM';$state->charge='16.01';$state->fail=null;$clock->instant=new DateTimeImmutable('2027-10-18T11:59:00Z');Cache::flush();config(['domains.enom_identity.environment'=>'test']);
 [$engine,$writer,$completion]=$compose($b);$state->lost=true;same('uncertain',$engine->run($op->id,$writer)->state,'Lost two-year reply before history expires');$state->lost=false;$writes=$state->writes;$accept($b);
 $clock->instant=$clock->now()->modify('+10 minutes');$state->expiry='2029-10-18';
-app()->instance(\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalCompletion::class,$completion);app()->instance(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class,$renewBindings);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalCompletion::class,$completion);app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class,$renewBindings);
 $held=$completion->run($op->id);same('accepted_history',renewalAttempt($held)->readProof()['source']??null,'Current history proves the captured charge');
 $rawProof=[renewalRecord($held),$held->getRawOriginal('cost')];$work=$renewalRuntime($b,$engine,$writer,$completion);
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->callAction('resume_reads');(new \Paymenter\Extensions\Servers\Domains\Jobs\RunOperation($op->id))->handle($work);
 $dialog=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->assertActionVisible('approve_charge')->mountAction('approve_charge')->setActionData(['reason'=>'Approve before history expires']);
 $clock->instant=$clock->now()->modify('+9 days');$before=[$op->fresh()->getRawOriginal(),$d->fresh()->getRawOriginal()];
-expect(!\Paymenter\Extensions\Servers\Domains\Services\CapturedChargeReview::approvable($op->fresh()),'Expired history is not approvable');
+expect(!\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\CapturedChargeReview::approvable($op->fresh()),'Expired history is not approvable');
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->assertActionHidden('approve_charge');
 $dialog->callMountedAction();same($before,[$op->fresh()->getRawOriginal(),$d->fresh()->getRawOriginal()],'History that expires while the dialog is open cannot approve');
 $observed=count($op->fresh()->policy['captured_charge_observations']);$reads=count($op->fresh()->policy['captured_charge_reads']);
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->callAction('resume_reads');$calls=count($state->calls);(new \Paymenter\Extensions\Servers\Domains\Jobs\RunOperation($op->id))->handle($work);
 $fresh=$op->fresh();same([$reads+1,$observed+1,null],[count($fresh->policy['captured_charge_reads']),count($fresh->policy['captured_charge_observations']),collect($fresh->policy['captured_charge_observations'])->last()['proof']],'The audited read after expiry is retained as unavailable');
 same($calls,count($state->calls),'Expired history makes no registrar read');$calls=count($state->calls);$completion->run($op->id);same([$calls,$observed+1],[count($state->calls),count($op->fresh()->policy['captured_charge_observations'])],'The used read is not taken again');
-$notice=\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($op->fresh());
+$notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op->fresh());
 same(null,$notice['action']??null,'Expired history offers no read that cannot settle the charge');
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->assertSeeText($notice['title']);
 same([$rawProof,'uncertain',true],[[renewalRecord($fresh),$fresh->getRawOriginal('cost')],$fresh->state,$d->fresh()->renewal_policy['automatic_spend_paused']],'Expired history keeps the frozen proof, cost, hold and spending pause');
@@ -344,7 +347,7 @@ if ($cases) {
 
 if($capturedCase==='controls'){
 // Ordinary exact-charge paid completion still uses its frozen two-year total and no staff approval.
-app()->instance(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class,$bindings);config(['domains.enom_identity.environment'=>null]);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class,$bindings);config(['domains.enom_identity.environment'=>null]);
 [$paid,$d,$b,$invoice]=$makeRenewal(placeholderComFixtureName('captured-paid-control-placeholder.com'),true,2,beforeBill:$review);
 config(['domains.enom_identity.environment'=>'test']);[$engine,$writer,$completion]=$compose($b);$state->years=2;$state->after='2029-10-18';$state->charge='16.00';same('pending',$engine->run($paid->id,$writer)->state,'Paid exact two-year send');$state->expiry='2029-10-18';
 $done=$completion->run($paid->id);same(['succeeded',2,'2029-10-18'],[$done->state,$state->lastWrite[1]['NumYears'],$d->fresh()->provider_expires_at->format('Y-m-d')],'Exact paid charge completes the real native invoice');same($paid->amount,$invoice->items()->sole()->price,'Original retail total stays frozen');
@@ -354,13 +357,13 @@ $comp=$cycles->complimentary($d->id,$staff,2,new Money('16.00','USD'),'staff_rev
 config(['domains.enom_identity.environment'=>'test']);[$engine,$writer,$completion]=$compose($b);$state->years=2;$state->after='2029-10-18';$state->charge='16.00';same('pending',$engine->run($comp->id,$writer)->state,'Complimentary exact two-year send');$state->expiry='2029-10-18';
 same(['succeeded','2029-10-18','0.00'],[$completion->run($comp->id)->state,$d->fresh()->provider_expires_at->format('Y-m-d'),$comp->amount],'Exact complimentary charge completes without the approval action');
 // A lost renewal reply whose order history becomes readable during the read counts that read once.
-app()->instance(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class,$bindings);config(['domains.enom_identity.environment'=>null]);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class,$bindings);config(['domains.enom_identity.environment'=>null]);
 [$lagged,$d,$b]=$makeRenewal(placeholderComFixtureName('history-lag-renewal-placeholder.com'));
 config(['domains.enom_identity.environment'=>'test']);[$engine,$writer,$completion]=$compose($b);$clock->instant=new DateTimeImmutable('2027-10-18T11:59:00Z');
 $state->lost=true;same('uncertain',$engine->run($lagged->id,$writer)->state,'Lost one-year renewal reply');$state->lost=false;$state->after='2027-10-18';$state->calls=[];
 HistoryAcceptances::save(new HistoryAcceptance($b,'America/Los_Angeles',600,9*86400,'enom_renewal_v1'));
-app()->instance(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class,$renewBindings);
-$ready=\Paymenter\Extensions\Servers\Domains\Services\ReconciliationEvidence::attempt($lagged->fresh(),$d->fresh(),$b)->windowEnd->modify('+600 seconds');
+app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class,$renewBindings);
+$ready=\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence::attempt($lagged->fresh(),$d->fresh(),$b)->windowEnd->modify('+600 seconds');
 $clock->instant=$ready->modify('-5 seconds');$state->during=static function()use($clock,$ready):void{$clock->instant=$ready;};
 $completion->run($lagged->id);$state->during=null;
 expect(in_array(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand::Orders,$state->calls,true),'The renewal read reaches the order history');

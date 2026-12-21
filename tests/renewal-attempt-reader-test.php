@@ -7,12 +7,15 @@ require __DIR__.'/native-app.php';
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\SupportDetails;
-use Paymenter\Extensions\Servers\Domains\Data\{ExecutionRecord, Money, SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{Money, SendState};
+use Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema;
+use Paymenter\Extensions\Servers\Domains\Operations\ExecutionRecord;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteMoney;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationSchema, OperationWriter, SealTerms, StepKey, WireOutcome};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
-use Paymenter\Extensions\Servers\Domains\Services\{FoundationSchema, RegistrarCheck, WriteMoney};
 
 // The renewal reader returns the facts of the sealed attempt and evidence rows in the shapes their writers save.
 FoundationSchema::install();

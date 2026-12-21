@@ -4,8 +4,6 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
 
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\SaleSelection;
-use Paymenter\Extensions\Servers\Domains\Services\CheckoutCheckExpired;
 
 /** A cart may reuse its own recent observation only after rechecking the published offer. */
 final class EligibilityReceipt

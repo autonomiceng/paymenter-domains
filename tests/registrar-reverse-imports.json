@@ -1,34 +1,18 @@
 {
- "Admin/Pages/RegistrarAccount.php": [
-  "Services\\EnomLiveActivation"
+ "Admin/Actions/LiveActivationAction.php": [
+  "Registrars\\Accounts\\EnomLiveActivation"
  ],
- "Admin/Support/AccountChecklist.php": [
-  "Registrars\\Enom\\Accounts\\EnomLateRenewal",
-  "Registrars\\Enom\\Accounts\\EnomTestRenewal",
-  "Registrars\\Enom\\Accounts\\EnomTestTransfer",
-  "Registrars\\NameSilo\\Accounts\\NameSiloSandbox",
-  "Services\\EnomLiveActivation"
- ],
- "Admin/Support/LiveActivationAction.php": [
-  "Services\\EnomLiveActivation"
- ],
- "Admin/Support/OperationActions.php": [
+ "Admin/Actions/OperationActions.php": [
   "Registrars\\Enom\\Accounts\\EnomTestRegistration"
  ],
- "Admin/Support/RegistrarFacts.php": [
-  "Registrars\\Enom\\Accounts\\ApiCallLimits",
-  "Registrars\\Enom\\Accounts\\EnomLive",
-  "Registrars\\Enom\\Accounts\\EnomTestSendLimit",
-  "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
- ],
- "Admin/Support/RequestFacts.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestRegistration"
- ],
- "Admin/Support/SettingsActions.php": [
+ "Admin/Actions/SettingsActions.php": [
   "Registrars\\Enom\\Accounts\\EnomLateRenewal",
   "Registrars\\Enom\\Accounts\\EnomTestCallLimit",
   "Registrars\\Enom\\Accounts\\EnomTestSendLimit",
   "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
+ ],
+ "Admin/Pages/RegistrarAccount.php": [
+  "Registrars\\Accounts\\EnomLiveActivation"
  ],
  "Catalogue/StaffCommands.php": [
   "Registrars\\Enom\\Accounts\\ApiCallLimits"
@@ -40,16 +24,26 @@
  "Contracts/RegistrationTransport.php": [
   "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
  ],
+ "Holding/Observation/DomainObservation.php": [
+  "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
+ ],
  "Holding/Observation/HoldingObservationWork.php": [
+  "Registrars\\Accounts\\EnomTestManagement",
   "Registrars\\Enom\\Accounts\\EnomLive",
   "Registrars\\Enom\\Accounts\\EnomTestCallLimit",
   "Registrars\\Enom\\Accounts\\EnomTestRegistration",
   "Registrars\\Enom\\Accounts\\EnomTestRenewal",
-  "Registrars\\Enom\\Accounts\\EnomTestTransfer",
-  "Services\\EnomTestManagement"
+  "Registrars\\Enom\\Accounts\\EnomTestTransfer"
  ],
  "Installation/Registry.php": [
   "Registrars\\Enom\\Accounts\\EnomLiveCallSchema"
+ ],
+ "Installation/Runtime/Runtime.php": [
+  "Registrars\\Enom\\Accounts\\EnomTestTransfer"
+ ],
+ "Installation/Runtime/RuntimePorts.php": [
+  "Registrars\\Accounts\\EnomTestManagement",
+  "Registrars\\Enom\\Accounts\\EnomLive"
  ],
  "Management/Records/OwnerRecords.php": [
   "Registrars\\NameSilo\\DnsSequence"
@@ -57,15 +51,109 @@
  "Models/Account.php": [
   "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
  ],
+ "Operations/Authority/OperationClaims.php": [
+  "Registrars\\Enom\\Accounts\\EnomTestCalls"
+ ],
  "Operations/Reconciliation/OperationReconciliation.php": [
   "Registrars\\Enom\\Accounts\\EnomBillZones",
   "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
  ],
+ "Operations/Reconciliation/ReconciliationEvidence.php": [
+  "Registrars\\Enom\\Accounts\\EnomBillZones"
+ ],
+ "Operations/Work/RuntimeReason.php": [
+  "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
+ ],
+ "Operations/Work/RuntimeWork.php": [
+  "Registrars\\Enom\\Accounts\\EnomTestRegistration"
+ ],
  "Presentation/DsState.php": [
   "Registrars\\NameSilo\\DsRegistryPolicy"
  ],
+ "Registrars/Accounts/AccountBindings.php": [
+  "Registrars\\Enom\\RuntimeFactory",
+  "Registrars\\NameSilo\\Accounts\\NameSiloSandbox",
+  "Registrars\\NameSilo\\ReadRuntime"
+ ],
+ "Registrars/Accounts/BalanceReads.php": [
+  "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
+ ],
+ "Registrars/Accounts/EnomLiveActivation.php": [
+  "Registrars\\Accounts\\EnomTestManagement",
+  "Registrars\\Accounts\\NameSiloFeatureSettings",
+  "Registrars\\Enom\\Accounts\\EnomLive",
+  "Registrars\\Enom\\Accounts\\EnomLiveCalls",
+  "Registrars\\Enom\\Accounts\\EnomTestRenewal",
+  "Registrars\\Enom\\Accounts\\EnomTestTransfer",
+  "Registrars\\Enom\\ActivationEvidence",
+  "Registrars\\NameSilo\\ActivationEvidence"
+ ],
+ "Registrars/Accounts/EnomTestManagement.php": [
+  "Registrars\\Accounts\\EnomLiveActivation",
+  "Registrars\\Accounts\\NameSiloFeatureSettings",
+  "Registrars\\Enom\\Accounts\\EnomLive",
+  "Registrars\\Enom\\Api\\ManagementCommand"
+ ],
+ "Registrars/Accounts/HistoryAcceptances.php": [
+  "Registrars\\Accounts\\EnomLiveActivation",
+  "Registrars\\Enom\\TestOrderHistory",
+  "Registrars\\NameSilo\\TestOrderHistory"
+ ],
+ "Registrars/Accounts/LiveReservations.php": [
+  "Registrars\\Enom\\Accounts\\EnomLiveCallSchema"
+ ],
+ "Registrars/Accounts/LocalAccountEnrollment.php": [
+  "Registrars\\NameSilo\\AccountVerifier",
+  "Registrars\\NameSilo\\Accounts\\NameSiloSandbox",
+  "Registrars\\NameSilo\\Api\\DeadlineTransport",
+  "Registrars\\NameSilo\\Client",
+  "Registrars\\NameSilo\\CredentialAuthenticator",
+  "Registrars\\NameSilo\\Driver",
+  "Registrars\\NameSilo\\LiveRuntime",
+  "Registrars\\NameSilo\\TestRuntime"
+ ],
+ "Registrars/Accounts/NameSiloFeatureSettings.php": [
+  "Registrars\\Accounts\\EnomLiveActivation",
+  "Registrars\\NameSilo\\ActivationEvidence",
+  "Registrars\\NameSilo\\TestRuntime"
+ ],
+ "Registrars/Accounts/ProviderSendGuard.php": [
+  "Registrars\\Enom\\Accounts\\EnomTestCalls"
+ ],
+ "Registrars/Accounts/RegistrarBalances.php": [
+  "Registrars\\Enom\\Accounts\\EnomLive",
+  "Registrars\\Enom\\Accounts\\EnomTestCallLimit",
+  "Registrars\\NameSilo\\Api\\Environment"
+ ],
+ "Registration/Checkout/PayCheck.php": [
+  "Registrars\\Enom\\Accounts\\EnomTestRegistration",
+  "Registrars\\Enom\\Accounts\\EnomTestTransfer"
+ ],
  "Registration/Checkout/RegistrationPreflight.php": [
   "Registrars\\NameSilo\\Registration"
+ ],
+ "Registration/Checkout/RegistryInputs.php": [
+  "Registrars\\NameSilo\\Api\\UsNexus"
+ ],
+ "Registration/Execution/AcquisitionSetup.php": [
+  "Registrars\\Enom\\Registration",
+  "Registrars\\NameSilo\\Api\\PurchaseMapping"
+ ],
+ "Registration/Execution/DomainOperations.php": [
+  "Registrars\\Enom\\Accounts\\EnomTestCallLimit",
+  "Registrars\\Enom\\Accounts\\EnomTestCalls",
+  "Registrars\\Enom\\Accounts\\EnomTestRegistration",
+  "Registrars\\Enom\\Accounts\\EnomTestTransfer"
+ ],
+ "Registration/Execution/ProfileContactOperations.php": [
+  "Registrars\\NameSilo\\Api\\Environment"
+ ],
+ "Registration/Execution/RegistrationProfiles.php": [
+  "Registrars\\NameSilo\\Api\\ContactReadback"
+ ],
+ "Renewal/Cycle/DomainBilling.php": [
+  "Registrars\\Enom\\Accounts\\EnomLateRenewal",
+  "Registrars\\Enom\\Accounts\\EnomTestRenewal"
  ],
  "Renewal/Execution/RenewalAdmission.php": [
   "Registrars\\Enom\\Accounts\\EnomLateRenewal"
@@ -84,113 +172,6 @@
  "Renewal/Execution/RenewalStanding.php": [
   "Registrars\\Enom\\Accounts\\EnomLateRenewal"
  ],
- "Services/AccountBindings.php": [
-  "Registrars\\Enom\\RuntimeFactory",
-  "Registrars\\NameSilo\\Accounts\\NameSiloSandbox",
-  "Registrars\\NameSilo\\ReadRuntime"
- ],
- "Services/AcquisitionSetup.php": [
-  "Registrars\\Enom\\Registration",
-  "Registrars\\NameSilo\\Api\\PurchaseMapping"
- ],
- "Services/BalanceReads.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
- ],
- "Services/CartHandoffFailure.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
- ],
- "Services/DomainBilling.php": [
-  "Registrars\\Enom\\Accounts\\EnomLateRenewal",
-  "Registrars\\Enom\\Accounts\\EnomTestRenewal"
- ],
- "Services/DomainObservation.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
- ],
- "Services/DomainOperations.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestCallLimit",
-  "Registrars\\Enom\\Accounts\\EnomTestCalls",
-  "Registrars\\Enom\\Accounts\\EnomTestRegistration",
-  "Registrars\\Enom\\Accounts\\EnomTestTransfer"
- ],
- "Services/EnomLiveActivation.php": [
-  "Registrars\\Enom\\Accounts\\EnomLive",
-  "Registrars\\Enom\\Accounts\\EnomLiveCalls",
-  "Registrars\\Enom\\Accounts\\EnomTestRenewal",
-  "Registrars\\Enom\\Accounts\\EnomTestTransfer",
-  "Registrars\\Enom\\ActivationEvidence",
-  "Registrars\\NameSilo\\ActivationEvidence",
-  "Services\\EnomTestManagement",
-  "Services\\NameSiloFeatureSettings"
- ],
- "Services/EnomTestManagement.php": [
-  "Registrars\\Enom\\Accounts\\EnomLive",
-  "Registrars\\Enom\\Api\\ManagementCommand",
-  "Services\\EnomLiveActivation",
-  "Services\\NameSiloFeatureSettings"
- ],
- "Services/HistoryAcceptances.php": [
-  "Registrars\\Enom\\TestOrderHistory",
-  "Registrars\\NameSilo\\TestOrderHistory",
-  "Services\\EnomLiveActivation"
- ],
- "Services/LiveReservations.php": [
-  "Registrars\\Enom\\Accounts\\EnomLiveCallSchema"
- ],
- "Services/LocalAccountEnrollment.php": [
-  "Registrars\\NameSilo\\AccountVerifier",
-  "Registrars\\NameSilo\\Accounts\\NameSiloSandbox",
-  "Registrars\\NameSilo\\Api\\DeadlineTransport",
-  "Registrars\\NameSilo\\Client",
-  "Registrars\\NameSilo\\CredentialAuthenticator",
-  "Registrars\\NameSilo\\Driver",
-  "Registrars\\NameSilo\\LiveRuntime",
-  "Registrars\\NameSilo\\TestRuntime"
- ],
- "Services/NameSiloFeatureSettings.php": [
-  "Registrars\\NameSilo\\ActivationEvidence",
-  "Registrars\\NameSilo\\TestRuntime",
-  "Services\\EnomLiveActivation"
- ],
- "Services/OperationClaims.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestCalls"
- ],
- "Services/PayCheck.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestRegistration",
-  "Registrars\\Enom\\Accounts\\EnomTestTransfer"
- ],
- "Services/ProfileContactOperations.php": [
-  "Registrars\\NameSilo\\Api\\Environment"
- ],
- "Services/ProviderSendGuard.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestCalls"
- ],
- "Services/ReconciliationEvidence.php": [
-  "Registrars\\Enom\\Accounts\\EnomBillZones"
- ],
- "Services/RegistrarBalances.php": [
-  "Registrars\\Enom\\Accounts\\EnomLive",
-  "Registrars\\Enom\\Accounts\\EnomTestCallLimit",
-  "Registrars\\NameSilo\\Api\\Environment"
- ],
- "Services/RegistrationProfiles.php": [
-  "Registrars\\NameSilo\\Api\\ContactReadback"
- ],
- "Services/RegistryInputs.php": [
-  "Registrars\\NameSilo\\Api\\UsNexus"
- ],
- "Services/Runtime.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestTransfer"
- ],
- "Services/RuntimePorts.php": [
-  "Registrars\\Enom\\Accounts\\EnomLive",
-  "Services\\EnomTestManagement"
- ],
- "Services/RuntimeReason.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
- ],
- "Services/RuntimeWork.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestRegistration"
- ],
  "Staff/Holdings/DomainDecisions.php": [
   "Registrars\\Enom\\Accounts\\EnomTestRenewal"
  ],
@@ -199,19 +180,38 @@
   "Registrars\\Enom\\Accounts\\EnomTestRenewal",
   "Registrars\\Enom\\Accounts\\EnomTestTransfer"
  ],
- "Staff/Settings/StaffSettingsReview.php": [
-  "Registrars\\Enom\\Accounts\\ApiCallLimits",
+ "Staff/Requests/RequestFacts.php": [
+  "Registrars\\Enom\\Accounts\\EnomTestRegistration"
+ ],
+ "Staff/Settings/AccountChecklist.php": [
+  "Registrars\\Accounts\\EnomLiveActivation",
   "Registrars\\Enom\\Accounts\\EnomLateRenewal",
   "Registrars\\Enom\\Accounts\\EnomTestRenewal",
   "Registrars\\Enom\\Accounts\\EnomTestTransfer",
-  "Services\\EnomLiveActivation"
+  "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
+ ],
+ "Staff/Settings/RegistrarFacts.php": [
+  "Registrars\\Enom\\Accounts\\ApiCallLimits",
+  "Registrars\\Enom\\Accounts\\EnomLive",
+  "Registrars\\Enom\\Accounts\\EnomTestSendLimit",
+  "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
+ ],
+ "Staff/Settings/StaffSettingsReview.php": [
+  "Registrars\\Accounts\\EnomLiveActivation",
+  "Registrars\\Enom\\Accounts\\ApiCallLimits",
+  "Registrars\\Enom\\Accounts\\EnomLateRenewal",
+  "Registrars\\Enom\\Accounts\\EnomTestRenewal",
+  "Registrars\\Enom\\Accounts\\EnomTestTransfer"
  ],
  "Staff/Settings/StaffSettingsWrites.php": [
+  "Registrars\\Accounts\\EnomLiveActivation",
   "Registrars\\Enom\\Accounts\\ApiCallLimits",
   "Registrars\\Enom\\Accounts\\EnomLateRenewal",
   "Registrars\\Enom\\Accounts\\EnomTestRenewal",
-  "Registrars\\Enom\\Accounts\\EnomTestTransfer",
-  "Services\\EnomLiveActivation"
+  "Registrars\\Enom\\Accounts\\EnomTestTransfer"
+ ],
+ "Storefront/Checkout/CartHandoffFailure.php": [
+  "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
  ],
  "Transfer/Execution/TransferReadBudget.php": [
   "Registrars\\Enom\\Accounts\\EnomLive",
@@ -223,7 +223,7 @@
  "Transfer/Execution/TransferRejections.php": [
   "Registrars\\NameSilo\\TransferState"
  ],
- "resources/views/partials/owner-renew.blade.php": [
+ "resources/views/management/owner-renew.blade.php": [
   "Registrars\\Enom\\Accounts\\EnomLateRenewal"
  ]
 }

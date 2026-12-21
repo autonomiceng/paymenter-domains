@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Requests;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionContinuation, AcquisitionLane, AcquisitionResult};
-use Paymenter\Extensions\Servers\Domains\Services\{ContactProfileHold, ContactStepRetries};
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\{ContactProfileHold, ContactStepRetries};
 /** What the request page says about a paid order held at its NameSilo contact step: the readback or retry check that
  * runs next, why the order waits, and what is left for staff once the step stops retrying. */
 final class ContactStepFacts

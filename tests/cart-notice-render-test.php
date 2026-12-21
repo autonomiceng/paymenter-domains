@@ -3,7 +3,7 @@
 declare(strict_types=1);
 // The real Livewire render listener and dispatch store establish whether the customer receives the notice.
 require __DIR__.'/native-app.php';
-use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CartCheckoutRefresh, CartNotice};
+use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\{CartAdmission, CartCheckoutRefresh, CartNotice};
 CartCheckoutRefresh::boot(new class extends CartAdmission { public function __construct() {} });
 $listeners = (new ReflectionProperty(Livewire\EventBus::class, 'listeners'))->getValue(app(Livewire\EventBus::class));
 $render = end($listeners['render']);

@@ -4,8 +4,8 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal;
 use App\Models\Invoice;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
-use Paymenter\Extensions\Servers\Domains\Services\{FreshTransaction, MoneyDecisions};
+use Paymenter\Extensions\Servers\Domains\Money\{MoneyDecisions, StripeGateway};
+use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 
 /** The debt writers demand clearance under the configured payment owner's scope. Only a rolled-back demand can
  * authorize cancellation; the next decision repeats all native proofs, with no retained clearance for any invoice. */

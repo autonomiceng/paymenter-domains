@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
-use Paymenter\Extensions\Servers\Domains\Services\LiveReservations;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations;
 
 /**
  * Scheduled holding refreshes of a NameSilo account stop at half of its daily call cap, through the same headroom scope

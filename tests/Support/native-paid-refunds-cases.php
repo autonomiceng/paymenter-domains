@@ -4,16 +4,19 @@ declare(strict_types=1);
 require __DIR__.'/native-paid-cases.php';
 use App\Models\{Audit,Credit,Invoice,InvoiceTransaction,Service};
 use Illuminate\Support\Facades\{Auth,DB,Event,Queue};
-use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, StaffRefund};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, Refunds, StaffRefund};
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\AcquisitionPaymentReview;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview,StaffOperations,StaffReviewRefused};
-use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, PricingRule};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, ContactRecovery, ContactSetup, Refunds};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\NativeActivationInformation;
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\AcquisitionPaymentReview;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
+    AcquisitionRetirement, ContactSetup, UnpaidAcquisitionProof,
+};
 // Explicit failure before send can be credited once; original payment history is quiet.
 $failed=$new(placeholderComFixtureName('paid-failed-placeholder.com'),paid:false);$preflight->supported=false;$paid($failed);$preflight->supported=true;
 same('held',$failed->fresh()->state,'Unsupported registration remains held');$staff=staffUser(['admin.domains.view','admin.domains.manage','admin.invoices.update','admin.invoices.view']);

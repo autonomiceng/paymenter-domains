@@ -13,12 +13,13 @@ use Illuminate\Support\Facades\{Auth, Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController, StorefrontController};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Price, SalesPolicy, Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{CheckoutEligibility, Storefront};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEligibility;
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 
 require __DIR__.'/Support/offer-commerce.php';
-(new Paymenter\Extensions\Servers\Domains\Services\Installation)->install();
+(new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();
 extract(commerceFixture(true));
 $names = [];
 foreach (range('a', 'z') as $a) {
@@ -27,7 +28,7 @@ foreach (range('a', 'z') as $a) {
         if (count($names) === 599) { break 2; }
     }
 }
-$base = $tlds[0]->fresh(); $binding = \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id', $base->server_id)->sole());
+$base = $tlds[0]->fresh(); $binding = \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id', $base->server_id)->sole());
 $templates = [];
 foreach (['register', 'transfer'] as $action) {
     $product = $native->product($base, $action); $plan = $product->plans()->where('billing_period', 1)->sole();
@@ -77,7 +78,7 @@ $seedOffers = $offers; $clock = new FakeClock($now);
 // Native products/plans are cloned explicitly to keep setup bounded at 599 endings.
 $ports = new Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts(new Paymenter\Extensions\Servers\Domains\Catalogue\Projection($native),
     $clock, $bindings, static fn () => null, static fn () => true);
-$offers = new Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers($ports, $bindings, $native);
+$offers = new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers($ports, $bindings, $native);
 $store = new class($native, $bindings, activeFixtureEligibility($bindings, $clock, $seedOffers), $clock) extends Storefront { use OfferCommerceRoute; };
 $store->fixtureOffers = $offers;
 

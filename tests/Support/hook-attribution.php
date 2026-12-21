@@ -5,7 +5,10 @@ require_once __DIR__.'/stored-waits.php';
 use App\Models\{Invoice,Service};
 use Illuminate\Support\Facades\{Cache,DB,Event,Log};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, HookDiagnostics, OperationClaims, Runtime, RuntimePorts, RuntimeWork, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{HookDiagnostics, Runtime, RuntimePorts};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
@@ -169,7 +172,7 @@ $ops=json_decode(file_get_contents($root.'/operations.json'),true,8,JSON_THROW_O
 Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
 $preflight=(object)['supported'=>true];require __DIR__.'/native-paid-acquisition.php';
 $bindings=$paidBindings;$claims=new OperationClaims($bindings,$clock);$features=new WriteFeatures(true,true,true,true);
-$a=Account::where('server_id',Operation::findOrFail($ops[0])->server_id)->sole();$b=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($a);
+$a=Account::where('server_id',Operation::findOrFail($ops[0])->server_id)->sole();$b=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($a);
 $authority=new RenewalAuthority($bindings,$clock,offers: $GLOBALS['caps']??null);$accept=new RenewalAcceptance($b,true,true,25);
 $renewal=new RenewalExecution($bindings,$authority,new RenewalAdmission($authority,$bindings,$accept,$clock),$accept,$features,$clock);
 $composition=['acquisition'=>offlineAcquisition($b,$paidBindings,$clock,$features,$paidExchange,$paidPrecheck),

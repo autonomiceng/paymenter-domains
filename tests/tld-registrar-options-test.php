@@ -8,11 +8,13 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewTld;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{SettingsActions,TldFacts};
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Facts,OfferState,Query,StaffCatalogue,CatalogueActivation};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,PricingRule};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 
 extract(commerceFixture(ending:'abc'));staffSalesFixture();tldPanel();pinStaffClock($now);
@@ -98,7 +100,7 @@ catch(DomainException $error){
 // An unrecognized registrar refusal on a TLD that still exists gives the safe next step, never its private text.
 foreach([new DomainException('Unrecognized private seller detail'),new RuntimeException('Unrecognized private seller detail')] as $error){
     foreach([$silo->server_id,$enom->server_id,0] as $seller){
-        $text=Paymenter\Extensions\Servers\Domains\Admin\Support\SettingsActions::refusal($error,'seller',['seller'=>$seller],$enom->server_id,$enom->id);
+        $text=\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::refusal($error,'seller',['seller'=>$seller],$enom->server_id,$enom->id);
         same('The registrar change could not be saved. Reopen Change registrar and try again.',$text,'Unknown seller refusal on an existing TLD: '.get_class($error).' '.$seller);
         expect(!str_contains($text,'private'),'Unknown seller refusal hides its private text');
     }
@@ -159,7 +161,7 @@ $pick->set('mountedActions.0.data.seller',(string)$silo->server_id)
     ->set('mountedActions.0.data.reason','Select the alternate registrar')->callMountedAction()->assertHasNoActionErrors()
     ->assertRedirect(TldResource::getUrl('view',['record'=>$silo->id]));
 same($silo->server_id,TldFacts::sellerId('abc'),'The alternate becomes the seller for new orders');
-$binding=Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account);
+$binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account);
 $decision=$ports->readOffers(new Query($binding,['abc'],'register'),Context::Staff)[0];
 same([false,'unknown_facts'],[$decision->available,$decision->reason],'Choosing a registrar with saved prices leaves registration pending independent terms');
 same(0,$reads->calls,'Viewing the picker and changing the seller make no provider calls');

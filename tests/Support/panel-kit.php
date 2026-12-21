@@ -7,7 +7,8 @@ require_once __DIR__.'/accounts.php';
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Route;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{PanelKit,PanelKitDetail,PanelKitHistory,PanelKitList,PanelKitRecords,PanelKitSettings};
-use Paymenter\Extensions\Servers\Domains\Services\{FoundationSchema, RuntimeSchema};
+use Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeSchema;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderSchedules, ReminderSchema};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 

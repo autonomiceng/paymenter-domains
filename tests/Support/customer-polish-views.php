@@ -4,7 +4,7 @@ declare(strict_types=1);
 require_once __DIR__.'/reserved-fixtures.php';
 use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
 use Paymenter\Extensions\Servers\Domains\Presentation\DomainSummary;
-use Paymenter\Extensions\Servers\Domains\Services\DomainSummaryStrings;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaryStrings;
 (function (): void {
     require dirname(__DIR__, 2).'/Domains/routes/owned.php';
     storefrontViews();
@@ -35,7 +35,7 @@ use Paymenter\Extensions\Servers\Domains\Services\DomainSummaryStrings;
         foreach ($flags as $i => $flag) {
             $dtos[] = new \Paymenter\Extensions\Servers\Domains\Presentation\DomainSummary(reservedFixtureName('example-'.$i.'.example.com'), null, 'managed',
                 'domain.registration.platform', ['domain.active'],
-                \Paymenter\Extensions\Servers\Domains\Services\DomainSummaryStrings::all(), null, null, null, null, null,
+                \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaryStrings::all(), null, null, null, null, null,
                 ['detail' => '/domains/'.$i], testEnvironment: $flag);
         }
         $paginator = new \Illuminate\Pagination\LengthAwarePaginator(collect($dtos), count($dtos), 25);

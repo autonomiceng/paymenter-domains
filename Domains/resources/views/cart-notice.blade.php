@@ -1,6 +1,8 @@
 {{-- Cart changes come before the registry notice. Themes include it with @includeIf('domains::cart-notice'). --}}
 @php
-    use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CartNotice, RegistryInputs, Storefront};
+    use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs;
+    use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
+    use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\{CartAdmission, CartNotice};
     use Paymenter\Extensions\Servers\Domains\Support\DemoData;
     $notice = CartNotice::get($__livewire ?? null);
     $https = RegistryInputs::httpsLines(app(CartAdmission::class)->contactLines());

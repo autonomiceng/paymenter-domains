@@ -3,7 +3,9 @@
 declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionSetup, ContactRecovery, ContactSetup, RegistryInputs, SetupValidation, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{ContactSetup, RegistryInputs};
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\{AcquisitionSetup, ContactRecovery, SetupValidation};
 $domain=$nexusOp->domain;
 $payload=$nexusOp->payload+['nameservers'=>['ns1.provider.example','ns2.provider.example'],'privacy'=>false];
 $nexusOp->update(['payload'=>$payload]);

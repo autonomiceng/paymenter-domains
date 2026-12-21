@@ -4,11 +4,12 @@
 declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';
 use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{TldFacts,TldRegistrar};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{TldFacts, TldRegistrar};
+use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,Intent,OfferState,Projection,Query,StaffCatalogue,StaffCommands,Writer};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,SiteDnsDefault};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 extract(commerceFixture());tldPanel();pinStaffClock($now);
 $t=$tlds[0];$binding=AccountBindings::binding(Account::where('server_id',$t->server_id)->sole());
@@ -25,7 +26,7 @@ foreach(['register','transfer'] as $action){
 }
 $registration=$ports->readOffers(new Query($binding,['com'],'register'),Context::Staff)[0];
 $nativePrice=$native->product($t->fresh(),'register')->plans()->where('billing_period',1)->sole()->prices()->where('currency_code','USD')->sole()->price;
-same(Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($registration->retail),Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($nativePrice),'The native order price matches the now-sellable offer');
+same(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($registration->retail),\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($nativePrice),'The native order price matches the now-sellable offer');
 // Replay the actual inherited-Off state, as well as the explicit stop above.
 $defaults=Account::where('server_id',$t->server_id)->value('catalogue_defaults');
 $ports->apply(Edit::override($binding,'com',new Intent(sell:null)),$revision());

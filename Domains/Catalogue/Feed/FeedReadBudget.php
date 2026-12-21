@@ -5,7 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Catalogue\Feed;
 
 use Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, ReadDeferred};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 
 /** Holds one whole-feed local lease; existing transport daily/spend admission still runs per wire. */
 final class FeedReadBudget implements ReadLimiter

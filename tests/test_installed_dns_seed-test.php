@@ -9,7 +9,8 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource\Pages\ListConfiguration;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,DnsTemplate};
-use Paymenter\Extensions\Servers\Domains\Services\{Installation,SiteDnsDefault};
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
+use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
 // Native lifecycle, encrypted account bindings and rendered Missing rows need the real installed fixture.
 $entry=new \Paymenter\Extensions\Servers\Domains\Domains([]);$entry->installed();

@@ -1,0 +1,161 @@
+<?php
+// MIT, Copyright (c) 2026 Autonomic Engineering.
+declare(strict_types=1);
+namespace Paymenter\Extensions\Servers\Domains\Operations\Work;
+use Illuminate\Support\Facades\Schema;
+use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
+use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\EventRetention;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionLane, AcquisitionRetryProof, OperationClaims};
+use Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
+use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, RegistrarBalances};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionRetirement;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactProfileHold;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{DisputeRecoveries, RefundCandidates, Refunds};
+use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalCycles};
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentityDiscrepancies;
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
+/** Sole scheduler authority. Bounded durable account turns; each financial authority rechecks its own locks. */
+final readonly class RuntimeWork
+{
+    public function __construct(private Clock $clock,private RuntimePorts $ports) {}
+    public function service(int $service): void
+    {foreach(Operation::where('service_id',$service)->whereIn('state',['queued','waiting'])->get() as $op){
+        // Sync CreateJob can arrive before the native Active save and before Invoice Paid.
+        if($op->action==='transfer'){$this->transferPayment($op);}
+        app(RuntimeDispatch::class)->enqueue((int)$op->id);
+    }}
+    public function invoice(int $invoice): void
+    {
+        foreach(Operation::where('invoice_id',$invoice)->orderBy('id')->get() as $op){$this->attempt('late_money',fn()=>app(AcquisitionRetirement::class)->inspect((int)$op->domain_id),(int)$op->id);if($op->action==='transfer'){$this->transferPayment($op);}$this->attempt('invoice_dispatch',fn()=>app(RuntimeDispatch::class)->enqueue((int)$op->id),(int)$op->id);$this->notice((int)$op->domain_id);}
+    }
+    public function operation(int $id): void
+    {
+        $op=Operation::findOrFail($id);
+        try {
+            $route=app(RuntimeDispatch::class)->route($op,true,$this->ports);
+            if($route===null){return;}
+            [$op,,$handler]=$route;
+            if($handler==='correction'){$this->ports->corrections($op->domain);return;}
+            $this->ports->operation($op, skipUnavailable: true, handler: $handler);
+        } finally { $this->notice((int) $op->domain_id); }
+    }
+    /** The deployment's registration switch, independent of the account's Orders pause. */
+    public static function paidRegistrationEnabled(Account $account): bool
+    {
+        try { return EnomTestRegistration::enabled(AccountBindings::binding($account)); }
+        catch (\Exception) { return false; }
+    }
+    private function notice(int $id): void {$this->attempt('notices',fn()=>app(Reminders::class)->remind($id),$id);}
+    private function attempt(string $producer,\Closure $run,?int $row=null): void
+    {(new RuntimeDiagnostics($this->clock))->attempt($producer,$run,$row);}
+    private function transferPayment(Operation $op): void
+    {
+        $this->attempt('transfer_payment',function()use($op):void {
+            if($reason=RuntimeCandidates::transferReason($op)){throw new RuntimeIneligible($reason);}
+            app(TransferInputs::class)->paymentAccepted((int)$op->id);
+        },(int)$op->id);
+    }
+    private function refunds(Account $account,bool $complimentary,bool $operationsOnly): void
+    {
+        foreach(RuntimeCandidates::refundPage($account,$complimentary) as $id){$this->attempt('refund',function()use($id,$account,$operationsOnly):void {
+            $op=Operation::withCloseAuthority()->find($id);
+            if($op&&RefundCandidates::automatic($op)&&app(Refunds::class)->creditRejected($op)!==null&&$operationsOnly){
+                app(AcquisitionRetirement::class)->inspect((int)$op->domain_id);
+                ReminderSchedules::enroll((int)$account->server_id);$this->notice((int)$op->domain_id);
+            }
+        },$id);}
+    }
+    private function bill(Domain $d): void
+    {
+        $this->attempt('renewal_replacement',fn()=>RenewalReplacements::recoverDomain($d,$this->clock),(int)$d->id);
+        $this->attempt('renewal_expiry',fn()=>app(RenewalCycles::class)->expireUnpaid((int)$d->id),(int)$d->id);
+        $this->attempt('renewal_early',fn()=>app(RenewalCycles::class)->closeEarlyUnpaid((int)$d->id),(int)$d->id);
+        $this->attempt('billing',function()use($d):void {
+            if($reason=RuntimeCandidates::billingReason($d)){throw new RuntimeIneligible($reason);}
+            app(DomainBilling::class)->invoice((int)$d->id);
+        },(int)$d->id);
+    }
+    public function tick(): void { $this->turn(false); }
+    /** Dispatch existing operations only. The full scheduler must be off when using this entry point. */
+    public function tickOperations(): void { $this->turn(true); }
+    private function accounts(string $kind,\Closure $run,int $pace=60,int $reserve=0): void
+    {
+        foreach(FairDueScan::accounts($kind,8,$this->clock,$pace,$reserve) as $a){
+            $this->attempt($kind,fn()=>$run($a),(int)$a->server_id);
+        }
+    }
+    private function operations(Account $a): void
+    {
+        $q=Operation::where('server_id',$a->server_id)->where('account_fingerprint',$a->account_fingerprint)
+                ->where(fn($q)=>$q->whereIn('state',['waiting','queued','pending','uncertain'])
+            ->orWhere(fn($held)=>$held->where('state','held')->whereIn('retry_lane',[AcquisitionLane::BalanceWait->value, AcquisitionLane::PriceWait->value, AcquisitionLane::ContactWait->value]))
+            ->orWhere(fn($held)=>$held->whereIn('action',['register','transfer'])->where('state','held')->whereIn('safe_code',AcquisitionRetryProof::INTERRUPTED_HOLDS))
+            ->orWhere(fn($q)=>$q->where('action','register')->where('state','held')->where('safe_code','contact_details_required'))
+            ->orWhere(fn($q)=>$q->where('registrar_key','namesilo')->whereIn('action',['register','transfer'])->where('state','held')
+                        ->whereIn('safe_code',ContactProfileHold::RECOVERY_HOLDS))
+            ->orWhere(fn($q)=>$q->where('state','succeeded')->where('safe_code','registration_correction_required'))
+            ->orWhere(fn($q)=>$q->where('state','held')->where('safe_code','management_unconfirmed'))
+            ->orWhere(fn($q)=>$q->where('action','renew')->where('state','held')->where('safe_code','renewal_definitely_unsent')));
+        // Unreadable priority evidence cannot pin a page; the dispatch gate still checks the row.
+        $priority=static function(Operation $op):array{try{return TransferPolling::priority($op);}catch(\Throwable){return [1,0,$op->id];}};
+        foreach(FairDueScan::rows('operation',(int)$a->server_id,$q,25,$priority) as $op){
+            if($op->action==='transfer'){$this->transferPayment($op);}
+            $this->attempt('operation',fn()=>app(RuntimeDispatch::class)->enqueue((int)$op->id),(int)$op->id);
+        }
+        if(FairDueScan::room()){FairDueScan::save('operation',0,['finished_at'=>$this->clock->now()->getTimestamp()]);}
+    }
+    private function domains(Account $a): void
+    {
+        foreach(FairDueScan::rows('domain',(int)$a->server_id,Domain::where('server_id',$a->server_id),25) as $d){
+            $this->attempt('acquisition_retirement',fn()=>app(AcquisitionRetirement::class)->inspect((int)$d->id),(int)$d->id);
+            $this->attempt('native_identity',fn()=>NativeIdentityDiscrepancies::inspect($d,$this->clock->now()->getTimestamp()),(int)$d->id);$this->bill($d);$this->attempt('corrections',fn()=>$this->ports->corrections($d),(int)$d->id);
+        }
+    }
+    private function lateReceipts(Account $a,bool $renewals): void
+    {
+        foreach($renewals?app(Refunds::class)->creditRenewalSweep($a):app(Refunds::class)->creditRetired($a,false) as $id){
+            ReminderSchedules::enroll((int)$a->server_id);$this->notice($id);
+        }
+    }
+    private function turn(bool $operationsOnly): void
+    {
+        OperationClaims::outside();if(!Schema::hasTable('domains_runtime_turns')){return;}
+        $local=[
+            'operation'=>fn($a)=>$this->operations($a),
+            'retirement_review'=>fn($a)=>app(AcquisitionRetirement::class)->reviewUnpaid($a),
+            'retirement'=>fn($a)=>app(AcquisitionRetirement::class)->expireUnpaid($a,false),
+            'funds_wait'=>fn($a)=>FundsWaits::sweep($a,$this->clock->now()),
+            'refused'=>fn($a)=>app(Refunds::class)->closeRefused($a,false),
+            'closed_credit'=>fn($a)=>$this->lateReceipts($a,false),
+            'renewal_credit'=>fn($a)=>$this->lateReceipts($a,true),
+            'refund'=>fn($a)=>$this->refunds($a,false,$operationsOnly),
+            'complimentary'=>fn($a)=>$this->refunds($a,true,$operationsOnly),
+        ];
+        $optional=[
+            'timeout'=>fn()=>$this->accounts('timeout',function($a){foreach(RuntimeCandidates::timeoutPage($a) as $id){$this->attempt('timeout',fn()=>app(TransferInputs::class)->expireMissingCode($id),$id);}},0),
+            'reminder_policy'=>fn()=>$this->accounts('reminder_policy',fn($a)=>ReminderSchedules::read((int)$a->server_id)??ReminderSchedules::enroll((int)$a->server_id),300),
+            'reminders'=>fn()=>app(Reminders::class)->sweep(),
+            'domain'=>fn()=>$this->accounts('domain',$this->domains(...)),
+            'dispute_retry'=>fn()=>app(DisputeRecoveries::class)->retry(),
+            'dispute_recovery'=>fn()=>app(DisputeRecoveries::class)->discover(),
+            'event_retention'=>fn()=>EventRetention::tick($this->clock->now()->getTimestamp()),
+            'price_sync'=>fn()=>$this->accounts('price_sync',fn($a)=>(\Paymenter\Extensions\Servers\Domains\Catalogue\OfferScheduler::routed()??throw new \DomainException(FreshInstallation::MESSAGE))->sync(AccountBindings::binding($a),\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background)),
+            'holding'=>fn()=>$this->ports->initialManagedRecordObservations('holding'),
+            'offer'=>fn()=>$this->ports->initialManagedRecordObservations('offer'),
+            'registrar_balance'=>fn()=>$this->accounts('registrar_balance',fn($a)=>app(RegistrarBalances::class)->daily($a),60,25),
+        ];
+        $ring=[];
+        foreach($local as $kind=>$run){$ring[]=[0,fn()=>$this->accounts($kind,$run,in_array($kind,['refund','complimentary'],true)?0:60),'resume_only'=>$kind==='complimentary'];}
+        foreach($optional as $kind=>$run){$ring[]=[['holding'=>250,'offer'=>255,'registrar_balance'=>25][$kind]??0,$operationsOnly?null:fn()=>$this->attempt($kind,$run)];}
+        FairDueScan::ring($this->clock,$ring);
+    }
+}

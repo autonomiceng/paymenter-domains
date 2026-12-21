@@ -7,7 +7,9 @@ use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, CostUnit, Disposition, DriverResult, Environment, Evidence, Money, QuoteEvidence, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainOperations, OperationClaims, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\DomainOperations;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
@@ -36,7 +38,7 @@ $makeEngine = static function ($binding, $exchange, ?WriteFeatures $features = n
     $fresh = new RegistrationPreflight($freshBindings, $features, $acceptance, $profiles);
     $class = 'Paymenter\\Extensions\\Servers\\Domains\\Registrars\\'.($binding->registrarKey === 'enom' ? 'Enom' : 'NameSilo').'\\';
     $protocol = $binding->registrarKey === 'enom' ? new ($class.'Registration')($binding, $exchange) : new ($class.'Registration')($binding, $profiles, $exchange);
-    $bridge = new \Paymenter\Extensions\Servers\Domains\Services\RegistrationBridge($binding, $features, $acceptance, static function () use (&$engine) { return $engine; }, $protocol);
+    $bridge = new \Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationBridge($binding, $features, $acceptance, static function () use (&$engine) { return $engine; }, $protocol);
     $engine = new DomainOperations($claims, $fresh, $bridge, $clock);
     Cache::forget('domains-write-slot:'.$binding->fingerprint);
 };
@@ -55,4 +57,4 @@ $assertRetained = static function ($result, array $corrections): void {
     same(null, $result->cost['actual'] ?? null, 'Purchase amount never silently accepted as actual cost');
     same('paid', App\Models\Invoice::find($result->invoice_id)->status, 'Native paid invoice retained');
 };
-$bindingFor = static fn ($i) => \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id', $tlds[$i]->server_id)->sole());
+$bindingFor = static fn ($i) => \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id', $tlds[$i]->server_id)->sole());

@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\{DB, Schema};
 use Paymenter\Extensions\Servers\Domains\Domains;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingIdentityLock;
 $f = adoptionHoldingFixture(); $d = $f['domain']; $a = $f['adoption'];
-$guard = new \Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard(new \Paymenter\Extensions\Servers\Domains\Services\HolderPricing(), $f['clock']); $guard->boot();
+$guard = new \Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard(new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing(), $f['clock']); $guard->boot();
 foreach (['PROVENANCE' => 'adopted', 'SNAPSHOT' => encrypt(json_encode(['holding' => ['version' => 1]]), false)] as $key => $value) {
     holdingRefused(fn () => \Paymenter\Extensions\Servers\Domains\Models\Domain::create(['domain' => 'uppercase-placeholder.com', 'sld' => 'uppercase-placeholder', 'tld' => 'com',
         'server_id' => $d->server_id, 'registrar_key' => $d->registrar_key, 'account_fingerprint' => $d->account_fingerprint,
@@ -70,11 +70,11 @@ holdingRefused(fn () => DB::transaction(fn () => $d->attachAdoption(HoldingIdent
 $d->update(['confirmed_revision' => 3, 'provider_expires_at' => '2028-10-20', 'observation' => ['healthy' => true],
     'renewal_policy' => [...$d->renewal_policy, 'billing_anchor' => ['operation_key' => 'renew:synthetic', 'expiry' => '2028-10-20']]]);
 same($holding, $d->fresh()->snapshot['holding'], 'Evolution retains original holding identity');
- \Paymenter\Extensions\Servers\Domains\Services\FoundationSchema::verify();
+ \Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema::verify();
 (new Domains([]))->uninstalled();
 same($holding, $d->fresh()->snapshot['holding'], 'Uninstall preserves original proof');
 Schema::table('domains_domains', fn ($t) => $t->dropColumn('snapshot'));
-$failed = false; try { \Paymenter\Extensions\Servers\Domains\Services\FoundationSchema::verify(); } catch (RuntimeException) { $failed = true; }
+$failed = false; try { \Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema::verify(); } catch (RuntimeException) { $failed = true; }
 expect($failed, 'Recorded missing proof refuses verification');
 echo "Holding adoption attachment, immutable proof and ordinary evolution passed.\n";
 $nativeSuccessful = true;

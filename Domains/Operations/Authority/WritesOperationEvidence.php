@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\PurchaseReadFact;
 use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\FreshTransaction;
+use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 
 trait WritesOperationEvidence
 {

@@ -5,13 +5,17 @@ $fixtureEnding = 'example.com';
 require __DIR__.'/Support/reconciliation-fixture.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, StepKey};
-use Paymenter\Extensions\Servers\Domains\Data\{DateEvidence, Disposition, DriverResult, Evidence, ExpiryPrecision, HistoryAcceptance, RegistrationEvidence, ResultReason, SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    DateEvidence, Disposition, DriverResult, Evidence, ExpiryPrecision, RegistrationEvidence, ResultReason,
+    SendState,
+};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, HistoryAcceptances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{CataloguePreview, Driver, ReadAdapter};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, HistoryAcceptances, ReconciliationEvidence};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{OperationReconciliation, ReconciliationEvidence};
 // Exercise the installed reader's gate as well as the underlying history proof.
 $registry = new RegistrarRegistry;
 $registry->register('enom', ['token'], $verify, static function ($binding, $credentials) use ($wire) {
@@ -22,7 +26,7 @@ $readBindings = new AccountBindings($registry); $reconcile = new OperationReconc
 // Captured acceptance can retain execution facts without an order reference; history must still run.
 [$op, $binding, $sealed] = $prepare(reservedFixtureName('history.example.com'), 'absent');
 $op = $claims->finish($sealed, new DriverResult($binding, Disposition::Accepted, SendState::Sent, ResultReason::Acknowledged,
-    new Evidence(registration: new RegistrationEvidence(\Paymenter\Extensions\Servers\Domains\Services\OperationClaims::query($op, $op->domain),
+    new Evidence(registration: new RegistrationEvidence(\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims::query($op, $op->domain),
         null, new DateEvidence('2027-10-18', ExpiryPrecision::Date, 'synthetic_purchase'), null, []))));
 HistoryAcceptances::save(new HistoryAcceptance($binding, 'America/Los_Angeles', 0, 86400, 'enom_registration_v1'));
 $clock->instant = new DateTimeImmutable('2026-10-18T12:06:01Z');
@@ -46,7 +50,7 @@ same($money, $nativeMoney(), 'Null-reference history recovery preserves native f
 foreach (['no-acceptance', 'window', 'zero', 'multiple'] as $fault) {
     [$op, $binding, $sealed] = $prepare(reservedFixtureName('null-history-'.$fault.'.example.com'), 'absent');
     $op = $claims->finish($sealed, new DriverResult($binding, Disposition::Accepted, SendState::Sent, ResultReason::Acknowledged,
-        new Evidence(registration: new RegistrationEvidence(\Paymenter\Extensions\Servers\Domains\Services\OperationClaims::query($op, $op->domain),
+        new Evidence(registration: new RegistrationEvidence(\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims::query($op, $op->domain),
             null, new DateEvidence('2027-10-18', ExpiryPrecision::Date, 'synthetic_purchase'), null, []))));
     App\Models\Server::findOrFail($binding->serverId)->settings()->where('key', HistoryAcceptances::KEY)->delete();
     if ($fault !== 'no-acceptance') {

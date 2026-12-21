@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Publication;
 use App\Models\Product;
-use Paymenter\Extensions\Servers\Domains\Services\HookRegistration;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookRegistration;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
 /** Availability belongs to owned publication. Native stock arithmetic on NULL stays NULL. */
 final class NativeStock

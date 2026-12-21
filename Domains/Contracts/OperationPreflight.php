@@ -3,7 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Contracts;
 
-use Paymenter\Extensions\Servers\Domains\Data\{DispatchReadiness, RequestContext};
+use Paymenter\Extensions\Servers\Domains\Data\RequestContext;
+use Paymenter\Extensions\Servers\Domains\Operations\DispatchReadiness;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 
 /** Trusted action policy: contacts/registry, fresh ordinary-name eligibility and exact cost/capability.

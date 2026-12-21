@@ -5,12 +5,13 @@ require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';requ
 use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\{ListTlds,TldHistory,ViewTld};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{ReminderFacts,TldFacts};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceCatalogue;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Price};
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
-use Paymenter\Extensions\Servers\Domains\Services\{ObservationSchema,PriceCatalogue};
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{ReminderFacts, StaffSettingsReview as Review};
 $f=commerceFixture(nameSiloLocal:false,identities:['namesilo'=>'demo-namesilo']);extract($f);staffSalesFixture();tldPanel();ObservationSchema::install();Illuminate\Support\Facades\View::addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');Carbon\Carbon::setTestNow($now);
 [$enom,$silo]=$tlds;
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true]);
@@ -157,7 +158,7 @@ foreach($all as $i=>$row){
     expect($agrees($first('transfer')['retail'],$detail[$i]['transfer']),'Detail transfer agrees with saved reader');
     same(TldFacts::holders($row),$detail[$i]['holders'],'Detail values agree with saved reader');
 }
-$viewerGrants=Paymenter\Extensions\Servers\Domains\Admin\Support\StaffGrants::current();
+$viewerGrants=\Paymenter\Extensions\Servers\Domains\Staff\Access\StaffGrants::current();
 Auth::setUser(staffUser([Staff::VIEW]));$withoutCosts=Staff::requireView();Auth::setUser($u);
 [$hidden]=$detailRead($withoutCosts);expect($hidden[0]['register']['cost']===null,'Supplied grants hide cost even when current staff may read it');
 [$shown]=$detailRead($viewerGrants);expect($shown[0]['register']['cost']!==null,'Supplied cost grant keeps cost');
@@ -226,7 +227,7 @@ Livewire::actingAs($u)->test(ViewTld::class,['record'=>$enom->id])->assertSucces
 $clock->instant=$now;Carbon\Carbon::setTestNow($now);
 
 // Below cost: red Cost with its reason, and the TLD is not for sale.
-$rules=new \Paymenter\Extensions\Servers\Domains\Services\PricingRules;
+$rules=new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRules;
 saveDefaultRule(['mode'=>'fixed','markup'=>'0','round_up'=>'none','fixed'=>array_fill_keys(['register','renew','transfer'],'1.00')],static fn($ending)=>activeFixtureRepublish($fixturePorts,$fixtureClock,$ending));
 same(['label'=>'Not for sale','tone'=>'gray','reason'=>'Below cost'],TldFacts::snapshot($enom->fresh())['sales'],'Below cost is not for sale');
 $list=Livewire::actingAs($u)->test(ListTlds::class)->assertSuccessful()->assertSee('Not for sale')->assertSee(State::BelowCost->label())->assertSee('$1.00');

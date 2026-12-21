@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
-use Paymenter\Extensions\Servers\Domains\Services\{OperationClaims};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 /** Dormant installed reader assembly; no registration, feature acceptance or write authority by construction. */
 final class ReadRuntime
 {
@@ -31,7 +31,7 @@ final class ReadRuntime
                     $actions=array_values(array_filter(['register','renew','transfer'],static fn($action)=>$caps->endings($binding,$action)!==[]));
                     return new Driver(new Client($binding,$key,new AdmittedTransport($binding,$current)),$actions,$clock);
                 }
-                throw new \DomainException(\Paymenter\Extensions\Servers\Domains\Services\FreshInstallation::MESSAGE);
+                throw new \DomainException(\Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation::MESSAGE);
             }catch(\Throwable){throw new \DomainException('NameSilo runtime reader unavailable.');}
         };
     }

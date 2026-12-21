@@ -14,7 +14,10 @@ use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\StorefrontController;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CartAdmission, CartHandoffFailure, CheckoutEligibility, Storefront};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEligibility;
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
+use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\{CartAdmission, CartHandoffFailure};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
@@ -102,8 +105,8 @@ Illuminate\Support\Facades\DB::table('products')->where('id',$product->id)->upda
 // A used-up account read budget says to wait a minute, not the general notice: the name had passed its check.
 // The real account read budget, with this minute's reads used up, as the installed runtime reads it.
 $fillReadBudget = static function (int $used = 60) use ($clock): void {
-    app()->instance(Paymenter\Extensions\Servers\Domains\Services\Runtime::class, new Paymenter\Extensions\Servers\Domains\Services\Runtime);
-    app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class, new Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($clock));
+    app()->instance(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class, new \Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime);
+    app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class, new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock));
     foreach (Paymenter\Extensions\Servers\Domains\Models\Account::all() as $account) {
         Illuminate\Support\Facades\DB::table('domains_read_budgets')->updateOrInsert(['server_id' => $account->server_id],
             ['account_fingerprint' => $account->account_fingerprint, 'window_at' => (int) $clock->now()->format('U') * 1000000, 'used' => $used, 'leases' => '[]', 'next_api_at' => 0]);
@@ -139,7 +142,7 @@ $fillReadBudget();
 App\Classes\Cart::add($product, $line->plan, [], $changed->checkout_config, 1, $line->id);
 same($line->plan_id, $line->fresh()->plan_id, 'An expired observation does not block saving Years');
 try { $admission->refresh(); expect(false, 'Checkout must recheck expired availability before proceeding'); }
-catch (Paymenter\Extensions\Servers\Domains\Services\ReadDeferred) { same([], $GLOBALS['enomWire']['forms'], 'Checkout still respects the registrar budget'); }
+catch (\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred) { same([], $GLOBALS['enomWire']['forms'], 'Checkout still respects the registrar budget'); }
 $fillReadBudget(59);
 $admission->refresh();
 same(1, count($GLOBALS['enomWire']['forms']), 'Checkout rechecks with the last read of the minute');
@@ -167,10 +170,10 @@ $faultStore=new class extends Storefront {
     public function checkAll(array $names,bool $transferOnly=false): array { return array_map(fn()=>$this->fault,$names); }
 };
 $failureController=new StorefrontController($faultStore);
-foreach([new \Paymenter\Extensions\Servers\Domains\Services\WriteHeld('registrar_read_failed'),new \Paymenter\Extensions\Servers\Domains\Services\ReadDeferred($secret),new \Paymenter\Extensions\Servers\Domains\Services\EligibilityUnconfirmed('115')] as $failure){
+foreach([new \Paymenter\Extensions\Servers\Domains\Operations\WriteHeld('registrar_read_failed'),new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred($secret),new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\EligibilityUnconfirmed('115')] as $failure){
  $faultStore->fault=$failure;$req=$request(['domain'=>'diagnostic-placeholder.com']);$req->request->set('_request_key',FormKeys::issue($req,'search'));$failureController->check($req);
  $context=end($logger->warnings)[1];same('search',$context['phase'],'Search failure carries its phase');
- $expected=$failure instanceof \Paymenter\Extensions\Servers\Domains\Services\WriteHeld?'registrar_read_failed':($failure instanceof \Paymenter\Extensions\Servers\Domains\Services\ReadDeferred?'read_deferred':'eligibility_unconfirmed');
+ $expected=$failure instanceof \Paymenter\Extensions\Servers\Domains\Operations\WriteHeld?'registrar_read_failed':($failure instanceof \Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred?'read_deferred':'eligibility_unconfirmed');
  same($expected,$context['cause'],'Search logs keep structured safe cause');expect(!str_contains(json_encode($context),$secret),'Search logs contain no arbitrary message');
  $checkout=CartHandoffFailure::context($failure,'checkout_check');
  same(['checkout_check',$expected],[$checkout['phase'],$checkout['cause']],'Checkout diagnostics keep the same structured cause');

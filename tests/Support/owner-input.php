@@ -4,7 +4,8 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
 $contact=ContactDetails::collect($user)['registrant'];
 $contact['first_name']='Typed <contact> & name';$contact['phone']='bad phone';
 foreach(['contacts']as$intent){
@@ -57,7 +58,7 @@ $session->forget(['_old_input','domains_failed_form']);app('view')->share('error
 // Compare the same real holding in both projections, including activity; only form availability differs.
 DB::flushQueryLog();DB::enableQueryLog();$full=$owners->present($d->fresh());$fullQueries=DB::getQueryLog();
 DB::flushQueryLog();$row=$owners->present($d->fresh(),false);$rowQueries=DB::getQueryLog();DB::disableQueryLog();
-DB::flushQueryLog();DB::enableQueryLog();\Paymenter\Extensions\Servers\Domains\Services\DomainStateInputs::one($d->fresh());$calendarQueries=DB::getQueryLog();DB::disableQueryLog();
+DB::flushQueryLog();DB::enableQueryLog();\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStateInputs::one($d->fresh());$calendarQueries=DB::getQueryLog();DB::disableQueryLog();
 $settingsReads=static fn($queries)=>array_values(array_filter($queries,fn($q)=>str_contains($q['query'],'"settings"')));
 expect(count($settingsReads($fullQueries))>0,'Full management projection reads native settings');
 // Both projections read current configuration; the list omits management-form settings and batches the billing calendar.

@@ -5,7 +5,8 @@ require __DIR__.'/Support/dns-template.php';
 require __DIR__.'/Support/FakeDnsReader.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\DnsTemplate;
-use Paymenter\Extensions\Servers\Domains\Services\{SiteDnsDefault,NewDomainDns};
+use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\NewDomainDns;
 // Installation has no staff actor yet. Deployment supplies literal public names, never registrar credentials.
 config(['domains.site_dns_default.nameservers'=>['ns1.deployment.test','ns2.deployment.test']]);
 extract(dnsFixture());

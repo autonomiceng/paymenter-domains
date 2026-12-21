@@ -4,7 +4,8 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/commerce.php';
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Environment, Query, RequestBudget, RequestContext, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{CheckoutEligibility, Rdap};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEligibility;
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 extract(commerceFixture(true)); $calls=0; $status=200;$created='2020-01-01T00:00:00Z';$statuses=['active'];$transferred=null;$expiry='2027-01-01T00:00:00Z';
@@ -20,10 +21,10 @@ $server->settings()->create(['key'=>'domains_transfer_endings','value'=>'com']);
 // Worker preflight builds an internal selection without a public cart receipt.
 // Retired registry columns cannot supply or veto its current typed provider facts.
 Illuminate\Support\Facades\DB::table('domains_tlds')->where('id',$tlds[0]->id)->update(['registry_fields'=>null]);
-$workerSelection=new \Paymenter\Extensions\Servers\Domains\Data\SaleSelection('com',$s->serverId,$s->registrar,$s->fingerprint,0,'transfer',1,'USD',0,0);
+$workerSelection=new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\SaleSelection('com',$s->serverId,$s->registrar,$s->fingerprint,0,'transfer',1,'USD',0,0);
 same([60,60],TransferPrecheck::rules($workerSelection),'Worker preflight uses current typed registry facts without a cart receipt');
 same([60,60],Illuminate\Support\Facades\DB::transaction(fn()=>TransferPrecheck::rules($workerSelection,true)),'Seal rules use the same locked current facts');
-$foreignSelection=new \Paymenter\Extensions\Servers\Domains\Data\SaleSelection('com',$s->serverId,$s->registrar,str_repeat('f',64),0,'transfer',1,'USD',0,0);
+$foreignSelection=new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\SaleSelection('com',$s->serverId,$s->registrar,str_repeat('f',64),0,'transfer',1,'USD',0,0);
 commerceReject(fn()=>TransferPrecheck::rules($foreignSelection));
 $beforeFactsClock=$clock->instant;$clock->instant=$clock->instant->modify('+2 days');commerceReject(fn()=>TransferPrecheck::rules($workerSelection));$clock->instant=$beforeFactsClock;
 

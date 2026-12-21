@@ -4,9 +4,9 @@ declare(strict_types=1);
 require __DIR__.'/Support/management.php';
 use App\Models\Role;
 use Illuminate\Support\Facades\Cache;
-use Paymenter\Extensions\Servers\Domains\Data\{ManagementRequest,RequestBudget,RequestContext,RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence, WriteFeatures};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
+use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementEvidence, ManagementRequest};
 [$d,$driver,$original]=$holding(placeholderComFixtureName('manage-basic-placeholder.com'));
 commerceReject(fn()=>$management->request(commerceUser(),$d->id,'lock',['locked'=>false],$key(),$driver));
 commerceReject(fn()=>$submit($d,$driver,'auth_code_display'));same([],$state->calls,'Unsupported/stranger actions do no I/O');
@@ -24,10 +24,10 @@ commerceReject(fn()=>$driver->perform($r,$ctx,$management));same($before,count($
 Cache::flush();$ns=$submit($d,$driver,'nameservers',['nameservers'=>['NS3.Example.com.','ns4.example.com']]);same('succeeded',$management->run($ns->id,$driver)->state,'Canonical nameservers read back');
 // A new-sales stop must leave the holder's renewal price and transfer-out tools usable.
 $stopped=Paymenter\Extensions\Servers\Domains\Models\Tld::where(['server_id'=>$d->server_id,'tld'=>$d->tld])->sole();
-$holderPrice=(new Paymenter\Extensions\Servers\Domains\Services\HolderPricing())->renewal($d,'USD',$clock->now())->retail;
+$holderPrice=(new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing())->renewal($d,'USD',$clock->now())->retail;
 $acquisition=$stopped->only(['catalogue_intent']);$stopped->update(tldColumns(['register_enabled'=>false,'transfer_enabled'=>false],$stopped));
 activeFixtureRepublish($fixturePorts,$fixtureClock,$stopped->id,$clock->now());
-same($holderPrice,(new Paymenter\Extensions\Servers\Domains\Services\HolderPricing())->renewal($d,'USD',$clock->now())->retail,'New-sales stop keeps the holder renewal price');
+same($holderPrice,(new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing())->renewal($d,'USD',$clock->now())->retail,'New-sales stop keeps the holder renewal price');
 Cache::flush();$email=$submit($d,$driver,'auth_code_email');same('auth_email_accepted',$management->run($email->id,$driver)->safe_code,'Email accepted distinct from delivery');commerceReject(fn()=>$submit($d,$driver,'auth_code_email'));
 $stopped->update($acquisition);activeFixtureRepublish($fixturePorts,$fixtureClock,$stopped->id,$clock->now());
 [$d,$driver]=$holding(placeholderComFixtureName('manage-unknown-placeholder.com'));$state->fault='SetRegLock';$op=$submit($d,$driver,'lock',['locked'=>false]);same('uncertain',$management->run($op->id,$driver)->state,'Malformed write and unmatched readback uncertain');$nativeBeforeReplay=nativeFinancialSnapshot($op);

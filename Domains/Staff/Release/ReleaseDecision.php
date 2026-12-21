@@ -2,8 +2,9 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Release;
-use Paymenter\Extensions\Servers\Domains\Data\RenewalCode;
-use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries,ContactProfileHold};
+use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactProfileHold;
+use Paymenter\Extensions\Servers\Domains\Renewal\RenewalCode;
 /** Which held requests staff may release, from read facts alone. The offer and the writer both use it. Staff permission,
  * the unsent proof it returns, the service, the money and the saved inputs are still checked by the writer under its locks. */
 final class ReleaseDecision

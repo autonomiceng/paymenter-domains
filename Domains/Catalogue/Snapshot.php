@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue;
 
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
-use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 
 /** Server-only batch/locked loader result. No model, database or provider dependency.
  * publishedIntent is the selling intent the published revision was made under, when only account defaults changed since.

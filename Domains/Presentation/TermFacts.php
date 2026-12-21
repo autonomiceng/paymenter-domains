@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
 
-use Paymenter\Extensions\Servers\Domains\Services\{PriceCatalogue, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{PriceCatalogue, PricingRule};
 
 /**
  * The one rule for a domain product's terms, read by search, the price list and the cart alike: the years actually

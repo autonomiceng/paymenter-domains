@@ -3,7 +3,8 @@
 declare(strict_types=1);
 require __DIR__.'/management-namesilo.php';
 require_once __DIR__.'/observation-work.php';
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,DomainObservation,ObservationSchema,ObservationWork};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationSchema, ObservationWork};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 ObservationSchema::install();$budget=new AccountReadBudget($clock);$observer=new DomainObservation($readBindings,$clock,$budget);
 [$d,$driver,$original]=$holding('pending-window',false);$observe->status='Pending at Registry';$before=$original->getAttributes();
 $work=observationFixtureScheduler($observer,$clock,$fixturePorts);$enom=$tlds[0]->server_id;$ns=$d->server_id;

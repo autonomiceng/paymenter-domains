@@ -3,14 +3,16 @@
 declare(strict_types=1);
 require __DIR__.'/Support/management.php';
 require __DIR__.'/Support/staff-panel.php';
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{ManagementCheck,OperationActions,StaffReviewHistory};
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures;
 use App\Models\Role;
 use Illuminate\Support\Facades\Cache;
-use Paymenter\Extensions\Servers\Domains\Data\{ManagementRequest,RequestBudget,RequestContext,RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence, OwnerPorts, WriteFeatures};
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{ManagementCheck, StaffOperationReview, StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{
+    DomainManagement, ManagementEvidence, ManagementRequest, OwnerPorts,
+};
 [$d,$driver,$original]=$holding(placeholderComFixtureName('manage-contacts-placeholder.com'));$contact=$original->payload['contacts']['registrant'];$contact['first_name']='Changed';$contact['job_title']='Director';$op=$submit($d,$driver,'contacts',['role'=>'all','contact'=>$contact]);same('succeeded',$management->run($op->id,$driver)->state,'Four roles plus optional fields read back');$write=array_values(array_filter($state->calls,fn($v)=>$v[0]==='Contacts'))[0][1];same(false,isset($write['ContactType']),'All roles one command without single ContactType');same('Changed',$write['TechFirstName'],'All-role fields');
 Cache::flush();$contact['first_name']='Single';$op=$submit($d,$driver,'contacts',['role'=>'tech','contact'=>$contact]);same('succeeded',$management->run($op->id,$driver)->state,'Single contact role readback');$write=array_values(array_filter($state->calls,fn($v)=>$v[0]==='Contacts'))[1][1];same('TECH',$write['ContactType'],'Single role command');same(false,isset($write['AdminFirstName']),'No other role fields');
 Cache::flush();$contact['email_address']='Mixed.Case@Example.com';$state->afterWrite=static function()use($state):void{foreach($state->contacts as $role=>$fields){$state->contacts[$role]['EmailAddress']=strtolower($fields['EmailAddress']);}};$op=$submit($d,$driver,'contacts',['role'=>'all','contact'=>$contact]);same('succeeded',$management->run($op->id,$driver)->state,'Email case is not a change');
@@ -36,5 +38,5 @@ $legacy=$done->replicate();$policy=$legacy->policy;foreach($policy['staff_action
 same('Status check: failed',collect(StaffReviewHistory::rows($legacy))->last()['event'],'Earlier rejected checks use their saved after-state');
 Cache::flush();$op=$submit($d,$driver,'lock',['locked'=>false]);same('succeeded',$management->run($op->id,$driver)->state,'Tools work again after a role the registrar does not keep');
 $ignore=ini_set('zend.exception_ignore_args','0');$sensitive=$contact;$sensitive['email_address']='CONTACT-TRACE-SENTINEL';
-try{\Paymenter\Extensions\Servers\Domains\Registrars\Enom\ManagementInput::validate('contacts',['contact'=>$sensitive],$d->domain);throw new \RuntimeException('Expected validation refusal.');}catch(\Paymenter\Extensions\Servers\Domains\Services\ContactValidation $e){expect(!str_contains(print_r($e->getTrace(),true),'CONTACT-TRACE-SENTINEL'),'Validation trace redacts contact values');}finally{ini_set('zend.exception_ignore_args',$ignore);}
+try{\Paymenter\Extensions\Servers\Domains\Registrars\Enom\ManagementInput::validate('contacts',['contact'=>$sensitive],$d->domain);throw new \RuntimeException('Expected validation refusal.');}catch(\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactValidation $e){expect(!str_contains(print_r($e->getTrace(),true),'CONTACT-TRACE-SENTINEL'),'Validation trace redacts contact values');}finally{ini_set('zend.exception_ignore_args',$ignore);}
 $nativeSuccessful=true;echo "Native management scenario passed\n";

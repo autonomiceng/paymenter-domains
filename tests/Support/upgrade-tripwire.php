@@ -5,7 +5,7 @@ declare(strict_types=1);
 function paymenterUpgradeChanges(string $root, string $version, ?array $manifest = null): array
 {
     $manifest ??= json_decode(file_get_contents(__DIR__.'/../data/paymenter-upgrade-hashes.json'), true, 32, JSON_THROW_ON_ERROR);
-    if (!isset($manifest[$version])) { return ['missing Paymenter '.$version.' manifest -> Domains/Services/Runtime.php -> Qualify this exact release before adding support.']; }
+    if (!isset($manifest[$version])) { return ['missing Paymenter '.$version.' manifest -> Domains/Installation/Runtime/Runtime.php -> Qualify this exact release before adding support.']; }
     $release = $manifest[$version]; $known = []; $changes = [];
     $describe = static fn(string $kind, string $path, array $contract): string => $kind.' '.$path.' -> '.implode(', ', $contract['consumers']).' -> '.$contract['review'];
     foreach ($release['contracts'] as $contract) {

@@ -9,7 +9,7 @@ use App\Helpers\ExtensionHelper;
 use App\Models\{Invoice, Product};
 use Illuminate\Support\Facades\{DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\Storefront;
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Tests\ConsumerFixtures as Fixtures;
 
 $cartOffer = Fixtures::startCartCheckout();

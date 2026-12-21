@@ -14,7 +14,7 @@ $exchange=static function($origin,$command,$params,$timeout)use($guard,$original
 $make=static function(string $case)use($nsNew,$makeEngine,$binding,$exchange,$registration):array {
     $op=$nsNew(placeholderComFixtureName('local-guard-'.$case.'-placeholder.com'));
     $op->update(['payload'=>$op->payload+['nameservers'=>['ns1.provider.example','ns2.provider.example'],'privacy'=>false]]);
-    $registration->query=Paymenter\Extensions\Servers\Domains\Services\OperationClaims::query($op,$op->domain);$makeEngine($binding,$exchange);
+    $registration->query=\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims::query($op,$op->domain);$makeEngine($binding,$exchange);
     return [$op,$GLOBALS['engine']];
 };
 assertLocalNameSiloAcquisition($make,$binding,$clock,$guard,static function()use(&$paidCount){return $paidCount;},$claims);

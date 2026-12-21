@@ -3,7 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Contracts;
 
-use Paymenter\Extensions\Servers\Domains\Data\{AdmittedOperation, DriverResult, RequestContext};
+use Paymenter\Extensions\Servers\Domains\Data\{DriverResult, RequestContext};
+use Paymenter\Extensions\Servers\Domains\Operations\AdmittedOperation;
 
 /** The admitted writer for registrations and transfers. */
 interface AdmittedRegistrarDriver

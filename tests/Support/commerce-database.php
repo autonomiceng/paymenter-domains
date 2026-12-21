@@ -34,7 +34,7 @@ function restoreCommerceDatabase(?string $operationSnapshot = null, ?array &$cat
     foreach(json_decode($models[1],true,512,JSON_THROW_ON_ERROR) as $model){
         expect(is_subclass_of($model,Illuminate\Database\Eloquent\Model::class),'Installed snapshot model is an Eloquent model');new $model;
     }
-    Paymenter\Extensions\Servers\Domains\Services\Runtime::register();
+    \Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::register();
     Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::reset();
     if (class_exists(FixtureSetup::class, false)) { FixtureSetup::$restores++; }
     return true;
@@ -56,11 +56,11 @@ final class InstalledCommerceFixture
         }
         // Installation publishes through the registered runtime, including on the fallback path.
         if (!app()->bound(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class)) {
-            Paymenter\Extensions\Servers\Domains\Services\Runtime::register();
+            \Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::register();
         }
         $catalogue = null;
         if (!restoreCommerceDatabase($operationSnapshot, $catalogue)) {
-            (new Paymenter\Extensions\Servers\Domains\Services\Installation)->install();
+            (new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();
             if (class_exists(FixtureSetup::class, false)) { FixtureSetup::$fallbacks++; }
         }
         $pdo = Illuminate\Support\Facades\DB::connection()->getPdo();

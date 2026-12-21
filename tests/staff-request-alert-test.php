@@ -23,7 +23,7 @@ $noRequestNotice=static function($op,string $case)use($viewer,$link):void {
 $state->afterWrite=static fn()=>throw new RuntimeException('Synthetic lost write response');
 $op=$submit($d,$driver,'lock',['locked'=>false]);
 same('uncertain',$management->run($op->id,$driver)->state,'The lost response leaves the send uncertain');
-same([],\Paymenter\Extensions\Servers\Domains\Services\ManagementReadRecovery::latest($op->fresh()),'No completed registrar read exists yet');
+same([],\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementReadRecovery::latest($op->fresh()),'No completed registrar read exists yet');
 $noRequestNotice($op,'Uncertain send before a registrar read');
 $state->apply = false;
 $state->locked = true;
@@ -38,12 +38,12 @@ same(1, $lostReplyNotices(), 'The same request still has just one notice');
 [$d,$driver]=$holding(placeholderComFixtureName('request-alert-retry-placeholder.com'));
 $state->fault='GetDomainInfo';$op=$submit($d,$driver,'lock',['locked'=>false]);
 same('held',$management->run($op->id,$driver)->state,'Failed preparation holds the management request');
-expect(\Paymenter\Extensions\Servers\Domains\Services\ManagementEvidence::recoverable($op->fresh()),'The held preparation remains automatically recoverable');
+expect(\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence::recoverable($op->fresh()),'The held preparation remains automatically recoverable');
 $noRequestNotice($op,'Recoverable held request');
 // Acquisition state changes have their own alerts and no management policy.
 [$d,$driver,$plain]=$holding(placeholderComFixtureName('request-alert-acquisition-placeholder.com'));
 expect(!isset($plain->policy['management']),'The acquisition control has no management policy');
-$plain->update(['state'=>'uncertain']);expect($plain->wasChanged('state'),'The control actually changes state');\Paymenter\Extensions\Servers\Domains\Services\RequestAlerts::changed($plain);
+$plain->update(['state'=>'uncertain']);expect($plain->wasChanged('state'),'The control actually changes state');\Paymenter\Extensions\Servers\Domains\Staff\Alerts\RequestAlerts::changed($plain);
 $noRequestNotice($plain,'Changed acquisition without management policy');
 // An unconfirmed write after its read: Under review.
 [$d,$driver]=$holding(placeholderComFixtureName('request-alert-unknown-placeholder.com'));

@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\StatusMark;
 /** The one status pill a customer domain shows on the list, the detail header and the service card.
- * Labels and reasons come from DomainStatus; Services\DomainStates picks the state, so every page agrees.
+ * Labels and reasons come from DomainStatus; Holding\Customer\DomainStates picks the state, so every page agrees.
  * A domain without a resolved state shows no pill. */
 final class StatusPill
 {

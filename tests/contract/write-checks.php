@@ -1,7 +1,8 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-use Paymenter\Extensions\Servers\Domains\Data\{Action, AttemptEvidence, ExecutionRecord, Query, SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{Action, AttemptEvidence, Query, SendState};
+use Paymenter\Extensions\Servers\Domains\Operations\ExecutionRecord;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\RegistrarRequest;
 
 $correlate = static function (string $label) use ($wire, $get): void {

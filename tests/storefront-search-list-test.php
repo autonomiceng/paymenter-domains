@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, SalesPolicy};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client, Driver};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, Environment as WireEnvironment, RegistrarRequest,
     RequestContext as WireContext, TransportResponse};
-use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 require dirname(__DIR__).'/Domains/routes/web.php';
 extract(commerceFixture(true));
 $store = activeFixtureStorefront($offers, $native, $bindings, activeFixtureEligibility($bindings, $clock, $offers), $clock);

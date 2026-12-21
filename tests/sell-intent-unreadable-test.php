@@ -18,7 +18,7 @@ class UnreadableIntentSellPage extends WhatYouSell
 {
     protected function catalogue():?StaffCatalogue{return $GLOBALS['intentSource'];}
     // As in offer-staff-reads-test, Blade needs this private base helper on the concrete fixture component.
-    public function binding():?AccountBinding{return $this->account?\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id',$this->account)->sole()):null;}
+    public function binding():?AccountBinding{return $this->account?\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id',$this->account)->sole()):null;}
 }
 Livewire::component('unreadable-intent-sell-page',UnreadableIntentSellPage::class);
 $commands=new StaffCommands(new Writer(new Projection($native),$clock,static fn()=>null,static fn()=>true));
@@ -61,7 +61,7 @@ same(true,OfferState::decode(\Paymenter\Extensions\Servers\Domains\Models\Tld::f
 // Bad account defaults: the row names the account setting, and Default for new TLDs opens and saves the repair.
 $savedDefaults=OfferState::decode(DB::table('domains_accounts')->where('server_id',$binding->serverId)->value('catalogue_defaults'));
 DB::table('domains_accounts')->where('server_id',$binding->serverId)->update(['catalogue_defaults'=>OfferState::json([...$savedDefaults,'defaultLongest'=>11])]);
-$reason=Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts::ruleProblem(['invalid_rule_kind'=>'account_defaults']);
+$reason=\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::ruleProblem(['invalid_rule_kind'=>'account_defaults']);
 $page=Livewire::actingAs($actor)->test(UnreadableIntentSellPage::class,['account'=>$binding->serverId])->filterTable('for_sale',false)->searchTable('com')->assertSuccessful()->assertSee($reason);
 $row=collect($page->instance()->getTableRecords()->items())->firstWhere('tld','com');
 same($reason,$page->instance()->getTable()->getColumn('status')->record($row)->getDescriptionBelow(),'Status names the account setting');

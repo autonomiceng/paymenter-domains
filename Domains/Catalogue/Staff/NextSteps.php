@@ -6,11 +6,12 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{Facts, OfferState, Retail, S
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 use Illuminate\Support\HtmlString;
-use Paymenter\Extensions\Servers\Domains\Admin\{Pages\WhatYouSell,Support\Sheet,Support\TldFacts,Support\TldRegistrar};
+use Paymenter\Extensions\Servers\Domains\Admin\{Pages\WhatYouSell, Support\Sheet};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,PricingRule};
 
 /** The staff next step for one TLD action and term. Recovery only hints the existing read queue. */
 final class NextSteps

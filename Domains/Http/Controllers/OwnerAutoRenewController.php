@@ -4,7 +4,8 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
-use Paymenter\Extensions\Servers\Domains\Services\{OwnedDomains,OwnerAutoRenew};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\OwnerAutoRenew;
 final readonly class OwnerAutoRenewController
 {
     public function __construct(private OwnedDomains $owners,private OwnerAutoRenew $preference) {}

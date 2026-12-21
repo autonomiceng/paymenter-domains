@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';
 use Illuminate\Support\Facades\{Auth,DB,Blade};
 use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\TldTerms;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldTerms;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ListTlds;
@@ -20,7 +20,7 @@ $termNative=$native->product($t,'register')->plans()->where('billing_period',3)-
 $termRetail=$termNative['price'];DB::table('prices')->where('id',$termNative['id'])->delete();
 $missing=new \Paymenter\Extensions\Servers\Domains\Catalogue\Cost('register',3,false,null,\Paymenter\Extensions\Servers\Domains\Data\CostUnit::TermTotal,'synthetic',$now,$now->modify('+1 day'));
 DB::table('domains_prices')->where('id',$termPrice->id)->update([...costColumns(\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::json(\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::encodeCost($missing)))]);
-$offer=(new StaffCatalogue($ports,$clock))->rows([\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$t->server_id)->sole())],$t->tld)->sole();
+$offer=(new StaffCatalogue($ports,$clock))->rows([\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$t->server_id)->sole())],$t->tld)->sole();
 // Mounting the actual native bulk action is required: the old test rendered the price partial alone.
 $page=Livewire::actingAs($actor)->test(WhatYouSell::class);$key=$page->instance()->getTableRecordKey($offer);
 $page->mountTableBulkAction('edit',[$key])->call('$refresh');$modal=$page->effects['partials']['action-modals.0']??'';

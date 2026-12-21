@@ -1,8 +1,8 @@
 # Domains server extension
 
 Paymenter loads [Domains.php](Domains.php). Its installation hook checks compatibility and calls
-`Installation/Installer`. Its boot hook registers and starts `Services/Runtime`. Checkout fields come
-from `Services/CartAdmission`. Creating or unsuspending a native service asks `Services/RuntimeWork`
+`Installation/Installer`. Its boot hook registers and starts `Installation/Runtime/Runtime`. Checkout fields come
+from `Storefront/Checkout/CartAdmission`. Creating or unsuspending a native service asks `Operations/Work/RuntimeWork`
 to process it. The service action links the customer to domain management.
 
 ## Where to make changes

@@ -16,7 +16,7 @@ $confirmedLock=$d->fresh()->observation['sections']['lock'];
 $history($d,$driver,'Unsent operation retires without registrar work');
 same('refreshed',$observer->run($d->id),'Observation still runs after history exceeds the reconstruction bound');
 same(['ns7.example.net','ns8.example.net'],DomainDecisions::for($d->fresh())['Nameservers']['value'],'History overflow preserves confirmed staff nameservers');
-same(['ns7.example.net','ns8.example.net'],\Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::storedNameservers($d->fresh()),'History overflow preserves shared registrar evidence');
+same(['ns7.example.net','ns8.example.net'],\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::storedNameservers($d->fresh()),'History overflow preserves shared registrar evidence');
 same([],array_filter($owners->present($d->fresh())->management,fn($section)=>$section['actions']),'History overflow keeps every action blocked');
 $lockOverflow=$d->fresh()->observation;
 foreach (['matched'=>null,'name'=>'other.example.com','generation'=>2,'account_fingerprint'=>str_repeat('f',64),'legacy'=>null] as $field=>$value) {

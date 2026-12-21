@@ -3,8 +3,12 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 use Paymenter\Extensions\Servers\Domains\Contracts\TransferProtocol;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AdmittedOperation, Disposition, DriverResult, Evidence, RequestContext, ResultReason, SendState, TransferStatus};
-use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, RegistryInputs};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    AccountBinding, Disposition, DriverResult, Evidence, RequestContext, ResultReason, SendState, TransferStatus,
+};
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
+use Paymenter\Extensions\Servers\Domains\Operations\AdmittedOperation;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{RegistrationCommand, ResponseParser};
 final class Transfer extends TransferProtocol
 {

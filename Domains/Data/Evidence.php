@@ -2,6 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Data;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{HistoryScan, RegistrarReply};
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationRefusal;
 
 /** Server-only normalized facts, never raw provider bodies, credentials, contacts or wire parameters. */
 final readonly class Evidence

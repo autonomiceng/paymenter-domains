@@ -2,11 +2,16 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations, OperationWriter};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
+    OperationClaims, OperationEvent, Operations, OperationWriter,
+};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney, MoneyDecisions};
+use Paymenter\Extensions\Servers\Domains\Money\Native\{MoneyOutcome, MoneyRequest, MoneyResult, MoneyScope};
+use Paymenter\Extensions\Servers\Domains\Operations\{OperationFailure, OperationRefused};
 use App\Enums\InvoiceTransactionStatus;
 use App\Models\{Credit,Invoice,InvoiceTransaction,Service};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, MoneyDecisions, MoneyOutcome, MoneyRequest, MoneyResult, MoneyScope, OperationClaims, OperationFailure, OperationRefused, PricingRule, RefundProof};
 use Paymenter\Extensions\Servers\Domains\Money\{Allocations\AccountCredit, Allocations\InvoiceBalance, Allocations\Posting, MoneyDisplay, StripeGateway, Native\InvoiceScope};
 /** Operation returns read from the invoice money record; the receipt owner handles gateway I/O. */
 final class ReceiptReturns

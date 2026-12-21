@@ -5,15 +5,15 @@ One MIT Paymenter server extension that sells and manages domains through Enom a
 ## Where code lives
 
 - `Domains/` is the runtime. [Layout](docs/design/layout.md) names the feature folder that owns each kind of
-  code, which folders exist today and where new code goes. Put new classes in the owning feature folder, not in
-  `Services/`, `Data/` or `Admin/Support/`.
+  code. Put every class in the folder that owns its job, never in a shared `Services/` folder.
 - Provider protocols live in `Domains/Registrars/<Provider>/`; the wire clients in `Registrars/<Provider>/Api/`
   name only their own namespace and the shared types listed in `tests/test_registrar_api_imports.py`.
   Other code reaches providers through `Registrars/Dispatch/` and shares types in `Registrars/Contract/`.
 - AE Stripe is resolved and called only through `Domains/Money/StripeGateway.php` (checked by `tests/test_stripe_boundary.py`).
-- A directory holds at most 40 PHP files of its own. `tests/test_directory_sizes.py` and
-  `tests/test_registrar_api_imports.py` enforce both rules; their lists of today's exceptions may only shrink.
-  Never raise a count or add an entry to make them pass: move the code instead.
+- A directory holds at most 40 PHP files of its own (`tests/test_directory_sizes.py`, no exceptions). Split a full
+  folder by job and add the new folder to the layout guide.
+- `tests/registrar-reverse-imports.json` lists today's direct provider references. It may only shrink: call
+  `Registrars/Dispatch/` instead of adding an entry.
 - Literal exception-message matches and silent Throwable catch-alls may only decrease (tests/test_failure_patterns.py).
 - Offline tests are in `tests/`, development tools in `scripts/`, design notes in `docs/design/`.
 - Tables, their owners, time encodings, encrypted fields, settings stores and lock order:

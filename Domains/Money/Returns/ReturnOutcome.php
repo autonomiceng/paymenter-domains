@@ -3,7 +3,9 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, OperationFailure, OperationRefused, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
+use Paymenter\Extensions\Servers\Domains\Operations\{OperationFailure, OperationRefused};
 
 /** The one read of what an operation's returns did with its receipts: refunded, credited, pending and returned. Pure over
  * the invoice money record, which reads each return from its native rows, AE allocations and decision rows. Unreadable or

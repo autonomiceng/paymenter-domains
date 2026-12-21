@@ -1,6 +1,8 @@
 @php
     use Paymenter\Extensions\Servers\Domains\Support\DemoData;
-    use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, ContactDetails, ContactValidation, RegistryInputs};
+    use Paymenter\Extensions\Servers\Domains\Management\Contacts\{ContactDetails, ContactValidation};
+    use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs;
+    use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
     $lines = app(CartAdmission::class)->contactLines();
     $owner = auth()->user();
 @endphp

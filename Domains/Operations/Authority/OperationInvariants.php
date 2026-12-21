@@ -5,9 +5,12 @@ namespace Paymenter\Extensions\Servers\Domains\Operations\Authority;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEvidence;
-use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, CapturedChargeReview, ContactSetup, InvoiceMoney, ManagementEvidence, OwnerSetup,
-    RegistrarAnswers};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEvidence, ContactSetup};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence;
+use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{CapturedChargeReview, RegistrarAnswers};
+use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections;
 

@@ -10,8 +10,9 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController,OwnerAutoRenewController};
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Models\{Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainSummaries,OwnerAutoRenew,RuntimeIneligible,RuntimeReason};
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeIneligible, RuntimeReason};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{OwnerAutoRenew, RenewalStop};
 [$d,$binding]=$holder('owner-switch-placeholder.com');$clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');
 $audit=static fn()=>DB::table('domains_events')->where('subject_type','domain')->where('subject_id',$d->id)->where('kind','owner_auto_renew')->count();
 $dto=$owners->present($d->fresh());same(['On',null,true],[$dto->renewal,$dto->renewalOff,$dto->autoRenew['enabled']??null],'Legacy absence means On');
@@ -34,7 +35,7 @@ same([],$owners->present($d->fresh(),false)->autoRenew,'Read-only presentation h
 $save($d,true);same(0,$audit(),'Legacy On is idempotent without a write');
 $html=$page($d);foreach(['form="form-auto-renew" class="domains-btn domains-btn--secondary domains-btn--sm">Turn off</button>','Turn off auto-renew?','>Turn off auto-renew<',$d->domain.' expires on Oct 18, 2027 unless you renew it.','name="confirmed"','name="_token"'] as $text){expect(str_contains($html,$text),'Switch renders '.$text);}
 // Without a known expiry date the warning still says the domain expires unless renewed.
-$undated=view('domains::partials.owner-auto-renew',['keys'=>['auto-renew'=>'key'],'domain'=>(object)['name'=>$d->domain,'expiry'=>null,'autoRenew'=>['url'=>'/auto-renew','enabled'=>true],'actions'=>['show'=>'/domain']]])->render();
+$undated=view('domains::management.owner-auto-renew',['keys'=>['auto-renew'=>'key'],'domain'=>(object)['name'=>$d->domain,'expiry'=>null,'autoRenew'=>['url'=>'/auto-renew','enabled'=>true],'actions'=>['show'=>'/domain']]])->render();
 expect(str_contains($undated,$d->domain.' expires unless you renew it.'),'Undated switch warns the domain expires');
 $stale=$req($d,['enabled'=>'0','confirmed'=>'1']);$controller->save($stale,$d->id);
 try{$controller->save($stale,$d->id);expect(false,'Replay refused');}catch(Symfony\Component\HttpKernel\Exception\HttpException $e){same(419,$e->getStatusCode(),'Consumed key rejected');}

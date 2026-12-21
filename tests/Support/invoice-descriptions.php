@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require_once __DIR__.'/reserved-fixtures.php';
-use Paymenter\Extensions\Servers\Domains\Services\InvoiceDescription as Lines;
+use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceDescription as Lines;
 
 $issue = new DateTimeImmutable('2026-10-19T00:30:00+02:00');
 $leap = new DateTimeImmutable('2028-02-29T12:00:00Z');

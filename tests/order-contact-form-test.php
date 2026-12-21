@@ -9,11 +9,13 @@ use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, ContactRecovery, ContactValidation, OrderContact, OwnerFormValidation, OwnerSetup};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\{ContactDetails, ContactValidation};
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\{ContactRecovery, OwnerSetup};
+use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\OrderContact;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerFormValidation};
 
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
-\Paymenter\Extensions\Servers\Domains\Services\RuntimeSchema::install();
+\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeSchema::install();
 Queue::fake();$session=app('request')->session();
 PHPUnit\TextUI\Configuration\Registry::init((new PHPUnit\TextUI\CliArguments\Builder)->fromParameters([]),PHPUnit\TextUI\XmlConfiguration\DefaultConfiguration::create());
 $actions=new OwnerActionController($owners,new OwnerSetup($clock,$ports),$inputs,new DomainManagement($bindings,$clock),$ports);
@@ -70,7 +72,7 @@ foreach([false,true]as$save){
     $model=$fields->query('//form[@id="domains-checkout-contact"]')->item(0)->getAttribute('x-data');
     expect(str_contains($model,'+1 206-555-0100')&&!str_contains($model,'+1.2065550100'),'The checkout form model starts from the readable phone');
     $readable=ContactDetails::collect($user)['registrant'];$readable['phone']='206 555 0100';
-    same(['+1.2065550100','2065550100'],[ContactDetails::validate('enom',\Paymenter\Extensions\Servers\Domains\Services\OrderContact::roles($readable))['registrant']['phone'],ContactDetails::validate('namesilo',\Paymenter\Extensions\Servers\Domains\Services\OrderContact::roles($readable))['registrant']['phone']],'The readable phone saves as the registry form');
+    same(['+1.2065550100','2065550100'],[ContactDetails::validate('enom',\Paymenter\Extensions\Servers\Domains\Storefront\Checkout\OrderContact::roles($readable))['registrant']['phone'],ContactDetails::validate('namesilo',\Paymenter\Extensions\Servers\Domains\Storefront\Checkout\OrderContact::roles($readable))['registrant']['phone']],'The readable phone saves as the registry form');
     same(['+1 206-555-0100','+44 2071234567','2065550100'],[ContactDetails::readablePhone('2065550100','US'),ContactDetails::readablePhone('+44.2071234567','GB'),ContactDetails::readablePhone('2065550100','GB')],'NameSilo US numbers and other countries read with their country code');
     $user->properties()->where('key','phone')->update(['value'=>'']);
     commerceLegacyCheckout($user,$cart);
@@ -97,8 +99,8 @@ foreach([false,true]as$save){
     same(302,$response->getStatusCode(),'Valid inline recovery proceeds');$fixed=$op->fresh();
     same(['queued',null],[$fixed->state,$fixed->safe_code],'Corrected registration enters the existing queue path');
     same('42 Corrected Street',$fixed->payload['contacts']['tech']['address1'],'Whole validated order contact replaces all roles');
-    same(1,count(\Paymenter\Extensions\Servers\Domains\Services\ContactRecovery::readmissions($fixed)),'Exactly one audited replacement');
-    same($save,\Paymenter\Extensions\Servers\Domains\Services\ContactRecovery::readmissions($fixed)[0]['saved_account'],'Explicit account choice audited');
+    same(1,count(\Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery::readmissions($fixed)),'Exactly one audited replacement');
+    same($save,\Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery::readmissions($fixed)[0]['saved_account'],'Explicit account choice audited');
     same($save?'+1.2065550199':'',ContactDetails::collect($user)['registrant']['phone'],'Account changes only with the separate checkbox');
     Queue::assertPushed(RunOperation::class,fn($job)=>$job->operationId===$fixed->id);
     $raw=$fixed->getRawOriginal();$actions->contacts($post($fixed,$contact),$fixed->domain_id);

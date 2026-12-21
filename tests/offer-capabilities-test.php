@@ -35,7 +35,7 @@ DB::transaction(function () use ($caps, $binding, $t): void {
 });
 $op = new Paymenter\Extensions\Servers\Domains\Models\Operation;
 $op->setRelation('domain', new Paymenter\Extensions\Servers\Domains\Models\Domain(['tld'=>'com']));
-$accept = new Paymenter\Extensions\Servers\Domains\Services\WriteAcceptance($binding,true,true,25,null,null,catalogue: $caps);
+$accept = new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteAcceptance($binding,true,true,25,null,null,catalogue: $caps);
 $order = new Paymenter\Extensions\Servers\Domains\Data\Query('capability-placeholder.com',Paymenter\Extensions\Servers\Domains\Data\Action::Register,1);
 same([1,3],$accept->requireCurrent($binding,$order,$op)->terms,'Execution uses independent provider terms while unsold');
 $op->catalogueTld=Tld::findOrFail($t->id);
@@ -68,7 +68,7 @@ $actor=staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW
 $staff=new \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue($ports,$clock);
 $a=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$binding->serverId)->sole();
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
-$rows=\Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::setup($a,['label'=>'Connected'],$staff);
+$rows=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup($a,['label'=>'Connected'],$staff);
 $row=collect($rows)->firstWhere('label','What you sell');
 same(\Paymenter\Extensions\Servers\Domains\Presentation\TldNames::summary(['net']),$row['value'],'What you sell excludes a stopped deselected ending beside an available sibling');
 same(['com','net'],$caps->endings($binding),'Independent execution support still includes the stopped ending');

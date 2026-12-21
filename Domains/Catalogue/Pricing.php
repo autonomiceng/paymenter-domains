@@ -3,11 +3,9 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue;
 
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\CurrentCost;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, CurrentCost, PricingRules};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness;
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
-use Paymenter\Extensions\Servers\Domains\Services\{CardFee,PricingRules};
 
 /** F51: one business default; only a TLD may own a different rule. Retained account snapshots are ignored. */
 final class Pricing
@@ -53,7 +51,7 @@ final class Pricing
         $rule??=$default;
         if($rule===null){return (new PricingRules)->defaultRule($lock,$fee);}
         if(($rule['mode']??null)==='markup_fee_percent'){$rule['card_fee']=$fee??CardFee::read($lock);}
-        return \Paymenter\Extensions\Servers\Domains\Services\PricingRule::validate($rule);
+        return \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::validate($rule);
     }
     /** An unreadable own rule keeps this offer unpublished. Shared settings must be readable. */
     public static function publicationRule(Tld $tld, array $default, array $fee): ?array

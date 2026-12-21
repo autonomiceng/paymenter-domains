@@ -6,7 +6,7 @@ require __DIR__.'/native-app.php';
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
-use Paymenter\Extensions\Servers\Domains\Services\{Installation};
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 $install=new Installation;$install->install();
 $prior=date_default_timezone_get();date_default_timezone_set('America/Los_Angeles');
 $attrs=['after_revision'=>'1','data'=>[]];

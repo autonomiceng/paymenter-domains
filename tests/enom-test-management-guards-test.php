@@ -5,7 +5,7 @@ require __DIR__.'/Support/management.php';
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
-use Paymenter\Extensions\Servers\Domains\Services\{EnomTestManagement as Policy, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{EnomTestManagement as Policy, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestWriteReservation as Reservation, EnomTestCallLimit};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 app()->instance(Clock::class,$clock);

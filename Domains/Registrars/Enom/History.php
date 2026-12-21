@@ -2,8 +2,11 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
-use Paymenter\Extensions\Servers\Domains\Data\{Action, AttemptEvidence, DispatchSeal, Evidence, ExpiryPrecision, HistoryScan, RequestContext, RequestDeadlineReached, SendState};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
+use Paymenter\Extensions\Servers\Domains\Data\{
+    Action, AttemptEvidence, Evidence, ExpiryPrecision, RequestContext, RequestDeadlineReached, SendState,
+};
+use Paymenter\Extensions\Servers\Domains\Operations\DispatchSeal;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, HistoryScan};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, ProtocolResult};
 /** Accepted, counted Enom history only. No partial scan can establish uniqueness. A dense day continues on later scheduled
  * reads: each read lists every page again, keeps validated order outcomes bound to their listed IDs and dates, and reads

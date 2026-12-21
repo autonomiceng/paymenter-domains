@@ -13,7 +13,9 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TestSetup;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,Installation,Runtime};
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,
     'domains.enom_identity.verify'=>true,'domains.enom_identity.daily_call_cap'=>1000]);
@@ -77,7 +79,7 @@ same([$before,'queued'],[count($GLOBALS['catalogueCalls']),$scheduler->status($b
 $many=['org','info','biz','us','co','io','me','tv','cc','ws','mobi','name','pro','xyz','club','online','site','store','tech','app','dev','blog','shop','live','space','world'];
 $GLOBALS['catalogueList']=['com',...$many];$GLOBALS['catalogueBulk']=static fn($years)=>array_fill_keys(['com',...$many],['10.00','8.95','10.00']);
 $uid=Account::where('server_id',$server->id)->sole()->stable_identity;$used=EnomTestSendLimit::usage($uid)['catalogue'];
-for($cap=1;\Paymenter\Extensions\Servers\Domains\Services\CatalogueShare::limit($cap)<$used+20;++$cap);
+for($cap=1;\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\CatalogueShare::limit($cap)<$used+20;++$cap);
 config([EnomTestSendLimit::PER_DAY=>$cap,EnomTestSendLimit::PER_MINUTE=>100000]);$clock->at=$clock->at->modify('+2 minutes');$scheduler->sync($b);
 $endings=array_fill_keys($many,1);$setup=static fn()=>new TestSetup(Account::where('server_id',$server->id)->sole(),$staff);$refused='';
 try{$setup()->prepare($endings);}catch(DomainException $e){$refused=$e->getMessage();}

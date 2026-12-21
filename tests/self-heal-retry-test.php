@@ -4,8 +4,12 @@ declare(strict_types=1);
 require __DIR__.'/Support/owner-records.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,DomainObservation,ObligationAlerts,ObservationSchema,ReadDeferred};
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingObservationWork,HoldingReadRetry};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
+    DomainObservation, HoldingObservationWork, HoldingReadRetry, ObservationSchema,
+};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 ObservationSchema::install();[$d,$driver,$original]=$holding(placeholderComFixtureName('retry-records-placeholder.com'));
 $d->server->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['type'=>'boolean','value'=>true]);
@@ -15,7 +19,7 @@ $queue=(object)['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fi
 storefrontViews();
 $familyViews=static function()use(&$d,$clock,$page):array {
  $facts=\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d->fresh(),$clock->now());
- return ['staff'=>view('domains::partials.record-families',['recordFamilies'=>$facts,'staff'=>true])->render(),'customer'=>$page()];
+ return ['staff'=>view('domains::management.record-families',['recordFamilies'=>$facts,'staff'=>true])->render(),'customer'=>$page()];
 };
 $assertFamily=static function(?State $expected,?int $queued=null,string $kind='dns')use($familyViews,$clock,&$d):void {
  $status=\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d->fresh(),$clock->now());

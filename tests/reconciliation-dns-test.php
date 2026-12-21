@@ -4,10 +4,15 @@ declare(strict_types=1);
 $fixtureEnding = 'example.com';
 require __DIR__.'/Support/reconciliation-fixture.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
-use Paymenter\Extensions\Servers\Domains\Data\{DateEvidence, Disposition, DriverResult, Evidence, ExpiryPrecision, HistoryAcceptance, RegistrationEvidence, ResultReason, SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    DateEvidence, Disposition, DriverResult, Evidence, ExpiryPrecision, RegistrationEvidence, ResultReason,
+    SendState,
+};
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\HistoryAcceptances;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\Environment as EnomEnvironment;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
-use Paymenter\Extensions\Servers\Domains\Services\{HistoryAcceptances, ReconciliationEvidence};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 // Exercise optional read failures through the real Client and RequestContext admission.
 require_once __DIR__.'/Support/WireLimit.php';
@@ -34,7 +39,7 @@ $dnsWire = new class($wire, $observation, $dnsFault) implements \Paymenter\Exten
 $dnsRegistry = new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $dnsRegistry->register('enom', ['token'], $verify, fn ($b, $c) => new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver(
     new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter($b, 'account-enom', $c['token'], $dnsWire), [$fixtureEnding]));
-$dnsBindings = new \Paymenter\Extensions\Servers\Domains\Services\AccountBindings($dnsRegistry);
+$dnsBindings = new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings($dnsRegistry);
 $dnsReconcile = new \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation($claims, $dnsBindings, $clock);
 $proofCommands = [ReadCommand::Info, ReadCommand::Renewal, ReadCommand::Lock, ReadCommand::Privacy, ReadCommand::Info, ReadCommand::Expiry, ReadCommand::Order];
 // Limiter admission is outside Client's transport catch. Driver must preserve programmer failures.
@@ -135,7 +140,7 @@ foreach (['cap', 'deferred', 'observed'] as $fault) {
     if ($fault === 'observed') { same(['observed', 'enom_getdns'], [$facts->domain->nameservers->state, $facts->domain->nameservers->source], 'GetDNS provenance retained'); }
     $observation->calls = []; $limiter = new WireLimit($fault === 'deferred' ? 7 : 8);
     $savedBindings = app()->getBindings();
-    $runtimeClass = \Paymenter\Extensions\Servers\Domains\Services\Runtime::class;
+    $runtimeClass = \Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class;
     $limiterClass = \Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class;
     $savedInstances = [];
     foreach ([$runtimeClass, $limiterClass] as $class) { if (app()->bound($class)) { $savedInstances[$class] = app($class); } }
@@ -164,11 +169,11 @@ foreach (['cap', 'deferred', 'observed'] as $fault) {
 }
 [$op, $binding] = $prepare(reservedFixtureName('dns-unproven.example.com')); $dnsFault->mode = '';
 $observation->fault = 'zero';
-$attempt = \Paymenter\Extensions\Servers\Domains\Services\ReconciliationEvidence::attempt($op, $op->domain, $binding);
+$attempt = \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence::attempt($op, $op->domain, $binding);
 $context = new \Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding, \Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background,
     $clock->now()->modify('+250 seconds'), new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(25), $clock);
 $facts = $dnsBindings->reader($binding->serverId)->reconcile($attempt, $context)->result()->evidence();
-same(null, \Paymenter\Extensions\Servers\Domains\Services\ReconciliationEvidence::completion($attempt, $facts, $clock->now()), 'Missing charge cannot prove completion');
+same(null, \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence::completion($attempt, $facts, $clock->now()), 'Missing charge cannot prove completion');
 same(null, $facts->domain->nameservers, 'Unproven completion never enriches DNS');
 expect(!in_array(ReadCommand::Nameservers, $observation->calls, true), 'Missing financial proof never reads DNS');
 [$op, $binding] = $prepare(reservedFixtureName('dns-preproof.example.com')); $dnsFault->mode = '';
@@ -177,6 +182,6 @@ $context = new \Paymenter\Extensions\Servers\Domains\Data\RequestContext($bindin
     \Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background, $clock->now()->modify('+250 seconds'),
     new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(25), $clock, $limiter);
 try { $dnsBindings->reader($binding->serverId)->reconcile($attempt, $context); throw new LogicException('Pre-proof refusal was swallowed'); }
-catch (\Paymenter\Extensions\Servers\Domains\Services\ReadDeferred) {}
+catch (\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred) {}
 same([array_slice($proofCommands, 0, 6), 7, 6], [$observation->calls, $limiter->calls, $limiter->released], 'Pre-proof refusal still escapes before order/DNS');
 echo "Optional DNS failures preserve registration proof passed\n"; $nativeSuccessful = true;

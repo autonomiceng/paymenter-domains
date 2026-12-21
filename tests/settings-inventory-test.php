@@ -5,9 +5,8 @@ require __DIR__.'/bootstrap.php';
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\NativeActivationInformation;
 
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionRetirement, NewAccountLimits};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
-use Paymenter\Extensions\Servers\Domains\Services\AcquisitionRetirement;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementSequence;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ManagementProfiles;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationInvariants;
@@ -54,7 +53,7 @@ foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root)) as
                 && !in_array($match[1], $other, true)) { $found[$path][] = $match[1]; }
         }
     }
-    if ($path !== 'Services/ObligationAlerts.php' && ($writes = alertWrites($source))) {
+    if ($path !== 'Staff/Alerts/ObligationAlerts.php' && ($writes = alertWrites($source))) {
         $found[$path][] = "alert writes $writes";
     }
 }

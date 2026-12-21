@@ -6,11 +6,14 @@ require __DIR__.'/native-paid-cases.php';
 use App\Models\{Credit,Invoice,InvoiceTransaction,Service};
 use Illuminate\Support\Facades\{DB,Event,Queue};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, ContactRecovery, ContactSetup, Refunds};
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\AcquisitionPaymentReview;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\NativeActivationInformation;
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\AcquisitionPaymentReview;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
+    AcquisitionRetirement, ContactSetup, UnpaidAcquisitionProof,
+};
 // Product mail initializes once, preserves custom text and deliberately cleared text on republish.
 same(NativeActivationInformation::TEXT,$product->fresh()->email_template,'Approved product information installed');
 // A real mixed checkout; Credit is native and must receive its ordinary one-time contribution.
@@ -41,11 +44,11 @@ $wakeFailure=$new(placeholderComFixtureName('paid-wake-failure-placeholder.com')
 $wakeInvoice=Invoice::find($wakeFailure->invoice_id);
 DB::transaction(fn()=>$wakeInvoice->items()->create(['reference_type'=>Service::class,'reference_id'=>$host->id,'description'=>'Hosting','price'=>'5.00','quantity'=>1]));
 DB::transaction(fn()=>$wakeInvoice->items()->create(['reference_type'=>Credit::class,'description'=>'Account credit','price'=>'2.00','quantity'=>1]));
-$dispatch=app(Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch::class);
-app()->bind(Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch::class,static fn()=>throw new RuntimeException('Synthetic unavailable queue'));
+$dispatch=app(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDispatch::class);
+app()->bind(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDispatch::class,static fn()=>throw new RuntimeException('Synthetic unavailable queue'));
 $manual($wakeFailure);$paid($wakeFailure);
 same('active',$host->fresh()->status,'Hosting continues when domain wake fails');same('5.00',number_format((float)$user->credits()->sole()->amount,2,'.',''),'Credit continues when domain wake fails');
 StoredWait::paidUnclaimed($wakeFailure)->check('Failed wake remains recoverable');
-app()->instance(Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch::class,$dispatch);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDispatch::class,$dispatch);
 
 $nativeSuccessful=true;

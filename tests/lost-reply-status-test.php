@@ -14,7 +14,7 @@ config(['domains.time_zone'=>'America/Los_Angeles']);
 $deadline=(new DateTimeImmutable(($result->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']))->modify('+24 hours');
 same($deadline->getTimestamp(),$result->policy['status_check']['answer_after'],'Staff can record an answer after 24 hours');
 $at=Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at($deadline);
-$words=Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::for($result);
+$words=\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck::for($result);
 expect(str_contains($words['body'],$at),'Staff gets a real Pacific time');
 $page=Livewire\Livewire::test(Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$result->id]);
 $page->assertSee($at)->assertActionHidden('enom_answer')->assertDontSee('PRIVATE-REPLY');
@@ -32,7 +32,7 @@ expect(!str_contains($html,'Ask Enom')&&!str_contains($html,'You can record'),'C
 expect($hasDeadline($notice->textContent),'Customer sees the real PT deadline');
 // The optional support link may stay; before the deadline the check itself asks nothing of the customer.
 $said=Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::notice($owners->present($result->domain->fresh()),'https://support.example.test');
-expect($said['tone']==='prog'&&!(Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::forCustomer($result->fresh())['asks']??false),'Waiting for our registrar check asks no customer action');
+expect($said['tone']==='prog'&&!(\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck::forCustomer($result->fresh())['asks']??false),'Waiting for our registrar check asks no customer action');
 // A renewal waiting on the registrar's answer is called a renewal, not a registration (renewal-uncertain R1).
 require_once __DIR__.'/Support/renewal-attempts.php';
 // Restore the original row afterwards.
@@ -40,12 +40,12 @@ $original=['action'=>$result->action];
 $sentAt=new DateTimeImmutable(($result->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']);
 $row=Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$result->id);
 $row->update(['action'=>'renew']);
-try{$said=withSealedRenewal($result->refresh(),static fn($renewal)=>Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::forCustomer($renewal),at:$sentAt);}
+try{$said=withSealedRenewal($result->refresh(),static fn($renewal)=>\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck::forCustomer($renewal),at:$sentAt);}
 finally{$row->update($original);$result->refresh();}
 expect(str_contains($said['body'],'renewal')&&!str_contains($said['title'].$said['body'],'registration')&&$hasDeadline($said['body']),'A waiting renewal says renewal, with the same deadline');
 same('uncertain',$result->state,'No fabricated completion');same(null,($result->acquisitionAttempt()?->attempt() ?? [])['execution'],'Attempt remains unchanged');
 // Once the usual wait is over, the customer notice still asks for nothing urgent; its words are checked on the page.
 $waitClock=app(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class);$waitClock->instant=(new DateTimeImmutable(($result->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']))->modify('+25 hours');
-$late=Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::forCustomer($result);
+$late=\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck::forCustomer($result);
 same('prog',$late['tone'],'A passed wait still asks the customer for nothing urgent');
 $nativeSuccessful=true;echo "Native local status stop explains next step and real PT time.\n";

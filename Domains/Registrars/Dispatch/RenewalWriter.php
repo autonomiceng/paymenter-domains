@@ -3,10 +3,16 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
 use Paymenter\Extensions\Servers\Domains\Contracts\WriteReservation;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AdmittedOperation, Disposition, DriverResult, Evidence, Money, Query, RejectionBasis, RenewalStatus, RequestContext, RequestDeadlineReached, ResultReason, SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    AccountBinding, Action, Disposition, DriverResult, Evidence, Money, Query, RejectionBasis, RenewalStatus,
+    RequestContext, RequestDeadlineReached, ResultReason, SendState,
+};
+use Paymenter\Extensions\Servers\Domains\Operations\{AdmittedOperation, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalExecution;
-use Paymenter\Extensions\Servers\Domains\Services\{OperationClaims, ReadDeferred, WriteFeatures, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestWriteReservation};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 /** Named bounded protocol port; default composition supplies no sender. One call consumes one live grant, in the

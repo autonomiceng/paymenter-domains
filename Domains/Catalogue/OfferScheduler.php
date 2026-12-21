@@ -7,7 +7,9 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{ OperationClaims, ReadFailure, RuntimeDiagnostics};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDiagnostics;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadFailure;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
 

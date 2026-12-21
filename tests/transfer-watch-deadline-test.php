@@ -3,8 +3,10 @@
 declare(strict_types=1);
 require __DIR__.'/Support/transfer-completion-namesilo-fixture.php';
 use Illuminate\Support\Facades\{DB, Queue};
-use Paymenter\Extensions\Servers\Domains\Data\{HistoryAcceptance,RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{HistoryAcceptances,AccountReadBudget,RuntimeSchema,RuntimeDispatch};
+use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeDispatch, RuntimeSchema};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountReadBudget, HistoryAcceptances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationSchema, OperationWriter, StepKey};

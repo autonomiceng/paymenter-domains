@@ -9,7 +9,7 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
-use Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts;
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 
 staffPanel();Auth::login($staff);
@@ -45,9 +45,9 @@ Livewire::actingAs($staff)->test(RequestsRelationManager::class,['ownerRecord'=>
 // Latest payment status is read from the transaction batch.
 foreach (['failed'=>true,'processing'=>false] as $paymentStatus=>$declined) {
     App\Models\InvoiceTransaction::withoutEvents(fn()=>App\Models\InvoiceTransaction::create(['invoice_id'=>$replacement->id,'amount'=>'1.00','fee'=>'0.00','status'=>$paymentStatus]));
-    $domain=$d->fresh();$inputs=Paymenter\Extensions\Servers\Domains\Services\DomainStateInputs::one($domain);
+    $domain=$d->fresh();$inputs=\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStateInputs::one($domain);
     DB::flushQueryLog();DB::enableQueryLog();
-    $current=Paymenter\Extensions\Servers\Domains\Services\DomainStates::cycle($domain,$inputs,$clock->now())['current'];
+    $current=\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates::cycle($domain,$inputs,$clock->now())['current'];
     $reads=array_filter(DB::getQueryLog(),fn($q)=>str_contains($q['query'],'invoice_transactions'));
     DB::disableQueryLog();
     same($declined,$current['declined']??false,'The newest transaction determines the decline message');
@@ -73,11 +73,11 @@ MoneyFacts::adopt($returnedOp,$receipt->transaction_id);
 $returnedDomain=$returnedDomain->fresh();$history='$1.00 refunded to the original payment.';
 same(['Refunded',$history],Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::summary($returnedOp->fresh()),'Completed card return summary');
 same($history,RenewalCycles::lateNote($returnedOp->fresh()),'History reads the completed return');
-same(['status'=>'returned','note'=>$history],Paymenter\Extensions\Servers\Domains\Services\DomainStates::cycle($returnedDomain,Paymenter\Extensions\Servers\Domains\Services\DomainStateInputs::one($returnedDomain),$clock->now())['current']??null,'Next invoice reads the same settled return as History');
+same(['status'=>'returned','note'=>$history],\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates::cycle($returnedDomain,\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStateInputs::one($returnedDomain),$clock->now())['current']??null,'Next invoice reads the same settled return as History');
 // Damaged reply evidence on the settled renewal never turns its recorded return back into a review.
 sealRenewal($returnedOp,reply:RenewalReply::unknown(),at:$clock->now());
 DB::table(\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema::EVIDENCE)->where(['operation_id'=>$returnedOp->id,'kind'=>'reply'])->update(['evidence'=>'returned-unreadable-fixture']);
-same(['status'=>'returned','note'=>$history],Paymenter\Extensions\Servers\Domains\Services\DomainStates::cycle($returnedDomain,Paymenter\Extensions\Servers\Domains\Services\DomainStateInputs::one($returnedDomain),$clock->now())['current']??null,'Unreadable attempt evidence keeps the settled return');
+same(['status'=>'returned','note'=>$history],\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates::cycle($returnedDomain,\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStateInputs::one($returnedDomain),$clock->now())['current']??null,'Unreadable attempt evidence keeps the settled return');
 
 echo "Current renewal invoice replaces the cancelled-invoice warning without changing history.\n";
 $nativeSuccessful=true;

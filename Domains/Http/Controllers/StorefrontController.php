@@ -12,7 +12,10 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings;
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Services\CartAdmission, Services\CartHandoffFailure, Services\CartLines, Services\PolicyEndings, Services\Storefront, Catalogue\TermSupport};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Catalogue\TermSupport};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\PolicyEndings;
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
+use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\{CartAdmission, CartHandoffFailure, CartLines};
 
 /** Dormant until39 explicitly loads routes, views and the shared native cart admission hooks. */
 final class StorefrontController extends Controller

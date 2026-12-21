@@ -6,11 +6,15 @@ namespace Paymenter\Extensions\Servers\Domains\Operations\Authority;
 
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, SealPreflight, WriteGate};
-use Paymenter\Extensions\Servers\Domains\Data\{Action, AdmittedOperation, DispatchReadiness, RequestContext, SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{Action, RequestContext, SendState};
+use Paymenter\Extensions\Servers\Domains\Operations\{AdmittedOperation, DispatchReadiness, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeIneligible, RuntimeReason};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteAcceptance;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\ContactSetup;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\{ContactProfileHold, ProfileAuthorityMismatch};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{ContactProfileHold, ContactSetup, OperationClaims, ProfileAuthorityMismatch,
-    ReadDeferred, RuntimeIneligible, RuntimeReason, WriteAcceptance, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 
 /** Final preflight and just-in-time authority for a reserved acquisition exchange. */

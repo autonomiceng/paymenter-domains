@@ -6,7 +6,7 @@ require __DIR__.'/Support/namesilo-settings-fixture.php';
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal, EnomTestTransfer};
-use Paymenter\Extensions\Servers\Domains\Services\EnomTestManagement;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomTestManagement;
 foreach(['domains_billing_enabled','domains_manual_renewals_enabled'] as $key){
     $server->settings()->updateOrCreate(['key'=>$key],['value'=>'1','type'=>'boolean','encrypted'=>false]);
 }
@@ -16,8 +16,8 @@ foreach([false,true] as $on){
     foreach(['transfer','renewal','management'] as $feature){
         $writes->run($review('test_'.$feature),['accept'=>$on,'verified'=>true]);
     }
-    $bindings=app(Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class);
-    $binding=Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account->fresh());
+    $bindings=app(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class);
+    $binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account->fresh());
     $revision=$bindings->credentialRevision($binding);
     $writes->run($review('configure'),['registrar'=>'namesilo','environment'=>'test',
         'credentials'=>['api_key'=>$on?'synthetic-rotation-on-key':'synthetic-rotation-off-key']]);
@@ -27,7 +27,7 @@ foreach([false,true] as $on){
     $page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id]);
     $page->assertActionVisible('activate_test')->callAction('activate_test')->assertNotified('Orders resumed');
     expect($account->fresh()->processing_enabled,'Activate resumes Orders after key rotation');
-    $rows=array_column(Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::setup($account->fresh(),['label'=>'Active','reason'=>null]),null,'label');
+    $rows=array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup($account->fresh(),['label'=>'Active','reason'=>null]),null,'label');
     foreach(['transfer'=>'Transfers (Experimental)','renewal'=>'Renewals','management'=>'DNS, nameservers and contacts'] as $feature=>$label){
         $class=['transfer'=>EnomTestTransfer::class,'renewal'=>EnomTestRenewal::class,'management'=>EnomTestManagement::class][$feature];
         foreach([
@@ -36,7 +36,7 @@ foreach([false,true] as $on){
             'keeps its sending gate consistent with the switch'=>$class::accepted($binding)===$on,
         ] as $check=>$passed){if(!$passed){$rotationFailures[]=$label.' '.($on?'On':'Off').' '.$check;}}
     }
-    $gates=app(Paymenter\Extensions\Servers\Domains\Services\RuntimePorts::class)->acquisitionGates($account->fresh());
+    $gates=app(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts::class)->acquisitionGates($account->fresh());
     if($gates!==['register'=>true,'transfer'=>$on]){$rotationFailures[]='Installed transfer writer follows the saved switch after rotation';}
     unset($page);gc_collect_cycles();gc_mem_caches();
 }

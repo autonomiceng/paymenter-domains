@@ -2,7 +2,7 @@
 
 ## Closed invoice mail (P14)
 
-`Services\NativePresenter::invoiceOutcome(User $owner, int $invoiceId): ?Presentation\InvoiceOutcome`
+`Holding\Customer\NativePresenter::invoiceOutcome(User $owner, int $invoiceId): ?Presentation\InvoiceOutcome`
 reads native ownership, exact invoice lines and retained operation closures. It works
 inside the Paid event's `afterCommit`, before the return sweep. It makes no provider
 or gateway calls, takes no locks and writes nothing. Null means no matching closed

@@ -6,10 +6,11 @@ require __DIR__.'/Support/commerce.php';
 
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Facts, FactsObserved, OfferState, Projection, Revision, Writer};
-use Paymenter\Extensions\Servers\Domains\Data\{ManagementRequest, RequestBudget, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Management;
-use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
 
 // Native models and Writer-created rows are necessary: a stub cannot reproduce the retired
 // nullable column beside serialized typed facts or the real account/domain lookup guards.

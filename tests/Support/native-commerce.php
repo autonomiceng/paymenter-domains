@@ -48,7 +48,7 @@ function commerceCheckout(User $user, Cart $cart)
 
 function commerceOrderContact(User $user): array
 {
-    return array_replace(\Paymenter\Extensions\Servers\Domains\Services\ContactDetails::collect($user)['registrant'],
+    return array_replace(\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::collect($user)['registrant'],
         ['first_name'=>'Test','last_name'=>'Owner','email_address'=>'owner@example.com','address1'=>'1 Main Street',
         'city'=>'Seattle','state_province'=>'WA','postal_code'=>'98101','country'=>'US','phone'=>'+1.2065550100']);
 }
@@ -58,14 +58,14 @@ function commerceLegacyCheckout(User $user, Cart $cart)
 {
     if (class_exists(FixtureSetup::class, false)) { $fixtureTimer = new FixtureSetup; }
     $beforeOrderId = App\Models\Order::max('id');
-    $legacy = \Paymenter\Extensions\Servers\Domains\Services\ContactDetails::collect($user);
+    $legacy = \Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::collect($user);
     $contact = commerceOrderContact($user);
     Illuminate\Support\Once::flush(); fixtureOrigin();
     $page=Livewire\Livewire::actingAs($user)->withCookies(['cart'=>$cart->ulid])->test(App\Livewire\Cart::class)
         ->update(calls:[['method'=>'checkout','params'=>[['contact'=>$contact,'save_account'=>false]],'path'=>'']],updates:['use_credits'=>false]);
     expect(App\Models\Order::max('id') > $beforeOrderId, 'Legacy fixture must first complete a valid native checkout');
     foreach (\Paymenter\Extensions\Servers\Domains\Models\Operation::whereHas('domain.service',fn($q)=>$q->where('order_id',App\Models\Order::latest('id')->value('id')))->get() as $op) {
-        \Paymenter\Extensions\Servers\Domains\Services\ContactSetup::recoveryWrite(fn()=>$op->update(['payload'=>array_replace($op->payload,['contacts'=>$legacy,'setup_required'=>true])]));
+        \Paymenter\Extensions\Servers\Domains\Registration\Checkout\ContactSetup::recoveryWrite(fn()=>$op->update(['payload'=>array_replace($op->payload,['contacts'=>$legacy,'setup_required'=>true])]));
     }
     return $page;
 }

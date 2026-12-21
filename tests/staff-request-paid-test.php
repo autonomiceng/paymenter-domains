@@ -7,7 +7,7 @@ require __DIR__.'/Support/staff-operation-fixture.php';
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\{ListOperations,ViewOperation};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
 use Paymenter\Extensions\Servers\Domains\Data\{Disposition,DriverResult,Evidence,RegistrationEvidence,ResultReason,SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
@@ -63,7 +63,7 @@ $says('accepted and waiting for its charge','Sent. Waiting for the registrar cha
 $saved=DB::table('domains_operations')->where('id',$op->id)->first(['action','payload','state','safe_code']);
 DB::table('domains_operations')->where('id',$op->id)->update(['state'=>'queued','safe_code'=>null,'action'=>'transfer']);
 $transfer=$op->fresh();$transfer->payload=[...($transfer->payload??[]),'epp'=>''];
-same('code',Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::customerOwes($transfer),'Fixture: the transfer has no auth code');
+same('code',\Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions::customerOwes($transfer),'Fixture: the transfer has no auth code');
 expect(RequestFacts::reason($transfer,false)!==RequestFacts::PAID_QUEUED,'A transfer without its auth code does not read as on its way');
 DB::table('domains_operations')->where('id',$op->id)->update((array)$saved);
 DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);
@@ -81,7 +81,7 @@ expect($listed!==null,'The measured list contains the expected paid request');
 expect($listed->relationLoaded('invoice'),'The expected request preloads its invoice');
 same((int)$op->invoice_id,(int)$listed->invoice?->id,'The preloaded relation is the expected invoice');
 same('paid',$listed->invoice->status,'The measured request has a paid invoice');
-$off=Paymenter\Extensions\Servers\Domains\Admin\Support\OperationQueries::ordersOffAccounts();
+$off=\Paymenter\Extensions\Servers\Domains\Staff\Requests\OperationQueries::ordersOffAccounts();
 DB::flushQueryLog();DB::enableQueryLog();
 foreach($records as $record){RequestFacts::status($record,accounts:$off);RequestFacts::reason($record,accounts:$off);}
 $invoiceReads=array_filter(DB::getQueryLog(),fn($q)=>str_contains($q['query'],'from "invoices"'));

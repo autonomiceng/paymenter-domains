@@ -3,9 +3,16 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Contracts\TransferProtocol;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AdmittedOperation, DispatchReadiness, Query, Disposition, DriverResult, Evidence, RequestContext, ResultReason, SendState, TransferStatus};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    AccountBinding, Disposition, DriverResult, Evidence, Query, RequestContext, ResultReason, SendState,
+    TransferStatus,
+};
+use Paymenter\Extensions\Servers\Domains\Operations\{AdmittedOperation, DispatchReadiness};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteAcceptance;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationProfiles;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Outcome, PurchaseMapping, ResponseParser};
-use Paymenter\Extensions\Servers\Domains\Services\{OperationClaims, RegistrationProfiles, RegistryInputs, WriteAcceptance};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 final class Transfer extends TransferProtocol
 {

@@ -14,7 +14,10 @@ use Illuminate\Support\Facades\{RateLimiter, Route};
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\StorefrontController;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Price};
-use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CheckoutEligibility, Rdap, Storefront};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEligibility;
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
+use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 
@@ -95,7 +98,7 @@ same(true, $store->endings()[0]['testEnvironment'], 'D7 public catalogue carries
 same('$7.80', $store->endings()[0]['register'], 'Selected Enom retail, not cost or other account');
 // The unchanged one-query warm-display contract is isolated in storefront-warm-query-test.
 $displayRows = $store->endings(); Illuminate\Support\Facades\Cache::flush();
-$slowRows = (new Paymenter\Extensions\Servers\Domains\Services\StorefrontCatalogueCache($clock))->remember(function () use ($clock, $now, $displayRows) {
+$slowRows = (new \Paymenter\Extensions\Servers\Domains\Storefront\StorefrontCatalogueCache($clock))->remember(function () use ($clock, $now, $displayRows) {
     $clock->instant = $now->modify('+31 seconds'); return $displayRows;
 });
 same($displayRows, $slowRows, 'Slow public projection returns rows uncached instead of falsely closing'); $clock->instant = $now;
@@ -155,7 +158,7 @@ $termRegistry->register('enom', ['token'], new class implements Paymenter\Extens
     public function verify($environment, #[SensitiveParameter] array $credentials): string { return $credentials['token']; }
 }, static fn ($binding, $credentials) => new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver(
     new Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter($binding, $credentials['token'], 'synthetic', $termWire), ['com']));
-$termBindings = new Paymenter\Extensions\Servers\Domains\Services\AccountBindings($termRegistry);
+$termBindings = new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings($termRegistry);
 $termEligibility = activeFixtureEligibility($termBindings, $clock, $offers);
 $termStore = activeFixtureStorefront($offers, $native, $termBindings, $termEligibility, $clock);
 foreach ([[1,1,[1]], [2,5,[3]], [4,5,[]]] as [$min,$max,$allowed]) {
@@ -172,7 +175,7 @@ foreach ([[1,1,[1]], [2,5,[3]], [4,5,[]]] as [$min,$max,$allowed]) {
             $token = $termEligibility->observe('terms-placeholder.com', $selection, $identity);
             expect(in_array($years, $allowed, true), 'Checkout admitted an unsupported name-specific term');
             same($years, $termEligibility->require($token, 'terms-placeholder.com', $identity)->term, 'Checkout receipt binds the offered term');
-        } catch (Paymenter\Extensions\Servers\Domains\Services\EligibilityUnconfirmed) {
+        } catch (\Paymenter\Extensions\Servers\Domains\Registration\Checkout\EligibilityUnconfirmed) {
             expect(!in_array($years, $allowed, true), 'Checkout refused an offered name-specific term');
         }
     }
@@ -259,7 +262,7 @@ expect(isset($guestCart->items()->sole()->checkout_config['domains_check']), 'Gu
 $savedEndings = $store->endings(); $before = $reads->calls;
 $clock->instant = Price::where('action', 'renew')->firstOrFail()->fresh_until->toDateTimeImmutable();
 same([], $store->endings(), 'Expired costs and facts close new acquisition after display TTL');
-$holder=$fixturePorts->readOffers(new Paymenter\Extensions\Servers\Domains\Catalogue\Query(Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole()),['com'],'renew'),Paymenter\Extensions\Servers\Domains\Catalogue\Context::Holder)[0];
+$holder=$fixturePorts->readOffers(new Paymenter\Extensions\Servers\Domains\Catalogue\Query(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole()),['com'],'renew'),Paymenter\Extensions\Servers\Domains\Catalogue\Context::Holder)[0];
 same('10.40',$holder->retail,'Expired acquisition evidence preserves contractual holder renewal retail');
 same($before, $reads->calls, 'Older display prices do not trigger provider reads'); $clock->instant = $now;
 foreach($tlds as $tld){storefrontCorruptCost($tld->server_id,'com',['register','transfer'],['total'=>'999.0000']);}

@@ -3,9 +3,10 @@
 declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{PriceCatalogue, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Models\{Price,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,PriceCatalogue,PricingRule};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,Intent,OfferState,Query};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\ReadOffer;
 extract(commerceFixture(true));Carbon\Carbon::setTestNow($now);$t=$tlds[0];

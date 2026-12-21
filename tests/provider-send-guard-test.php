@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Client as NameSiloC
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Environment as NsEnvironment,RequestContext as NsContext,RegistrarRequest};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment as AccountEnvironment, RequestBudget, RequestContext, RequestOrigin};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
-same(1,\Paymenter\Extensions\Servers\Domains\Services\ProviderSendGuard::CONTRACT,'Deployment capability contract');
+same(1,\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\ProviderSendGuard::CONTRACT,'Deployment capability contract');
 $warnings=[];$logThrows=false;
 \Illuminate\Support\Facades\Log::listen(static function($event)use(&$warnings,&$logThrows):void {
     $warnings[]=[$event->level,$event->message,$event->context];
@@ -103,7 +103,7 @@ foreach([false,true] as $logThrows){
     });
     config(['domains.provider_send_guard'=>static function()use(&$guardCalls):void {++$guardCalls;}]);
     foreach(['enom','namesilo'] as $registrar){
-        $refusal(fn()=>\Paymenter\Extensions\Servers\Domains\Services\ProviderSendGuard::beforeSend($registrar,'test','GetBalance'),$registrar,'GetBalance','clock_failed');
+        $refusal(fn()=>\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\ProviderSendGuard::beforeSend($registrar,'test','GetBalance'),$registrar,'GetBalance','clock_failed');
     }
     $refusal(fn()=>NameSiloClient::readTransport()->send(NsEnvironment::Sandbox,NsContext::Background,RegistrarRequest::balance(),'SYNTHETIC-KEY'),'namesilo','getAccountBalance','clock_failed');
     same(3,$clockCalls,'Clock failure tests reach the central guard clock stage');
@@ -119,7 +119,7 @@ app()->instance('config',new class($config->all()) extends \Illuminate\Config\Re
 try{
     foreach(['enom','namesilo'] as $registrar){
         $caught=null;
-        try{\Paymenter\Extensions\Servers\Domains\Services\ProviderSendGuard::beforeSend($registrar,'test','GetBalance');}catch(Throwable $error){$caught=$error;}
+        try{\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\ProviderSendGuard::beforeSend($registrar,'test','GetBalance');}catch(Throwable $error){$caught=$error;}
         expect($caught instanceof Throwable,'Configuration lookup failure refuses safely');
         if($registrar==='enom'){expect($caught instanceof EnomTestCallLimit,'Configuration failure preserves typed Enom refusal');}
         same(null,$caught->getPrevious(),'Configuration failure discards its cause');

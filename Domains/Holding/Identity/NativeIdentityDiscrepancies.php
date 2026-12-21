@@ -5,7 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Holding\Identity;
 use App\Models\{Order,Service,User};
 use Illuminate\Support\Facades\{DB,Log,Schema};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\{HookRegistration, ObligationAlerts};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookRegistration;
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 
 /** Diagnostic only. No deletion veto, dispatch authority or automatic native reconstruction. */
 final class NativeIdentityDiscrepancies

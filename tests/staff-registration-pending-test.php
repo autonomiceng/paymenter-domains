@@ -16,10 +16,10 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
 // Saving global settings reloads Paymenter settings from the table.
 App\Models\Setting::updateOrCreate(['key'=>'company_name','settingable_type'=>null,'settingable_id'=>null],['value'=>'Example Hosting','type'=>'string','encrypted'=>false]);config(['settings.company_name'=>'Example Hosting']);
 
-(new Paymenter\Extensions\Servers\Domains\Services\Installation)->install();
+(new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();
 staffPanel(); [$held,$active,$long]=staffData(); Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install();
 Illuminate\Support\Facades\View::addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');
-app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new Paymenter\Extensions\Servers\Domains\Data\SystemClock);
+app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new \Paymenter\Extensions\Servers\Domains\Support\SystemClock);
 $viewer=staffUser([Staff::VIEW]); Auth::setUser($viewer);
 $customer=App\Models\User::create(['first_name'=>'Ada','last_name'=>'Lovelace','email'=>'ada@example.test','password'=>'synthetic-password']);
 DB::table('domains_domains')->where('id',$active->id)->update(['user_id'=>$customer->id]);$active=$active->fresh();
@@ -65,7 +65,7 @@ foreach (['policy' => [$operation, 'enom_test_reconciliation_call_cap'], 'eviden
         ->assertSee('Check request #'.$request->id)->assertDontSee('Error 545 - Name server does not exist');
     $checkLink($unreadablePage->html());
     if($field==='policy'){Livewire::actingAs($metadataViewer)->test(ViewOperation::class,['record'=>$request->id])
-        ->assertSuccessful()->assertSeeText(\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($request->fresh())['title']);}
+        ->assertSuccessful()->assertSeeText(\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($request->fresh())['title']);}
     $data->update([$field => $original]);
     $operation->update(['safe_code'=>$request->safe_code]);
 }

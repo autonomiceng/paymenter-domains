@@ -2,8 +2,9 @@
 // Synthetic admitted bridges; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/write-fixture.php';
-use Paymenter\Extensions\Servers\Domains\Data\{Action, AdmittedOperation, Money, Query, RequestBudget, RequestContext, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Data\{Action, Money, Query, RequestBudget, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Operations\AdmittedOperation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{WriteAcceptance, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $off = new WriteFeatures;

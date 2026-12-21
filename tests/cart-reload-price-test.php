@@ -8,7 +8,7 @@ require __DIR__.'/Support/native-commerce.php';
 require __DIR__.'/Support/offer-commerce.php';
 require_once __DIR__.'/Support/storefront.php';
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Edit, Intent, Query};
-use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 extract($fixture=offerCommerceFixture());
 [$secondBinding,$second]=offerCommerceSecond($fixture);
 $user=commerceUser(); $com=$storefront->offer('com','register',3)['product'];
@@ -30,7 +30,7 @@ foreach ([1,3] as $term) {
         ['domain'=>'reload-price-placeholder.com'],1,$line->id);
     same($line->id,$edited,'Native Edit retains the cart line id');
     $page=$open(); $dom=storefrontDom($page->html());
-    same(null,Paymenter\Extensions\Servers\Domains\Services\CartNotice::get($page->instance()),'Own term edit raises no cart notice');
+    same(null,\Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartNotice::get($page->instance()),'Own term edit raises no cart notice');
     same(0,$dom->query('//s')->length,'Own old term price is not struck');
 }
 $refreshCart=commerceCart($user);commerceAdd($refreshCart,$com,'mounted-refresh-placeholder.com',3);Illuminate\Support\Once::flush();

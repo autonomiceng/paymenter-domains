@@ -4,14 +4,12 @@
     "contracts": {
       "checkout": {
         "consumers": [
-          "Domains/Services/CartAdmission.php",
-          "Domains/Services/InvoiceBinding.php",
+          "Domains/Storefront/Checkout/CartAdmission.php",
+          "Domains/Registration/Checkout/InvoiceBinding.php",
           "Domains/Http/Controllers/StorefrontController.php",
-          "Domains/Services/CheckoutEligibility.php",
-          "Domains/Services/CartCheckoutRefresh.php",
-          "Domains/Services/WatchTransfer.php",
-          "Domains/Http/Controllers/WatchTransferController.php",
-          "Domains/Services/OrderContact.php"
+          "Domains/Registration/Checkout/CheckoutEligibility.php",
+          "Domains/Storefront/Checkout/CartCheckoutRefresh.php",
+          "Domains/Storefront/Checkout/OrderContact.php"
         ],
         "review": "Re-review outer transaction, ordered locks, event payloads, prices and atomic mixed-cart rollback. Verify Cart::add creates a new line and returns its id, synchronous admission events run the comparison guard, and failed handoff cleanup deletes only that new line. Verify the exact Cart lifecycle refreshes before mount/checkout locks, signed memo comparison stops price changes, and early return prevents order creation. Verify Cart::getOnce reads the cookie cart uncached and carts.user_id remains the owner for WatchTransfer::cartAction. Verify the exact native Cart checkout call exposes its input to the scoped call listener, forwards extra arguments without native signature changes, and returnEarly prevents invoice creation. Recheck request-local contact cleanup at outer transaction end and whole-contact validation before Order admission and InvoiceItem binding.",
         "files": {
@@ -50,9 +48,9 @@
           "Domains/Holding/Identity/NativeDomainGuard.php",
           "Domains/Money/Native/InvoiceFunding.php",
           "Domains/Holding/Identity/HoldingLocks.php",
-          "Domains/Services/DomainBilling.php",
-          "Domains/Services/Refunds.php",
-          "Domains/Services/OwnedDomains.php"
+          "Domains/Renewal/Cycle/DomainBilling.php",
+          "Domains/Money/Returns/Refunds.php",
+          "Domains/Holding/Customer/OwnedDomains.php"
         ],
         "review": "Re-review paid-after-commit timing, signed full-invoice funding, null-reference owned renewal invoices, credit/refund once and null expiry.",
         "files": {
@@ -123,12 +121,10 @@
       },
       "identity-install": {
         "consumers": [
-          "Domains/Services/AccountBindings.php",
+          "Domains/Registrars/Accounts/AccountBindings.php",
           "Domains/Catalogue/Pricing/NativeCatalogue.php",
-          "Domains/Services/Installation.php",
-          "Domains/Domains.php",
-          "Domains/Services/WatchNoticeReview.php",
-          "Domains/Services/WatchNoticeDelivery.php"
+          "Domains/Installation/Installation.php",
+          "Domains/Domains.php"
         ],
         "review": "Re-review encrypted settings, immutable identities, lifecycle/discovery, retained migrations and source upload validation.",
         "files": {
@@ -163,10 +159,7 @@
           "Domains/Mail/DomainNotice.php",
           "Domains/Renewal/Reminders/ReminderDelivery.php",
           "Domains/Renewal/Reminders/ReminderTemplates.php",
-          "Domains/Mail/WatchNotice.php",
-          "Domains/Services/WatchNoticeDelivery.php",
-          "Domains/Services/WatchNoticeTemplates.php",
-          "Domains/Admin/Support/StaffAlert.php"
+          "Domains/Staff/Alerts/StaffAlert.php"
         ],
         "review": "Re-review inherited data, customized HTML/text, preferences, disabled mail, log ownership and queue serialization.",
         "files": {
@@ -185,11 +178,11 @@
       },
       "admin-secrecy": {
         "consumers": [
-          "Domains/Services/NativeServerGuard.php",
+          "Domains/Installation/Runtime/NativeServerGuard.php",
           "Domains/Holding/Identity/NativeIdentityParents.php",
-          "Domains/Services/Runtime.php",
-          "Domains/Services/AccountBindings.php",
-          "Domains/Services/RegistrarBalances.php",
+          "Domains/Installation/Runtime/Runtime.php",
+          "Domains/Registrars/Accounts/AccountBindings.php",
+          "Domains/Registrars/Accounts/RegistrarBalances.php",
           "tests/native-server-settings-test.php",
           "Domains/Admin/Resources/DomainResource/Pages/AdoptDomain.php"
         ],
@@ -221,7 +214,7 @@
       "request-input": {
         "consumers": [
           "Domains/Http/RawPost.php",
-          "Domains/Services/Runtime.php",
+          "Domains/Installation/Runtime/Runtime.php",
           "Domains/routes/owned.php",
           "Domains/Http/Controllers/OwnerActionController.php"
         ],
@@ -236,8 +229,8 @@
       },
       "native-lifecycle": {
         "consumers": [
-          "Domains/Services/NativeExpiry.php",
-          "Domains/Services/NativeCancellation.php",
+          "Domains/Holding/Identity/NativeExpiry.php",
+          "Domains/Holding/Identity/NativeCancellation.php",
           "Domains/Admin/Support/NativeEditorNotice.php",
           "Domains/Models/Domain.php"
         ],
@@ -257,7 +250,7 @@
       },
       "native-service-refusal": {
         "consumers": [
-          "Domains/Services/NativeServiceRefusal.php",
+          "Domains/Holding/Identity/NativeServiceRefusal.php",
           "tests/Support/native-service-refusal.php"
         ],
         "review": "Re-review current-component/record scoping, native Save Halt and mounted Delete Cancel rollback/unmount handling, unchanged draft-only Recalculate Price and notification delivery. Retained native editor, EditRecord, action, Halt and Cancel pins remain required. Recheck Active Delete native terminate audit before refusal, retained no-op semantics and audit delivery.",
@@ -294,8 +287,8 @@
       "native-acquisition-retirement": {
         "consumers": [
           "Domains/Catalogue/Publication/NativeStock.php",
-          "Domains/Services/NativeCancellation.php",
-          "Domains/Services/AcquisitionRetirement.php",
+          "Domains/Holding/Identity/NativeCancellation.php",
+          "Domains/Registration/Checkout/AcquisitionRetirement.php",
           "Domains/Registration/Checkout/UnpaidAcquisitionProof.php"
         ],
         "review": "Re-review all-null stock arithmetic and model events, old pending cron whole-invoice bulk cancellation, immediate unpaid cancellation writes, after-commit wakes and locked unfunded retirement.",
@@ -312,10 +305,10 @@
       "native-paid-loop": {
         "consumers": [
           "Domains/Domains.php",
-          "Domains/Services/Runtime.php",
-          "Domains/Services/RuntimeWork.php",
+          "Domains/Installation/Runtime/Runtime.php",
+          "Domains/Operations/Work/RuntimeWork.php",
           "Domains/Money/Native/NativePaidHooks.php",
-          "Domains/Services/AcquisitionRetirement.php",
+          "Domains/Registration/Checkout/AcquisitionRetirement.php",
           "Domains/Catalogue/Publication/NativeActivationInformation.php"
         ],
         "review": "Re-qualify the native paid matrix: mixed Credit/hosting, jobs before Service save, duplicate wakes, terminal refunds/reactivation, Paid after-commit recovery, model-event capability checks and product information mail rendering.",

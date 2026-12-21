@@ -7,7 +7,7 @@ use App\Models\{BillingAgreement, Gateway, Invoice};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 require __DIR__.'/Support/money-receipt.php';
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
-app()->instance(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class,$bindings);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class,$bindings);
 class RenewalAdmissionGateway extends MoneyReceiptGateway
 {
     public function chargeDomainsRenewal(Invoice $invoice): bool

@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\{Cache,DB,Queue};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Facts,OfferState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Management;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 extract(commerceFixture());Queue::fake();
 $binding=AccountBindings::binding(Account::where('server_id',$tlds[1]->server_id)->sole());

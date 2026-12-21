@@ -4,7 +4,10 @@ declare(strict_types=1);
 require_once __DIR__.'/Support/fixture-checkpoint.php';
 require __DIR__.'/bootstrap.php';
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementProgress, OwnerPorts};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 $transferEnvironment=Environment::Live;
 require __DIR__.'/Support/management-namesilo.php';
 $legacyTransferExchange=$exchange;$exchange=static fn($origin,$cmd,$p,$ms)=>$legacyTransferExchange(str_replace('https://www.namesilo.com','https://ote.namesilo.com',$origin),$cmd,$p,$ms);
@@ -16,7 +19,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\AdmittedTransport;
 use function Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{nsWriteTransport,nsUsage};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnerActionController,OwnedDomainController};
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
-use Paymenter\Extensions\Servers\Domains\Services\{OwnedDomains,OwnerPorts,OwnerSetup,Refunds};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 $originalManagementExchange=$managementExchange;
 $managementExchange=static fn($origin,$cmd,$p,$ms)=>$originalManagementExchange(str_replace('https://www.namesilo.com','https://ote.namesilo.com',$origin),$cmd,$p,$ms);
@@ -210,14 +212,14 @@ same('queued',$op->state,'One save queues the contact change');same([],$ms->call
 $queuedCount=$d->operations()->count();$queuedPayload=$op->payload;$queuedPolicy=$op->policy;
 $response=$controller->manage($post([...$changed,'city'=>'Stale City'],$opened),$d->id,'contacts');
 same([$queuedCount,'queued',$queuedPayload,$queuedPolicy],[$d->operations()->count(),$op->fresh()->state,$op->fresh()->payload,$op->fresh()->policy],'A second tab cannot retire or replace the first queued contact intent');
-same(\Paymenter\Extensions\Servers\Domains\Services\OwnerFormStale::MESSAGE,$session->get('errors')?->first('owner_action'),'A queued newer save uses the existing stale notice');
+same(\Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale::MESSAGE,$session->get('errors')?->first('owner_action'),'A queued newer save uses the existing stale notice');
 $management->run($op->id,$driver);Cache::flush();same('succeeded',$management->run($op->id,$driver)->state,'Queued creation and association finish without another owner action');
 // A second tab opened before that save still holds the old details. Its save is refused and keeps the newer ones.
 $staleOps=$d->operations()->where('action','contacts')->count();
 $response=$controller->manage($post([...$original->payload['contacts']['registrant'],'city'=>'Stale City'],$opened),$d->id,'contacts');
 same($staleOps,$d->operations()->where('action','contacts')->count(),'A form opened before a newer save queues nothing');
 same('Changed',OwnedDomains::contacts($d->fresh())['registrant']['first_name'],'The newer saved details stay');
-same([302,\Paymenter\Extensions\Servers\Domains\Services\OwnerFormStale::MESSAGE,null],[$response->getStatusCode(),$session->get('errors')?->first('owner_action'),$session->get('_old_input.contact')],'The owner is told why, and nothing typed is kept');
+same([302,\Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale::MESSAGE,null],[$response->getStatusCode(),$session->get('errors')?->first('owner_action'),$session->get('_old_input.contact')],'The owner is told why, and nothing typed is kept');
 $controller->manage($post($changed,null),$d->id,'contacts');
 same($staleOps,$d->operations()->where('action','contacts')->count(),'A form without the opened details queues nothing');
 same($dto->management['contacts']['digest'],$opened,'The contacts form carries the saved details it opened on');
@@ -246,6 +248,6 @@ foreach (['queued','completed'] as $race) {
     expect($first!==null,'The concurrent save runs after initial form validation');
     same($race==='queued'?'queued':'succeeded',$first->fresh()->state,'The first save reaches the intended race state');
     same($before,[$raceDomain->operations()->count(),$first->fresh()->state,$first->fresh()->payload,$first->fresh()->policy],'The locked comparison preserves the '.$race.' first save');
-    same([302,\Paymenter\Extensions\Servers\Domains\Services\OwnerFormStale::MESSAGE],[$response->getStatusCode(),$session->get('errors')?->first('owner_action')],'The locked comparison uses the stale notice for '.$race);
+    same([302,\Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale::MESSAGE],[$response->getStatusCode(),$session->get('errors')?->first('owner_action')],'The locked comparison uses the stale notice for '.$race);
 }
 $nativeSuccessful=true;echo "NameSilo management normalization and automatic contact sequence passed.\n";

@@ -2,7 +2,8 @@
 // Adapted from Enom 444f31c RequestsRelationManager; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DepartedHistory,Labels,RequestFacts,RequestRows,Sheet,StaffDomainStatus,StaffReviewHistory};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{RequestRows, Sheet};
+use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
@@ -10,8 +11,9 @@ use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\Missing;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
-use Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{
+    Labels, RequestFacts, StaffOperationReview, StaffReviewHistory,
+};
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
@@ -51,7 +53,7 @@ final class DomainHistory
         }
         // Registrar reads that found the domain missing from our account: the one that opened the review, then its rechecks.
         try { $reads=$domain->observation['departure_reads']??[]; } catch (\Throwable) { $reads=[]; }
-        foreach (is_array($reads)?array_slice($reads,-\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::READS):[] as $i=>$read) {
+        foreach (is_array($reads)?array_slice($reads,-\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::READS):[] as $i=>$read) {
             if (!is_array($read)||!is_int($read['at']??null)) { continue; }
             $rows[]=['__key'=>'departure-'.$i,'__order'=>$i+1,'time'=>(new \DateTimeImmutable())->setTimestamp($read['at']),'event'=>($read['recheck']??false)?'Recheck':'Registrar read',
                 'sub'=>'Not in our registrar account.','status'=>$domain->status==='departed'?null:['label'=>'Under review','tone'=>'warning'],'by'=>'System'];
@@ -118,7 +120,7 @@ final class DomainHistory
         $dsAction=in_array($entry->action,['ds_add','ds_delete'],true);
         $idle=false;
         if($dsAction&&$entry->state==='queued'&&$ordersOff){
-            try { $idle=\Paymenter\Extensions\Servers\Domains\Services\ManagementEvidence::idle($entry); }
+            try { $idle=\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence::idle($entry); }
             catch (\Illuminate\Contracts\Encryption\DecryptException) { /* Unreadable evidence needs the DS review state. */ }
         }
         if($dsAction&&!$idle){

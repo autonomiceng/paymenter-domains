@@ -7,7 +7,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementAttempt;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, ObligationAlerts, RequestAlerts};
+use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\{ObligationAlerts, RequestAlerts};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 
 /**

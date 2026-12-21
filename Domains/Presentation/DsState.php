@@ -4,7 +4,8 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\DsRegistryPolicy;
-use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence,ObservationProjection,ObservationWork};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationWork};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence;
 /** Presentation only: an Off policy never certifies an empty DS inventory. */
 final class DsState
 {
@@ -64,7 +65,7 @@ final class DsState
     {
         $resolved=ManagementEvidence::resolved($op,$d);
         if($op->state==='succeeded'&&$resolved){
-            $empty=$op->action==='ds_delete'&&(\Paymenter\Extensions\Servers\Domains\Services\ManagementReadRecovery::latest($op)['facts']['records']??null)===[];
+            $empty=$op->action==='ds_delete'&&(\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementReadRecovery::latest($op)['facts']['records']??null)===[];
             return ['state'=>'Completed','tone'=>'success','text'=>$staff?($empty?'No DS records remain. A complete independent read confirmed the empty list.':'The exact record change and all other DS records were checked at the registrar.'):
                 ($empty?'The registrar confirmed the last DS record was deleted. DNSSEC is Off.':'The registrar confirmed the DS change. Other records are unchanged.')];
         }

@@ -6,10 +6,14 @@ require __DIR__.'/native-app.php';
 require __DIR__.'/Support/adoption-confirm.php';
 use App\Models\{Order,Server,Service};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Data\{CatalogueRate,Environment};
+use Paymenter\Extensions\Servers\Domains\Data\Environment;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CatalogueRate, HolderPricing};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
+    AccountBindings, LiveReservations, LocalAccountEnrollment,
+};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\Target;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainBilling, HolderPricing, LiveReservations, LocalAccountEnrollment};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionMapping, AdoptionReader};
@@ -36,7 +40,7 @@ $server=Server::create(['name'=>'Synthetic import','type'=>'server','extension'=
 $identity=LocalAccountEnrollment::PREFIX.'import-account';
 $account=Account::withVerifiedBindingWrite(fn()=>Account::create(['server_id'=>$server->id,'registrar_key'=>'namesilo','environment'=>'live','stable_identity'=>$identity]));
 Account::withVerifiedBindingWrite(fn()=>$account->update(['live_site'=>rtrim(config('app.url'),'/'),'processing_enabled'=>true]));
-$binding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account);$credentials=['api_key'=>'placeholder-import-key'];
+$binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account);$credentials=['api_key'=>'placeholder-import-key'];
 $facts=LocalAccountEnrollment::facts($binding,$identity,$credentials);
 $store=function(array $credentials,array $facts)use($server,$binding):void {
     foreach(['domains_credentials'=>json_encode($credentials),LocalAccountEnrollment::KEY=>json_encode($facts),
@@ -54,11 +58,11 @@ $factory=NameSiloAdoptionReader::factory($bindings->nameSiloRuntimeReaderFactory
 $registry->register('namesilo',['api_key'],new AccountVerifier,static fn()=>throw new \LogicException('No general reader fallback'),
     adoptionReaderFactory:$factory,authenticator:new CredentialAuthenticator(Environment::Live));
 // Normal active routing for the admitted read handle; pricing evidence is a separate module fixture.
-app()->instance(AccountBindings::class,$bindings);\Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::reset();app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Services\RuntimePorts::class);\Paymenter\Extensions\Servers\Domains\Services\Runtime::register();
+app()->instance(AccountBindings::class,$bindings);\Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::reset();app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts::class);\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::register();
 $baseNative=new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue();
 $offerPorts=new \Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts(new \Paymenter\Extensions\Servers\Domains\Catalogue\Projection($baseNative),$clock,$bindings,static fn()=>null,static fn()=>true);
 $offerCaps=new \Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities($offerPorts,$clock,static fn()=>null);
-$prices=new \Paymenter\Extensions\Servers\Domains\Services\PriceCatalogue($offerCaps,$offerPorts);
+$prices=new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceCatalogue($offerCaps,$offerPorts);
 $native=new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue();
 $query=new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($binding,['com'],'register');$offerRevision=fn()=>$offerPorts->readOffers($query,\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision;
 $costs=[];foreach(['register','renew','transfer'] as $action){$costs[]=new \Paymenter\Extensions\Servers\Domains\Catalogue\Cost($action,1,true,'8.0000',\Paymenter\Extensions\Servers\Domains\Data\CostUnit::TermTotal,'synthetic',$clock->now(),$clock->now()->modify('+1 day'));}
@@ -106,6 +110,6 @@ $alerts=[];$locks=DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Ho
 same(null,\Paymenter\Extensions\Servers\Domains\Renewal\Reminders\RenewalReminders::plan($locks,(object)['before_days'=>'[30]','after_days'=>'[1]'],$clock->now(),$alerts,$bindings),'No reminder for a renewal we do not bill');
 $codes=DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->pluck('code')->all();
 same([true,false],[in_array('imported_renewal_unproven',$codes,true),in_array('missing_obligation',$codes,true)],'Unproven import alert replaces the missing invoice alert: '.implode(',',$codes));
-same(\Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility::STAFF,\Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::LABELS['imported_renewal_unproven'],'The alert uses the import label staff see on the review');
+same(\Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility::STAFF,\Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::LABELS['imported_renewal_unproven'],'The alert uses the import label staff see on the review');
 same($before,scenarioMoney(),'Ineligible renewals create no debt');same($ops,Operation::count(),'No renewal obligations');same(2,$GLOBALS['importCalls'],'Billing eligibility needs no provider request');
 $nativeSuccessful=true;echo "Admitted NameSilo import preview and confirmation read, retains evidence and refuses unproven renewal billing.\n";

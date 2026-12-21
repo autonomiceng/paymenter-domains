@@ -3,11 +3,16 @@
 declare(strict_types=1);
 require_once __DIR__.'/enom-history.php';
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEvidence, DateEvidence, DispatchSeal, DomainSnapshot, Environment, Evidence, ExecutionRecord, ExpiryPrecision, HistoryAcceptance, Money, Query, RequestBudget, RequestContext, RequestOrigin, SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    AccountBinding, Action, AttemptEvidence, DateEvidence, DomainSnapshot, Environment, Evidence, ExpiryPrecision,
+    Money, Query, RequestBudget, RequestContext, RequestOrigin, SendState,
+};
+use Paymenter\Extensions\Servers\Domains\Operations\{DispatchSeal, ExecutionRecord};
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, Transport, Environment as EnomEnvironment};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\History;
-use Paymenter\Extensions\Servers\Domains\Services\ReconciliationEvidence;
 $live = new AccountBinding('enom', 2, Environment::Live, 'offline-live');
 /** $paging: 'absent' is the observed Live single page; 'kept' adds full TEST pagination; 'partial' and 'contradictory' are refusals. */
 $liveWire = new class implements Transport {

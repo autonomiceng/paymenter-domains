@@ -8,10 +8,11 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, Disposition, DriverResult, Environment, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainReservations, FoundationSchema};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations;
+use Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LocalAccountEnrollment};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
-use Paymenter\Extensions\Servers\Domains\Services\LocalAccountEnrollment;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, Environment as WireEnvironment, RegistrarRequest, RequestContext as WireContext, TransportResponse};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
@@ -54,7 +55,7 @@ foreach (Server::findOrFail(1)->settings()->get() as $setting) {
 }
 same($b->fingerprint, $bindings->reader(1)->binding()->fingerprint, 'Registry routes bound reader');
 $reject(static fn () => $bindings->requireProcessing($b));
-expect(!app()->bound(\Paymenter\Extensions\Servers\Domains\Services\Runtime::class), 'Uninstalled binding fixture');
+expect(!app()->bound(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class), 'Uninstalled binding fixture');
 $reject(static fn () => $bindings->setProcessing(1, true));
 same(false, $account->fresh()->processing_enabled, 'Missing acceptance cannot enable processing');
 $reject(static fn () => $bindings->setProcessing(1, true, static function (): never { throw new DomainException('Activation refused.'); }));

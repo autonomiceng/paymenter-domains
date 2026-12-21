@@ -92,7 +92,7 @@ $scenario('An unpaid scheduled renewal stays payable past due and cancels at exp
         $at = (new DateTimeImmutable($day.' '.$time, new DateTimeZone('America/Los_Angeles')))->modify('+'.$days.' days');
         app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class, new class($at) implements \Paymenter\Extensions\Servers\Domains\Contracts\Clock {
             public function __construct(private DateTimeImmutable $at) {} public function now(): DateTimeImmutable { return $this->at; } });
-        $customer = app()->build(\Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::class)->present($domain->fresh());
+        $customer = app()->build(\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::class)->present($domain->fresh());
         same([$day, $past], [$customer->renewalDue, $customer->renewalPastDue], 'Customer past due at '.$at->format(DATE_ATOM));
         Illuminate\Support\Facades\Auth::setUser($staff);
         same(\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::due($day, $past), \Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($domain->fresh())['Next invoice']['value'] ?? null, 'Staff past due at '.$at->format(DATE_ATOM));
@@ -103,7 +103,7 @@ $scenario('An unpaid scheduled renewal stays payable past due and cancels at exp
     $http->asOwner($user)->get($page)->assertOk()->assertSee(route('invoices.show', $invoice))
         ->assertSee('Due '.\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::day($invoice->due_at).', past due');
     // Past due belongs to the renewal invoice's line only: the same domain's registration line carries no due date and no past due.
-    $presenter = app(\Paymenter\Extensions\Servers\Domains\Services\NativePresenter::class);
+    $presenter = app(\Paymenter\Extensions\Servers\Domains\Holding\Customer\NativePresenter::class);
     $registration = Invoice::whereBelongsTo($user)->where('id', '!=', $invoice->id)->oldest('id')->firstOrFail();
     $lines = $presenter->invoice($user, $registration->id);
     same([[null, false]], array_values(array_map(fn ($dto) => [$dto->renewalDue, $dto->renewalPastDue], $lines)), 'Another invoice line clears past due with the due date');

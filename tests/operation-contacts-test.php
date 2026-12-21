@@ -9,7 +9,8 @@ use App\Models\Role;
 use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations, OperationWriter};
-use Paymenter\Extensions\Servers\Domains\Services\{ContactRecovery, ContactSetup};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\ContactSetup;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery;
 
 // Privileged fixture injection simulates retained/corrupt evidence, never a runtime editing API.
 $inject = static function (Operation $op, array $changes): void {

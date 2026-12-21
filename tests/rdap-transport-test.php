@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace {
     require __DIR__.'/bootstrap.php';
     require __DIR__.'/Support/rdap-wire.php';
-    use Paymenter\Extensions\Servers\Domains\Services\Rdap;
+    use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
     $rdapCalls = 0; $rdapBody = '{}'; $rdapErrno = CURLE_RECV_ERROR; $rdapStatus = 404;
     $send = new ReflectionMethod(Rdap::class, 'send');
     // Both paths must use the same narrow completed-status rule, without network access.
@@ -47,7 +47,7 @@ namespace {
         $result = $rdap->precheck('example.com');
         same($missing ? 'transfer_not_registered' : null, $result['code'], 'Transfer never infers absence from an incomplete failed reply');
         same($missing ? null : Rdap::UNCHECKED, $result['warning'], 'Unproven transfer remains advisory');
-        $result = (new \Paymenter\Extensions\Servers\Domains\Services\PublicRegistryReader($dns, $bootstrap))->read('example.com', new \Paymenter\Extensions\Servers\Domains\Dns\RegistryContext());
+        $result = (new \Paymenter\Extensions\Servers\Domains\Storefront\Search\PublicRegistryReader($dns, $bootstrap))->read('example.com', new \Paymenter\Extensions\Servers\Domains\Dns\RegistryContext());
         same($missing ? 'not_registered' : 'unknown', $result['result'], 'Public reader applies transport completion before shared missing rule');
         same($missing ? 'not_registered' : 'endpoint_failed', $result['reason'], 'Incomplete failed public replies remain retryable');
     }

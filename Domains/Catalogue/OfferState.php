@@ -2,10 +2,10 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\CurrentCost;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CurrentCost, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\EndingChoices;
 
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CostUnit};
-use Paymenter\Extensions\Servers\Domains\Services\{EndingChoices, PricingRule};
 
 /** Persistence codec. Facts have one independent age; normalized costs never carry fact proofs. */
 final class OfferState
@@ -196,12 +196,12 @@ final class OfferState
      * (NativeCatalogue::retail) or, while publishing, the prices about to be projected there.
      * Batches pass $nameservers (SiteDnsDefault::serves) read once for the account's registrar. */
     public static function snapshot(AccountBinding $binding, object $tld, array $defaults, ?object $policy,
-        iterable $prices, array $native, bool $ready, bool $publishing = false, ?\Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness $freshness = null,
+        iterable $prices, array $native, bool $ready, bool $publishing = false, ?\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness $freshness = null,
         ?bool $nameservers = null): Snapshot
     {
         $intent=get_object_vars(self::intent($tld,$defaults));
         $costs = $retail = []; $annual = false;
-        $freshness ??= \Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness::forAccount($binding->serverId);
+        $freshness ??= \Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness::forAccount($binding->serverId);
         foreach ($prices as $p) {
             if ($p->cost_enabled === null || $p->currency !== 'USD') { continue; }
             $c = $freshness->cost(CurrentCost::read($p)); $costs[] = $c;
@@ -226,6 +226,6 @@ final class OfferState
             $revision, $publishing ? $revision : $published, $retail, $selected ? $binding : null, $actions,
             $ready, hidden: EndingChoices::hidden($tld->tld),
             retainedAnnualRetail: $retained, publishedIntent: $publishedIntent,
-            siteNameservers: $nameservers ?? \Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault::serves($binding->registrarKey));
+            siteNameservers: $nameservers ?? \Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::serves($binding->registrarKey));
     }
 }

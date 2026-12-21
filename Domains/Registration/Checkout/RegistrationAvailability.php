@@ -5,8 +5,10 @@ namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
 
 use Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, RegistrarDriver};
-use Paymenter\Extensions\Servers\Domains\Data\{Action, Disposition, Query, RequestBudget, RequestContext, RequestOrigin, SaleSelection};
-use Paymenter\Extensions\Servers\Domains\Services\{CheckoutRefreshBudget, CheckoutRefreshTimeout, EligibilityUnconfirmed, Runtime};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    Action, Disposition, Query, RequestBudget, RequestContext, RequestOrigin,
+};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 
 /** One bounded availability read for the selected account and registration term. */
 final class RegistrationAvailability

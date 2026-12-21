@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Feed;
 use Paymenter\Extensions\Servers\Domains\Catalogue\OfferState;
-use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 
 use App\Models\Server;
 use Illuminate\Support\Facades\DB;

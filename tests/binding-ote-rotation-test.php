@@ -10,7 +10,10 @@ use Paymenter\Extensions\Servers\Domains\Contracts\LiveReservationPolicy;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, Money};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainReservations, LiveReservations, LocalAccountEnrollment};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
+    AccountBindings, LiveReservations, LocalAccountEnrollment,
+};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 

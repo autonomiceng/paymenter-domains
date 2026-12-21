@@ -10,9 +10,11 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
 use Paymenter\Extensions\Servers\Domains\{Registrars\Contract\CanonicalName, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\{Review, StaffContext, Target};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DepartureProof, FreshInstallation, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureProof;
+use Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{NativeCatalogue, PricingRule};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingIdentityLock;
 use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
@@ -108,7 +110,7 @@ final class AdoptionMapping
             $holder = $caps->holding($binding,$tld,$holderPrices);
             $retail = $holder['retail'] ?? throw new \DomainException('No retained annual retail.');
             if($holder['cost']!==null&&PricingRule::units($retail->retail,2)*100<PricingRule::units($holder['cost']->total)){
-                $retail=new \Paymenter\Extensions\Servers\Domains\Data\RenewalPrice($retail->id,$retail->revision,$retail->retail,$retail->currency,true,'below_cost');
+                $retail=new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RenewalPrice($retail->id,$retail->revision,$retail->retail,$retail->currency,true,'below_cost');
             }
             $gross = NativeDomainGuard::gross($retail->retail, $l['tax']);
         } catch (\Throwable) { throw new \DomainException(Review::PRICE_UNCONFIRMED); }

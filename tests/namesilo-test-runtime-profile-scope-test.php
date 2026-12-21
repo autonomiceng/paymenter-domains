@@ -9,8 +9,14 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,CredentialAuthenticator,RegistrationProtocol};
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,Money,RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\ProfileAttempt;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionPort, AcquisitionPorts, DomainOperations, Installation, LocalAccountEnrollment, OperationClaims, ProfileContactOperations, RegistrationBridge, RegistrationProfiles, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, ProfileAttempt};
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
+use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LocalAccountEnrollment};
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\{
+    AcquisitionPort, AcquisitionPorts, DomainOperations, ProfileContactOperations, RegistrationBridge,
+    RegistrationProfiles,
+};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 (new Installation)->install();$installedFixture=true;
 require __DIR__.'/Support/namesilo-registration-fixture.php';
@@ -105,6 +111,6 @@ foreach($orders as [$route,$mode,$id]){
 }
 config(['domains.provider_send_guard'=>null]);
 same("Not sent: couldn't confirm the order's contact at NameSilo. The customer's details passed our checks.",
-    \Paymenter\Extensions\Servers\Domains\Admin\Support\Labels::reason('contact_profile_proof_required'),'The hold covers refusal before creation and unresolved creation or readback');
+    \Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::reason('contact_profile_proof_required'),'The hold covers refusal before creation and unresolved creation or readback');
 echo "Installed NameSilo TEST orders prepare contacts with independent physical send grants.\n";
 $nativeSuccessful=true;

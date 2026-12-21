@@ -16,7 +16,7 @@ $GLOBALS['emptyFilterSource']=new StaffCatalogue($ports,$clock);
 class EmptyFilterSellPage extends WhatYouSell
 {
     protected function catalogue():?StaffCatalogue{return $GLOBALS['emptyFilterSource'];}
-    public function binding():?AccountBinding{return $this->account?\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id',$this->account)->sole()):null;}
+    public function binding():?AccountBinding{return $this->account?\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id',$this->account)->sole()):null;}
 }
 Livewire::component('empty-filter-sell-page',EmptyFilterSellPage::class);
 DB::table('domains_tlds')->where('id',$tlds[0]->id)->update(['catalogue_intent'=>'{"sell":']);
@@ -43,11 +43,11 @@ foreach(['own','default'] as $filter){
 $invalid=$codec::decode($sibling->catalogue_intent);$invalid['pricing_rule']=['mode'=>'bogus','round_up'=>'none','markup'=>'0','fixed'=>[]];
 DB::table('domains_tlds')->where('id',$sibling->id)->update(['catalogue_intent'=>$codec::json($invalid)]);
 $page=Livewire::actingAs($actor)->test(EmptyFilterSellPage::class,['account'=>$binding->serverId])->filterTable('for_sale',false)->filterTable('show','own')->assertCountTableRecords(0);
-$table=new \Paymenter\Extensions\Servers\Domains\Admin\Support\SellTable([$binding->serverId=>$binding],1,true,fn()=>[],catalogue:$GLOBALS['emptyFilterSource']);
+$table=new \Paymenter\Extensions\Servers\Domains\Catalogue\Staff\SellTable([$binding->serverId=>$binding],1,true,fn()=>[],catalogue:$GLOBALS['emptyFilterSource']);
 same(['unreadable','custom_rule'],array_values(array_unique($table->leftOutCauses('own'))),'The empty own-pricing filter retains both recovery causes');
-$grants=\Paymenter\Extensions\Servers\Domains\Admin\Support\StaffGrants::current();
-$unreadable=\Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts::accounts($tlds[0]->fresh(),$grants)[0];
-$custom=\Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts::accounts($sibling->fresh(),$grants)[0];
+$grants=\Paymenter\Extensions\Servers\Domains\Staff\Access\StaffGrants::current();
+$unreadable=\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::accounts($tlds[0]->fresh(),$grants)[0];
+$custom=\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::accounts($sibling->fresh(),$grants)[0];
 same(null,$unreadable['fix'],'Unreadable settings offer no pricing action that cannot decode them');
 expect($custom['fix']!==null,'An invalid custom rule retains its pricing repair action');
 $nativeSuccessful=true;echo "Empty price filters explain omissions without pointing at a missing callout.\n";

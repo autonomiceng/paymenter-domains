@@ -8,10 +8,12 @@ use App\Models\Server;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts,Context,Cost,Facts,OfferReadiness,OfferState,Query,CatalogueActivation};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,CredentialAuthenticator};
-use Paymenter\Extensions\Servers\Domains\Data\{Environment,SystemClock};
+use Paymenter\Extensions\Servers\Domains\Data\Environment;
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LiveActivation};
+use Paymenter\Extensions\Servers\Domains\Support\SystemClock;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, Installation, LiveActivation};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 (new Installation)->install();
@@ -40,7 +42,7 @@ $row=['fingerprint'=>$binding->fingerprint,'currency'=>'USD','balance_funding'=>
 config(['domains.namesilo_live'=>['site'=>'https://billing.example.com','catalogue'=>true,'registration'=>true,
     'renewal'=>true,'management'=>true,'transfer'=>true,'runtime_revision'=>'OFFLINE-v1','accounts'=>[$a->stable_identity=>$row]]]);
 $engine=new LiveActivation(new NameSilo\ActivationEvidence);
-same(true,Paymenter\Extensions\Servers\Domains\Services\EnomLiveActivation::defaults($a)['transfer'],
+same(true,\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomLiveActivation::defaults($a)['transfer'],
     'An unsaved transfer choice is included in the reviewed activation defaults');
 expect(!Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::accepted($binding)&&!$a->fresh()->processing_enabled,
     'Reading proposed defaults grants neither account permission nor Orders');
@@ -68,7 +70,7 @@ foreach(['registration','renewal','transfer'] as $feature){
     $h=$engine->history($binding,$engine->evidence($binding),$feature);
     same('namesilo_'.$feature.'_v1',$h->vocabulary,'NameSilo uses its own history vocabulary');
     $engine->requireHistory($h);
-    $changed=new \Paymenter\Extensions\Servers\Domains\Data\HistoryAcceptance($binding,'UTC',61,86400,'namesilo_'.$feature.'_v1');
+    $changed=new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance($binding,'UTC',61,86400,'namesilo_'.$feature.'_v1');
     $denied(fn()=>$engine->requireHistory($changed),'TEST or changed history cannot overwrite Live evidence');
 }
 $runtimeProblem='NameSilo runtime revision Missing. Ask your site admin to install the admitted runtime.';
@@ -102,11 +104,11 @@ $saveReceipt=static function()use($engine,$binding,$server):void {
 // A local reviewed Off is retained even before an activation receipt exists.
 $offReview=new Review($staff->id,$server->id,null,'live_transfer',
     Review::ticket($staff->id,$server->id,null,'live_transfer',Review::stamp($server->id,null)),'Keep transfers Off');
-Paymenter\Extensions\Servers\Domains\Services\NameSiloFeatureSettings::review($offReview,['accept'=>false],'transfer');
-same(false,Paymenter\Extensions\Servers\Domains\Services\EnomLiveActivation::defaults($a)['transfer'],'Saved NameSilo transfer Off is not preselected');
+\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\NameSiloFeatureSettings::review($offReview,['accept'=>false],'transfer');
+same(false,\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomLiveActivation::defaults($a)['transfer'],'Saved NameSilo transfer Off is not preselected');
 $server->settings()->where('key','domains_namesilo_transfer')->delete();
 $saveReceipt();
-same(false,Paymenter\Extensions\Servers\Domains\Services\EnomLiveActivation::defaults($a)['transfer'],'Older reviewed accounts with no transfer setting retain Off');
+same(false,\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomLiveActivation::defaults($a)['transfer'],'Older reviewed accounts with no transfer setting retain Off');
 expect($engine->current($binding)&&$engine->registrationAccepted($binding),'Synthetic current receipt is bound to the local key and deployment');
 expect(!$a->fresh()->processing_enabled,'Reading readiness or receipts grants no processing authority');
 $before=['registration'=>true,'renewal'=>false,'management'=>false,'transfer'=>false];
@@ -129,8 +131,8 @@ echo "NameSilo local activation evidence and stale-receipt policy passed without
 staffPanel();
 $full=staffUser(array_keys(Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::permissions()));
 Illuminate\Support\Facades\Auth::setUser($full);
-expect(Paymenter\Extensions\Servers\Domains\Admin\Support\LiveActivationAction::offered($a->fresh()),'NameSilo has the same reviewed Activate entry point');
-$summary=Paymenter\Extensions\Servers\Domains\Admin\Support\LiveActivationAction::summary($a->fresh())->toHtml();
+expect(\Paymenter\Extensions\Servers\Domains\Admin\Actions\LiveActivationAction::offered($a->fresh()),'NameSilo has the same reviewed Activate entry point');
+$summary=\Paymenter\Extensions\Servers\Domains\Admin\Actions\LiveActivationAction::summary($a->fresh())->toHtml();
 expect(str_contains($summary,'NameSilo takes domain costs')&&!str_contains($summary,'Enom'),'Activation summary uses this registrar and its readiness gates');
 expect(str_contains($summary,'Renewals also enable scheduled invoices and customer early renewals.')&&!str_contains($summary,'Late renewal has a separate account switch.'),
     'NameSilo activation explains renewal billing without offering an unsupported late-renewal switch');
@@ -145,7 +147,7 @@ $page->callMountedAction()->assertNotified('Could not activate');
 expect(!$a->fresh()->processing_enabled,'Missing prices keep Live spending closed');
 // Native installed routing is required: a unit reader cannot exercise CallerRouting's setup gates.
 // OFFLINE price/fact rows model setup only; no activation or provider send is performed.
-Paymenter\Extensions\Servers\Domains\Services\Runtime::register();
+\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::register();
 same('active',CatalogueActivation::routeState()['state'],'Real fresh installation has already activated current catalogue');
 $server->settings()->where('key',LiveActivation::KEY)->delete();
 expect(!$engine->current($binding),'Setup review starts without an activation receipt');

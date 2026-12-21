@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\{Auth, Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts;
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 
 staffPanel(); $domains=staffData(); Auth::setUser(staffUser([Staff::VIEW]));
 // Ordinary checkout data: queued requests with a paid or an unpaid invoice, and a registration held for the registrar balance.

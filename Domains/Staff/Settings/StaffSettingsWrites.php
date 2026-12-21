@@ -5,14 +5,20 @@ namespace Paymenter\Extensions\Servers\Domains\Staff\Settings;
 use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Tld};
-use Paymenter\Extensions\Servers\Domains\Data\{Environment,RequestBudget,RequestContext,RequestOrigin,SystemClock};
+use Paymenter\Extensions\Servers\Domains\Data\{Environment, RequestBudget, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{Runtime, RuntimePorts};
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnswers;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
+    AccountBindings, BalanceReads, EnomLiveActivation, HistoryAcceptances,
+};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidHoldSetting;
+use Paymenter\Extensions\Servers\Domains\Support\SystemClock;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\SandboxEnrollment;
-use Paymenter\Extensions\Servers\Domains\Installation\Verification;
+use Paymenter\Extensions\Servers\Domains\Installation\{FreshInstallation, Verification};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomTestRenewal, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceReads, EnomLiveActivation, FreshInstallation, HistoryAcceptances, RegistrarAnswers, Runtime, RuntimePorts, UnpaidHoldSetting};
 /** Local reviews and deliberately composed account reads; connection access defaults off. */
 class StaffSettingsWrites
 {
@@ -65,7 +71,7 @@ class StaffSettingsWrites
         }
         if($r->action==='dns_tools'){RegistrarRegistry::settings(AccountBindings::binding(Account::where('server_id',$r->serverId)->sole()))->reviewDnsTools($r,$data);return null;}
         if($r->action==='renewal_billing'){RenewalBillingSettings::save($r,$data);return null;}
-        if($r->action==='price_freshness'){return \Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness::save($r,$data)?$this->republishSold($r->serverId):null;}
+        if($r->action==='price_freshness'){return \Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness::save($r,$data)?$this->republishSold($r->serverId):null;}
         if($r->action==='call_limits'){ApiCallLimits::save($r,$data);return null;}
         if($r->action==='unpaid_hold'){UnpaidHoldSetting::save($r,$data);return null;}
         if($r->action==='enroll_sandbox'){
@@ -103,7 +109,7 @@ class StaffSettingsWrites
             $vocabulary=$binding->registrarKey.match($action){\Paymenter\Extensions\Servers\Domains\Data\Action::Register=>'_registration_v1',\Paymenter\Extensions\Servers\Domains\Data\Action::Renew=>'_renewal_v1',\Paymenter\Extensions\Servers\Domains\Data\Action::Transfer=>'_transfer_v1',default=>throw new \DomainException('History action unsupported.')};
             $lag=filter_var($data['lag']??null,FILTER_VALIDATE_INT);$retention=filter_var($data['retention']??null,FILTER_VALIDATE_INT);
             if($lag===false||$retention===false){throw new \DomainException('Integer history limits required.');}
-            HistoryAcceptances::save(new \Paymenter\Extensions\Servers\Domains\Data\HistoryAcceptance($binding,(string)($data['timezone']??''),$lag,$retention,$vocabulary),$r);return null;
+            HistoryAcceptances::save(new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance($binding,(string)($data['timezone']??''),$lag,$retention,$vocabulary),$r);return null;
         }
         if(in_array($r->action,['configure','probe'],true)){
             // Production boot explicitly opts into connection reads; processing remains independent.

@@ -7,7 +7,7 @@ use App\Models\InvoiceTransaction;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
 $op=$held('staff-request-invoice-placeholder.com');\Illuminate\Support\Facades\Auth::setUser($staff);
 // An unpaid bill has no number yet: it reads Proforma #id, never a bare id that another bill's INV number could match.
 DB::table('invoices')->where('id',$op->invoice_id)->update(['number'=>null]);
@@ -88,7 +88,7 @@ $lost=static function(int $minor)use($invoice):void {
     StaffInvoiceReversalGateway::$ledger=[[...$who,'currency'=>$invoice->currency_code,'allocation_key'=>'stripe:dispute:dp_share','state'=>'lost','amount_minor'=>$minor]];
     MoneyReceiptGateway::observe(StaffInvoiceReversalGateway::$ledger[0]);
 };
-$own=Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$invoice->fresh()->total);
+$own=\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor((string)$invoice->fresh()->total);
 $returned=static function()use($op):array{$facts=RequestFacts::for($op->fresh());return [$facts['refund']??null,(string)($facts['refund_sub']??'')];};
 $waiting='Waits for the account hold to be released.';
 $invoiceLoss=static fn(string $sub):bool=>str_contains($sub,'Nothing left to return')&&!preg_match('/\$[0-9]/',$sub);

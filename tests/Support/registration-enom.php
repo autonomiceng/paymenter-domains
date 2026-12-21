@@ -11,10 +11,14 @@ $new = static function (string $name, bool $paid = true, bool $setup = true, str
     return $createOperation(reservedFixtureName($name), $paid, $setup, $action, $term);
 };
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrationTransport;
-use Paymenter\Extensions\Servers\Domains\Data\{Action, AdmittedOperation, DriverResult, Money, NameserverEvidence, Query, RequestBudget, RequestContext, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainOperations, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    Action, DriverResult, Money, NameserverEvidence, Query, RequestBudget, RequestContext, RequestOrigin,
+};
+use Paymenter\Extensions\Servers\Domains\Operations\AdmittedOperation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\DomainOperations;
 // The current nameservers the customer and staff domain pages show.
-$ownerNameservers = static fn ($result): ?array => \Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::storedNameservers($result->domain->fresh());
+$ownerNameservers = static fn ($result): ?array => \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::storedNameservers($result->domain->fresh());
 $binding = $bindingFor(0);
 $completionFailures = 0;
 \Paymenter\Extensions\Servers\Domains\Models\Operation::updating(static function ($op) use ($registration, &$completionFailures): void {

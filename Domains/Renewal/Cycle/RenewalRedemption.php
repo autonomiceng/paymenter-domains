@@ -2,10 +2,10 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Cycle;
-use Paymenter\Extensions\Servers\Domains\Data\{DomainSnapshot, RenewalRequest, RenewalStatus};
+use Paymenter\Extensions\Servers\Domains\Data\{DomainSnapshot, RenewalStatus};
+use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
-use Paymenter\Extensions\Servers\Domains\Renewal\RenewalEligibility;
-use Paymenter\Extensions\Servers\Domains\Services\FreshTransaction;
+use Paymenter\Extensions\Servers\Domains\Renewal\{RenewalEligibility, RenewalRequest};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 /**

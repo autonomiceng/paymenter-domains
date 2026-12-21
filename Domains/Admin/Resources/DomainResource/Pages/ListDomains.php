@@ -6,14 +6,17 @@ use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Illuminate\Database\Eloquent\Builder;
 use Paymenter\Extensions\Servers\Domains\{Admin\Resources\DomainResource, Renewal\BillingCalendar};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainNotices,NavigationCount,OperationQueries,PaidUncertainty,Sheet,StaffDomainInputs,StaffTabs};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{NavigationCount, Sheet, StaffTabs};
+use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{OperationQueries, PaidUncertainty};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions,DomainQueries};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{
+    DomainDecisions, DomainNotices, DomainQueries, StaffDomainInputs,
+};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Row, Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{Column, Filter, RecordListPage, Section};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Plain, Reader, State};
-use Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionCommit;
 /** Domains > Domains, a List page: every domain with its status, next step, customer, expiry, renewal and registrar. */
 class ListDomains extends RecordListPage
@@ -91,11 +94,11 @@ class ListDomains extends RecordListPage
     public function rendering(): void
     {
         $this->getTable()->getColumn('note')->formatStateUsing(function(?string $state,Domain $record) {
-            if (!\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::suspected($record)) {
+            if (!\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::suspected($record)) {
                 $clause=\Paymenter\Extensions\Servers\Domains\Admin\Support\ListNote::clause($state,$this->status($record)['request']??null); $next=$this->note($record)['next'];
                 return $next===null?$clause:new \Illuminate\Support\HtmlString(e($clause).'. '.view('domains::components.panel.fact',['fact'=>Fact::date($next,Reader::Staff,'Next check')])->render());
             }
-            $cause=DomainDecisions::alertCause('departure_review',$record);$delayed=\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::attention($record,app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->getTimestamp())['state']==='delayed';
+            $cause=DomainDecisions::alertCause('departure_review',$record);$delayed=\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::attention($record,app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->getTimestamp())['state']==='delayed';
             return new \Illuminate\Support\HtmlString(($delayed?Value::state(State::Delayed,Reader::Staff,'Check the departure. Expires '.(Fact::day($record->provider_expires_at)?->text??'unknown').'.'):Value::fact(Fact::entered($cause)))->toHtml());
         });
     }
@@ -123,7 +126,7 @@ class ListDomains extends RecordListPage
     private function renewal(Domain $d): ?Value
     {
         if (DomainDecisions::ended($d)) { return null; }
-        if (\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::suspected($d)) { return Value::state(State::Paused,Reader::Staff); }
+        if (\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::suspected($d)) { return Value::state(State::Paused,Reader::Staff); }
         $row = $this->row($d);
         if ($row['off'] === null) { return Value::state(State::CouldntRead, Reader::Staff); }
         if (!$d->adoptionPending() && !$row['off'] && !$row['accountOff']) { return Value::plain(Plain::On); }

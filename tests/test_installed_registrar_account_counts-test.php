@@ -11,10 +11,10 @@ use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarAccount,Registrar
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ListDomains;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ListOperations;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{RegistrarFacts,StaffDomainInputs};
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
-use Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, StaffDomainInputs};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent,Operations,OperationWriter};
 // One staff price read checks staff access and the catalogue gate a fixed few times; per term it would add 36 here.
@@ -40,7 +40,7 @@ $pendingDone=$request('counts-done','transfer','succeeded');
 $moved=$request('counts-moved','renew','queued');Domain::whereKey($moved->domain_id)->update(['service_id'=>999]);
 
 // Staff access and the catalogue gate are read once per staff price read, not once per TLD and term (12 terms here).
-$guard=new Paymenter\Extensions\Servers\Domains\Catalogue\Query(Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account),[(string)$tlds[0]->tld],'register');
+$guard=new Paymenter\Extensions\Servers\Domains\Catalogue\Query(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account),[(string)$tlds[0]->tld],'register');
 DB::flushQueryLog();DB::enableQueryLog();
 Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts::routed()->displayBatch([$guard], Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff);
 $grants=count(array_filter(DB::getQueryLog(),fn(array $q)=>preg_match('/from [`"](users|roles)[`"]|from [`"]settings[`"] where [`"]settingable_type[`"] is null/',$q['query'])===1));
@@ -108,7 +108,7 @@ $fix=RegistrarFacts::dueGap($account,$unpriced);
 same(["1 renewal not priced yet. The price read failed: Couldn't verify the registrar account settings. Use More, then Edit API credentials. We then fill the cost on the next read.",true],
     [$fix['text']??null,$fix['act']??null],'A cause staff must fix is amber with its step');
 expect(str_contains((string)RegistrarFacts::dueLine($fix),'domains-warn'),'A staff-fix read failure is amber');
-same([],array_diff(array_keys(\Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts::SYNC_STEPS),array_keys(\Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts::CAUSES)),'Every staff step names a known cause');
+same([],array_diff(array_keys(\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::SYNC_STEPS),array_keys(\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::CAUSES)),'Every staff step names a known cause');
 DB::table('domains_accounts')->where('server_id',$server)->update(['offer_feed_failure'=>null,'offer_work'=>null]);
 
 // Domain alerts: the count, the Open alerts filter and the rows use one rule.
@@ -126,7 +126,7 @@ $alerted('alerts-cancelled','cancelled','queued'); // The row reads Cancelled an
 $held=$alerted('alerts-held','registration_pending','held','register'); // The row's step is the hold; it still waits on staff.
 Cache::flush();
 // The account page's System checks row: its count and its View domains link.
-$alerts=Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::alerts($account);
+$alerts=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::alerts($account);
 // include visible staff tasks without a saved alert, including missing expiry.
 $expected=[$unconfirmed->domain_id,$heldOrder->domain_id,$pendingDone->domain_id,$live->id,$doneAlert->id,$held->id];
 same('6',$alerts['value'],'The count includes all six domains whose visible note needs staff');
@@ -148,7 +148,7 @@ foreach(['queued','held'] as $state){
     ObligationAlerts::record($domain,'operation_review',now()->getTimestamp(),(int)$bad->id);
     same(1,Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries::status(Domain::whereKey($domain->id),[$status['key']])->count(),
         'Status filtering survives the unreadable request');
-    expect(Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::alerts($account)['value']!==null,
+    expect(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::alerts($account)['value']!==null,
         'Account alert counting survives the unreadable request');
 }
 // A retained active service is read-only forecast input; no acquisition/creation admission is under test.
@@ -162,7 +162,7 @@ foreach(['unobserved','stale','disabled'] as $case){
     if($case==='stale'){$cost['observed_at']=$now->modify('-10 days')->format(DATE_ATOM);$cost['fresh_until']=$now->modify('-8 days')->format(DATE_ATOM);}
     if($case==='disabled'){$cost['enabled']=false;$cost['total']=null;}
     $renewPrice->update([...costColumns($case==='unobserved'?null:json_encode($cost))]);
-    $forecast=\Paymenter\Extensions\Servers\Domains\Services\BalanceForecast::for($account,$now,$caps);
+    $forecast=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\BalanceForecast::for($account,$now,$caps);
     same(1,$forecast['unpriced'],'Each observation case leaves one dated renewal unpriced');
     $missing=$case==='unobserved'?['com'=>1]:[];
     same($missing,$forecast['unobserved']??[],'Forecast distinguishes '.$case.' annual renewal observations');
@@ -174,7 +174,7 @@ $renewPrice->update([...costColumns($observation)]);
 $gate=App\Models\Setting::where('key',\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation::KEY)->sole();
 $savedGate=$gate->value;$gate->value=json_encode(['state'=>'invalid','generation'=>2]);$gate->save();
 $inactive=RegistrarFacts::dueGap($account,$unpriced);
-expect($inactive['act']&&str_contains($inactive['text'],\Paymenter\Extensions\Servers\Domains\Services\FreshInstallation::MESSAGE),
+expect($inactive['act']&&str_contains($inactive['text'],\Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation::MESSAGE),
     'An invalid catalogue receipt requires installation verification');
 $gate->value=$savedGate;$gate->save();
 // A damaged money decision leaves its own returned order under review. The other invoices still project.

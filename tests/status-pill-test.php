@@ -9,7 +9,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainStatus, DomainSummary, OwnedDomain, StatusPill};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainStates, DomainSummaryStrings, OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStates, DomainSummaryStrings, OwnedDomains};
 storefrontViews();
 app('view')->share('keys',array_fill_keys(['setup','recovery','code','renew','auto-renew',...OwnerActionController::ACTIONS],str_repeat('a',64)));
 app('view')->share('errors',new Illuminate\Support\ViewErrorBag);

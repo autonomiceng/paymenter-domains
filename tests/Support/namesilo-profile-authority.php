@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering. Exact authority refusals, with offline failures.
 declare(strict_types=1);
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBindingMismatch, RequestBudget, RequestContext, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\ProfileAuthorityMismatch;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\ProfileAuthorityMismatch;
 $probeOp = $nsNew(placeholderComFixtureName('profile-diagnostic-errors-placeholder.com')); [$claimed] = $claims->claim($probeOp->id);
 $tables = ['domains_operations', 'domains_domains', 'domains_accounts', 'invoices']; $rows = [];
 foreach ($tables as $table) { $rows[$table] = Illuminate\Support\Facades\DB::table($table)->get()->map(fn ($row) => (array) $row)->all(); }
@@ -22,7 +22,7 @@ foreach (['claim', 'evidence', 'binding', 'contacts', 'acquisition', 'funding', 
         $brokenClock = new class implements Paymenter\Extensions\Servers\Domains\Contracts\Clock {
             public function now(): DateTimeImmutable { throw new LogicException('Synthetic infrastructure failure'); }
         };
-        $probeClaims = new Paymenter\Extensions\Servers\Domains\Services\OperationClaims($bindings, $brokenClock);
+        $probeClaims = new \Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims($bindings, $brokenClock);
     }
     $probe = offlineRegistrationProfiles($portBinding, $probeClaims, $clock,
         static function () use (&$calls): never { $calls++; throw new LogicException('Unexpected provider call'); });

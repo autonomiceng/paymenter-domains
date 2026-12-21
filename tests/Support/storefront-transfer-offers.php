@@ -7,13 +7,13 @@ require __DIR__.'/native-commerce.php';
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
-use Paymenter\Extensions\Servers\Domains\Services\Storefront;
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 
 extract(commerceFixture(true));
 require __DIR__.'/owner-pages.php';
 require_once __DIR__.'/installed-module-routing.php';
-[$prices,$native]=installedModuleRouting($bindings,new Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck(new Paymenter\Extensions\Servers\Domains\Services\Rdap(static fn()=>throw new LogicException('No transfer precheck on display.'))));
+[$prices,$native]=installedModuleRouting($bindings,new Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck(new \Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap(static fn()=>throw new LogicException('No transfer precheck on display.'))));
 // Finish installed route construction before measuring cold display reads.
 Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::routed();
 $store = app(Storefront::class); $actor = commerceUser();
@@ -100,7 +100,7 @@ $renewalRow=DB::table('domains_prices')->where('server_id',$tlds[0]->server_id)-
 $renewalCost=Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode(costEvidence($renewalRow));
 DB::table('domains_prices')->where('id',$renewalRow->id)->update([...costColumns(json_encode([...$renewalCost,'total'=>'999.0000']))]);
 $parity(true,'Retained renewal below cost');
-$renewalBinding=Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole());
+$renewalBinding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole());
 same('below_cost',$caps->holder($renewalBinding,'com')->staffAlert,'Retained renewal margin keeps its staff alert');
 DB::table('domains_prices')->where('id',$renewalRow->id)->update([...costColumns(costEvidence($renewalRow))]);
 // A failing earlier candidate must not hide a later valid offer.
@@ -116,7 +116,7 @@ $parity(true, 'Demo with test deployment');
 $savedRows = $store->endings(); $before = $reads->calls;
 $clock->instant = $now->modify('+1 day'); $parity(false, 'Expired acquisition observations');
 same([], $store->endings(), 'Expired current evidence closes new transfer offers');
-$holder=$caps->holder(Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole()),'com');
+$holder=$caps->holder(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole()),'com');
 same('10.40',$holder->retail,'Age preserves contractual holder renewal retail');
 same($before, $reads->calls, 'Older transfer prices require no provider reads');
 DB::table('domains_sales_policies')->delete(); $parity(false, 'No policies');

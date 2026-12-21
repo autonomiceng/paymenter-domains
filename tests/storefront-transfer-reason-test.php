@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,AttemptEvidence,Capabilities,DriverResult,Query,ReconciliationResult,RequestContext};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedTransferController, StorefrontController};
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
-use Paymenter\Extensions\Servers\Domains\Services\Rdap;
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 extract(commerceFixture(true));
 require dirname(__DIR__).'/Domains/routes/web.php';
@@ -83,12 +83,12 @@ expect(str_contains($result['html'], 'value="transfer"'), 'Eligible name has the
 $limiter = new class implements Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter {
     public int $calls = 0;
     public function acquire($binding, $origin): string {
-        if (++$this->calls === 2) { throw new Paymenter\Extensions\Servers\Domains\Services\ReadDeferred; }
+        if (++$this->calls === 2) { throw new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred; }
         return 'synthetic-read';
     }
     public function release($binding, $origin, string $token): void {}
 };
-app()->instance(Paymenter\Extensions\Servers\Domains\Services\Runtime::class, new Paymenter\Extensions\Servers\Domains\Services\Runtime);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class, new \Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime);
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class, $limiter);
 $deferred = $check();
 same(2,$limiter->calls,'The transfer precheck reaches the second read admission');
@@ -101,7 +101,7 @@ same('taken',$deferredRegister['status'],'A deferred transfer read preserves con
 $limiter->calls=0;
 $tile=$controller->check($req(['domain'=>'transfer-placeholder.com','_request_key'=>$key,'tile'=>1]))->getData(true);
 same([1,'taken'],[$limiter->calls,$tile['status']],'A taken suggestion makes only its availability read, no transfer read');
-app()->forgetInstance(Paymenter\Extensions\Servers\Domains\Services\Runtime::class);
+app()->forgetInstance(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class);
 app()->forgetInstance(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class);
 $public->states = ['pending transfer'];
 $assertRefusal($check(), 'already in progress');
@@ -110,7 +110,7 @@ expect(str_contains($page, 'data-mode="transfer"'), 'Transfer page requests tran
 // Transfer-only sales must not depend on a one-year registration check. The real Enom
 // adapter rejects that query when the synthetic registry requires at least two years.
 $public->states = ['active'];
-$b = Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole());
+$b = \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole());
 $registry = (new ReflectionProperty($transferBindings,'registry'))->getValue($transferBindings);
 $wire = new class implements Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\Transport {
     public function send($environment,$command,array $parameters,string $uid,string $token,int $timeoutMs): string {
@@ -154,15 +154,15 @@ foreach ([true,false] as $transferMode) {
 }
 // Without registration offers, the initial Taken placeholder is not confirmed availability.
 $limiter->calls=1;
-app()->instance(Paymenter\Extensions\Servers\Domains\Services\Runtime::class,new Paymenter\Extensions\Servers\Domains\Services\Runtime);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class,new \Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime);
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class,$limiter);
 same('busy',$check(false)['status'],'A transfer-only seller keeps Retry when no registration read confirmed Taken');
-app()->forgetInstance(Paymenter\Extensions\Servers\Domains\Services\Runtime::class);
+app()->forgetInstance(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class);
 app()->forgetInstance(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class);
 // Plain reader exceptions must not impersonate typed public eligibility reasons.
 $state->exception=new DomainException('premium');$public->states=['active'];
 $failures=[];$spoof=$check();same(1,$state->plainThrown,'The actual bound reader throws the plain exception');if($spoof['status']!=='transfer_unconfirmed'||!str_contains($spoof['html'],'data-domains-retry')||str_contains($spoof['html'],'premium domains')){$failures[]='Plain provider exception must stay unconfirmed with Retry';}
-$state->exception=new Paymenter\Extensions\Servers\Domains\Services\WriteHeld('premium_name');$typed=$check();same('transfer_refused',$typed['status'],'Typed premium refusal remains authoritative');expect(str_contains($typed['html'],'premium domains')&&!str_contains($typed['html'],'data-domains-retry'),'Typed refusal retains fixed safe guidance');
+$state->exception=new \Paymenter\Extensions\Servers\Domains\Operations\WriteHeld('premium_name');$typed=$check();same('transfer_refused',$typed['status'],'Typed premium refusal remains authoritative');expect(str_contains($typed['html'],'premium domains')&&!str_contains($typed['html'],'data-domains-retry'),'Typed refusal retains fixed safe guidance');
 unset($state->exception);
 $user=commerceUser();$product=$native->product($tlds[0],'register');
 $order=App\Models\Order::create(['user_id'=>$user->id,'currency_code'=>'USD','status'=>'pending']);

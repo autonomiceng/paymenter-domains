@@ -2,15 +2,18 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationWriter;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, OperationWriter};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookDiagnostics;
+use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney, MoneyDecisions};
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Money\{Allocations\AccountCredit, Allocations\Posting, StripeGateway};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountMoneyHolds, HookDiagnostics, InvoiceMoney, MoneyDecisions, MoneyOutcome, MoneyRequest, MoneyScope, ObligationAlerts, OperationClaims, PricingRule};
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
-use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
+use Paymenter\Extensions\Servers\Domains\Money\Native\{InvoiceScope, MoneyOutcome, MoneyRequest, MoneyScope};
 /** Lost bank disputes apply only unused returned credit to their bill. */
 final readonly class DisputeRecoveries
 {

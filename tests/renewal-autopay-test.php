@@ -7,17 +7,18 @@ require __DIR__.'/Support/reconciliation-fixture.php';
 require_once __DIR__.'/Support/renewal-holding.php';
 require __DIR__.'/Support/staff-panel.php';
 require_once __DIR__.'/Support/fixture-checkpoint.php';
-use Paymenter\Extensions\Servers\Domains\Money\Allocations\{PostingSource, RenewalReservation};
+use Paymenter\Extensions\Servers\Domains\Money\Allocations\{PostingSource, RenewalFunding, RenewalReservation};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\StaffGrants;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
 use App\Helpers\ExtensionHelper;
 use App\Models\{BillingAgreement, Credit, Gateway, Invoice, Notification, NotificationTemplate, ServiceCancellation};
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Support\Facades\{DB, Exceptions, Log, Mail, Queue};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{RequestFacts, StaffGrants};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, HolderPricing, RenewalFunding};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{RenewalAutoPay, RenewalCycles};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalAutoPay, RenewalCycles};
 
 require __DIR__.'/Support/money-receipt.php';
 class DomainRenewalGateway extends MoneyReceiptGateway
@@ -48,7 +49,7 @@ class DomainRenewalGateway extends MoneyReceiptGateway
         if (!$context) { return false; }
         if (self::$beforeConfirm) { $hook = self::$beforeConfirm; self::$beforeConfirm = null; $hook($op); }
         if (!DB::transaction(fn () => $authority->renewalAutoPayStillAllowed($invoice->id, $context))) { return false; }
-        self::$calls[] = [$invoice->id, \Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$amount)), $agreement->id];
+        self::$calls[] = [$invoice->id, \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::decimal(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor((string)$amount)), $agreement->id];
         if (self::$during) { $hook = self::$during; self::$during = null; $hook($op); }
         if (self::$mode === 'throws') { self::$openPayments[$invoice->id]='kept'; throw new RuntimeException('Synthetic lost response; private gateway details'); }
         if (self::$mode === 'false') {
@@ -88,7 +89,7 @@ $paidProof = static function (Operation $op): RenewalReservation {
     return DB::transaction(fn () => RenewalFunding::requireCurrent($op->fresh(), HoldingLocks::take($op->domain()->firstOrFail())));
 };
 $credit = Credit::create(['user_id'=>$user->id, 'currency_code'=>'USD', 'amount'=>'0.00']);
-app()->instance(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class,$bindings);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class,$bindings);
 // Native failure notification is exercised with its real helper and an enabled synthetic app template.
 NotificationTemplate::updateOrCreate(['key'=>'invoice_payment_failed'], ['enabled'=>true,
     'subject'=>'Synthetic failure', 'body'=>'Synthetic failure', 'in_app_title'=>'Synthetic payment failed',
@@ -191,14 +192,14 @@ same([$manualProof->invoiceTotalMinor(), array_sum($manualProof->postings(Postin
     [$autoProof->invoiceTotalMinor(), array_sum($autoProof->postings(PostingSource::Payment))],
     'Manual and automatic payment fund the same exact total');
 same(1, count(DomainRenewalGateway::$calls), 'Manual invoice paid interactively');
-\Paymenter\Extensions\Servers\Domains\Services\RefundProof::requireUnsent($mo->fresh(), $manual);
-\Paymenter\Extensions\Servers\Domains\Services\RefundProof::requireUnsent($op->fresh(), $d);
+\Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof::requireUnsent($mo->fresh(), $manual);
+\Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof::requireUnsent($op->fresh(), $d);
 
 $full = $holder('credit'); $credit->update(['amount'=>'100.00']); $fi = $billing->invoice($full->id);
 same('paid', $fi->fresh()->status, 'Full account credit settles invoice');
 same(1, count(DomainRenewalGateway::$calls), 'Full credit makes no gateway call');
 $credit->update(['amount'=>'0.00']); $partial = $holder('small-credit'); $credit->update(['amount'=>'2.00']); $pi = $billing->invoice($partial->id);
-same(200, \Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$credit->fresh()->amount), 'Insufficient account credit is left untouched as in native cron');
+same(200, \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor((string)$credit->fresh()->amount), 'Insufficient account credit is left untouched as in native cron');
 same($operation($pi)->amount, DomainRenewalGateway::$calls[1][1], 'Unapplied partial credit charges full remaining balance');
 $credit->update(['amount'=>'0.00']);
 
@@ -230,7 +231,7 @@ $billing->invoice($failed->id); same($count+1, count(DomainRenewalGateway::$call
 expect(!str_contains(serialize(MoneyFacts::evidence($failOp)), 'private gateway'), 'No exception text retained');
 
 // Gateway retries get current Domains authority, never an inferred native service reference.
-app()->instance(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class,$bindings);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class,$bindings);
 $ctxDomain=$holder('retry-context');
 same([[], '2027-09-27'],DomainRenewalGateway::authority()->calendar($ctxDomain->service,[]),'Saved registrar calendar supplies issue date');
 DomainRenewalGateway::$mode='false';$ctxInvoice=$billing->invoice($ctxDomain->id);$ctxOp=$operation($ctxInvoice);
@@ -241,7 +242,7 @@ same(['service_id'=>(int)$ctxDomain->service_id,'agreement_id'=>(int)$agreement-
 // The existing native fixture exercises the real owner write and SQL lock modes, which model fakes cannot prove.
 // A gateway freezes context before its payment transaction; owner revocation must block its retry.
 \Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install();
-$ownerAutoRenew=new \Paymenter\Extensions\Servers\Domains\Services\OwnerAutoRenew($clock);
+$ownerAutoRenew=new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\OwnerAutoRenew($clock);
 $queries=[];$capture=true;DB::listen(static function($query)use(&$queries,&$capture):void{if($capture){$queries[]=$query->sql;}});
 same(true,DB::transaction(fn()=>$autopay->renewalAutoPayStillAllowed($ctxInvoice->id,$context)),'Frozen renewal context permits the payment-time read');
 $capture=false;$ownerAutoRenew->set($user,$ctxDomain->id,false);$capture=true;
@@ -260,7 +261,7 @@ $cycles->retireUnpaid($operation($missedInvoice)->id);
 same('cancelled',$missedInvoice->fresh()->status,'No AE reservation permits unpaid retirement');
 
 $count=count(DomainRenewalGateway::$calls);
-$current = Paymenter\Extensions\Servers\Domains\Services\DomainStates::cycle($declined->fresh(), Paymenter\Extensions\Servers\Domains\Services\DomainStateInputs::one($declined->fresh()), $clock->now())['current'];
+$current = \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates::cycle($declined->fresh(), \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStateInputs::one($declined->fresh()), $clock->now())['current'];
 same(true, $current['declined'] ?? false, 'The owner page says the Auto Pay charge failed');
 expect(RenewalCycles::virgin($declinedOp), 'Definite decline permits unpaid retirement');
 $cycles->retireUnpaid($declinedOp->id);
@@ -349,7 +350,7 @@ same([2,$issueCounts],[$issueAttempts,[Invoice::count(),Operation::count(),count
 $scan = static function($domain)use($billing,$clock):void{
     app()->instance(DomainBilling::class,$billing);
     fixtureScan('operation',(int)$domain->server_id,(int)Operation::max('id'));fixtureScan('domain',(int)$domain->server_id,$domain->id-1);
-    (new \Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,app(\Paymenter\Extensions\Servers\Domains\Services\RuntimePorts::class)))->tick();
+    (new \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork($clock,app(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts::class)))->tick();
 };
 $issueFailures = 2; $scan($deferredIssue);
 same($issueCounts,[Invoice::count(),Operation::count(),count(DomainRenewalGateway::$calls)],'A second deferral creates no effects');

@@ -4,9 +4,10 @@
 declare(strict_types=1);
 require __DIR__.'/Support/namesilo-no-id-sealed.php';
 require_once __DIR__.'/Support/fixture-checkpoint.php';
-use Paymenter\Extensions\Servers\Domains\Data\{HistoryAcceptance, RequestBudget, RequestContext, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, ReconciliationEvidence};
-use Paymenter\Extensions\Servers\Domains\Services\HistoryAcceptances;
+use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, HistoryAcceptances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 HistoryAcceptances::save(new HistoryAcceptance($binding, 'America/Los_Angeles', 600, 86400, 'namesilo_registration_v1'));
 $clock->instant = $clock->now()->modify('+301 seconds');
 // Other registrations and renewals of the account, the day before this send, at times outside its window.

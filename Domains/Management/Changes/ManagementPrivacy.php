@@ -6,7 +6,8 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use App\Models\{Currency, Invoice};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ManagementProtocol};
 use Paymenter\Extensions\Servers\Domains\Data\PrivacyMode;
-use Paymenter\Extensions\Servers\Domains\Services\{InvoiceDescription, ManagementEvidence, PricingRule, PrivacyRetirement, RetailLine};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{PricingRule, RetailLine};
+use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceDescription;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 final class ManagementPrivacy

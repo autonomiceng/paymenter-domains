@@ -5,11 +5,12 @@ require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';
 use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarAccount,WhatYouSell};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
+use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting,StaffCatalogue};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{RuntimePorts,SiteDnsDefault};
 extract(commerceFixture());tldPanel();pinStaffClock($now);$actor=staffUser(array_keys(Staff::permissions()));Auth::setUser($actor);
 $failures=[];$check=static function(bool $ok,string $why)use(&$failures):void{if(!$ok){$failures[]=$why;}};
 fixtureClearBusinessChoice(SiteDnsDefault::KEY);config(['domains.site_dns_default.nameservers'=>null]);
@@ -20,7 +21,7 @@ foreach(Account::all()as$a){
  foreach(AccountChecklist::setup($a,['label'=>'Active','reason'=>null])as$row){$check(trim((string)($row['help']??''))!=='','Independent help for '.$a->registrar_key.' '.$row['label']);}
 }
 // Routed progress must retain its own safe cause and time even without missing prices.
-$worker=new \Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork($ports->writer(),$clock,new \Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($clock),static fn()=>throw new LogicException('No reads'),static fn()=>100);
+$worker=new \Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork($ports->writer(),$clock,new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock),static fn()=>throw new LogicException('No reads'),static fn()=>100);
 $catalogue=new StaffCatalogue($ports,$clock,$worker,static fn()=>true);
 $probe=new ReflectionProperty(CallerRouting::class,'probe');$probe->setValue(null,[StaffCatalogue::class=>$catalogue,\Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::class=>$caps]);
 $a=Account::firstOrFail();$failedAt=$now->getTimestamp()-60;

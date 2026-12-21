@@ -2,13 +2,13 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\CurrentCost;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CurrentCost, PricingRule, RenewalPrice};
+use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CatalogueFreshness, RenewalPrice};
+use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
-use Paymenter\Extensions\Servers\Domains\Services\{PricingRule, WriteHeld};
 
 /** Authorized provider facts and holder evidence. Public intent never grants execution support.
  * Locked consumers pass their retained rows; this view acquires no locks after operation locks. */
@@ -109,7 +109,7 @@ final class Capabilities
             if ($p->action !== 'renew' || (int)$p->term !== 1 || $p->currency !== 'USD') { continue; }
             if ($row !== null) { throw new \DomainException('Duplicate holding cost.'); }
             $row = $p;
-            if ($p->cost_enabled !== null) { $cost = $this->current(\Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness::forAccount($b->serverId)->cost(CurrentCost::read($p))); }
+            if ($p->cost_enabled !== null) { $cost = $this->current(\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness::forAccount($b->serverId)->cost(CurrentCost::read($p))); }
         }
         $value = OfferState::money($t->catalogue_retained_annual_retail, 2);
         $warning = $value !== null && $cost !== null && PricingRule::minor($value) * 100 < PricingRule::units($cost->total)

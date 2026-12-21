@@ -6,11 +6,13 @@ require __DIR__.'/Support/owner-pages.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 use Illuminate\Support\Facades\{DB,Schema,Queue};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\{Installation,RuntimeDispatch,DomainObservation,DomainReservations};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation;
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDispatch;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\RenewalReminders;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\DomainNotices;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainNotices};
 $enable();
 [$d,$invoice,$debt]=$make(reservedFixtureName('example.com'));
 $original=$d->getRawOriginal();$nativeBefore=$nativeMoney();
@@ -22,8 +24,8 @@ $dispatch=new RuntimeDispatch($clock);expect($dispatch->current($debt),'Purchase
 $l=DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($d));
 $alerts=[];$schedule=(object)['before_days'=>'[7]','after_days'=>'[3]'];
 $planned=DB::transaction(fn()=>RenewalReminders::plan($l,$schedule,$clock->now(),$alerts,$bindings));expect($planned!==null,'Purchased renewal notice has genuine eligible debt');
-expect(RenewalAuthority::completed($d->operations()->where('action','register')->sole(),$d,\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($l['account'])),'Purchased completion remains strict and usable');
-$ob=new DomainObservation($readBindings,$clock,new \Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($clock));
+expect(RenewalAuthority::completed($d->operations()->where('action','register')->sole(),$d,\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($l['account'])),'Purchased completion remains strict and usable');
+$ob=new DomainObservation($readBindings,$clock,new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock));
 $before=count($observation->calls);$ob->run($d->id);expect(count($observation->calls)>$before,'Purchased observer performs synthetic reads');
 $original=$d->fresh()->getRawOriginal();$opBefore=$d->operations()->orderBy('id')->get()->map(fn($o)=>$o->getRawOriginal())->all();
 // Each independent pending signal must hold even when another field drifts to an active label.
@@ -40,8 +42,8 @@ foreach ([['status'=>'adoption_pending','provenance'=>null],['status'=>'active',
     same(null,RenewalReminders::plan($pendingLocks,$schedule,$clock->now(),$alerts,$bindings),'Pending reminder planner excludes even active drift');
     $expired=clone $d;$expired->provider_expires_at=\Carbon\CarbonImmutable::instance($clock->now())->subDays(3);$expiredLocks=[...$l,'domain'=>$expired];
     same(null,RenewalReminders::plan($expiredLocks,$schedule,$clock->now(),$alerts,$bindings),'Pending expired notice is excluded independently of funding proof');
-    same(false,RenewalAuthority::completed($d->operations()->where('action','register')->sole(),$d,\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($l['account'])),'No pending completion authority');
-    $work=new \Paymenter\Extensions\Servers\Domains\Services\ObservationWork();
+    same(false,RenewalAuthority::completed($d->operations()->where('action','register')->sole(),$d,\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($l['account'])),'No pending completion authority');
+    $work=new \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationWork();
     DB::table('domains_observation_work')->where('domain_id',$d->id)->delete();$work->tick();same(0,DB::table('domains_observation_work')->where('domain_id',$d->id)->count(),'Pending name never enrolled for managed observation');
     $f=$d->observation['followup']??[];$phase=isset($f['operation_key'])&&($f['generation']??null)===$d->authority_generation?hash('sha256',$f['operation_key']):'holding';
     DB::table('domains_observation_work')->insert(['domain_id'=>$d->id,'server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint,'generation'=>$d->authority_generation,'phase'=>$phase,'due_at'=>0]);$work->tick();
@@ -61,7 +63,7 @@ foreach ([['status'=>'adoption_pending','provenance'=>null],['status'=>'active',
     DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->delete();
     DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'paid']);
     app()->instance(RuntimeDispatch::class,$dispatch);app()->instance(\Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders::class,$reminders);
-    (new \Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,new \Paymenter\Extensions\Servers\Domains\Services\RuntimePorts))->invoice($invoice->id);Queue::assertNothingPushed();
+    (new \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork($clock,new \Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts))->invoice($invoice->id);Queue::assertNothingPushed();
     expect(DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','operation_review')->exists(),'Payment creates review alert without dispatch');
     DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'pending']);
     if($pending['status']==='adoption_pending'){commerceReject(fn()=>$d->update(['status'=>'active']));$d->refresh();}
@@ -86,5 +88,5 @@ same($nativeBefore,$nativeMoney(),'Native invoices/items/transactions/credits pr
 // A pending reservation continues to block checkout for the same canonical name.
 commerceReject(fn()=>$new($d->domain));
 Schema::table('domains_domains',fn($t)=>$t->dropColumn('provenance'));
-try{\Paymenter\Extensions\Servers\Domains\Services\FoundationSchema::verify();throw new LogicException('Missing provenance accepted');}catch(RuntimeException){}
+try{\Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema::verify();throw new LogicException('Missing provenance accepted');}catch(RuntimeException){}
 echo "Pending and purchased paired authority, reminder, dispatch, observer, presentation and retained schema checks passed.\n";$nativeSuccessful=true;

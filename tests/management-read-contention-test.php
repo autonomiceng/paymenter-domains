@@ -7,7 +7,7 @@ require_once __DIR__.'/Support/stored-waits.php';
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationSchema};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
-use Paymenter\Extensions\Servers\Domains\Services\WriteFeatures;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 
 $other = new DomainManagement($bindings, $clock, new WriteFeatures(management: true), true);

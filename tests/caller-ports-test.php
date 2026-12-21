@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Cost, Edit, Facts, FactsObserved, FeedObserved, Intent, OfferState, Projection, Query, Writer};
 use Paymenter\Extensions\Servers\Domains\Data\CostUnit;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{Installation};
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 
 // A native fixture is needed for encrypted credential/processing gates and real price row IDs.
@@ -24,8 +24,8 @@ $authorize = static function ($input, $context) use (&$permission): void {
 };
 $ports = new CallerPorts(new Projection($native), $clock, $bindings, $authorize,
     static function ($b, $action) use (&$feature): bool { return $feature; });
-$b = \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id', $tlds[0]->server_id)->sole());
-$n = \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id', $tlds[1]->server_id)->sole());
+$b = \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id', $tlds[0]->server_id)->sole());
+$n = \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id', $tlds[1]->server_id)->sole());
 $converter = new \Paymenter\Extensions\Servers\Domains\Tests\OfferFixture; $converter->batch($b); $converter->batch($n);
 $query = new Query($b, ['com'], 'register', 3); $holder = new Query($b, ['com'], 'renew');
 $rev = static fn () => $ports->loadBatch([$query], Context::Staff)[0][0]->decision->revision;

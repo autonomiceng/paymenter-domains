@@ -13,8 +13,11 @@ use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, CostUnit, Disposition, DriverResult, Environment, Evidence, Money, QuoteEvidence, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionLane,AcquisitionResult};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceRetries, OperationClaims, Rdap, RuntimeComposition, RuntimeDispatch, RuntimePorts, RuntimeSchema, RuntimeWork, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionLane, AcquisitionResult, OperationClaims};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{RuntimeComposition, RuntimePorts};
+use Paymenter\Extensions\Servers\Domains\Operations\Work\{BalanceRetries, RuntimeDispatch, RuntimeSchema, RuntimeWork};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
@@ -24,7 +27,7 @@ RuntimeSchema::install();\Paymenter\Extensions\Servers\Domains\Audit\EventSchema
 $staff=staffUser(['admin.domains.view']);
 $notices=static fn()=>App\Models\Notification::where('user_id',$staff->id)->count();
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
-$account=Account::where('server_id',$tlds[0]->server_id)->sole();$binding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account);
+$account=Account::where('server_id',$tlds[0]->server_id)->sole();$binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account);
 // Independent paid-order cases span several days; simulate scheduled cost sync before each later checkout.
 // The live quote stays within the fixture's frozen USD 6 cost; funding recovery cannot raise that ceiling.
 $checkout=$new;
@@ -114,11 +117,11 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
     try {
         if($case==='cutoff'){
             $saved=$clock->now();
-            $advance(3*86400-1);\Paymenter\Extensions\Servers\Domains\Services\FundsWaits::sweep($account,$clock->now());
+            $advance(3*86400-1);\Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits::sweep($account,$clock->now());
             same('held',$op->fresh()->state,'Acquisition waits until the exact funds deadline');
             $advance(1);$state->funds='100.00';$worker->operation($op->id);
             same($before,$state->sends,'Funds arriving at the cutoff cannot authorize sending');
-            $refunds=new \Paymenter\Extensions\Servers\Domains\Services\Refunds($clock);app()->instance(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class,$refunds);
+            $refunds=new \Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds($clock);app()->instance(\Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds::class,$refunds);
             $refunds->closeRefused($account);$cash=App\Models\Credit::where('user_id',$user->id)->sum('amount');
             same('rejected',$op->fresh()->state,'Cutoff closes only the proven unsent acquisition');
             same('cancelled',$op->domain->service->fresh()->status,'Closed acquisition cannot activate');
@@ -196,11 +199,11 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
                 $expectedDelay = 300;
             }
             $wait=$delivery-$clock->now()->getTimestamp();
-            same('reconciliation',\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($op->fresh(),$clock->now()->setTimestamp((int)$delivery),true,true),'Sent work is selected for status recovery when due');
+            same('reconciliation',\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates::handler($op->fresh(),$clock->now()->setTimestamp((int)$delivery),true,true),'Sent work is selected for status recovery when due');
             same([true,true],[$sent,$delivery!==null&&$wait<=$expectedDelay],$case.': the status check waits '.$wait.'s on its own pacing');
             if($case==='sent_cap'){
                 same('sealed',($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal'],'A refusal after sending retains the seal');
-                expect(!Paymenter\Extensions\Servers\Domains\Services\BalanceRetries::candidate($op->fresh()),'Possibly sent work cannot retry for balance');
+                expect(!\Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries::candidate($op->fresh()),'Possibly sent work cannot retry for balance');
             }
             same($claim,($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['claim_key'],'Automatic retry retains original claim');
             same($funding,$op->fresh()->acquisitionAttempt()->claimFunding(),'Automatic retry retains funding proof');
@@ -291,22 +294,22 @@ $cases['reads']=static function()use($fixed,$pin,$report):void {extract($fixed);
     try {
     $state->funds='1.00';$worker->operation($op->id);same('registrar_balance_insufficient',$op->fresh()->safe_code,'streak: the order first waits for funds');
     $state->funds='100.00';$state->priced=false;$advance(900);$worker->operation($op->id);$worker->operation($op->id);
-    Illuminate\Support\Facades\Auth::setUser($staff);$notice=Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($op->fresh());
+    Illuminate\Support\Facades\Auth::setUser($staff);$notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op->fresh());
     same(['registrar_price_missing',1,$clock->now()->getTimestamp()],[$op->fresh()->safe_code,$notice['read_tries']??null,$notice['failing_since']??null],'streak: the failed read dates from itself, not the shortage');
     // A local review ends the streak: once the account is back, the next failed read counts from one again.
     $advance($due($op)-$clock->now()->getTimestamp());$worker->operation($op->id);$worker->operation($op->id);same(2,$retried($op),'streak: a second failed read counts');
     App\Models\Server::whereKey($op->server_id)->update(['enabled'=>false]);$advance($due($op)-$clock->now()->getTimestamp());$worker->operation($op->id);
     same('balance_retry_authority_changed',$op->fresh()->safe_code,'streak: an unavailable account goes to local review');
     App\Models\Server::whereKey($op->server_id)->update(['enabled'=>true]);$advance($due($op)-$clock->now()->getTimestamp());$worker->operation($op->id);$worker->operation($op->id);
-    $notice=Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($op->fresh());
+    $notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op->fresh());
     same(['registrar_price_missing',1,$clock->now()->getTimestamp()],[$op->fresh()->safe_code,$notice['read_tries']??null,$notice['failing_since']??null],'streak: after the review the failed read counts from one, dated now');
     // A daily try past the funds deadline is not promised, and the schedule predicts no outcome.
     $deadline=AcquisitionResult::continuation($op->fresh())->deadlineAt;$row=$op->fresh();$p=$row->policy;$p['read_retries']=BalanceRetries::READ_LIMIT-1;$row->policy=$p;
     DB::table('domains_operations')->where('id',$op->id)->update(['policy'=>$row->getAttributes()['policy']]);
     $advance($deadline-43200-$clock->now()->getTimestamp());$worker->operation($op->id);$worker->operation($op->id);
     expect(is_int($deadline)&&$due($op)>$deadline,'streak: the daily try falls past the funds deadline');
-    $notice=Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($op->fresh());same(null,$notice['next_try']??null,'streak: no try is promised past the funds deadline');
-    foreach([$notice['title']??'',(string)Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::reason($op->fresh())] as $words){
+    $notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op->fresh());same(null,$notice['next_try']??null,'streak: no try is promised past the funds deadline');
+    foreach([$notice['title']??'',(string)\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::reason($op->fresh())] as $words){
         expect(!str_contains($words,Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at($deadline))&&!str_contains($words,Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at($due($op))),'streak: the detail and the list predict nothing past the funds deadline');
     }
     }catch(Throwable $e){$failures[]='streak: '.$e->getMessage();}
@@ -325,8 +328,8 @@ $cases['reads']=static function()use($fixed,$pin,$report):void {extract($fixed);
         same([BalanceRetries::READ_LIMIT+1,$clock->now()->getTimestamp()+BalanceRetries::DAILY_WAIT],[$retried($op),$due($op)],$case.': a daily read that fails tries again a day later');
         same(0,$notices()-$noticeBefore,$case.': a daily retry pages nobody');
         Illuminate\Support\Facades\Auth::setUser($staff);
-        same([BalanceRetries::READ_LIMIT+1,$readAt],[Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($op->fresh())['read_tries']??null,
-            Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($op->fresh())['failing_since']??null],$case.': the tries count from the first failed read');
+        same([BalanceRetries::READ_LIMIT+1,$readAt],[\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op->fresh())['read_tries']??null,
+            \Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op->fresh())['failing_since']??null],$case.': the tries count from the first failed read');
         $state->$edge=$healed;$state->price=$healedPrice;$advance(BalanceRetries::DAILY_WAIT);$worker->operation($op->id);$worker->operation($op->id);
         same([$before+$sends,$end],[$state->sends,$op->fresh()->state],$case.': the healed read runs the full checks');
         if($case!=='price'){same(['taken'=>'name_unavailable','higher'=>'registrar_price_increased'][$case],$op->fresh()->safe_code,$case.': a changed answer meets its own refusal');}
@@ -376,7 +379,7 @@ $cases['legacy']=static function()use($fixed,$pin,$report):void {extract($fixed)
     foreach(['sends'=>[true,'pending','registration_evidence_required',1],'taken'=>[false,'held','name_unavailable',0],'read'=>[null,'held','registrar_read_failed',0]] as $case=>[$available,$end,$code,$sent]){
         $op=$legacy('legacy-'.$case.'-placeholder.com');$claim=($op->acquisitionAttempt()?->attempt() ?? [])['claim_key'];$before=$state->sends;Illuminate\Support\Facades\Auth::setUser($staff);
         try {
-        $notice=Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($op);
+        $notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op);
         same([null,null],[$notice['action']??null,$notice['link']??null],$case.': waiting words claim no cause and offer no click');
         Queue::fake();$worker->tickOperations();$advance(61);$worker->tickOperations();
         same(0,Queue::pushed(\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,fn($job)=>$job->operationId===$op->id)->count(),$case.': the runtime scan waits until the saved due time');
@@ -394,7 +397,7 @@ $cases['legacy']=static function()use($fixed,$pin,$report):void {extract($fixed)
     });
     $after=$op->fresh();
     expect(!BalanceRetries::legacyHold($after)&&!BalanceRetries::pending($after),'A second look is never scheduled');
-    same('registrars',Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($after)['link'],'A hold from current code keeps its meaning');
+    same('registrars',\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($after)['link'],'A hold from current code keeps its meaning');
     $report($failures);
 };
 nativeFixtureCases($cases,compact('clock','state','staff','account','binding','user','registry','freshBindings','precheck','rdap','registration','transfer','ports','offerPorts','worker','dispatch','claims'));

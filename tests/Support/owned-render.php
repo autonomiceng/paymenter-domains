@@ -19,7 +19,7 @@ $make=static function(bool $free=false,bool $setup=false,bool $held=false):Owned
     foreach(['nameservers'=>'Nameservers','contacts'=>'Contacts','lock'=>'Transfer lock','privacy'=>'Domain privacy','auto_renew_off'=>'Renewal settings','auth_code_email'=>'Transfer code']as$cap=>$label){
         $management[$cap]=['label'=>$label,'url'=>'/domains/1/manage/'.$cap,'actions'=>[]];
     }
-    $management['nameservers']['max']=$free?13:12; $management['nameservers']['defaults']=!$free; $management['contacts']+=['staged'=>$free,'saved'=>[]];$management['contacts']['limits']=\Paymenter\Extensions\Servers\Domains\Services\ContactDetails::limits($free?'namesilo':'enom');
+    $management['nameservers']['max']=$free?13:12; $management['nameservers']['defaults']=!$free; $management['contacts']+=['staged'=>$free,'saved'=>[]];$management['contacts']['limits']=\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::limits($free?'namesilo':'enom');
     $management['privacy']+=['free'=>$free,'price'=>$free?null:'$8.00'];
     $management['auth_code_email']['recipient']=$free?'domain’s administrative contact':'domain owner';
     foreach(['contacts']as$a){$management['contacts']['actions'][$a]='/domains/1/manage/'.$a;}
@@ -30,7 +30,7 @@ $make=static function(bool $free=false,bool $setup=false,bool $held=false):Owned
         ['open'=>!$held,'received'=>false,'paid'=>true,'deadline'=>'Nov 17, 2026, 12:00 UTC','held'=>$held,'unchecked'=>false,'phase'=>$held?'held':'editing'],$setup?[]:$management,false,statusReason:$setup?'Finish setup':null);
 };
 $enom=$make();$ns=$make(true);$setup=$make(true,true);$held=$make(false,true,true);
-$summary=static fn(OwnedDomain $d)=>new \Paymenter\Extensions\Servers\Domains\Presentation\DomainSummary(name:$d->name,displayName:null,kind:'managed',registrationKey:'domain.registration.platform',stateKeys:[],labels:\Paymenter\Extensions\Servers\Domains\Services\DomainSummaryStrings::all(),expiry:$d->expiry,expiryPrecision:'date',expirySource:'Confirmed registration',renewalDueAt:null,renewalPrice:$d->renewalPrice,urls:['detail'=>$d->actions['show'],'preferences'=>null]);
+$summary=static fn(OwnedDomain $d)=>new \Paymenter\Extensions\Servers\Domains\Presentation\DomainSummary(name:$d->name,displayName:null,kind:'managed',registrationKey:'domain.registration.platform',stateKeys:[],labels:\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaryStrings::all(),expiry:$d->expiry,expiryPrecision:'date',expirySource:'Confirmed registration',renewalDueAt:null,renewalPrice:$d->renewalPrice,urls:['detail'=>$d->actions['show'],'preferences'=>null]);
 $entry=storefrontData();$entry['results']=[[...$entry['results'][1],'sld'=>$entry['sld'],'domain'=>placeholderComFixtureName($entry['sld'].'.com'),'price'=>'$11.00']];
 $pages=['transfer-entry'=>view('domains::transfer',$entry)->render(),'owned-index'=>view('domains::index',['domains'=>new LengthAwarePaginator(array_map($summary,[$enom,$ns,$held]),3,25),'filterCounts'=>[''=>3,'active'=>2,'attention'=>1]])->render(),
     'show-enom'=>view('domains::show',['domain'=>$enom])->render(),'show-namesilo'=>view('domains::show',['domain'=>$ns])->render(),

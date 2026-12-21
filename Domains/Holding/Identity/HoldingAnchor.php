@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\{Operations\Reconciliation\OperationTer
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionMapping;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
-use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 
 /** Renewal-only union. Original adoption remains the root after completed renewals. */
 final readonly class HoldingAnchor

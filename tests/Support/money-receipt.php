@@ -3,7 +3,7 @@
 declare(strict_types=1);
 use App\Models\{Invoice, InvoiceTransaction};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\PricingRule as FixturePrice;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule as FixturePrice;
 require_once __DIR__.'/money-facts.php';
 // AE's own contract from the pinned export (scripts/native.py AE_COMMIT); a changed interface fails here.
 $aeContract=dirname(__DIR__,2).'/.cache/ae-pair/extension/AeStripe/Contracts/ReceiptOwner.php';
@@ -177,10 +177,10 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway implements \Pay
         if(self::$returns[$key]['state']==='credited'){return;}
         $credit=DB::transaction(function()use($invoice,$key):\App\Models\Credit {
             $credit=\App\Models\Credit::firstOrCreate(['user_id'=>$invoice->user_id,'currency_code'=>$invoice->currency_code],['amount'=>'0.00']);
-            $credit->update(['amount'=>\Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($credit->amount)+self::$returns[$key]['amount_minor'])]);
+            $credit->update(['amount'=>\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::decimal(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($credit->amount)+self::$returns[$key]['amount_minor'])]);
             $row=$invoice->transactions()->where('transaction_id',self::$returns[$key]['receipt']??substr($key,0,-7))->lockForUpdate()->firstOrFail();
             if((self::$returns[$key]['cash_status']??null)==='confirmed'){DB::table('invoice_transactions')->where('id',$row->id)->update(['refunded_amount'=>FixturePrice::decimal(FixturePrice::minor($row->refunded_amount)-self::$returns[$key]['amount_minor'])]);}
-            $invoice->transactions()->create(['amount'=>\Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal(-self::$returns[$key]['amount_minor']),
+            $invoice->transactions()->create(['amount'=>\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::decimal(-self::$returns[$key]['amount_minor']),
                 'fee'=>0,'status'=>'succeeded','transaction_id'=>self::$returns[$key]['key'],'gateway_id'=>$row->gateway_id,'is_credit_transaction'=>true]);
             return $credit;
         });
@@ -189,8 +189,8 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway implements \Pay
     public static function complete(\App\Models\Invoice $invoice,string $key):void {
         if((self::$returns[$key]['cash_status']??null)==='confirmed'){return;}
         $row=$invoice->transactions()->where('transaction_id',self::$returns[$key]['receipt']??substr($key,0,-7))->sole();
-        $minor=\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($row->refunded_amount)+self::$returns[$key]['amount_minor'];
-        DB::table('invoice_transactions')->where('id',$row->id)->update(['refunded_amount'=>\Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal($minor)]);
+        $minor=\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($row->refunded_amount)+self::$returns[$key]['amount_minor'];
+        DB::table('invoice_transactions')->where('id',$row->id)->update(['refunded_amount'=>\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::decimal($minor)]);
         self::$returns[$key]['refund_id']??='synthetic-return:'.$key;self::$returns[$key]['provider_created_at']??=now()->getTimestamp(); // Stripe's refund time, as AE records it.
         self::$returns[$key]['state']='refunded';self::$returns[$key]['cash_status']='confirmed';
     }

@@ -1,5 +1,5 @@
 @use('Paymenter\Extensions\Servers\Domains\Presentation\TermChoice')
-@use('Paymenter\Extensions\Servers\Domains\Services\Storefront')
+@use('Paymenter\Extensions\Servers\Domains\Storefront\Storefront')
 @php
     $replace ??= null;
     $nameValue = (!$error && !$notice ? ($query ?? $sld) : null) ?? (string) old('domain', $name);

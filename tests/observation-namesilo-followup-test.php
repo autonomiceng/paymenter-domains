@@ -3,7 +3,8 @@
 declare(strict_types=1);
 require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/Support/observation-namesilo.php';
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,DomainObservation,ObservationSchema,ObservationWork};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationSchema, ObservationWork};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 // Separate candidate cursors are fair, persist across calls and grant no financial mutation.
 same([$enom],array_keys(fixtureCandidates('refund',1)),'First candidate account');same([$ns],array_keys(fixtureCandidates('refund',1)),'Candidate fairness independent of observation backlog');
 $clock->instant=$now;Carbon\Carbon::setTestNow($now);Carbon\CarbonImmutable::setTestNow($now);$missing=$newTransfer(placeholderComFixtureName('missing-observation-code-placeholder.com'),1,true,false);$work->tick(2);

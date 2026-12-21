@@ -62,7 +62,7 @@ if($transferGroup){
         require_once __DIR__.'/enom-transfer-readers.php';
         [$clock,,$rdap]=enomTransferReaders();
         $app->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
-        $app->instance(Paymenter\Extensions\Servers\Domains\Services\Rdap::class,$rdap);
+        $app->instance(\Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap::class,$rdap);
         $app->instance(Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck::class,new Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck($rdap));
     });
 }

@@ -7,10 +7,14 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition, OperationEvent, Operations};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundPayment, RefundProof, Refunds};
+use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryInvoices;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionRetirement, ContactSetup};
+use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
+    OperationClaims, OperationEvent, Operations, OperationWriter, Transition,
+};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPayments;
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, ComplimentaryInvoices, ContactSetup, FreshTransaction, OperationClaims, RefundProof, Refunds};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 /** Dormant owner POST boundary. Installed CSRF/form keys/rate limits and trim exclusion belong to33/39. */

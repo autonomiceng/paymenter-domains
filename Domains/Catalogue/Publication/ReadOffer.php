@@ -3,23 +3,23 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Publication;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, Decision, Evaluator, FeedObserved, OfferState, Pricing, Query, Retail, Snapshot};
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\CurrentCost;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CurrentCost, PriceSnapshot, RenewalPrice};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs;
 
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, PriceSnapshot, RenewalPrice};
+use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
-use Paymenter\Extensions\Servers\Domains\Services\RegistryInputs;
 
 /** Server-only mapping evidence. Never accepts posted prices or synthesizes cost/row identity. */
 final readonly class ReadOffer implements \JsonSerializable
 {
-    public function __construct(public Decision $decision, private AccountBinding $binding, private ?object $row, private Context $context, private ?\Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness $freshness = null,
+    public function __construct(public Decision $decision, private AccountBinding $binding, private ?object $row, private Context $context, private ?\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness $freshness = null,
         private ?Snapshot $snapshot = null, private ?Query $query = null, private ?Cost $orderCost = null) {}
 
     /** Whether this batch found site default nameservers its registrar can send. */
     public function siteNameservers(): bool { return $this->snapshot?->siteNameservers ?? false; }
     /** Original observation, including source unit/age, is not a spending grant. */
     public function observation(): ?Cost
-    { return $this->orderCost ?? ($this->row?->cost_enabled === null ? null : ($this->freshness ?? \Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness::forAccount($this->binding->serverId))->cost(CurrentCost::read($this->row))); }
+    { return $this->orderCost ?? ($this->row?->cost_enabled === null ? null : ($this->freshness ?? \Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness::forAccount($this->binding->serverId))->cost(CurrentCost::read($this->row))); }
 
     /** Local row fence for a server-held order quote; never a price or spending grant. */
     public function identity(): array

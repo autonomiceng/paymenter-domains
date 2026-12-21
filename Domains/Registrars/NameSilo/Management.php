@@ -4,10 +4,16 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Catalogue\OfferState;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ManagementProtocol};
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, Capability, ManagementRequest, ManagementResult, PrivacyMode, RequestContext, RequestOrigin, Support, SystemClock};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    AccountBinding, Capabilities, Capability, PrivacyMode, RequestContext, RequestOrigin, Support,
+};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementPayload, ManagementRequest, ManagementResult};
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationProfiles;
+use Paymenter\Extensions\Servers\Domains\Support\SystemClock;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, ReadFailed};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, ManagementPayload, RegistrationProfiles, RegistryInputs};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Environment, Outcome, RegistrarRequest, RegistrarResult, ResponseParser};
 /** The runtime's NameSilo management: nameservers, contacts, flags, glue, DNS records and DS records. DNS records and DS

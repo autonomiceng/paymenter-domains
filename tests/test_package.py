@@ -243,22 +243,22 @@ class PackageTests(unittest.TestCase):
                             builder.runtime_members(source)
                     finally:
                         script.unlink()
-            (source/'Services/conversion').mkdir()
-            (source/'Services/conversion/Apply.php').write_bytes(b'<?php')
+            (source/'Catalogue/conversion').mkdir()
+            (source/'Catalogue/conversion/Apply.php').write_bytes(b'<?php')
             with self.assertRaisesRegex(ValueError, 'Development or private files'):
                 builder.runtime_members(source)
 
     def test_conversion_files_are_refused(self):
         with tempfile.TemporaryDirectory(prefix='domains-conversion-paths-') as temp:
             root = Path(temp); source = root/'Domains'; source.mkdir()
-            (source/'Domains.php').write_text("<?php use Paymenter\\Extensions\\Servers\\Domains\\Services\\Probe; #[ExtensionMeta(version: '0.1.0')]")
+            (source/'Domains.php').write_text("<?php use Paymenter\\Extensions\\Servers\\Domains\\Support\\Probe; #[ExtensionMeta(version: '0.1.0')]")
             (source/'LICENSE').write_bytes((ROOT/'LICENSE').read_bytes())
-            (source/'Services').mkdir(); (source/'Services/Probe.php').write_bytes(b'<?php')
+            (source/'Support').mkdir(); (source/'Support/Probe.php').write_bytes(b'<?php')
             clean = builder.build(source, root/'clean')
             with zipfile.ZipFile(root/'clean'/clean['archive']) as package:
                 original = {name: package.read(name) for name in package.namelist() if name != builder.MANIFEST}
-            for index, name in enumerate(['Services/UpgradeConversion.php', 'Catalogue/ConversionGate.php',
-                                          'Services/2026_11_02_000048_add_offer_conversion.php']):
+            for index, name in enumerate(['Support/UpgradeConversion.php', 'Catalogue/ConversionGate.php',
+                                          'Support/2026_11_02_000048_add_offer_conversion.php']):
                 script = source/name; script.parent.mkdir(exist_ok=True); script.write_bytes(b'<?php')
                 try:
                     with self.subTest(name=name, boundary='build'):
@@ -333,7 +333,7 @@ class PackageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='domains-runtime-refusal-') as temp:
             source = Path(temp)/'Domains'
             shutil.copytree(ROOT/'Domains', source)
-            for name in ['scripts/run.php', 'tests/probe.php', 'docs/note.php', '.github/ci.php', 'Services/convert-enom-05.php', 'Services/collect-conversion-evidence.php', 'Services/pin-source.php', 'Services/dev-tool.php', 'Services/conversion.php', 'Services/notes.md', 'resources/help/extra.md']:
+            for name in ['scripts/run.php', 'tests/probe.php', 'docs/note.php', '.github/ci.php', 'Support/convert-enom-05.php', 'Support/collect-conversion-evidence.php', 'Support/pin-source.php', 'Support/dev-tool.php', 'Support/conversion.php', 'Support/notes.md', 'resources/help/extra.md']:
                 with self.subTest(name=name):
                     path = source/name
                     self.assertFalse(path.exists(), 'Refusal fixture must not replace a runtime file')
@@ -344,14 +344,14 @@ class PackageTests(unittest.TestCase):
                     finally:
                         path.unlink()
                         if created_parent: path.parent.rmdir()
-            oversized = source/'Services/Oversized.php'
+            oversized = source/'Support/Oversized.php'
             oversized.write_bytes(b'x' * (builder.MAX_FILE_BYTES + 1))
             with self.assertRaisesRegex(ValueError, 'large'): builder.runtime_members(source)
 
     def test_case_collision_when_filesystem_supports_distinct_names(self):
         with tempfile.TemporaryDirectory(prefix='domains-case-collision-') as temp:
             source = Path(temp)/'Domains'; shutil.copytree(ROOT/'Domains', source)
-            original = source/'Services/Runtime.php'; collision = source/'Services/Runtime.PHP'
+            original = source/'Installation/Runtime/Runtime.php'; collision = source/'Installation/Runtime/Runtime.PHP'
             if collision.exists():
                 self.skipTest('Filesystem cannot represent the case-colliding name')
             before = original.read_bytes()
@@ -364,17 +364,17 @@ class PackageTests(unittest.TestCase):
 
     def test_non_utf8_member_without_filesystem_encoding_dependency(self):
         _, members = builder.runtime_members(ROOT/'Domains')
-        members['Domains/Services/bad\udcff.php'] = b'<?php'
+        members['Domains/Support/bad\udcff.php'] = b'<?php'
         with self.assertRaisesRegex(ValueError, 'Non-UTF-8'): builder.validate_runtime(members)
 
     def test_exact_serialized_archive_limit_before_creating_artifacts(self):
         with tempfile.TemporaryDirectory(prefix='domains-size-preflight-') as temp:
             root = Path(temp); source = root/'Domains'; source.mkdir()
-            (source/'Domains.php').write_text("<?php use Paymenter\\Extensions\\Servers\\Domains\\Services\\Probe; #[ExtensionMeta(version: '0.1.0')]")
+            (source/'Domains.php').write_text("<?php use Paymenter\\Extensions\\Servers\\Domains\\Support\\Probe; #[ExtensionMeta(version: '0.1.0')]")
             (source/'LICENSE').write_bytes((ROOT/'LICENSE').read_bytes())
-            (source/'Services').mkdir()
+            (source/'Support').mkdir()
             for index in range(80):
-                (source/'Services'/('LongMemberName'+str(index)+'.php')).write_bytes(b'<?php')
+                (source/'Support'/('LongMemberName'+str(index)+'.php')).write_bytes(b'<?php')
             receipt = builder.build(source, root/'baseline'); size = receipt['archive_bytes']
             with mock.patch.object(builder, 'MAX_ARCHIVE_BYTES', size - 1):
                 with self.assertRaisesRegex(ValueError, 'oversized'): builder.build(source, root/'retry')
@@ -411,7 +411,7 @@ class PackageTests(unittest.TestCase):
             root = Path(temp)
             receipt = builder.build(ROOT/'Domains', root/'clean')
             clean = root/'clean'/receipt['archive']
-            for name in ['Domains/Services/Runtime.php', builder.MANIFEST, 'Domains/scripts/conversion/Apply.php', '/Domains/escape.php', 'Domains/../escape.php', 'Domains/Services/runtime.php']:
+            for name in ['Domains/Installation/Runtime/Runtime.php', builder.MANIFEST, 'Domains/scripts/conversion/Apply.php', '/Domains/escape.php', 'Domains/../escape.php', 'Domains/Installation/Runtime/runtime.php']:
                 with self.subTest(name=name):
                     archive = root/'tampered.zip'
                     with zipfile.ZipFile(clean) as original, zipfile.ZipFile(archive, 'w') as changed:
@@ -425,7 +425,7 @@ class PackageTests(unittest.TestCase):
             # A self-consistent inventory cannot excuse directory case collisions.
             with zipfile.ZipFile(clean) as original:
                 members = {n: original.read(n) for n in original.namelist() if n != builder.MANIFEST}
-            members['Domains/services/Probe.php'] = b'<?php'
+            members['Domains/catalogue/Probe.php'] = b'<?php'
             members[builder.MANIFEST] = builder.json_bytes({'schema_version': 1, 'version': receipt['version'], 'license': 'MIT', 'members': builder.digests(members)})
             with zipfile.ZipFile(root/'collision.zip', 'w') as package:
                 for name, data in members.items():
@@ -441,7 +441,7 @@ class PackageTests(unittest.TestCase):
             receipt = builder.build(ROOT/'Domains', root/'clean')
             with zipfile.ZipFile(root/'clean'/receipt['archive']) as original:
                 members = {n: original.read(n) for n in original.namelist() if n != builder.MANIFEST}
-            members['Domains/Services/Runtime.php/Probe.php'] = b'<?php'
+            members['Domains/Installation/Runtime/Runtime.php/Probe.php'] = b'<?php'
             members[builder.MANIFEST] = builder.json_bytes({'schema_version': 1, 'version': receipt['version'], 'license': 'MIT', 'members': builder.digests(members)})
             for reverse in [False, True]:
                 with self.subTest(reverse=reverse), zipfile.ZipFile(root/'conflict.zip', 'w') as package:

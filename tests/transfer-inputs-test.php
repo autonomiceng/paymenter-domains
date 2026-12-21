@@ -9,7 +9,7 @@ require_once __DIR__.'/Support/ConsumerFixtures.php';
 use App\Models\Service;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\RefundProof;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Tests\ConsumerFixtures;
 // Code submission, the 30-day cutoff and the failed credit retry, each on its own paid transfers of the one
@@ -36,14 +36,14 @@ nativeFixtureCases([
         foreach([[$other,'POST',false],[$user,'GET',false],[$user,'POST',true]] as [$actor,$method,$query]){
             commerceReject(fn()=>$inputs->submitCode($post($actor,'synthetic',$method,$query),$op->id));
         }
-        \Paymenter\Extensions\Servers\Domains\Services\RuntimeSchema::install();
-        same(false,\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::inputsReady($op->fresh()),'Missing code is not runnable');
+        \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeSchema::install();
+        same(false,\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates::inputsReady($op->fresh()),'Missing code is not runnable');
         $code='  Synthetic:Case-Sensitive  ';
         same(null,$inputs->submitCode($post($user,$code),$op->id),'No code/model response');
         same($code,$op->fresh()->payload['epp'],'Exact bytes preserved');
         same('queued',$op->fresh()->state,'Saved paid code no longer asks staff for the code');
         same(null,$op->fresh()->safe_code,'Saved paid code clears its missing-code reason');
-        expect(\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::inputsReady($op->fresh()),'Saved paid code is runnable on the next scan');
+        expect(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates::inputsReady($op->fresh()),'Saved paid code is runnable on the next scan');
         $raw=DB::table('domains_operations')->where('id',$op->id)->first();
         expect(!str_contains($raw->payload,$code) && !str_contains(json_encode($op->fresh()),$code),'Encrypted and hidden');
         expect(!DB::table('properties')->where('value',$code)->exists(),'No native property code');
@@ -85,7 +85,7 @@ nativeFixtureCases([
         same('cancelled',Service::find($timeout->service_id)->status,'Unsent transfer service cancelled');
         same('transfer_rejected',$timeout->domain->fresh()->status,'Transfer lifecycle rejected');
         same($timeout->domain->domain,$timeout->domain->fresh()->reservation_name,'Reservation retained after refund');
-        $return=MoneyReceiptGateway::signedCredit($timeout,'refund',[$payment->id=>\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($timeout->amount)]);
+        $return=MoneyReceiptGateway::signedCredit($timeout,'refund',[$payment->id=>\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($timeout->amount)]);
         same($ledger,DB::table('invoice_transactions')->where('id','!=',$return->id)->orderBy('id')->get()->toJson(),'Native history preserved'); $settled=nativeFinancialSnapshot($timeout);
         same(null,$inputs->expireMissingCode($timeout->id),'No repeated credit'); same($settled,nativeFinancialSnapshot($timeout),'Replay leaves signed history and credit unchanged');
         commerceReject(fn()=>$inputs->submitCode($post($user,'after-refund'),$timeout->id));

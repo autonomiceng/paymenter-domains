@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
 use Illuminate\Support\Collection;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\{ObservationProjection,RefundProof};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
 /** Skip only proven-unsent acquisitions. Unknown outcomes and known holdings remain readable. */
 final class ObservationEligibility
 {

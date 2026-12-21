@@ -7,9 +7,10 @@ use App\Models\Server;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\OfferState;
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
-use Paymenter\Extensions\Servers\Domains\Services\{FoundationSchema, PricingRule, PricingRules};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{PricingRule, PricingRules};
+use Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema;
 // Default-rule writes require an active catalogue generation, even in this arithmetic fixture.
-(new \Paymenter\Extensions\Servers\Domains\Services\Installation)->install();
+(new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();
 $a = fixtureAccount(1, 'enom', 'account-a'); $b = fixtureAccount(2, 'namesilo', 'account-b');
 foreach (['com', 'net', 'org'] as $ending) { Tld::create(tldColumns([...$a, 'tld' => $ending])); }
 $override = Tld::create(tldColumns([...$a, 'tld' => 'io', 'catalogue_intent' => OfferState::json(['pricing_rule' => [...PricingRule::DEFAULT, 'mode' => 'markup_amount', 'markup' => '2.00']])]));
@@ -34,7 +35,7 @@ try {
     same($snapshot, $rules->defaultRule(false, $snapshot)['card_fee'], 'Default rule uses the supplied account fee');
     same($snapshot, $rules->rule($default, false, $snapshot)['card_fee'], 'Default follower forwards the account fee');
     $fresh = ['percent' => '3.00', 'fixed' => '0.40'];
-    \Paymenter\Extensions\Servers\Domains\Services\CardFee::saveLocked($fresh);
+    \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\CardFee::saveLocked($fresh);
     same($fresh, $rules->rule($custom, true)['card_fee'], 'Locked custom rule reads the current fee after a list snapshot');
     same($fresh, $rules->rule($default, true)['card_fee'], 'Locked default follower reads the current fee after a list snapshot');
 } finally { DB::rollBack(); }

@@ -10,12 +10,13 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{ListDomains, ViewDomain};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\{Audit\EventSchema,Services\AcquisitionRetirement};
+use Paymenter\Extensions\Servers\Domains\Audit\EventSchema;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionRetirement;
 $out=$argv[1]??'';
 expect(is_dir($out)&&is_writable($out),'Output directory argument required');
 staffPanel(); [, $active]=staffData(ordinaryCompleted:true);  EventSchema::install();
 Illuminate\Support\Facades\View::addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');
-app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new Paymenter\Extensions\Servers\Domains\Data\SystemClock);
+app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new \Paymenter\Extensions\Servers\Domains\Support\SystemClock);
 $customer=App\Models\User::create(['first_name'=>'Ada','last_name'=>'Lovelace','email'=>'ada@example.test','password'=>'synthetic-password']);
 DB::table('domains_accounts')->update(['processing_enabled'=>true]);
 DB::table('domains_domains')->update(['user_id'=>$customer->id,'last_synced_at'=>'2026-10-20 15:05:00']);
@@ -37,8 +38,8 @@ $op=$active->operations()->sole()->replicate(); $op->fill(['domain_id'=>$order->
 // Open alerts on the rows they concern: Missing records on a Service with no service, review alerts on Auto-renew and Last sync,
 // and a missing renewal invoice under the Next invoice date.
 $alerted=$copy('alerts.example.com',[]);
-foreach(['native_identity_missing','renewal_unpaid','observation_review','missing_obligation'] as $code){Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::record($alerted,$code,time());}
-foreach(['unknown_expiry','missing_obligation'] as $code){Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::record($order,$code,time());}
+foreach(['native_identity_missing','renewal_unpaid','observation_review','missing_obligation'] as $code){\Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::record($alerted,$code,time());}
+foreach(['unknown_expiry','missing_obligation'] as $code){\Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::record($order,$code,time());}
 require_once __DIR__.'/Support/accounts.php';
 $demo=Domain::create([...fixtureAccount((int)App\Models\Server::max('id')+1,'enom','demo-enom'),'domain'=>'demo-held.test','sld'=>'demo-held','tld'=>'test',
     'user_id'=>$customer->id,'service_id'=>699,'status'=>'active','provider_expires_at'=>today()->addDays(200)->format('Y-m-d'),

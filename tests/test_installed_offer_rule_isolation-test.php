@@ -7,13 +7,13 @@ require __DIR__.'/native-app.php';
 require __DIR__.'/Support/staff-tlds.php';
 require __DIR__.'/Support/offer-commerce.php';
 use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\SellTable;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\SellTable;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Cost,Facts,FactsObserved,FeedObserved,OfferState,PricedFeed,Query,StaffCatalogue,StaffCommands};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Data\{CostUnit,RequestContext};
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
-use Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 
 extract(offerCommerceFixture());tldPanel();pinStaffClock($now);
@@ -115,7 +115,7 @@ $work->accountTurn($binding->serverId);
 same('ready',$work->status($binding,'com')['state'],'A later successful turn restores the offer');
 
 // A broken shared default is an account-wide failure, even beside an unreadable override.
-fixtureBusinessChoice(\Paymenter\Extensions\Servers\Domains\Services\PricingRules::KEY,['mode'=>'invalid']);
+fixtureBusinessChoice(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRules::KEY,['mode'=>'invalid']);
 DB::table('domains_tlds')->where('id',$com->id)->increment('catalogue_revision');
 $stopped=false;
 try{$work->accountTurn($binding->serverId);}catch(InvalidArgumentException){$stopped=true;}

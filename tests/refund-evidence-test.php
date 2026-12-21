@@ -7,11 +7,12 @@ require __DIR__.'/Support/renewal-execution.php';
 use App\Models\{Credit, Role};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{PricingRule, RefundProof, Refunds, RegistrationRefusals};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationRefusals;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationWriter, Transition};
-use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundCandidates, RefundPayment};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundCandidates, RefundPayment, RefundProof, Refunds};
 $refunds=new Refunds($clock); $staff=commerceUser();
 $role=Role::create(['name'=>'Refund evidence','permissions'=>['admin.domains.manage','admin.invoices.update']]); $staff->update(['role_id'=>$role->id]);
 $op=$new(placeholderComFixtureName('refund-presence-placeholder.com')); $op->update(['state'=>'held','safe_code'=>'staff_review']);
@@ -116,6 +117,6 @@ same(array_slice(array_values(array_filter($comp,static fn(int $id)=>$id>$at)),0
 same([$enom],array_keys(fixtureCandidates('refund',1)),'One account turn');
 same([$other],array_keys(fixtureCandidates('refund',1)),'The other account still gets the next turn');
 $visits=[];Operation::retrieved(static function($op)use(&$visits,$paid,$unproven){if(in_array('refundPage',array_column(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS,40),'function'),true)){if(in_array($op->id,$paid,true)){$visits[]='paid';}elseif(in_array($op->id,$unproven,true)){$visits[]='complimentary';}}});
-Illuminate\Support\Facades\Queue::fake();$runtime=new Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,new Paymenter\Extensions\Servers\Domains\Services\RuntimePorts);fixtureScan('runtime');
+Illuminate\Support\Facades\Queue::fake();$runtime=new \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork($clock,new \Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts);fixtureScan('runtime');
 for($turn=0;$turn<10;$turn++){fixtureScan('refund',$enom);fixtureScan('complimentary',$enom);$visits=[];$clock->instant=$clock->now()->modify('+61 seconds');$runtime->tickOperations();expect(in_array('complimentary',$visits,true)&&reset($visits)==='paid','A healthy rotated turn keeps paid candidates ahead of complimentary closures');}
 echo "Independent negative proof and null/presence/route refusal matrix passed\n"; $nativeSuccessful=true;

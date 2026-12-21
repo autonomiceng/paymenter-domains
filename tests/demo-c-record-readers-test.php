@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Illuminate\Support\Facades { final class DB { public static function transactionLevel(): int { return 0; } } }
 namespace {
 require __DIR__.'/bootstrap.php';
-use Paymenter\Extensions\Servers\Domains\Services\RecordInventory;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest;
+use Paymenter\Extensions\Servers\Domains\Management\Records\RecordInventory;
 foreach (['enom','namesilo'] as $registrar) {
     $legacy=['identity'=>['registrar'=>$registrar,'generation'=>1],'at'=>'2026-11-04T12:00:00+00:00','sequence'=>4,
         'families'=>['dns'=>['state'=>'complete','records'=>[]],'srv'=>['state'=>'unknown'],
@@ -59,7 +60,9 @@ foreach (['enom','namesilo'] as $registrar) {
 }
 echo "NS15 provider inventory/CAA regressions passed.\n";
 
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,ManagementRequest,RequestBudget,RequestContext,RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    AccountBinding, Environment, RequestBudget, RequestContext, RequestOrigin,
+};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 $clock=new class implements Clock { public function now(): DateTimeImmutable { return new DateTimeImmutable('2026-11-04T12:00:00+00:00'); } };
 foreach (['enom','namesilo'] as $registrar) {

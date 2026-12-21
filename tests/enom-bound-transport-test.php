@@ -8,7 +8,7 @@ require __DIR__.'/Support/enom-wire.php';
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Registrars\Transport;
-use Paymenter\Extensions\Servers\Domains\Services\Runtime;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 
 Runtime::register();

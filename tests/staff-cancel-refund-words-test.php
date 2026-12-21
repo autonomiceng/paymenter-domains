@@ -6,7 +6,7 @@ require __DIR__.'/Support/staff-operation-fixture.php';
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{Labels,RequestFacts};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, RequestFacts};
 $op=$held('staff-cancel-refund-placeholder.com');
 $amount='$'.number_format((float)$op->amount,2);
 // The registrar refused the order for good (request #71).
@@ -25,7 +25,7 @@ expect(!empty($result['refund_sub']),'The Credit row says why it is credit: '.$r
 // The cancelled domain (domain 43) is over: no request check and no Missing registrar records.
 $domain=$op->domain()->firstOrFail();
 DB::table('domains_domains')->where('id',$domain->id)->update(['status'=>'cancelled','provider_domain_id'=>null,'provider_expires_at'=>null]);
-\Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::record($domain->fresh(),'operation_review',time(),(int)$op->id);
+\Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::record($domain->fresh(),'operation_review',time(),(int)$op->id);
 $families=\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($domain->fresh(),new DateTimeImmutable());
 same('registration',$families['cancelled_without_records'],'A paid order cancelled before it was registered has no registrar records to check');
 Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$domain->id])

@@ -6,9 +6,9 @@ declare(strict_types=1);
 function retainedReminderInvoice($domain,$invoice,$operation,int $years): array
 {
     $policy=$operation->policy;
-    $amount=\Paymenter\Extensions\Servers\Domains\Services\PricingRule::total($policy['price']['annual_gross'],$years);
+    $amount=\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::total($policy['price']['annual_gross'],$years);
     $item=$invoice->items()->whereKey($operation->invoice_item_id)->sole();
-    $item->forceFill(['price'=>$amount,'description'=>\Paymenter\Extensions\Servers\Domains\Services\InvoiceDescription::renewal($domain->domain,$domain->provider_expires_at,$years)]);
+    $item->forceFill(['price'=>$amount,'description'=>\Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceDescription::renewal($domain->domain,$domain->provider_expires_at,$years)]);
     // Native guards correctly freeze issued items too; this fixture replays retained native bytes.
     \Illuminate\Support\Facades\DB::table('invoice_items')->where('id',$item->id)->update($item->getAttributes());
     $policy['renewal']['term']=$years;

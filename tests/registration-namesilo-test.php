@@ -5,8 +5,8 @@ require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/Support/namesilo-registration-base.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{PricingRule, Refunds};
-use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundCandidates, Refunds};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\ProfileAttempt;
 // One paid, still unsent NameSilo TEST order is bought before the checkpoint; each case sends it through the fixed
 // OTE batch route with one synthetic reply mode for profile proof, purchase, readback and follow-up. The reset

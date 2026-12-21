@@ -4,11 +4,16 @@ declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
 require __DIR__.'/Support/enom-history.php';
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEvidence, DateEvidence, DispatchSeal, DomainSnapshot, Environment, Evidence, ExecutionRecord, ExpiryPrecision, HistoryAcceptance, HistoryScan, Money, Query, RequestBudget, RequestContext, RequestOrigin, SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    AccountBinding, Action, AttemptEvidence, DateEvidence, DomainSnapshot, Environment, Evidence, ExpiryPrecision,
+    Money, Query, RequestBudget, RequestContext, RequestOrigin, SendState,
+};
+use Paymenter\Extensions\Servers\Domains\Operations\{DispatchSeal, ExecutionRecord};
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{HistoryAcceptance, HistoryScan};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, Transport, Environment as EnomEnvironment};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\History;
-use Paymenter\Extensions\Servers\Domains\Services\ReconciliationEvidence;
 // Sanitized from the Nov 14 TEST list for request 359: the same receipt times, page split and product mix; fictional IDs and names.
 // Rows 0-1 fall after the scanned days, 2-24 fill page one, 25 is alone on page two. Row 19 is the lost renewal, row 21 its registration.
 $times = ['11/14/2026 1:48:16 PM', '11/14/2026 8:09:22 AM', '11/13/2026 2:20:20 PM', '11/13/2026 5:33:16 AM', '11/13/2026 4:59:36 AM',

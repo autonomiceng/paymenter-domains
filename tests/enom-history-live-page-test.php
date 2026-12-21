@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
 require __DIR__.'/Support/enom-live-history.php';
 // Enom refuses a BeginDate more than six months back, so even a one-year contract covers an Enom attempt for 175 days only.
-$year = new \Paymenter\Extensions\Servers\Domains\Data\HistoryAcceptance($live, 'America/Los_Angeles', 60, 31536000, 'enom_renewal_v1');
+$year = new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance($live, 'America/Los_Angeles', 60, 31536000, 'enom_renewal_v1');
 same([true, false], [$year->covers($liveAttempt($liveStart), $liveStart->modify('+174 days')), $year->covers($liveAttempt($liveStart), $liveStart->modify('+176 days'))], 'Enom history coverage stays inside the six-month list limit');
 $pacific = $liveRead();
 same([true, 1, 2, 1, 2], [$pacific->historyComplete, count($pacific->candidates), $pacific->historyScan->state['listed'], $pacific->historyScan->state['in_window'], count($liveWire->requests)], 'A counted Live single page with no pagination fields is read in full: one list read and the one order on the scanned days');

@@ -6,13 +6,13 @@ require __DIR__.'/Support/staff-panel.php';require __DIR__.'/Support/renewal-run
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 use Illuminate\Support\Facades\{Auth, Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{Labels, RequestFacts};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, RequestFacts};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, FeedObserved, OfferState, Query, TermSupport};
 use Paymenter\Extensions\Servers\Domains\Data\CostUnit;
 use Paymenter\Extensions\Servers\Domains\Models\{Operation, Tld};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow, DomainPage};
-use Paymenter\Extensions\Servers\Domains\Services\DomainSummaries;
 
 // A second Enom renewal inside 24 hours says it will wait, and until when, before the invoice is made.
 [$first, $d, $b] = $makeRenewal(placeholderComFixtureName('renew-repeat-wait-placeholder.com'));
@@ -73,7 +73,7 @@ foreach($operationReads as $query){
 }
 $check(count($accountReads)===1,'The repeat preview reads its account once, not for each completion');
 $locked=DB::transaction(static fn()=>Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($d->fresh()));
-$executionWait=Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait::next($locked['domain'],$locked['operations'],$clock->now(),Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($locked['account']));
+$executionWait=Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait::next($locked['domain'],$locked['operations'],$clock->now(),\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($locked['account']));
 $check($preview!==null&&$executionWait!==null&&(new DateTimeImmutable($preview))->getTimestamp()===$executionWait->getTimestamp()&&$executionWait->getTimestamp()===$goes->getTimestamp(),'Invalid recent rows beyond two pages do not hide the authoritative locked completion');
 Operation::whereIn('id',$decoys)->delete();
 // A lookup failure keeps settled invoice state and emits only a safe exception class.
@@ -87,8 +87,8 @@ Illuminate\Support\Facades\Event::listen(Illuminate\Log\Events\MessageLogged::cl
     if($event->message==='Domains renewal wait unavailable.'){$diagnostics[]=$event->context;}
 });
 $retained=['status'=>'paid'];
-$projection=new Paymenter\Extensions\Servers\Domains\Services\DomainState(['active',null],[],null,[],'On',false,retained:$retained);
-$renewNow=new ReflectionMethod(Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::class,'renewNow');
+$projection=new \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainState(['active',null],[],null,[],'On',false,retained:$retained);
+$renewNow=new ReflectionMethod(\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::class,'renewNow');
 $check($retained===$renewNow->invoke($owners,$d->fresh(),true,$projection),'Failed repeat lookup keeps the retained state instead of offering an unchecked renewal');
 expect($lookupAttempts>0,'The fallback fixture reaches the repeat lookup');
 $check($diagnostics===[['exception_class'=>RuntimeException::class]],'Failure logs no exception message, domain, or query');

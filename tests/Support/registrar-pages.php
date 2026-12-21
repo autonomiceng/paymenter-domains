@@ -17,14 +17,16 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceReads, ContactDetails, ObservationSchema, RegistrarBalances};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, BalanceReads, RegistrarBalances};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderSchedules, ReminderSchema};
 // The feature-readiness matrix deliberately retains the pre-enrollment NameSilo account.
 extract(commerceFixture(true,nameSiloLocal:$registrarsPart!=='features'));$clock=new Paymenter\Extensions\Servers\Domains\Tests\FakeClock($now);
-app()->instance(AccountBindings::class,$bindings);app()->instance(Clock::class,$clock);app()->instance(RegistrarBalances::class,new RegistrarBalances($bindings,$clock,new Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($clock)));
+app()->instance(AccountBindings::class,$bindings);app()->instance(Clock::class,$clock);app()->instance(RegistrarBalances::class,new RegistrarBalances($bindings,$clock,new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock)));
 $enom=Account::where('server_id',$tlds[0]->server_id)->sole();$silo=Account::where('server_id',$tlds[1]->server_id)->sole();
 App\Models\Server::whereKey($enom->server_id)->update(['name'=>'Enom test account']);App\Models\Server::whereKey($silo->server_id)->update(['name'=>'NameSilo test account']);
 $user=commerceUser();$product=$native->product($tlds[0],'register');
@@ -39,23 +41,23 @@ $checkout=static function(App\Models\Cart $cart)use($user){
 };
 // The balance forecast needs real service/domain bindings; native checkout exercises the admission and invoice hooks.
 // Synthetic offer composition keeps registrar deployment and physical sends outside this page fixture.
-$eligibility=new class($bindings,$clock) extends \Paymenter\Extensions\Servers\Domains\Services\CheckoutEligibility {
-    public \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers $fixtureOffers;
-    protected function catalogue(): \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers {return $this->fixtureOffers;}
+$eligibility=new class($bindings,$clock) extends \Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEligibility {
+    public \Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers $fixtureOffers;
+    protected function catalogue(): \Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers {return $this->fixtureOffers;}
 };$eligibility->fixtureOffers=$offers;
-$admission=new class($native,$eligibility) extends \Paymenter\Extensions\Servers\Domains\Services\CartAdmission {
-    public \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers $fixtureOffers;
-    protected function catalogue(): \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers {return $this->fixtureOffers;}
+$admission=new class($native,$eligibility) extends \Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission {
+    public \Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers $fixtureOffers;
+    protected function catalogue(): \Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers {return $this->fixtureOffers;}
 };$admission->fixtureOffers=$offers;$admission->boot();
-$invoiceBinding=new \Paymenter\Extensions\Servers\Domains\Services\InvoiceBinding($admission,$native,$clock);
-app()->instance(\Paymenter\Extensions\Servers\Domains\Services\InvoiceBinding::class,$invoiceBinding);$invoiceBinding->boot();
+$invoiceBinding=new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\InvoiceBinding($admission,$native,$clock);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\InvoiceBinding::class,$invoiceBinding);$invoiceBinding->boot();
 $cart=commerceCart($user);commerceAdd($cart,$product,placeholderComFixtureName('registrars-due-placeholder.com'));
 $checkout($cart)->assertHasNoErrors();gc_collect_cycles();gc_mem_caches();
 $service=App\Models\Service::where('user_id',$user->id)->sole();$service->update(['status'=>'active']);
 // One renewal due within 30 days at registrar cost 8.00; the balance is one cent short.
 $domain=Domain::where('service_id',$service->id)->sole();
 DB::table('domains_domains')->where('id',$domain->id)->update(['status'=>'active','provider_expires_at'=>'2026-11-10']);
-BalanceReads::record(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($enom),new Money('7.99','USD'),$clock->now(),'manual');
+BalanceReads::record(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($enom),new Money('7.99','USD'),$clock->now(),'manual');
 $facts=RegistrarBalances::facts($enom,$clock->now());
 same('$7.99',$facts['balance'],'Staff money reads $7.99');same('Low balance',$facts['status'],'Balance below Due in 30 days is Low balance');
 same('$8.00',$facts['total'],'Due in 30 days');same(strtotime('2026-10-18T12:00:00Z'),$facts['checked'],'Balance check retains its instant');same(null,$facts['cause'],'A read balance has no cause');
@@ -72,18 +74,18 @@ Illuminate\Support\Facades\View::addNamespace('domains',dirname(__DIR__,2).'/Dom
 staffPanel();$panel=Filament::getCurrentPanel();$pages=[RegistrarSetup::class,RegistrarAccount::class,RegistrarHistory::class,BalancesPage::class,ActivationStatus::class];$panel->pages($pages);
 Route::name('filament.admin.')->prefix($panel->getPath())->group(function()use($panel,$pages){foreach($pages as $page){$page::registerRoutes($panel);}});app('router')->getRoutes()->refreshNameLookups();
 $staff=staffUser([Staff::VIEW]);Auth::setUser($staff);
-$sync=Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarFacts::lastSync((int)$enom->server_id);
+$sync=\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::lastSync((int)$enom->server_id);
 expect($sync!==null,'Last sync uses the saved registrar price read even without a runtime tick');
-\Paymenter\Extensions\Servers\Domains\Services\RuntimeSchema::verify();
+\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeSchema::verify();
 \Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::save('operation',0,['finished_at'=>$clock->now()->getTimestamp()+60]);
-same($sync,Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarFacts::lastSync((int)$enom->server_id),'A worker tick without a read does not change Last sync');
+same($sync,\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::lastSync((int)$enom->server_id),'A worker tick without a read does not change Last sync');
 \Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::save('operation',0,['finished_at'=>0]);
 config(['settings.credits_enabled'=>false]);
-$credits=collect(Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::system()['failing'])->firstWhere('label','Customer credits');
+$credits=collect(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::system()['failing'])->firstWhere('label','Customer credits');
 expect($credits!==null&&str_contains((string)$credits['cause'],'Turn on Credits in Settings.'),'Hidden Credits page warns with the setting to change');
 expect(str_contains((string)$credits['cause'],'Credit refunds still reach the customer’s balance') && str_contains((string)$credits['cause'],'customers can’t see it') && !str_contains((string)$credits['cause'],'Refunds stay'), 'Credits off explains the setting and refund destination without implying a refund failed');
 config(['settings.credits_enabled'=>true]);
-same(null,collect(Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::system()['failing'])->firstWhere('label','Customer credits'),'Warning clears when customers can use Credits');
+same(null,collect(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::system()['failing'])->firstWhere('label','Customer credits'),'Warning clears when customers can use Credits');
 
 
 
@@ -91,9 +93,9 @@ if ($registrarsPart !== 'list') {
 ReminderSchedules::enroll((int)$enom->server_id);
 $admin=staffUser([Staff::VIEW,Staff::POLICY,...array_map([StaffSettingsReview::class,'permission'],array_keys(StaffSettingsReview::ACTIONS))]);
 // Setup buttons show only when they can run: bind a writer that can reach the registrar.
-app()->instance(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites::class,new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites(app(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class),true));
+app()->instance(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites::class,new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites(app(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class),true));
 $siloAccount=Account::where('server_id',$silo->server_id)->sole();$siloServer=(int)$silo->server_id;
-$siloRows=static fn()=>array_column(Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::setup($siloAccount->fresh(),['label'=>'Active','reason'=>null]),null,'label');
+$siloRows=static fn()=>array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup($siloAccount->fresh(),['label'=>'Active','reason'=>null]),null,'label');
 }
 
 if ($registrarsPart === 'list') {
@@ -169,7 +171,7 @@ foreach(['Server #','Unknown','Enom TEST daily calls','Verified user ID','Retain
 ReminderSchedules::enroll((int)$enom->server_id);
 $admin=staffUser([Staff::VIEW,Staff::POLICY,...array_map([StaffSettingsReview::class,'permission'],array_keys(StaffSettingsReview::ACTIONS))]);
 // Setup buttons show only when they can run: bind a writer that can reach the registrar.
-app()->instance(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites::class,new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites(app(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class),true));
+app()->instance(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites::class,new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites(app(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class),true));
 $page=Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSuccessful();
 // DNS tools are a separate account setting, even when management is not approved yet.
 $dnsSwitch=setupAction('dns_tools',(int)$enom->server_id);
@@ -192,7 +194,7 @@ $review=new StaffSettingsReview($admin->id,(int)$enom->server_id,null,'acceptanc
     StaffSettingsReview::ticket($admin->id,(int)$enom->server_id,null,'acceptance',StaffSettingsReview::stamp((int)$enom->server_id,null)),
     'Reviewed <strong>catalogue</strong>');
 $review->local(static fn()=>null);
-expect(Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts::history((int)$enom->server_id,(int)$tlds[0]->id)!==null,'TLD History reads both catalogue observations and staff review rows');
+expect(\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::history((int)$enom->server_id,(int)$tlds[0]->id)!==null,'TLD History reads both catalogue observations and staff review rows');
 $history=Livewire::actingAs($admin)->test(RegistrarHistory::class,['account'=>$enom->server_id])->assertSuccessful();
 foreach(['Time','Change','Detail','By','Sales settings changed','Reviewed &lt;strong&gt;catalogue&lt;/strong&gt;'] as $needle){
     expect(str_contains($history->html(),$needle),'History tab renders readable escaped rows: '.$needle);
@@ -244,7 +246,7 @@ foreach(['Catalogue acceptance','Account binding','Worker cadence','Native serve
 // Legacy fixtures have no authenticated local NameSilo runtime. They cannot acquire send permission.
 config(['domains.namesilo_test.management'=>false,'domains.namesilo_test.renewal'=>false]);
 $siloAccount=Account::where('server_id',$silo->server_id)->sole();$siloServer=(int)$silo->server_id;
-$siloRows=static fn()=>array_column(Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::setup($siloAccount->fresh(),['label'=>'Active','reason'=>null]),null,'label');
+$siloRows=static fn()=>array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup($siloAccount->fresh(),['label'=>'Active','reason'=>null]),null,'label');
 foreach(['test','live'] as $mode){
     $modeBinding=new AccountBinding('namesilo',$siloServer,Environment::from($mode),$siloAccount->stable_identity);
     DB::table('domains_accounts')->where('id',$siloAccount->id)->update(['environment'=>$mode,'account_fingerprint'=>$modeBinding->fingerprint,
@@ -260,18 +262,18 @@ $reminderQuery=static fn(?array $changes=null)=>fixtureReminderPolicy($enom->ser
 $reminderPage=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$enom->server_id]);
 foreach([[[1],'1 day before, 1 day after'],[[0],'0 days before, 0 days after'],[[2],'2 days before, 2 days after'],[[1,2],'2 and 1 days before, 1 and 2 days after'],[[],null]] as [$days,$expected]){
     $reminderQuery(['before_days'=>json_encode($days),'after_days'=>json_encode($days)]);
-    same($expected??'No days set',Paymenter\Extensions\Servers\Domains\Admin\Support\ReminderFacts::scheduleRow((int)$enom->server_id)['value'],'Reminder day grammar: '.json_encode($days));
+    same($expected??'No days set',\Paymenter\Extensions\Servers\Domains\Staff\Settings\ReminderFacts::scheduleRow((int)$enom->server_id)['value'],'Reminder day grammar: '.json_encode($days));
     if($expected!==null){$reminderPage->call('$refresh')->assertSee($expected);}
 }
 unset($reminderPage);gc_collect_cycles();gc_mem_caches();
 $reminderQuery(['before_days'=>'{']);
-same("Saved reminder days can't be read. Restore them from a backup.",Paymenter\Extensions\Servers\Domains\Admin\Support\ReminderFacts::emails((int)$enom->server_id)['cause'],'Unreadable reminders retain their cause');
+same("Saved reminder days can't be read. Restore them from a backup.",\Paymenter\Extensions\Servers\Domains\Staff\Settings\ReminderFacts::emails((int)$enom->server_id)['cause'],'Unreadable reminders retain their cause');
 $reminderQuery($savedReminder);Auth::setUser($admin);
 
 // A cause shows under a value only when there is a problem: a valid invoice day has none.
 $enomAccount=Account::where('server_id',$enom->server_id)->sole();
-$rows=array_column([...Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::setup($enomAccount,Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarFacts::status(App\Models\Server::findOrFail($enom->server_id),$enomAccount)),
-    ...Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::renewals((int)$enom->server_id)],null,'label');
+$rows=array_column([...\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup($enomAccount,\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::status(App\Models\Server::findOrFail($enom->server_id),$enomAccount)),
+    ...\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::renewals((int)$enom->server_id)],null,'label');
 foreach(['Invoice issued','Invoice due'] as $label){expect($rows[$label]['value']!==null&&$rows[$label]['cause']===null,'No Missing cause under a set value: '.$label);}
 expect(!str_contains($html,'Saved invoice days are invalid'),'Valid invoice days show no invalid-days cause');
 $pause=$page->mountAction(setupAction('processing',(int)$enom->server_id))->instance()->getMountedAction();
@@ -289,7 +291,7 @@ unset($short,$worker);gc_collect_cycles();gc_mem_caches();
 // Open domain alerts: a count row per account that links to the Domains list filtered to those domains.
 same('OK',$check('Domain alerts')['value'],'No open domain alerts');
 $alerted=Domain::where('sld','registrars-due-placeholder')->sole();
-Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::record($alerted,'native_identity_missing',time());
+\Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::record($alerted,'native_identity_missing',time());
 $alerts=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$enom->server_id]);
 $row=$checks($alerts)['Domain alerts'];
 same(['1','warning'],[$row['value'],$row['tone']],'One domain with an open alert is a warning');
@@ -313,7 +315,7 @@ unset($page,$pause,$check,$checks,$groups,$rows);gc_collect_cycles();gc_mem_cach
 
 if ($registrarsPart === 'capacity') {
 $capAccount=Account::where('server_id',$enom->server_id)->sole();
-$capFacts=Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarFacts::class;
+$capFacts=\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::class;
 same('0 of 1,000',$capFacts::calls($capAccount)['value'],'Absent setting uses the default limit of 1000');
 $capKey='domains.enom_test.'.EnomTestSendLimit::account((string)$capAccount->stable_identity).':day';Illuminate\Support\Facades\RateLimiter::increment($capKey,86400,50);
 config(['domains.enom_test_sends_per_day'=>50]);
@@ -380,7 +382,7 @@ $savedCache=config('cache.default');config(['cache.default'=>'array']);$cacheSte
 $pausedHtml=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$silo->server_id])->assertSee('Orders paused')->assertSee('Paused by staff')
     ->assertSee($cacheStep)->html();
 same(1,substr_count($pausedHtml,'Orders paused')+substr_count($pausedHtml,'Orders are paused'),'Orders paused shows once on the account page');unset($pausedHtml);
-same($cacheStep,Paymenter\Extensions\Servers\Domains\Admin\Support\SettingsActions::refusal(new DomainException('Runtime acceptance and shared workers are required.'),'processing',[],(int)$silo->server_id),
+same($cacheStep,\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::refusal(new DomainException('Runtime acceptance and shared workers are required.'),'processing',[],(int)$silo->server_id),
     'The Orders refusal names the same setup step as the row');
 config(['cache.default'=>$savedCache]);
 DB::table('domains_accounts')->where('server_id',$silo->server_id)->update(['processing_enabled'=>true]);
@@ -408,15 +410,15 @@ $accountLinks=static function(int $server)use($staff):array {
     $links=\Dom\HTMLDocument::createFromString($page->html(),LIBXML_NOERROR)->querySelectorAll('a[href]');
     return array_map(fn($a)=>$a->getAttribute('href'),iterator_to_array($links));
 };
-$holdUrl=Paymenter\Extensions\Servers\Domains\Admin\Support\DomainNotices::requestUrl(['request'=>$held->id]);
+$holdUrl=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::requestUrl(['request'=>$held->id]);
 expect($holdUrl!==null,'The held request has a staff page');
 expect(in_array($holdUrl,$accountLinks((int)$silo->server_id),true),'The hold links to its request');
 expect(!in_array($holdUrl,$accountLinks((int)$enom->server_id),true),'Other accounts do not link to the hold');
 gc_collect_cycles();gc_mem_caches();
 DB::table('domains_operations')->where('id',$held->id)->update(['state'=>'succeeded']);
 same(['open'=>0,'staff'=>array_fill_keys(Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource::NEEDS_STAFF,0),
-    'statuses'=>array_fill_keys(Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarFacts::OPEN_REQUESTS,0)],
-    Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarFacts::requests($silo->server_id),'Finished requests leave the count');
+    'statuses'=>array_fill_keys(\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::OPEN_REQUESTS,0)],
+    \Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::requests($silo->server_id),'Finished requests leave the count');
 DB::table('domains_operations')->where('id',$held->id)->update(['state'=>'uncertain']);
 // Check balance: a failed read and the one-minute wait use the new toasts.
 Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$enom->server_id])->callAction('checkBalance')->assertNotified("Couldn't check balance");
@@ -449,18 +451,18 @@ foreach(['test','live'] as $mode){
         $page->assertActionDoesNotExist(setupAction($name,(int)$enom->server_id));
     }
     $page->assertSee('Restore the API connection first.');
-    same(1,\Paymenter\Extensions\Servers\Domains\Services\BalanceForecast::for(Account::findOrFail($enom->id),$clock->now())['unknown'],'Unreadable identity keeps the due renewal cost unknown');
+    same(1,\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\BalanceForecast::for(Account::findOrFail($enom->id),$clock->now())['unknown'],'Unreadable identity keeps the due renewal cost unknown');
 }
 unset($page);gc_collect_cycles();gc_mem_caches();
 // A live fingerprint must match the restored identity and live environment.
 DB::table('domains_accounts')->where('id',$enom->id)->update(['stable_identity'=>$savedIdentity,'account_fingerprint'=>$liveBinding->fingerprint,
     'identity_fingerprint'=>hash('sha256',json_encode(['enom','live',$enom->stable_identity],JSON_THROW_ON_ERROR))]);
-same(Environment::Live,\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::findOrFail($enom->id))->environment,'Healthy inverse uses a valid live binding');
-same($liveBinding->fingerprint,\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::findOrFail($enom->id))->fingerprint,'Healthy inverse fingerprint matches live identity');
+same(Environment::Live,\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::findOrFail($enom->id))->environment,'Healthy inverse uses a valid live binding');
+same($liveBinding->fingerprint,\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::findOrFail($enom->id))->fingerprint,'Healthy inverse fingerprint matches live identity');
 Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSuccessful()->assertDontSee('Restore the API connection first.');
 // No row names an internal setting, except Transfers, which names the deployment setting its switch needs.
-$checklist=fn()=>array_column(Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::setup(Account::findOrFail($enom->id),['label'=>'Active','reason'=>null]),null,'label');
-$noKeys=function()use($checklist,$enom){foreach([...array_values($checklist()),...Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::renewals((int)$enom->server_id),...array_merge(...array_values(Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::system())),Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::runtime(Account::findOrFail($enom->id))] as $row){
+$checklist=fn()=>array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup(Account::findOrFail($enom->id),['label'=>'Active','reason'=>null]),null,'label');
+$noKeys=function()use($checklist,$enom){foreach([...array_values($checklist()),...\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::renewals((int)$enom->server_id),...array_merge(...array_values(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::system())),\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::runtime(Account::findOrFail($enom->id))] as $row){
     expect($row['label']==='Transfers (Experimental)'||!preg_match('/domains\.|_[a-z]+_|site config/',($row['cause']??'').' '.($row['help']??'')),'No setting name in '.$row['label'].': '.($row['cause']??'').' '.($row['help']??''));}};
 $site='https://billing.example.com';config(['app.url'=>$site,'domains.enom_live.site'=>$site,'domains.enom_live.catalogue'=>false,'domains.enom_live.accounts'=>[]]);
 same(['Not available yet',null],[$checklist()['Renewals']['value'],$checklist()['Renewals']['action']],'Live with no opt-in shows no switch');same(['Not available yet',null],[$checklist()['Transfers (Experimental)']['value'],$checklist()['Transfers (Experimental)']['action']],'Live transfers with no deployment approval or saved opt-in show no switch');$noKeys();
@@ -471,7 +473,7 @@ $bindings->configure((int)$enom->server_id,'enom',Environment::Live,['token'=>$e
 $liveEvidence=['fingerprint'=>$liveBinding->fingerprint,'site'=>$site,'confirmed_on'=>$clock->now()->format('Y-m-d'),
     'reference'=>'synthetic-live-orders','sha256'=>str_repeat('a',64),'currency'=>'USD','complete_history'=>true];
 config(['domains.enom_live.accounts.'.$enom->stable_identity.'.evidence'=>$liveEvidence]);
-$activationClass=Paymenter\Extensions\Servers\Domains\Services\EnomLiveActivation::class;
+$activationClass=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomLiveActivation::class;
 $assertActivate=function(string $state)use($bindings,$enom,$liveBinding,$activationClass,$checklist,$admin):void {
     same('matched',$bindings->configurationStatus((int)$enom->server_id),$state.' activation keeps verified credentials and the saved site');
     expect(!$activationClass::current($liveBinding),$state.' activation is not current');
@@ -491,7 +493,7 @@ $assertActivate('Stale');gc_collect_cycles();gc_mem_caches();$activation->delete
 same(['Off','Paused until setup is approved. Use Activate to see what is missing.',null],[$checklist()['Renewals']['value'],$checklist()['Renewals']['cause'],$checklist()['Renewals']['action']],'Live turn-on is not a switch');
 $page=Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSee('Use Activate to see what is missing.')
     ->assertSee('Managed domains waiting')->assertSee('Open domain')->assertDontSee('attention while this is off')->assertActionDoesNotExist(setupAction('live_renewal',(int)$enom->server_id));
-Paymenter\Extensions\Servers\Domains\Admin\Support\SettingsActions::setup((int)$enom->server_id,$page->instance()->reviewStamp,'live_renewal')->getActionFunction()([],$page->instance());
+\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::setup((int)$enom->server_id,$page->instance()->reviewStamp,'live_renewal')->getActionFunction()([],$page->instance());
 same(0,App\Models\Server::findOrFail($enom->server_id)->settings()->where('key','domains_enom_live_renewal')->count(),'A Live switch with empty form data creates no acceptance');
 unset($page);gc_collect_cycles();gc_mem_caches();
 DB::table('domains_accounts')->where('id',$enom->id)->update(['environment'=>'test','live_site'=>null,'account_fingerprint'=>(new AccountBinding('enom',(int)$enom->server_id,Environment::Test,$enom->stable_identity))->fingerprint,
@@ -505,7 +507,7 @@ same(['Off','test_transfer'],[$checklist()['Transfers (Experimental)']['value'],
 config(['domains.enom_writes.management'=>true]);
 $offRows=$checklist();
 // DNS, nameservers and contacts reaches customers, so its switch asks first, as Orders and Renewals do.
-$popups=(new ReflectionClassConstant(Paymenter\Extensions\Servers\Domains\Admin\Support\SettingsActions::class,'POPUPS'))->getValue();
+$popups=(new ReflectionClassConstant(\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::class,'POPUPS'))->getValue();
 same(['DNS, nameservers and contacts','DNS, nameservers and contacts'],[$popups['test_management']??null,$popups['live_management']??null],'The DNS, nameservers and contacts switch asks first');
 foreach(['Renewals'=>'test_renewal','DNS, nameservers and contacts'=>'test_management','Orders'=>'processing'] as $label=>$action){
     same(['Off',$action],[$offRows[$label]['value'],$offRows[$label]['action']],$label.' keeps its switch');
@@ -514,12 +516,12 @@ foreach(['Renewals'=>'test_renewal','DNS, nameservers and contacts'=>'test_manag
     same([null,1],[$offRows[$label]['tone'],$offRows[$label]['paused']['count']??null],$label.' leaves its managed domain to System checks');
 }
 same('Turn on to bill and send renewals.',$offRows['Renewals']['cause'],'Renewals Off is one short line');
-$pausedChecks=Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::pausedChecks($offRows);
+$pausedChecks=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::pausedChecks($offRows);
 same(1,count($pausedChecks),'One System checks row covers every Off switch');$waiting=$pausedChecks[0];
 same(['1','warning','Orders, Renewals and DNS, nameservers and contacts are off.','Open domain'],[$waiting['value'],$waiting['tone'],$waiting['cause'],$waiting['buttons'][0]->getLabel()],'System checks names the waiting domain and the Off switches');
 expect(str_ends_with((string)$waiting['buttons'][0]->getUrl(),'/'.Domain::where('server_id',$enom->server_id)->sole()->id),'The paused domain links to its page');
 // One Off switch reads as a plural name, and several domains link to the account's list.
-$oneOff=Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::pausedChecks([['label'=>'Renewals','paused'=>['count'=>2,'domain'=>null,'server'=>(int)$enom->server_id]]])[0];
+$oneOff=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::pausedChecks([['label'=>'Renewals','paused'=>['count'=>2,'domain'=>null,'server'=>(int)$enom->server_id]]])[0];
 same(['2','Renewals are off.','View domains'],[$oneOff['value'],$oneOff['cause'],$oneOff['buttons'][0]->getLabel()],'One Off switch says Renewals are off');unset($pausedChecks,$waiting,$oneOff);
 same('Not available yet',$siloRows()['Renewals']['value'],'Legacy NameSilo cannot enable renewal billing without sending');
 $siloLive=App\Models\Server::create(['name'=>'Synthetic Live NameSilo','extension'=>'Domains','type'=>'server','enabled'=>true]);
@@ -533,11 +535,11 @@ Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$siloLive->
     ->assertActionDoesNotExist('activate_live');
 DB::table('domains_accounts')->where('server_id',$siloLive->id)->update(['live_site'=>$site]);
 same('matched',$bindings->configurationStatus((int)$siloLive->id),'Live NameSilo credentials and saved site match');
-$siloLiveRows=array_column(Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::setup(Account::where('server_id',$siloLive->id)->sole(),['label'=>'Active','reason'=>null]),null,'label');
+$siloLiveRows=array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup(Account::where('server_id',$siloLive->id)->sole(),['label'=>'Active','reason'=>null]),null,'label');
 same('Use Activate to check setup and turn on Orders.',$siloLiveRows['Orders']['cause'],'Live NameSilo uses the shared Activate review');
 foreach($siloLiveRows as$row){expect($row['label']==='Reminder schedule'||trim((string)($row['help']??''))!=='','NameSilo row retains independent help: '.$row['label']);}
 foreach(['invoices','customer credit','Auto Pay','paid renewals'] as $effect){expect(str_contains($offRows['Renewals']['help'],$effect),'Renewals explains '.$effect);}
-$testBinding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::findOrFail($enom->id));
+$testBinding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::findOrFail($enom->id));
 $review=new StaffSettingsReview($admin->id,(int)$enom->server_id,null,'test_renewal',StaffSettingsReview::ticket($admin->id,(int)$enom->server_id,null,'test_renewal',StaffSettingsReview::stamp((int)$enom->server_id,null)),'Approve test renewal setup');
 (new Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts($testBinding))->review('renewal',$review,['accept'=>true,'verified'=>true]);
 $late=$checklist()['Late renewal'];
@@ -548,7 +550,7 @@ $domain=Domain::where('server_id',$enom->server_id)->sole();$savedExpiry=$domain
 DB::table('domains_domains')->where('id',$domain->id)->update(['provider_expires_at'=>$clock->now()->modify('-1 day')->format('Y-m-d')]);
 $expiredLate=$checklist()['Late renewal'];
 same(1,$expiredLate['paused']['count']??null,'Late renewal counts the expired managed domain');
-same('Late renewal is off.',Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::pausedChecks([$expiredLate])[0]['cause'],'Late renewal alone reads is off');
+same('Late renewal is off.',\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::pausedChecks([$expiredLate])[0]['cause'],'Late renewal alone reads is off');
 // A second managed domain that has not expired waits on Orders but not on Late renewal; the summary keeps the two counts apart.
 $future=Domain::create(['server_id'=>$domain->server_id,'registrar_key'=>'enom','account_fingerprint'=>Account::findOrFail($enom->id)->account_fingerprint,
     'domain'=>'registrars-future.com','sld'=>'registrars-future','tld'=>'com','user_id'=>$domain->user_id,'service_id'=>990001,'status'=>'active','billing_managed'=>true,
@@ -556,14 +558,14 @@ $future=Domain::create(['server_id'=>$domain->server_id,'registrar_key'=>'enom',
 $mixedRows=$checklist();$listUrl=Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource::getUrl('index',['filters'=>['server_id'=>['value'=>(string)$enom->server_id]]]);
 same(['Off',2],[$mixedRows['Orders']['value'],$mixedRows['Orders']['paused']['count']??null],'Orders counts every managed domain');
 same([1,$domain->id],[$mixedRows['Late renewal']['paused']['count']??null,$mixedRows['Late renewal']['paused']['domain']??null],'Late renewal counts only the expired domain');
-$mixed=Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::pausedChecks([$mixedRows['Orders'],$mixedRows['Late renewal']])[0];
+$mixed=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::pausedChecks([$mixedRows['Orders'],$mixedRows['Late renewal']])[0];
 same(['2','Orders are off. Late renewal is also off for 1 expired domain.','View domains',$listUrl],[$mixed['value'],$mixed['cause'],$mixed['buttons'][0]->getLabel(),$mixed['buttons'][0]->getUrl()],'Mixed expiry dates name each subset and link the account list');
-$lateOnly=Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::pausedChecks([$mixedRows['Late renewal']])[0];
+$lateOnly=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::pausedChecks([$mixedRows['Late renewal']])[0];
 same(['1','Late renewal is off.','Open domain'],[$lateOnly['value'],$lateOnly['cause'],$lateOnly['buttons'][0]->getLabel()],'Late renewal alone counts the expired domain');
 expect(str_ends_with((string)$lateOnly['buttons'][0]->getUrl(),'/'.$domain->id),'Late renewal alone links the expired domain, not the healthy one');
-$ordersOnly=Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::pausedChecks([$mixedRows['Orders']])[0];
+$ordersOnly=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::pausedChecks([$mixedRows['Orders']])[0];
 same(['2','Orders are off.',$listUrl],[$ordersOnly['value'],$ordersOnly['cause'],$ordersOnly['buttons'][0]->getUrl()],'Orders alone counts every managed domain');
-$manyLate=Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::pausedChecks([['label'=>'Orders','paused'=>['count'=>5,'domain'=>null,'server'=>(int)$enom->server_id]],
+$manyLate=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::pausedChecks([['label'=>'Orders','paused'=>['count'=>5,'domain'=>null,'server'=>(int)$enom->server_id]],
     ['label'=>'Renewals','paused'=>['count'=>5,'domain'=>null,'server'=>(int)$enom->server_id]],['label'=>'Late renewal','paused'=>['count'=>3,'domain'=>null,'server'=>(int)$enom->server_id]]])[0];
 same(['5','Orders and Renewals are off. Late renewal is also off for 3 expired domains.'],[$manyLate['value'],$manyLate['cause']],'Several expired domains are counted apart from the total');
 DB::table('domains_domains')->where('id',$future->id)->update(['billing_managed'=>false]);unset($mixedRows,$mixed,$lateOnly,$ordersOnly,$manyLate);

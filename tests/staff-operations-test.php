@@ -9,12 +9,12 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\{ListOperations,ViewOperation};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{PaidUncertainty,RequestFacts,StaffReviewHistory};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountSpendingHolds;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{PaidUncertainty, RequestFacts, StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Policies\OperationPolicy;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
-use Paymenter\Extensions\Servers\Domains\Services\AccountSpendingHolds;
 staffPanel(); [$held,$active,$long]=staffData();
 $viewer=staffUser([Staff::VIEW]); Auth::setUser($viewer); $ops=Operation::orderBy('id')->get();
 DB::table('domains_operations')->where('id',$ops[0]->id)->update(['funding_basis'=>'paid_invoice','state'=>'uncertain']);
@@ -53,12 +53,12 @@ same(null,RequestFacts::for($ops[1])['reason'],'Absent reason remains absent');
 $completed=clone $ops[0];$completed->state='succeeded';
 same([null,null],[RequestFacts::for($completed)['outcome'],RequestFacts::notice($completed)],'Confirmed completion takes precedence over sealed send history');
 // Engine and staff share all-generation spending holds; paid terminal review is a separate fact.
-expect(!Paymenter\Extensions\Servers\Domains\Services\AccountSpendingHolds::matches($ops[2]),'Sent rejection is paid outcome review, not an in-flight spending hold');
+expect(!\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountSpendingHolds::matches($ops[2]),'Sent rejection is paid outcome review, not an in-flight spending hold');
 $nonCurrent=$ops[0]->replicate();$nonCurrent->operation_key='non-current-generation-complimentary';$nonCurrent->funding_basis='complimentary';$nonCurrent->save();DB::table('domains_operations')->where('id',$nonCurrent->id)->update(['authority_generation'=>2]);$nonCurrent->refresh();
-expect(Paymenter\Extensions\Servers\Domains\Services\AccountSpendingHolds::matches($nonCurrent),'Complimentary in-flight request blocks spending too');
+expect(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountSpendingHolds::matches($nonCurrent),'Complimentary in-flight request blocks spending too');
 expect(str_contains(implode(' ',PaidUncertainty::for($held)),'Request #'.$nonCurrent->id),'Non-current generations remain visible in account hold facts');
 foreach(Operation::all() as $candidate){same(AccountSpendingHolds::query(Operation::whereKey($candidate->id))->exists(),AccountSpendingHolds::matches($candidate),'Engine/projection hold parity');}
-foreach(Operation::all() as $candidate){same(\Paymenter\Extensions\Servers\Domains\Admin\Support\OperationQueries::paidUncertainty(Operation::whereKey($candidate->id))->exists(),PaidUncertainty::summary($candidate)!==null,'Paid review SQL/projection parity');}
+foreach(Operation::all() as $candidate){same(\Paymenter\Extensions\Servers\Domains\Staff\Requests\OperationQueries::paidUncertainty(Operation::whereKey($candidate->id))->exists(),PaidUncertainty::summary($candidate)!==null,'Paid review SQL/projection parity');}
 
 $policy=new OperationPolicy;
 foreach ([[],[Staff::COSTS],[Staff::VIEW]] as $permissions) {

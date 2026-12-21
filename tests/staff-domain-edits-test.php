@@ -8,11 +8,13 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\DomainEditActions;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\DomainEditActions;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationSchema};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainObservation, ObservationSchema, OwnedDomains, OwnerPorts};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerPorts};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms;
@@ -61,7 +63,7 @@ $op=$last('lock');same(false,$op->payload['locked'],'Staff lock change reaches t
 $contacts=$open('Contacts','contacts')->assertMountedActionModalSee(ManagementForms::CONTACTS_RISK);
 $saved=$owners->present($d->fresh())->management['contacts']['saved'];
 // The editor shows the saved phone as people write it, as the customer form does.
-$readablePhone=\Paymenter\Extensions\Servers\Domains\Services\ContactDetails::readablePhone($saved['phone'],$saved['country']);
+$readablePhone=\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::readablePhone($saved['phone'],$saved['country']);
 expect(preg_match('/^\+[0-9]{1,3}\.[0-9]+$/D',$saved['phone'])===1&&preg_match('/^\+[0-9]{1,3} /',$readablePhone)===1,'The saved phone is in registry form and reads with a space: '.$readablePhone);
 $contacts->assertActionDataSet(['phone'=>$readablePhone]);
 $count=$d->operations()->where('action','contacts')->count();
@@ -133,7 +135,7 @@ foreach(['lock','auth_code_email'] as $setting){
 expect(isset($managementPage->management['nameservers']['actions']['nameservers']),'Other management remains available');
 $view()->assertSee('Release hold in Billing');
 $actor->role->update(['permissions'=>[...$actor->role->permissions,StaffOperationReview::permission('release')]]);
-\Paymenter\Extensions\Servers\Domains\Services\AccountMoneyHolds::release($actor,(int)$user->id,hash('sha256',$hold['dispute']));
+\Paymenter\Extensions\Servers\Domains\Money\Returns\AccountMoneyHolds::release($actor,(int)$user->id,hash('sha256',$hold['dispute']));
 $allowed=$management->available($user,$d->fresh(),$driver,['lock','auth_code_email','nameservers']);
 same(['lock','auth_code_email','nameservers'],$allowed,'Staff release restores transfer-out actions without waiting for a scan');
 

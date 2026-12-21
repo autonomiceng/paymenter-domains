@@ -4,9 +4,9 @@ declare(strict_types=1);
 require __DIR__.'/Support/renewal-execution.php';
 require_once __DIR__.'/Support/attempt-phase.php';
 use Illuminate\Support\Facades\Cache;
-use Paymenter\Extensions\Servers\Domains\Data\{RenewalCode, RenewalRequest};
+use Paymenter\Extensions\Servers\Domains\Renewal\{RenewalCode, RenewalRequest};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
-use Paymenter\Extensions\Servers\Domains\Services\DomainBilling;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomTestRenewal};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRefused;
 // Native funding, claim ownership and original support answers require the shared financial fixture.
@@ -32,14 +32,14 @@ $state->lost=true;$writes=$state->writes;same('uncertain',$engine->run($op->id,$
 expect(\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($op->fresh())->sendFailure()===null, 'Unclassified failure retains no invented reason');
 same([['warning', ['operation_id' => $op->id, 'attempt_id' => renewalAttempt($op->fresh())->attempt()->token->attemptId, 'registrar' => $op->registrar_key, 'exception_class' => RuntimeException::class]]], $warnings, 'Unclassified failure logs its identity and type without the exception message');
 $clock->instant=$clock->now()->modify('+25 hours');$state->lost=false;$state->expiry='2028-10-18';$state->charge='8.00';
-app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);app()->instance(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class,$renewBindings);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class,$renewBindings);
 // Enom reads the domain on a lost reply before staff record its answer. The read alone cannot complete the renewal.
 same('uncertain',$completion->run($op->id)->state,'A read without the answer keeps the renewal uncertain');
 $staff=commerceUser();$role=\App\Models\Role::create(['name'=>'Renewal support answer','permissions'=>['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer']]);$staff->update(['role_id'=>$role->id]);
 $reviewClass=\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::class;
 $review=new $reviewClass($staff->id,$op->server_id,null,'enom_answer',$reviewClass::ticket($staff->id,$op->server_id,null,'enom_answer',$reviewClass::stamp($op->server_id,null)),'Record exact synthetic renewal answer');
 (new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites($renewBindings))->run($review,['operation_id'=>$op->id,
-    'attempt_hash'=>\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::identity($op->fresh()),'outcome'=>'accepted','order_reference'=>'9002','case_reference'=>'synthetic-renewal-case','evidence'=>'Exact account and sealed renewal attempt were processed as order 9002.','confirmed'=>true],$clock->now());
+    'attempt_hash'=>\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnswers::identity($op->fresh()),'outcome'=>'accepted','order_reference'=>'9002','case_reference'=>'synthetic-renewal-case','evidence'=>'Exact account and sealed renewal attempt were processed as order 9002.','confirmed'=>true],$clock->now());
 same('succeeded',$completion->run($op->id)->state,'Supported renewal settles only through exact charge and expiry proof');
 same($attempt,\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($op->fresh())->identity(),'Original sealed renewal evidence remains unchanged');
 expect(\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority::completed($op->fresh(),$d->fresh(),$b),'Staff-supported renewal proof anchors the next cycle');

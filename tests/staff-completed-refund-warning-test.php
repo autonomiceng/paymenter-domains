@@ -6,7 +6,7 @@ declare(strict_types=1);
 require __DIR__.'/Support/staff-operation-fixture.php';
 require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReturnOutcome;
 
@@ -33,7 +33,7 @@ expect(ReturnOutcome::of($op->fresh())->pending()>0,'The gateway return is unfin
 same('Cancelled, refund not finished',OperationActions::refundPending($op->fresh(),'guard_refused')?->getTitle(),'A pending gateway return keeps its warning');
 $key=array_key_last(MoneyReceiptGateway::$returns);$sends=MoneyReceiptGateway::$sends;
 MoneyReceiptGateway::complete(App\Models\Invoice::findOrFail($op->invoice_id),$key);
-app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class)->creditRejected($op->id);
+app(\Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds::class)->creditRejected($op->id);
 same(0,ReturnOutcome::of($op->fresh())->pending(),'The gateway return finished');
 same(null,OperationActions::refundPending($op->fresh(),'guard_refused'),'A completed gateway return needs no retry warning');
 same($sends,MoneyReceiptGateway::$sends,'Completion reuses the same return');

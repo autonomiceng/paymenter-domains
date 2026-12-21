@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/management.php';require __DIR__.'/Support/WireLimit.php';
-use Paymenter\Extensions\Servers\Domains\Services\Runtime;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 [$d,$driver]=$holding(placeholderComFixtureName('capacity-management-placeholder.com'));expect(in_array('lock',$management->available($user,$d,$driver,['lock']),true),'Supported owner action available without a transaction');$op=$submit($d,$driver,'lock',['locked'=>false]);
 app()->instance(Runtime::class,new Runtime);$limit=new WireLimit(0);app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class,$limit);
 $result=$management->run($op->id,$driver);same([],$state->calls,'Preparation capacity refusal has no exchanges');same('queued',$result->state,'Preparation read defers');

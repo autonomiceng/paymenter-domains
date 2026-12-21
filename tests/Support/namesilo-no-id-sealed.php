@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{Disposition, DriverResult, Enviro
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client, Driver};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, Environment as WireEnvironment, RegistrarRequest, RequestContext as WireContext, TransportResponse};
-use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 activeFixtureSeller($fixturePorts,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[1]->server_id, true, true);
@@ -22,7 +22,7 @@ $ctx = new RequestContext($binding, RequestOrigin::Background, $clock->now()->mo
 $preflight->cost = '8.95';
 $sealed = $claims->seal($claimed, $preflight->inspect($claimed, $domain, $ctx), $clock->now());
 $claims->finish($sealed, new DriverResult($binding, Disposition::Accepted, SendState::Sent, ResultReason::Acknowledged,
-    new Evidence(registration: new RegistrationEvidence(Paymenter\Extensions\Servers\Domains\Services\OperationClaims::query($op, $domain), null, null, null, ['auto_renew']))));
+    new Evidence(registration: new RegistrationEvidence(\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims::query($op, $domain), null, null, null, ['auto_renew']))));
 $wire = new class implements DeadlineTransport {
     public int $calls = 0; public array $commands = []; public string $status = 'Active';
     public string $historyYears = '1'; public string $historyTotal = '8.95';

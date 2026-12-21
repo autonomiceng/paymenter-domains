@@ -4,13 +4,13 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/staff-tlds.php';
 use Illuminate\Support\Facades\Auth;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,FactsObserved,FeedObserved,Intent,PricedFeed,Query};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Data\RequestContext;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,SalesPolicy,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,AccountReadBudget};
 
 // Native writer, queue and staff projection must agree; only the feed and clock are synthetic.
 // Set the clock before creating rows; no selection or TLD timestamps are patched by this test.

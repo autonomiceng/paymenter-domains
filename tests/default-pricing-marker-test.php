@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState,Projection,Retail,Writer};
 use Paymenter\Extensions\Servers\Domains\Models\{Price,SalesPolicy,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{CardFee,PricingRule};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, PricingRule};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 extract(commerceFixture(registrars:['enom']));tldPanel();$target=$tlds[0];
 $followers=[$target];
@@ -49,7 +49,7 @@ foreach(['extra key','stale version','legacy',
     DB::table('domains_tlds')->where('id',$target->id)->update(['catalogue_published_revision'=>$marker]);
     $siblingsBefore=array_map($state,$siblings);
     // A single-TLD read takes the bad marker as a publication still to come, as the batch read does.
-    $single=$ports->readOffers(new \Paymenter\Extensions\Servers\Domains\Catalogue\Query(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$target->server_id)->sole()),[$target->tld],'register'),\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0];
+    $single=$ports->readOffers(new \Paymenter\Extensions\Servers\Domains\Catalogue\Query(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$target->server_id)->sole()),[$target->tld],'register'),\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0];
     same([false,'publication_pending'],[$single->available,$single->reason],'A single-TLD read reads a bad marker as publication pending: '.$marker);
     same(['published'=>1,'failed'=>[],'skipped'=>[]],$save(),'An invalid retained marker is repaired by the repeated pricing save: '.$marker);
     $t=$target->fresh();$account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$t->server_id)->sole();

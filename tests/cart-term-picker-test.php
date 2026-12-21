@@ -4,7 +4,9 @@ declare(strict_types=1);
 $fixtureTransferRegistrars=['enom'];require __DIR__.'/Support/owned.php';
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\CartEditController;
-use Paymenter\Extensions\Servers\Domains\Services\{HolderPricing,NativePresenter,Storefront};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\NativePresenter;
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 app()->instance(Storefront::class,activeFixtureStorefront($offers, $native,$bindings,activeFixtureEligibility($bindings,$clock, $offers),$clock));
 $cart=commerceCart($user);$item=commerceAdd($cart,$native->product($tlds[0],'register'),'picker-placeholder.com',3);
 app('request')->cookies->set('cart',$cart->ulid);Illuminate\Support\Once::flush();
@@ -37,8 +39,8 @@ $case('explicit replacement',static function()use($render,$controller,$request,$
 });
 $eligibility=activeFixtureEligibility($bindings,$clock, $offers);
 $broken=new class($native,$bindings,$eligibility,$clock) extends Storefront{
-    public bool $broken=true;public bool $saved=false;public Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers $offers;
-    protected function catalogue():?Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers{if($this->saved){return parent::catalogue();}if($this->broken){throw new RuntimeException('Synthetic private read failure');}return $this->offers;}
+    public bool $broken=true;public bool $saved=false;public \Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers $offers;
+    protected function catalogue():?\Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers{if($this->saved){return parent::catalogue();}if($this->broken){throw new RuntimeException('Synthetic private read failure');}return $this->offers;}
 };$broken->offers=$offers;app()->instance(Storefront::class,$broken);
 $case('read failure and retry',static function()use($broken,$render,$item):void{
     $logs=[];Illuminate\Support\Facades\Log::listen(static function($e)use(&$logs):void{if($e->message==='Domains cart term choices unavailable.'){$logs[]=$e->context;}});

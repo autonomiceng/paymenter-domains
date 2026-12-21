@@ -7,7 +7,7 @@ require __DIR__.'/Support/write-fixture.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use App\Models\InvoiceTransaction;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\WriteAcceptance;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteAcceptance;
 // Each case changes one current authority or saved evidence fact after the seal, just before the Enom bridge
 // would send, on its own paid operation from the one prepared write fixture. The reset restores rows and fakes.
 $pinned = [$clock->now(), Carbon\Carbon::getTestNow(), Carbon\CarbonImmutable::getTestNow()];

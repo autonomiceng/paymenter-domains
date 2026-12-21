@@ -6,10 +6,10 @@ use App\Models\{BillingAgreement,Gateway,Invoice};
 use Illuminate\Support\Facades\{Cache,Mail};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling,PricingRule};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal,EnomTestRenewal};
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAutoPay;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalAutoPay};
 // The native payment hook must not read or lock unrelated invoice rows (SQLite has no row locks).
 $plainInvoice=new Invoice(['user_id'=>$user->id,'currency_code'=>'USD','status'=>'pending']);$plainInvoice->send_create_email=false;$plainInvoice->save();
 \Illuminate\Support\Facades\DB::enableQueryLog();\Illuminate\Support\Facades\DB::flushQueryLog();
@@ -25,14 +25,14 @@ $page->callMountedAction()->assertHasNoActionErrors();expect(EnomLateRenewal::ac
 $audit=collect(StaffSettingsReview::historyRows($server))->where('action',StaffSettingsReview::ACTIONS['late_renewal'])->sole();same([false,true],[$audit['before']['late_renewal'],$audit['after']['late_renewal']],'Audit records switch before and after');
 // Retain the same admission object across an account switch, as a queue worker's factory does.
 $coldAdmission=new \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission($authority,$renewBindings,$coldAcceptance,$clock);
-$lateRequest=new \Paymenter\Extensions\Servers\Domains\Data\RenewalRequest($d->id,$d->authority_generation,$d->confirmed_revision,$d->provider_expires_at->format('Y-m-d'),$d->provider_domain_id,manual:true);
+$lateRequest=new \Paymenter\Extensions\Servers\Domains\Renewal\RenewalRequest($d->id,$d->authority_generation,$d->confirmed_revision,$d->provider_expires_at->format('Y-m-d'),$d->provider_domain_id,manual:true);
 Cache::flush();expect($coldAdmission->check($lateRequest)->allowed(),'Retained worker observes late renewal switched On');
 $toggle(false);Cache::flush();expect(!$coldAdmission->check($lateRequest)->allowed(),'Retained worker observes late renewal switched Off');$toggle(true);
 $foreign=new AccountBinding($b->registrarKey,$b->serverId,$b->environment,str_repeat('f',64));expect(!EnomLateRenewal::accepted($foreign),'Switch cannot authorize a foreign account fingerprint');
 $live=new AccountBinding($b->registrarKey,$b->serverId,Environment::Live,$b->fingerprint);expect(!EnomLateRenewal::available($live),'Missing Live evidence refuses even with TEST switch on');
 require __DIR__.'/Support/storefront.php';require __DIR__.'/../Domains/routes/owned.php';storefrontViews();
 $preview=new \Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain($d->domain,'Expired','warning','2027-10-18','On','$10.00',['show'=>'/domains/1'],[],[],[],[],true,renewNow:['url'=>'/domains/1/renew','terms'=>[1],'late'=>true]);
-$html=view('domains::partials.owner-renew',['domain'=>$preview,'support'=>'/support','keys'=>['renew'=>str_repeat('a',64)]])->render();
+$html=view('domains::management.owner-renew',['domain'=>$preview,'support'=>'/support','keys'=>['renew'=>str_repeat('a',64)]])->render();
 expect(str_contains($html,'Late renewal')&&str_contains($html,EnomLateRenewal::HELP),'Customer sees the shared Late renewal helper');expect(!str_contains($html,'$10.00 / year'),'Late quote does not promise regular price');
 $state->price='12.00';
 foreach([['deleteDay',''],['deleteDay','0'],['deleteDay','unknown'],['reactivate','False'],['lateTld','net'],['expiry','10/18/2027'],['expired','RGP']] as [$key,$bad]){

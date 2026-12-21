@@ -13,7 +13,8 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, Edit, Facts, 
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\CostUnit;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{Installation, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 
 // Native SQLite is necessary to prove projection/audit rollback, native identities and frozen
@@ -22,8 +23,8 @@ expect(is_file(dirname(__DIR__).'/Domains/Catalogue/Writer.php'), 'Dormant offer
 (new Installation)->install();
 extract(commerceFixture(active:true));
 [$enom, $namesilo] = $tlds;
-$b = \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id', $enom->server_id)->sole());
-$n = \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id', $namesilo->server_id)->sole());
+$b = \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id', $enom->server_id)->sole());
+$n = \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id', $namesilo->server_id)->sole());
 // A retained staff master stop is independent of saved/default selling intent.
 $enom->update(tldColumns(['enabled' => false],$enom));
 $converter = new \Paymenter\Extensions\Servers\Domains\Tests\OfferFixture;
@@ -192,7 +193,7 @@ $oldDefaults = $revision($b); $freshFacts = $facts($clock->time);
 $apply(new FactsObserved($b, 'com', $freshFacts));
 $rule = ['mode' => 'markup_fee_percent', 'markup' => '8.00', 'round_up' => 'ending_99',
     'fixed' => ['register' => null, 'renew' => null, 'transfer' => null], 'card_fee' => ['percent' => '2.90', 'fixed' => '0.30']];
-DB::transaction(static function()use($rule):void{\Paymenter\Extensions\Servers\Domains\Services\BusinessSetting::saveLocked(\Paymenter\Extensions\Servers\Domains\Services\PricingRules::KEY,$rule);\Paymenter\Extensions\Servers\Domains\Services\BusinessSetting::saveLocked(\Paymenter\Extensions\Servers\Domains\Services\CardFee::KEY,$rule['card_fee']);});
+DB::transaction(static function()use($rule):void{\Paymenter\Extensions\Servers\Domains\Staff\Settings\BusinessSetting::saveLocked(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRules::KEY,$rule);\Paymenter\Extensions\Servers\Domains\Staff\Settings\BusinessSetting::saveLocked(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\CardFee::KEY,$rule['card_fee']);});
 $apply(Edit::defaults($b, 'com', new Intent(defaultSell: true, defaultLongest: 3)));
 // Offers that both the old and the new defaults allow stay for sale while the account republishes.
 same(true, $read($b)->available, 'Changed account defaults keep a published offer for sale until it republishes');
@@ -205,7 +206,7 @@ $writer->apply(Edit::republish($b, 'org'), $orgRead()->revision);
 same(true, $orgRead()->available, 'Independent local fan-out republishes the other offer');
 $feePrice = $read($b)->retail;
 $rule['card_fee']['fixed'] = '5.00';
-DB::transaction(static function()use($rule):void{\Paymenter\Extensions\Servers\Domains\Services\BusinessSetting::saveLocked(\Paymenter\Extensions\Servers\Domains\Services\PricingRules::KEY,$rule);\Paymenter\Extensions\Servers\Domains\Services\BusinessSetting::saveLocked(\Paymenter\Extensions\Servers\Domains\Services\CardFee::KEY,$rule['card_fee']);});
+DB::transaction(static function()use($rule):void{\Paymenter\Extensions\Servers\Domains\Staff\Settings\BusinessSetting::saveLocked(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRules::KEY,$rule);\Paymenter\Extensions\Servers\Domains\Staff\Settings\BusinessSetting::saveLocked(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\CardFee::KEY,$rule['card_fee']);});
 // Default pricing moves the revision of each offer whose retail the shared fee changes.
 DB::table('domains_tlds')->where('server_id', $b->serverId)->where('tld', 'com')->increment('catalogue_revision');
 same(false, $read($b)->available, 'Fee-only change also fences old publications');

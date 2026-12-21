@@ -17,8 +17,8 @@ $cycleGroups=[
 $cycleGroups=array_map(static fn(array $names)=>array_map(static fn($name)=>placeholderComFixtureName($name.'-placeholder.com'),$names),$cycleGroups);
 $registrationNames=array_merge(...array_values($cycleGroups));
 same(count($registrationNames),count(array_unique($registrationNames)),'Every cycle scenario has an independent acquisition');
-$runtime=app()->bound(\Paymenter\Extensions\Servers\Domains\Services\Runtime::class)?app(\Paymenter\Extensions\Servers\Domains\Services\Runtime::class):null;
-app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Services\Runtime::class);
+$runtime=app()->bound(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class)?app(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class):null;
+app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class);
 try {
     Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
     $cart=commerceCart($user);
@@ -31,8 +31,8 @@ try {
         $registrations[$name]=$registration;
     }
     $invoice=App\Models\Invoice::findOrFail($registration->invoice_id);
-    same(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($invoice->total),\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$invoice->transactions()->sum('amount')),'Batch acquisition is exactly funded');
-} finally {if($runtime!==null){app()->instance(\Paymenter\Extensions\Servers\Domains\Services\Runtime::class,$runtime);}}
+    same(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($invoice->total),\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor((string)$invoice->transactions()->sum('amount')),'Batch acquisition is exactly funded');
+} finally {if($runtime!==null){app()->instance(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class,$runtime);}}
 // The prepared lookup stays immutable; consumption is a plain global the case reset restores by value.
 $cycleConsumed=[];
 $new=static function(string $name,bool $paid=true,bool $setup=true,string $action='register',int $term=1)use($registrations){

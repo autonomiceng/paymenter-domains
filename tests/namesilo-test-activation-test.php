@@ -2,8 +2,8 @@
 // Offline NS5 dependency witness; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/namesilo-test-enrolled.php';
-use Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist;
-use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist;
 same('test',$account->environment,'Witness uses only a test account');
 same('matched',app(AccountBindings::class)->configurationStatus($server->id),'Saved test key is current');
 same(1,$GLOBALS['enrollmentCalls'],'Existing socket-free fake authenticates the test key once');

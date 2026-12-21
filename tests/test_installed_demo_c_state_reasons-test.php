@@ -5,7 +5,8 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';
 use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{AccountChecklist,TldFacts};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\{ListTlds,ViewTld};
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
@@ -29,7 +30,7 @@ $case('B01 disabled renewal',function()use($t,$now){
 $case('D01 complete selected terms count',function()use($t,$actor,$tlds){
     $policy=SalesPolicy::where('tld',$t->tld)->firstOrFail()->getAttributes();unset($policy['id']);
     for($i=1;$i<600;$i++){$copy=$t->replicate();$copy->tld='state'.strtr(sprintf('%03d',$i),'0123456789','abcdefghij');$copy->catalogue_facts=$i===599?null:($i===1?$tlds[1]->catalogue_facts:$t->catalogue_facts);$copy->catalogue_retained_annual_retail=null;$copy->save();DB::table('domains_sales_policies')->insert([...$policy,'tld'=>$copy->tld]);}
-    $summary=\Paymenter\Extensions\Servers\Domains\Admin\Support\TldTerms::summary((int)$t->server_id);
+    $summary=\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldTerms::summary((int)$t->server_id);
     same([599,600,1],[$summary['read'],$summary['total'],count($summary['attention'])],'Counts the full selected set including annual-only facts');
     Livewire::actingAs($actor)->test(ListTlds::class)->filterTable('server_id',(string)$t->server_id)->filterTable('needs_attention')->assertCountTableRecords(1);
     $link=\Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource::getUrl('index',['filters'=>['server_id'=>['value'=>(string)$t->server_id],'needs_attention'=>['isActive'=>true]]]);

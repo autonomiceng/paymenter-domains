@@ -10,7 +10,7 @@ require_once __DIR__.'/Support/storefront.php';
 use App\Models\{Invoice, Order};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Edit, Intent, Query};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 
 $fixture = offerCommerceFixture(); extract($fixture);
 [$secondBinding, $second] = offerCommerceSecond($fixture);
@@ -92,12 +92,12 @@ $raceNative->replace = static function () use ($raceLine, $replacement): void {
     Illuminate\Support\Facades\DB::table('cart_items')->where('id', $raceLine->id)->update([
         'product_id' => $replacement->id, 'plan_id' => $replacement->plans()->sole()->id, 'checkout_config' => '{}']);
 };
-$raceAdmission = new class($raceNative, $eligibility) extends Paymenter\Extensions\Servers\Domains\Services\CartAdmission {
+$raceAdmission = new class($raceNative, $eligibility) extends \Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission {
     use OfferCommerceRoute;
 };
 $raceAdmission->fixtureOffers = $offers;
 Illuminate\Support\Once::flush(); app('request')->cookies->set('cart', $raceCart->ulid);
-try { $raceAdmission->refresh(); } catch (Paymenter\Extensions\Servers\Domains\Services\CartLinesRemoved) {}
+try { $raceAdmission->refresh(); } catch (\Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartLinesRemoved) {}
 $replacementLine = $raceCart->items()->find($raceLine->id);
 expect($replacementLine !== null && (int) $replacementLine->product_id === (int) $replacement->id,
     'Off-sale removal preserves a concurrently replaced purchasable cart line');
@@ -181,10 +181,10 @@ expect(!collect($page->effects['dispatches'] ?? [])->contains('name', 'notify'),
 $noticeCart = commerceCart($user); commerceAdd($noticeCart, $replacement, 'unused.example');
 Illuminate\Support\Once::flush(); app('request')->cookies->set('cart', $noticeCart->ulid);
 $missingGateway = App\Models\Gateway::create(['name' => 'Synthetic missing gateway', 'type' => 'gateway', 'extension' => 'MissingFixtureGateway', 'enabled' => true]);
-$noticeAdmission = new class($native, $eligibility) extends Paymenter\Extensions\Servers\Domains\Services\CartAdmission {
-    public function refresh(): void { throw new Paymenter\Extensions\Servers\Domains\Services\CartLinesRemoved(['notice-placeholder.com']); }
+$noticeAdmission = new class($native, $eligibility) extends \Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission {
+    public function refresh(): void { throw new \Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartLinesRemoved(['notice-placeholder.com']); }
 };
-Paymenter\Extensions\Servers\Domains\Services\CartCheckoutRefresh::boot($noticeAdmission);
+\Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartCheckoutRefresh::boot($noticeAdmission);
 $listeners = (new ReflectionProperty(Livewire\EventBus::class, 'listeners'))->getValue(app(Livewire\EventBus::class));
 $mount = end($listeners['mount']); $component = new App\Livewire\Cart; $escaped = null;
 try { $mount($component); } catch (Throwable $error) { $escaped = $error; }

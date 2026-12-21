@@ -2,11 +2,12 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require_once __DIR__.'/bootstrap.php';
-expect(is_file(__DIR__.'/../Domains/Services/ComplimentaryAccounts.php'),'Account complimentary transfer must be implemented');
+expect(is_file(__DIR__.'/../Domains/Money/Complimentary/ComplimentaryAccounts.php'),'Account complimentary transfer must be implemented');
 // Native checkout, invoice observers and retained financial locks require the real Paymenter fixture.
 require __DIR__.'/Support/transfer-fixture.php';
 use App\Models\Role;
-use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts,ComplimentaryCosts,PricingRule};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Money\Complimentary\{ComplimentaryAccounts, ComplimentaryCosts};
 $staff=commerceUser();$staff->update(['role_id'=>Role::create(['name'=>'Account funding','permissions'=>['admin.domains.manage','admin.domains.fund','admin.domains.costs']])->id]);
 ComplimentaryAccounts::set($user->id,$staff,true,'Complimentary transfers',$clock);
 foreach([0,1] as $i){
@@ -35,9 +36,9 @@ $clock->instant=$cutoff;Carbon\Carbon::setTestNow($cutoff);Carbon\CarbonImmutabl
 activeCommerceFacts($cutoff,$cutoff->modify('+3 days'),$ports);activeCommerceCostObservations($cutoff,$cutoff->modify('+3 days'),$ports);
 expect(!$claims->readmitBalance($op->id),'The wake past the deadline does not readmit the transfer');
 $viewer=commerceUser();$viewer->update(['role_id'=>Role::create(['name'=>'Transfer reads','permissions'=>[Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,'admin.domains.manage']])->id]);
-Illuminate\Support\Facades\Auth::setUser($viewer);$notice=Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($op->fresh());
+Illuminate\Support\Facades\Auth::setUser($viewer);$notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op->fresh());
 same(['transfer_setup_review_required',null,'Auth code deadline passed. Closes automatically.'],[$op->fresh()->safe_code,$notice['action']??null,
-    Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::reason($op->fresh())],'Staff see the deadline and that the order closes by itself');
+    \Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::reason($op->fresh())],'Staff see the deadline and that the order closes by itself');
 same(null,$inputs->expireMissingCode($op->id),'The deadline closure returns no credit');
 same(['rejected','transfer_code_timeout',[],'paid',0,'cancelled'],[$op->fresh()->state,$op->fresh()->safe_code,array_values(array_intersect($state->calls,['TP_CreateOrder','transferDomain'])),
     App\Models\Invoice::findOrFail($op->invoice_id)->status,App\Models\Invoice::findOrFail($op->invoice_id)->transactions()->count(),$op->domain->service->fresh()->status],

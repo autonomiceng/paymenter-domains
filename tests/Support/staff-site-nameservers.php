@@ -5,8 +5,8 @@ $siteServers=['ns1.staff.example.org','ns2.staff.example.org'];
 $profile=Illuminate\Support\Facades\DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Models\DnsTemplate::create([
     'name'=>'Saved staff DNS','nameservers'=>$siteServers,
     'enabled'=>true,'edited_by'=>$staff->id,'reason'=>'Synthetic site default']));
-fixtureClearBusinessChoice(\Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault::KEY);
-fixtureBusinessChoice(\Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault::KEY,(string)$profile->id);
+fixtureClearBusinessChoice(\Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::KEY);
+fixtureBusinessChoice(\Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::KEY,(string)$profile->id);
 $nsAction=\Filament\Actions\Testing\TestAction::make('edit_nameservers')->schemaComponent('relationManagerTabs.sheet','content');
 $nsModal=\Livewire\Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id])->mountAction($nsAction);
 $nsRegistrar=$d->registrar_key==='enom'?'Enom':'NameSilo';

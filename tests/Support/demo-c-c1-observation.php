@@ -8,10 +8,12 @@ use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ObservationReader;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainObservation, ObservationProjection, ObservationSchema};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
-$ports=new \Paymenter\Extensions\Servers\Domains\Services\OwnerPorts(function($b)use(&$driver){return $driver;});
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
+    DomainObservation, ObservationProjection, ObservationRecords, ObservationSchema,
+};
+$ports=new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts(function($b)use(&$driver){return $driver;});
 ObservationSchema::install();$budget=new AccountReadBudget($clock);$observer=new DomainObservation($readBindings,$clock,$budget,$ports);
 $observation->nameservers=$state->ns=['dns1.name-services.com','dns2.name-services.com'];
 [$d,$driver,$original]=$holding(placeholderComFixtureName('c1-observation-placeholder.com'),\Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence::observed($state->ns,'enom_getdns',$clock->now()));

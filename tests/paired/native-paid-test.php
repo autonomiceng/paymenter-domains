@@ -2,7 +2,11 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 const NATIVE_PAID_PAIR=true; require dirname(__DIR__).'/native-paid-boundary-test.php';
-use Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
+use Paymenter\Extensions\Servers\Domains\Operations\{OperationFailure, OperationRefused};
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
 use App\Models\Invoice;
 use Illuminate\Support\Facades\DB;
 $nativeSuccessful=false;
@@ -16,14 +20,13 @@ same($total-100,reset($money['receipts'])['net'],'Posted bank loss is attributed
 echo "paired case: share after loss\n";
 $nativeSuccessful=true;
 $nativeSuccessful=false;
-use Paymenter\Extensions\Servers\Domains\Services\{OperationFailure,OperationRefused,PricingRule,Refunds,RuntimeWork};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 Illuminate\Support\Facades\Queue::fake();
 $staff=staffUser(['admin.domains.view','admin.domains.manage','admin.domains.operations.release','admin.invoices.update']);
 // The loss holds the account against new orders; staff release it so the cases below can order.
-Paymenter\Extensions\Servers\Domains\Services\AccountMoneyHolds::release($staff,(int)$bill->user_id,Paymenter\Extensions\Servers\Domains\Services\AccountMoneyHolds::key('stripe:dispute:du_fixtureLoss'));
+\Paymenter\Extensions\Servers\Domains\Money\Returns\AccountMoneyHolds::release($staff,(int)$bill->user_id,\Paymenter\Extensions\Servers\Domains\Money\Returns\AccountMoneyHolds::key('stripe:dispute:du_fixtureLoss'));
 $prepareMoneyCase=function(string $name)use($new,$capture,$clock):array {
     $op=$new($name.'.com',false);$bill=Invoice::findOrFail($op->invoice_id);
     DB::transaction(fn()=>$bill->items()->create(['description'=>'Kept charges','price'=>PricingRule::decimal(9000-PricingRule::minor($op->amount)),'quantity'=>1]));

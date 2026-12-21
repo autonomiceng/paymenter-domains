@@ -9,8 +9,10 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\{Enom, NameSilo};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CatalogueShare,
-    EnomLiveActivation, LiveReservations, LocalAccountEnrollment, NameSiloFeatureSettings};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
+    AccountBindings, CatalogueShare, EnomLiveActivation, LiveReservations, LocalAccountEnrollment,
+    NameSiloFeatureSettings,
+};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRegistration, EnomTestSendLimit};

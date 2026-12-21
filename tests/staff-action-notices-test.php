@@ -28,7 +28,7 @@ $run($op->fresh(),'refund');
 $notices=$inbox();\Illuminate\Support\Facades\Auth::setUser($viewer);
 foreach([$staff,$viewer] as $recipient){
     $rows=$notices->where('user_id',$recipient->id)->values();
-    same(array_column(\Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory::rows($op->fresh()),'event'),$rows->pluck('title')->all(),
+    same(array_column(\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewHistory::rows($op->fresh()),'event'),$rows->pluck('title')->all(),
         'Every completed action has its own bell item, including repeat holds, named as the request History names it');
     foreach($rows as $notice){
         same(1,substr_count($notice->title.' '.$notice->body,$op->domain->domain),'Notice identifies the domain once');

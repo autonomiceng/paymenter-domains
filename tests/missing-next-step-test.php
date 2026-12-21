@@ -2,10 +2,12 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering. Missing is one word for customers and staff, and every Missing says what to do next.
 declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/storefront.php';
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{AccountChecklist, TldFacts};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaryStrings;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormValidation;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist;
 use Illuminate\Support\Facades\{Blade, Route};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow, DomainPage, DomainSummary, Missing, OwnedDomain};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainSummaryStrings, OwnerFormValidation};
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderTemplates;
 
 storefrontViews();
@@ -35,7 +37,7 @@ $expiry=DomainListRow::expires($waiting);
 same([false,'Shows when the transfer finishes'],[$expiry['missing'],$expiry['value']],'Waiting-code expiry says when the registrar date shows, not Missing');
 $pending=new OwnedDomain('waiting.example','Action required','warn',null,'',null,['show'=>'/domains/1','code'=>'/domains/1/code'],[],
     ['contacts'=>false,'required'=>false],['open'=>true,'received'=>false],[],false,statusReason:'Auth code needed',order:$order);
-$renewal=storefrontDom(view('domains::partials.owner-renew',['domain'=>$pending,'summary'=>$waiting,'support'=>'/tickets/create'])->render());
+$renewal=storefrontDom(view('domains::management.owner-renew',['domain'=>$pending,'summary'=>$waiting,'support'=>'/tickets/create'])->render());
 same('Shows when the transfer finishes',trim($renewal->query('//div[dt="Expires"]/dd')->item(0)->textContent),'Domain page expiry says when it shows, with no Missing or support link');
 same(0,$renewal->query('//div[dt="Expires"]/dd//svg')->length,'Domain page expiry has no danger mark before code entry');
 $notice=DomainPage::notice($pending,'/tickets/create',$waiting);

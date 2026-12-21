@@ -3,15 +3,16 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Feed;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, Cost, Edit, FeedObserved, OfferState, Pricing, Revision, Writer};
-use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, PricingRules};
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDiagnostics;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
 
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CostUnit, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadRefusal;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, CardFee, PricingRules, ReadDeferred, ReadFailure, RuntimeDiagnostics};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, ReadFailure, ReadRefusal};
 
 /** One claimed account turn: local republication, then lazy facts or the price feed, then a bounded drain. */
 final class FeedTurn
@@ -45,7 +46,7 @@ final class FeedTurn
         } finally {
             if ($touched) {
                 try {
-                    CallerRouting::resolve(\Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers::class)
+                    CallerRouting::resolve(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers::class)
                         ?->warnPriceMismatches(array_keys($touched), $b->serverId);
                 } catch (\Throwable) { /* Diagnostics cannot replace the saved result or its original failure. */ }
             }

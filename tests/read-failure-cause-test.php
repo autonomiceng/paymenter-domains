@@ -8,11 +8,16 @@ require __DIR__.'/Support/namesilo-test-activation.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,ManagementRequest,RequestBudget,RequestContext,RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    AccountBinding, Environment, RequestBudget, RequestContext, RequestOrigin,
+};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadFailure;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{ObservationReader as EnomRecords,ReadAdapter};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as EnomWire,ReadCommand,Transport};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,ReadFailure,RuntimePorts};
 function curl_init(): object {return new \stdClass;}
 function curl_setopt_array($h,array $options): bool {$GLOBALS['causeOptions']=array_replace($GLOBALS['causeOptions']??[],$options);return true;}
 function curl_getinfo($h,int $option): int {return 200;}

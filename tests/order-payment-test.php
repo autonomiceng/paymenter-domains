@@ -8,7 +8,7 @@ use App\Models\Invoice;
 use Illuminate\Support\Carbon;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow, DomainPage, DomainSummary, OwnedDomain, StatusPill};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainSummaryStrings, OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainSummaryStrings, OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 
 require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Domains/routes/owned.php';
@@ -58,7 +58,7 @@ foreach(['refunded','credited','pending','reserved','review'] as $result){
     $financial=$new('payment-display-'.$result.'-placeholder.com',false);
     Illuminate\Support\Facades\DB::table('invoices')->where('id',$financial->invoice_id)->update(['status'=>'paid']);
     $payment=App\Models\InvoiceTransaction::findOrFail(Illuminate\Support\Facades\DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$financial->invoice_id,'amount'=>$financial->amount,'fee'=>'0.00','status'=>'succeeded','gateway_id'=>$returnGateway->id,'transaction_id'=>'synthetic_display_'.$result,'created_at'=>now(),'updated_at'=>now()]));
-    $minor=Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($financial->amount);
+    $minor=\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($financial->amount);
     $financial->forceFill(['state'=>'rejected','safe_code'=>'refund_approved'])->saveQuietly();
     MoneyFacts::retainQuietly($financial,'original_payment');$key='domains:operation:'.$financial->id.':refund:receipt:'.hash('sha256','synthetic_display_'.$result);
     MoneyReceiptGateway::$returns[$key]=['state'=>$result,'key'=>'synthetic_reversal_'.$result,'amount_minor'=>$minor,'refund_id'=>null,'receipt'=>'synthetic_display_'.$result,'invoice_id'=>(int)$financial->invoice_id];
@@ -143,8 +143,8 @@ $comp=[...$paid,'complimentary'=>true];
 same([true,'Fills in by itself when the registration finishes'],[($e=DomainPage::expires($owned($comp),$summary($comp),'/tickets/create'))['missing'],$e['cause']],'The page Expires leaves Complimentary to the notice');
 same('Complimentary. We’re finishing the registration.',DomainListRow::expires($summary($comp))['cause'],'The list row says registration is finishing');
 $priced=static fn(array $order,string $price)=>new DomainSummary(...[...get_object_vars($summary($order)),'renewalPrice'=>$price]);
-same(null,DomainListRow::renewal($priced($comp,Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::LABEL))['note'],'A pending complimentary row says Complimentary once');
-same(['Complimentary','Complimentary'],[Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::LABEL,DomainListRow::renewal($priced(['state'=>'active'],Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::LABEL))['note']],'Complimentary has no billing period');
+same(null,DomainListRow::renewal($priced($comp,\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL))['note'],'A pending complimentary row says Complimentary once');
+same(['Complimentary','Complimentary'],[\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL,DomainListRow::renewal($priced(['state'=>'active'],\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL))['note']],'Complimentary has no billing period');
 same('$10.99 / year',DomainListRow::renewal($priced(['state'=>'active'],'$10.99'))['note'],'The paid renewal shows its annual rate');
 same(['label'=>'Contact support','url'=>'/tickets/create'],$notice['action'],'Paid notice says how to reach us');
 // Work that is ours reads blue; amber is for a step the customer owns. The Off switch is the reason we give first.
@@ -166,7 +166,7 @@ foreach(['register'=>'registration','transfer'=>'transfer'] as $action=>$kind){
                 if($kind==='transfer'){expect(str_contains($cell['cause']??'',DomainPage::TRANSFER_TIME),'Scheduled complimentary transfer check keeps its completion estimate');}
                 same(['prog','Paid. We’re finishing the '.$kind.'.'.($kind==='transfer'?' Most transfers finish within 5 to 7 days.':'')],[$notice['tone'],$notice['text']],'Automatic retry needs no customer action; a transfer says how long it takes');
             }else{
-                same(Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::for($pending),$order['check'],'Stopped customer check uses the same words as staff');
+                same(\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck::for($pending),$order['check'],'Stopped customer check uses the same words as staff');
                 same('warn',$notice['tone'],'Stopped check points the customer to support');
             }
             same($retry,$pending->policy['status_check']['next_at'],'Customer presentation preserves staff scheduling facts');
@@ -179,7 +179,7 @@ expect(str_contains(DomainPage::notice($owned($transferCredit),'/tickets/create'
 // History: a Failed row has a reason and a next step, and every row can show its date.
 $failure=new ReflectionMethod(OwnedDomains::class,'failure');
 same('The registrar did not take this change.',$failure->invoke(null,$op(['safe_code'=>'management_provider_refused'])),'Refused change');
-same('The registrar did not take this change. The customer can try again.',Paymenter\Extensions\Servers\Domains\Admin\Support\Labels::reason('management_provider_refused'),'Staff read the same sentence');
+same('The registrar did not take this change. The customer can try again.',\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::reason('management_provider_refused'),'Staff read the same sentence');
 same('Not sent. Nothing changed at the registrar.',$failure->invoke(null,$op(['state'=>'rejected','safe_code'=>'management_unconfirmed','policy'=>['management'=>['action'=>'nameservers']]])),'Customers read the staff line for a change that never went out');
 same('We couldn’t make this change.',$failure->invoke(null,$op(['safe_code'=>'anything_else'])),'Any other failure still gets a reason');
 $domain=new OwnedDomain('order.example','Active','ok',null,'',null,['show'=>'/domains/1'],[['label'=>'Nameservers','state'=>'Failed','date'=>'2026-10-27','note'=>'The registrar refused this change.','retry'=>true],['label'=>'Contacts','state'=>'Under review','date'=>'2026-10-20']],[],[],[],false);

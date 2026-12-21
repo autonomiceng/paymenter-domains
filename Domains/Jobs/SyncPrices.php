@@ -2,7 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Jobs;
-use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use App\Models\{Notification,User};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferScheduler,CatalogueActivation};
 use Illuminate\Bus\Queueable;
@@ -10,7 +11,6 @@ use Illuminate\Contracts\Queue\{ShouldQueue,ShouldBeUnique};
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\{InteractsWithQueue,SerializesModels};
 use Illuminate\Support\Facades\{Log,Route};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\SettingsActions;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
@@ -48,7 +48,7 @@ final class SyncPrices implements ShouldQueue,ShouldBeUnique
                 else{$scheduler->sync(AccountBindings::binding($account), expectedGeneration:$this->catalogueGeneration);}
                 $this->notice('Price sync queued','The account worker will refresh prices. Check sync progress on What you sell.');return;
             }
-            throw new \DomainException(\Paymenter\Extensions\Servers\Domains\Services\FreshInstallation::MESSAGE);
+            throw new \DomainException(\Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation::MESSAGE);
         }catch(\Throwable $error){
             if(!$error instanceof \DomainException){Log::warning('Domains queued price sync failed.',['exception_class'=>$error::class]);}
             $this->notice("Couldn't sync prices",SettingsActions::refusal($error,'import',[],$this->server));

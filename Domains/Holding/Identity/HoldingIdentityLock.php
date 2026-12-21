@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 
 use App\Models\Service;
 use Illuminate\Support\Facades\{DB, Event};
-use Paymenter\Extensions\Servers\Domains\Services\HookRegistration;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookRegistration;
 
 /** Transaction-bound native identity evidence. This does not authorize or enable adoption. */
 final class HoldingIdentityLock

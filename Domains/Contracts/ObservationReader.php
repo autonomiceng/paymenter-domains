@@ -2,7 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Contracts;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,ManagementRequest,RequestContext};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, RequestContext};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest;
 
 /** Account-bound registrar reads only; supported discovery never means eligible mutation. */
 interface ObservationReader

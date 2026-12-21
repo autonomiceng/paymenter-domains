@@ -3,7 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Publication;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Decision, Evaluator, OfferState, Query, Retail, Revision, StaffCatalogue, TermSupport};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, SiteDnsDefault};
+use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 
 use App\Models\Server;
@@ -93,7 +94,7 @@ final class OfferReader
             }
         }
         $retail = $tlds->map(static fn ($t) => $native[$t->id]);
-        $freshness = \Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness::forAccounts($ids, $lock, omitInvalid: $display);
+        $freshness = \Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness::forAccounts($ids, $lock, omitInvalid: $display);
         // One site nameserver read per registrar, not per ending.
         $dns = [];
         foreach ($bindings as $binding) { $dns[$binding->registrarKey] ??= SiteDnsDefault::serves($binding->registrarKey); }

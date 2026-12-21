@@ -2,16 +2,19 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingReadRetry,ReadProjection,ReadState,ReadStates};
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
+    HoldingReadRetry, ObservationProjection, ObservationWork, ReadProjection, ReadState, ReadStates,
+};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStates, OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, SettingsInventory};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainNotices,Facts,RegistrarFacts,StaffDomainInputs,StaffDomainStatus};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\Facts;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\DomainStatus, Presentation\Missing, Presentation\RequestStatus, Presentation\StaffTime, Presentation\State, Renewal\BillingCalendar};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainStates, ObligationAlerts, ObservationProjection, ObservationWork, OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership;
@@ -44,7 +47,7 @@ final class DomainDecisions
     {
         if (self::accountRenewalsOff($d)) { return self::REGISTRAR_RENEW_HELD; }
         $company = \Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company();
-        if (\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::suspected($d)) { return 'Off on purpose. '.($company !== '' ? $company.' renews' : 'We renew').' after the invoice is paid, not while under review.'; }
+        if (\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::suspected($d)) { return 'Off on purpose. '.($company !== '' ? $company.' renews' : 'We renew').' after the invoice is paid, not while under review.'; }
         return ($company !== '' ? $company.' renews' : 'We renew').' after payment.';
     }
     /** Open alerts by kind: the row each concerns and its tone. ObligationAlerts::LABELS has the words. The row keeps its value; with no value it is Missing.
@@ -203,10 +206,10 @@ final class DomainDecisions
             $f['Renewal']['ownerOff']=!$fenced&&$off===self::OWNER_OFF;
             if ($fenced) { $f['Renewal']['sub']=ObligationAlerts::LABELS[RenewalOwnership::REVIEW]; $f['Renewal']['help']=null; }
             // An ownership fence pauses collection too; existing debt stays accessible in Open invoice.
-            if ($fenced&&$renewalInvoice&&\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::suspected($d)) {
+            if ($fenced&&$renewalInvoice&&\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::suspected($d)) {
                 $open=\App\Models\Invoice::findOrFail($renewalInvoice->id);
                 $name=Facts::invoiceName((int)$open->id);$name=ctype_digit($name)?'Invoice #'.$name:$name;
-                $rest=', '.MoneyDisplay::charge((string)$open->total, $open->currency_code).($open->due_at?', due '.StaffTime::day($open->due_at):'').'. '.\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::RENEWAL_WAITS;
+                $rest=', '.MoneyDisplay::charge((string)$open->total, $open->currency_code).($open->due_at?', due '.StaffTime::day($open->due_at):'').'. '.\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::RENEWAL_WAITS;
                 // This line names the open renewal invoice and links it, so Billing does not list it again. The link
                 // becomes the row's Open invoice action; the name stays in the sentence.
                 $url=Facts::invoiceUrl((int)$open->id);
@@ -232,12 +235,12 @@ final class DomainDecisions
         if (!$d->billing_managed||!$d->server_id) { return false; }
         try {
             $account??=Account::where('server_id',$d->server_id)->where('registrar_key',$d->registrar_key)->first();
-            return $account!==null&&!\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::on(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account));
+            return $account!==null&&!\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::on(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account));
         } catch (\Exception) { return false; }
     }
     /** Safe cause text shared by the domain page and the list. Unknown saved kinds still need review. With the domain, a stopped sync names the control these staff have. */
     public static function alertCause(string $code, ?Domain $d=null): string
-    { if($code==='departure_review'&&$d){$a=\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::attention($d,app(Clock::class)->now()->getTimestamp());return ($a['state']==='delayed'?'Delayed. ':'').'Check the departure. Not in our registrar account. Expires '.(\Paymenter\Extensions\Servers\Domains\Presentation\Fact::day($a['expiry'])?->text??'unknown').'.';} return $code==='observation_review'?'Sync stopped. '.self::stoppedStep($d):(ObligationAlerts::LABELS[$code]??'Domain alert needs review.'); }
+    { if($code==='departure_review'&&$d){$a=\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::attention($d,app(Clock::class)->now()->getTimestamp());return ($a['state']==='delayed'?'Delayed. ':'').'Check the departure. Not in our registrar account. Expires '.(\Paymenter\Extensions\Servers\Domains\Presentation\Fact::day($a['expiry'])?->text??'unknown').'.';} return $code==='observation_review'?'Sync stopped. '.self::stoppedStep($d):(ObligationAlerts::LABELS[$code]??'Domain alert needs review.'); }
     /** Puts each cause under its row, collecting causes without a row on the Open alerts row. */
     private static function alerts(Domain $d, array $f, array|false|null $notice, ?string $shownAlert): array
     {
@@ -436,11 +439,11 @@ final class DomainDecisions
         if ($d->price_mode==='complimentary') {
             $amount=MoneyDisplay::charge((string)$service->price,$service->currency_code ?: 'USD');
         } elseif ($service->currency_code==='USD') {
-            try { $amount=MoneyDisplay::charge(\Paymenter\Extensions\Servers\Domains\Services\HolderPricing::shown($d,$service,app(Clock::class)->now())); } catch (\Throwable) {}
+            try { $amount=MoneyDisplay::charge(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing::shown($d,$service,app(Clock::class)->now())); } catch (\Throwable) {}
         }
         $annual=MoneyDisplay::perYear($amount);
         return [Facts::row($d->price_mode==='complimentary'?'Standard renewal price '.$annual.', complimentary':$annual,
-            sub:match(true) {$code==='below_cost'=>'Below cost',$code!==null=>'Cost missing',$d->price_mode==='complimentary'=>\Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::LABEL.'. '.($company!==''?$company.' covers':'We cover').' registrar costs.',$amount===null=>'No renewal price set. Check the linked service.',default=>'Standard pricing'},
+            sub:match(true) {$code==='below_cost'=>'Below cost',$code!==null=>'Cost missing',$d->price_mode==='complimentary'=>\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL.'. '.($company!==''?$company.' covers':'We cover').' registrar costs.',$amount===null=>'No renewal price set. Check the linked service.',default=>'Standard pricing'},
             tone:$code===null?null:'danger'),$amount];
     }
     private static function nextInvoice(Domain $d): array

@@ -63,7 +63,7 @@ $currencyFormat = $currency->only(['format', 'prefix', 'suffix']);
 $tld = $tlds[0]; $rule = $tld->only(['catalogue_intent']);
 try {
     $currency->update(['format' => '1.000,00', 'prefix' => 'US$', 'suffix' => 'USD']);
-    $intent=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($tld->catalogue_intent);$tld->update(['catalogue_intent'=>\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::json([...$intent,'pricing_rule'=>\Paymenter\Extensions\Servers\Domains\Services\PricingRule::validate(['mode'=>'fixed','markup'=>'0','round_up'=>'none','fixed'=>['register'=>'20.00','renew'=>'20.00','transfer'=>'1234.56']])])]);
+    $intent=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($tld->catalogue_intent);$tld->update(['catalogue_intent'=>\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::json([...$intent,'pricing_rule'=>\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::validate(['mode'=>'fixed','markup'=>'0','round_up'=>'none','fixed'=>['register'=>'20.00','renew'=>'20.00','transfer'=>'1234.56']])])]);
     activeFixtureRepublish($fixturePorts,$fixtureClock,$tld->fresh()); activeFixtureRepublish($fixturePorts,$fixtureClock,$tld->id, $now);
     $clock->instant = $now; $op = $newTransfer(placeholderComFixtureName('custom-native-money-placeholder.com'), 0, true, false);
     expect($reminders->remind($op->domain_id), 'M1 custom-format paid transfer queues its real notice');

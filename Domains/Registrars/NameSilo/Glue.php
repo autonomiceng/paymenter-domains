@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
-use Paymenter\Extensions\Servers\Domains\Services\ManagementPayload;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload;
 /** The provider replaces a host's whole IPv4 set. Keep every address, including on readback. */
 final class Glue
 {

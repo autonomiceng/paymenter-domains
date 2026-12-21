@@ -7,7 +7,10 @@ use App\Jobs\Server\CreateJob;
 use App\Models\{CartItem, User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
-use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, InvoiceBinding, Runtime, RuntimePorts, Storefront};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{Runtime, RuntimePorts};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\InvoiceBinding;
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
+use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
 
 trait ConsumerCheckout
 {

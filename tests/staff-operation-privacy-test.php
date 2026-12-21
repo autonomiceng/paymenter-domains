@@ -10,7 +10,7 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Services\Refunds;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 staffPanel();app()->instance(Clock::class,$clock);app()->instance(Refunds::class,new Refunds($clock));
 $permissions=[Staff::VIEW,'admin.domains.manage','admin.invoices.update',StaffOperationReview::permission('hold'),StaffOperationReview::permission('refund')];
@@ -21,9 +21,9 @@ foreach(['privacy_purchase','privacy_renew']as$action){
     $op=$submit($d,$driver,$action);DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'paid']);
     InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'succeeded']);
     $calls=count($state->calls);$original=managementEvidence($op);
-    Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->callAction('hold')->assertNotified(\Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::DONE['hold']);
+    Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->callAction('hold')->assertNotified(\Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions::DONE['hold']);
     same('held',$op->fresh()->state,'Explicit virgin privacy hold');same($original,managementEvidence($op->fresh()),'Privacy hold retains unsent evidence');
-    Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->callAction('refund',['reason'=>'Close the unsent privacy debt'])->assertNotified(\Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::DONE['refund']);
+    Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->callAction('refund',['reason'=>'Close the unsent privacy debt'])->assertNotified(\Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions::DONE['refund']);
     same('account_credit',MoneyFacts::returnOf($op->fresh())['to'],'Privacy exact engine credit');same('active',$d->service->fresh()->status,'Privacy credit keeps domain service');
     same($calls,count($state->calls),'Staff local privacy workflow has no registrar calls');
 }

@@ -7,7 +7,7 @@ use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Crypt;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\PurchaseReadFact;
 use Paymenter\Extensions\Servers\Domains\Data\{Action, AttemptEvidence, DomainSnapshot, ExpiryPrecision, OrderEvidence, TransferStatus};
-use Paymenter\Extensions\Servers\Domains\Services\ReconciliationEvidence;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
 
 final readonly class PurchaseEvidence
 {

@@ -64,10 +64,10 @@
 @if ($orderPayment)
 <x-domains::customer.section id="domain-order" :title="$orderPayment['title']" :note="$orderPayment['note']">
 <x-slot:link><a class="domains-btn domains-btn--primary domains-btn--sm" href="{{ $orderPayment['url'] }}">{{ $orderPayment['label'] }}</a></x-slot:link>
-@include('domains::partials.owner-auto-renew')
+@include('domains::management.owner-auto-renew')
 </x-domains::customer.section>
 @else
-@include('domains::partials.owner-renew')
+@include('domains::management.owner-renew')
 @endif
 @if ($settings || $authCode)
 @php
@@ -105,7 +105,7 @@
 <x-slot:head>
 @if ($loop->first)
 @if (($recordFamilies ?? null) && $recordFamilies['stale'] && !($recordFamilies['initial_read_pending'] ?? false) && !$readHeld && !$unreadRows)<p class="domains-hint">Waiting for a registrar update.</p>@endif
-@if (($recordFamilies ?? null) && !$readHeld)@include('domains::partials.record-read-note', ['recordFamilies' => $recordFamilies])@endif
+@if (($recordFamilies ?? null) && !$readHeld)@include('domains::management.record-read-note', ['recordFamilies' => $recordFamilies])@endif
 @if ($shownReads[1])<p class="domains-hint" data-read-time>Checked @include('domains::partials.moment', ['at' => $readAt, 'dateOnly' => true, 'suffix' => '.'])</p>@endif
 @endif
 </x-slot:head>
@@ -121,12 +121,12 @@
 @endif
 @if ($caps && !$allUnread)
 <ul class="domains-rows">
-@include('domains::partials.owner-management', ['caps' => $fold ? array_diff($caps, $advanced) : $caps])
+@include('domains::management.owner-management', ['caps' => $fold ? array_diff($caps, $advanced) : $caps])
 @if ($fold)
 <li>
 <details class="domains-disclosure" data-record-disclosure>
 <summary>Advanced DNS<span class="domains-sub">SRV and glue records</span></summary>
-<ul class="domains-rows">@include('domains::partials.owner-management', ['caps' => $advanced])</ul>
+<ul class="domains-rows">@include('domains::management.owner-management', ['caps' => $advanced])</ul>
 </details>
 </li>
 @endif
@@ -138,7 +138,7 @@
 <x-slot:rail>@unless ($domain->setupPending)@include('domains::partials.activity')@endunless</x-slot:rail>
 </x-domains::customer.split>
 @include('domains::partials.client-script')
-@include('domains::partials.management-poll')
+@include('domains::management.management-poll')
 @include('domains::partials.order-poll')
 @endif
 </div></div>

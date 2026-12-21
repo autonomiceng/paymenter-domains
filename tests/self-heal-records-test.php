@@ -3,11 +3,19 @@
 declare(strict_types=1);
 require __DIR__.'/Support/owner-records.php';
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\StaffDomainInputs;
-use Paymenter\Extensions\Servers\Domains\Services\{DepartureChecks,ObligationAlerts,PublicRegistryReader};
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{Runtime, RuntimeComposition, RuntimePorts};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
+    AccountBindings, AccountReadBudget, WriteAcceptance, WriteFeatures,
+};
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffDomainInputs;
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\{PublicRegistryReader, Rdap};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,DomainObservation,ObservationSchema,Runtime,RuntimePorts,RuntimeComposition,WriteFeatures,WriteAcceptance,Rdap,AccountBindings,OwnerPorts};
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
+    DomainObservation, HoldingObservationWork, ObservationSchema,
+};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
@@ -40,7 +48,7 @@ $assertDaily();same([], $state->calls,'Closed processing gate makes no family ca
 // Collect both independent gate failures so the red run witnesses drift as well as the visible missing records.
 storefrontViews();
 $gatedFacts=\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d->fresh(),$clock->now());
-foreach(['staff'=>view('domains::partials.record-families',['recordFamilies'=>$gatedFacts,'staff'=>true])->render(),'customer'=>$page()] as $surface=>$html){
+foreach(['staff'=>view('domains::management.record-families',['recordFamilies'=>$gatedFacts,'staff'=>true])->render(),'customer'=>$page()] as $surface=>$html){
  $dom=new DOMDocument;@$dom->loadHTML($html);$xp=new DOMXPath($dom);$nodes=$xp->query('//span[@data-record-family="dns"]');
  // Staff see the gated DNS family; the customer note is wording and layout, proven by screenshot, not pinned here.
  if($surface==='staff'){expect($nodes->length>0,'staff renders gated family');}
@@ -68,7 +76,7 @@ expect($at!==$d->fresh()->observation['records']['at'],'Daily due turn replaces 
 same($before,$original->fresh()->getAttributes(),'Automatic family reads preserve all original attempt evidence');same($money,$nativeMoney(),'Automatic reads create no financial writes');
 foreach($state->calls as [$command]){expect(str_starts_with($command,'Get')||$command==='CheckNSStatus','Only read commands are sent');}
 storefrontViews();
-$recordPage=view('domains::partials.record-families',['recordFamilies'=>\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d->fresh(),$clock->now()),'staff'=>true])->render();
+$recordPage=view('domains::management.record-families',['recordFamilies'=>\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d->fresh(),$clock->now()),'staff'=>true])->render();
 expect(str_contains($recordPage,'Last registrar read:')&&str_contains($recordPage,'Next registrar read:'),'Existing record rows show last and next reads');
 // The real closed gate must not replace an ownership-drift result with a healthy daily receipt.
 $readBindings->setProcessing($d->server_id,false);$observation->fault='owner';$q->update(['due_at'=>0]);$state->calls=[];
@@ -107,7 +115,7 @@ $check(!in_array('observation_review',$alerts,true),'Account absence does not al
 same([],$state->calls,'Drifted closed gate still sends no family calls');
 same($before,$original->fresh()->getAttributes(),'Drift retries preserve the original registration evidence');same($money,$nativeMoney(),'Drift retries create no financial writes');
 DB::table('services')->where('id',$d->service_id)->update(['status'=>'cancelled']);
-$dto=(new \Paymenter\Extensions\Servers\Domains\Services\NativePresenter($owners,$native,new \Paymenter\Extensions\Servers\Domains\Services\HolderPricing()))->service($user,(int)$d->service_id);
+$dto=(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\NativePresenter($owners,$native,new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing()))->service($user,(int)$d->service_id);
 same('Cancelled',$dto->serviceStatus,'Presenter carries the native cancellation separately');
 expect($dto->status!=='Cancelled','Retained domain keeps its own state');
 expect($findings===[],implode('; ',$findings));

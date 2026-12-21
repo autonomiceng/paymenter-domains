@@ -4,8 +4,8 @@ declare(strict_types=1);
 require __DIR__.'/Support/management-send-bound.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{ManagementEvidenceKind, OperationAttempts, OperationSchema};
-use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence, WriteFeatures};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementEvidence};
 // Staff reviews read sealed operations without replaying their mutation.
 require __DIR__.'/Support/staff-panel.php';
 $staff=staffUser(['admin.domains.view','admin.domains.operations.recheck']);
@@ -20,7 +20,7 @@ $staffRun=static function($op,?string $key=null)use($staff,$clock):string{
 [$portDomain,$portDriver,$portOp]=$uncertain('bound-port-failure');
 $review=\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::class;
 $portKey=$review::ticket($staff->id,$portOp->domain_id,$portOp->id,'recheck',$review::stamp($portOp->fresh(),$portOp->domain->fresh()),$clock);
-app()->instance(\Paymenter\Extensions\Servers\Domains\Services\OwnerPorts::class,new \Paymenter\Extensions\Servers\Domains\Services\OwnerPorts(static function(){throw new DomainException('Offline owner port unavailable');}));
+app()->instance(\Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts::class,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts(static function(){throw new DomainException('Offline owner port unavailable');}));
 $beforePort=count($state->calls);
 commerceReject(fn()=>$staffRun($portOp,$portKey));
 $portAudit=$portOp->fresh()->policy['staff_actions']??[];
@@ -38,10 +38,10 @@ $driver=new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management($dr
         return $reply;
     });
 $original->update(['policy'=>[...$original->policy,'reconciliation'=>[...($original->policy['reconciliation']??[]),'observed_corrections'=>['auto_renew']]]]);
-$op=\Paymenter\Extensions\Servers\Domains\Services\CorrectionWork::produce($d,$management,$driver);
+$op=\Paymenter\Extensions\Servers\Domains\Management\Changes\CorrectionWork::produce($d,$management,$driver);
 same('auto_renew_off',$op->action,'Automatic correction uses the frozen authorization');
 $state->fault='GetRenew';$management->run($op->id,$driver);
-for($i=1;$i<20;$i++){ $delay=$i===1?60:min(21600,300*2**min(7,$i-2)); same([null,null,'management_read'],array_map(fn($s)=>\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($op->fresh(),$clock->now()->modify('+'.$s.' seconds'),true,true),[0,$delay-1,$delay]),'Management read reservation paces wakes');$management->reconcile($op->id,$driver);}
+for($i=1;$i<20;$i++){ $delay=$i===1?60:min(21600,300*2**min(7,$i-2)); same([null,null,'management_read'],array_map(fn($s)=>\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates::handler($op->fresh(),$clock->now()->modify('+'.$s.' seconds'),true,true),[0,$delay-1,$delay]),'Management read reservation paces wakes');$management->reconcile($op->id,$driver);}
 $sealed=managementEvidence($op->fresh());$funding=MoneyFacts::evidence($op->fresh());$payload=$op->fresh()->payload;
 $clock->instant=$clock->now()->modify('+6 hours');$before=count($state->calls);
 $state->fault = '';
@@ -51,7 +51,7 @@ $lastRecoveryRead = $op->fresh()->managementAttempt()->recoveryRead;
 same([1, $op->operation_key], [$lastRecoveryRead['recovery_number'], $lastRecoveryRead['operation_key']],
     'The saved readback belongs to the first recovery of this operation');
 $state->fault = 'GetRenew';
-app()->instance(\Paymenter\Extensions\Servers\Domains\Services\OwnerPorts::class,new \Paymenter\Extensions\Servers\Domains\Services\OwnerPorts(static fn()=>$driver));
+app()->instance(\Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts::class,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts(static fn()=>$driver));
 $before=count($state->calls);
 try{$staffRun($op);expect(false,'Recent slow read must throttle Check status');}
 catch(\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused $e){expect(str_contains($e->getMessage(),'Try again'),'Throttled staff check gives the next step');}
@@ -69,9 +69,9 @@ same(2, $recoveryRows->count(), 'Both recovery reservations remain in the audit 
 $projected = DB::transaction(fn () => OperationAttempts::managementEvidence([$op->id], true)[$op->id]);
 same(1, count(array_filter($projected, static fn ($row) => $row['kind'] === ManagementEvidenceKind::ReserveRead->value
     && $row['outcome'] === 'recovery')), 'The locked reader loads only the latest recovery reservation payload');
-\Paymenter\Extensions\Servers\Domains\Services\RuntimeSchema::install();
+\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeSchema::install();
 $queued=\Illuminate\Support\Facades\Queue::pushed(\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class)->count();
-(new \Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch($clock))->enqueue($op->id,true);
+(new \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDispatch($clock))->enqueue($op->id,true);
 same($queued,\Illuminate\Support\Facades\Queue::pushed(\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class)->count(),'Cooldown does not enqueue another read');
 $clock->instant=$clock->now()->modify('+6 hours -1 second');$before=count($state->calls);
 $management->reconcile($op->id,$driver);same($before,count($state->calls),'Automatic recovery waits six hours after any reserved read');
@@ -90,10 +90,10 @@ same('queued',$submit($d,$driver,'lock',['locked'=>false])->state,'Management ca
 [$d,$driver,$op]=$uncertain('bound-full-history-recovery');
 for($i=1;$i<20;$i++){$management->reconcile($op->id,$driver);}
 $history=$op->fresh()->managementAttempt()->reads;$clock->instant=$clock->now()->modify('+15 minutes');$state->locked=false;
-app()->instance(\Paymenter\Extensions\Servers\Domains\Services\OwnerPorts::class,new \Paymenter\Extensions\Servers\Domains\Services\OwnerPorts(static fn()=>$driver));
-\Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();
-$budget=new \Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($clock);
-app()->instance(\Paymenter\Extensions\Servers\Domains\Services\Runtime::class,new \Paymenter\Extensions\Servers\Domains\Services\Runtime);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts::class,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts(static fn()=>$driver));
+\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();
+$budget=new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class,new \Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime);
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class,$budget);
 $binding=$driver->capabilities()->binding;$origin=\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background;$lease=$budget->acquire($binding,$origin);$before=count($state->calls);
 try{$staffRun($op);expect(false,'Busy account must not report Status checked');}

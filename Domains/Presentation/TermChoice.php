@@ -5,7 +5,9 @@ namespace Paymenter\Extensions\Servers\Domains\Presentation;
 
 use App\Models\CartItem;
 use App\Models\Plan;
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Services\ComplimentaryAccounts, Services\PricingRule};
+use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
 
 /**
  * One domain term choice, worded the same wherever a term is picked: search results (register), the cart line

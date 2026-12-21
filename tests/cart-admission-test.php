@@ -14,7 +14,10 @@ class CartDisputeGateway extends MoneyReceiptGateway {
 class_alias(CartDisputeGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 use App\Models\{CartItem, Coupon, Invoice, Order, Service};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CheckoutEligibility, Rdap, RetailLine};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RetailLine;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEligibility;
+use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 extract(commerceFixture(true)); $clock ??= new FakeClock($now);
@@ -27,7 +30,7 @@ Illuminate\Support\Facades\Event::listen(App\Events\Order\Creating::class, stati
 });
 $transfers = new TransferPrecheck(new Rdap(static fn () => throw new RuntimeException('Synthetic offline lookup')));
 $adapter = activeFixtureAdmission($native, $offers, activeFixtureEligibility($bindings, $clock, $offers, $transfers)); $adapter->boot(); $adapter->boot();
-$invoiceBinding=new \Paymenter\Extensions\Servers\Domains\Services\InvoiceBinding($adapter,$native,$clock);$invoiceBinding->boot();app()->instance(\Paymenter\Extensions\Servers\Domains\Services\InvoiceBinding::class,$invoiceBinding);
+$invoiceBinding=new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\InvoiceBinding($adapter,$native,$clock);$invoiceBinding->boot();app()->instance(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\InvoiceBinding::class,$invoiceBinding);
 $user = commerceUser(); $cart = commerceCart($user); $product = $native->product($tlds[0], 'register');
 // Every case starts from the same booted admission adapter, invoice binding, customer and empty cart. The reset
 // restores rows, schema, listeners, container, auth, request and the fake reads before the next case.
@@ -149,7 +152,7 @@ $cases['pricing']=static function()use($fixed):void{extract($fixed);$pin();
     $cart = commerceCart($user); $line = commerceAdd($cart, $product, placeholderComFixtureName('synced-price-placeholder.com'));
     $history = [DB::table('invoices')->orderBy('id')->get()->toJson(),DB::table('invoice_items')->orderBy('id')->get()->toJson()];
     $services = DB::table('services')->orderBy('id')->get()->toJson();
-    $binding = \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole());
+    $binding = \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole());
     $accepted = fixtureOfferFacts($binding);
     Illuminate\Support\Once::flush();
     $checkout = Livewire\Livewire::actingAs($user)->withCookies(['cart' => $cart->ulid])->test(App\Livewire\Cart::class)->set('use_credits', false);
@@ -158,7 +161,7 @@ $cases['pricing']=static function()use($fixed):void{extract($fixed);$pin();
     foreach (['8.00','5.00'] as $cost) {
         $rates = [];
         foreach ([['register',1],['register',3],['renew',1],['transfer',1]] as [$action,$term]) {
-            $rates[] = new Paymenter\Extensions\Servers\Domains\Data\CatalogueRate($action,$term,$cost,'synthetic',$now,$now->modify('+1 day'));
+            $rates[] = new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\CatalogueRate($action,$term,$cost,'synthetic',$now,$now->modify('+1 day'));
         }
         fixtureObserveOfferEntry($fixturePorts,$fixtureClock,$binding,'com',$rates);
         Illuminate\Support\Once::flush(); $checkout->call('checkout',['contact'=>commerceOrderContact($user),'save_account'=>false]);
@@ -243,7 +246,7 @@ $cases['transfer']=static function()use($fixed,&$expireTransferAtOrder):void{ext
 $cases['contact']=static function()use($fixed):void{extract($fixed);$pin();
     // Products\Checkout registered the runtime above; wire its invoice hooks to this partial fixture's adapter and clock.
     $binder=$invoiceBinding;
-    app()->instance(\Paymenter\Extensions\Servers\Domains\Services\InvoiceBinding::class,$binder);$binder->boot();
+    app()->instance(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\InvoiceBinding::class,$binder);$binder->boot();
     // The real stock theme has no order-contact form: its no-argument button needs an account repair path.
     // Native rendering, notifications and invoice rollback cannot be proved with a service-only unit fixture.
     PHPUnit\TextUI\Configuration\Registry::init((new PHPUnit\TextUI\CliArguments\Builder)->fromParameters([]),PHPUnit\TextUI\XmlConfiguration\DefaultConfiguration::create());

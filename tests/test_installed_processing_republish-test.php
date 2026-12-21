@@ -12,7 +12,9 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Edit, 
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, AcquisitionOffers, CartAdmission, CheckoutEligibility, InvoiceBinding};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionOffers, CheckoutEligibility, InvoiceBinding};
+use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
 
 $clock = app(Clock::class);
 $binding = AccountBindings::binding(Account::where('server_id', $tlds[0]->server_id)->sole());
@@ -59,8 +61,8 @@ try {
 $cartIds = static fn () => $cart->items()->pluck('id')->map(static fn ($id) => (int) $id)->all();
 same([(int) $line->id], $cartIds(), 'Paused add creates no cart line');
 commerceCheckout($user, $cart)->assertDispatched('notify', static fn ($event, $params) =>
-    $params[0]['message'] === Paymenter\Extensions\Servers\Domains\Services\CartCheckoutRefresh::unchecked(['resumed-placeholder.com'], false));
-expect(!str_contains(Paymenter\Extensions\Servers\Domains\Services\CartCheckoutRefresh::unchecked(['resumed-placeholder.com'], false), 'with the registrar'),'Paused guidance does not blame a registrar read');
+    $params[0]['message'] === \Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartCheckoutRefresh::unchecked(['resumed-placeholder.com'], false));
+expect(!str_contains(\Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartCheckoutRefresh::unchecked(['resumed-placeholder.com'], false), 'with the registrar'),'Paused guidance does not blame a registrar read');
 same($counts, [Order::count(), Invoice::count(), Operation::count()], 'Paused checkout creates no order, invoice or operation');
 same([(int) $line->id], $cartIds(), 'Paused checkout preserves the existing cart line');
 same($readsBefore, $reads->calls, 'Paused cart admission never resolves a provider');

@@ -4,7 +4,8 @@ declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
 foreach (['Shapes', 'ParserDiagnostics', 'PurchaseAttempt', 'GuardedTransport'] as $class) { require __DIR__.'/contract/'.$class.'.php'; }
 use OteContract\GuardedTransport;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, Money, SystemClock};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, Money};
+use Paymenter\Extensions\Servers\Domains\Support\SystemClock;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Client;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Outcome, PurchaseMapping, ResponseParser, TransportResponse};
 

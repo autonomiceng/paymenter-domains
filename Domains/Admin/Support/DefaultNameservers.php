@@ -7,8 +7,7 @@ use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Models\DnsTemplate;
-use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites;
-use Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault;
+use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsTemplateWrites, SiteDnsDefault};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 /** The default nameservers for new domains, shown and changed at the top of Domains > DNS templates, beside the templates they come from.
  * Hosting-plan DNS zones are served by the hosting control panel (Plesk), provisioned by the hosting server

@@ -6,7 +6,7 @@ use App\Livewire\Cart as Checkout;
 use App\Models\Cart;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Once;
-use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, OrderContact};
+use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\{CartAdmission, OrderContact};
 
 /** Run native order creation for a prepared synthetic registration without rendering the cart. */
 function readyRegistrationCheckout(Cart $cart, CartAdmission $admission): void

@@ -8,7 +8,7 @@ use Livewire\Livewire;
 use Filament\Notifications\Notification;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts;
+use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
 staffPanel();
 $staff=staffUser([Staff::VIEW,Staff::COSTS,'admin.domains.manage','admin.domains.fund']);
 $hold=static function(string $name)use($makeRenewal,$user,$staff,$clock):array {
@@ -101,7 +101,7 @@ $check('Exact stored approval costs',static function()use($staff,$d,$fractional)
     try{$page->callMountedAction()->assertHasNoActionErrors()->assertNotified('Registrar cost approved');}finally{$clock->instant=$prior;}
     $approval=$fractional->fresh()->policy['staff_actions'][0];same($prior->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM),$approval['at'],'The approval keeps UTC');
     same('queued',$fractional->fresh()->state,'The displayed exact quote can be approved');
-    same(0,\Paymenter\Extensions\Servers\Domains\Services\WriteMoney::compare('8.0040',$approval['approved_cost']),'The approval audit retains the exact displayed amount');
+    same(0,\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteMoney::compare('8.0040',$approval['approved_cost']),'The approval audit retains the exact displayed amount');
 });
 [$changed,$d]=$hold('approval-replaced-quote-placeholder.com');
 $check('Quote changed after modal opens',static function()use($staff,$d,$changed):void {

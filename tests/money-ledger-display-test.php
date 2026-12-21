@@ -5,9 +5,10 @@ require __DIR__.'/Support/operation-fixture.php';
 require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 use App\Models\{Gateway,Invoice,InvoiceTransaction};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions;
-use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney,OwnedDomains,Refunds};
-use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, Refunds};
 $gateway=Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic receipt','type'=>'gateway','enabled'=>true]);
 $op=$new('ledger-display-placeholder.com');$op->update(['state'=>'held','safe_code'=>'staff_review']);
 DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->update(['gateway_id'=>$gateway->id,'transaction_id'=>'synthetic_display']);
@@ -44,8 +45,8 @@ same(true,$order['returned'],'Completed peer credit stays returned with kept inv
 same('cancelled',OwnedDomains::orderStatus(['registration_rejected',null],$peer->domain,$order)[0],'Completed peer refund stays cancelled');
 same(null,OperationActions::refundPending($peer,'guard_refused'),'Kept peer causes no unfinished refund warning');
 \Illuminate\Support\Facades\Auth::login($staff);
-$grants=\Paymenter\Extensions\Servers\Domains\Admin\Support\StaffGrants::current();
-$facts=\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::for($peer->fresh(),$grants);
+$grants=\Paymenter\Extensions\Servers\Domains\Staff\Access\StaffGrants::current();
+$facts=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::for($peer->fresh(),$grants);
 expect(($facts['refund']??null)!==null&&$facts['refund']!==ReceiptReturns::REVIEW[0],'Staff facts retain the completed credited return');
 same($before,$nativeMoney(),'Shared-invoice display remains read only');
 // A lost dispute removed the returned credit; the removal is recorded on the kept peer, not on the returned order.
@@ -54,7 +55,7 @@ $order=OwnedDomains::order($peer->domain->fresh(),$peer->fresh(),Invoice::find($
 same([ReceiptReturns::REVIEW,false],[ReceiptReturns::summary($peer->fresh()),$order['returned']],'Credit removed on a peer is not shown as spendable credit');
 // G8: a pure account-credit return stays in review while invoice money is blocked.
 $credited=$new('ledger-credit-placeholder.com');$creditPayment=InvoiceTransaction::where('invoice_id',$credited->invoice_id)->sole();
-$creditMinor=\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($credited->amount);
+$creditMinor=\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($credited->amount);
 $credited->update(['state'=>'rejected','safe_code'=>'refund_approved']);
 MoneyFacts::retain($credited,MoneyFacts::credit(MoneyFacts::creditOf($credited),[(int)$creditPayment->id=>$creditMinor]));
 $creditOrder=static fn()=>OwnedDomains::order($credited->domain->fresh(),$credited->fresh(),Invoice::find($credited->invoice_id));

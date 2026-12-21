@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Data;
 
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\PurchaseReadFact;
+use Paymenter\Extensions\Servers\Domains\Support\SystemClock;
 
 final class RequestContext
 {
@@ -99,7 +100,7 @@ final class RequestContext
         try{return $work();}finally{if($this->reserved&&$this->token!==null){$this->limiter->release($this->binding,$this->origin,$this->token);}$this->reserved=false;$this->token=null;$this->leaseUntil=null;}
     }
     public function requireReservedCapacity(): void
-    {if(!$this->reserved||$this->leaseUntil<$this->clock->now()->modify('+25 seconds')){throw new \Paymenter\Extensions\Servers\Domains\Services\ReadDeferred('Reservation headroom exhausted.');}}
+    {if(!$this->reserved||$this->leaseUntil<$this->clock->now()->modify('+25 seconds')){throw new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred('Reservation headroom exhausted.');}}
     private ?\DateTimeImmutable $wireUntil=null;
     /** Milliseconds left in the current claimed wire's slot. Work inside the wire, such as a locked spend, rechecks before the exchange. */
     public function wireRemaining(): int

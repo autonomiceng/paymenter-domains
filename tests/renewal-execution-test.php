@@ -5,7 +5,7 @@ require __DIR__.'/Support/renewal-execution.php';
 use App\Models\{InvoiceTransaction, ServiceCancellation};
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Models\{Operation, Price};
-use Paymenter\Extensions\Servers\Domains\Services\RenewalFunding;
+use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFunding;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 [$op, $d, $b, $invoice] = $makeRenewal(placeholderComFixtureName('renew-execute-placeholder.com')); [$engine, $writer, $completion] = $compose($b);
 // A paid status without succeeded native funds never permits dispatch.
@@ -32,7 +32,7 @@ DB::listen(static function ($query) use (&$fails): void {
     throw new Illuminate\Database\QueryException('sqlite', $query->sql, [], $cause);
 });
 same([$stateBefore, 0, 0], [$engine->run($op->id, $writer)->state, $fails, $state->writes], 'Contention twice in capture changes nothing');
-expect(\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($op->fresh(),$clock->now(),true)!==null,'The renewal remains runnable');
+expect(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates::handler($op->fresh(),$clock->now(),true)!==null,'The renewal remains runnable');
 same('pending', $engine->run($op->id, $writer)->state, 'Late paid obligation survives preferences, seller, sales flags and stale retail');
 same(1, $state->writes, 'One renewal write'); same(12, count($state->calls), 'Initial and final full read sequences, single reservation');
 same('2027-10-18', $d->fresh()->provider_expires_at->format('Y-m-d'), 'Acknowledgement cannot advance expiry');

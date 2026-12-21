@@ -5,7 +5,7 @@ require_once __DIR__.'/stored-waits.php';
 (function () use ($newTransfer, $owners, $clock): void {
     $op = $newTransfer(placeholderComFixtureName('tone-matrix-placeholder.com'), 0, false, false);
     $base = $op->domain;
-    $quiet = new \Paymenter\Extensions\Servers\Domains\Services\OwnedDomains($clock, new \Paymenter\Extensions\Servers\Domains\Services\OwnerPorts);
+    $quiet = new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock, new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts);
     // Persist only synthetic operation inputs. Domain variants stay in memory so no lifecycle runs.
     \Illuminate\Support\Facades\DB::table('domains_operations')->where('id', $op->id)->update(['state' => 'succeeded']);
     $late = \Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::LATE;
