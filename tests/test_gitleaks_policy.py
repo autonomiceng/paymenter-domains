@@ -27,5 +27,17 @@ class LeakPolicyTests(unittest.TestCase):
                                  path + " must still detect a new hex-shaped token")
 
 
+class ReviewPathTests(unittest.TestCase):
+    def test_every_review_instruction_path_matches_a_file(self):
+        root = Path(__file__).resolve().parents[1]
+        config = (root / ".coderabbit.yaml").read_text()
+        paths = re.findall(r'^    - path: "([^"]+)"$', config, re.MULTILINE)
+        self.assertEqual(len(re.findall(r"^\s*- path:", config, re.MULTILINE)), len(paths),
+                         'Write each .coderabbit.yaml instruction path as - path: "pattern"')
+        unmatched = [path for path in paths if not any(
+            found.is_file() for found in root.glob(path + "/*" if path.endswith("**") else path))]
+        self.assertEqual([], unmatched, "Point these .coderabbit.yaml paths at files that exist")
+
+
 if __name__ == "__main__":
     unittest.main()
