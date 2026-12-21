@@ -89,7 +89,9 @@ storefrontViews();app('view')->getFinder()->flush();
 $summary=static fn(array $order)=>new DomainSummary('order.example',null,'managed','domain.registration.unknown',[],DomainSummaryStrings::all(),...[
     'expiry'=>null,'expiryPrecision'=>null,'expirySource'=>null,'renewalDueAt'=>null,'renewalPrice'=>null,'urls'=>['detail'=>'/domains/1','support'=>'/tickets/create'],'order'=>$order,'expiryWaits'=>'registration']);
 $owned=static fn(array $order)=>new OwnedDomain('order.example','Pending registration','warn',null,'',null,['show'=>'/domains/1'],[],[],[],[],false,order:$order);
-$pay=['state'=>'unpaid','kind'=>'registration','invoice'=>'/invoices/11'];
+$bill=$invoice('pending');
+$bill->number='INV-73';
+$pay=OwnedDomains::order($d(),$op(['state'=>'waiting']),$bill);
 $paid=['state'=>'paid','kind'=>'registration'];
 // A pending invoice needs one action per surface. There is no expiry to read until the order proceeds.
 foreach (['registration','transfer'] as $kind) {
@@ -99,10 +101,11 @@ foreach (['registration','transfer'] as $kind) {
     $detail=storefrontDom(view('domains::show',['domain'=>$domain,'summary'=>$row])->render());
     $list=storefrontDom(view('domains::index',['domains'=>new Illuminate\Pagination\LengthAwarePaginator([$row],1,25)])->render());
     foreach (['detail'=>$detail,'list'=>$list] as $surface=>$dom) {
-        $links=$dom->query('//a[@href="/invoices/11"]');
+        $links=$dom->query('//a[@href="'.route('invoices.show',$bill).'"]');
         same(1,$links->length,"One invoice action on the $kind $surface");
         same('Pay invoice',trim($links->item(0)->textContent),"The $kind $surface links to payment");
     }
+    expect(str_contains($detail->evaluate('string(//*[@id="domain-order"])'),$bill->number),"The $kind detail names the invoice that pays for the order");
     same(null,DomainPage::notice($domain,'/tickets/create',$row),'No duplicate warning for ordinary nonpayment');
     same(0,$detail->query('//*[@id="renewal"]')->length,"No renewal before $kind");
     same(null,DomainListRow::cells($row)['expires'],"No expiry read error before $kind");

@@ -62,7 +62,7 @@
 </x-domains::customer.notice>@endif
 <x-domains::customer.split>
 @if ($orderPayment)
-<x-domains::customer.section id="domain-order" :title="$orderPayment['title']">
+<x-domains::customer.section id="domain-order" :title="$orderPayment['title']" :note="$orderPayment['note']">
 <x-slot:link><a class="domains-btn domains-btn--primary domains-btn--sm" href="{{ $orderPayment['url'] }}">{{ $orderPayment['label'] }}</a></x-slot:link>
 @include('domains::partials.owner-auto-renew')
 </x-domains::customer.section>

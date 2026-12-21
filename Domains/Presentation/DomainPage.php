@@ -37,7 +37,10 @@ final class DomainPage
     public static function orderPayment(array $order): ?array
     {
         if (($order['state'] ?? null) !== 'unpaid') { return null; }
+        $number = $order['invoiceNumber'];
+        $invoice = ctype_digit($number) ? '#'.$number : $number;
         return ['title' => $order['kind'] === 'transfer' ? 'Domain transfer' : 'Domain registration',
+            'note' => "Starts after invoice $invoice is paid in full.",
             'url' => $order['invoice'], 'label' => 'Pay invoice'];
     }
     /** The one notice at the top of the page: text, tone and its one action, or null when nothing needs doing.
