@@ -286,7 +286,7 @@
     .domains .domains-list td[data-label] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: .5rem; }
     .domains .domains-list td[data-label]::before { grid-column: 1; grid-row: 1 / span 2; }
     .domains .domains-list td[data-label] > * { grid-column: 2; min-width: 0; text-align: right; }
-    .domains .domains-list td[data-label] > .domains-status { justify-self: end; }
+    .domains .domains-list td[data-label] > :is(.domains-status, .domains-btn) { justify-self: end; }
     .domains .domains-list td[data-label] > .domains-panel-val { justify-items: end; }
     .domains .domains-list td[data-label]:not(:has(*)) { display: none; }
 }
@@ -478,8 +478,9 @@
 .domains .domains-row-link::after { content:""; position:absolute; inset:0; }
 .domains .domains-row-link:focus-visible { outline:none; }
 .domains .domains-linkrow:is(:hover, :focus-within) td { background: color-mix(in srgb, var(--e-accent) 10%, transparent); }
-.domains .domains-linkrow .domains-missing__fix, .domains .domains-linkrow .domains-missing__pay { position:relative; z-index:1; }
-.domains .domains-list .domains-missing__pay { display:flex; width:fit-content; margin-top:.375rem; }
+/* Keep cell actions above the stretched domain link. */
+.domains .domains-linkrow :is(.domains-missing__fix, .domains-btn, .domains-a) { position:relative; z-index:1; }
+.domains .domains-list .domains-btn { display:flex; width:fit-content; margin-top:.375rem; }
 .domains .domains-list .domains-domain { font-family: var(--e-mono); font-weight:500; text-decoration:none; }
 .domains .domains-list .domains-domain:hover { text-decoration:underline; }
 .domains .domains-list td { vertical-align:top; }
@@ -595,6 +596,7 @@
 @media (max-width: 639px) { .domains .domains-sec-body { padding: .25rem 1rem 1rem; } }
 .domains .domains-rail { min-width: 0; }
 .domains .domains-rail > .domains-panel { background: none; border: 0; border-radius: 0; }
+.domains .domains-sheet #domain-order .domains-panel__h { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem 1.5rem; padding-block: 1rem; }
 .domains .domains-rail .domains-panel__h { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; padding: 0; margin-bottom: .75rem; border-bottom: 0; }
 .domains .domains-trace { list-style: none; margin: 0; padding: 0; font-size: .875rem; }
 .domains .domains-trace li { position: relative; display: grid; grid-template-columns: 1rem minmax(0, 1fr) auto; column-gap: .875rem; padding-bottom: 1rem; }

@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow, DomainPage
 use Paymenter\Extensions\Servers\Domains\Services\{DomainSummaryStrings, OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 
-storefrontViews();
+require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Domains/routes/owned.php';
 $norm=static fn(string $html)=>preg_replace('/\s+/',' ',trim(html_entity_decode(strip_tags($html),ENT_QUOTES|ENT_HTML5)));
 $d=static fn(array $more=[])=>(new Domain)->forceFill(['status'=>'registration_pending','registrar_key'=>'enom',...$more]);
 $op=static fn(array $more=[])=>(new Operation)->forceFill(['action'=>'register','state'=>'queued','safe_code'=>null,'policy'=>[],'payload'=>[],...$more]);
@@ -83,31 +83,40 @@ same(['awaiting_payment',null],OwnedDomains::orderStatus(['awaiting_payment',nul
 same([],OwnedDomains::order($d(['status'=>'active']),$op(),$invoice('paid')),'Only pending orders');
 same([],OwnedDomains::order($d(),null,null),'No order, no line');
 
+// Use the storefront layout after the commerce fixture has loaded the native theme.
+storefrontViews();app('view')->getFinder()->flush();
 // One word and one treatment on the list and the page.
 $summary=static fn(array $order)=>new DomainSummary('order.example',null,'managed','domain.registration.unknown',[],DomainSummaryStrings::all(),...[
     'expiry'=>null,'expiryPrecision'=>null,'expirySource'=>null,'renewalDueAt'=>null,'renewalPrice'=>null,'urls'=>['detail'=>'/domains/1','support'=>'/tickets/create'],'order'=>$order,'expiryWaits'=>'registration']);
 $owned=static fn(array $order)=>new OwnedDomain('order.example','Pending registration','warn',null,'',null,['show'=>'/domains/1'],[],[],[],[],false,order:$order);
 $pay=['state'=>'unpaid','kind'=>'registration','invoice'=>'/invoices/11'];
 $paid=['state'=>'paid','kind'=>'registration'];
-foreach ([[$pay,'Pay invoice','Registration starts after you pay'],[$paid,null,'Fills in by itself when the registration finishes']] as [$order,$fix,$cause]) {
-    $list=DomainListRow::expires($summary($order));
-    same($list,DomainPage::expires($owned($order),$summary($order),'/tickets/create'),'List and page share Expires');
-    same($list,DomainPage::expires($owned($order),null,'/tickets/create'),'The page says the same with no summary');
-    same($cause,$list['cause'],'Expires says what is happening');
-    same($fix,$list['fix']['label']??null,'Expires gives the next step, or none when nothing is owed');
-    expect(str_contains($norm((string)Missing::html($list['cause'],$list['fix'])),'Missing'),'The word stays Missing');
+// A pending invoice needs one action per surface. There is no expiry to read until the order proceeds.
+foreach (['registration','transfer'] as $kind) {
+    $order=[...$pay,'kind'=>$kind];
+    $domain=new OwnedDomain(...[...get_object_vars($owned($order)),'status'=>'Unpaid']);
+    $row=new DomainSummary(...[...get_object_vars($summary($order)),'statusState'=>'awaiting_payment','expiryWaits'=>$kind]);
+    $detail=storefrontDom(view('domains::show',['domain'=>$domain,'summary'=>$row])->render());
+    $list=storefrontDom(view('domains::index',['domains'=>new Illuminate\Pagination\LengthAwarePaginator([$row],1,25)])->render());
+    foreach (['detail'=>$detail,'list'=>$list] as $surface=>$dom) {
+        $links=$dom->query('//a[@href="/invoices/11"]');
+        same(1,$links->length,"One invoice action on the $kind $surface");
+        same('Pay invoice',trim($links->item(0)->textContent),"The $kind $surface links to payment");
+    }
+    same(null,DomainPage::notice($domain,'/tickets/create',$row),'No duplicate warning for ordinary nonpayment');
+    same(0,$detail->query('//*[@id="renewal"]')->length,"No renewal before $kind");
+    same(null,DomainListRow::cells($row)['expires'],"No expiry read error before $kind");
 }
-$html=(string)Missing::html(...array_values(array_intersect_key(DomainListRow::expires($summary($pay)),['cause'=>1,'fix'=>1])));
-$link=storefrontDom('<div>'.$html.'</div>')->query('//a[@href="/invoices/11"]')->item(0);
-same('Pay invoice',trim($link->textContent),'List links to the invoice');
-expect(str_contains($link->getAttribute('class'),'domains-btn--primary'),'Pay invoice is a button');
-expect(!str_contains((string)Missing::html('Fills in by itself when the registration finishes',null),'<svg'),'Paid and pending is calm');
-expect(str_contains($html,'<svg'),'Unpaid stays red: the customer has to act');
+$list=DomainListRow::expires($summary($paid));
+same($list,DomainPage::expires($owned($paid),$summary($paid),'/tickets/create'),'List and page share Expires');
+same($list,DomainPage::expires($owned($paid),null,'/tickets/create'),'The page says the same with no summary');
+same('Fills in by itself when the registration finishes',$list['cause'],'Expires says what is happening');
+same(null,$list['fix'],'No step when nothing is owed');
+$html=(string)Missing::html($list['cause'],$list['fix']);
+expect(str_contains($norm($html),'Missing'),'The word stays Missing');
+expect(!str_contains($html,'<svg'),'Paid and pending is calm');
 
 // The page notice.
-$notice=DomainPage::notice($owned($pay),'/tickets/create');
-same('This order isn’t paid yet. Pay the invoice to start the registration.',$notice['text'],'Unpaid notice');
-same(['label'=>'Pay invoice','url'=>'/invoices/11','button'=>true],$notice['action'],'Unpaid notice carries the Pay button');
 same(['Paid. Finish setup to start the registration.',null],[($e=DomainListRow::orderExpires(['state'=>'paid','kind'=>'registration','next'=>'setup_required'],'/tickets/create'))['cause'],$e['fix']],'Expires names the owner\'s step');
 same(DomainListRow::afterTransfer(),DomainListRow::orderExpires(['state'=>'paid','kind'=>'transfer','next'=>'awaiting_code'],'/tickets/create'),'Expires stays calm while the notice asks for the code');
 // slop-sweep: a complimentary order says so, as its page notice does.

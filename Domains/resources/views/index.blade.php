@@ -27,7 +27,8 @@
 @foreach ($domains as $domain)
 @php $c=$row::cells($domain); @endphp
 <tr class="domains-linkrow"><td class="domains-name-cell"><a class="domains-domain domains-row-link domains-wrap" href="{{ $domain->urls['detail'] }}">{{ $domain->name }}</a>{{ \Paymenter\Extensions\Servers\Domains\Support\DemoData::label($domain->demo, $domain->testEnvironment, store: $storeMode ?? false) }}</td>
-<td class="domains-cell-wide" data-label="Status">{{ $c['status'] }}</td>
+<td class="domains-cell-wide" data-label="Status">{{ $c['status'] }}
+@if ($c['payment'])<a class="domains-btn domains-btn--primary domains-btn--sm" href="{{ $c['payment']['url'] }}">{{ $c['payment']['label'] }}</a>@endif</td>
 <td class="domains-cell-wide" data-label="Expires">@if ($c['expires']){{ $c['expires'] }}@elseif ($c['expiresText'] !== null)<span class="domains-cell-main">{{ $c['expiresText'] }}</span>@endif @if (is_array($c['fix']) && ($c['fix']['url'] ?? null)) <a class="{{ ($c['fix']['button'] ?? false) ? 'domains-btn domains-btn--primary domains-btn--sm' : 'domains-a' }}" href="{{ $c['fix']['url'] }}">{{ $c['fix']['label'] }}</a>@elseif (is_array($c['fix']) && ($c['fix']['label'] ?? null)) <span class="domains-cell-sub">{{ $c['fix']['label'] }}</span>@endif</td>
 <td class="domains-cell-wide" data-label="Auto-renew">@if ($c['renew']){{ $c['renew'] }}@endif
 @if ($c['invoice']) <span class="domains-cell-sub">Next invoice:</span>{{ $c['invoice'] }}@if ($c['invoiceFix']) <a class="domains-a" href="{{ $c['invoiceFix']['url'] }}">{{ $c['invoiceFix']['label'] }}</a>@endif

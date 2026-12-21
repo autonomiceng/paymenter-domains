@@ -33,6 +33,13 @@ final class DomainPage
     /** Held or unconfirmed work without a scheduled status check needs review instead of a completion estimate. */
     public static function orderHeld(array $order): bool
     { return in_array($order['progress'] ?? null, ['held', 'uncertain'], true) && !($order['retrying'] ?? false); }
+    /** Until payment, the customer has a domain order, not a registration to renew. */
+    public static function orderPayment(array $order): ?array
+    {
+        if (($order['state'] ?? null) !== 'unpaid') { return null; }
+        return ['title' => $order['kind'] === 'transfer' ? 'Domain transfer' : 'Domain registration',
+            'url' => $order['invoice'], 'label' => 'Pay invoice'];
+    }
     /** The one notice at the top of the page: text, tone and its one action, or null when nothing needs doing.
      * Amber (warn) means the customer has a step. Work that is ours reads blue (ours()), as Under review does. */
     public static function notice(OwnedDomain $d, ?string $support = null, ?DomainSummary $s = null): ?array
@@ -54,7 +61,7 @@ final class DomainPage
             $renewalCheck!==null => ['tone'=>'prog','text'=>$renewalCheck['body'].(!$d->changesUnavailable ? '' : ($d->changesRefused === DomainManagement::SWITCH_OFF ? ' '.self::SWITCH_OFF_AFTER : (is_int($d->changesRefused) ? ' '.self::EARLIER_AFTER : (($d->changesRefused === RuntimeIneligible::PROCESSING_DISABLED) ? ' '.self::PAUSED : ' '.self::CHANGES_AFTER)))),'action'=>$contact,'asks'=>$renewalCheck['asks']??false],
             $d->syncPaused => self::ours('Sync paused: the demo registrar is off. Nameservers show when it resumes.', $contact),
             $d->setupPending => self::ours('We’re confirming this domain. Changes and renewals start after that. If it expires soon, let us know.', $contact),
-            $order === 'unpaid' => ['tone' => 'warn', 'text' => 'This order isn’t paid yet. Pay the invoice to start the '.$word.'.', 'action' => ['label' => 'Pay invoice', 'url' => $d->order['invoice'], 'button' => true]],
+            $order === 'unpaid' => null, // The order section has the one payment action.
             $order === 'cancelled' && isset($d->order['return']) => ['tone' => 'warn', 'text' => 'This order was cancelled. '.$d->order['return'], 'action' => $contact],
             $order === 'cancelled' && isset($d->order['credit']) => ['tone' => 'warn', 'text' => 'This order was cancelled. '.$d->order['credit'].' You can apply it on an invoice.', 'action' => null],
             $order === 'cancelled' && ($d->order['unpaid'] ?? false) => ['tone' => 'prog', 'text' => 'This order was cancelled. Nothing was charged.', 'action' => null],
