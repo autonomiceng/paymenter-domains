@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\{Auth, DB, Schema};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource, OperationResource};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{ListDomains, ViewDomain};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainNotices,Labels,PaidUncertainty,RequestFacts};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainNotices,Labels,ListNote,PaidUncertainty,RequestFacts};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries;
@@ -200,6 +200,15 @@ same([true,'native_identity_missing'],[DomainDecisions::status($checking->fresh(
 $checking->latestAcquisition->forceFill(['state'=>'pending'])->saveQuietly();
 ObligationAlerts::resolveKey($missing,$timestamp);
 Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$checking->id])->assertDontSee('Still to fix');
+// A credited cancellation needs no action until a later payment requires review. The short Note must show why.
+expect(!DomainQueries::alerting(Domain::whereKey($credited->id))->exists(),'A completed credit alone needs no staff review');
+$lateAlert=ObligationAlerts::record($credited,'acquisition_late_money',$timestamp,(int)$creditedOp->id);
+$lateList=Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable($credited->domain)->filterTable('alerts',true);
+$lateList->set('tableDeferredFilters',$lateList->get('tableFilters'))->call('applyTableFilters')
+    ->assertCanSeeTableRecords([$credited]);
+$lateNote=$lateList->instance()->getTable()->getColumn('note')->record($lateList->instance()->getTableRecords()->firstWhere('id',$credited->id));
+same(ListNote::clause(DomainDecisions::alertCause('acquisition_late_money')),(string)$lateNote->formatState($lateNote->getState()),'The short note identifies the open payment alert');
+ObligationAlerts::resolveKey($lateAlert,$timestamp);
 // The amber note is for staff jobs only.
 same([true,false],array_map(fn(string $name)=>DomainDecisions::status($cases[$name][0]->fresh())['act'],['walk: paid registration held for staff (1)','unpaid invoice']),'A staff job gets the mark, waiting on the customer does not');
 same(false,DomainDecisions::status($codeSaved->fresh())['act'],'A paid transfer with its code saved needs no staff action');

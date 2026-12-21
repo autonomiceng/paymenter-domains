@@ -152,8 +152,9 @@ class ListDomains extends RecordListPage
                 $read = $inputs[$d->id]['reads']->of($d);
                 $sync = DomainDecisions::sync($d, $account, $read->stopped, accountLoaded: true);
                 $status = DomainDecisions::status($d, $inputs[$d->id]);
-                // The departure alert leads with Delayed after two days; repeating the domain reason would hide it in the short cell.
-                $noted = ($status['alert'] ?? null) === 'departure_review' ? [...$status, 'reason' => null] : $status;
+                // The short Note shows one clause. A general reason like “Order cancelled” would hide the open review.
+                $noted = in_array($status['alert'] ?? null, ['departure_review', 'acquisition_late_money'], true)
+                    ? [...$status, 'reason' => null] : $status;
                 $cached[$d->id] = ['off' => $inputs[$d->id]['off'], 'accountOff' => $off, 'sync' => $sync, 'read' => $read, 'noAccount' => $account === null, 'status' => $status,
                     'note' => DomainDecisions::note($noted, $sync, $account === null, $d, $read)];
             }
