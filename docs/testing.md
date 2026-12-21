@@ -30,13 +30,13 @@ Check that words in customer labels stay intact at widths from 320 to 1920 pixel
 node scripts/check-row-labels.cjs
 ```
 
-### Button fixtures
+### Page fixtures
 
-Render the search and domain pages with synthetic data for inspection.
+`scripts/render-storefront.py` renders the search and pricing pages with synthetic data. Render the domain page with:
 
 ```sh
-BUTTON_RENDER_DIR=$(mktemp -d "${TMPDIR:?Set TMPDIR}/button-render.XXXXXX")
-python3 scripts/render-reminders.py "$BUTTON_RENDER_DIR" tests/Support/button-layout-render.php tests/domain-page-render.php
+DOMAIN_RENDER_DIR=$(mktemp -d "${TMPDIR:?Set TMPDIR}/domain-render.XXXXXX")
+python3 scripts/render-reminders.py "$DOMAIN_RENDER_DIR" tests/domain-page-render.php
 ```
 
 Rendering alone does not verify layout. Compare the pages with the approved mock as described in
