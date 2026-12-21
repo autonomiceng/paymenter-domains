@@ -54,9 +54,7 @@ final class DomainListRow
     {
         $cells = ['status' => CustomerValues::status($s->statusState, $s->statusReason), 'payment' => null, 'expiresText' => null, 'fix' => null, 'invoice' => null, 'invoiceFix' => null, 'renewAt' => null];
         if (self::tab($s) === 'inactive') { return [...$cells, 'expires' => Value::plain(Plain::NotApplicable), 'renew' => Value::plain(Plain::NotApplicable)]; }
-        if ($payment = DomainPage::orderPayment($s->order)) {
-            return [...$cells, 'payment' => $payment, 'expires' => null, 'renew' => null];
-        }
+        $cells['payment'] = DomainPage::orderPayment($s->order);
         $expires = self::expires($s); $renewal = self::renewal($s); $day = Fact::day($s->expiry);
         $invoice = match (true) {
             $renewal['invoiceMissing'] => CustomerValues::notIssued(null),
