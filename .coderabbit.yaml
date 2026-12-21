@@ -39,12 +39,13 @@ reviews:
         such as the mirror.gcr.io registry mirror. Glue fixtures use public addresses because glue refuses documentation ranges.
         Apply the stored-schema policy in docs/release-runbook.md (Stored-schema changes before production)
         when reviewing schema changes and retained-state conversion requirements.
-    - path: "NameSilo/**"
+    - path: "Domains/**"
       instructions: |
-        Paymenter domain registrar extension (Laravel/PHP) for the NameSilo registrar API. Check
-        authorization, input validation, idempotent order and renewal handling, correct money
-        and currency math, safe retries, and that API credentials never reach logs or views.
-    - path: "NameSilo/**/*.blade.php"
+        Paymenter domain registrar extension (Laravel/PHP) for the Enom and NameSilo registrar APIs.
+        Check authorization, input validation, idempotent registration, transfer and renewal
+        handling, correct money and currency math, safe retries that never repeat an uncertain
+        registrar request, and that API credentials never reach logs or views.
+    - path: "Domains/**/*.blade.php"
       instructions: |
         Check escaping of user and API data, accessibility (labels, contrast, keyboard use),
         and clear, plain UI text.
