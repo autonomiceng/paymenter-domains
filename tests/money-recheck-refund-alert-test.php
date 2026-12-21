@@ -7,7 +7,8 @@ use App\Models\{Gateway,Invoice,InvoiceTransaction};
 use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{ListNote,StaffDomainInputs};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, InvoiceMoney, PricingRule, Refunds};
+use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, InvoiceMoney, ObligationAlerts, PricingRule, Refunds};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 
@@ -57,8 +58,30 @@ same([200,false],[$record['pool'],$record['settled']],'Shared invoice retains th
 $retirement->inspect($domain->id);$retirement->inspect($domain->id);
 same(0,$alerts()->count(),'A completed shared-invoice refund raises no late-money alert');
 
+// Two cancellations on a paid invoice. The second snapshot already contains the first credit.
+$cart=commerceCart($user);$names=['recheck-one-placeholder.com','recheck-two-placeholder.com'];
+foreach($names as $name){commerceAdd($cart,$product,$name);}
+commerceCheckout($user,$cart)->assertHasNoErrors();
+$pair=Operation::whereHas('domain',fn($q)=>$q->whereIn('domain',$names))->orderBy('id')->get();
+$bill=$pair->pluck('invoice_id')->unique()->sole();
+DB::table('invoices')->where('id',$bill)->update(['status'=>'paid']);
+InvoiceTransaction::create(['invoice_id'=>$bill,'amount'=>PricingRule::decimal($pair->sum(fn($line)=>PricingRule::minor($line->amount))),'fee'=>'0.00','status'=>'succeeded']);
+foreach($pair as $line){
+    $line->update(['state'=>'held','safe_code'=>'staff_review']);
+    $refunds->refundHeld($staff,$line->id,'customer_cancelled');
+}
+same([1,2],$pair->map(fn($line)=>count($line->fresh()->policy['native_acquisition_closure']['payments']))->all(),'Only the later closure includes the earlier credit');
+ObligationAlerts::record($pair->first()->domain,'acquisition_late_money',$clock->now()->getTimestamp(),(int)$pair->first()->id,'old_sibling_credit');
+$recheckPair=static function()use($retirement,$pair):array{
+    foreach($pair as $line){$retirement->inspect($line->domain_id);}
+    return $pair->map(fn($line)=>ObligationAlerts::hasOpen((int)$line->id,['acquisition_late_money']))->all();
+};
+same([false,false],$recheckPair(),'A sibling refund on the same invoice clears stale alerts and leaves both cancellations settled');
+InvoiceTransaction::create(['invoice_id'=>$bill,'amount'=>'0.01','fee'=>'0.00','status'=>'succeeded']);
+same([true,true],$recheckPair(),'An actual new payment on the closed invoice still needs review');
+
 // Settlement also closes false rows retained by an earlier build.
-\Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::record($domain,'acquisition_late_money',$clock->now()->getTimestamp(),(int)$op->id,'synthetic_old_projection');
+ObligationAlerts::record($domain,'acquisition_late_money',$clock->now()->getTimestamp(),(int)$op->id,'synthetic_old_projection');
 $retirement->inspect($domain->id);same(0,$alerts()->count(),'A settled prefilter clears an already-open false alert');
 $pending=InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>'0.01','fee'=>'0.00','status'=>'processing']);
 $retirement->inspect($domain->id);$active=$alerts()->sole();
