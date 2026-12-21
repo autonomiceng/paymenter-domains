@@ -375,7 +375,7 @@ class Storefront
             'transfer_creation_lock' => 'This domain was registered less than '.$days[0].' days ago.'.$until,
             'transfer_previous_lock' => 'This domain was transferred less than '.$days[1].' days ago.'.$until,
             'transfer_not_registered' => 'This domain isn’t registered. Check the spelling, or register it here.',
-            'local_unavailable' => 'This domain cannot be transferred here. Contact support for help.',
+            'local_unavailable' => 'This domain can’t be transferred here.',
             'ending', TransferPrecheck::ENDING_REFUSED => TransferWay::refusal($base['tld']).' Renew at your current registrar.',
             'transfer_pending' => 'A transfer is already in progress. Wait for it to finish, then try again.',
             'transfer_redemption' => 'This domain is in redemption. Restore it at your current registrar before transferring it.',
