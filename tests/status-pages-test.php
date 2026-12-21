@@ -18,7 +18,7 @@ $day=static fn(int $days)=>$clock->now()->setTimezone(new DateTimeZone('UTC'))->
 $off=Crypt::encryptString(json_encode(['owner_auto_renew'=>false]));
 // case => [domain columns, acquisition columns, label, reason]
 $cases=[
-    'payment'=>[[],StoredWait::seed('payment'),'Unpaid','Invoice not paid'],
+    'payment'=>[[],StoredWait::seed('payment'),'Unpaid',null],
     'code'=>[[],StoredWait::seed('code'),'Action required','Auth code needed'],
     'transfer'=>[[],['state'=>'queued'],'Pending transfer',null],
     'transfer-held'=>[[],['state'=>'held','safe_code'=>'transfer_setup_review_required'],'Under review','Transfer on hold'],

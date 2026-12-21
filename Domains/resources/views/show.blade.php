@@ -20,6 +20,7 @@
     // Work that is ours (a cyan or green head) is said once, by the notice; an amber or red head keeps its reason.
     if ($pill && $notice && !in_array($pill['tone'] ?? null, ['warn', 'err'], true)) { $pill['reason'] = null; }
     $state = $pill ? \Paymenter\Extensions\Servers\Domains\Presentation\CustomerValues::labelled($pill['label'], $pill['reason'] ?? null) : null;
+    $orderPayment = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::orderPayment($domain->order);
     $authCode = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::authCode($domain, $support);
     $settings = array_values(array_filter(['flags', 'lock', 'privacy', 'auth_code_email', 'contacts', 'nameservers', 'dns', 'ds', 'srv', 'glue'], fn ($cap) => ($cap !== 'privacy' || \Paymenter\Extensions\Servers\Domains\Presentation\PrivacyVisibility::SHOWN) && (isset($domain->management[$cap]) || ($cap === 'nameservers' && $domain->syncPaused))
         // The initial notice covers Domain settings. Once read, the rows below show each setting.
@@ -45,15 +46,29 @@
 </x-domains::customer.split>
 @include('domains::partials.client-script')
 @else
-<x-domains::customer.head :title="$domain->name" :demo="$domain->demo" :test="$domain->testEnvironment" :store="$storeMode ?? false" :crumbs="[['Domains', route('domains.domains.index')], [$domain->name, null]]" :state="$state" />
+<x-domains::customer.head :title="$domain->name" :demo="$domain->demo" :test="$domain->testEnvironment" :store="$storeMode ?? false" :crumbs="[['Domains', route('domains.domains.index')], [$domain->name, null]]">
+@if ($state)
+<x-slot:state><div class="domains-row">{{ $state }}
+@if (!$domain->departureSuspected && view()->exists('components.domain-actions'))
+<x-dynamic-component component="domain-actions" :domain="$domain->name" />
+@endif
+</div></x-slot:state>
+@endif
+</x-domains::customer.head>
 @if ($domain->departureSuspected)<p class="domains-hint">Didn't move this domain? @include('domains::partials.contact-support')</p>@endif
 @include('domains::partials.notices', ['fieldKeys'=>['nameservers','contact','dns','srv','ds','glue']])
 @if ($notice)<x-domains::customer.notice :tone="$notice['tone']" :action="$notice['action']">{{ $notice['text'] }}
 @foreach ($noticeTimes as $label => $time)<span class="domains-sub" @if ($label === $readLabel) data-read-time @endif>{{ $label }} @include('domains::components.panel.fact',['fact'=>$time])</span>@endforeach
 </x-domains::customer.notice>@endif
 <x-domains::customer.split>
-{{-- Renewal leads the settings section, as in the approved customer layout. --}}
+@if ($orderPayment)
+<x-domains::customer.section id="domain-order" :title="$orderPayment['title']" :note="$orderPayment['note']">
+<x-slot:link><a class="domains-btn domains-btn--primary domains-btn--sm" href="{{ $orderPayment['url'] }}">{{ $orderPayment['label'] }}</a></x-slot:link>
+@include('domains::partials.owner-auto-renew')
+</x-domains::customer.section>
+@else
 @include('domains::partials.owner-renew')
+@endif
 @if ($settings || $authCode)
 @php
     $unreadRows = ($recordFamilies ?? null) && collect($recordFamilies['rows'] ?? [])->contains('state', 'unknown');

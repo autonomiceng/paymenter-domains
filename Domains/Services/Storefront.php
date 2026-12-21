@@ -205,8 +205,14 @@ class Storefront
         return array_replace(array_fill_keys(array_keys($names), null), $results);
     }
 
+    /** Follow a taken result with the independent transfer precheck, without repeating the registration lookup. */
+    public function transferForRegistered(string $name): array
+    {
+        return $this->prepare($name, true, false, registered: true);
+    }
+
     /** The result decided before any registrar read, or ['read' => what the availability read needs]. */
-    private function prepare(string $input, bool $transferOnly, bool $suggestion): array
+    private function prepare(string $input, bool $transferOnly, bool $suggestion, bool $registered = false): array
     {
         $name = CanonicalName::normalize($input);
         $ending = PolicyEndings::parse($name)['tld'];
@@ -224,6 +230,7 @@ class Storefront
             return isset($transferOpen[$ending])
                 ? [...$base, 'status' => 'transfer_quote', 'message' => TransferWay::QUOTE_NOTE] : $this->transferRefusal($base, 'ending');
         }
+        if ($registered) { return $this->transferResult($name, $transfer, $base, true); }
         $offers = $this->registerOffers($display);
         if (!$offers && !$transfer) { return [...$base, 'status' => 'held']; }
         if (!$offers) { return $suggestion ? [...$base, 'status' => 'held'] : $this->transferResult($name, $transfer, $base, $transferOnly); }
@@ -324,9 +331,9 @@ class Storefront
             return $transferOnly?$this->transferRefusal($base):$this->unchecked($base);
         }
         if ($r->evidence()->premium === true) { return $transferOnly ? $this->transferRefusal($base, 'premium') : [...$base, 'status' => 'premium']; }
-        // A negative registration answer needs no price classification. It grants no transfer or sale.
+        // A taken name may have no registration price class. On Transfer, require the transfer read’s own class below.
         if (!$transferOnly && $r->evidence()->available === false && $r->evidence()->premium === null) { return $base; }
-        if ($r->evidence()->premium !== false || $r->evidence()->available === null) { return $transferOnly?$this->transferRefusal($base):$this->unchecked($base,answered:true); }
+        if ($r->evidence()->available === null || ($r->evidence()->available && $r->evidence()->premium !== false)) { return $transferOnly?$this->transferRefusal($base):$this->unchecked($base,answered:true); }
         if ($r->evidence()->available) {
             if ($transferOnly) { return $this->transferRefusal($base, 'transfer_not_registered'); }
             $offers = array_filter($offers, $r->evidence()->allowsRegistrationTerm(...), ARRAY_FILTER_USE_KEY);
@@ -368,13 +375,14 @@ class Storefront
             'transfer_creation_lock' => 'This domain was registered less than '.$days[0].' days ago.'.$until,
             'transfer_previous_lock' => 'This domain was transferred less than '.$days[1].' days ago.'.$until,
             'transfer_not_registered' => 'This domain isn’t registered. Check the spelling, or register it here.',
-            'local_unavailable' => 'This domain cannot be transferred here. Contact support for help.',
+            'local_unavailable' => 'This domain can’t be transferred here.',
             'ending', TransferPrecheck::ENDING_REFUSED => TransferWay::refusal($base['tld']).' Renew at your current registrar.',
             'transfer_pending' => 'A transfer is already in progress. Wait for it to finish, then try again.',
             'transfer_redemption' => 'This domain is in redemption. Restore it at your current registrar before transferring it.',
             'transfer_pending_delete' => 'This domain is pending deletion. Contact your current registrar about recovery before transferring it.',
             'transfer_maximum_term' => 'A transfer would exceed this domain’s maximum registration term.',
             'premium', 'premium_name' => 'We don’t offer transfers for premium domains.',
+            'registrar_read_failed' => 'The registrar didn’t confirm whether this domain can transfer. Try again in a few minutes.',
             default => 'We couldn’t check this transfer right now. Try again in a few minutes.',
         };
         if ($registrarLocked && in_array($reason, ['transfer_creation_lock', 'transfer_previous_lock'], true)) { $message .= ' Unlock this domain at your current registrar before transferring it.'; }
@@ -416,6 +424,12 @@ class Storefront
             if (isset($display['register:'.$term])) { $offers[$term] = $display['register:'.$term]; }
         }
         return $offers;
+    }
+
+    /** Native cart input for a registration. Pass the cents shown at Check so admission can reject a changed quote. */
+    public static function registrationConfig(string $domain, string $quotedCents): array
+    {
+        return ['domain' => $domain, CartAdmission::QUOTED_TOTAL => $quotedCents];
     }
 
     /** Server-only resolution; links and forms never carry native identities. Cart admission rechecks independently. */

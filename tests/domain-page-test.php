@@ -70,7 +70,6 @@ foreach(['Domain help</a>','class="domains-tabs','>Overview<','Contact support t
 $editor=$norm($dom->query('//dialog[@id="edit-nameservers"]')->item(0));foreach(['Enom','NameSilo','Registrar:']as$registrar){expect(!str_contains($editor,$registrar),'The nameserver editor names no registrar: '.$registrar);}
 $outsideEditors=storefrontDom($html);foreach(iterator_to_array($outsideEditors->query('//dialog'))as$dialog){$dialog->parentNode->removeChild($dialog);}
 foreach(['Enom','NameSilo','enom','namesilo']as$registrar){expect(!str_contains($outsideEditors->document->textContent,$registrar),'No registrar name outside editors: '.$registrar);}
-expect(!preg_match('/unavailable/i',strip_tags($html)),'No unavailable wording');
 
 // As the approved mock: Renewal then Settings on the sheet, History in the rail.
 

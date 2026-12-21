@@ -211,8 +211,23 @@ final class ReceiptReturns
         foreach(ReturnOutcome::of($op,$money)->active() as [$a,$e]){
             if(ReturnOutcome::done($e)){if($e['state']==='credited'){$keys[]=$e['return_key'];}if(isset($a['gateway_key'])&&!in_array($a['transaction_id'],$original,true)&&$e['completed_minor']===$money['receipts'][$a['transaction_id']]['gross']){$ids[]=$a['transaction_id'];}}
         }
+        // A sibling on this invoice can be refunded after this closure. Match only its completed local refund.
+        // Keep earlier credits in the comparison so a change to the original snapshot still raises an alert.
+        $siblings=[];
+        foreach($money['returns'] as $owner=>$plans){
+            if($owner===(int)$op->id){continue;}
+            foreach($plans as $plan){
+                if($plan['increment']!==self::REFUND_INCREMENT||$plan['to']!=='account_credit'){continue;}
+                $key=InvoiceMoney::creditKey($owner,self::REFUND_INCREMENT,$plan['credit_id'],self::local($plan));
+                $siblings[$key]=-$plan['bridge_minor'];
+            }
+        }
         return $transactions->whereNotIn('transaction_id',$keys)->whereNotIn('id',$ids)
-            ->reject(fn($row)=>$row->is_credit_transaction&&str_starts_with($row->transaction_id??'','domains-credit:'.$op->id.':'));
+            ->reject(fn($row)=>$row->is_credit_transaction&&(
+                str_starts_with($row->transaction_id??'','domains-credit:'.$op->id.':')
+                ||($row->status===InvoiceTransactionStatus::Succeeded&&isset($siblings[$row->transaction_id])
+                    &&!in_array((int)$row->id,$original,true)&&PricingRule::minor($row->amount)===$siblings[$row->transaction_id])
+            ));
     }
     /** Inside close(): the allocations just reserved read back from the owner's current ledger by exact key and amount. */
     private static function requireLedger(Operation $op,array $l): void

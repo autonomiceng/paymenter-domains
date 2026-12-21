@@ -110,17 +110,17 @@ foreach (['/domains', '/domains/register', '/domains/pricing'] as $url) {
         same(599, count($view->getData()[$url === '/domains/register' ? 'endings' : 'rows']), 'Every offered registration remains visible');
         expect(str_contains($html, 'scaleaa'), 'Both views render the first price');
         if ($url === '/domains/pricing') { expect(str_contains($html, 'scalexa'), 'All prices includes the last catalogue row'); }
-        else { expect(str_contains($html, route('domains.domains.pricing')), 'The registration preview links to the full catalogue'); }
+        else { same(1, storefrontDom($html)->query('//form[@action="'.route('domains.domains.search').'"]//input[@name="name"]')->length, 'The registration preview accepts a full domain search'); }
     }
 }
 same($before, $reads->calls, 'All three page GETs make zero registrar calls');
 expect($failures === [], 'At most '.$catalogueQueries.' queries per page at 599 endings: '.implode(', ', $failures));
 $routed=$store;
 $count = 0; $measuring = true;
-try { $answer = $routed->check('example.scaleaa'); } finally { $measuring = false; }
+try { $answer = $routed->check('example.scalexa'); } finally { $measuring = false; }
 echo 'Routed check queries: '.$count."\n";
 expect($count <= 64, 'Routed check at 599 endings must use at most 64 queries; got '.$count);
-same(['available', '$7.80'], [$answer['status'], $answer['price']], 'Routed search retains exact selected-account retail');
+same(['available', '$7.80'], [$answer['status'], $answer['price']], 'An ending outside the preview retains exact selected-account retail');
 Cache::flush(); $before = $reads->calls; $count = 0; $measuring = true;
 try { $rows = $routed->endings(); } finally { $measuring = false; }
 echo 'Routed cold endings queries: '.$count."\n";

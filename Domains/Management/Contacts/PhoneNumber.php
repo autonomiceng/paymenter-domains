@@ -14,8 +14,8 @@ use libphonenumber\{CountryCodeToRegionCodeMap, NumberParseException, PhoneNumbe
  */
 final class PhoneNumber
 {
-    /** Every +1 length refusal: these numbers have ten digits. */
-    public const TEN_DIGITS = 'Enter a full phone number, such as 206 555 0100.';
+    public const TEN_DIGITS = 'Enter 10 digits after +1.';
+    public const TOO_MANY_DIGITS = 'Too many digits. Use 10 after +1.';
     public const DIGITS_ONLY = 'Enter one phone number using digits only, without letters or an extension.';
     /** The unmodified upstream archive beside this class, and its source folder. */
     public const LIBRARY = 'Phone/libphonenumber-for-php-lite-9.0.45.zip';
@@ -49,6 +49,11 @@ final class PhoneNumber
             }
             if ($util->isValidNumber($number)) { $valid['+'.$number->getCountryCode().'.'.$util->getNationalSignificantNumber($number)] = true; continue; }
             $reason = $util->isPossibleNumberWithReason($number); $code = (int) $number->getCountryCode();
+            // With one digit missing, the parser treats a typed 1 as part of a ten-digit national number.
+            if ($code === 1 && !$international && preg_match('/^1\d{9}$/D', PhoneNumberUtil::normalizeDigitsOnly($text))) {
+                $refusal = self::TEN_DIGITS;
+                continue;
+            }
             // A possible length with an unknown area code or prefix is a mistyped digit, not a short number.
             $refusal = $reason === ValidationResult::IS_POSSIBLE
                 ? 'Check the area code and number: this is not a valid +'.$code.' number.'
@@ -77,7 +82,7 @@ final class PhoneNumber
     private static function length(int $code, bool $tooLong): string
     {
         $util = self::util(); $region = $util->getRegionCodeForCountryCode($code);
-        if ($code === 1) { return self::TEN_DIGITS; }
+        if ($code === 1) { return $tooLong ? self::TOO_MANY_DIGITS : self::TEN_DIGITS; }
         $plan = $region === PhoneNumberUtil::REGION_CODE_FOR_NON_GEO_ENTITY ? $util->getMetadataForNonGeographicalRegion($code) : $util->getMetadataForRegion($region);
         if ($plan === null) { return 'Enter a valid country code after the +.'; }
         $counts = array_filter([...$plan->getFixedLine()->getPossibleLength(), ...$plan->getMobile()->getPossibleLength()], static fn (int $n) => $n > 0)

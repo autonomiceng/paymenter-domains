@@ -1,5 +1,7 @@
 {{-- Adapted from Enom 444f31c search + client-script; MIT, Copyright (c) 2026 Autonomic Engineering. --}}
-@if ($tile ?? false)
+@if (($replace ?? null) && $result['status'] === 'available')
+@include('domains::storefront.replacement')
+@elseif ($tile ?? false)
 @include('domains::storefront.result-tile')
 @else
 @php
@@ -35,8 +37,8 @@
         @endif
     </div>
     <div class="domains-result__status"><span class="{{ $statusClass }}">{{ $label }}</span></div>
-    @if ($registration && ($orderable || ($current && isset($result['price']))))
-        @include('domains::storefront.registration-terms')
+    @if ($orderable || ($current && isset($result['price'])))
+        @include('domains::storefront.result-terms')
     @else
         <div class="domains-result__price">{{ $state === 'premium' ? 'Not sold here' : '' }}</div>
     @endif
@@ -49,21 +51,16 @@
                 <input type="hidden" name="action" value="{{ $state === 'available' ? 'register' : 'transfer' }}">
                 @if (count($choices) <= 1)<input type="hidden" name="term" value="{{ $result['term'] }}">@endif
                 @if ($state === 'available')<input type="hidden" name="quoted_total" value="{{ $result['facts']->totals[$result['term']] }}">@endif
-                @if (!$registration)
-                    @include('domains::storefront.transfer-terms')
-                @endif
                 @if ($replace)
-                    <button type="submit" class="domains-btn domains-btn--secondary" aria-label="Use {{ $result['domain'] }}{{ $replace['name'] ? ' instead of '.$replace['name'] : '' }}">Use this domain</button>
+                    <button type="submit" class="domains-btn domains-btn--secondary" aria-label="Transfer {{ $result['domain'] }} instead of {{ $replace['name'] ?? 'the current domain' }}">Transfer</button>
                 @elseif ($state === 'transferable')
-                    <button type="submit" class="domains-btn domains-btn--secondary" aria-label="Transfer {{ $result['domain'] }} to us">Transfer</button>
+                    <button type="submit" class="domains-btn domains-btn--{{ $registration ? 'secondary' : 'primary' }}" aria-label="Transfer {{ $result['domain'] }} to us">Transfer</button>
                 @elseif ($instead)
                     <button type="submit" class="domains-btn domains-btn--secondary">Add {{ $result['domain'] }} instead</button>
                 @else
                     <button type="submit" class="domains-btn domains-btn--secondary" data-register-order aria-label="Add to cart, {{ $result['domain'] }}">Add to cart</button>
                 @endif
             </form>
-        @elseif (!$registration && $current && isset($result['price']))
-            @include('domains::storefront.transfer-terms')
         @elseif ($state === 'transfer_quote')
             @include('domains::storefront.transfer-support', ['class' => 'domains-a domains-a--alone domains-tap'])
         @elseif ($state === 'in_account')
@@ -75,6 +72,6 @@
         @endif
     </div>
     <p class="domains-result__note domains-small domains-muted">{{ $result['message'] ?? '' }}@if ($result['register'] ?? false) <a class="domains-a" href="{{ route('domains.domains.search', ['name' => $result['domain']]) }}">Register this domain</a>@endif@if ($state === 'taken' && ($result['transferEnding'] ?? false)) Own it? <a class="domains-a" href="{{ route('domains.domains.transfer', ['name' => $result['sld'], 'tld' => $result['tld']]) }}">Transfer it here</a>@endif
-        @if ($result['support'] ?? false)@php($support = \Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl())@if ($support) <a class="domains-a" href="{{ $support }}">Contact support</a>@endif @endif</p>
+@if ($result['support'] ?? false)@php($support = \Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl())@if ($support) <a class="domains-a" href="{{ $support }}">Contact support</a>@endif @endif</p>
 </li>
 @endif

@@ -102,13 +102,14 @@ Availability collections normalize to lists and must cover exactly the requested
 missing premium evidence is explicit null, never ordinary-name proof. On 2026-10-18, the
 [registration availability reference](https://www.namesilo.com/api-reference/pages?uid=domains/check-register-availability)
 showed list rows for `available`, and direct domain-string objects for `unavailable`/`invalid`.
-OTE additionally returned `available:{domain:{domain,price,premium,duration,renew}}` for one requested
-name. Normalize only that exact wrapper, only for single-name registration checks, into one row.
+For one requested name, OTE also returned a single row under `available.domain` for registration
+and transfer. The transfer row carried domain, price, premium and renew. Registration also carried
+duration. Normalize only that exact wrapper for one requested name into one row.
 Correlate every row by exact lowercase name; do not trim or infer identity. In a multi-name registration check, a
 missing row or one with a malformed price or premium leaves only that name unknown; an unrequested or repeated name
 makes the whole reply unknown. A one-name reply stays all or nothing. The existing row
 price/premium validation, optional duration projection and missing-premium unknown eligibility stay
-identical. No nested-wrapper support is inferred for transfer checks or the unavailable/invalid siblings.
+identical. Reject nested wrappers for unavailable and invalid answers.
 Monetary JSON lexemes are preserved before float conversion. Grouping was observed only in balance and catalogue amounts. Financial amounts accept plain digits or strictly grouped thousands
 with a nonzero first group and exactly two fractional digits when commas are present. Ungrouped
 financial amounts allow at most two fractional digits. Normalize grouping away and pad to two decimals. Availability

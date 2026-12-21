@@ -16,9 +16,9 @@ $domain = new OwnedDomain('example.com', 'Active', 'ok', '2027-10-01', 'On', '$1
     ['show' => '/domains/1'], [], ['contacts' => false, 'required' => false], [], [], false);
 $registration = storefrontData();
 $registration['endings'][] = [...$registration['endings'][0], 'tld' => 'test'];
-// The typed name fails once, then offers 1 or 3 years; one suggestion is available, one taken and one never answers.
+// The typed name fails once, then offers 1 to 3 years; one suggestion is available, one taken and one never answers.
 $typed = [...$registration['results'][0], 'domain' => 'example.net', 'sld' => 'example', 'tld' => 'net',
-    'term' => 1, 'facts' => storefrontTermFacts([1 => '12.00', 3 => '40.00'])];
+    'term' => 1, 'facts' => storefrontTermFacts([1 => '12.00', 2 => '26.00', 3 => '40.00'])];
 $suggested = [
     [...$typed, 'domain' => 'example.org', 'tld' => 'org', 'facts' => storefrontTermFacts([1 => '12.00'])],
     [...$typed, 'domain' => 'example.example', 'tld' => 'example', 'status' => 'taken'],
@@ -35,6 +35,17 @@ foreach (['com', 'test'] as $ending) {
     $answers[$offer['domain']] = view('domains::partials.result', ['result' => $offer])->render();
     $answers['tile:'.$offer['domain']] = ['status' => 'available', 'html' => view('domains::partials.result', ['result' => $offer, 'tile' => true])->render()];
 }
+$replace = ['name' => 'example.com', 'id' => 41, 'term' => 1, 'price' => '$10.99', 'compare' => 1099,
+    'facts' => storefrontTermFacts([1 => '10.99'])];
+$offers = [[...$typed, 'facts' => storefrontTermFacts([1 => '1.99', 2 => '12.98', 3 => '23.97'])], $suggested[0]];
+$replacement = [...$registration, 'replace' => $replace, 'results' => array_slice($registration['results'], 0, 2)];
+writeRenderArtifact($out.'/replace.html', view('domains::search', $replacement)->render());
+foreach ($offers as $index => $offer) {
+    $answers['replace:'.$offer['domain']] = view('domains::partials.result', ['replace' => $replace, 'result' => $offer, 'tile' => $index > 0])->render();
+}
+$transfer = storefrontData();
+$checked = [...$transfer['results'][1], 'domain' => 'example.com', 'sld' => 'example', 'transferPage' => true, 'price' => '$11.00'];
+$answers['transfer:example.com'] = ['status' => $checked['status'], 'html' => view('domains::partials.result', ['result' => $checked])->render()];
 writeRenderArtifact($out.'/registration-results.json', json_encode($answers, JSON_THROW_ON_ERROR));
 $cases = [
     'partials.client-script' => [],
@@ -42,7 +53,7 @@ $cases = [
     'show' => ['domain' => $domain, 'keys' => []],
     'setup' => ['domain' => $domain],
     'search' => $registration,
-    'transfer' => storefrontData(),
+    'transfer' => [...$transfer, 'sld' => 'example', 'results' => [[...$checked, 'status' => 'idle']]],
     'pricing' => ['rows' => storefrontData()['endings'], 'guest' => true, 'testEnvironment' => false],
 ];
 $recordManagement=[];

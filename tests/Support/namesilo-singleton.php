@@ -35,7 +35,14 @@ same(SingletonOutcome::Unknown, $singleton($wrap(new stdClass))->outcome, 'Singl
 same(SingletonOutcome::Unknown, $singleton(['available' => new stdClass])->outcome, 'Empty available object unknown');
 same(SingletonOutcome::Unknown, $singleton($wrap($singletonRow) + ['unavailable' => [['domain' => 'example.com']]])->outcome, 'Singleton duplicate correlation unknown');
 same(SingletonOutcome::Unknown, $singleton(['available' => ['domain' => $singletonRow, 'extra' => true]])->outcome, 'Singleton extra wrapper keys unknown');
-same(SingletonOutcome::Unknown, $singleton($wrap($singletonRow), ['example.com'], true)->outcome, 'Transfer nested wrapper remains unknown');
+$transferRow = $singletonRow;
+unset($transferRow['duration']);
+$transfer = $singleton($wrap($transferRow), ['example.com'], true);
+same(SingletonOutcome::Success, $transfer->outcome, 'A single transfer may wrap its matching offer under available.domain');
+same([['domain' => 'example.com', 'price' => '8.95', 'premium' => false]], $transfer->value('available'), 'Transfer retains its own price and class');
+unset($transferRow['premium']);
+same(null, $singleton($wrap($transferRow), ['example.com'], true)->value('available')[0]['premium'], 'Missing transfer premium stays unknown');
+same(SingletonOutcome::Unknown, $singleton($wrap($transferRow), ['example.net'], true)->outcome, 'Another name cannot authorize the requested transfer');
 foreach (['unavailable', 'invalid'] as $sibling) {
     same(SingletonOutcome::Success, $singleton([$sibling => ['domain' => 'example.com']])->outcome, 'Documented direct sibling retained');
     same(SingletonOutcome::Unknown, $singleton([$sibling => ['domain' => $singletonRow]])->outcome, 'Undocumented nested sibling unknown');

@@ -6,7 +6,8 @@ namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\RateLimiter;
-use App\Models\Product;
+use App\Classes\Cart;
+use Paymenter\Extensions\Servers\Domains\Presentation\TermChoice;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
@@ -20,6 +21,23 @@ final class StorefrontController extends Controller
 
     private function lines(): CartLines { return $this->cartLines ?? app(CartLines::class); }
 
+    /** Only compare unadjusted, like-for-like quotes. Coupon eligibility can change with the product. */
+    private function replacement(mixed $id): ?array
+    {
+        $line = $this->lines()->find($id);
+        if (!$line) { return null; }
+        $cart = Cart::get();
+        $item = $cart->items->firstWhere('id', $line['id']);
+        $facts = $this->storefront->termFacts($item->product)['facts'];
+        $total = $facts?->totals[$line['term']] ?? null;
+        if ($total === null) { return $line; }
+        // Both sides use catalogue prices. Show a change to today's charge only for an unadjusted cart.
+        $price = MoneyDisplay::charge($total, $facts->currency);
+        $compare = !$cart->coupon_id && $facts->currency === $cart->currency_code
+            && $price === TermChoice::cartTotal($item, $item->plan);
+        return $line + ['facts' => $facts, 'price' => $price, 'compare' => $compare ? $total : null];
+    }
+
     public function search(Request $request)
     {
         $allEndings = $this->storefront->endings();
@@ -30,6 +48,7 @@ final class StorefrontController extends Controller
         $first = SuggestedEndings::first($names);
         $preferred = in_array($chosen, $names, true) ? $chosen : $first;
         $parsed = $raw === '' ? ['sld' => null, 'ending' => null, 'error' => null] : self::parseName($raw, $names);
+        $replace = $this->replacement($request->query('replace'));
         $term = TermSupport::parse($request->query('term'));
         $notice = null;
         if ($parsed['ending'] !== null) {
@@ -46,7 +65,7 @@ final class StorefrontController extends Controller
         if ($sld !== null && $error === null && $preferred !== null) {
             foreach (SuggestedEndings::checks($names, $preferred) as $ending) {
                 $results[] = ['domain' => $sld.'.'.$ending, 'sld' => $sld, 'tld' => $ending, 'status' => 'idle',
-                    'term' => $ending === $parsed['ending'] ? $term : null,
+                    'term' => $replace || $ending === $parsed['ending'] ? $term : null,
                     'testEnvironment' => collect($endings)->firstWhere('tld', $ending)['testEnvironment']];
             }
         }
@@ -54,7 +73,7 @@ final class StorefrontController extends Controller
         $query = $sld === null ? $raw : ($preferred === $first ? $sld : $sld.'.'.$preferred);
         return view('domains::search', ['endings' => $endings, 'transfersOffered' => $transfersOffered, 'name' => $raw, 'query' => $query, 'preferred' => $preferred,
             'sld' => $sld, 'error' => $error, 'notice' => $notice, 'results' => $results,
-            'replace' => $this->lines()->find($request->query('replace')), 'guest' => !$request->user(), 'testEnvironment' => $this->storefront->testMode(), 'checkKey' => FormKeys::issue($request, 'search')]);
+            'replace' => $replace, 'replacementTerm' => $term ?? ($replace['term'] ?? null), 'guest' => !$request->user(), 'testEnvironment' => $this->storefront->testMode(), 'checkKey' => FormKeys::issue($request, 'search')]);
     }
 
     public function searchAlias(Request $request)
@@ -79,7 +98,7 @@ final class StorefrontController extends Controller
         }
         if (!is_int($admitted = $this->limit($request, count($rows)))) { return $admitted; }
         $transfer = $request->input('mode') === 'transfer';
-        $replace = $this->lines()->find($request->input('replace'));
+        $replace = $this->replacement($request->input('replace'));
         // A replace page whose line left the cart (removed in another tab) stays in replace mode: order() refuses it
         // with a notice instead of quietly adding a second name.
         if (!$replace && is_string($stale = $request->input('replace')) && preg_match('/^[1-9][0-9]{0,18}$/D', $stale)) {
@@ -110,13 +129,8 @@ final class StorefrontController extends Controller
     {
         $result = self::row($name, 'in_cart', $transfer);
         // On the replace page the line's own name shows what it costs now, so it reads beside the other names.
-        if (($replace['name'] ?? null) === $name && ($product = Product::find($replace['product_id']))) {
-            $facts = $this->storefront->termFacts($product)['facts'];
-            $term = $replace['term'];
-            if (isset($facts->totals[$term])) {
-                $result += ['facts' => $facts, 'price' => MoneyDisplay::charge($facts->totals[$term]),
-                    'renew' => MoneyDisplay::charge($facts->renewal), 'term' => $term, 'action' => $replace['action']];
-            }
+        if (($replace['name'] ?? null) === $name && isset($replace['price'])) {
+            $result += ['facts' => $replace['facts'], 'price' => $replace['price'], 'term' => $replace['term'], 'action' => $replace['action']];
         }
         return ['status' => 'in_cart', 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'replace' => $replace, 'tile' => $tile, 'testEnvironment' => $mode])->render()];
     }
@@ -184,7 +198,7 @@ final class StorefrontController extends Controller
             if (!in_array($action, ['register', 'transfer'], true) || $term === null) { throw new \DomainException; }
             $this->add($name, $action, $term, $replace['id'] ?? null, $request->input('quoted_total', ''));
         } catch (\App\Exceptions\DisplayException $e) {
-            return $this->refused($request, $input, $e->getMessage(), $e->getMessage() === CartAdmission::QUOTE_CHANGED ? $term : null);
+            return $this->refused($request, $input, $e->getMessage());
         } catch (\Throwable $e) {
             $key = CartHandoffFailure::key($e);
             \Illuminate\Support\Facades\Log::warning('Domains cart handoff failed.',CartHandoffFailure::context($e,'cart_handoff'));
@@ -194,12 +208,13 @@ final class StorefrontController extends Controller
         return redirect()->route('cart');
     }
 
-    /** A refused replacement stays in replace mode with the line's term, so a retry cannot add a second name. */
-    private function refused(Request $request, string $input, string $notice, ?int $term = null)
+    /** Recheck the chosen replacement term, which may differ from the unchanged cart line. */
+    private function refused(Request $request, string $input, string $notice)
     {
         $replace = $this->lines()->find($request->input('replace'));
+        $term = $replace || $notice === CartAdmission::QUOTE_CHANGED ? TermSupport::parse($request->input('term')) : null;
         return redirect()->route('domains.domains.search', ['name' => $input, ...array_filter(['replace' => $replace['id'] ?? null, 'term' => $term])])
-            ->with('domains_notice', $notice);
+            ->with('domains_notice', $notice)->with('domains_refused', true);
     }
 
     /** A replaced line keeps its cart line id: native Cart updates it in place and admission re-checks it. */
@@ -212,8 +227,9 @@ final class StorefrontController extends Controller
         if($cart->exists && $cart->user_id!==null && (int)$cart->user_id!==(int)\Illuminate\Support\Facades\Auth::id()){
             request()->cookies->remove('cart');
         }
-        $config = ['domain' => $name];
-        if ($action === 'register') { $config[CartAdmission::QUOTED_TOTAL] = $quotedTotal ?? ''; }
+        $config = $action === 'register'
+            ? Storefront::registrationConfig($name, is_string($quotedTotal) ? $quotedTotal : '')
+            : ['domain' => $name];
         return \App\Classes\Cart::add($offer['product'], $offer['plan'], [], $config, 1, $replace);
     }
 
@@ -262,7 +278,7 @@ final class StorefrontController extends Controller
             return ['sld' => null, 'ending' => null, 'error' => 'Use only letters a–z, numbers and hyphens, without a hyphen at the start or end.'];
         }
         if ($ending !== null && !preg_match('/\A[a-z0-9]+(?:\.[a-z0-9]+)*\z/', $ending)) {
-            return ['sld' => $sld, 'ending' => null, 'error' => 'Check the TLD after the dot, for example '.$sld.'.com.'];
+            return ['sld' => $sld, 'ending' => null, 'error' => 'Enter a domain like '.$sld.'.com.'];
         }
 
         return ['sld' => $sld, 'ending' => $ending, 'error' => null];

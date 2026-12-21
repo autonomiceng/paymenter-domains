@@ -10,8 +10,9 @@ use Illuminate\Support\Facades\{DB, RateLimiter};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Edit, Intent, Query};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
+use Paymenter\Extensions\Servers\Domains\Presentation\TermChoice;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\StorefrontController;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CartAdmission, CartLines, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CartAdmission, CartLines, PricingRule, Storefront};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 require dirname(__DIR__).'/Domains/routes/web.php';
 extract(commerceFixture(true)); $clock ??= new FakeClock($now); app()->instance(Clock::class, $clock);
@@ -58,8 +59,14 @@ $refresh = static function ($response) use ($controller, $request, $check): DOMX
 };
 $first = placeholderComFixtureName('first-placeholder.com'); $second = placeholderComFixtureName('second-placeholder.com');
 $oldTotal = $quote(3);
+same(['domain' => $first, CartAdmission::QUOTED_TOTAL => $oldTotal], Storefront::registrationConfig($first, $oldTotal),
+    'A host checkout passes the same domain and checked cents to native cart admission');
 $publish('50.00');
 $calls = $reads->calls;
+$order($first, '3', ['quoted_total' => (int) $quote(3)]);
+same([0, $calls, CartAdmission::QUOTE_CHANGED], [$cart->items()->count(), $reads->calls, $session->get('domains_notice')],
+    'A non-string quote is refused even if it contains the current number of cents');
+same(true, $session->get('domains_refused'), 'A refused cart change must announce an error.');
 $stale = $order($first, '3', ['quoted_total' => $oldTotal]);
 same(0, $cart->items()->count(), 'Publishing a new price before Add leaves the cart intact');
 same($calls, $reads->calls, 'A stale Add stops before checking the registrar');
@@ -94,9 +101,28 @@ same($store->offer('com', 'register', 3)['price'], \Paymenter\Extensions\Servers
 expect($three['firstYear'] !== null && $three['firstYear'] !== $three['laterYears'], 'A first year priced apart from renewal is split');
 same($three['total'], $three['firstYear'] + 2 * $three['laterYears'], 'The split adds up to the offered total');
 same([4, $facts->renewal], [$three['renewsFrom'], $three['laterYears']], 'Renewals start in year 4 at the yearly renewal price');
-$renewal = $refreshed->evaluate('string(//*[@data-register-renewal])');
-preg_match_all('/\$[0-9]+\.[0-9]{2}/', $renewal, $amounts);
-same(['$9.00', '$12.00'], $amounts[0], 'The quote shows the first year and the annual rate once each');
+same(null, $facts->registrationSaving(), 'One and three years alone do not establish the second-year price');
+// Insert a synthetic two-year plan in the picker only. No database change or new term sold.
+$two = $facts->plans[3]->replicate();
+$two->billing_period = 2;
+$twoPrice = $facts->plans[3]->prices->firstWhere('currency_code', 'USD')->replicate();
+$twoPrice->price = '21.00';
+$two->setRelation('prices', collect([$twoPrice]));
+$plans = $facts->plans + [2 => $two];
+same('$21.00', TermChoice::cartTotal($line, $two), 'The cart prices the new term on the same domain');
+same(300, TermChoice::cartSaving($line, $plans), 'The cart uses the same registration calculation on its selectable totals');
+$discounted = (clone $line)->setRelation('cart', (clone $cart)->forceFill(['coupon_id' => 1]));
+same(null, TermChoice::cartSaving($discounted, $plans), 'Coupon savings stay separate from registration comparisons');
+$promotion = storefrontTermFacts([1 => '1.99', 2 => '12.98', 3 => '23.97'], '19.99');
+same(900, $promotion->registrationSaving(), 'The same registration saving applies once, independent of the renewal rate');
+foreach ([
+    [1 => '1.99'],
+    [1 => '1.99', 2 => '12.98', 3 => '24.01'],
+    [1 => '10.99', 2 => '21.98'],
+    [1 => '17.99', 2 => '21.98', 3 => '32.97'],
+] as $totals) {
+    same(null, storefrontTermFacts($totals)->registrationSaving(), 'Only a lower first year with consistent quotes has a saving');
+}
 $sent = json_decode(json_encode($facts, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
 same(['USD', [1, 3]], [$sent['currency'], array_column($sent['terms'], 'years')], 'The projection exposes the currency and only the years on sale');
 same($three, $sent['terms'][1], 'The term total and its split are exposed as integers');
@@ -107,6 +133,18 @@ $pricing = $controller->pricing($request('/domains/pricing', method: 'GET'))->ge
 same([1, 3], collect($pricing)->firstWhere('tld', 'com')['terms'], 'The price list offers the same years');
 same([1, 3], $store->checkoutPlans($line->product)->map(static fn ($plan) => (int) $plan->billing_period)->all(), 'A cart line offers the same years');
 
+// The replacement list compares catalogue prices even when the cart applies sales tax.
+$taxConfig = ['settings.tax_enabled'=>config('settings.tax_enabled'), 'settings.tax_type'=>config('settings.tax_type')];
+$rate = App\Models\TaxRate::create(['name'=>'Sales tax', 'rate'=>8.25, 'country'=>'all']);
+config(['settings.tax_enabled'=>true, 'settings.tax_type'=>'exclusive']);
+Illuminate\Support\Once::flush();
+$adjusted = $controller->search($request('/domains/register', ['name'=>$second, 'replace'=>(string)$line->id], 'GET'))->getData()['replace'];
+same('$35.72', TermChoice::cartTotal($line->fresh(), $line->plan), 'The cart includes the tax on the current term');
+same(['$33.00', null], [$adjusted['price'], $adjusted['compare']], 'The current domain uses the same base as the other offers without claiming an amount due today');
+config($taxConfig);
+$rate->delete();
+Illuminate\Support\Once::flush();
+
 // Change keeps the original cart line identifiable even after searching for another name.
 foreach ([$first, $second] as $name) {
     $html = $controller->search($request('/domains/register', ['name' => $name, 'replace' => (string) $line->id], 'GET'))->render();
@@ -114,7 +152,10 @@ foreach ([$first, $second] as $name) {
     same(1, substr_count($dom->evaluate('string(//body)'), $first), 'The replacement names the current line once');
     same(1, $dom->query('//*[@data-domains-replacing]//a[@href="'.route('cart').'"]')->length, 'One link returns to the cart');
     same(1, $dom->query('//form[@role="search"]//input[@type="hidden"][@name="replace"][@value="'.$line->id.'"]')->length, 'A new search stays in replace mode');
-    same((string) $line->id, $dom->query('//*[@data-domains-results]')->item(0)?->getAttribute('data-replace'), 'Checks carry the line being replaced');
+    same(0, $dom->query('//li[@data-domain="'.$first.'"]')->length, 'The current name is never offered back as a replacement');
+    if ($name === $second) {
+        same((string) $line->id, $dom->query('//*[@data-domains-results]')->item(0)?->getAttribute('data-replace'), 'Checks carry the line being replaced');
+    }
 }
 foreach (['999999', 'x', ''] as $bogus) {
     $html = $controller->search($request('/domains/register', ['name' => $first, 'replace' => $bogus], 'GET'))->render();
@@ -123,7 +164,7 @@ foreach (['999999', 'x', ''] as $bogus) {
 
 // In replace mode an available name offers to take the line's place, on the line's term.
 $dom = storefrontDom($check($second, ['replace' => (string) $line->id])->getData(true)['html']);
-same(1, $dom->query('//form//button[@aria-label="Use '.$second.' instead of '.$first.'"]')->length, 'Replace mode offers to use the name instead of the line');
+same(1, $dom->query('//form//button[@aria-label="Replace '.$first.' with '.$second.'"]')->length, 'Replace mode offers to use the name instead of the line');
 same(1, $dom->query('//form//input[@type="hidden"][@name="replace"][@value="'.$line->id.'"]')->length, 'The form names the line');
 same('3', $dom->query('//form//input[@name="term"]')->item(0)?->getAttribute('value'), 'The line keeps its 3-year term');
 $nativePrice = $line->plan->prices()->where('currency_code', 'USD')->sole();
@@ -152,24 +193,28 @@ $hosting = commerceHosting();
 $other = $cart->items()->create(['product_id' => $hosting->id, 'plan_id' => $hosting->plans()->firstOrFail()->id, 'quantity' => 1, 'config_options' => [], 'checkout_config' => []]);
 $otherBefore = $other->fresh()->getRawOriginal();
 
-// A refused replacement stays in replace mode with the line's term, so the retry below cannot add a second name.
-$search = route('domains.domains.search', ['name' => $second, 'replace' => $line->id]);
+// Change from three years to one. Every refusal must preserve both the target and the chosen term for a retry.
+$search = route('domains.domains.search', ['name' => $second, 'replace' => $line->id, 'term' => 1]);
 $reads->available = false;
-same($search, $order($second, '3', ['replace' => (string) $line->id])->getTargetUrl(), 'A refused name stays in replace mode');
+same($search, $order($second, '1', ['replace' => (string) $line->id])->getTargetUrl(), 'A refused name stays in replace mode');
 $reads->available = true;
-$handoff = $request('/domains/order', ['domain' => $second, 'action' => 'register', 'term' => '3', 'quoted_total' => $quote(3), 'replace' => (string) $line->id, '_request_key' => FormKeys::issue($request('/domains/order'), 'order:'.$second)]);
+$handoff = $request('/domains/order', ['domain' => $second, 'action' => 'register', 'term' => '1', 'quoted_total' => $quote(1), 'replace' => (string) $line->id, '_request_key' => FormKeys::issue($request('/domains/order'), 'order:'.$second)]);
 foreach (range(1, 10) as $hit) { RateLimiter::hit('cart-add:user:'.$user->id, 60); }
 same($search, $controller->order($handoff)->getTargetUrl(), 'A refused cart handoff stays in replace mode');
 RateLimiter::clear('cart-add:user:'.$user->id);
-$handoff = $request('/domains/order', ['domain' => $second, 'action' => 'register', 'term' => '3', 'replace' => (string) $line->id, '_request_key' => FormKeys::issue($request('/domains/order'), 'order:'.$second)]);
+$handoff = $request('/domains/order', ['domain' => $second, 'action' => 'register', 'term' => '1', 'replace' => (string) $line->id, '_request_key' => FormKeys::issue($request('/domains/order'), 'order:'.$second)]);
 RateLimiter::increment('domains.search.user:'.$user->id, 60, 70);
-same($search, $controller->order($handoff)->getTargetUrl(), 'A rate-limited order stays in replace mode');
+$limited = $controller->order($handoff);
+same($search, $limited->getTargetUrl(), 'A rate-limited order retains the chosen term');
 RateLimiter::clear('domains.search.user:'.$user->id);
 $intact = $line->fresh();
 same([$first, 3], [$intact->checkout_config['domain'], (int) $intact->plan->billing_period], 'Refusals leave the line as it was');
 
 // Picking it swaps the line in place after the failed-check backoff.
 Illuminate\Support\Carbon::setTestNow(Illuminate\Support\Carbon::now()->addSeconds(11));
+$retry = $fields($refresh($limited));
+same([(string) $line->id, '1', $quote(1)], [$retry['replace'], $retry['term'], $retry['quoted_total']],
+    'The retry submits one year at its new quote even though the original registration still holds three years');
 $dom = storefrontDom($check($second, ['replace' => (string) $line->id])->getData(true)['html']);
 $publish('70.00');
 $calls = $reads->calls;

@@ -33,6 +33,8 @@ $req = static function (array $input = [], string $method = 'POST', ?App\Models\
 // Registration choices exclude transfer-only offers, including a forged selected ending.
 Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->update(['register_enabled'=>false]);
 Illuminate\Support\Facades\Cache::flush();
+$invalidName = $controller->search($req(['name'=>'example..name'], 'GET'))->getData();
+expect(str_contains($invalidName['error'] ?? '', 'example.com'), 'Suggest a corrected domain using the original label.');
 $transferOnly = $controller->search($req(['name'=>'example.com','tld'=>'com'], 'GET'));
 same([], $transferOnly->getData()['endings'], 'Transfer-only endings are not registration choices');
 same([], $transferOnly->getData()['results'], 'Transfer-only endings get no registration search result');
@@ -182,7 +184,7 @@ $transferController = new StorefrontController(activeFixtureStorefront($offers, 
 App\Models\Server::findOrFail($tlds[0]->server_id)->settings()->create(['key' => 'domains_transfer_endings', 'value' => 'com']);
 $transfer = $transferController->check($req(['domain' => 'transfer-placeholder.com', '_request_key' => $key]))->getData(true);
 same('transferable', $transfer['status'], 'Controller requires independent ordinary transfer proof');
-expect(str_contains($transfer['html'],'$10.40 / year'),'Transfer result renders the admitted annual renewal price');
+expect(str_contains($transfer['html'], $store->offer('com', 'transfer', 1)['price']), 'Transfer result renders the admitted transfer price');
 same(2, $transferState->calls, 'One register plus one transfer synthetic read');
 expect(str_contains($transfer['html'], 'value="transfer"'), 'Verified transfer action offered');
 $transferState->fail = true;

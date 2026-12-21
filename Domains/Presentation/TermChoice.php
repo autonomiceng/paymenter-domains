@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Presentation;
 
 use App\Models\CartItem;
 use App\Models\Plan;
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Services\ComplimentaryAccounts};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Services\ComplimentaryAccounts, Services\PricingRule};
 
 /**
  * One domain term choice, worded the same wherever a term is picked: search results (register), the cart line
@@ -27,15 +27,29 @@ final class TermChoice
     /** A cart line's total on another term, priced like the line itself (tax and coupon included); complimentary pays $0.00. */
     public static function cartTotal(CartItem $item, Plan $plan): string
     {
-        if (ComplimentaryAccounts::authorization((int) auth()->id())) {
-            return MoneyDisplay::charge(0);
+        return MoneyDisplay::charge(self::cartCents($item, $plan));
+    }
+
+    /** A fixed coupon could make an ordinary registration look introductory. It has its own discount line. */
+    public static function cartSaving(CartItem $item, iterable $plans): ?int
+    {
+        if ($item->cart?->coupon_id) { return null; }
+        $totals = [];
+        foreach ($plans as $plan) {
+            $totals[(int) $plan->billing_period] = self::cartCents($item, $plan);
         }
+        return TermFacts::savingForTotals($totals);
+    }
+
+    private static function cartCents(CartItem $item, Plan $plan): int
+    {
+        if (ComplimentaryAccounts::authorization((int) auth()->id())) { return 0; }
         $probe = $item;
         if ($plan->id !== $item->plan_id) {
             $probe = $item->replicate();
             $probe->plan_id = $plan->id;
             $probe->setRelation('plan', $plan);
         }
-        return MoneyDisplay::charge((string) ($probe->price->total * $item->quantity));
+        return PricingRule::minor(number_format($probe->price->total * $item->quantity, 2, '.', ''));
     }
 }

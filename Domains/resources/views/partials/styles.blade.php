@@ -225,16 +225,12 @@
 .domains .domains-order-contact [x-cloak] { display: none !important; }
 .domains .domains-order-contact .domains-panel__h { font-family: var(--font-display, inherit); line-height: 1.5rem; word-spacing: .1em; }
 .domains .domains-contact-body { padding: 0 1.5rem 1rem; }
-.domains .domains-contact-body > p { margin-bottom: 1rem; }
 .domains .domains-order-contact [data-us] { border-top: 1px solid var(--e-line); }
 .domains [data-us] :is(.domains-label, .domains-input) { font-size: .84375rem; line-height: 1.1875rem; }
 .domains [data-us] select.domains-input { padding-inline: .5rem 1.75rem; background-position: right .25rem center; }
-.domains .domains-contact-summary, .domains .domains-contact-actions { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+.domains .domains-contact-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.domains .domains-contact-head button { flex: none; font-family: var(--font-sans, inherit); font-weight: 500; }
 .domains .domains-contact-summary address { display: grid; font-style: normal; overflow-wrap: anywhere; }
-.domains .domains-contact-summary button { flex: none; font-weight: 500; }
-@media (pointer: fine) and (min-width: 640px) { .domains .domains-contact-summary button { min-height: 1.5rem; } }
-.domains .domains-contact-actions { justify-content: flex-end; margin-top: 1rem; }
-@media (max-width: 639px) { .domains .domains-contact-actions .domains-btn { min-height: 2.75rem; } }
 .domains .domains-fields { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .domains .domains-fields .domains-span { grid-column: 1 / -1; }
 .domains .domains-contact-edit { min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -290,14 +286,13 @@
     .domains .domains-list td[data-label] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: .5rem; }
     .domains .domains-list td[data-label]::before { grid-column: 1; grid-row: 1 / span 2; }
     .domains .domains-list td[data-label] > * { grid-column: 2; min-width: 0; text-align: right; }
-    .domains .domains-list td[data-label] > .domains-status { justify-self: end; }
+    .domains .domains-list td[data-label] > :is(.domains-status, .domains-btn) { justify-self: end; }
     .domains .domains-list td[data-label] > .domains-panel-val { justify-items: end; }
     .domains .domains-list td[data-label]:not(:has(*)) { display: none; }
 }
 
 /* Search */
 .domains .domains-acquire-tabs { margin: 1.25rem 0 1.5rem; }
-.domains .domains-term-rows .domains-term-select { width: auto; max-width: 100%; }
 .domains .domains-searchbar { display: flex; align-items: stretch; gap: .25rem; padding: .25rem; border: 1px solid hsl(var(--color-control, var(--color-neutral))); border-radius: .5rem;
     transition: border-color .15s; }
 .domains .domains-searchbar:focus-within { border-color: var(--e-accent); }
@@ -357,7 +352,7 @@
     .domains .domains-result__price:empty { display: none; }
     .domains .domains-result__action { width: 7.5rem; grid-column: 2; grid-row: 2 / span 2; align-self: center; min-width: 7.5rem; }
     /* Without a price the note moves up into row 3, so no empty track is left. */
-    .domains .domains-result:has(> .domains-result__price:empty):not(:has(.domains-term-rows)) .domains-result__action { grid-row: 2; }
+    .domains .domains-replacements .domains-result:has(> .domains-result__price:empty) .domains-result__action { grid-row: 2; }
 }
 
 /* Price list */
@@ -483,8 +478,9 @@
 .domains .domains-row-link::after { content:""; position:absolute; inset:0; }
 .domains .domains-row-link:focus-visible { outline:none; }
 .domains .domains-linkrow:is(:hover, :focus-within) td { background: color-mix(in srgb, var(--e-accent) 10%, transparent); }
-.domains .domains-linkrow .domains-missing__fix, .domains .domains-linkrow .domains-missing__pay { position:relative; z-index:1; }
-.domains .domains-list .domains-missing__pay { display:flex; width:fit-content; margin-top:.375rem; }
+/* Keep cell actions above the stretched domain link. */
+.domains .domains-linkrow :is(.domains-missing__fix, .domains-btn, .domains-a) { position:relative; z-index:1; }
+.domains .domains-list .domains-btn { display:flex; width:fit-content; margin-top:.375rem; }
 .domains .domains-list .domains-domain { font-family: var(--e-mono); font-weight:500; text-decoration:none; }
 .domains .domains-list .domains-domain:hover { text-decoration:underline; }
 .domains .domains-list td { vertical-align:top; }
@@ -600,6 +596,13 @@
 @media (max-width: 639px) { .domains .domains-sec-body { padding: .25rem 1rem 1rem; } }
 .domains .domains-rail { min-width: 0; }
 .domains .domains-rail > .domains-panel { background: none; border: 0; border-radius: 0; }
+.domains .domains-sheet #domain-order .domains-panel__h { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1rem; padding-block: 1rem; }
+.domains #domain-order .domains-hint { grid-column: 1; margin: .125rem 0 0; overflow-wrap: anywhere; }
+.domains #domain-order .domains-btn { grid-column: 2; grid-row: 1 / 3; align-self: center; }
+@media (max-width: 479px) {
+    .domains #domain-order .domains-btn { grid-column: 1 / -1; grid-row: 3; justify-self: start; margin-top: .75rem; }
+    .domains #domain-order .domains-hint { grid-column: 1 / -1; }
+}
 .domains .domains-rail .domains-panel__h { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; padding: 0; margin-bottom: .75rem; border-bottom: 0; }
 .domains .domains-trace { list-style: none; margin: 0; padding: 0; font-size: .875rem; }
 .domains .domains-trace li { position: relative; display: grid; grid-template-columns: 1rem minmax(0, 1fr) auto; column-gap: .875rem; padding-bottom: 1rem; }
@@ -711,20 +714,7 @@
     .domains .domains-row__a .domains-a { min-height: 2.75rem; }
 }
 .domains-total{display:block;font-size:1.5rem;font-weight:600;line-height:1.25;font-variant-numeric:tabular-nums}
-/* Labeled term choices share the sheet's quiet label/value rhythm. */
-.domains .domains-term-rows{display:grid;gap:.5rem;margin:0}
-.domains .domains-result__action > .domains-term-rows{width:100%}
-.domains .domains-term-rows>div{display:grid;grid-template-columns:7rem minmax(0,1fr);align-items:center;gap:.75rem}
-.domains .domains-term-rows dt{color:var(--e-muted)}
-.domains .domains-term-rows dd{min-width:0;margin:0;text-align:right}
-.domains .domains-term-rows .domains-result__price{grid-column:auto;grid-row:auto;text-align:right}
 .domains .domains-result__price:empty{display:none}
-.domains .domains-result:has(.domains-term-rows){grid-template-columns:minmax(0,1fr) auto}
-.domains .domains-result:has(.domains-term-rows) .domains-result__name{grid-column:1 / -1}
-.domains .domains-result:has(.domains-term-rows) .domains-result__status{grid-column:1 / -1;grid-row:2}
-.domains .domains-result:has(.domains-term-rows) .domains-result__action{grid-column:1 / -1;grid-row:3;width:100%;min-width:0}
-.domains .domains-result:has(.domains-term-rows) .domains-result__action form{display:grid;gap:.75rem}
-.domains .domains-result:has(.domains-term-rows) .domains-btn{justify-self:end;width:auto}
 @media(max-width:639px){
     .domains .domains-dialog-sheet .domains-card>div{display:grid;grid-template-columns:minmax(0,1fr);gap:.25rem}
     .domains .domains-dialog-sheet .domains-card dd { grid-template-columns: minmax(0, 1fr); text-align: left; }

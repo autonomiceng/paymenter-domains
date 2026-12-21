@@ -81,7 +81,7 @@ final readonly class OwnedDomains
         if ($op->state==='rejected') { return RequestStatus::closed($op->state,$op->safe_code)?[]:['state'=>'failed','kind'=>$kind]; }
         // A closed service cancels work nobody has picked up; a worker's claim is still being finished.
         if ($closed && Operations::unclaimed($op)) { return ['state'=>'cancelled','kind'=>$kind,...self::unpaidCancel($op,$invoice,$paying)]; }
-        if (Operations::waitsForPayment($op) && $invoice?->status==='pending') { return ['state'=>'unpaid','kind'=>$kind,'invoice'=>route('invoices.show',$invoice)]; }
+        if (Operations::waitsForPayment($op) && $invoice?->status==='pending') { return ['state'=>'unpaid','kind'=>$kind,'invoice'=>route('invoices.show',$invoice),'invoiceNumber'=>(string)$invoice->getRouteKey()]; }
         if (Operations::waitsForPayment($op) && $invoice?->status==='cancelled') { return ['state'=>'cancelled','kind'=>$kind,...self::unpaidCancel($op,$invoice,$paying)]; }
         // A lost reply keeps its answer deadline on the page even while another read is scheduled.
         $retrying=RegistrarCheck::nextAt($op)!==null&&($op->policy['status_check']['outcome']??null)!=='awaiting_answer';

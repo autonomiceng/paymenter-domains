@@ -11,18 +11,22 @@ final class CustomerValues
     public static function state(?string $state): State
     { return State::forKey(StatusPill::key($state)) ?? State::UnderReview; }
 
+    /** Unpaid already says the invoice needs payment. Keep any more specific reason. */
+    private static function statusReason(?string $reason): ?string
+    { return $reason === DomainStatus::STATES['awaiting_payment'][1] ? null : self::sentence($reason); }
+
     /** The domain's own state with its reason line, or null when the state is not known. */
     public static function status(?string $state, ?string $reason = null, ?string $record = null): ?Value
     {
         if ($state === null) { return null; }
-        return Value::state(self::state($state), Reader::Customer, self::sentence(StatusPill::of($state, $reason)['reason']), $record);
+        return Value::state(self::state($state), Reader::Customer, self::statusReason(StatusPill::of($state, $reason)['reason']), $record);
     }
 
     /** The state an OwnedDomain carries as its DomainStatus label (the DTO keeps the label, not the key). */
     public static function labelled(string $label, ?string $reason = null, ?string $record = null): ?Value
     {
         foreach (DomainStatus::SET as $key => [$word]) {
-            if ($word === $label) { return Value::state(State::forKey($key), Reader::Customer, self::sentence($reason), $record); }
+            if ($word === $label) { return Value::state(State::forKey($key), Reader::Customer, self::statusReason($reason), $record); }
         }
         return null;
     }
