@@ -10,7 +10,8 @@ require_once __DIR__.'/Support/fixture-checkpoint.php';
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\{PostingSource, RenewalReservation};
 use App\Helpers\ExtensionHelper;
 use App\Models\{BillingAgreement, Credit, Gateway, Invoice, Notification, NotificationTemplate, ServiceCancellation};
-use Illuminate\Support\Facades\{DB, Log, Mail, Queue};
+use Illuminate\Contracts\Debug\ExceptionHandler;
+use Illuminate\Support\Facades\{DB, Exceptions, Log, Mail, Queue};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{RequestFacts, StaffGrants};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, HolderPricing, RenewalFunding};
@@ -121,6 +122,20 @@ $missed = $holder('missed'); DomainRenewalGateway::$mode='missed'; $count=count(
 $finalized=[]; Illuminate\Support\Facades\Event::listen(App\Events\Invoice\Finalized::class,function($e)use(&$finalized){$finalized[]=(int)$e->invoice->id;});
 $missedInvoice=$billing->invoice($missed->id); DomainRenewalGateway::$mode='paid'; $billing->invoice($missed->id);
 $epochResults['missed']=[$missedInvoice->fresh()->status,$missedInvoice->transactions()->count(),count(DomainRenewalGateway::$calls)-$count,$finalized===[(int)$missedInvoice->id]];
+// The invoice is committed before its notice goes out, so a failed notice is reported and the bill still stands.
+$unsent = $holder('notice-fails'); $unsent->service->update(['billing_agreement_id'=>null]);
+$noticeFailures = 1; $handler = app(ExceptionHandler::class); $reports = Exceptions::fake();
+Illuminate\Support\Facades\Event::listen(App\Events\Invoice\Finalized::class, static function () use (&$noticeFailures): void {
+    if ($noticeFailures-- > 0) { throw new RuntimeException('Synthetic notice failure'); }
+});
+$unsentBill = checkedAttempt(['pending', 1, ['Synthetic notice failure']], static function () use ($billing, $unsent): ?Invoice {
+    try { return $billing->invoice($unsent->id); } catch (RuntimeException) { return null; }
+}, static fn (?Invoice $bill): array => [$bill?->status, Operation::where(['domain_id'=>$unsent->id, 'action'=>'renew'])->whereNotNull('invoice_id')->count(),
+    array_map(static fn (Throwable $e): ?string => $e->getPrevious()?->getMessage(), $reports->reported())], 'A failed notice leaves the renewal billed');
+expect(str_contains($reports->reported()[0]->getMessage(), 'invoice '.$unsentBill->id), 'The report names the invoice whose notice failed');
+checkedAttempt([(int)$unsentBill->id, 1], static fn () => $billing->invoice($unsent->id),
+    static fn (Invoice $bill): array => [(int)$bill->id, count($reports->reported())], 'The next pass returns the same invoice');
+app()->instance(ExceptionHandler::class, $handler); Exceptions::clearResolvedInstance(ExceptionHandler::class);
 $declined = $holder('declined'); DomainRenewalGateway::$mode = 'false';
 $count = count(DomainRenewalGateway::$calls); $notifications = Notification::count();
 $finalized = [];

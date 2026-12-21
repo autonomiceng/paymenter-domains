@@ -105,11 +105,16 @@ final class DomainBilling
                 }
                 (new AutoPayAuthorization($this->clock))->issued($operation, $invoice->fresh(), $l, $actor === null);
                 // Core's "new invoice" mail and bell row were held back above because the line did not exist yet. Send them once
-                // the invoice commits, unless credit or Auto Pay already paid it (the paid mail covers that).
+                // the invoice commits, unless credit or Auto Pay already paid it (the paid mail covers that). The bill stands
+                // by then, so a failed notice is reported and does not fail the billing that already committed.
                 $id = $invoice->id;
                 DB::afterCommit(static function () use ($id): void {
-                    $issued = Invoice::find($id);
-                    if ($issued && $issued->status === Invoice::STATUS_PENDING) { event(new \App\Events\Invoice\Finalized($issued, true)); }
+                    try {
+                        $issued = Invoice::find($id);
+                        if ($issued && $issued->status === Invoice::STATUS_PENDING) { event(new \App\Events\Invoice\Finalized($issued, true)); }
+                    } catch (\Throwable $error) {
+                        report(new \RuntimeException("The new invoice notice for renewal invoice {$id} failed. The invoice is still due.", previous: $error));
+                    }
                 });
                 return $invoice->fresh();
             });
