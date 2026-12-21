@@ -80,44 +80,6 @@ final class PricingRule
         return $validated;
     }
 
-    /** Per-year retail, rounded before multiplying by the purchased years. */
-    public static function price(string $cost, array $rule, string $action): string
-    {
-        if (!in_array($action, ['register', 'renew', 'transfer'], true)) { throw new InvalidArgumentException('Unknown price action.'); }
-        $rule = self::validate($rule);
-        if ($rule['mode'] === 'markup_fee_percent') {
-            $minor = CardFee::minimum($cost, $rule['markup'], $rule['card_fee']);
-            $minor = match ($rule['round_up']) {
-                'none' => $minor,
-                'whole' => intdiv($minor + 99, 100) * 100,
-                'half' => intdiv($minor + 49, 50) * 50,
-                'ending_99' => intdiv($minor, 100) * 100 + 99,
-            };
-            if ($minor > 999999999999) { throw new InvalidArgumentException(self::TOO_LARGE); }
-            return self::decimal($minor);
-        }
-        $units = self::units($cost);
-        $markup = self::units($rule['markup'], 2);
-        $remainder = 0;
-        if ($rule['mode'] === 'fixed') { return $rule['fixed'][$action]; }
-        if ($rule['mode'] === 'markup_amount') {
-            $units += $markup * 100;
-        } else {
-            // Split before multiplying to avoid integer overflow at the schema's upper bound.
-            $fraction = ($units % 10000) * $markup;
-            $units += intdiv($units, 10000) * $markup + intdiv($fraction, 10000);
-            $remainder = $fraction % 10000;
-        }
-        $minor = match ($rule['round_up']) {
-            'none' => intdiv($units + 50, 100),
-            'whole' => (intdiv($units, 10000) + (($units % 10000 || $remainder) ? 1 : 0)) * 100,
-            'half' => (intdiv($units, 5000) + (($units % 5000 || $remainder) ? 1 : 0)) * 50,
-            'ending_99' => intdiv($units, 10000) * 100 + 99 + (($units % 10000 > 9900 || $units % 10000 === 9900 && $remainder) ? 100 : 0),
-        };
-        if ($minor > 999999999999) { throw new InvalidArgumentException(self::TOO_LARGE); }
-        return self::decimal($minor);
-    }
-
     /** Round-up choices in plain words, in ROUNDING order. */
     public const ROUNDING_LABELS = ['none' => 'No rounding', 'whole' => 'Up to the next whole dollar', 'half' => 'Up to the next $0.50', 'ending_99' => 'Up to the next .99'];
 
