@@ -1,6 +1,6 @@
 # Paymenter extension conventions
 
-These are implementation constraints, not claims of implemented or tested behavior. The reference project is [Paymenter Enom](https://github.com/autonomiceng/paymenter-enom); its local development snapshot targets Paymenter 1.5.9.
+These are implementation constraints, not claims of implemented or tested behavior. They apply to the pinned Paymenter release in [`paymenter.version`](../paymenter.version).
 
 ## Native integration
 

@@ -46,10 +46,10 @@ translate:
 - One file: `scripts/test.py --only tests/<file>`. Native tests also need `PAYMENTER_TEST_APP` set to a pristine
   copy of the pinned Paymenter release (see `paymenter.version`) with vendor, and `DOMAINS_TEST_AE` set to a paymenter-stripe checkout that has
   `AE_COMMIT` from `scripts/native.py`.
-- The tests a change affects: `python3 scripts/affected.py --base origin/main --suite <suite>` for each suite in
-  `tests/suites.json` plus `native`; pass the listed paths to `--only`. `--base` sees committed changes only; for
-  edits not yet committed use `--files <changed paths>` instead. Add a test the map cannot find through
-  imports or file names under `explicit` in `tests/affected.json`.
+- Before a commit, run the tests the change affects: `python3 scripts/affected.py --files <changed paths> --suite <suite>`
+  for each suite in `tests/suites.json` plus `native`; pass the listed paths to `--only`. For committed changes use
+  `--base origin/main` instead of `--files`. Add a test the map cannot find through imports or file names under
+  `explicit` in `tests/affected.json`.
 - Native and UI tests need `PAYMENTER_TEST_APP`. Run MariaDB tests in their own `scripts/test.py` call.
 - Register a new non-native test in its `tests/suites.json` category.
 

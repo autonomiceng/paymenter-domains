@@ -6,10 +6,10 @@
 - `scripts/php-test`: runner-only wrapper disabling network/process functions; an uncaught throw in the test or a support file it requires fails the run and names its file; a throw in a shutdown callback still relies on the completion check.
 - `scripts/affected.py`: tests a change affects and their CI shards, from `tests/affected.json`.
 - `scripts/native.py`: pinned pristine dependency guard and disposable fixture copy; no downloads.
-- `scripts/build.py`: synthetic package boundary support; current foundation lacks an entry point.
+- `scripts/build.py`: builds the runtime ZIP and its manifest; `--verify` checks a ZIP against the adjacent manifest.
 
 See [verification](../docs/testing.md) for native dependency selection, checksum provenance and
-coverage limits. Package tests are not native installation acceptance.
+coverage limits. Package tests run offline and do not replace installation checks on a deployed site.
 
 ## PHP class references
 

@@ -39,9 +39,8 @@ BUTTON_RENDER_DIR=$(mktemp -d "${TMPDIR:?Set TMPDIR}/button-render.XXXXXX")
 python3 scripts/render-reminders.py "$BUTTON_RENDER_DIR" tests/Support/button-layout-render.php tests/domain-page-render.php
 ```
 
-`scripts/check-button-layout.cjs` still expects a Transfer button under
-`.domains-result[data-state="transferable"]`. The current search fixture uses tiles, so the
-checker stops before measuring the buttons. Rendering alone does not verify layout.
+Rendering alone does not verify layout. Compare the pages with the approved mock as described in
+[rendered data and links](#rendered-data-and-links).
 
 ## Rendered data and links
 
@@ -140,9 +139,13 @@ CI runs the native suite too: see [native tests in CI](native-ci.md).
 
 ## Packaging and limits
 
-Package support adapts Enom `d2c55e2` scripts/build.py and synthetic package tests: deterministic ZIP/member SHA
-manifests, license equality, canonical output, no overwrite, private-file/path and symlink refusal. The foundation
-**cannot build a release ZIP**; native upload/install/reinstall evidence is deferred. Runner/native fixtures adapt that
+`scripts/build.py` builds the runtime ZIP with its `manifest.json` and verifies an existing ZIP with `--verify`; the
+[release runbook](release-runbook.md#qualification-and-installed-candidate) has the commands. `tests/test_package.py`
+covers deterministic ZIP and member SHA manifests, license equality, canonical output, no overwrite, and refusal of
+private files, unsafe paths and symlinks. The native `tests/test_installed_package*.py` tests build the ZIP and exercise
+native upload, install, reinstall and upgrade in a disposable Paymenter copy on SQLite.
+
+Package support adapts Enom `d2c55e2` scripts/build.py and its package tests. Runner/native fixtures adapt that
 revision's scripts/test.py, tests/test_runner.py, tests/paymenter-test-app.php and tests/enom-native-app.php with MIT notices preserved.
 
 Passing offline tests never establish real writes, sandbox acceptance, transfer completion,
@@ -150,7 +153,8 @@ SMTP delivery, browser accessibility, installed ZIP compatibility or production 
 See [API gates](design/parity.md). Provider/environment acceptance requires separate authority.
 
 Enom protocol tests require DOM in standalone/provider and native runs. The image includes
-`php8.4-xml`. The standalone `php-test` wrapper enables DOM without the native test modules.
+`php8.4-xml`. The standalone `php-test` wrapper enables DOM and
+BCMath, which retail pricing uses, without the native test modules.
 
 Enom named read normalization is exercised by `tests/enom-read-test.php` with synthetic XML and
 a synthetic accepted-binding factory. Price absence differs from failed reads; ownership, expiry
