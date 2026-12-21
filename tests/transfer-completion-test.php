@@ -6,6 +6,7 @@ require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 require_once __DIR__.'/Support/fixture-checkpoint.php';
 require __DIR__.'/Support/transfer-completion-enom-fixture.php';
 use Illuminate\Support\Facades\{Crypt,DB};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts;
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,HistoryAcceptance};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationSchema,PurchaseFinalAnswer};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand};
@@ -317,6 +318,51 @@ same([true, $before->revision + 1, $before->order, 'none'],
     'Only the scoped transfer completion advances purchase evidence');
 same([$closed->state, $closed->policy, MoneyFacts::evidence($closed)], [$finished->state, $finished->policy, MoneyFacts::evidence($finished)],
     'The expired read leaves the recorded answer and settlement state intact');
+// Enom's completed status names this exact transfer, so no later case records it as rejected: not on the closed request,
+// nor on an open one whose read ran out of time after that status.
+$open = $prepare(placeholderComFixtureName('interrupted-enom-completion-placeholder.com'));
+$observe->fault = 'reject_charge';
+$open = checkedAttempt(['uncertain', 'rejected'], fn () => $reconcile->run($open->id),
+    fn ($r) => [$r->state, $r->policy['reconciliation']['transfer_status']], 'Enom first reports a rejection');
+$clock->instant = new DateTimeImmutable('@'.$open->policy['reconciliation']['next_at']);
+$observe->fault = 'short'; $observe->unowned = true; $observe->calls = [];
+$observe->during = $expireOnStatus = static function () use (&$expireOnStatus, $open, $observe, $clock): void {
+    if (end($observe->calls) !== ReadCommand::Transfer->value) { $observe->during = $expireOnStatus; return; }
+    $clock->instant = $open->fresh()->acquisitionAttemptFacts()->readUntil;
+};
+$open = checkedAttempt(['uncertain', 'rejected', true, 'none'], fn () => $reconcile->run($open->id),
+    fn ($r) => [$r->state, $r->policy['reconciliation']['transfer_status'], $r->acquisitionAttemptFacts()->purchaseEvidence->transferSeenCompleted,
+        $r->acquisitionAttemptFacts()->purchaseEvidence->ownership], 'An interrupted read keeps the completion and leaves the request open');
+$stored = static fn ($row) => [$row->state, $row->safe_code, PurchaseFinalAnswer::latest($row->acquisitionAttemptFacts())?->id];
+$before = ['closed' => $stored($finished->fresh()), 'open' => $stored($open->fresh())];
+$refusals = checkedAttempt(['closed' => [true, $before['closed'], false, null], 'open' => [true, $before['open'], false, null]],
+    static function () use ($finished, $open, $settings, $review, $chargedAnswer, $clock): array {
+        $refusals = [];
+        foreach (['closed' => $finished->fresh(), 'open' => $open->fresh()] as $kind => $row) {
+            $input = [...$chargedAnswer($row), 'evidence' => 'Enom reviewed transfer 7001 and billing order 9001 again and says the transfer is finally rejected.'];
+            try { $settings->run($review($row), $input, $clock->now()); }
+            catch (DomainException $e) { $refusals[$kind] = $e->getMessage(); }
+        }
+        return $refusals;
+    },
+    static function (array $refusals) use ($finished, $open, $stored): array {
+        $seen = [];
+        foreach (['closed' => $finished->fresh(), 'open' => $open->fresh()] as $kind => $row) {
+            $seen[$kind] = [isset($refusals[$kind]), $stored($row), TransferRejections::proved($row, $row->domain), MoneyFacts::returnOf($row)];
+        }
+        return $seen;
+    }, 'A completed Enom transfer takes no rejection and proves no refund');
+foreach (['closed' => $finished, 'open' => $open] as $kind => $row) {
+    $notice = RequestFacts::notice($row->fresh(), []);
+    same($refusals[$kind], $notice['title'], 'The request page gives the same reason');
+    same($kind === 'open' ? 'recheck' : null, $notice['action'] ?? null, 'Only the open transfer offers the status check');
+    same($kind === 'open', isset($notice['fallback']), 'The open transfer names who can run the check');
+}
+$observe->fault = ''; $observe->unowned = false;
+checkedAttempt(['succeeded', '2028-01-01'], static function () use ($reconcile, $open) {
+    $reconcile->resume($open->id, 'provider_facts_updated');
+    return $reconcile->run($open->id);
+}, fn ($r) => [$r->state, $r->confirmed_expires_at?->format('Y-m-d')], 'Checking the status completes the open transfer');
 // A rejection without complete charge history stays open: no candidates were looked for, so none were ruled out.
 $op=$prepare(placeholderComFixtureName('unreconciled-rejected-transfer-placeholder.com')); $observe->fault='reject';
 App\Models\Server::find($op->server_id)->settings()->where('key',HistoryAcceptances::KEY.'_transfer')->delete(); $r=$reconcile->run($op->id);

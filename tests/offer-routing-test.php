@@ -22,6 +22,17 @@ $before = DB::table('domains_tlds')->orderBy('id')->get()->toJson(); $calls = $r
 $contract = CallerRouting::contract();
 same(14, count($contract['routes']), 'Contract covers every installed caller family and initial-record producer');
 expect(preg_match('/^[a-f0-9]{64}$/D', $contract['id']) === 1, 'Contract identifier is digest-only');
+$identify = new ReflectionMethod(CallerRouting::class, 'identify');
+$id = static fn (array $routes): string => $identify->invoke(null, $routes)['id'];
+$routes = ['Old\\Cart' => 'Old\\Offers', 'Old\\Prices' => 'Old\\Ports'];
+same($id($routes), $id(['New\\Prices' => 'New\\Ports', 'New\\Cart' => 'New\\Offers']), 'Moving classes to other folders keeps the contract');
+foreach (['route' => ['Old\\Basket' => 'Old\\Offers', 'Old\\Prices' => 'Old\\Ports'],
+    'adapter' => ['Old\\Cart' => 'Old\\Writer', 'Old\\Prices' => 'Old\\Ports'],
+    'pairing' => ['Old\\Cart' => 'Old\\Ports', 'Old\\Prices' => 'Old\\Offers']] as $change => $changed) {
+    expect($id($changed) !== $id($routes), "A changed $change changes the contract");
+}
+commerceReject(fn () => $id(['Old\\Cart' => 'Old\\Offers', 'New\\Cart' => 'Old\\Ports']));
+commerceReject(fn () => $id(['Old\\Cart' => 'Old\\Offers', 'Old\\Prices' => 'New\\Cart']));
 expect(Capabilities::routed() instanceof Capabilities,'Actual fresh lifecycle retains active capabilities outside construction probe');
 expect(OfferScheduler::routed() instanceof OfferScheduler,'Fresh lifecycle selects shared scheduler');
 same(OfferScheduler::routed(),Runtime::observations(),'Installed runtime shares the active scheduler');

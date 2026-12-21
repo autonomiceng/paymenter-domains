@@ -20,11 +20,6 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationW
 /** One construction point. A private inspection never grants execution or caches future services. */
 final class CallerRouting
 {
-    // Keep the activation digest stable when an adapter changes namespace.
-    private const ROUTE_KEYS = [
-        NativeCatalogue::class => 'Paymenter\\Extensions\\Servers\\Domains\\Services\\NativeCatalogue',
-        StaffSettingsWrites::class => 'Paymenter\\Extensions\\Servers\\Domains\\Services\\StaffSettingsWrites',
-    ];
     private static ?array $probe = null;
     private static ?array $active = null;
     private static ?int $generation = null;
@@ -108,7 +103,7 @@ final class CallerRouting
                 $object = app($type);
                 $method = new \ReflectionMethod($object, 'catalogue');
                 if ($method->invoke($object) !== self::$probe[$adapter]) { throw new \DomainException('Incomplete installed catalogue adapter: '.$type); }
-                $routes[self::ROUTE_KEYS[$type] ?? $type] = $adapter;
+                $routes[$type] = $adapter;
             }
             if (Runtime::observations() !== self::$probe[OfferScheduler::class]
                 || app(RuntimePorts::class)->initialManagedRecordProducer() !== [Runtime::class, 'initialManagedRecordObservations']) {
@@ -124,8 +119,22 @@ final class CallerRouting
                     throw new \DomainException('Catalogue writer or consumer ownership differs.');
                 }
             }
-            ksort($routes);
-            return ['id' => hash('sha256', OfferState::json($routes)), 'routes' => $routes];
+            return self::identify($routes);
         } finally { self::$probe = null; }
+    }
+
+    /** Sites store this digest, so it names classes without their folder: moving a class must not change it. */
+    private static function identify(array $routes): array
+    {
+        $names = $classes = [];
+        foreach ($routes as $route => $adapter) {
+            foreach ([$route, $adapter] as $class) {
+                $name = class_basename($class);
+                if (($classes[$name] ??= $class) !== $class) { throw new \DomainException('Two catalogue classes are named '.$name.'. Rename one of them.'); }
+            }
+            $names[class_basename($route)] = class_basename($adapter);
+        }
+        ksort($names);
+        return ['id' => hash('sha256', OfferState::json($names)), 'routes' => $names];
     }
 }

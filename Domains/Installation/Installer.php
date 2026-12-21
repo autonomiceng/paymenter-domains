@@ -18,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderTemplates;
  */
 final class Installer
 {
-    public const CONTRACT = 'b26d0544921d372ee9ed0041440ef72ee6dbfa7dc98983684b7feb219d605675';
+    public const CONTRACT = 'ea04cc1112bd0f22c39889adc3799d6bb467621f9e4c1aa8aecf8a3d6c68702c';
     public const MESSAGE = 'Domains catalogue activation is missing or incompatible. Verify the installation before processing.';
     public const STAFF = 'Ask your site admin to verify the Domains installation, then try again.';
 

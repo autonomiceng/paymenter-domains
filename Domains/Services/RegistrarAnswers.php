@@ -95,6 +95,14 @@ final class RegistrarAnswers
             && !PurchaseFinalAnswer::contradictsFinality($op, $op->domain, $attempt, $lock);
     }
 
+    /** Why a completed Enom transfer takes no rejection, and the next step. Only an open request can still be checked. */
+    public static function completedTransfer(Operation $op, ?AttemptFacts $facts): ?string
+    {
+        if (!$facts || !PurchaseFinalAnswer::transferCompleted($op, $facts)) { return null; }
+        return 'Enom shows this transfer completed, so '
+            .($op->state === 'rejected' ? 'ask your site admin to review this closed request.' : 'check its status instead of recording a rejection.');
+    }
+
     public static function capturedReference(Operation $op): ?string
     {
         if ($op->registrar_key !== 'enom' || $op->action !== 'register' || !self::readable($op)) { return null; }
@@ -285,6 +293,7 @@ final class RegistrarAnswers
         $facts = $purchase ? PurchaseFinalAnswer::attempt($op, true) : null;
         try { $prior = $facts ? PurchaseFinalAnswer::latest($facts, true) : null; }
         catch (DecryptException|\JsonException) { throw new \DomainException(StaffOperationReview::CHANGED); }
+        if ($outcome === 'transfer_rejected' && ($completed = self::completedTransfer($op, $facts)) !== null) { throw new \DomainException($completed); }
         $now = $purchase ? app(Clock::class)->now() : $now;
         $identity = $purchase ? self::purchaseReviewIdentity($op, $facts, $prior) : self::identity($op);
         if (($purchase && !$facts) || !self::eligible($op, $now, $money) || ($input['attempt_hash'] ?? null) !== $identity
