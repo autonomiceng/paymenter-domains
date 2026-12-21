@@ -12,9 +12,9 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Execution\{TransferPolling,Tra
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundCandidates};
 use Paymenter\Extensions\Servers\Domains\{Staff\Access\Staff, Holding\Identity\HoldingIdentitySource, Holding\Identity\HoldingNativeIdentity, Money\MoneyDisplay, Money\Returns\ReturnOutcome, Presentation\Missing, Presentation\RequestStatus, Presentation\State, Registrars\Enom\Accounts\EnomTestRegistration};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, Operations};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, Operations, PurchaseFinalAnswer};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
-use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, CapturedChargeReview, ComplimentaryCosts, ContactProfileHold, ContactStepRetries, ManagementEvidence, RegistrarCheck, RegistrationDns, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, CapturedChargeReview, ComplimentaryCosts, ContactProfileHold, ContactStepRetries, ManagementEvidence, RegistrarAnswers, RegistrarCheck, RegistrationDns, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalRepeatWait, RenewalReplacements};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
@@ -527,7 +527,12 @@ final class RequestFacts
                 'action'=>$approve?'approve_charge':($recover?HistoryRecovery::NAME:OperationActions::statusAction($op)),
                 'fallback'=>'Spending is paused, so ask '.($approve?'billing':'domain').' staff to '.$step.'.'];
         }
-        $correction=\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::correction($op);
+        if ($op->action==='transfer' && ($op->state==='rejected' || RegistrarAnswers::eligible($op,app(Clock::class)->now()))
+            && ($completed=RegistrarAnswers::completedTransfer($op,PurchaseFinalAnswer::attempt($op)))!==null) {
+            return ['title'=>$completed,'tone'=>'warning',...($op->state==='rejected'?[]:['action'=>OperationActions::statusAction($op),
+                'fallback'=>'Enom shows this transfer completed, so ask domain staff to check its status.'])];
+        }
+        $correction=RegistrarAnswers::correction($op);
         if ($op->action==='transfer' && ($correction || $op->safe_code==='transfer_provider_rejected' && $op->state==='rejected'
             || ($op->policy['reconciliation']['reason']??null)==='transfer_rejection_unreconciled')) {
             $who=PaidUncertainty::registrar($op);

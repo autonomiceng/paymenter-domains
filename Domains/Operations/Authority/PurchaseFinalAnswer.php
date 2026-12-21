@@ -105,7 +105,11 @@ final readonly class PurchaseFinalAnswer
         return true;
     }
 
-    /** Positive fulfilment or a registration charge precludes a negative answer. */
+    /** Enom's completed status names this exact transfer order. NameSilo's names only the domain, so a reviewed case may explain it. */
+    public static function transferCompleted(Operation $op, AttemptFacts $facts): bool
+    { return $op->action === 'transfer' && $op->registrar_key === 'enom' && $facts->purchaseEvidence->transferSeenCompleted; }
+
+    /** Positive fulfilment, a completed Enom transfer or a registration charge precludes a negative answer. */
     public static function contradictsFinality(Operation $op, Domain $d, AttemptFacts $facts, bool $lock = false): bool
     {
         $token = $facts->token;
@@ -113,7 +117,7 @@ final readonly class PurchaseFinalAnswer
         $reply = $attempt?->reply()['evidence'] ?? [];
         return !$attempt || $attempt->facts->token != $token || $op->provider_order_id !== null || $op->confirmed_expires_at !== null
             || $d->provider_domain_id !== null || $d->provider_expires_at !== null
-            || $facts->purchaseEvidence->ownership !== 'none'
+            || $facts->purchaseEvidence->ownership !== 'none' || self::transferCompleted($op, $facts)
             || ($op->action === 'register' && (($facts->purchaseEvidence->order['charged_usd'] ?? '0.00') !== '0.00'
                 || isset($reply['charge']) || isset($reply['evidence']['charge'])
                 || isset($attempt->decision()['evidence']['registration']) || isset($reply['registration']) || isset($reply['evidence']['registration'])))

@@ -100,7 +100,9 @@ A sent transfer that finally failed keeps its reservation and an unresolved fina
 alone never starts a return. Its exit is a reviewed staff answer (`TransferRejections`): staff with
 `admin.domains.manage` and `admin.invoices.update` record the registrar's confirmation that this exact transfer
 is finally rejected (Enom order reference, or NameSilo rejected status) with the final USD charge and registrar
-refund. The request closes as `transfer_fee_absorbed` with the absorbed fee as its actual cost.
+refund. The request closes as `transfer_fee_absorbed` with the absorbed fee as its actual cost. Once Enom reports
+that exact TransferOrderID completed, neither the answer nor `RefundProof` accepts a rejection. NameSilo's status names
+only the domain, so a reviewed case may still explain a completion left by an older transfer.
 `RefundProof::purchaseReturn` accepts only that matching answer, and a staff-reviewed `creditRejected` then
 returns the payment as above. Five covered observations and audited bounded resume remain the reconciliation policy.
 
