@@ -616,41 +616,41 @@ php_suite.domains(Path.cwd(), [], coverage='full')
                             'changed': (None, 'checkout changed during the run')}[case]
                 self.assertEqual((receipt['git_tree'], receipt['git_tree_error']), expected)
 
-
-    def test_missing_or_truncated_resources_preserve_later_native_failure(self):
+    def test_missing_truncated_or_late_resources_preserve_later_native_failure(self):
+        late = json.dumps({'exit': 124, 'wall_seconds': 30.1, 'memory_bytes': 1})
         for jobs in (1, 2):
-            for payload in (None, '', '{'):
+            for kind, payload in (('provider', None), ('provider', ''), ('provider', '{'), ('runner', late), ('runner', 'stopped early')):
                 with self.subTest(jobs=jobs, payload=payload), tempfile.TemporaryDirectory() as temp:
                     root = Path(temp); (root/'Domains').mkdir()
                     output = root/'output'; output.mkdir()
-                    commands = [('runner', ['probe', 'first']), ('native', ['probe', 'later'])]
+                    commands = [(kind, ['probe', 'first']), ('native', ['probe', 'later'])]
                     def execute(argv, **kwargs):
                         path = Path(argv[argv.index('--receipt')+1])
                         self.assertIsNone(kwargs['rss_path'])
                         self.assertTrue(kwargs['supervised'])
-                        self.assertEqual(argv[argv.index('--wall')+1], '10' if argv[-1] == 'first' else '30')
+                        self.assertEqual(argv[argv.index('--wall')+1], '10' if argv[-1] == 'first' and kind == 'provider' else '30')
                         self.assertEqual(int(argv[argv.index('--memory')+1]), 256*1024**2)
                         if argv[-1] == 'first':
                             if payload is not None:
                                 path.write_text(payload)
-                            return b'first completed', b'', 0, False
+                            return b'first completed', b'', 124 if payload == late else 0, payload == 'stopped early'
                         path.write_text(json.dumps({'exit': 7, 'wall_seconds': 0.1, 'memory_bytes': 1}))
                         return b'later native failure', b'', 7, False
                     env = {'DOMAINS_TEST_CGROUP': '/unused', 'DOMAINS_TEST_BUDGET': str(root/'scripts/case_budget.py'),
                            'DOMAINS_TEST_LIMITS': 'wide'}
                     with mock.patch.object(runner, 'ROOT', root), \
                          mock.patch.object(runner, 'execute', side_effect=execute), \
-                         contextlib.redirect_stdout(io.StringIO()):
-                        status = runner.run(commands, env, output, ['runner', 'native'], {}, jobs=jobs)
+                         contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as errors:
+                        status = runner.run(commands, env, output, [kind, 'native'], {}, jobs=jobs)
                     receipt = json.loads((output/'receipt.json').read_text())
                     self.assertEqual(status, 1)
                     self.assertIsNone(receipt['runner_error'])
                     self.assertEqual(receipt['failures'], [0, 1])
                     self.assertEqual(receipt['not_run'], [])
                     self.assertEqual(receipt['results'][1]['exit'], 7)
-                    self.assertIn('resource_error', receipt['results'][0])
+                    self.assertEqual('resource_error' in receipt['results'][0], payload != late)
+                    self.assertEqual((receipt['results'][0]['timed_out'], 'first went over its 30 second limit.' in errors.getvalue()), (kind == 'runner',)*2)
                     self.assertIn('later native failure', (output/'001.stdout.txt').read_text())
-
 
     def test_commands_write_only_inside_their_case_root_and_ignore_host_settings(self):
         """Two commands at once: the one that writes outside its case root fails, its neighbour passes, and neither

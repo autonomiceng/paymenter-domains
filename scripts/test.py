@@ -374,7 +374,7 @@ def run(commands, env, output, selected, suites, dependency=None, *, jobs=1, wor
         local_budget = bounded and env.get('DOMAINS_TEST_BUDGET') == str(ROOT/'scripts/case_budget.py')
         resource_receipt = output / f'{index:04d}.resources.json'
         # Browser cases include Chromium, Node and the PHP server.
-        test_limits = dict(wall_seconds=60 if Path(argv[-1]).name in {'native-paid-baseline-test.php', 'renewal-safety-test.php', 'staff-release-parity-test.php', 'staff-transfer-release-parity-test.php'} else 30 if kind in ('ui', 'native') else 10,
+        test_limits = dict(wall_seconds=60 if Path(argv[-1]).name in {'native-paid-baseline-test.php', 'renewal-safety-test.php', 'staff-release-parity-test.php', 'staff-transfer-release-parity-test.php'} else 30 if kind in ('ui', 'native', 'runner') else 10,
                            memory_bytes=test_scheduling.memory_ceiling(kind, env or {}))
         if local_budget and env.get('DOMAINS_TEST_LIMITS') != 'wide':
             test_limits['wall_seconds'] = min(65, timeout)
@@ -410,7 +410,7 @@ def run(commands, env, output, selected, suites, dependency=None, *, jobs=1, wor
         seconds = time.monotonic() - started
         cancelled = interrupted is not None or index in processes.cancelled
         result = {'kind': kind, 'argv': argv, 'worker': worker, 'exit': code, 'timed_out': timed_out,
-                  'cancelled': cancelled, 'peak_rss_kib': None, 'command_error': str(interrupted) if interrupted else None,
+                  'time_limit': test_limits['wall_seconds'] if case_budget else timeout, 'cancelled': cancelled, 'peak_rss_kib': None, 'command_error': str(interrupted) if interrupted else None,
                   'runtime_unchanged': False, 'runtime_error': 'Integrity verification did not finish.',
                   'dependency_changes': getattr(interrupted, 'changed_paths', []),
                   'dependency_inventory': getattr(interrupted, 'inventory_detail', None),
@@ -429,6 +429,8 @@ def run(commands, env, output, selected, suites, dependency=None, *, jobs=1, wor
             result['limits'] = test_limits
             try:
                 result['resources'] = json.loads(resource_receipt.read_text())
+                if result['resources'].get('wall_seconds', 0) > test_limits['wall_seconds']:  # Stopped before the outer timeout.
+                    result.update(timed_out=True, time_limit=test_limits['wall_seconds'])
                 if owns_descendants and not syntax_lint and 'peak_rss_bytes' in result['resources']:
                     result['peak_rss_kib'] = result['resources']['peak_rss_bytes']//1024
             except (OSError, ValueError) as error:
@@ -464,6 +466,8 @@ def run(commands, env, output, selected, suites, dependency=None, *, jobs=1, wor
         print(json.dumps({'timing': 'command', 'index': index, **{key: result[key] for key in
                          ['kind', 'argv', 'exit', 'timed_out', 'seconds', 'guard_seconds',
                           'started_seconds', 'finished_seconds']}}), flush=True)
+        if result['timed_out']:
+            print(f"{result['argv'][-1]} went over its {result['time_limit']} second limit.", file=sys.stderr, flush=True)
         if result['kind'] != 'lint' or result['exit']:
             print(stdout.decode(errors='replace').strip(), flush=True)
         if stderr:

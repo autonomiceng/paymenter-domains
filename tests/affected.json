@@ -24,6 +24,7 @@
   "every_change": ["tests/test_class_references.py"],
   "explicit": {
     "tests/Support/demo-console.php": ["tests/test_installed_package_fresh.py"],
+    "tests/Support/enom-renewal-*.php": ["tests/test_installed_package_enom_renewal.py"],
     "tests/Support/RenewalFixture.php": ["tests/test_package.py", "tests/test_installed_package_fresh.py"],
     "Domains/Catalogue/Staff/TestOfferFacts.php": ["tests/runtime-presenter-test.php"],
     "tests/Support/consumer-checkout.php": ["tests/consumer-checkout-test.php"],
@@ -249,5 +250,5 @@
     "scripts/php-test": ["tests/test_runner.py"],
     "tests/Support/run-script.php": ["tests/test_native_failure.py"]
   },
-  "no_tests": ["*.md", "LICENSE", "*.png", "*.svg", "tests/Support/registrar-transfer-render.php", "tests/Support/dns-template-render.php", "tests/Support/request-order-unproven-render.php"]
+  "no_tests": ["*.md", "LICENSE", "*.png", "*.svg", "tests/Support/registrar-transfer-render.php", "tests/Support/dns-template-render.php", "tests/Support/request-order-unproven-render.php", "tests/Support/owner-record-render.php", "tests/domains-list-render.php", "tests/observation-records-render.php"]
 }
