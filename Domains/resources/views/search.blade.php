@@ -20,7 +20,7 @@
         <x-domains::customer.head :title="$title" :crumbs="$crumbs" :test="Storefront::tagged($cartEnding, $testEnvironment)" />
         @if ($replace)
             <div class="domains-lede">
-                @if (isset($replace['price'])){{ $replace['price'] }} for {{ TermChoice::years($replace['term']) }}.@endif
+                @if (isset($replace['price']))@if (!isset($replace['compare']))List price @endif{{ $replace['price'] }} for {{ TermChoice::years($replace['term']) }}.@endif
                 @if (view()->exists('components.domain-replacement-note'))
                     <x-dynamic-component component="domain-replacement-note" :domain="$replace['name']" />
                 @endif
@@ -67,7 +67,7 @@
                             </select>
                         </label>
                         <ul class="domains-results domains-replacements">
-                            <li class="domains-replace-columns" aria-hidden="true"><span>Domain</span><span>Total</span></li>
+                            <li class="domains-replace-columns" aria-hidden="true"><span>Domain</span><span>{{ isset($replace['compare']) ? 'Total' : 'List price' }}</span></li>
                             @foreach ($results as $result)
                                 @if ($result['domain'] !== $replace['name'])
                                     @include('domains::partials.result', ['tile' => !$loop->first])

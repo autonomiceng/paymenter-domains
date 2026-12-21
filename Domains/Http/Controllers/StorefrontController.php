@@ -31,9 +31,10 @@ final class StorefrontController extends Controller
         $facts = $this->storefront->termFacts($item->product)['facts'];
         $total = $facts?->totals[$line['term']] ?? null;
         if ($total === null) { return $line; }
-        $price = TermChoice::cartTotal($item, $item->plan);
+        // Both sides use catalogue prices. Show a change to today's charge only for an unadjusted cart.
+        $price = MoneyDisplay::charge($total, $facts->currency);
         $compare = !$cart->coupon_id && $facts->currency === $cart->currency_code
-            && $price === MoneyDisplay::charge($total, $facts->currency);
+            && $price === TermChoice::cartTotal($item, $item->plan);
         return $line + ['facts' => $facts, 'price' => $price, 'compare' => $compare ? $total : null];
     }
 

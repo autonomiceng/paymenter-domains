@@ -269,6 +269,8 @@
         const summary = () => {
             const states = [...list.querySelectorAll('[data-domains-result]')].map(row => row.dataset.state);
             if (none) none.hidden = !states.length || !states.every(state => ['taken', 'premium', 'held'].includes(state));
+            // A retry can reveal a payable row while another request is still pending.
+            compare();
             if (states.includes('idle') || list.querySelector('[data-busy]')) return;
             if (list.dataset.mode === 'transfer') {
                 const row = list.querySelector('[data-domains-result]');
@@ -280,7 +282,6 @@
                     : 'Couldn’t check this transfer. Retry to check it.');
                 return;
             }
-            compare();
             const available = states.filter(state => state === 'available').length;
             const pending = unchecked();
             const count = pending.length;

@@ -133,6 +133,18 @@ $pricing = $controller->pricing($request('/domains/pricing', method: 'GET'))->ge
 same([1, 3], collect($pricing)->firstWhere('tld', 'com')['terms'], 'The price list offers the same years');
 same([1, 3], $store->checkoutPlans($line->product)->map(static fn ($plan) => (int) $plan->billing_period)->all(), 'A cart line offers the same years');
 
+// The replacement list compares catalogue prices even when the cart applies sales tax.
+$taxConfig = ['settings.tax_enabled'=>config('settings.tax_enabled'), 'settings.tax_type'=>config('settings.tax_type')];
+$rate = App\Models\TaxRate::create(['name'=>'Sales tax', 'rate'=>8.25, 'country'=>'all']);
+config(['settings.tax_enabled'=>true, 'settings.tax_type'=>'exclusive']);
+Illuminate\Support\Once::flush();
+$adjusted = $controller->search($request('/domains/register', ['name'=>$second, 'replace'=>(string)$line->id], 'GET'))->getData()['replace'];
+same('$35.72', TermChoice::cartTotal($line->fresh(), $line->plan), 'The cart includes the tax on the current term');
+same(['$33.00', null], [$adjusted['price'], $adjusted['compare']], 'The current domain uses the same base as the other offers without claiming an amount due today');
+config($taxConfig);
+$rate->delete();
+Illuminate\Support\Once::flush();
+
 // Change keeps the original cart line identifiable even after searching for another name.
 foreach ([$first, $second] as $name) {
     $html = $controller->search($request('/domains/register', ['name' => $name, 'replace' => (string) $line->id], 'GET'))->render();

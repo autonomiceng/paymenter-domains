@@ -33,8 +33,8 @@ $req = static function (array $input = [], string $method = 'POST', ?App\Models\
 // Registration choices exclude transfer-only offers, including a forged selected ending.
 Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->update(['register_enabled'=>false]);
 Illuminate\Support\Facades\Cache::flush();
-$invalidName = $controller->search($req(['name'=>'bad..name'], 'GET'))->getData();
-expect(str_contains($invalidName['error'] ?? '', 'bad.com'), 'Suggest a corrected domain using the original label.');
+$invalidName = $controller->search($req(['name'=>'example..name'], 'GET'))->getData();
+expect(str_contains($invalidName['error'] ?? '', 'example.com'), 'Suggest a corrected domain using the original label.');
 $transferOnly = $controller->search($req(['name'=>'example.com','tld'=>'com'], 'GET'));
 same([], $transferOnly->getData()['endings'], 'Transfer-only endings are not registration choices');
 same([], $transferOnly->getData()['results'], 'Transfer-only endings get no registration search result');

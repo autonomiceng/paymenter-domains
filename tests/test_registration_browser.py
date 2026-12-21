@@ -171,6 +171,7 @@ const localUrl = path => new URL(path, localOrigin).href;
         await term.selectOption('1');
         assert.equal(await replaceOrg.isEnabled(), true);
         await term.selectOption('3');
+        assert.deepEqual(await money(net), ['$23.97', '$9', '+$12.98']);
         submitted = page.waitForRequest(request => request.method() === 'POST' && request.url() === orderUrl);
         await replaceNet.click();
         assert.deepEqual(await fields(submitted), ['example.net', '3', '2397'], 'The new registration uses the displayed quote');
