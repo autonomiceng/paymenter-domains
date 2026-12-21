@@ -19,7 +19,7 @@ $other = explode(' ', implode(' ', [
     'public_read_pool read_budgets runtime_turns sales_policies tlds user_deletions',
     'credit_removed dispute_credit_applied domain_departed domain_expired domain_expiring domain_order_refunded',
     'transfer_code_ transfer_code_paid transfer_code_reminder pre_cancel_note_id',
-    'check check_notice confirm credited_minor failed_form notice offer_rows offers price quote quoted_total',
+    'check check_notice confirm credited_minor failed_form notice offer_rows offers price quote quoted_total refused',
     'server_unavailable status unattributed_minor',
 ]));
 

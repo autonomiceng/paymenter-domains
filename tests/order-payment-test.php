@@ -18,7 +18,8 @@ $op=static fn(array $more=[])=>(new Operation)->forceFill(['action'=>'register',
 $invoice=static function(string $status){$i=(new Invoice)->forceFill(['id'=>11,'status'=>$status]);$i->exists=true;return $i;};
 
 // Which order state each case reaches.
-$unpaid=OwnedDomains::order($d(),$op(['state'=>'waiting']),$invoice('pending'));
+$waiting=$op(['state'=>'waiting']);
+$unpaid=OwnedDomains::order($d(),$waiting,$invoice('pending'));
 same('unpaid',$unpaid['state'],'An open invoice leaves the order unpaid');
 same(route('invoices.show',11),$unpaid['invoice'],'Unpaid order links straight to its invoice');
 same('paid',OwnedDomains::order($d(),$op(),$invoice('paid'))['state'],'Paid and queued');
@@ -79,7 +80,8 @@ $noSetup=OwnedDomains::order($setupDomain,$ownerSetup,$invoice('paid'));
 same(['paid','setup_required'],$next($noSetup),'Paid, and setup is still the owner\'s');
 same('Finish setup',StatusPill::of(...OwnedDomains::orderStatus(['awaiting_payment',null],$d(),$noSetup))['reason'],'Paid setup never says Invoice not paid');
 same(['registration_pending',null],OwnedDomains::orderStatus(['awaiting_payment',null],$d(),['state'=>'paid','next'=>null]),'Paid with nothing left is pending');
-same(['awaiting_payment',null],OwnedDomains::orderStatus(['awaiting_payment',null],$d(),['state'=>'unpaid']),'Unpaid stays unpaid');
+$unpaidStatus=OwnedDomains::orderStatus(['awaiting_payment',null],$d(),$unpaid);
+same(['awaiting_payment',null],$unpaidStatus,'Unpaid stays unpaid');
 same([],OwnedDomains::order($d(['status'=>'active']),$op(),$invoice('paid')),'Only pending orders');
 same([],OwnedDomains::order($d(),null,null),'No order, no line');
 
@@ -91,13 +93,13 @@ $summary=static fn(array $order)=>new DomainSummary('order.example',null,'manage
 $owned=static fn(array $order)=>new OwnedDomain('order.example','Pending registration','warn',null,'',null,['show'=>'/domains/1'],[],[],[],[],false,order:$order);
 $bill=$invoice('pending');
 $bill->number='INV-73';
-$pay=OwnedDomains::order($d(),$op(['state'=>'waiting']),$bill);
+$pay=OwnedDomains::order($d(),$waiting,$bill);
 $paid=['state'=>'paid','kind'=>'registration'];
 // A pending invoice needs one action per surface. There is no expiry to read until the order proceeds.
 foreach (['registration','transfer'] as $kind) {
     $order=[...$pay,'kind'=>$kind];
     $domain=new OwnedDomain(...[...get_object_vars($owned($order)),'status'=>'Unpaid']);
-    $row=new DomainSummary(...[...get_object_vars($summary($order)),'statusState'=>'awaiting_payment','expiryWaits'=>$kind]);
+    $row=new DomainSummary(...[...get_object_vars($summary($order)),'statusState'=>$unpaidStatus[0],'expiryWaits'=>$kind]);
     $detail=storefrontDom(view('domains::show',['domain'=>$domain,'summary'=>$row])->render());
     $list=storefrontDom(view('domains::index',['domains'=>new Illuminate\Pagination\LengthAwarePaginator([$row],1,25)])->render());
     foreach (['detail'=>$detail,'list'=>$list] as $surface=>$dom) {
