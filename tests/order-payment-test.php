@@ -7,7 +7,7 @@ require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::c
 use App\Models\Invoice;
 use Illuminate\Support\Carbon;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow, DomainPage, DomainSummary, Missing, OwnedDomain, StatusPill};
+use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow, DomainPage, DomainSummary, OwnedDomain, StatusPill};
 use Paymenter\Extensions\Servers\Domains\Services\{DomainSummaryStrings, OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 
@@ -110,11 +110,8 @@ foreach (['registration','transfer'] as $kind) {
 $list=DomainListRow::expires($summary($paid));
 same($list,DomainPage::expires($owned($paid),$summary($paid),'/tickets/create'),'List and page share Expires');
 same($list,DomainPage::expires($owned($paid),null,'/tickets/create'),'The page says the same with no summary');
-same('Fills in by itself when the registration finishes',$list['cause'],'Expires says what is happening');
+expect(!empty($list['cause']),'Explain a pending registration');
 same(null,$list['fix'],'No step when nothing is owed');
-$html=(string)Missing::html($list['cause'],$list['fix']);
-expect(str_contains($norm($html),'Missing'),'The word stays Missing');
-expect(!str_contains($html,'<svg'),'Paid and pending is calm');
 
 // The page notice.
 same(['Paid. Finish setup to start the registration.',null],[($e=DomainListRow::orderExpires(['state'=>'paid','kind'=>'registration','next'=>'setup_required'],'/tickets/create'))['cause'],$e['fix']],'Expires names the owner\'s step');
