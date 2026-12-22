@@ -55,7 +55,10 @@ foreach($cases as $case=>[$d,$more]){
         same(1, $headings->length, 'The invoice-due domain has one main heading');
         expect(str_contains($headings->item(0)->textContent, $d->name), 'The heading names its domain');
     }
-    foreach(['enom','namesilo']as$registrar){expect(!str_contains(strtolower(str_replace(e($m['auth_code_email']['route']),'',strip_tags(preg_replace('~<(style|script)\b[^>]*>.*?</\1>~si','',$html)))),$registrar),'Only the auth code row names the registrar: '.$case);}
+    // Only the auth code row may name the registrar.
+    $dom=storefrontDom($html);
+    foreach(iterator_to_array($dom->query('//*[@id="auth_code_email"]|//style|//script'))as$node){$node->parentNode->removeChild($node);}
+    foreach(['enom','namesilo']as$registrar){expect(!str_contains(strtolower($dom->document->textContent),$registrar),'No registrar names outside the auth code row: '.$case);}
     expect(!str_contains($html,'—'),'No em dashes: '.$case);
     foreach(['dark','light']as$mode){
         $doc=str_replace(['<html>','<head>','</head>'],['<html lang="en" class="'.$mode.'">','<head><meta charset="utf-8">','<style>'.$colors.'body{margin:0;padding:32px;background:hsl(var(--color-background));font:15px/1.5 system-ui}</style></head>'],$html);

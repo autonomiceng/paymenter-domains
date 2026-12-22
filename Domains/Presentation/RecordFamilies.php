@@ -96,11 +96,12 @@ final class RecordFamilies
     }
     /** Where a customer changes DNS records we host ourselves, or null when the domain is on someone else's nameservers.
      * Only running hosting for this same domain has a control panel that holds its zone. */
-    private static function ourDns(Domain $d,array $current): ?string
+    private static function ourDns(Domain $d): ?string
     {
         $set=static fn(array $hosts)=>collect($hosts)->map(fn($host)=>strtolower(rtrim((string)$host,'.')))->sort()->values()->all();
         $ours=$set(SiteDnsDefault::profile()?->nameservers??[]);
-        if(!$ours||$set($current)!==$ours){return null;}
+        $current=ObservationProjection::nameservers($d);
+        if(!$ours||$current?->state!=='observed'||$set($current->nameservers)!==$ours){return null;}
         $hosted=Service::where('user_id',$d->user_id)->where('status','active')
             ->whereHas('product',fn($q)=>$q->whereNotNull('server_id')->whereNotIn('server_id',Account::select('server_id')))
             ->whereHas('properties',fn($q)=>$q->where('key','domain')->whereRaw('lower(trim(value)) = ?',[$d->domain]))->exists();
@@ -144,7 +145,7 @@ final class RecordFamilies
         $status['notice']=$failed?(!$stopped&&$status['read_retry_at']!==null?State::Checking:State::Failed):(!$absence&&!$notYet&&!$cancelled&&$status['read_overdue']?State::OutOfDate:null);
         $confirmed=$failed&&$readable?ReadProjection::confirmed($d,$now):[];
         $status['switches']=array_intersect_key($confirmed,array_flip(['locked','privacy','auto_renew']));
-        $outside=$status['families']['dns']['expectation']==='unsupported';$ourDns=$outside?self::ourDns($d,$sections['nameservers']['facts']['nameservers']??$status['settings']['nameservers']['facts']['nameservers']??[]):null;
+        $outside=$status['families']['dns']['expectation']==='unsupported';$ourDns=$outside?self::ourDns($d):null;
         $rows=[];$caa=[];$caaAt=null;
         foreach(['settings'=>['nameservers'=>'Nameservers','contacts'=>'Contacts','flags'=>'Domain settings'],'families'=>['dns'=>'DNS records','srv'=>'SRV records','ds'=>'DS records','glue'=>'Glue records']] as $group=>$labels){
             foreach($labels as $kind=>$label){$f=$status[$group][$kind];$state=$f['expectation']==='unsupported'?'unsupported':$f['state'];
