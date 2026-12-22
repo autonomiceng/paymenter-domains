@@ -93,11 +93,6 @@ expect(str_contains($legacyReview['html'],'$39.50'),'Pre-upgrade checkout return
 $fixed=static fn(string $retail)=>['mode'=>'fixed','fixed'=>['register'=>$retail,'renew'=>'10.40','transfer'=>'9.10']];
 $publish($binding,'com',3,$fixed('11.45'));
 $publish($secondBinding,'net',1,$fixed('7.25'));
-if (isset($argv[1])) {
-    Livewire\Livewire::listen('render',static function($rendered)use(&$component):void {
-        if ($rendered::class===App\Livewire\Cart::class) { $component=$rendered; }
-    });
-}
 [$reviewed,$effects]=$update($oldCart,[],$checkout);
 same([1,1],$totals(),'An unchanged total cannot authorize changed line amounts');
 $html=$effects['html'];
