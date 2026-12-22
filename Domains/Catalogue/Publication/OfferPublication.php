@@ -50,17 +50,17 @@ final class OfferPublication
         if ($this->current) { ($this->current)(); }
         if ($defaultsEdit) { return $this->saveDefaults($command, $servers[$binding->serverId], $account, $revision, $now, $reviewed); }
         if ($command instanceof Edit && $command->kind === 'sync') { return $revision; }
-        $targetPrices = $rows->where('server_id', $binding->serverId);
+        $targetPrices = $rows->where('server_id', $binding->serverId); $offerPrices = $targetPrices->whereIn('action', Tld::ACTIONS);
         if ($command instanceof Edit && $command->expectedPricing !== null) {
             if (!Pricing::matchesPublication($target, $command->expectedPricing)) { throw new \DomainException('TLD pricing changed during publication.'); }
             $freshness = CatalogueFreshness::forAccount($binding->serverId);
-            if (!Pricing::currentCosts($target, $targetPrices->where('currency', 'USD'), $freshness, $this->clock)) {
+            if (!Pricing::currentCosts($target, $offerPrices->where('currency', 'USD'), $freshness, $this->clock)) {
                 throw new \DomainException('Current costs required.');
             }
         }
         $preserveRetained = $command instanceof Edit && ($command->kind === 'seller' || $command->kind === 'override'
             && ($command->rule === (OfferState::decode($target->catalogue_intent)['pricing_rule'] ?? null)));
-        $basis = $command instanceof FeedObserved ? self::basis($target, $targetPrices) : null;
+        $basis = $command instanceof FeedObserved ? self::basis($target, $offerPrices) : null;
         $changed = (new OfferMutation($this->prices))->apply($command, $target, $targetPrices, $now) || $created;
         if (!$changed) { return $revision; }
         $policy = $this->select($command, $target, $policy, $revision, $now, $seller);
@@ -157,7 +157,7 @@ final class OfferPublication
         $id = (int) $offer->server_id; $account = $accounts[$id]; $b = AccountBindings::binding($account);
         $defaults = OfferState::decode($account->catalogue_defaults); $freshness = CatalogueFreshness::forAccount($id);
         // A damaged saved cost stays out of the quotes and the snapshot, so only its own offer stays closed until a price sync replaces it.
-        $prices = OfferState::query('domains_prices')->where('server_id', $id)->where('tld', $command->tld())->orderBy('id')->get()
+        $prices = OfferState::prices()->where('server_id', $id)->where('tld', $command->tld())->orderBy('id')->get()
             ->filter(static fn ($p) => OfferState::savedCost($p) !== null);
         $repeats = $basis !== null && OfferState::isPublished($offer, $defaults, $policy) && OfferState::equivalent($basis, self::basis($offer, $prices));
         $offer->catalogue_revision = (int) $offer->catalogue_revision + 1;

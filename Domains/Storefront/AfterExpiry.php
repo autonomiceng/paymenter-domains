@@ -6,33 +6,33 @@ namespace Paymenter\Extensions\Servers\Domains\Storefront;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RestoreCost;
 use Paymenter\Extensions\Servers\Domains\Models\SalesPolicy;
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
-use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderDelivery, ReminderSchedules};
 
-/** The price list's facts about expired domains, read per registrar account and never per TLD. */
+/** The price list's facts about expired domains: the restore fee of each TLD and when expiry emails go out. */
 final class AfterExpiry
 {
-    /** @param list<string> $endings @return array{fees: array<string, ?string>, emails: array{days: ?string, undated: bool}} */
+    /** @param list<string> $endings @return array{fees: array<string, string>, emails: ?array{list<int>, list<int>}} */
     public static function read(array $endings): array
     {
-        $sellers = SalesPolicy::whereIn('tld', $endings)->pluck('server_id', 'tld');
-        $servers = $sellers->filter()->unique()->values()->all();
-        $fees = RestoreCost::fees($servers);
-        $shown = static fn (?int $server) => ($fee = $fees[$server] ?? null) === null ? null : MoneyDisplay::charge($fee);
-        return ['fees' => $sellers->map($shown)->all(), 'emails' => self::emails($servers)];
+        $sellers = SalesPolicy::whereIn('tld', $endings)->pluck('server_id', 'tld')->filter();
+        return ['fees' => array_map(MoneyDisplay::charge(...), RestoreCost::fees($sellers)),
+            'emails' => ReminderDelivery::emailsEveryone() ? self::days($sellers->unique()->values()->all()) : null];
     }
 
-    /** The days every account sends on, so the line is true for each TLD. Undated when all send but share no days. @return array{days: ?string, undated: bool} */
-    private static function emails(array $servers): array
+    /** The days before and after expiry that every account sends on, so they are true for each TLD. Two empty lists when
+     * all send before and after but share no days on a side, null when one of them doesn't. */
+    private static function days(array $servers): ?array
     {
         $before = $after = [];
         foreach ($servers as $server) {
             $schedule = ReminderSchedules::read($server);
-            $before[] = $schedule?->enabled ? ReminderSchedules::storedDays($schedule->before_days) ?? [] : [];
-            $after[] = $schedule?->enabled ? ReminderSchedules::storedDays($schedule->after_days) ?? [] : [];
+            // Day 0 sends on the expiry day itself, neither before nor after it.
+            $sent = static fn (string $days) => $schedule->enabled ? array_filter(ReminderSchedules::storedDays($days) ?? []) : [];
+            $before[] = $schedule ? $sent($schedule->before_days) : []; $after[] = $schedule ? $sent($schedule->after_days) : [];
         }
-        $shared = static fn (array $days) => $days ? array_values(array_intersect(...$days)) : [];
-        [$sharedBefore, $sharedAfter] = [$shared($before), $shared($after)];
-        $undated = $servers && (!$sharedBefore || !$sharedAfter) && !in_array([], [...$before, ...$after], true);
-        return ['days' => $undated ? null : ReminderSchedules::describe($sharedBefore, $sharedAfter), 'undated' => $undated];
+        $shared = array_map(static fn (array $days) => $days ? array_values(array_intersect(...$days)) : [], [$before, $after]);
+        if (!in_array([], $shared, true)) { return $shared; }
+        if ($servers && !in_array([], [...$before, ...$after], true)) { return [[], []]; }
+        return $shared === [[], []] ? null : $shared;
     }
 }

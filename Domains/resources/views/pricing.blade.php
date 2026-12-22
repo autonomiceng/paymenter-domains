@@ -10,10 +10,9 @@
     $popular = ['com' => 0, 'net' => 1, 'org' => 2];
     usort($rows, static fn($a, $b) => ($popular[$a['tld']] ?? 3) <=> ($popular[$b['tld']] ?? 3) ?: strcmp($a['tld'], $b['tld']));
     $showTerms = collect($rows)->contains(fn($row) => $termRange($row['terms']) !== '1 year');
-    // One restore fee for every TLD, or none set, is said once, below the table.
+    // One restore fee for every TLD is said once, below the table.
     $fees = $afterExpiry['fees'] ?? [];
-    $setFees = array_filter($fees);
-    $showRestore = $setFees && (count($setFees) < count($fees) || count(array_unique($setFees)) > 1);
+    $showRestore = count(array_unique($fees)) > 1;
     $online = static fn (array $row) => $row['transfer'] !== null;
     $transferHasState = collect($rows)->contains(static fn ($row) => !$online($row));
     // Not for sale is a state with its hollow gray mark, never bare words.
@@ -68,7 +67,7 @@
                                 <td class="domains-end domains-num" data-label="Renewal">@if ($row['renew']){{ $row['renew'] }}@else{{ $askFirst }}@endif</td>
                                 <td @class(['domains-end domains-num' => $online($row)]) data-label="Transfer">@include('domains::storefront.transfer-price')</td>
                                 @if ($showTerms)<td class="domains-end" data-label="Register for">{{ $termRange($row['terms']) }}</td>@endif
-                                @if ($showRestore)<td class="domains-end domains-num" data-label="Restore fee">@if ($fees[$row['tld']] ?? null){{ $fees[$row['tld']] }}@else<span class="domains-muted">Ask us</span>@endif</td>@endif
+                                @if ($showRestore)<td class="domains-end domains-num" data-label="Restore fee">{{ $fees[$row['tld']] ?? '' }}</td>@endif
                             </tr>
                         @endforeach
                     </tbody>
@@ -82,11 +81,12 @@
                 <div class="domains-panel__h"><h2 id="domains-after-expiry">After a domain expires</h2></div>
                 <dl class="domains-facts">
                     <div class="domains-fact"><dt>Late renewal</dt><dd>Normal one-year renewal price<small>No late fee.</small></dd></div>
-                    <div class="domains-fact"><dt>Restore fee</dt><dd>{{ $showRestore ? 'See fees by TLD above' : (reset($setFees) ?: 'Ask us for the restore fee') }}<small>One-time fee plus the one-year renewal.</small></dd></div>
-                    @if ($afterExpiry['emails']['days'])
-                        <div class="domains-fact"><dt>Expiry emails</dt><dd>{{ $afterExpiry['emails']['days'] }}<small>To your account email. You may get fewer with Auto-renew.</small></dd></div>
-                    @elseif ($afterExpiry['emails']['undated'])
-                        <div class="domains-fact"><dt>Expiry emails</dt><dd>We email your account address before and after expiry.</dd></div>
+                    @if ($fees)
+                        <div class="domains-fact"><dt>Restore fee</dt><dd>{{ $showRestore ? 'See fees by TLD above' : reset($fees) }}<small>One-time fee plus the one-year renewal.</small></dd></div>
+                    @endif
+                    @if ($afterExpiry['emails'])
+                        @php $days = \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules::describe(...$afterExpiry['emails']); @endphp
+                        <div class="domains-fact"><dt>Expiry emails</dt><dd>@if ($days){{ $days }}<small>To your account email. You may get fewer with Auto-renew.</small>@else We email your account address before and after expiry.@endif</dd></div>
                     @endif
                 </dl>
                 <p class="domains-panel__b domains-sub">If you don’t see Renew now, open a ticket to check whether we can renew or restore your domain.</p>

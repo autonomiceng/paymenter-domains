@@ -69,7 +69,7 @@ final class StaffSettingsReview
     {
         $u=User::whereKey($this->actorId)->lockForUpdate()->firstOrFail();
         $role=$u->role_id?Role::whereKey($u->role_id)->lockForUpdate()->first():null;$u->setRelation('role',$role);
-        foreach(['admin.domains.view','admin.domains.manage-policy',...self::rights($this->action),...($this->action==='activate'?['admin.domains.costs']:[]),...(in_array($this->action,self::PUBLISHES,true)?[self::permission('publish')]:[])] as $p){
+        foreach(['admin.domains.view','admin.domains.manage-policy',...self::rights($this->action),...(in_array($this->action,['activate','restore_cost'],true)?['admin.domains.costs']:[]),...(in_array($this->action,self::PUBLISHES,true)?[self::permission('publish')]:[])] as $p){
             if(!$u->hasPermission($p)){throw new \DomainException(self::STAFF_REQUIRED);}}
         if(!in_array($this->action,self::NO_REASON,true)){StaffReason::require($this->reason);}
     }

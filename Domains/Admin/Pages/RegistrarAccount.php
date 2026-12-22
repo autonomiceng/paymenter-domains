@@ -111,7 +111,7 @@ class RegistrarAccount extends DetailPage
             ...($balance === null ? [] : [$balance]),
             Section::make('Sales', [...$this->notice('sales'), ...$this->rows($pick('Orders', 'Registrations', AccountChecklist::TRANSFER_LABEL, 'What you sell', 'TLD prices')),
                 ...$this->rows([$this->freshness($s, $a)]), ...$this->rows($pick('Customer pays', 'Card fee')), ...$this->liveSales($a)], null, 'sales'),
-            Section::make('Renewals', [...$this->rows($pick('Renewals', 'Customer can renew early', 'Late renewal')), ...$this->rows([$this->restoreCost($a)]),
+            Section::make('Renewals', [...$this->rows($pick('Renewals', 'Customer can renew early', 'Late renewal')), ...$this->rows($this->restoreCost($a)),
                 ...$this->rows($pick('Scheduled renewals', 'Selected TLD terms'))], null, 'renewal'),
             Section::make('Renewal invoices and reminders', $this->rows($pick('Reminder emails', 'Reminder schedule', 'Invoice issued', 'Invoice due', 'Unpaid hold')), null, 'renewal-invoices'),
             Section::make('Domain settings', [$this->newDomainsUse($a), ...$this->rows($pick('DNS, nameservers and contacts', 'DNS tools', 'WHOIS privacy'))], null, 'settings'),
@@ -281,11 +281,13 @@ class RegistrarAccount extends DetailPage
             $freshness ? 'Older prices stop new orders until the next successful sync.' : 'Edit the price age limit before selling this account’s TLDs.', 'Prices sync daily.'),
             'edit' => true, 'buttons' => [PriceFreshnessAction::make($a, $this->reviewStamp)]];
     }
+    /** Only for staff who can see costs. @return list<array> */
     private function restoreCost(Account $a): array
     {
+        if (!Staff::can(Staff::COSTS)) { return []; }
         $cost = RestoreCost::read((int) $a->server_id);
-        return [...self::fact(RestoreCostAction::LABEL, $cost === null ? null : MoneyDisplay::charge($cost), RestoreCostAction::effect($cost)),
-            'edit' => true, 'buttons' => [RestoreCostAction::make($a, $this->reviewStamp)]];
+        return [[...self::fact(RestoreCostAction::LABEL, MoneyDisplay::charge($cost), 'For TLDs whose registrar gives no restore price.'),
+            'edit' => true, 'buttons' => [RestoreCostAction::make($a, $this->reviewStamp)]]];
     }
     /** Live sales, for staff who can activate: what activation does, its open causes, and Activate. The full summary is in its dialog. @return list<Row> */
     private function liveSales(Account $a): array

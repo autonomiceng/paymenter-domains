@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Settings;
 use Paymenter\Extensions\Servers\Domains\Presentation\Missing;
-use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderDelivery,ReminderSchedules};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\ReminderAction;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
@@ -16,7 +16,7 @@ final class ReminderFacts
         $r=ReminderSchedules::read($server);
         if(self::days($r)===null){return ['label'=>'Reminder emails','value'=>Missing::LABEL,'tone'=>null,'cause'=>"Saved reminder days can't be read. Restore them from a backup.",'action'=>null,'help'=>self::HELP,'edit'=>true,'buttons'=>[ReminderAction::make($server)]];}
         $on=$r&&$r->enabled;
-        $mailOff=config('settings.mail_disable')||trim((string)config('mail.from.address'))==='';
+        $mailOff=ReminderDelivery::mailOff();
         $cause=match(true){$r===null=>'Reminder schedule is missing. Restart the queue worker, then reload this page.',
             !$on=>'Turn on to email customers on the reminder schedule.',default=>null};
         if($mailOff){$cause=trim(($cause??'').' Mail is not set up. Set up and enable email in Settings → Mail.');}

@@ -18,7 +18,7 @@ final class SellerAvailability
     {
         if(!$t||$t->account_fingerprint!==$account->account_fingerprint||$t->registrar_key!==$account->registrar_key){return self::MISSING;}
         $costs=[];$unreadable=false;
-        foreach(OfferState::query('domains_prices')->where('server_id',$account->server_id)->where('tld',$t->tld)
+        foreach(OfferState::prices()->where('server_id',$account->server_id)->where('tld',$t->tld)
             ->where('registrar_key',$account->registrar_key)->where('account_fingerprint',$account->account_fingerprint)->where('term',1)->where('currency','USD')->get() as $price){
             if($price->cost_enabled===null){continue;}
             try{$cost=CurrentCost::read($price);}

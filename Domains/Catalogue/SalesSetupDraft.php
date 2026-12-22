@@ -90,7 +90,7 @@ final readonly class SalesSetupDraft
         $groups = Tld::whereIn('tld', $this->suffixes)->orderBy('id')->get();
         $native = app(NativeCatalogue::class)->displayBatch($groups->all());
         $retail = NativeCatalogue::retail($groups);
-        $prices = OfferState::query('domains_prices')->whereIn('tld', $this->suffixes)->orderBy('id')->get();
+        $prices = OfferState::prices()->whereIn('tld', $this->suffixes)->orderBy('id')->get();
         $policies = DB::table('domains_sales_policies')->whereIn('tld', $this->suffixes)->orderBy('tld')->get()->keyBy('tld');
         $evidence = [$staffStamp, $this->serverId, $this->suffixes, $this->actions, $this->longest, $this->pricing, $rule,
             $groups->map(static fn ($t) => $t->getRawOriginal())->all(), $prices->all(), $policies->all()];

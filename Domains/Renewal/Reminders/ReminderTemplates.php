@@ -2,6 +2,7 @@
 // Adapted from Enom 444f31c Services/{Reminders,TransferNotifications}.php; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Reminders;
+use App\Enums\NotificationEnabledStatus;
 use App\Models\NotificationTemplate;
 use Illuminate\Support\Facades\{DB,Schema};
 /** Native template edits retain preferences; upgrades replace only exact previous defaults. */
@@ -47,6 +48,7 @@ final class ReminderTemplates
         foreach(['in_app_body','body'] as $field){ $out['domains_domain_expiring'][$field][]=$v3['domains_domain_expiring'][$field]; }
         foreach(['domains_transfer_code_paid','domains_transfer_code_reminder'] as $key){$out[$key]['body'][]=$v4[$key]['body'];}
         foreach(['in_app_body','body'] as $field){$out['domains_domain_expiring'][$field][]=$v4['domains_domain_expiring'][$field];}
+        foreach(['domains_domain_expiring','domains_domain_expired'] as $key){$out[$key]['mail_enabled'][]=NotificationEnabledStatus::ChoiceOn;}
         return $out;
     }
     public static function definitions():array
@@ -70,14 +72,15 @@ final class ReminderTemplates
             .($legacyCredit?"\n\nIf we don't have it by then, we'll cancel the transfer and add {{ \$amount }} to your account credit."
                 :"\n\nIf we don't have it by then, we'll cancel the transfer and return {{ \$amount }} to your original payment method where we can, otherwise as account credit.");
         return [
-            'domains_domain_expiring'=>$common+['name'=>'Domain expiring soon','subject'=>'{{ $domain }} expires on {{ $expires }}',
+            // ICANN requires both expiry notices, so customers can't turn off their email.
+            'domains_domain_expiring'=>array_replace($common,['mail_enabled'=>'force','name'=>'Domain expiring soon','subject'=>'{{ $domain }} expires on {{ $expires }}',
                 'in_app_title'=>'{{ $domain }} expires in {{ $days }} {{ $days === 1 ? \'day\' : \'days\' }}',
                 'in_app_body'=>'@if($invoice)@if($overdue)'.$w['late'].' Contact support to check renewal options.@else Pay the renewal invoice by {{ $due }}.@endif@elseif($invoice_on)Your renewal invoice is scheduled for {{ $invoice_on }}.@elseif($complimentary)Complimentary pricing. Contact support to confirm its renewal.@else '.$w['off'].' '.$w['keep'].'@endif',
                 'body'=>"# {{ \$domain }} expires on {{ \$expires }}\n\n@if(\$invoice)\n@if(\$overdue)\nYour renewal invoice for **{{ \$years }} {{ \$years === 1 ? 'year' : 'years' }}** ({{ \$amount }}) ".$w['lateBody']." Contact support to check whether this domain can still be renewed.\n\n".$button('invoice_url','View invoice')."\n@else\nYour renewal invoice is ready for **{{ \$years }} {{ \$years === 1 ? 'year' : 'years' }}** ({{ \$amount }}). Pay it by **{{ \$due }}** and we'll renew the domain for you.\n\n"
-                    .$button('invoice_url','Pay invoice')."\n@endif\n@elseif(\$invoice_on)\nYour renewal invoice is scheduled for **{{ \$invoice_on }}**. Pay it by the due date and we'll renew the domain for you.\n@elseif(\$complimentary)\nThis domain has complimentary pricing. Contact support to confirm its renewal.\n\n".$button('domain_url','View domain')."\n@else\n".$w['off'].' '.$w['keepBody']." After it expires, websites and email that use it may stop working.\n\n".$button('domain_url','View domain')."\n@endif"],
-            'domains_domain_expired'=>$common+['name'=>'Domain expired','subject'=>'{{ $domain }} has expired',
+                    .$button('invoice_url','Pay invoice')."\n@endif\n@elseif(\$invoice_on)\nYour renewal invoice is scheduled for **{{ \$invoice_on }}**. Pay it by the due date and we'll renew the domain for you.\n@elseif(\$complimentary)\nThis domain has complimentary pricing. Contact support to confirm its renewal.\n\n".$button('domain_url','View domain')."\n@else\n".$w['off'].' '.$w['keepBody']." After it expires, websites and email that use it may stop working.\n\n".$button('domain_url','View domain')."\n@endif"]),
+            'domains_domain_expired'=>array_replace($common,['mail_enabled'=>'force','name'=>'Domain expired','subject'=>'{{ $domain }} has expired',
                 'in_app_title'=>'{{ $domain }} has expired','in_app_body'=>'Contact support to check whether this domain can still be renewed.',
-                'body'=>"# {{ \$domain }} expired on {{ \$expires }}\n\nWebsites and email that use this domain may stop working. Contact support to check whether it can still be renewed.\n\n".$button('domain_url','View domain')],
+                'body'=>"# {{ \$domain }} expired on {{ \$expires }}\n\nWebsites and email that use this domain may stop working. Contact support to check whether it can still be renewed.\n\n".$button('domain_url','View domain')]),
             'domains_transfer_code_paid'=>$transfer+['name'=>$w['paid'],'subject'=>'Enter the '.$w['code'].' for {{ $domain }}',
                 'body'=>"Thanks for your payment. To move {{ \$domain }} to us, enter its ".$w['also'].". Your current registrar gives you this code. We'll check the transfer once we have it.\n\n".$cutoff],
             'domains_transfer_code_reminder'=>$transfer+['name'=>$w['Code'].' deadline reminder','subject'=>'Reminder: '.$w['code'].' for {{ $domain }}',

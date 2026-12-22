@@ -12,6 +12,14 @@ use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 /** Called under current holding locks. Marker commits before queue handoff; no uncertain resend. */
 final class ReminderDelivery
 {
+    public static function mailOff():bool
+    {return config('settings.mail_disable')||trim((string)config('mail.from.address'))==='';}
+    /** The site sends mail, and customers can't turn off either expiry email. */
+    public static function emailsEveryone():bool
+    {
+        return !self::mailOff()&&NotificationTemplate::whereIn('key',['domains_domain_expiring','domains_domain_expired'])
+            ->where('enabled',true)->where('mail_enabled',NotificationEnabledStatus::Force->value)->count()===2;
+    }
     public static function reserve(int $domainId,string $identity,string $key,array $data,User $user,int $now):?array
     {
         $data+=['renews_automatically'=>false,'currency'=>'USD','can_turn_on'=>false];if(($data['invoice']??null)===false){$data['invoice']=null;} // Retained templates must never promise automatic renewal.

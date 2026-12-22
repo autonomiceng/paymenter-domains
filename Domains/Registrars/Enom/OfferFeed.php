@@ -59,7 +59,7 @@ final class OfferFeed implements PricedFeed
                 $terms = $this->terms[$bucket] ?? [];
                 $actions = ['register' => ['resellerpricereg', 'registerenabled', $terms],
                     'renew' => ['resellerpricerenew', 'renewenabled', $terms]];
-                if ($bucket === 1) { $actions['transfer'] = ['resellerpricetran', 'transferenabled', [1]]; }
+                if ($bucket === 1) { $actions += ['transfer' => ['resellerpricetran', 'transferenabled', [1]], 'restore' => ['resellerpricergp', 'rgpenabled', [1]]]; }
                 foreach ($actions as $action => [$field, $flag, $terms]) {
                     $enabled = $row[$flag] ?? null;
                     if ($action === 'transfer' && !self::transferAddsYear($tld)) { $enabled = false; }
