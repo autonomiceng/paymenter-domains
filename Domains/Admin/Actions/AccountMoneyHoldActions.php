@@ -21,7 +21,7 @@ final class AccountMoneyHoldActions
     public static function notices(Domain $d, ?callable $release=null): array { return self::customerNotices((int)$d->user_id,$release); }
     public static function customerNotices(int $customer, ?callable $release=null): array
     {
-        try { $holds=self::open($customer);$held=$holds?StripeGateway::heldServices(User::findOrFail($customer)):[]; }
+        try { $holds=self::open($customer); }
         catch (\Throwable) { return [Row::notice('account-hold',Value::state(State::CouldntRead,Reader::Staff,AccountMoneyHolds::UNAVAILABLE))->target()]; }
         $rows=[];
         foreach($holds as $i=>$hold){
@@ -32,6 +32,8 @@ final class AccountMoneyHoldActions
                 :Row::notice('account-hold',$value->note('New orders, transfers out and domain payouts wait.'),$action)->target();
             if($hold['bill_invoice_id']!==null){$rows[]=self::bill((int)$hold['bill_invoice_id'],$key);}
         }
+        try { $held=$holds?StripeGateway::heldServices(User::findOrFail($customer)):[]; }
+        catch (\Throwable) { $held=[];$rows[]=Row::make('Suspended',Value::state(State::CouldntRead,Reader::Staff))->key('row-hold-services'); }
         foreach(Service::whereKey($held)->orderBy('id')->get() as $service){
             $url=ServiceResource::canEdit($service)?Facts::url(fn()=>ServiceResource::getUrl('edit',['record'=>$service])):null;
             $rows[]=Row::make('Suspended',Value::fact(Fact::entered($service->label)))->key('row-hold-service-'.$service->id)

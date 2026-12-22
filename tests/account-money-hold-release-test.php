@@ -22,7 +22,8 @@ class LostHoldGateway extends MoneyReceiptGateway {
     public static array $accountRows=[];
     public static array $heldServices=[];
     public function accountDisputes(User $user):array {return self::$accountRows[(int)$user->id]??[];}
-    public function heldServiceIds(User $user):array {return self::$heldServices[(int)$user->id]??[];}
+    public static bool $hostingUnread=false;
+    public function heldServiceIds(User $user):array {if(self::$hostingUnread){throw new RuntimeException('Synthetic hosting read failure');}return self::$heldServices[(int)$user->id]??[];}
 }
 class_alias(LostHoldGateway::class,'Paymenter\Extensions\Gateways\AeStripe\AeStripe');
 $op=$new('dispute-hold-placeholder.com');
@@ -83,6 +84,8 @@ $suspended=function($actor)use($customerPage,$other):array {$dom=new DOMDocument
 same([[$heldPlan->label,1]],$suspended($staff->fresh()),'The hold names each hosting plan it suspends and links it');
 $noServices=staffUser(['admin.domains.view','admin.users.viewAny','admin.users.view','admin.users.update']);
 same([[$heldPlan->label,0]],$suspended($noServices),'Staff who cannot edit services read the name without a link');
+LostHoldGateway::$hostingUnread=true;[$notice,$billRow]=$box($customerPage($staff->fresh(),$other->id),$row['dispute']);
+expect($notice!==''&&$billRow!==null,'An unreadable hosting list hides neither the hold nor its bill');LostHoldGateway::$hostingUnread=false;
 LostHoldGateway::$accountRows[$user->id]=[[...$row,'dispute'=>'stripe:dispute:synthetic_domain']];
 [$notice,$billRow,$links]=$box(Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$op->domain_id])->assertSuccessful()->html(),'stripe:dispute:synthetic_domain');
 expect(str_contains($notice,'Payment on '.$named($invoice).' was lost to a bank dispute.')&&$billRow!==null&&str_contains($billRow,'billed again on '.$named($bill))
