@@ -13,6 +13,7 @@ use App\Helpers\ExtensionHelper;
 use App\Livewire\Invoices\Show;
 use App\Models\{Credit,Invoice,InvoiceTransaction,Server,Service};
 use Filament\Notifications\Notification;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\{DB,Event,Mail,Queue};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CatalogueRate, PricingRule};
@@ -57,6 +58,10 @@ same(['pending',['state'=>'held','safe_code'=>'processing'],$kept->domain->domai
 same([['pending',StoredWait::seed('payment'),$sent->domain->domain],$sentToken->claimKey,true],[$open($sent),$sent->fresh()->acquisitionAttempt()?->claimKey(),$sent->fresh()->acquisitionAttempt()?->sealed()],'A sent attempt keeps the order');
 StoredWait::unpaid($young,'pending')->check('Inside the hold nothing changes');same($young->domain->domain,$young->domain->fresh()->reservation_name,'Inside the hold the name stays reserved');
 same(1,DB::table('domains_obligation_alerts')->where('domain_id',$sent->domain_id)->where('code','acquisition_retirement_review')->count(),'A refused close goes to staff');
+// The full scan still visits a closed order for late money, and finds no renewal or correction to try.
+$failed=[];Event::listen(MessageLogged::class,static function($log)use(&$failed):void {if($log->message==='Domains runtime work failed.'){$failed[]=$log->context;}});
+DB::table('domains_runtime_turns')->update(['due_at'=>0]);$runtime->tick();
+same([],array_values(array_filter($failed,static fn($f)=>$f['row_id']===(int)$old->domain_id)),'A closed order logs no failed work');
 $later(40);$tick();same(1,DB::table('domains_obligation_alerts')->where('domain_id',$sent->domain_id)->where('code','acquisition_retirement_review')->count(),'Staff are asked once');
 // The customer opens the closed invoice and sees it, with the notice. One who comes back to pay it goes to search.
 Livewire::actingAs($user)->test(Show::class,['invoice'=>Invoice::findOrFail($old->invoice_id)]);

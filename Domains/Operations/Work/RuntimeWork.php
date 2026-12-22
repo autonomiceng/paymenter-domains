@@ -117,7 +117,10 @@ final readonly class RuntimeWork
     {
         foreach(FairDueScan::rows('domain',(int)$a->server_id,Domain::where('server_id',$a->server_id),25) as $d){
             $this->attempt('acquisition_retirement',fn()=>app(AcquisitionRetirement::class)->inspect((int)$d->id),(int)$d->id);
-            $this->attempt('native_identity',fn()=>NativeIdentityDiscrepancies::inspect($d,$this->clock->now()->getTimestamp()),(int)$d->id);$this->bill($d);$this->attempt('corrections',fn()=>$this->ports->corrections($d),(int)$d->id);
+            $this->attempt('native_identity',fn()=>NativeIdentityDiscrepancies::inspect($d,$this->clock->now()->getTimestamp()),(int)$d->id);
+            // A released name has no holding left to bill or correct; the checks above still watch its order for late money.
+            if($d->reservation_name===null){continue;}
+            $this->bill($d);$this->attempt('corrections',fn()=>$this->ports->corrections($d),(int)$d->id);
         }
     }
     private function lateReceipts(Account $a,bool $renewals): void
