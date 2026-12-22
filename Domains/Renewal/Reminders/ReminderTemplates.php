@@ -16,7 +16,7 @@ final class ReminderTemplates
     private const V2=['late'=>'Your renewal invoice is overdue.','lateBody'=>'was due on **{{ $due }}**.','code'=>'transfer code','Code'=>'Transfer code','paid'=>'Paid transfer needs a code','also'=>'transfer code (also called an auth code)','off'=>'Renewal is turned off.']+self::SUPPORT_ONLY;
     private const V3=self::SUPPORT_ONLY+self::TERMS;
     private const CURRENT=['late'=>'Your renewal invoice was due {{ $due }} and is past due.','lateBody'=>'was due on **{{ $due }}** and is past due.']+self::TERMS;
-    private const RENEW='Renew it on the domain page or open a ticket.';
+    private const RENEW='Check or renew it on the domain page, or open a ticket.';
     private const CHANGED=['domains_domain_expiring'=>['in_app_body','body'],'domains_transfer_code_paid'=>['name','subject','in_app_title','edit_preference_message','body'],
         'domains_transfer_code_reminder'=>['name','subject','in_app_title','edit_preference_message','body']];
     public static function ensure():void
