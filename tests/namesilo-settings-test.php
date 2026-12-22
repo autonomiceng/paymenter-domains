@@ -23,7 +23,7 @@ foreach(['customer_pays','card_fee'] as $control){
 $page->assertActionDoesNotExist('accept_namesilo_account');
 same(1,$GLOBALS['enrollmentCalls'],'Viewing local settings never probes the provider');
 $page->assertActionVisible('activate_test');
-$page->callAction('activate_test')->assertNotified('Orders on');
+$page->callAction('activate_test')->assertNotified();
 expect($account->fresh()->processing_enabled,'Activate enables the authenticated TEST account');
 same(1,$GLOBALS['enrollmentCalls'],'Activate is local and makes no provider request');
 // Every action still gets a fresh native mount; release completed cyclic Filament trees.

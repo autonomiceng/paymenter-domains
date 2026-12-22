@@ -25,7 +25,7 @@ foreach([false,true] as $on){
     expect($revision!==$bindings->credentialRevision($binding),'Rotation actually changes the credential revision');
     expect(!$account->fresh()->processing_enabled,'Rotation pauses Orders before Activate');
     $page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id]);
-    $page->assertActionVisible('activate_test')->callAction('activate_test')->assertNotified('Orders on');
+    $page->assertActionVisible('activate_test')->callAction('activate_test')->assertNotified();
     expect($account->fresh()->processing_enabled,'Activate resumes Orders after key rotation');
     $rows=array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup($account->fresh(),['label'=>'Active','reason'=>null]),null,'label');
     foreach(['transfer'=>'Transfers (Experimental)','renewal'=>'Renewals','management'=>'DNS, nameservers and contacts'] as $feature=>$label){

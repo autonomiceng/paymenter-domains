@@ -79,11 +79,11 @@ final class RequestHoldReasons
         }
         return $fix+['link'=>null,'link_label'=>null,'blocked'=>null];
     }
-    /** Who held it, when the history kept the name, and the control that sends it. */
+    /** Who held it, when the history kept the name, and the control that queues it. The worker still checks before it sends. */
     private static function staffHold(Operation $op): array
     {
         $by=Labels::staffHold($op);
-        return ['line'=>($by===null?'':$by.'. ').'Release hold to send it.','fallback'=>($by===null?'Ask':$by.', so ask').' domain staff to release the hold.'];
+        return ['line'=>($by===null?'':$by.'. ').'Release hold to queue it.','fallback'=>($by===null?'Ask':$by.', so ask').' domain staff to release the hold.'];
     }
     public static function notice(array $recovery,?string $reason,bool $handoff): array
     {

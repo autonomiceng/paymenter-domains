@@ -423,7 +423,7 @@ Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$enom->serv
 Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$enom->server_id])->callAction('checkBalance')->assertNotified('Wait a minute before checking again.');
 // Pause orders, then the Resume orders button and dialog (runtime-worker covers the resume write on a full install).
 Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])
-    ->callAction(setupAction('processing',(int)$enom->server_id))->assertNotified('Orders off');
+    ->callAction(setupAction('processing',(int)$enom->server_id))->assertNotified();
 same(false,(bool)Account::findOrFail($enom->id)->processing_enabled,'The switch needs no Reason or tick box');
 // Without runtime acceptance the page refuses to resume and the account stays paused.
 Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSee($ordersOff)

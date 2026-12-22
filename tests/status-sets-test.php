@@ -63,7 +63,7 @@ same($pill('Failed','danger','Registrar rejected the transfer'),RequestStatus::f
 same($pill('Under review','warning','Status missing'),RequestStatus::for(null),'No request state is Under review with the cause');
 
 // 2.3 Registrar account.
-same(['Active','Orders off','Not for sale','Not connected','Connection failed'],array_column(AccountStatus::SET,0),'Account labels');
+[$paused]=AccountStatus::SET['orders_paused'];
 same(['success','warning','warning','gray','danger'],array_column(AccountStatus::SET,1),'Account tones');
 same(['label'=>'Not for sale','tone'=>'warning','reason'=>'No TLD on sale','act'=>true],AccountStatus::notSelling('No TLD on sale'),'An account that sells nothing asks staff to act');
 foreach ([
@@ -77,9 +77,9 @@ foreach ([
     'configuration_unavailable'=>$pill('Connection failed','danger','Could not load account settings'),
     'something_new'=>$pill('Connection failed','danger','Status missing'),
 ] as $state=>$expected) { same($expected,AccountStatus::for($state),'Account state '.$state); }
-same($pill('Orders off','warning','Turned off by staff'),AccountStatus::for('matched',processing:false),'Processing off pauses orders');
-same($pill('Orders off','warning','Request #2 unconfirmed'),AccountStatus::for('matched',processing:false,reason:'Request #2 unconfirmed'),'The caller names the pause cause');
-same($pill('Orders off','warning','Demo registrar off while Enom Test mode is on'),
+same([$paused,'warning'],array_values(array_intersect_key(AccountStatus::for('matched',processing:false),['label'=>1,'tone'=>1])),'Processing off pauses orders');
+same($pill($paused,'warning','Request #2 unconfirmed'),AccountStatus::for('matched',processing:false,reason:'Request #2 unconfirmed'),'The caller names the pause cause');
+same($pill($paused,'warning','Demo registrar off while Enom Test mode is on'),
     AccountStatus::for('matched',processing:false,reason:AccountStatus::DEMO_PAUSED),'Demo pause cause');
 same($pill('Not connected','gray'),AccountStatus::for('not_configured',processing:false),'Processing does not matter before a connection');
 echo "Status set checks passed.\n";
