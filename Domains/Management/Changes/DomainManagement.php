@@ -132,7 +132,7 @@ final class DomainManagement
                 ManagementEvidence::finishExhausted($op, $this->clock->now());
             } elseif (!$expire && ManagementEvidence::recoverable($op)) {
                 $history = $op->managementAttempt()->deferrals;
-                $last = $history ? new \DateTimeImmutable(end($history)) : $op->managementAttemptFacts()?->claimedAt;
+                $last = max($history ? new \DateTimeImmutable(end($history)) : null, $op->managementAttemptFacts()?->claimedAt);
                 if ($last && $last <= $this->clock->now()->modify('-15 minutes')) {
                     $this->attempts->restoreDeferred($op);
                     Operations::apply($op, OperationEvent::Release, ['safe_code'=>'management_deferred']);

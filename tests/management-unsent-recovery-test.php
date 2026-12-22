@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementEvidence, ManagementRequest};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 // Sealed uncertainty is read only; an expired unsealed claim can prepare again within our bounded retry budget.
 [$d,$driver]=$holding(placeholderComFixtureName('manage-unsent-auto-placeholder.com'));$op=$submit($d,$driver,'lock',['locked'=>false]);$state->fault='GetDomainInfo';
 same('held',$management->run($op->id,$driver)->state,'Preflight loss proves no management send');
@@ -16,4 +17,12 @@ $clock->instant=$clock->now()->modify('+16 minutes');$calls=count($state->calls)
 same(['rejected','management_preparation_failed'],[$op->fresh()->state,$op->fresh()->safe_code],'Five definitely-unsent preparation failures close the nonbillable change');
 same(5,count($op->fresh()->managementAttempt()->deferrals),'Our unsent management recovery budget is bounded');same($calls,count($state->calls),'Exhaustion leaves visible request without more reads or writes');
 same(true,ManagementEvidence::idle($op->fresh()),'Exhausted unsent operation retains its renewal-safe proof');
+// Our own limit adds no deferral, so the wait counts from the later failed try, not from the older deferral.
+[$d,$driver]=$holding(placeholderComFixtureName('manage-unsent-wait-placeholder.com'));$op=$submit($d,$driver,'lock',['locked'=>false]);
+$after=static function(int $minutes)use($clock,$management,$op,$driver):string{$clock->instant=$clock->now()->modify("+$minutes minutes");Cache::flush();return $management->run($op->id,$driver)->state;};
+$state->fault='GetDomainInfo';same('held',$after(0),'The first preparation fails');
+$state->during=static function():void{throw new ReadDeferred('Account read budget unavailable.');};same('queued',$after(16),'The retry waits for our own limit');
+same('held',$after(16),'The next preparation fails');$calls=count($state->calls);
+same(['held',$calls],[$after(1),count($state->calls)],'A failed preparation is not tried again after a minute');
+$after(15);same(true,count($state->calls)>$calls,'It is tried again after 15 minutes');
 $nativeSuccessful=true;echo "Bounded unsent preparation exhaustion passed.\n";
