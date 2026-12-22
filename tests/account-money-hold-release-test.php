@@ -95,6 +95,23 @@ $line=Livewire\Livewire::actingAs($staff)->test(CustomerAccountHold::class,['cus
 $line->callAction('release_money_hold_'.$key)->assertHasNoActionErrors();
 expect(!InvoiceMoney::ownerHeld((int)$other->id),'Release on the owner page works without a domain');
 same(null,$holdEntry($customerPage($staff,$other->id)),'Released hold no longer appears on the owner page');
+// Staff create an order from the admin page. Their own cart has no part in it; the customer's hold still refuses it, with its reason.
+$creator=staffUser(['admin.domains.view','admin.orders.viewAny','admin.orders.view','admin.orders.create']);
+$ownCart=commerceCart($creator);
+$create=function()use($creator,$ownCart,$other,$plan):array {
+    Illuminate\Support\Once::flush();fixtureNotifications();$orders=App\Models\Order::count();
+    Livewire\Livewire::actingAs($creator)->withCookies(['cart'=>$ownCart->ulid])->test(App\Admin\Resources\OrderResource\Pages\CreateOrder::class)
+        ->fillForm(['user_id'=>$other->id,'currency_code'=>'USD','services'=>[['user_id'=>$other->id,'currency_code'=>'USD','product_id'=>$plan->id,'plan_id'=>$plan->plans()->sole()->id,'quantity'=>1,'price'=>'5.00']]])
+        ->call('create')->assertHasNoFormErrors();
+    return [App\Models\Order::count()-$orders,collect(fixtureNotifications())->where('status','danger')->pluck('body')->implode(' ')];
+};
+same([1,''],$create(),'Staff create an order with an empty cart');
+commerceAdd($ownCart,$product,'staff-own-cart-placeholder.com');
+same([1,''],$create(),'Staff create an order while their own cart holds a domain');
+LostHoldGateway::$accountRows[$other->id]=[[...$row,'dispute'=>'stripe:dispute:synthetic_staff_order','invoice_id'=>(int)$original->id]];
+[$created,$reason]=$create();
+expect($created===0&&str_contains($reason,$named($original)),'An account hold refuses the staff order and names the payment');
+LostHoldGateway::$accountRows[$other->id]=[];
 // A released dispute does not establish payment history or approve a new paid order.
 $newOrder=$new('new-account-review-placeholder.com');
 $limit=Setting::create(['key'=>'domains_new_account_limits','type'=>'string','value'=>json_encode(['age_days'=>60,'limit_minor'=>100])]);
