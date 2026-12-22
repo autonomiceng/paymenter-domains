@@ -14,6 +14,7 @@ foreach(['Pending registration'=>true,'Under review'=>false] as $status=>$said){
     $review=new OwnedDomain(...[...get_object_vars($domain),'status'=>$status,'order'=>['state'=>'paid','kind'=>'registration','progress'=>'held']]);
     $html=view('domains::partials.activity',['domain'=>$review])->render();
     expect(!str_contains($html,'in progress')&&str_contains($html,'under review')===$said,'Held work reads under review once on the page: '.$status);
+    expect(!str_contains(view('domains::partials.activity',['domain'=>$review,'notice'=>['text'=>'This registration is under review.']])->render(),'under review'),'The page notice already says it: '.$status);
 }
 $active=new OwnedDomain(...[...get_object_vars($domain),'status'=>'Active','order'=>[]]);
 expect(str_contains(view('domains::partials.activity',['domain'=>$active])->render(),'No changes yet.'),'An active domain still has its ordinary empty History');

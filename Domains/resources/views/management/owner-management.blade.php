@@ -52,7 +52,7 @@
 @continue($section === null && !($cap === 'nameservers' && $domain->syncPaused))
 <x-domains::customer.settings-row :id="$cap" :label="$label" :help="array_key_exists($cap, \Paymenter\Extensions\Servers\Domains\Presentation\OwnerHelp::SECTIONS)" :help-note="$inventory && !$reportsTtl ? 'The registrar doesn’t report TTLs for these records.' : null" :pending="$section['progress']['pending'] ?? false">
 <x-slot:status>@if (!$display && $familyLabel && !$departurePaused)@include('domains::management.record-family-status',['family'=>$section['family']])@endif
-@if (!$departurePaused && ($section['progress'] ?? null) && !$section['progress']['pending'])<span @class(['domains-sub', 'domains-tone-text-err' => ($section['progress']['tone'] ?? null) === 'err']) role="status">{{ $section['progress']['text'] }}@if ($section['progress']['support'] ?? false)@include('domains::partials.contact-support', ['before' => ' '])@endif</span>@endif</x-slot:status>
+@if (!$departurePaused && ($section['progress'] ?? null) && !$section['progress']['pending'] && !($section['progress']['accepted'] ?? false))<span @class(['domains-sub', 'domains-tone-text-err' => ($section['progress']['tone'] ?? null) === 'err']) role="status">{{ $section['progress']['text'] }}@if ($section['progress']['support'] ?? false)@include('domains::partials.contact-support', ['before' => ' '])@endif</span>@endif</x-slot:status>
 @if ($section['unavailable'] ?? false)
 <span class="domains-row__v">
 @if ($cap === 'srv')
@@ -78,7 +78,7 @@
 @elseif (!$paused && $cap === 'nameservers' && ($section['current'] ?? []))
 @include('domains::management.nameserver-list', ['servers' => $section['current']])
 @endif
-<span @class(['domains-checking' => ($section['progress']['tone'] ?? null) !== 'warning', 'domains-tone-text-warn' => ($section['progress']['tone'] ?? null) === 'warning', 'domains-sub' => !$paused && $cap === 'nameservers' && ($section['current'] ?? [])]) role="status" data-management-pending="{{ $cap }}" data-operation="{{ $section['progress']['id'] }}">{{ $section['progress']['text'] }}</span>
+<span @class(['domains-checking' => ($section['progress']['tone'] ?? null) !== 'warning', 'domains-tone-text-warn' => ($section['progress']['tone'] ?? null) === 'warning', 'domains-sub' => ($section['progress']['tone'] ?? null) === 'warning' && !$paused && $cap === 'nameservers' && ($section['current'] ?? [])]) role="status" data-management-pending="{{ $cap }}" data-operation="{{ $section['progress']['id'] }}">{{ $section['progress']['text'] }}</span>
 </span>
 @else
 @if ($display)
@@ -101,7 +101,7 @@
 @elseif ($cap === 'contacts')
 <span class="domains-row__v">@if ($domain->owner){{ $domain->owner['name'] }} <span class="domains-sub">{{ $domain->owner['email'] }}</span>@elseif ($initial){{ $value::state($st::Checking, $customer) }}@else {{ $value::state($st::NotSet, $customer, 'Add them with Edit.') }}@endif</span>
 @elseif ($cap === 'auth_code_email')
-<span class="domains-row__v">@unless ($section['progress']['accepted'] ?? false)<span class="domains-card__v">{{ $section['route'] }}</span>@endunless @if (isset($section['progress']['again']) && !isset($section['transferHeld'])) <span class="domains-sub">Another email can be requested at @include('domains::partials.moment', ['at' => $section['progress']['again']]).</span>@endif @if (isset($section['transferFrom'])) <span class="domains-sub">{{ $section['transferFrom'] }}</span>@endif</span>
+<span class="domains-row__v"><span class="domains-card__v" @if ($section['progress']['accepted'] ?? false) role="status" @endif>{{ ($section['progress']['accepted'] ?? false) ? $section['progress']['text'] : $section['route'] }}</span> @if (isset($section['progress']['again']) && !isset($section['transferHeld'])) <span class="domains-sub">Another email can be requested at @include('domains::partials.moment', ['at' => $section['progress']['again']]).</span>@endif @if (isset($section['transferFrom'])) <span class="domains-sub">{{ $section['transferFrom'] }}</span>@endif</span>
 @endif
 @if (!$paused)
 @if ($cap === 'nameservers')
