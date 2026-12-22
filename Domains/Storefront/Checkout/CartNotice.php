@@ -11,6 +11,7 @@ namespace Paymenter\Extensions\Servers\Domains\Storefront\Checkout;
 final class CartNotice
 {
     public const MARKER = 'data-domains-cart-notice';
+    public const MISSING_PRICE = 'We could not get your price';
 
     /** @param list<string> $names domains to set in mono inside the sentence
      *  @param array<int, string> $was amount the line showed before the change, by cart item id */
@@ -30,6 +31,10 @@ final class CartNotice
 
     public static function review(object $component): ?array
     { return \Livewire\store($component)->get('domains.cart_notice'); }
+
+    /** The cart has no price to show, so a theme hides its totals. */
+    public static function priceMissing(?object $component): bool
+    { return (self::get($component)['title'] ?? null) === self::MISSING_PRICE; }
 
     /** @return array{title: string, text: string, toast: string, type: string, names: list<string>, was: array<int, string>}|null */
     public static function get(?object $component): ?array

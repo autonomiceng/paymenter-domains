@@ -140,7 +140,7 @@ final class CartCheckoutRefresh
                 else { Log::warning('Domains cart recalculation failed.', CartHandoffFailure::context($e, 'checkout_check')); }
             }
             // An unpriced page must not match a priced quote or an ordinary hosting-only cart.
-            if ((CartNotice::get($component)['title'] ?? null) === self::MISSING_PRICE_TITLE) {
+            if (CartNotice::priceMissing($component)) {
                 $quote = '';
                 $remember = [];
             }
@@ -246,7 +246,7 @@ final class CartCheckoutRefresh
         if ($e instanceof CheckoutRefreshTimeout || $e instanceof ReadDeferred) {
             $text = 'We could not get the price for '.($names ? implode(', ', $names) : 'your domain').'. Try again shortly. You can also remove '
                 .(count($names) > 1 ? 'them' : 'it').' from your cart.';
-            CartNotice::set($component, self::MISSING_PRICE_TITLE, $text, self::MISSING_PRICE_TITLE.'. '.$text, 'error', $names);
+            CartNotice::set($component, CartNotice::MISSING_PRICE, $text, CartNotice::MISSING_PRICE.'. '.$text, 'error', $names);
             return;
         }
         $registrar = $e instanceof EligibilityUnconfirmed;
@@ -254,7 +254,6 @@ final class CartCheckoutRefresh
         CartNotice::set($component, self::UNCHECKED_TITLE, $text, $text, 'error', $names);
     }
 
-    private const MISSING_PRICE_TITLE = 'We could not get your price';
     public const UNCHECKED_TITLE = 'We couldn’t confirm your domain';
     /** Why checkout waits and what the customer can do, naming each domain line. */
     public static function unchecked(array $names, bool $registrar = true): string

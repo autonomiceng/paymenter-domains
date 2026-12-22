@@ -48,7 +48,7 @@ its callers, and keep this list and that test together.
 | `Presentation/TermFacts` | `registrationSaving` |
 | `Holding/Customer/NativePresenter` | `service`, `services`, `invoice`, `invoiceServices`, `closedOrder`, `invoiceOutcome` |
 | `Money/Returns/StaffRefund` | `quote`, `decide` |
-| `Storefront/Checkout/CartNotice` | `get`, `clear` |
+| `Storefront/Checkout/CartNotice` | `priceMissing`, `clear` |
 | `Catalogue/Publication/PolicyEndings` | `parse` |
 
 ## Feature folders
