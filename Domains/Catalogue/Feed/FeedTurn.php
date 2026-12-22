@@ -18,6 +18,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, Read
 final class FeedTurn
 {
     private const LEASE = 300;
+    /** Seconds a draining turn leaves in its lease and in the tick to save its checkpoint. */
+    private const SAVE = 60;
     public function __construct(private readonly Writer $writer, private readonly Clock $clock,
         private readonly AccountReadBudget $minute, private readonly \Closure $feed, private readonly \Closure $allowance,
         private readonly FeedQueue $queue, private readonly \Closure $soldFacts, private readonly ?\Closure $credentials = null,
@@ -60,7 +62,8 @@ final class FeedTurn
             if ((int) $row->offer_lease > $this->at()) { return; }
             $job = $row; $job->offer_claim = bin2hex(random_bytes(16));
             $job->factsRead = OfferState::decode($row->offer_work)['facts'] ?? [];
-            $q->update(['offer_claim' => $job->offer_claim, 'offer_lease' => $this->at() + self::LEASE]);
+            $job->offer_lease = $this->at() + self::LEASE;
+            $q->update(['offer_claim' => $job->offer_claim, 'offer_lease' => $job->offer_lease]);
         });
         return $job;
     }
@@ -79,7 +82,7 @@ final class FeedTurn
         $t = $this->nextFacts($work);
         if (!empty($work['pending'])) {
             if ($t) { $this->facts($writer, $b, $t, $work, $guard, $touched); }
-            $this->drain($writer, $b, $work, $touched);
+            $this->drain($writer, $b, $job, $work, $touched);
             return;
         }
         $due = ($work['feed_due'] ?? PHP_INT_MAX) <= $this->at();
@@ -90,7 +93,7 @@ final class FeedTurn
             $work['last'] = 'feed';
             // Durable buffer precedes per-offer writes; a crash can resume without rereading.
             if (!$this->prices($b, $job, $work, $guard)) { $this->queue->save($b, $job, ['offer_work' => $work]); }
-            $this->drain($writer, $b, $work, $touched);
+            $this->drain($writer, $b, $job, $work, $touched);
         }
     }
 
@@ -212,19 +215,23 @@ final class FeedTurn
         } finally { $budget->finish(); }
     }
 
-    private function drain(Writer $writer, AccountBinding $b, array &$work, array &$touched): void
+    /** Only a publication counts towards the batch: an ending whose prices repeat moves just its ages. */
+    private function drain(Writer $writer, AccountBinding $b, object $job, array &$work, array &$touched): void
     {
-        for ($i = 0; $i < OfferWork::BATCH && !empty($work['pending']) && FairDueScan::room(); $i++) {
+        $left = OfferWork::BATCH;
+        while ($left > 0 && !empty($work['pending']) && $job->offer_lease - $this->at() > self::SAVE && FairDueScan::room(self::SAVE)) {
             $row = OfferState::pendingRow($work['pending'][0]);
             $tld = $row['tld'];
             $command = new FeedObserved($b, $tld, array_map(OfferState::cost(...), $row['costs']));
-            $writer->apply($command, $this->revision($b, $tld));
+            $before = $this->revision($b, $tld); $published = !$writer->apply($command, $before)->matches($before);
             // A daily price list that also supplies facts satisfies any outstanding per-ending request.
             if (isset($work['facts'][$tld]) && ($facts = $command->priceFacts())) {
                 $work['facts'][$tld] = ['sold_only' => $work['facts'][$tld]['sold_only'] ?? false,
                     'succeeded_at' => $this->at(), 'due_at' => $facts->freshUntil->getTimestamp()];
             }
-            $touched[$tld] = true;
+            if ($published) { $left--; }
+            // The writer already compared a repeated ending's plan prices, so later ones need no second check.
+            if ($published || count($touched) < OfferWork::BATCH) { $touched[$tld] = true; }
             array_shift($work['pending']);
         }
     }

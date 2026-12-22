@@ -10,11 +10,14 @@ queue remains for holding rotation. There is no offer enrollment, separate rotat
 - Local republication scans stale revisions each turn, independently of feed or facts deadlines.
   Status reports safe progress and failures; it never schedules work.
 
-Each turn scans at most 25 offers for local publication, applies at most 25 buffered observations,
+Each turn scans at most 25 offers for local publication, publishes at most 25 buffered endings,
 and reads at most one provider group. Facts may be read while a buffer drains; when both reads
 are due they alternate. One account's failure does not interrupt another.
 The feed/request bounds are 5,000 suffixes and an 8 MiB encoded ordered feed buffer.
 Only `Writer::apply` publishes costs, facts and discoveries. Observations retain their own timestamps.
+When a price read moves only the ages of a published ending's costs and facts, and `Projection` finds its plans, fees
+and prices right, `apply` saves the ages and stops there: no revision, audit or cache clear. Such endings don't count
+towards the 25. A turn stops draining 60 seconds before its lease or the runtime tick ends, so it can save its checkpoint.
 Feeds repeat daily; lazy facts repeat at expiry. Deferrals retry after 120 seconds without an attempt;
 failures back off 120/600/3,600/21,600 seconds. Unsupported readers have no retry deadline.
 

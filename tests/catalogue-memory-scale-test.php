@@ -80,10 +80,11 @@ same($count + 1, Tld::count(), 'Scale catalogue holds every ending');
 // Each path's own peak above what the process already holds, used and allocated: the PHP limit counts allocated memory,
 // which a fragmented heap keeps above used. The PHP default limit stays in force. The test app has Paymenter's development
 // packages, whose query recorder keeps the bindings of the last 200 queries; production installs without them, and here
-// the recorder would hold each saved feed buffer many times over.
+// the recorder would hold each saved feed buffer many times over. Free chunks go back first, so fragments left
+// by an earlier path do not count against the next one.
 app(Spatie\LaravelIgnition\Recorders\QueryRecorder\QueryRecorder::class)->setReportBindings(false)->reset();
 $measure = static function (callable $run): array {
-    gc_collect_cycles(); $used = memory_get_usage(); $real = memory_get_usage(true); memory_reset_peak_usage();
+    gc_collect_cycles(); gc_mem_caches(); $used = memory_get_usage(); $real = memory_get_usage(true); memory_reset_peak_usage();
     $start = hrtime(true); $result = $run();
     return [$result, memory_get_peak_usage() - $used, memory_get_peak_usage(true) - $real, intdiv(hrtime(true) - $start, 1000000)];
 };
@@ -92,20 +93,35 @@ $mb = static fn (int $bytes): string => round($bytes / 1048576, 1).' MB';
 // domains:test-refresh and the runtime tick publish a price feed in account turns: the first buffers every ending's
 // costs, then each turn publishes 25 of them. Turns that held copies of the whole buffer ran out of 128 MB on the demo.
 // The feed observes the seed's costs again, so every ending must still publish exactly what the seed does.
-$clock->instant = $now = $now->modify('+1 minute');
-$observed = array_map(static fn (Cost $c) => new Cost($c->action, $c->term, $c->enabled, $c->total, $c->sourceUnit, $c->source, $now, $now->modify('+1 day')), $costs);
-$feed = new class($b, ['net', ...$names], $observed) implements PricedFeed {
-    public function __construct(private readonly object $b, private readonly array $endings, private readonly array $costs) {}
+$observe = static fn (string $source): array => array_map(static fn (Cost $c) => new Cost($c->action, $c->term, $c->enabled, $c->total, $c->sourceUnit, $source, $clock->instant, $clock->instant->modify('+1 day')), $costs);
+$feed = new class($b, ['net', ...$names]) implements PricedFeed {
+    public array $costs = [];
+    public function __construct(private readonly object $b, private readonly array $endings) {}
     public function priceReads(): int { return 1; }
     public function factsReads(): int { return 0; }
     public function prices(RequestContext $context): iterable { foreach ($this->endings as $e) { yield new FeedObserved($this->b, $e, $this->costs); } }
     public function facts(string $tld, RequestContext $context): FactsObserved { throw new LogicException('No facts reads.'); }
 };
 $worker = new OfferWork($ports->writer(), $clock, new AccountReadBudget($clock, 25), static fn () => $feed, static fn () => 100);
-$worker->sync($b); $turnCeiling = 16 * 1024 * 1024;
+$turnCeiling = 16 * 1024 * 1024;
+// A daily read that repeats every price is one turn: only the ages of the costs move.
+$kept = static fn (): array => [DB::table('domains_events')->count(), DB::table('domains_prices')->orderBy('id')->pluck('revision')->all(),
+    DB::table('domains_tlds')->orderBy('id')->get(['catalogue_revision', 'catalogue_published_revision', 'catalogue_retained_annual_retail'])->toJson()];
+$before = $kept(); $queries = 0; DB::listen(static function () use (&$queries): void { $queries++; });
+$clock->instant = $now = $now->modify('+1 minute'); $feed->costs = $observe('synthetic'); $worker->sync($b); $queries = 0;
+[$result, $peak, $real, $ms] = $measure(static fn () => $worker->accountTurn($b->serverId)); $each = $queries / ($count + 1);
+echo 'Unchanged feed turn at '.($count + 1).' endings: '.round($each, 2).' queries an ending, peak '.$mb($peak).', allocated '.$mb($real).', '.$ms." ms\n";
+same(['worked', 0], [$result, $worker->status($b)['remaining']], 'One turn settles every ending whose prices repeat');
+expect($each <= 40, 'An ending whose prices repeat takes at most 40 queries; '.$each);
+expect($peak < $turnCeiling && $real < $turnCeiling, 'An unchanged feed turn stays under 16 MB; peak '.$peak.', allocated '.$real);
+same($before, $kept(), 'Repeated prices write no revision, publication or history');
+same([$now->modify('+1 day')->format('Y-m-d H:i:s')], DB::table('domains_prices')->where('server_id', $b->serverId)->distinct()->pluck('fresh_until')->all(), 'Repeated prices stay current for another day');
+// A new cost source changes every row without changing its price, so these turns publish.
+$clock->instant = $now = $now->modify('+2 minutes'); $feed->costs = $observe('synthetic_two'); $worker->sync($b);
 foreach (['Feed read turn', 'Publication turn'] as $label) {
-    [$result, $peak, $real, $ms] = $measure(static fn () => $worker->accountTurn($b->serverId));
-    echo $label.' at '.($count + 1).' endings: peak '.$mb($peak).', allocated '.$mb($real).', '.$ms." ms\n";
+    $queries = 0; [$result, $peak, $real, $ms] = $measure(static fn () => $worker->accountTurn($b->serverId)); $each = $queries / OfferWork::BATCH;
+    echo $label.' at '.($count + 1).' endings: '.round($each).' queries a published ending, peak '.$mb($peak).', allocated '.$mb($real).', '.$ms." ms\n";
+    expect($each < 120, $label.' publishes an ending of 21 changed costs in under 120 queries; '.$each);
     same('worked', $result, $label.' works');
     expect($peak < $turnCeiling && $real < $turnCeiling, $label.' stays under 16 MB at '.($count + 1).' endings; peak '.$peak.', allocated '.$real);
 }

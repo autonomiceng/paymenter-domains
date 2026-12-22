@@ -166,6 +166,12 @@ final class OfferState
         return $policy->register_enabled && !in_array('register', $stops, true)
             || $policy->transfer_enabled && ($intent['transfers'] ?? $defaults['defaultTransfers'] ?? false) && !in_array('transfer', $stops, true);
     }
+    /** The offer's prices were published from its current revisions. A marker that can't be read counts as behind. */
+    public static function isPublished(object $tld, array $defaults, ?object $policy): bool
+    {
+        try { return self::equivalent(self::decode($tld->catalogue_published_revision), get_object_vars(self::revision($tld, $defaults, $policy))); }
+        catch (\JsonException|\TypeError) { return false; }
+    }
     /** The TLDs this account sells whose published prices are behind the offer, in id order. One that can't be read
      * counts as behind, so publishing it reports the cause. @return list<\Paymenter\Extensions\Servers\Domains\Models\Tld> */
     public static function soldBehind(AccountBinding $b, array $defaults): array
@@ -176,8 +182,7 @@ final class OfferState
         return $own(\Paymenter\Extensions\Servers\Domains\Models\Tld::query())->whereIn('tld', $policies->keys())->orderBy('id')->get()
             ->filter(static function ($t) use ($b, $defaults, $policies): bool {
                 try {
-                    return self::sold($b, $t, $defaults, $policies[$t->tld])
-                        && !self::equivalent(self::decode($t->catalogue_published_revision), get_object_vars(self::revision($t, $defaults, $policies[$t->tld])));
+                    return self::sold($b, $t, $defaults, $policies[$t->tld]) && !self::isPublished($t, $defaults, $policies[$t->tld]);
                 } catch (\JsonException|\TypeError) { return true; }
             })->values()->all();
     }

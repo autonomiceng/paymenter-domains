@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';
 require_once __DIR__.'/Support/FakeRegistrar.php';
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Capabilities, CallerPorts, Cost, Facts, OfferState, Pricing, Retail, TermSupport};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Capabilities, CallerPorts, CatalogueFreshness, Cost, Facts, OfferState, Pricing, Retail, TermSupport};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceWriter;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferMutation;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CostUnit, Environment};
@@ -79,7 +79,7 @@ foreach (['enom', 'namesilo'] as $registrar) {
     $empty = $caps->renewalTerms($binding, $tld, [], new DateTimeImmutable('2027-11-20T00:00:00+00:00'));
     same([true, null, 'unknown_price'], [$empty[1]['available'], $empty[1]['cost'], $empty[2]['reason']], $registrar.': empty inventory');
     // Publishing a renew:2 observation after renew:1 never replaces the stored annual retail.
-    (new PriceWriter)->publish($tld, $now);
+    (new PriceWriter)->quote($tld, OfferState::query('domains_prices')->where('server_id', $tld->server_id)->where('tld', $tld->tld)->orderBy('id')->get(), CatalogueFreshness::forAccount($tld->server_id), $now);
     $annual = Retail::quote(OfferState::cost(OfferState::decode($observe('renew', 1, '14.0000'))), Pricing::rule($tld));
     $longer = Retail::quote(OfferState::cost(OfferState::decode($observe('renew', 2, '24.0000'))), Pricing::rule($tld));
     expect($annual !== $longer, $registrar.': fixture separates annual and two-year retail');
