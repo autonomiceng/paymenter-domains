@@ -105,6 +105,8 @@ final class OperationReconciliation
         try {
             return $check->finish($this->readCaptured($id, $check, $capture), $read);
         } catch (\Throwable $error) {
+            // Our own database stopped this transfer check before anything was sent, so it gives its turn back as a refused one does.
+            if ($error instanceof \PDOException && $capture->watch && !$check->context?->exchanges()) { $this->deferred($id, $capture->stamp, true, $capture->overdue(), $read); }
             FreshTransaction::run(function () use ($id, $read): void {
                 Operation::whereKey($id)->lockForUpdate()->firstOrFail();
                 $this->attempts->closeRead($read, PurchaseReadOutcome::Interrupted);
