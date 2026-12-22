@@ -20,8 +20,7 @@ registrars differ, and the live checks with no recorded result. Commands and fie
 | Area | Enom | NameSilo |
 | --- | --- | --- |
 | Account identity | UID and token prove the account ([Accounts](../../Domains/Registrars/Enom/Accounts)). | A key proves access, not which account it opens. Enrollment is [local](local-account-binding.md). |
-| Purchase evidence | The reply carries an order number, or a transfer reference for a transfer. The charge counts only when that order's bill shows one matching, successful, closed item in USD ([OrderCharge](../../Domains/Registrars/Enom/OrderCharge.php)). | The reply has no order number. The charge counts only from one matching row in [order history](../../Domains/Registrars/NameSilo/Correlation.php). |
-| Completion | The charge and a fresh domain read showing the full term. A transfer must also read as completed ([ReconciliationEvidence](../../Domains/Operations/Reconciliation/ReconciliationEvidence.php)). | The same. |
+| Purchase reply | A registration or renewal reply can carry the order number; without one the charge is found in order history. A transfer reply carries a transfer reference, never the order number, so its charge is always found there. | No reply carries an order number. The charge is found in [order history](../../Domains/Registrars/NameSilo/Correlation.php). |
 | Late renewal | Grace renewals are an account switch, off by default; Live needs evidence ([EnomLateRenewal](../../Domains/Registrars/Enom/Accounts/EnomLateRenewal.php)). | Only an exact `Active` domain with expiry at least two UTC days ahead ([Driver](../../Domains/Registrars/NameSilo/Driver.php)). No grace or redemption: `renewDomain` can restore a domain, so restore must be off in API Manager. |
 | Imported domains | Renew through Paymenter. | Get no renewal invoices ([AdoptionRenewalEligibility](../../Domains/Holding/Adoption/AdoptionRenewalEligibility.php)). |
 | Nameservers | 2 to 12, or a reset to Enom's own DNS. | 2 to 13 and no reset. A registration or transfer sends explicit hosts outside the new domain; a renewal sends none. |
@@ -36,6 +35,10 @@ registrars differ, and the live checks with no recorded result. Commands and fie
 | Closed endings | `.ai` (two-year minimum). | `.ai`, and `.ca` and `.eu`, whose contact fields are not mapped. |
 | Multi-year price | The annual rate of the term's bracket (1, 2–4, 5–9 or 10 years) times the years ([offer feeds](offer-feeds.md)). | Our estimate. Registration: the first year at the registration rate, later years at the renewal rate. Renewal: the renewal rate for every year. NameSilo gives no quote for the whole term and takes no maximum price; we check the estimate before sending. |
 
+At both registrars a reply alone never settles a charge or completes a purchase. The rules for that live in
+[ReconciliationEvidence](../../Domains/Operations/Reconciliation/ReconciliationEvidence.php) `completion()`: one accepted
+charge for the original attempt and the owned domain's full term, with more checks for [transfers](transfers.md).
+
 ## Checks with no recorded result
 
 These have only synthetic tests or provider documentation behind them. Record a result here when one is run.
@@ -43,8 +46,8 @@ These have only synthetic tests or provider documentation behind them. Record a 
 NameSilo:
 
 - A Live registration, renewal or transfer, including its charge and full-term expiry.
-- Live order history: listing delay, time zone and retention. TEST has built-in defaults for registrations and renewals,
-  taken from one sample order of each; Live needs its own dated values.
+- Live order history: listing delay, time zone and retention. TEST has built-in defaults for registrations and
+  renewals; Live needs its own dated values.
 - Live `/apibatch` for the commands OTE refuses there, other than `contactList`.
 - The setting that rejects invalid contacts, and fallback codes 301 and 302.
 - `renewDomain` on an expired domain with restore turned off in API Manager.
