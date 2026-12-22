@@ -140,7 +140,7 @@ foreach (['unpaid', 'cancelled', 'paused', 'cost', 'unknown', 'disabled', 'autho
     };
     if ($expectedReads !== null) { same($expectedReads, $state->calls, 'Exact fresh refusal sequence '.$case); }
     if(in_array($case,['balance','balance_unknown','second_balance','second_balance_unknown'],true)){
-        same(1,DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','renewal_funds')->whereNull('resolved_at')->count(),'Registrar funds shortage immediately has a durable renewal alert');
+        same(str_ends_with($case,'unknown')?0:1,DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','renewal_funds')->whereNull('resolved_at')->count(),'Only a balance read as too low has a durable funds alert: '.$case);
     }
     $state->balance = '100.00';
     same('2027-10-18', $d->fresh()->provider_expires_at->format('Y-m-d'), 'No fabricated expiry');

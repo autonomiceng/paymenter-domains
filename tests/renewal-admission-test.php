@@ -123,7 +123,7 @@ same(\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalBusy::class,
 $state->auto = '1'; same(RenewalCode::AutoRenew, $check()->code, 'Enabled provider renewal gives staff-visible reason'); $state->auto = '0';
 $state->balance = '8.95'; same(RenewalCode::Admitted, $check()->code, 'Exact sufficient balance boundary');
 $state->balance = '999999999999999999.99'; same(RenewalCode::Admitted, $check()->code, 'Full precision balance comparison without floats'); $state->balance = '100.00';
-$state->fail = ReadCommand::Balance; same(RenewalCode::Balance, $check()->code, 'Unknown balance refuses'); $state->fail = null;
+$state->fail = ReadCommand::Balance; same(RenewalCode::Reads, $check()->code, 'A balance that could not be read is not a low one'); $state->fail = null;
 $state->price = '?'; same(RenewalCode::Cost, $check()->code, 'Unknown price never becomes zero'); $state->price = '8.95';
 foreach ([new RenewalRequest($domain->id, 2, 1, '2027-10-18', '456'), new RenewalRequest($domain->id, 1, 2, '2027-10-18', '456'),
     new RenewalRequest($domain->id, 1, 1, '2027-10-19', '456'), new RenewalRequest($domain->id, 1, 1, '2027-10-18', '457')] as $stale) {
@@ -155,7 +155,7 @@ $server->settings()->updateOrCreate(['key'=>EnomTestRenewal::KEY],['type'=>'stri
 $lateSetting=$server->settings()->create(['key'=>EnomLateRenewal::KEY,'type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$binding->fingerprint,'contract'=>EnomLateRenewal::CONTRACT])]);
 $decision = $check();
 same(RenewalCode::Admitted, $decision->code, 'Exact expiry boundary admits proven one-year grace'); same(RenewalStatus::Grace, $decision->status, 'Grace from provider inventory');
-same([ReadCommand::Info, ReadCommand::RenewalInfo, ReadCommand::Check, ReadCommand::Expired, ReadCommand::TldInfo, ReadCommand::Info, ReadCommand::Renewal, ReadCommand::Balance], $state->calls, 'Grace reads fresh TLD lifecycle, inventory and both identities in eight reads');
+same([ReadCommand::Info, ReadCommand::RenewalInfo, ReadCommand::Expired, ReadCommand::Check, ReadCommand::TldInfo, ReadCommand::Info, ReadCommand::Renewal, ReadCommand::Balance], $state->calls, 'Grace reads fresh TLD lifecycle, inventory and both identities in eight reads');
 $state->hold = 'True'; same(RenewalCode::Admitted, $check()->code, 'Inventory-proven grace may retain registrar hold'); $state->hold = 'False';
 $graceOff = new RenewalAdmission($authority, $renewBindings, new RenewalAcceptance($binding, true, true, 25), $clock);
 $lateValue=$lateSetting->fresh()->value;$lateSetting->update(['value'=>'null']);

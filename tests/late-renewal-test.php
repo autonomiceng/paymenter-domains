@@ -61,6 +61,8 @@ commerceReject(fn()=>$i->items()->firstOrFail()->update(['price'=>'1.00']));comm
 $cycles->expireUnpaid($d->id);same('pending',$i->fresh()->status,'Late invoice stays open before its own deadline');
 $state->price='99.00';$state->calls=[];same($i->id,$lateBilling->invoice($d->id,$user,1)->id,'Repeated request returns frozen debt');same([],$state->calls,'Frozen invoice is not requoted');
 \App\Helpers\ExtensionHelper::addPayment($i,null,$op->amount);Cache::flush();[$engine,$writer]=$compose($b);$before=$state->writes;
+$state->fail=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand::Info;$engine->run($op->id,$writer);$state->fail=null;Cache::flush();
+same(['queued','renewal_reads_unavailable'],[$op->fresh()->state,$op->fresh()->safe_code],'An unread late renewal keeps trying until its own deadline');
 same('held',$engine->run($op->id,$writer)->state,'Cost over ceiling holds paid renewal');same('renewal_cost_overrun',$op->fresh()->safe_code,'Cost hold explains why');same($before,$state->writes,'Cost increase sends nothing');
 // One lost grace write stays uncertain and never replays.
 [$lost,$lb]=$holder('lost');$state->price='12.00';Cache::flush();$li=$lateBilling->invoice($lost->id,$user,1);$lo=Operation::where('invoice_id',$li->id)->sole();

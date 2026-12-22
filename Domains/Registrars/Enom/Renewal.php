@@ -32,41 +32,43 @@ final class Renewal
         return new RenewalEvidence($query, is_string($ref) && preg_match('/^[1-9][0-9]{0,19}$/D', $ref) ? $ref : null);
     }
 
-    public static function assess(Query $query, DomainSnapshot $domain, ProtocolResult $authenticatedInfo, ProtocolResult $extend, ProtocolResult $check,
-        ?ProtocolResult $expired, \DateTimeImmutable $now, \DateTimeImmutable $freshUntil, ?ProtocolResult $lifecycle = null, ?string $tld = null,
+    /** What the term limit, the expiry and the expired list settle without a price. Only Ordinary and Grace can still be sent. */
+    public static function standing(Query $query, DomainSnapshot $domain, ProtocolResult $authenticatedInfo, ProtocolResult $extend,
+        ?ProtocolResult $expired, \DateTimeImmutable $now): RenewalStatus
+    {
+        $limits = self::limits($extend);
+        if ($limits === null) { return RenewalStatus::Unknown; }
+        if ($query->years > $limits['maximum']) { return RenewalStatus::Ineligible; }
+        $expiry = Expiry::reconcile($extend, $domain->expiry, $authenticatedInfo);
+        // A calendar day alone cannot establish which side of expiry this instant occupies.
+        if (!$expiry || $expiry->precision !== ExpiryPrecision::Instant) { return RenewalStatus::Unknown; }
+        if (new \DateTimeImmutable($expiry->value) > $now) { return $limits['hold'] ? RenewalStatus::Ineligible : RenewalStatus::Ordinary; }
+        $status = self::expiredStatus($expired, $query, $domain, $expiry);
+        return $status === RenewalStatus::Grace && $query->years !== 1 ? RenewalStatus::Ineligible : $status;
+    }
+
+    /** Prices a renewal whose standing is Ordinary or Grace. */
+    public static function assess(Query $query, DomainSnapshot $domain, RenewalStatus $status, ProtocolResult $extend, ProtocolResult $check,
+        \DateTimeImmutable $now, \DateTimeImmutable $freshUntil, ?ProtocolResult $lifecycle = null, ?string $tld = null,
         ?QuoteEvidence $bracket = null): Evidence
     {
         $unknown = new Evidence(domain: $domain);
         $row = $check->value('domains.domain');
         if (is_array($row) && array_is_list($row)) { $row = count($row) === 1 ? $row[0] : null; }
-        if ($extend->status !== 'success' || $check->status !== 'success' || !is_array($row)
-            || !is_string($row['name'] ?? null) || strtolower($row['name']) !== $query->name || ($row['rrpcode'] ?? null) !== '211') { return $unknown; }
+        if (!is_array($row) || !is_string($row['name'] ?? null) || strtolower($row['name']) !== $query->name || ($row['rrpcode'] ?? null) !== '211') { return $unknown; }
         $premium = array_map(Driver::flag(...), [$row['ispremium'] ?? null, $row['isplatinum'] ?? null, $row['iseap'] ?? null]);
         $ordinary = !in_array(null, $premium, true) && !in_array(true, $premium, true);
-        $limits = self::limits($extend);
-        if (!$ordinary || $limits === null) { return $unknown; }
-        ['hold' => $hold, 'maximum' => $maximum] = $limits;
-        if ($query->years > (int) $maximum) { return new Evidence(domain: $domain, renewal: RenewalStatus::Ineligible); }
-        $expiry = Expiry::reconcile($extend, $domain->expiry, $authenticatedInfo);
-        // A calendar day alone cannot establish which side of expiry this instant occupies.
-        if (!$expiry || $expiry->precision !== ExpiryPrecision::Instant) { return $unknown; }
-        $past = new \DateTimeImmutable($expiry->value) <= $now;
-        $status = RenewalStatus::Ordinary;
-        if ($past) {
-            $status = self::expiredStatus($expired, $query, $domain, $expiry);
-            if ($status !== RenewalStatus::Grace) { return new Evidence(domain: $domain, renewal: $status); }
-            if ($query->years !== 1) { return new Evidence(domain: $domain, renewal: RenewalStatus::Ineligible); }
-        } elseif ($hold) { return new Evidence(domain: $domain, renewal: RenewalStatus::Ineligible); }
+        if (!$ordinary) { return $unknown; }
         $price = Pricing::cents($extend->value('price')); $prices = $row['prices'] ?? null;
         $quote = null; $currency = $extend->value('currency', 'USD');
         if ($price !== null && Pricing::annual($price) !== null && Pricing::checkUsd($prices) && Pricing::cents($prices['renewal'] ?? null) === $price
             && (is_string($currency) && strtoupper($currency) === 'USD')) {
             // Check and GetExtendInfo establish ordinary renewal eligibility and the annual rate only.
             $quote = $query->years > 1 ? $bracket : new QuoteEvidence($query, Pricing::total($price, 1), CostUnit::TermTotal,
-                $past ? 'enom_check_extend_expired' : 'enom_check_extend', $now, $freshUntil);
+                $status === RenewalStatus::Grace ? 'enom_check_extend_expired' : 'enom_check_extend', $now, $freshUntil);
         }
         return new Evidence(domain: $domain, quote: $quote, premium: false, renewal: $status,
-            renewalUntil: $status === RenewalStatus::Ordinary ? new \DateTimeImmutable($expiry->value) : self::deadline($lifecycle, $tld, $expiry, $now));
+            renewalUntil: $status === RenewalStatus::Ordinary ? new \DateTimeImmutable($domain->expiry->value) : self::deadline($lifecycle, $tld, $domain->expiry, $now));
     }
     /** TEST-observed fields only; Live use additionally requires account-specific confirmation of this contract. */
     private static function deadline(?ProtocolResult $reply, ?string $tld, DateEvidence $expiry, \DateTimeImmutable $now): ?\DateTimeImmutable

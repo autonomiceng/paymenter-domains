@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{ReconciliationEvidence, RegistrarCheck};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{HistoryAcceptances, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalAuthority};
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalAuthority, RenewalRetries};
 
 require __DIR__.'/Support/namesilo-renewal-fixture.php';
 // Management for the holding's automatic corrections, over a registrar whose auto-renew starts on.
@@ -41,7 +41,9 @@ for ($cycle=0;$cycle<2;$cycle++) {
         $remaining=$nth; $failRead=static function($command)use(&$failRead,&$remaining,$wire,$failure){ if(--$remaining===0){ throw new $failure('Synthetic transport outage'); } $wire->during=$failRead; };
         $wire->during=$failRead; same('queued',$engine->run($renewal->id,$writer)->state,'Required NameSilo read'.$nth.' outage stays retryable: '.$failure);
         same(0,$writes,'No write during required subread outage'); $wire->during=null; Cache::flush();
-    } } $wire->commands=[]; }
+    } } $wire->commands=[];
+        $wait=static fn(string $at)=>RenewalRetries::readWait($renewal->fresh(),$holding->fresh(),new DateTimeImmutable($at))['eligible_at']??null;
+        same(['2027-10-17T00:00:00+00:00',null],[$wait('2027-10-16T23:50:00Z'),$wait('2027-10-17T00:00:00Z')],'Unread tries end at the NameSilo safety margin'); }
     if($cycle===0){
         require_once __DIR__.'/Support/staff-panel.php';
         $staff=staffUser(['admin.domains.view','admin.domains.manage','admin.domains.operations.release']);

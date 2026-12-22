@@ -3,20 +3,46 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Execution;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
     OperationAttempts, OperationClaims, OperationEvent, Operations, OperationWriter, StepKey, Transition,
 };
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\{FundsWaits, RenewalFunding};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\LateRenewalQuote;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetry;
+use Paymenter\Extensions\Servers\Domains\Renewal\RenewalCode;
 /** A new attempt on the SAME renewal line and paid debt, only after the sealed attempt's retained local refusal. */
 final class RenewalRetries
 {
     /** Registrar retries after the first sealed attempt. */
     public const LIMIT = 3;
+    /** The registrar could not be read, so nothing is known yet: the renewal is tried again on the balance schedule.
+     * In the last 3 days it can be sent every try stays 15 minutes apart, and no wait runs past the start or the end of
+     * those days. Null once it can no longer be sent. */
+    public static function readWait(Operation $op,Domain $d,\DateTimeImmutable $now): ?array
+    {
+        $until=self::sendUntil($op,$d);$near=$until->modify('-3 days');
+        if($now>=$until){return null;}
+        $tries=$op->policy['renewal_execution']['read_tries']??0;
+        $next=$now->modify('+'.BalanceRetry::wait($now<$near?$tries:0).' seconds');
+        return ['read_tries'=>$tries+1,'eligible_at'=>min($next,$now<$near?$near:$until)->format(DATE_ATOM)];
+    }
+    /** A late renewal has its own frozen cutoff. Enom's last read may have saved the exact expiry time beside the date. */
+    private static function sendUntil(Operation $op,Domain $d): \DateTimeImmutable
+    {
+        $day=$d->provider_expires_at->format('Y-m-d');$seen=$d->observation['facts']['expiry']??'';
+        return LateRenewalQuote::deadline($op)
+            ??(str_starts_with($seen,$day.'T')?new \DateTimeImmutable($seen):RegistrarRegistry::renewalUntil($op->registrar_key,$day));
+    }
+    public static function readDue(Operation $op,\DateTimeImmutable $now): bool
+    {
+        return $op->safe_code!==RenewalCode::Reads->value||new \DateTimeImmutable($op->policy['renewal_execution']['eligible_at']??'@0')<=$now;
+    }
     public static function candidate(Operation $op): bool
     {return $op->action==='renew'&&$op->state==='held'&&$op->safe_code==='renewal_definitely_unsent';}
     /** Releases the refused attempt and returns the renewal to the queue; the next worker claims a fresh attempt. */

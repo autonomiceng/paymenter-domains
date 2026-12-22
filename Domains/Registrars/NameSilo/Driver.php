@@ -12,12 +12,11 @@ use Paymenter\Extensions\Servers\Domains\Data\{
 };
 use Paymenter\Extensions\Servers\Domains\Support\SystemClock;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, PriceSource, StatusRead};
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Outcome, PurchaseMapping, RegistrarRequest as Request, RegistrarResult, ReplyState, ResponseParser};
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Outcome, PurchaseMapping, RegistrarRequest as Request, RegistrarResult, RejectionScope, ReplyState, ResponseParser};
 
 /** Named reads only. Construction/quotes do not prove provider identity, sale eligibility or renewal safety. */
 final class Driver implements RegistrarDriver, AvailabilityList
 {
-    public const ORDINARY_EXPIRY_MARGIN_DAYS = 2;
     private readonly array $annualActions;
     /** Annual catalogue units/currency require independent account acceptance, default none. */
     public function __construct(private readonly Client $client, array $acceptedAnnualActions = [],
@@ -54,12 +53,16 @@ final class Driver implements RegistrarDriver, AvailabilityList
         if ($reply->replyState === ReplyState::NotSent) { return $this->unsent(ResultReason::Unsent); }
         return $reply->outcome === Outcome::Success
             ? new DriverResult($this->binding(), Disposition::Accepted, SendState::Sent, ResultReason::Acknowledged, $facts)
-            : $this->unknown($reply->code !== null ? SendState::Sent : SendState::PossiblySent, $reply->code===null?null:(string)$reply->code);
+            : $this->unknown($reply->code !== null ? SendState::Sent : SendState::PossiblySent, $reply->code===null?null:(string)$reply->code,
+                $reply->scope === RejectionScope::Domain ? ResultReason::Unverified : ResultReason::Unresolved);
     }
-    private function unknown(SendState $sent = SendState::PossiblySent, ?string $code=null): DriverResult
+    private function unknown(SendState $sent = SendState::PossiblySent, ?string $code=null, ResultReason $reason = ResultReason::Unresolved): DriverResult
     {
-        return new DriverResult($this->binding(), Disposition::Unknown, $sent, ResultReason::Unresolved, registrarCode:$code);
+        return new DriverResult($this->binding(), Disposition::Unknown, $sent, $reason, registrarCode:$code);
     }
+    /** NameSilo answered, and the answer does not support the request. */
+    private function unverified(Evidence $facts = new Evidence): DriverResult
+    { return new DriverResult($this->binding(), Disposition::Unknown, SendState::Sent, ResultReason::Unverified, $facts); }
     private function unsent(ResultReason $reason): DriverResult
     {
         return new DriverResult($this->binding(), Disposition::Rejected, SendState::DefinitelyUnsent, $reason,
@@ -110,16 +113,16 @@ final class Driver implements RegistrarDriver, AvailabilityList
         if ($reply->outcome !== Outcome::Success) { return $this->neutral($reply); }
         $rows = $reply->catalogueRows();
         try { $parts = CanonicalName::parse($query->name, array_keys($rows)); }
-        catch (\InvalidArgumentException) { return $this->unknown(SendState::Sent); }
+        catch (\InvalidArgumentException) { return $this->unverified(); }
         try {
-            if (!\Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport::annualBilling($parts['tld'])) { return $this->unknown(SendState::Sent); }
+            if (!\Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport::annualBilling($parts['tld'])) { return $this->unverified(); }
             $amount = OfferFeed::amount($rows[$parts['tld']], $query->action, $query->years);
-            if ($amount === null) { return $this->unknown(SendState::Sent); }
+            if ($amount === null) { return $this->unverified(); }
             $now = $this->clock->now();
             return $this->neutral($reply, new Evidence(quote: new QuoteEvidence($query, new Money($amount, 'USD'),
                 $query->years === 1 ? CostUnit::Annual : CostUnit::TermTotal,
                 ($query->years === 1 ? PriceSource::NameSiloAnnual : PriceSource::NameSiloTerm)->value, $now, $now->modify('+'.$this->freshSeconds.' seconds'))));
-        } catch (\InvalidArgumentException) { return $this->unknown(SendState::Sent); }
+        } catch (\InvalidArgumentException) { return $this->unverified(); }
     }
     public function readDomain(string $name, #[\SensitiveParameter] RequestContext $context): DriverResult
     {
@@ -162,6 +165,10 @@ final class Driver implements RegistrarDriver, AvailabilityList
     public function confirmRenewalExpiry(string $name, RequestContext $context): bool
     { return true; } // The ownership read already includes expiry.
 
+    /** Only exact Active plus a safely future UTC calendar date excludes grace/restoration, so sends stop a full day before it. */
+    public static function renewalUntil(string $expiry): \DateTimeImmutable
+    { return new \DateTimeImmutable($expiry.'T00:00:00Z -1 day'); }
+
     public function renewalAssessment(Query $query, #[\SensitiveParameter] RequestContext $context): DriverResult
     {
         $this->binding()->requireMatch($context->binding);
@@ -170,19 +177,15 @@ final class Driver implements RegistrarDriver, AvailabilityList
         if ($reply->outcome !== Outcome::Success) { return $this->neutral($reply); }
         $domain = $this->snapshot($query->name, $reply, $context->now());
         $facts = new Evidence(domain: $domain);
-        // Only exact Active plus a safely future UTC calendar date excludes grace/restoration.
-        $today = $context->now()->setTimezone(new \DateTimeZone('UTC'))->setTime(0, 0);
-        if ($domain?->expiry && $reply->value('status') === 'Active'
-            && $domain->expiry->value >= $today->modify('+'.self::ORDINARY_EXPIRY_MARGIN_DAYS.' days')->format('Y-m-d')) {
+        $until = $domain?->expiry ? self::renewalUntil($domain->expiry->value) : null;
+        if ($until && $reply->value('status') === 'Active' && $context->now() < $until) {
             $quote = $this->quote($query, $context);
             if ($quote->unread()) { return $quote; }
             if ($quote->disposition === Disposition::Accepted && $quote->evidence()->quote) {
                 $q = $quote->evidence()->quote;
                 // The margin must still hold when the engine finishes its unlocked read window.
-                $until = (new \DateTimeImmutable($domain->expiry->value.'T00:00:00Z'))
-                    ->modify('-'.(self::ORDINARY_EXPIRY_MARGIN_DAYS - 1).' days');
                 if ($context->now() >= $until) {
-                    return new DriverResult($this->binding(), Disposition::Unknown, SendState::Sent, ResultReason::Unverified, $facts);
+                    return $this->unverified($facts);
                 }
                 $facts = new Evidence(domain: $domain, quote: new QuoteEvidence($q->query, $q->cost, $q->unit,
                     $q->source, $q->observedAt, min($q->validUntil, $until)), renewal: RenewalStatus::Ordinary, renewalUntil: $until);
@@ -190,8 +193,7 @@ final class Driver implements RegistrarDriver, AvailabilityList
             }
         }
         // Premium remains unknown here; local completed nonpremium acquisition proof belongs to the engine.
-        return new DriverResult($this->binding(), Disposition::Unknown,
-            $reply->outcome === Outcome::Success ? SendState::Sent : $this->neutral($reply)->sendState, ResultReason::Unverified, $facts);
+        return $this->unverified($facts);
     }
     public function reconcile(AttemptEvidence $attempt, #[\SensitiveParameter] RequestContext $context, StatusRead $mode = StatusRead::Full): ReconciliationResult
     {

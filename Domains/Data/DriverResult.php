@@ -49,12 +49,9 @@ final class DriverResult implements \JsonSerializable
         $facts[$this] = $evidence;
     }
     public function evidence(): Evidence { return self::$facts[$this]; }
-    /** A read that was lost or never sent, as in a connection outage, says nothing about the domain, so it is read again. */
-    public function unread(): bool
-    {
-        return $this->disposition !== Disposition::Accepted
-            && ($this->sendState === SendState::PossiblySent || $this->reason === ResultReason::Unsent);
-    }
+    /** A read that was lost, never sent or answered with an error says nothing about the domain, so it is read again.
+     * An answer about the domain, such as its absence from the account, is Unverified instead. */
+    public function unread(): bool { return in_array($this->reason, [ResultReason::Unresolved, ResultReason::Unsent], true); }
     public function jsonSerialize(): array
     {
         return ['disposition' => $this->disposition->value, 'send_state' => $this->sendState->value,
