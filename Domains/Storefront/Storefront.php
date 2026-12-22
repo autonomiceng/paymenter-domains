@@ -20,6 +20,8 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
     AcquisitionOffers, CheckoutEligibility, EligibilityUnconfirmed,
 };
 use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\{CartAdmission, CartHandoffFailure};
+use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
+use Illuminate\Support\Facades\{Cache, Log};
 
 /** Explicit customer projection. No model, seller, cost, provider text or read evidence reaches Blade. */
 class Storefront
@@ -36,7 +38,7 @@ class Storefront
         $catalogue = $this->catalogue();
         if ($catalogue === null || $endings === []) { return []; }
         try { return $catalogue->display($endings, $transferOpen); }
-        catch (\Throwable) { $transferOpen = []; return []; }
+        catch (\Throwable $error) { self::unavailable($error, 'price list'); $transferOpen = []; return []; }
     }
 
     private function cache(): StorefrontCatalogueCache
@@ -48,8 +50,9 @@ class Storefront
     /** The transfer entry also needs endings sold only by request. */
     public function catalogueEndings(): array
     {
-        return $this->cache()->remember(function (): array {
-            $rows = $this->catalogueRows(); $tests = $this->testEndings($rows);
+        return $this->cache()->remember(function (): ?array {
+            $rows = $this->catalogueRows(); if ($rows === null) { return null; }
+            $tests = $this->testEndings($rows);
             return array_map(static fn ($row) => [...$row, 'testEnvironment' => in_array($row['tld'], $tests, true)], $rows);
         });
     }
@@ -68,7 +71,7 @@ class Storefront
             foreach ($this->displayEach($endings, $transferOpen) as $ending => $offers) {
                 if (isset($transferOpen[$ending], $offers['transfer:1'])) { return true; }
             }
-        } catch (\Exception) { /* An unreadable catalogue offers nothing. */ }
+        } catch (\Exception $error) { self::unavailable($error, 'price list'); }
         return false;
     }
 
@@ -108,18 +111,26 @@ class Storefront
             $own = array_filter($offers[$ending] ?? [], static fn ($offer) => $offer['product']->id === $product->id);
             return ['facts'=>TermFacts::of($own), 'failed'=>false, 'persistent'=>false];
         } catch (\Throwable $error) {
-            // Allowlisted cause only; never exception text. Invalid saved activation state survives a reload.
-            $cause = CartHandoffFailure::key($error);
-            try {
-                if (\Illuminate\Support\Facades\Cache::add('domains.cart.choices:'.$product->id.':'.$cause, true, 60)) {
-                    \Illuminate\Support\Facades\Log::warning('Domains cart term choices unavailable.', ['product_id'=>(int)$product->id, 'cause'=>$cause]);
-                }
-            } catch (\Throwable) { /* Diagnostic failure cannot turn retained plans into offers. */ }
+            // Invalid saved activation state survives a reload.
+            $cause = self::unavailable($error, 'cart term choices', ['product_id' => (int) $product->id]);
             return ['facts'=>null, 'failed'=>true, 'persistent'=>in_array($cause, CartHandoffFailure::PERSISTENT, true)];
         }
     }
 
-    private function catalogueRows(): array
+    /** Logs a failed customer read once a minute per cause. Allowlisted cause and place only; never exception text. */
+    private static function unavailable(\Throwable $error, string $what, array $context = []): string
+    {
+        $cause = CartHandoffFailure::key($error);
+        try {
+            if (Cache::add('domains.unavailable:'.$what.':'.implode(':', $context).':'.$cause, true, 60)) {
+                Log::warning('Domains '.$what.' unavailable.', [...$context, 'cause' => $cause, ...UnexpectedError::cause($error)]);
+            }
+        } catch (\Throwable) { /* A failed log cannot turn a failed read into offers. */ }
+        return $cause;
+    }
+
+    /** Null when the read failed, which is not an empty shop. */
+    private function catalogueRows(): ?array
     {
         $endings = SalesPolicy::orderBy('tld')->pluck('tld')->all();
         $read = []; $transferOpen = [];
@@ -131,7 +142,7 @@ class Storefront
                     'renew' => $offers ? reset($offers)['renew'] : null,
                     'transfer' => $transfer === null ? null : ['price' => $transfer['price'], 'renew' => $transfer['renew']]];
             }
-        } catch (\Exception) { return []; }
+        } catch (\Exception $error) { self::unavailable($error, 'price list'); return null; }
         $rows = [];
         foreach ($endings as $ending) {
             $terms = $read[$ending]['terms'] ?? []; $open = isset($transferOpen[$ending]);

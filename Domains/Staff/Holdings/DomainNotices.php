@@ -94,15 +94,15 @@ final class DomainNotices
     public static function notice(Domain $d, ?array $records=null): ?array
     {
         Staff::requireView();
-        try { $d->observation; $d->renewal_policy; $d->snapshot; } catch (\Throwable) { return ['title'=>DomainDecisions::UNREADABLE,'tone'=>'danger']; }
+        try { $d->observation; $d->renewal_policy; $d->snapshot; } catch (\Throwable $error) { return ['title'=>DomainDecisions::unreadable($error,(int)$d->id),'tone'=>'danger']; }
         $op=$d->latestAcquisition;
         if(DomainDecisions::unconfirmedRegistration($d)&&$op){
             // Sent and still inside the registrar's normal wait: the request reads In progress, so the head keeps the status step (Registration in progress).
             if($op->state==='pending'){return null;}
             // Unreadable request data still names the request, so staff can open it.
-            try { $facts=RequestFacts::for($op); } catch (\Throwable) { $facts=['unreadable'=>true]; }
-            $unreadable=$facts['unreadable']??false;
-            return ['title'=>'Registration not confirmed by the registrar.','body'=>$unreadable?DomainDecisions::UNREADABLE:($facts['registrar_reply']??null),'tone'=>$unreadable?'danger':'warning',
+            try { $facts=RequestFacts::for($op); } catch (\Throwable $error) { $facts=['unreadable'=>DomainDecisions::unreadable($error,(int)$op->id)]; }
+            $unreadable=$facts['unreadable']??null;
+            return ['title'=>'Registration not confirmed by the registrar.','body'=>$unreadable??$facts['registrar_reply']??null,'tone'=>$unreadable?'danger':'warning',
                 'action'=>['label'=>'Check request #'.$op->id,'url'=>Facts::url(fn()=>OperationResource::getUrl('view',['record'=>$op->id]))]];
         }
         $read=$records??\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::status($d);
@@ -174,7 +174,7 @@ final class DomainNotices
                 $invoice=$d->operations()->where('action','renew')->get()->first(fn(Operation $op)=>RenewalReplacements::recorded($op->policy))?->invoice_id;
                 return ['title'=>'Payment received after credit. Check the invoice.','tone'=>'warning','action'=>self::invoiceAction($invoice),'invoice'=>$invoice?(int)$invoice:null];
             }
-        } catch (\Throwable) { return ['title'=>DomainDecisions::UNREADABLE,'tone'=>'danger']; }
+        } catch (\Throwable $error) { return ['title'=>DomainDecisions::unreadable($error,(int)$d->id),'tone'=>'danger']; }
         return null;
     }
     private static function invoiceAction(mixed $invoice): ?array

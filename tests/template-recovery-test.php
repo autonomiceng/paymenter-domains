@@ -40,4 +40,10 @@ $check('Stale mounted Turn on and Turn off give the shared unreadable guidance',
   same($revision,(int)DnsTemplate::find($row->id)->revision,'Unreadable '.$action.' keeps the revision');
  }
 });
+$check('A database error is not told as a changed template',function()use($make,$manager):void{
+ $row=$make();$saveFails=true;DB::connection()->beforeExecuting(static function(string $sql)use(&$saveFails):void{if($saveFails&&str_starts_with($sql,'update "domains_dns_templates"')){throw new Illuminate\Database\QueryException('fixture',$sql,[],new RuntimeException('Synthetic failure'));}});
+ $page=Livewire::actingAs($manager)->test(ViewConfiguration::class,['record'=>$row->id])->callAction('enable');$saveFails=false;
+ $page->assertNotified(Filament\Notifications\Notification::make()->danger()->title("Couldn't save")->body(Paymenter\Extensions\Servers\Domains\Support\UnexpectedError::STAFF));
+ same(false,(bool)DnsTemplate::find($row->id)->enabled,'A failed save changes nothing');
+});
 foreach($errors as$e){echo "FAIL $e\n";}expect($errors===[],implode('; ',$errors));$nativeSuccessful=true;echo "Native template recovery and lifecycle wording passed.\n";

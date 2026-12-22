@@ -9,6 +9,7 @@ require __DIR__.'/Support/offer-commerce.php';
 use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting,StaffCatalogue};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{AccountChecklist, StaffSettingsReview as Review};
@@ -24,6 +25,9 @@ DB::table('domains_accounts')->where('server_id',$binding->serverId)->update(['p
 same(['.com','1 TLD is chosen. Sales are paused while Orders is off.'],$sells(),'Orders off shows the chosen TLD as paused');
 DB::table('domains_accounts')->where('server_id',$binding->serverId)->update(['processing_enabled'=>true]);
 same(['.com',null],$sells(),'Orders on shows it for sale again');
+// A failed read is not an empty choice: the row says the read failed and never asks staff to choose their TLDs.
+$readFails=true;DB::connection()->beforeExecuting(static function(string $sql)use(&$readFails):void{if($readFails&&str_contains($sql,'from "domains_tlds"')){throw new RuntimeException('Synthetic failure');}});
+same([null,DomainDecisions::READ_FAILED],$sells(),'A failed read says so');$readFails=false;same(['.com',null],$sells(),'The next read shows the TLDs');
 // A Default pricing save that could not publish every TLD says so in its title as well as its body.
 same('Saved. Some prices not published',SettingsActions::savedTitle('default_pricing',['published'=>3,'failed'=>['Demo'=>['bible']],'skipped'=>[]],$account(),true),'A partial publish is named in the title');
 same('Saved',SettingsActions::savedTitle('default_pricing',['published'=>3,'failed'=>[],'skipped'=>[]],$account(),true),'A full publish just says Saved');

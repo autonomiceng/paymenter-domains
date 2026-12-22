@@ -2,11 +2,11 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Settings;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainQueries};
 use App\Admin\Pages\Settings;
 use Filament\Actions\Action;
 use Illuminate\Contracts\Support\Htmlable;
-use Illuminate\Support\Facades\{DB,Schema};
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource,TldResource};
@@ -193,6 +193,7 @@ final class AccountChecklist
     }
     private static function tlds(Account $a,?object $binding,?StaffCatalogue $offers,?\Closure $sales): array
     {
+        $failed=null;
         try {
             $offers??=\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue::routed();$endings=[];$chosen=[];$defaults=0;
             if($offers){
@@ -203,14 +204,14 @@ final class AccountChecklist
                         foreach($rows as $t){$sales=$page[$t->id]['acquisition'];if($page[$t->id]['selected']){$chosen[]=$t->tld;}if($sales['register']||$sales['transfer']){$endings[]=$t->tld;if(!$page[$t->id]['own']){$defaults++;}}}
                     });
             }
-        } catch (\Throwable) { $endings=[];$chosen=[];$defaults=0; }
+        } catch (\Throwable $error) { $endings=[];$chosen=[];$defaults=0;$failed=DomainDecisions::unreadable($error,(int)$a->server_id); }
         sort($endings);sort($chosen);
         try { $url=WhatYouSell::salesUrl(['account'=>$a->server_id]); } catch (\Throwable) { $url=null; }
         // Orders off pauses sales but keeps the saved choices, so the row shows them as paused, not missing.
         $paused=!$endings&&$chosen&&!$a->processing_enabled;$shown=$paused?$chosen:$endings;$count=count($shown);
-        $cause=match(true){$paused=>$count.' '.($count===1?'TLD is':'TLDs are').' chosen. Sales are paused while Orders is off.',(bool)$endings=>null,default=>'Choose the TLDs you sell.'};
+        $cause=match(true){$failed!==null=>$failed,$paused=>$count.' '.($count===1?'TLD is':'TLDs are').' chosen. Sales are paused while Orders is off.',(bool)$endings=>null,default=>'Choose the TLDs you sell.'};
         return [...self::row('What you sell',$shown?self::sample($shown):null,null,$cause,null,'The TLDs customers can buy from this account.'),
-            'using_default'=>$defaults,'buttons'=>[Action::make('what_you_sell_'.$a->server_id)->label($shown?'Change':'Choose what you sell')->link()->size('sm')->url($url)->visible($url!==null)]];
+            'using_default'=>$defaults,'buttons'=>[Action::make('what_you_sell_'.$a->server_id)->label($shown||$failed!==null?'Change':'Choose what you sell')->link()->size('sm')->url($url)->visible($url!==null)]];
     }
     /** Use the installed catalogue's pricing reader and its TLD override decisions. */
     private static function pricing(Account $a,?\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue $offers,int $defaults): array
@@ -371,7 +372,7 @@ final class AccountChecklist
     public static function alerts(Account $a): array
     {
         // The same rule as the list's Open alerts filter it links to, so the count matches the rows.
-        $count=Schema::hasTable('domains_obligation_alerts')?DomainQueries::openAlertCount(Domain::where('server_id',$a->server_id)):0;
+        $count=DomainQueries::openAlertCount(Domain::where('server_id',$a->server_id));
         $help='Domains on this registrar account with open alerts. The sidebar counts all registrar accounts.';
         if ($count===0) { return self::row('Domain alerts','OK','success',null,null,$help); }
         try { $url=DomainResource::getUrl('index',['filters'=>['server_id'=>['value'=>(string)$a->server_id],'alerts'=>['isActive'=>true]]]); } catch (\Throwable) { $url=null; }
@@ -403,7 +404,7 @@ final class AccountChecklist
         } catch (\Throwable) {
             // Price update times come from the price feed on the TLD page and in the price rows; this row names only the next terms read.
             $due=null;
-            try{if($binding&&Schema::hasTable('domains_accounts')){
+            try{if($binding){
                 $work=DB::table('domains_accounts')->where('server_id',$binding->serverId)->where('account_fingerprint',$binding->fingerprint)->value('offer_work');
                 $due=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($work)['facts'][$ending]['due_at']??null;
             }}catch(\Throwable){/* Saved refresh metadata is also missing; never invent a next check. */}
