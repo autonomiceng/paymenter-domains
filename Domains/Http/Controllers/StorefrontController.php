@@ -263,7 +263,7 @@ final class StorefrontController extends Controller
         $value = preg_replace('#\A[a-z][a-z0-9+.-]*://#', '', $value);
         $value = preg_replace('#[/?\#].*\z#s', '', $value);
         $value = rtrim($value, '.');
-        if (str_starts_with($value, 'www.') && str_contains($host = substr($value, 4), '.') && !in_array($host, $offered, true)) {
+        if (str_starts_with($value, 'www.') && !in_array($host = substr($value, 4), $offered, true)) {
             $value = $host;
         }
         if ($value === '') {

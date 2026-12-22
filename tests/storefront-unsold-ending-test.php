@@ -71,7 +71,7 @@ seedCommerceCatalogue($bindings, $ports, $now, Environment::Test, 'net', null, [
 seedCommerceCatalogue($bindings, $ports, $now, Environment::Test, 'test', null, ['enom'], ['enom' => 'account-test']);
 $search = static fn (array $input) => $controller->search(tap(Request::create('/domains/register', 'GET', $input),
     fn ($q) => $q->setLaravelSession(app('request')->session())));
-foreach (['www.test' => 'www.test', 'https://www.example.net/path' => 'example.net'] as $input => $domain) {
+foreach (['www.test' => 'www.test', 'www.my-example' => 'my-example.com', 'https://www.example.net/path' => 'example.net'] as $input => $domain) {
     same($domain, $search(['name' => $input, 'tld' => 'com'])->getData()['results'][0]['domain'], 'The controller preserves the requested domain');
 }
 $refusal = $search(['name' => 'example.invalid', 'tld' => 'com']);
