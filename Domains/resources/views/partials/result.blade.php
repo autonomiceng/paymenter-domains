@@ -19,7 +19,7 @@
         'taken' => ['Taken', 'off'], 'transfer_refused' => ['Can’t transfer', $result['refusalTone'] ?? 'off'],
         'transfer_wait' => ['Wait to transfer', $result['refusalTone'] ?? 'warn'], 'transfer_unconfirmed' => ['Couldn’t check', 'off'],
         'premium' => ['Premium name', 'off'], 'held' => ['Not available', 'off'],
-        'busy' => ['Try again in a moment', 'warn'],
+        'busy' => [$registration ? 'Try again in a moment' : '', 'warn'],
         'idle' => ['Checking', 'off'], 'in_cart' => ['In your cart', 'ok'], 'in_account' => ['In your account', 'ok'], default => ['Couldn’t check', $registration ? 'err' : 'warn'],
     };
     $statusClass = 'domains-badge domains-status domains-tone-'.$tone;
@@ -36,7 +36,7 @@
             @endif
         @endif
     </div>
-    <div class="domains-result__status"><span class="{{ $statusClass }}">{{ $label }}</span></div>
+    <div class="domains-result__status">@if ($label !== '')<span class="{{ $statusClass }}">{{ $label }}</span>@endif</div>
     @if ($orderable || ($current && isset($result['price'])))
         @include('domains::storefront.result-terms')
     @else
@@ -71,7 +71,7 @@
             <button type="button" class="domains-btn domains-btn--secondary" data-domains-retry aria-label="Retry {{ $result['domain'] }}">Retry</button>
         @endif
     </div>
-    <p class="domains-result__note domains-small domains-muted">{{ $result['message'] ?? '' }}@if ($result['register'] ?? false) <a class="domains-a" href="{{ route('domains.domains.search', ['name' => $result['domain']]) }}">Register this domain</a>@endif@if ($state === 'taken' && ($result['transferEnding'] ?? false)) Own it? <a class="domains-a" href="{{ route('domains.domains.transfer', ['name' => $result['sld'], 'tld' => $result['tld']]) }}">Transfer it here</a>@endif
+    <p class="domains-result__note domains-small domains-muted">{{ $result['message'] ?? ($state === 'busy' && !$registration ? 'Couldn’t check whether this domain can be transferred. Try again shortly.' : '') }}@if ($result['register'] ?? false) <a class="domains-a" href="{{ route('domains.domains.search', ['name' => $result['domain']]) }}">Register this domain</a>@endif@if ($state === 'taken' && ($result['transferEnding'] ?? false)) Own it? <a class="domains-a" href="{{ route('domains.domains.transfer', ['name' => $result['sld'], 'tld' => $result['tld']]) }}">Transfer it here</a>@endif
 @if ($result['support'] ?? false)@php($support = \Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl())@if ($support) <a class="domains-a" href="{{ $support }}">Contact support</a>@endif @endif</p>
 </li>
 @endif

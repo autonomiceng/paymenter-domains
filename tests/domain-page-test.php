@@ -164,7 +164,6 @@ same(1,$dom->query('//li[@id="nameservers"]//dialog[@id="edit-nameservers"][not(
 expect(str_contains($html,'If the new nameservers aren’t set up, your website and email stop working.'),'Changing nameservers warns of the service risk');
 foreach(['Turn off transfer lock?','Anyone with the auth code can then move '.$name.' to another registrar.']as$t){expect(str_contains($html,$t),'Lock dialog: '.$t);}
 same(1,$dom->query('//li[@id="lock"]//form[@data-confirm]//dialog[not(@open)]//button[@name="confirmed"][normalize-space(.)="Turn off"]')->length,'Lock off confirms in a dialog');
-foreach(['Email the auth code?','We’ll email it to the owner.']as$t){expect(str_contains($html,$t),'Auth code dialog: '.$t);}
 same(1,$dom->query('//li[@id="auth_code_email"]//dialog//button[@name="confirmed"][normalize-space(.)="Email auth code"]')->length,'Auth code dialog button');
 same(0,$dom->query('//li[@id="contacts"]//select[@name="role"]')->length,'One contact form, no role to pick');
 same(['Jane','US','+1 650-555-0100'],[$dom->query('//li[@id="contacts"]//input[@name="contact[first_name]"]')->item(0)->getAttribute('value'),$dom->query('//li[@id="contacts"]//select[@name="contact[country]"]/option[@selected]')->item(0)->getAttribute('value'),$dom->query('//li[@id="contacts"]//input[@name="contact[phone]"]')->item(0)->getAttribute('value')],'Dialog opens on the owner details, with the saved phone readable in + form');

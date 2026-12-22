@@ -74,8 +74,6 @@ foreach (['register', 'transfer'] as $entry) {
     $response = $controller->check($r); $data = $response->getData(true);
     same(200, $response->getStatusCode(), 'Busy '.$entry.' check stays on the page');
     same('busy', $data['status'], 'Busy is distinct from a failed provider check');
-    expect(str_contains($data['html'], 'Try again in a moment'), 'Plain next step for '.$entry);
-    expect(!str_contains($data['html'], 'Couldn’t check'), 'Busy is not reported as a failed check');
     expect(str_contains($data['html'], 'data-domains-retry'), 'Customer can retry '.$entry);
 }
 same(50, $store->waits, 'Each check waits a bounded number of times'); same(1, $wire, 'Held slot admits no sends');

@@ -40,9 +40,9 @@
             let error = document.getElementById(id);
             if (!error) {
                 error = document.createElement('p'); error.id = id; error.className = 'domains-error';
-                error.setAttribute('aria-live', 'polite'); field.after(error);
+                error.setAttribute('aria-live', 'polite'); (field.closest('.domains-searchbar') || field).after(error);
             }
-            error.textContent = field.validity.valueMissing ? 'Required.' : field.validity.typeMismatch ? 'Check the format.'
+            error.textContent = field.validity.valueMissing || !field.value.trim() ? field.dataset.missing || 'Required.' : field.validity.typeMismatch ? 'Check the format.'
                 : field.validity.customError ? field.validationMessage : 'Check this field.';
             field.setAttribute('aria-invalid', 'true');
             const refs = new Set((field.getAttribute('aria-describedby') || '').split(' ').filter(Boolean));
@@ -94,7 +94,7 @@
             const max = Number(form.dataset.nameserversMax || 0);
             if (!servers || !max) return '';
             const lines = servers.value.split(/\r\n|\n|\r/).map(line => line.trim()).filter(Boolean);
-            if (lines.length < 2) return 'Enter at least 2 nameservers, one per line.';
+            if (lines.length < 2) return 'Enter at least two nameservers.';
             if (lines.length > max) return 'Enter no more than ' + max + ' nameservers.';
             const seen = [];
             for (const line of lines) {
@@ -278,7 +278,6 @@
                     || (states.includes('transferable') ? 'This name can be transferred. Choose Transfer to continue.'
                     : states.includes('in_cart') ? 'Already in your cart. Go to your cart to continue.'
                     : states.includes('in_account') ? 'Already in your account. Go to the domain to manage it.'
-                    : states.includes('busy') ? 'Try again in a moment.'
                     : 'Couldn’t check this transfer. Retry to check it.');
                 return;
             }

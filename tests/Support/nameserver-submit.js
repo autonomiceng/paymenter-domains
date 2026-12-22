@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const {form: rendered, script} = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
 assert.equal(rendered.max, '12', 'The Enom editor renders its server maximum');
 for (const [value, message] of [
-    ['ns1.example.com', 'Enter at least 2 nameservers, one per line.'],
+    ['ns1.example.com', 'Enter at least two nameservers.'],
     [Array.from({length: Number(rendered.max) + 1}, (_, i) => `ns${i}.example.com`).join('\n'), `Enter no more than ${rendered.max} nameservers.`],
     ['ns1.example.com\nnot a host!!', "not a host!! isn't a valid hostname. Use a name like ns1.example.com."],
     ['ns1.example.com\nNS1.example.com.', 'ns1.example.com is listed more than once.'],

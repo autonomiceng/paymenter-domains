@@ -23,7 +23,7 @@ $registrarLines=$neutral->query('//dialog[@id="edit-nameservers"]/form/p[normali
 same(0,$registrarLines->length,'While the first read is pending the nameserver editor is closed, so nothing names the registrar');
 $visible=strip_tags(preg_replace('~<(style|script)\b[^>]*>.*?</\1>~si','',$neutral->document->saveHTML()));
 // The auth code row and its confirm name who sends the code, because no mail from us follows. Nothing else does.
-$route=OwnedDomains::authCodeRoute($d->fresh());$visible=html_entity_decode($visible,ENT_QUOTES|ENT_HTML5);
+$route=Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::authCodeRoute($d->fresh());$visible=html_entity_decode($visible,ENT_QUOTES|ENT_HTML5);
 same(2,substr_count($visible,$route),'The auth code row and its confirm name the sender and the recipient');$visible=str_replace($route,'',$visible);
 foreach(['enom','namesilo']as$name){expect(!str_contains(strtolower($visible),$name),'Customer copy stays registrar-neutral');}
 // A failed ordinary read while processing is off stops scheduled work without a record hold.

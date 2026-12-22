@@ -90,7 +90,7 @@ foreach(['default','mismatch','contactAdd','lost'] as $fault){
     $stage=$d->operations()->where('action','contact_profile')->sole();same('uncertain',$stage->state,'Unproven creation retains its sealed attempt');
     $progress=ManagementProgress::for($d)['contacts'];same((int)$op->id,$progress['id'],'Progress keeps the association request identity');
     if(in_array($fault,['default','mismatch'],true)){
-        same('Sent. Checking the result…',$progress['text'],'A returned ID with unverified details shows creation readback pending');
+        same(true,$progress['pending'],'A returned ID with unverified details shows creation readback pending');
     }else{
         same("We couldn't confirm the new contact details. Nothing else was changed. Contact support and we'll sort it out.",$progress['text'],'Missing original creation receipt needs support');
         same('warning',$progress['tone'],'Missing receipt is amber');

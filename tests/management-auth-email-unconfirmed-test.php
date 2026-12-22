@@ -8,6 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementProgress,
 $fixtureTransferRegistrars=['namesilo'];
 require __DIR__.'/Support/management-namesilo.php';
 require __DIR__.'/Support/staff-panel.php';
+require_once __DIR__.'/Support/operation-row.php';
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{ManagementCheck, StaffOperationReview, StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
@@ -31,14 +32,16 @@ Carbon\Carbon::setTestNow(now()->addMinutes(10));Carbon\CarbonImmutable::setTest
 $row=ManagementProgress::for($d->fresh())['auth_code_email'];
 same([true,'warning',true],[str_contains($row['text'],'contact support'),$row['tone']??null,$row['pending']],'The customer gets a step for the unconfirmed email');
 // The email goes to the admin contact at NameSilo and to the owner at Enom. An address we have not saved is never guessed.
-$known=OwnedDomains::contacts($d->fresh());$at=static function(string $registrar,int $generation=0)use($d):array {
+$at=static function(string $registrar,int $generation=0)use($d):array {
     $copy=$d->fresh();$copy->registrar_key=$registrar;$copy->authority_generation+=$generation;$route=OwnedDomains::authCodeRoute($copy);
-    return [strtok($route,' '),preg_match('/\S+@[^\s,]+/',$route,$email)?$email[0]:null];};
-$change=$d->operations()->whereIn('action',['register','transfer'])->firstOrFail();$payload=$change->payload;
-$payload['contacts']['admin']['email_address']='admin@example.com';$payload['contacts']['registrant']['email_address']='owner@example.com';$change->update(['payload'=>$payload]);
-same([['NameSilo','admin@example.com'],['Enom','owner@example.com']],[$at('namesilo'),$at('enom')],'The sender is the registrar and the address is the contact it writes to');
+    return [strtok($route,' '),preg_match('/\S+@[^\s,]+/',$route,$email)?rtrim($email[0],'.'):null];};
+$admin=Paymenter\Extensions\Servers\Domains\Models\Operation::create(operationRow(['domain_id'=>$d->id,'service_id'=>$d->service_id,'server_id'=>$d->server_id,'registrar_key'=>$d->registrar_key,'account_fingerprint'=>$d->account_fingerprint,
+    'authority_generation'=>$d->authority_generation,'authorized_by'=>(int)$user->id,'operation_key'=>hash('sha256','admin-contact-change'),'action'=>'contacts','term'=>1,'funding_basis'=>'non_billable_management','state'=>'succeeded',
+    'payload'=>['role'=>'admin','contact'=>['email_address'=>'admin@example.com']],'policy'=>[]]));
+$owner=OwnedDomains::contacts($d->fresh())['registrant']['email_address'];
+same([['NameSilo','admin@example.com'],['Enom',$owner]],[$at('namesilo'),$at('enom')],'The sender is the registrar and the address is the contact it writes to');
 same([['NameSilo',null],['Enom',null]],[$at('namesilo',1),$at('enom',1)],'With no saved contact the line names no address');
-$change->update(['payload'=>[...$payload,'contacts'=>$known]]);
+Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$admin->id)->delete();
 // Staff Check status reads again, and the toast, notice and History say what it showed.
 $staff=staffUser(['admin.domains.view','admin.domains.operations.recheck']);Illuminate\Support\Facades\Auth::setUser($staff);
 app()->instance(DomainManagement::class,$management);app()->instance(OwnerPorts::class,new OwnerPorts(static fn()=>$driver));

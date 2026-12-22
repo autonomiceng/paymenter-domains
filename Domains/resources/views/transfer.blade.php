@@ -42,7 +42,7 @@
 <form method="GET" action="{{ route('domains.domains.transfer') }}" role="search">
 <div class="domains-searchbar">
 <label for="domains-transfer-name" class="domains-sr">Domain name</label>
-<input id="domains-transfer-name" name="name" type="text" value="{{ $error ? $name : ($sld ?? $name) }}" placeholder="yourbusiness" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="253" required pattern=".*\S.*" @if ($error) aria-invalid="true" aria-describedby="domains-transfer-error" @endif>
+<input id="domains-transfer-name" name="name" type="text" value="{{ $error ? $name : ($sld ?? $name) }}" placeholder="yourbusiness" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="253" required data-missing="Enter a domain name." pattern=".*\S.*" @if ($error) aria-invalid="true" aria-describedby="domains-transfer-error" @endif>
 <label for="domains-transfer-tld" class="domains-sr">TLD</label>
 <select id="domains-transfer-tld" name="tld" class="domains-input" aria-describedby="domains-transfer-price">
     @foreach ($endings as $ending)
