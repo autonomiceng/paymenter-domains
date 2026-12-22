@@ -25,8 +25,8 @@ or live fallback occurs. Reload to see the label, OTE-only status and ownership 
 The first worker tick after enrollment can make one automatic daily read through
 `/apibatch/getAccountBalance` (25-second cap). An unsupported reply is shown as **Read failed** and does not retry before the next
 daily schedule. A read-limiter deferral sends no provider request and schedules another attempt no sooner than
-60 seconds later. Automatic provider reads are limited to one per day. **Check balance** and **Check balances**
-are separate interactive reads and store their amounts under Registrar balances.
+60 seconds later. Automatic provider reads are limited to one per day. **Check balance**
+on the registrar account page is a separate interactive read. It stores the amount under Registrar balances.
 
 The encrypted enrollment facts contain a random enrollment identifier, server ID, staff label,
 key fingerprint, `provider_confirmed_account=false` and `authenticated_ote_key=true`.

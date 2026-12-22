@@ -150,8 +150,9 @@ All rows: **I/B**, common JSON envelope and code table above. Optional parameter
 
 The linked register/transfer pages explicitly define value-based `private` and `auto_renew`:
 0 disables and 1 enables; omission disables privacy but enables auto-renew. This differs from
-presence-based `retail_prices`. Parameters alone are not the authoritative control: completion reads
-getDomainInfo and requires `auto_renew=No` and the expected privacy. A mismatch queues a correction.
+presence-based `retail_prices`. Parameters alone are not the authoritative control: getDomainInfo is read
+back. A transfer completes only with `auto_renew=No` and the expected privacy. A registration completes
+without them, and a mismatch queues a correction.
 
 **Renewal gate:** purchase mappings retain explicit `auto_renew=0` and privacy parameters;
 the standalone client cannot send them. The separate admitted renewal writer sends

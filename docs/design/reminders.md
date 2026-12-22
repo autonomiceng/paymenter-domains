@@ -7,7 +7,8 @@ staff-editable and use Paymenter's template audit and customer channel preferenc
 Installation creates missing keys only; it never resets a customized template.
 
 The minute runtime runs the worker (`Operations/Work/RuntimeWork`); it sends nothing to a registrar.
-Enrollment defaults off. Schedule edits require fresh staff permissions,
+Enrollment turns an account's schedule on with the default days; staff turn it off to stop its
+customer reminders. Schedule edits require fresh staff permissions,
 a revision and a safe reason; encrypted retained history records the actor and
 before/after values. Migration rollback retains schedules, delivery claims and alerts.
 
