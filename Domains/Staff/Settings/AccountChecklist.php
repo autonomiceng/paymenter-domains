@@ -329,7 +329,7 @@ final class AccountChecklist
             $paid['Paymenter payment events']!=='Available'=>self::row('Payment events',null,'danger','Service listeners are missing. Restart the queue worker.',null,self::PAYMENTS),
             $paid['Start after payment']!=='Available'=>self::row('Payment events','Delayed','warning',null,null,'Paid orders start on the next scheduled run. Restart the queue worker to fix it.'),
             default=>self::row('Payment events','OK',null,'Paid orders start right away.',null,self::PAYMENTS)}];
-        if(!config('settings.credits_enabled',false)){$checks[]=self::row('Customer credits','Off','warning',self::creditsCause(),null,'Off hides the customer’s credit page. Credit refunds still land.');}
+        if(!config('settings.credits_enabled',false)){$checks[]=self::row('Account credit','Off','warning',self::creditsCause(),null,'Off hides the customer’s Account credit page. Refunds to account credit still arrive.');}
         $editor=NativeEditorNotice::missing();
         $checks[]=$editor===null?self::row('Domain editor','OK',null,'This Paymenter version works with it. Each registrar account has its own switch.',null,self::EDITOR):self::row('Domain editor',null,'danger','Update Paymenter or Domains.',null,'Paymenter is missing '.$editor.'.');
         if (($missing=PricingEditorNotice::missing())!==null) { $checks[]=self::row('Pricing change warning',null,'danger','Update Paymenter or Domains. Until then, check each TLD is still for sale after a price change.',null,'Paymenter is missing '.$missing.'.'); }
@@ -346,9 +346,9 @@ final class AccountChecklist
     /** The way to Settings, for staff who can open it. */
     private static function creditsCause(): string|HtmlString
     {
-        $hidden='Credit refunds still reach the customer’s balance, but customers can’t see it.';
+        $hidden='Refunds to account credit still arrive, but customers can’t see them.';
         try { $url=Settings::canAccess()?Settings::getUrl():null; } catch (\Throwable) { $url=null; }
-        return $url?new HtmlString(e($hidden).' <a class="fi-link domains-link" href="'.e($url).'">Turn on Credits in Settings</a>'):$hidden.' Turn on Credits in Settings.';
+        return $url?new HtmlString(e($hidden).' <a class="fi-link domains-link" href="'.e($url).'">Turn on account credit in Settings</a>'):$hidden.' Turn on account credit in Settings.';
     }
     private static function supportContact(): array
     {

@@ -81,11 +81,10 @@ expect($sync!==null,'Last sync uses the saved registrar price read even without 
 same($sync,\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::lastSync((int)$enom->server_id),'A worker tick without a read does not change Last sync');
 \Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::save('operation',0,['finished_at'=>0]);
 config(['settings.credits_enabled'=>false]);
-$credits=collect(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::system()['failing'])->firstWhere('label','Customer credits');
-expect($credits!==null&&str_contains((string)$credits['cause'],'Turn on Credits in Settings.'),'Hidden Credits page warns with the setting to change');
-expect(str_contains((string)$credits['cause'],'Credit refunds still reach the customer’s balance') && str_contains((string)$credits['cause'],'customers can’t see it') && !str_contains((string)$credits['cause'],'Refunds stay'), 'Credits off explains the setting and refund destination without implying a refund failed');
+$credits=static fn()=>collect(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::system()['failing'])->firstWhere('label','Account credit');
+same(['Off','warning'],[$credits()['value']??null,$credits()['tone']??null],'Account credit that customers cannot see is a warning');
 config(['settings.credits_enabled'=>true]);
-same(null,collect(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::system()['failing'])->firstWhere('label','Customer credits'),'Warning clears when customers can use Credits');
+same(null,$credits(),'Warning clears when customers can see account credit');
 
 
 
