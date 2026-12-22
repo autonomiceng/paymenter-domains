@@ -87,11 +87,11 @@ same(null, $billing->invoice($d->id), 'Scheduled adoption renewal-off creates no
 $refuse = static function (callable $call, string $label): void { $yes = false; try { $call(); } catch (DomainException|LogicException $e) { $yes = true; } expect($yes, $label); };
 $refuse(fn () => $billing->invoice($d->id, $owner), 'Manual renewal-off refused');
 $refuse(fn () => (new RenewalCycles($bindings, $clock))->complimentary($d->id, $staff, 1, new Money('8.00', 'USD'), 'reviewed'), 'Complimentary renewal-off refused');
-$alerts = []; $schedule = (object) ['before_days' => '[30]', 'after_days' => '[1]'];
-$clock->time = new DateTimeImmutable('2027-09-20T00:00:00Z');
-same(null, RenewalReminders::plan($l, $schedule, $clock->now(), $alerts, $bindings), 'Adopted renewal-off suppresses pre-expiry reminders');
-$clock->time = new DateTimeImmutable('2027-10-21T00:00:00Z');
-same(null, RenewalReminders::plan($l, $schedule, $clock->now(), $alerts, $bindings), 'Adopted renewal-off suppresses expired renewal reminders');
+$alerts = []; $schedule = (object) ['before_days' => '[1,7,30]', 'after_days' => '[1]'];
+foreach (['2027-09-20' => 'domains_domain_expiring', '2027-10-13' => 'domains_domain_expiring', '2027-10-19' => null, '2027-10-21' => 'domains_domain_expired'] as $day => $template) {
+    $clock->time = new DateTimeImmutable($day.'T00:00:00Z'); $notice = RenewalReminders::plan($l, $schedule, $clock->now(), $alerts, $bindings);
+    same([$template, $template ? [true, false] : null, []], [$notice['template'] ?? null, $notice ? [$notice['data']['plain'], $notice['data']['invoice']] : null, $alerts], 'Adopted renewal-off gets only the required plain notice: '.$day);
+}
 $ports = new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts();
 $presenter = new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock, $ports);
 same('Expired', $presenter->present($d, false)->status, 'Null-native-expiry adopted display becomes expired without writes');

@@ -21,7 +21,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, 
 trait ManagementRequests
 {
     /** Read-only owner affordances use the same current predicates; this grants no request/send authority. $refused says why, when it can: SWITCH_OFF, the id of the request in the way, or the engine's refusal. */
-    public function available(User $actor, Domain $seed, ManagementProtocol $driver, array $actions, int|string|null &$refused = null, array &$transferHeld = []): array
+    public function available(User $actor, Domain $seed, ManagementProtocol $driver, array $actions, int|string|null &$refused = null): array
     {
         if (!$actions) { return []; }
         try {
@@ -30,10 +30,9 @@ trait ManagementRequests
             if (($this->localCheck && ($this->localCheck)($binding) !== true) || !$driver->acceptsChanges($binding)) { $refused = self::SWITCH_OFF; return []; }
             $blocked = $this->unresolved($l);
             if ($blocked !== null) { $refused = (int)$blocked->id; }
-            return array_values(array_filter($actions,function($action)use($l,$actor,$driver,$blocked,&$refused,&$transferHeld):bool {
+            return array_values(array_filter($actions,function($action)use($l,$actor,$driver,$blocked,&$refused):bool {
                 if ($blocked !== null && $this->unresolved($l, action:$action) !== null) { return false; }
                 try { $this->authority($l,(int)$actor->id,$action,$driver,advisory:true); }
-                catch (TransferOutHeld $hold) { $transferHeld[$action]=['customer'=>$hold->linked??$hold->customer,'staff'=>$hold->staff]; $refused??=$hold->getMessage(); return false; }
                 // Orders off holds every action, so it is the reason over another action's own refusal; a request in the way stays first.
                 catch (\Throwable $refusal) { if(!is_int($refused)&&$refusal instanceof RuntimeIneligible&&$refusal->reason===RuntimeReason::ProcessingOff){$refused=$refusal->getMessage();} $refused??=$refusal->getMessage(); return false; }
                 return $action !== 'auth_code_email' || !$this->emailCooling($l);
@@ -61,7 +60,7 @@ trait ManagementRequests
         [$plan, $sequenceStamp, $existing] = $this->planRequest($driver, $seed, $actor, $action, $payload, $nonce, $deadline, $paid, $correction);
         if ($existing) { return $existing; }
         return FreshTransaction::run(function () use ($seed, $actor, $action, $payload, $nonce, $driver, $reason, $terms, $initial, $correction, $recordIdentity, $plan, $sequenceStamp, $contactsDigest): Operation {
-            $l = HoldingLocks::take($seed, (int) $actor->id); $d = $l['domain']; $this->authority($l, (int) $actor->id, $action, $driver, correction: $correction, input:$payload);
+            $l = HoldingLocks::take($seed, (int) $actor->id); $d = $l['domain']; $this->authority($l, (int) $actor->id, $action, $driver, correction: $correction);
             if ($action === 'contacts' && $contactsDigest !== null && !hash_equals(OwnedDomains::contactsFormDigest($d, $l['operations']), $contactsDigest)) {
                 throw new OwnerFormStale;
             }
@@ -129,7 +128,7 @@ trait ManagementRequests
         if ($driver->sequences($action)) {
             if ($paid || $correction!==null) { throw new \DomainException('Sequenced billing or correction unsupported.'); }
             [$input,$sequenceStamp,$binding,$configuration,$existing,$confirmed]=FreshTransaction::run(function()use($seed,$actor,$action,$payload,$nonce,$driver):array {
-                $l=HoldingLocks::take($seed,(int)$actor->id);$this->authority($l,(int)$actor->id,$action,$driver,input:$payload);
+                $l=HoldingLocks::take($seed,(int)$actor->id);$this->authority($l,(int)$actor->id,$action,$driver);
                 $input=$driver->validate($action,$payload,$l['domain']->domain);$key='manage:'.$seed->id.':'.$nonce;
                 $input=$driver->freeze($key,$l['domain']->domain,$action,$input,(int)$seed->id);
                 $old=$l['operations']->firstWhere('operation_key',$key);

@@ -1,10 +1,8 @@
-{{-- MIT, Copyright (c) 2026 Autonomic Engineering. A positive saving in cents. --}}
-@use('Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay')
-@if ($saving > 0)
-    @php($formatted = preg_replace('/\.00(?= |$)/', '', MoneyDisplay::charge($saving, $currency)))
+{{-- MIT, Copyright (c) 2026 Autonomic Engineering. A finished percent from TermFacts::savingPercent(), or null for no badge. --}}
+@if ($saving !== null)
     @if (view()->exists('components.saving'))
-        <x-dynamic-component component="saving" :amount="$formatted" class="domains-saving" />
+        <x-dynamic-component component="saving" :amount="$saving" class="domains-saving" />
     @else
-        <span class="domains-saving domains-saving--default">{{ $formatted }} off</span>
+        <span class="domains-saving domains-saving--default">{{ $saving }} off</span>
     @endif
 @endif

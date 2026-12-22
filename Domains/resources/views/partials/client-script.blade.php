@@ -252,6 +252,7 @@
             selectedOrder = button;
             selectedOrder.classList.replace('domains-btn--secondary', 'domains-btn--primary');
         };
+        const showSaving = (row, years) => row.querySelectorAll('[data-term-saving]').forEach(badge => badge.hidden = badge.dataset.termSaving !== years);
         // Every replacement quotes the same term. A name without that term cannot submit another one silently.
         // The chosen term returns when a later result offers it.
         const term = list.querySelector('[data-replace-term]');
@@ -268,7 +269,8 @@
                 const offer = row.querySelector('[data-replace-quote="' + term.value + '"]');
                 row.querySelectorAll('[data-replace-quote]').forEach(quote => quote.hidden = quote !== offer);
                 row.querySelector('[data-replace-unavailable]').hidden = !!offer;
-                row.querySelectorAll('.domains-saving, [data-renewal]').forEach(line => line.hidden = !offer);
+                row.querySelectorAll('[data-renewal]').forEach(line => line.hidden = !offer);
+                showSaving(row, term.value);
                 form.querySelector('button').disabled = !offer;
                 form.elements.namedItem('term').value = offer ? term.value : '';
                 form.elements.namedItem('quoted_total').value = offer?.dataset.cents ?? '';
@@ -388,6 +390,7 @@
                 const quote = select.selectedOptions[0].dataset;
                 select.form.elements.namedItem('quoted_total').value = quote.cents;
                 row.querySelector('[data-register-total]').textContent = quote.total;
+                showSaving(row, select.value);
                 selectOrder(select.form.querySelector('[data-register-order]'));
             });
         }

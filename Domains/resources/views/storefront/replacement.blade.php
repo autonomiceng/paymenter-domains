@@ -11,7 +11,7 @@
     <span class="domains-mono">{{ $result['domain'] }}@if ($test)<span id="{{ $id }}-test">{{ \Paymenter\Extensions\Servers\Domains\Support\DemoData::label(false, true) }}</span>@endif</span>
     <div id="{{ $id }}-price" class="domains-replace-quote">
         <div class="domains-replace-price">
-            @include('domains::storefront.saving', ['saving' => $facts->registrationSaving(), 'currency' => $facts->currency])
+            @include('domains::storefront.term-savings')
             @foreach ($facts->totals as $years => $total)
                 <span data-replace-quote="{{ $years }}" data-cents="{{ $total }}" @if ($years !== $term) hidden @endif>
                     <strong @if ($term === $years) data-register-total @endif>{{ MoneyDisplay::charge($total, $facts->currency) }}</strong>

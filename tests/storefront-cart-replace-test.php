@@ -136,6 +136,17 @@ foreach ([
 ] as $case => [$shown, $terms]) {
     same($shown, storefrontTermFacts(...$terms)->higherRenewal(), 'The renewal price to show for '.$case);
 }
+// The badge's percent: nearest whole number, an exact half down, none below 1%.
+foreach ([
+    'two terms' => [[1 => '82%', 2 => '41%'], [1 => '1.99', 2 => '12.98']],
+    'an exact half' => [[1 => '12%', 2 => '6%'], [1 => '8.75', 2 => '18.75']],
+    'just over a half' => [[1 => '13%', 2 => '6%'], [1 => '8.74', 2 => '18.74']],
+    'one percent, then less' => [[1 => '1%', 2 => null], [1 => '99.00', 2 => '199.00']],
+    'no saving' => [[1 => null, 2 => null], [1 => '10.00', 2 => '20.00']],
+] as $case => [$shown, $totals]) {
+    $terms = storefrontTermFacts($totals);
+    same($shown, array_combine($terms->years(), array_map($terms->savingPercent(...), $terms->years())), 'The percent per term for '.$case);
+}
 // Each search view shows the rule's answer once: the typed name, a suggestion and a replacement.
 $shownRenewals = static function (string $renewal) use ($second): array {
     $result = ['domain' => $second, 'sld' => 'second', 'tld' => 'com', 'status' => 'available', 'term' => 1, 'key' => 'synthetic',

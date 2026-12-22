@@ -133,8 +133,6 @@ final readonly class OwnerActionController
         } catch (\Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale) {
             // Nothing typed is kept, so Edit opens on the current saved details.
             return redirect()->route('domains.domains.show',$domain)->withErrors(['owner_action'=>\Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale::MESSAGE]);
-        } catch (\Paymenter\Extensions\Servers\Domains\Management\Changes\TransferOutHeld $error) {
-            return $this->failed($request,$domain,$action,['owner_action'=>$error->customer]);
         } catch (ReadDeferred) {
             return $this->failed($request,$domain,$action,['owner_action'=>ManagementForms::REGISTRAR_BUSY]);
         } catch (\Throwable) { return $this->failed($request,$domain,$action,['owner_action'=>'We couldn’t save this change. Check the details and try again. If it keeps happening, contact support.']); }

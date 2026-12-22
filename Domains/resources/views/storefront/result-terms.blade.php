@@ -4,7 +4,6 @@
 @php
     $facts = $result['facts'] ?? null;
     $years = (int) $result['term'];
-    $saving = $facts?->registrationSaving();
     $currency = $facts?->currency;
     $id = 'domains-term-'.$result['domain'];
 @endphp
@@ -18,7 +17,7 @@
                 <option value="{{ $choice }}" @selected($choice === $years) data-total="{{ $total }}" data-cents="{{ $facts->totals[$choice] }}">
                     <span>{{ TermChoice::years($choice) }}</span><span class="domains-sr"> </span>
                     <span class="domains-term-total">
-                        @if ($choice === 1)@include('domains::storefront.saving')@endif
+                        @include('domains::storefront.saving', ['saving' => $facts->savingPercent($choice)])
                         {{ $total }}
                     </span>
                 </option>
@@ -29,7 +28,7 @@
     @endif
 </div>
 <div class="domains-result__price" id="{{ $id }}-total">
-    @include('domains::storefront.saving')
+    @include('domains::storefront.term-savings', ['term' => $years])
     <span class="domains-sr">Total</span>
     <strong data-register-total>{{ $facts ? MoneyDisplay::charge($facts->totals[$years], $currency) : $result['price'] }}</strong>
     @include('domains::storefront.renewal')

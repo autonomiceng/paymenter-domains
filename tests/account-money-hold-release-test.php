@@ -33,7 +33,7 @@ $bill=Invoice::create(['user_id'=>$user->id,'currency_code'=>'USD','status'=>'pe
 $row=['invoice_id'=>(int)$invoice->id,'dispute'=>'stripe:dispute:synthetic_hold','amount_minor'=>100,'state'=>'lost','bill_invoice_id'=>(int)$bill->id];
 LostHoldGateway::$accountRows[$user->id]=[$row];
 expect(InvoiceMoney::ownerHeld((int)$user->id),'Live loss holds the account before a recovery scan');
-same(HoldingDeparture::OWNER_HOLD,HoldingDeparture::preview($op->domain,$clock->now()->getTimestamp())['block']['line'],'Transfer out is blocked by the account hold');
+same(HoldingDeparture::OWNER_HOLD,HoldingDeparture::preview($op->domain,$clock->now()->getTimestamp())['block']['line'],'The account hold blocks the payout when a domain leaves');
 $staff=staffUser(['admin.domains.view']);
 $key=hash('sha256',$row['dispute']);
 commerceReject(fn()=>AccountMoneyHolds::release($staff,(int)$user->id,$key));

@@ -390,7 +390,7 @@ Source layout/labels adapt Enom `444f31c` TldResource and EnomSetup (MIT).
 
 ### Neutral reminders and obligation alerts
 
-`reminders-test.php`, `reminder-transfer-test.php` and `reminder-safety-test.php`
+`reminders-test.php`, `reminder-required-test.php`, `reminder-transfer-test.php` and `reminder-safety-test.php`
 use native mail/queue fakes, exact invoice evidence and both registrar accounts.
 They cover retained customization, unknown/missing/held alerts, below-cost invoices,
 UTC catch-up, fair bounded cursors, paid-code deadlines, real account credit,

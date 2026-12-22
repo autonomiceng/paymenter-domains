@@ -100,5 +100,9 @@ If we don\'t have it by then, we\'ll cancel the transfer and add {{ $amount }} t
 foreach(previousReminderDefaults() as $field=>$value){array_unshift($prior['domains_domain_expiring'][$field],$value);}
 // The Auto-renew wording, before the overdue invoice read past due.
 $prior['domains_domain_expiring']['in_app_body'][]='@if($invoice)@if($overdue)Your renewal invoice is overdue. Contact support to check renewal options.@else Pay the renewal invoice by {{ $due }}.@endif@elseif($invoice_on)Your renewal invoice is scheduled for {{ $invoice_on }}.@elseif($complimentary)Complimentary pricing. Contact support to confirm its renewal.@else Auto-renew is off. To keep this domain,@if($can_turn_on) turn it on or renew it on the domain page.@else contact support before it expires.@endif@endif';
+// The wording before the plain notice and the line that says how to renew.
+$prior['domains_domain_expired']=['in_app_body'=>['Contact support to check whether this domain can still be renewed.'],
+    'body'=>["# {{ \$domain }} expired on {{ \$expires }}\n\nWebsites and email that use this domain may stop working. Contact support to check whether it can still be renewed.\n\n".'<div class="action"><a class="button button-blue" href="{{ $domain_url }}">View domain</a></div>']];
+$prior['domains_domain_expiring']['in_app_body'][]=str_replace('Your renewal invoice is overdue.','Your renewal invoice was due {{ $due }} and is past due.',end($prior['domains_domain_expiring']['in_app_body']));
 return $prior;
 }

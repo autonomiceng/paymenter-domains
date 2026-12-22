@@ -29,7 +29,7 @@ final class AccountMoneyHoldActions
             $action=$release?$release('release_money_hold_'.$key):null;
             $value=Value::state(State::NeedsReview,Reader::Staff,AccountMoneyHolds::cause($hold));
             $rows[]=$i>0?Row::make('Account hold',$value)->key('row-account-hold-'.$key)->actions(...array_filter([$action]))
-                :Row::notice('account-hold',$value->note('This hold blocks new orders, domain transfers out and domain payouts.'),$action)->target();
+                :Row::notice('account-hold',$value->note('This hold blocks new orders and domain payouts.'),$action)->target();
             if($hold['bill_invoice_id']!==null){$rows[]=self::bill((int)$hold['bill_invoice_id'],$key);}
         }
         try { $held=$holds?StripeGateway::heldServices(User::findOrFail($customer)):[]; }

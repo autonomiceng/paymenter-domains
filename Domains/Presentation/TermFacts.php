@@ -41,6 +41,17 @@ final class TermFacts implements \JsonSerializable
     { return $this->register ? self::savingForTotals($this->totals) : null; }
 
     /**
+     * The saving badge's number for one term ("82%"): the saving as a share of the full price before it, to the nearest
+     * whole percent with an exact half down. Null below 1%. The panel's cart rounds the same way.
+     */
+    public function savingPercent(int $years): ?string
+    {
+        $saving = $this->registrationSaving() ?? 0;
+        $full = $saving + $this->totals[$years];
+        return $saving > 0 && $saving * 100 >= $full ? intdiv(200 * $saving + $full - 1, 2 * $full).'%' : null;
+    }
+
+    /**
      * The yearly renewal price to show beside a registration: only when it costs more than the first year (or, with
      * no one-year term on sale, than a year of the shortest one). Complimentary accounts renew free.
      */
