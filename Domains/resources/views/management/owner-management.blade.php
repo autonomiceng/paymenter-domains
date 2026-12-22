@@ -101,7 +101,7 @@
 @elseif ($cap === 'contacts')
 <span class="domains-row__v">@if ($domain->owner){{ $domain->owner['name'] }} <span class="domains-sub">{{ $domain->owner['email'] }}</span>@elseif ($initial){{ $value::state($st::Checking, $customer) }}@else {{ $value::state($st::NotSet, $customer, 'Add them with Edit.') }}@endif</span>
 @elseif ($cap === 'auth_code_email')
-<span class="domains-row__v"><span class="domains-card__v" @if ($section['progress']['accepted'] ?? false) role="status" @endif>{{ ($section['progress']['accepted'] ?? false) ? $section['progress']['text'] : $section['recipient'] }}</span> @if (isset($section['progress']['again'])) <span class="domains-sub">Another email can be requested at @include('domains::partials.moment', ['at' => $section['progress']['again']]).</span>@endif @if (isset($section['transferFrom'])) <span class="domains-sub">{{ $section['transferFrom'] }}</span>@endif</span>
+<span class="domains-row__v"><span class="domains-card__v" @if ($section['progress']['accepted'] ?? false) role="status" @endif>{{ ($section['progress']['accepted'] ?? false) ? $section['progress']['text'] : $section['recipient'] }}</span> @if (isset($section['progress']['again'])) <span class="domains-sub">{{ \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::EMAIL_AGAIN }}@include('domains::partials.moment', ['at' => $section['progress']['again']]).</span>@endif @if (isset($section['transferFrom'])) <span class="domains-sub">{{ $section['transferFrom'] }}</span>@endif</span>
 @endif
 @if (!$paused)
 @if ($cap === 'nameservers')

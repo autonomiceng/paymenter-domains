@@ -178,7 +178,7 @@ final class DomainManagement
             if (!$this->accepted || $l['stamp'] !== $g->stamp || $ctx->deadline < $this->clock->now()->setTimezone(new \DateTimeZone('UTC'))->modify('+25 seconds')
                 || !self::holds($op, $g->attempt, false)) { throw new \DomainException('Management authority changed.'); }
             $driver->requireAtSeal($r, $ctx);
-            if($op->action==='auth_code_email'){foreach($l['operations'] as $peer){$at=$peer->managementAttempt()?->sealedAt();if($peer->id!==$op->id&&$peer->action===$op->action&&$at!==null&&$at>$this->clock->now()->modify('-10 minutes')){throw new \DomainException('Transfer code cooldown active.');}}}
+            if($op->action==='auth_code_email'){foreach($l['operations'] as $peer){$at=$peer->managementAttempt()?->sealedAt();if($peer->id!==$op->id&&$peer->action===$op->action&&$at!==null&&$at>$this->clock->now()->modify('-10 minutes')){throw new \DomainException(ManagementProgress::EMAIL_COOLING);}}}
             $this->noInflight($op); $funding=$op->funding_basis==='paid_invoice'?RefundPayment::requireCurrent($op,$l,spending:true):[];
             if(!Cache::add('domains-write-slot:'.$op->account_fingerprint,true,$this->intervalSeconds)){throw new WriteHeld('write_rate_limited');}
             $read = $this->attempts->seal($op, $g->attempt, $ctx, $funding);

@@ -9,7 +9,8 @@ use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerPorts};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementProgress, OwnerPorts};
+use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 // Provider-specific contact errors come from real engine validation, before any request is created.
 $invalidContact=$registrant;$invalidContact['country']='US';$invalidContact['state_province']='';$invalidContact['first_name']=str_repeat('x',$free?33:256);
@@ -35,7 +36,16 @@ foreach(explode(' ',$phone->getAttribute('aria-describedby'))as$id){foreach($dom
 same(['Enter the number with + and its country code.'],$phoneErrors,'The phone field\'s own error explains the expected format');
 $r=$post('auth_code_email');$controller->manage($r,$d->id,'auth_code_email');
 $dto=$owners->present($d->fresh());same([],$dto->management['auth_code_email']['actions'],'Email cooldown removes the action while retaining its stored status');
-$peer=$d->operations()->where('action','auth_code_email')->sole();Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$peer->id)->update(['state'=>'uncertain']);
+$peer=$d->operations()->where('action','auth_code_email')->sole();
+// A second tab asks again too soon, then while the account takes no orders: neither reads as a failed save.
+Illuminate\Support\Facades\Cache::forget('domains-write-slot:'.$d->account_fingerprint);same('succeeded',$management->run($peer->id,$driver)->state,'The email was accepted');$session->forget('errors');
+$controller->manage($post('auth_code_email',['confirmed'=>'1']),$d->id,'auth_code_email');
+same(ManagementProgress::EMAIL_AGAIN.StaffTime::at(ManagementProgress::emailAgain($peer->fresh())).'.',$session->get('errors')->first('owner_action'),'A repeat says when the next email can be requested');
+Illuminate\Support\Facades\DB::table('domains_accounts')->where('server_id',$d->server_id)->update(['processing_enabled'=>false]);$session->forget('errors');
+$controller->manage($post('auth_code_email',['confirmed'=>'1']),$d->id,'auth_code_email');
+expect(!str_contains($session->get('errors')->first('owner_action'),'save'),'Another refusal does not mention a save');
+Illuminate\Support\Facades\DB::table('domains_accounts')->where('server_id',$d->server_id)->update(['processing_enabled'=>true]);
+Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$peer->id)->update(['state'=>'uncertain']);
 $dto=$owners->present($d->fresh());expect($dto->management['auth_code_email']['progress']['pending'],'An unresolved peer retains its pending status');same([],$dto->management['auth_code_email']['actions'],'Pending email has no repeat action');
 $before=Operation::count();
 Illuminate\Support\Facades\DB::table('services')->where('id',$d->service_id)->update(['user_id'=>commerceUser()->id]);$r=$post('lock',['locked'=>'0']);

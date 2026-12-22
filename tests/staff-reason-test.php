@@ -3,7 +3,6 @@
 declare(strict_types=1);
 require __DIR__.'/Support/staff-operation-fixture.php';
 use Livewire\Livewire;
-use Filament\Notifications\Notification;
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
@@ -31,14 +30,16 @@ catch(DomainException $e){same(StaffReason::REQUIRED,$e->getMessage(),'Character
 \Illuminate\Support\Facades\Auth::setUser($staff);
 $action=collect(OperationActions::make($op->fresh(),StaffOperationReview::stamp($op->fresh(),$op->domain->fresh())))->first(fn($a)=>$a->getName()==='refund');
 ($action->getActionFunction())(['review_key'=>$ticket($op,'refund'),'reason'=>'éééé']);
-Notification::assertNotified(Notification::make()->danger()->persistent()->title("Couldn't update request")->body(StaffReason::REQUIRED));
+// What the notices say and their tone. The title is free to change.
+$shown=static fn():array=>array_map(static fn($notice)=>[$notice['status'],$notice['body']],array_values(fixtureNotifications()));
+same([['danger',StaffReason::REQUIRED]],$shown(),'A short reason is refused with the rule');
 same([],$logs,'Expected staff validation remains quiet');
 // Exercise the actual source guards through the staff action, without provider traffic.
-$refuse=static function($op,string $name,string $code,string $message)use(&$logs,$ticket,$staff):string{
+$refuse=static function($op,string $name,string $code,string $message)use(&$logs,$ticket,$staff,$shown):string{
     \Illuminate\Support\Facades\Auth::setUser($staff);$logs=[];
     $action=collect(OperationActions::make($op,StaffOperationReview::stamp($op,$op->domain->fresh())))->first(fn($a)=>$a->getName()===$name);
     $key=$ticket($op,$name);($action->getActionFunction())(['review_key'=>$key,'reason'=>'Reviewed original evidence']);
-    Notification::assertNotified(Notification::make()->danger()->persistent()->title("Couldn't update request")->body($message));
+    same([['danger',$message]],$shown(),'The refusal gives its reason');
     same([['level'=>'warning','message'=>'Domains staff operation refused.','context'=>['reason'=>$code,'action'=>$name,'operation_id'=>(int)$op->id]]],$logs,'Exactly one warning with only safe diagnostic fields');
     return $key;
 };

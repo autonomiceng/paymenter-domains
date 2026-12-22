@@ -154,7 +154,7 @@ final class OfferReader
                             $batch[$name][$action.':'.$term] = new ReadOffer($d, $b, $row, $context, $freshness[$id], $snapshot, $q);
                         }
                     }
-                } catch (\Throwable) { $batch[$name] = []; } // One malformed ending cannot poison its siblings.
+                } catch (\PDOException $error) { throw $error; } catch (\Throwable) { $batch[$name] = []; } // One malformed ending cannot poison its siblings.
                 finally {
                     if ($project !== null) { $batch[$name] = $project($b, $name, $batch[$name]); }
                 }
