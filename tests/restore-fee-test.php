@@ -48,6 +48,8 @@ $prices = static function () use ($storefront): DOMXPath {
 $cells = static fn (DOMXPath $dom) => array_map(static fn ($cell) => trim($cell->textContent), iterator_to_array($dom->query('//tbody//td[@data-label="Restore fee"]')));
 $block = static fn (DOMXPath $dom) => $dom->query('//section[@aria-labelledby="domains-after-expiry"]')->item(0)->textContent;
 
+$dom = $prices();
+expect($cells($dom) === [] && !str_contains($block($dom), '$'), 'With no fee set there is no column and no amount');
 $enter($first, '250')->assertHasNoActionErrors();
 same(['250.00', null], [RestoreCost::read($first), RestoreCost::read($second)], 'Each account keeps its own cost');
 $saved = Review::historyRows(Server::findOrFail($first)); $saved = end($saved);
@@ -69,8 +71,11 @@ foreach ([$first, $second] as $server) { ReminderSchedules::enroll($server); }
 expect(str_contains($block($prices()), '60, 30, 7 and 1 days before, 3 days after'), 'The saved schedule shows');
 DB::table('domains_accounts')->where('server_id', $second)->update(['reminder_before_days' => '[7,45]']);
 expect(str_contains($block($prices()), '7 days before, 3 days after') && !str_contains($block($prices()), '45'), 'Only shared days show');
+$emails = static fn (DOMXPath $dom) => $dom->query('//section[@aria-labelledby="domains-after-expiry"]//dt[.="Expiry emails"]')->length;
+DB::table('domains_accounts')->where('server_id', $second)->update(['reminder_before_days' => '[45]']);
+expect($emails($dom = $prices()) === 1 && !preg_match('/\d+ days?/', $block($dom)), 'Accounts that share no days before expiry name no days');
 DB::table('domains_accounts')->where('server_id', $second)->update(['reminders_enabled' => false]);
-expect(!str_contains($block($prices()), 'days before'), 'No schedule is promised while an account sends none');
+same(0, $emails($prices()), 'No schedule is promised while an account sends none');
 
 $enter($first, '')->assertHasNoActionErrors();
 same(null, RestoreCost::read($first), 'An empty cost clears the setting');

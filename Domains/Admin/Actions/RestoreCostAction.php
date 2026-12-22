@@ -24,7 +24,7 @@ final class RestoreCostAction
         $server=(int)$account->server_id;
         return Action::make('restore_cost_'.$server)->label('Edit')->color('gray')
             ->visible(fn()=>Staff::can(Staff::POLICY)&&Staff::can(Review::permission('restore_cost')))
-            ->modalHeading(self::LABEL)->modalDescription('What this registrar charges to restore an expired domain, before the renewal.')->modalSubmitActionLabel('Save')
+            ->modalHeading('Edit restore cost')->modalDescription('Enter the registrar’s restore cost without the renewal price.')->modalSubmitActionLabel('Save')
             ->schema([Hidden::make('review_key')->default(fn()=>Review::ticket((int)Auth::id(),$server,null,'restore_cost',$stamp)),
                 TextInput::make('cost')->label('Restore cost (USD)')->inputMode('decimal')->maxLength(8)->live(debounce:500)
                     ->default(fn()=>RestoreCost::read($server))
@@ -38,14 +38,14 @@ final class RestoreCostAction
                     $r=new Review((int)Auth::id(),$server,null,'restore_cost',(string)($data['review_key']??''),trim((string)($data['reason']??'')));
                     app(StaffSettingsWrites::class)->run($r,$data);
                     Notification::make()->success()->title('Restore cost saved')->send();
-                }catch(\Throwable $e){Notification::make()->danger()->title("Couldn't save the restore cost")->body($e instanceof \DomainException?$e->getMessage():'Reload the account page, then try again.')->send();}
+                }catch(\Throwable $e){Notification::make()->danger()->title("Couldn't save the restore cost")->body($e instanceof \DomainException?$e->getMessage():'Try again or ask your site admin for help.')->send();}
             });
     }
     /** What customers see on the price list for this cost. */
     public static function effect(?string $cost): string
     {
-        if($cost===null){return 'The price list tells customers to contact support.';}
+        if($cost===null){return 'Customers see “Ask us” instead of a fee.';}
         try{$fee=RestoreCost::fee($cost,(new PricingRules)->defaultRule());}catch(\DomainException|\InvalidArgumentException){$fee=null;}
-        return $fee===null?'Default pricing could not be read.':'Customers pay '.MoneyDisplay::charge($fee).' plus the one-year renewal.';
+        return $fee===null?"Couldn't calculate the restore fee. Check Default pricing.":'Customers pay '.MoneyDisplay::charge($fee).' plus the one-year renewal.';
     }
 }

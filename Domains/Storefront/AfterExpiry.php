@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 /** The price list's facts about expired domains, read per registrar account and never per TLD. */
 final class AfterExpiry
 {
-    /** @param list<string> $endings @return array{fees: array<string, ?string>, emails: ?string} */
+    /** @param list<string> $endings @return array{fees: array<string, ?string>, emails: array{days: ?string, undated: bool}} */
     public static function read(array $endings): array
     {
         $sellers = SalesPolicy::whereIn('tld', $endings)->pluck('server_id', 'tld');
@@ -21,18 +21,18 @@ final class AfterExpiry
         return ['fees' => $sellers->map($shown)->all(), 'emails' => self::emails($servers)];
     }
 
-    /** The days every account sends on, so the line is true for each TLD. Null when they share none. */
-    private static function emails(array $servers): ?string
+    /** The days every account sends on, so the line is true for each TLD. Undated when all send but share no days. @return array{days: ?string, undated: bool} */
+    private static function emails(array $servers): array
     {
-        $shared = null;
+        $before = $after = [];
         foreach ($servers as $server) {
             $schedule = ReminderSchedules::read($server);
-            $days = $schedule?->enabled
-                ? [ReminderSchedules::storedDays($schedule->before_days) ?? [], ReminderSchedules::storedDays($schedule->after_days) ?? []]
-                : [[], []];
-            $shared = $shared === null ? $days
-                : [array_values(array_intersect($shared[0], $days[0])), array_values(array_intersect($shared[1], $days[1]))];
+            $before[] = $schedule?->enabled ? ReminderSchedules::storedDays($schedule->before_days) ?? [] : [];
+            $after[] = $schedule?->enabled ? ReminderSchedules::storedDays($schedule->after_days) ?? [] : [];
         }
-        return ReminderSchedules::describe(...($shared ?? [[], []]));
+        $shared = static fn (array $days) => $days ? array_values(array_intersect(...$days)) : [];
+        [$sharedBefore, $sharedAfter] = [$shared($before), $shared($after)];
+        $undated = $servers && (!$sharedBefore || !$sharedAfter) && !in_array([], [...$before, ...$after], true);
+        return ['days' => $undated ? null : ReminderSchedules::describe($sharedBefore, $sharedAfter), 'undated' => $undated];
     }
 }

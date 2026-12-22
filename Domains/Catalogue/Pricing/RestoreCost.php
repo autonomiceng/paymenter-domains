@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\{SettingsInventory, Staf
 final class RestoreCost
 {
     public const KEY = SettingsInventory::RESTORE_COST;
-    public const INVALID = 'Enter an amount from 0.01 to 10000 with at most two decimal places, or leave it empty.';
+    public const INVALID = 'Enter 0.01 to 10000 with up to two decimal places, or leave the field blank.';
 
     public static function read(int $server): ?string { return self::costs([$server])[$server]; }
 
