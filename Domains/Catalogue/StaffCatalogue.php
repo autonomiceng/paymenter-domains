@@ -137,8 +137,7 @@ final class StaffCatalogue
         if($policy===null||!TldTerms::matches($t,(array)$policy)){return [];}
         return array_keys(array_filter([
             'register'=>(bool)$policy->register_enabled,
-            'transfer'=>$policy->transfer_enabled&&($raw['transfers']??$d['defaultTransfers']??false)
-                &&!in_array('transfer',$raw['stops']??[],true),
+            'transfer'=>$policy->transfer_enabled&&Intent::transfersOn($raw,$d),
         ]));
     }
     public function setting(Tld $t,string $key): bool|int
@@ -148,7 +147,7 @@ final class StaffCatalogue
         catch(\Throwable){return in_array($key,['min_years','max_years'],true)?1:false;}
         return match($key){'min_years'=>1,'max_years'=>(int)($raw['longest']??$d['defaultLongest']??1),
             'enabled'=>($raw['sell']??$d['defaultSell']??true)&&($raw['stops']??[])!==['register','renew','transfer'],
-            default=>($key==='renew'||!($raw['salesPaused']??false))&&!in_array($key,$raw['stops']??[],true)&&($key!=='transfer'||($raw['transfers']??$d['defaultTransfers']??false))};
+            default=>($key==='renew'||!($raw['salesPaused']??false))&&!in_array($key,$raw['stops']??[],true)&&($key!=='transfer'||Intent::transfersOn($raw,$d))};
     }
     public function own(Tld $t): ?bool {Staff::requireView();try{return Pricing::hasOwn($t);}catch(\JsonException|\TypeError){return null;}}
     public function rule(int $server): array

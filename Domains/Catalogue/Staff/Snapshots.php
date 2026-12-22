@@ -52,7 +52,7 @@ final class Snapshots
         $all=$unreadable?[]:$offers;
         $prices=$this->prices($t,$all,$invalidRule,$holderRenewal,$grants);
         [$chosen,$reason,$sold,$facts,$stopped]=$this->sales($t,$all,$raw,$d,$policy,$unreadable);
-        $selected=!$unreadable&&$policy!==null&&TldTerms::chosen($t,(array)$policy,$d);
+        $selected=!$unreadable&&OfferState::sold($t,$d,$policy);
         $chosen=$invalidRule?null:$chosen;
         [$label,$refreshed,$alternate]=self::label($t,$reason,$stopped,$facts,$selected,$sellers,$unreadable,$prices,$queue,$policy,$accountNames);
         $error=['invalid_rule_kind'=>$ruleKind];

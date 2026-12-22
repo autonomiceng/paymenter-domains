@@ -58,7 +58,7 @@ final class TestSetup
         [$now, $dns] = [app(Clock::class)->now(), SiteDnsDefault::serves($b->registrarKey)];
         return Tld::where(['server_id' => $this->server, 'registrar_key' => $b->registrarKey, 'account_fingerprint' => $b->fingerprint])
             ->whereIn('tld', $policies->keys())->orderBy('id')->get()
-            ->filter(static fn (Tld $tld) => OfferState::sold($b, $tld, $defaults, $policies[$tld->tld])
+            ->filter(static fn (Tld $tld) => OfferState::sold($tld, $defaults, $policies[$tld->tld])
                 && OfferTerms::termsBlock(OfferState::facts($tld->catalogue_facts), $b->registrarKey, $tld->tld, true, TermSupport::MAX_YEARS, false, $now, $dns) === null)
             ->pluck('tld')->values()->all();
     }

@@ -177,7 +177,7 @@ class ViewDomain extends RecordDetailPage
         }
         return Action::make('approveComplimentaryCost')->label('Approve registrar cost')->color('danger')
             ->visible($op!==null)->modalHeading('Approve registrar cost')->modalDescription($message)
-            ->schema([\Filament\Forms\Components\TextInput::make('reason')->label('Reason')->required()->maxLength(500)])
+            ->schema([\Filament\Forms\Components\TextInput::make('reason')->label('Reason')->required()->minLength(5)->maxLength(500)])
             ->mountUsing(function(?Schema $schema)use($op,$d):void {
                 $this->complimentaryCostStamp=\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::stamp($op,$d);
                 $schema?->fill();

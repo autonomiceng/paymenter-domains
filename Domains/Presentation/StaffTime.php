@@ -39,9 +39,12 @@ final class StaffTime
     { return self::local($at instanceof DateTimeInterface ? $at->getTimestamp() : $at)->format(self::TIME.' T'); }
 
     public static function local(int $at): DateTimeImmutable
+    { return (new DateTimeImmutable('@'.$at))->setTimezone(self::zone()); }
+
+    /** The zone staff and customers read dates in. A name that is not a time zone reads as UTC. */
+    public static function zone(): DateTimeZone
     {
         $zone = config('domains.time_zone') ?: config('app.timezone');
-        $zone = is_string($zone) && in_array($zone, DateTimeZone::listIdentifiers(), true) ? $zone : 'UTC';
-        return (new DateTimeImmutable('@'.$at))->setTimezone(new DateTimeZone($zone));
+        return new DateTimeZone(is_string($zone) && in_array($zone, DateTimeZone::listIdentifiers(), true) ? $zone : 'UTC');
     }
 }

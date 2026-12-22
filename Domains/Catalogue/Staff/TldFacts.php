@@ -2,6 +2,7 @@
 // Adapted from Enom 444f31c TldResource price preview; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Staff;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Intent;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Price,SalesPolicy,Tld};
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\{Staff, StaffGrants};
@@ -150,7 +151,7 @@ final class TldFacts
                 $retail=$price($action);$cost=$grants->costs?$price($action,'cost'):null;
                 return ['value'=>(string)$retail['value'],'money'=>$retail['money'],'cost'=>$cost['value']??null,'costMoney'=>$cost['money']??false,'below'=>self::costNote($first($action))!==null];
             };
-            $transfers=!in_array('transfer',$fact['intent']['stops']??[],true)&&($fact['intent']['transfers']??$fact['intent']['defaultTransfers']??false);
+            $transfers=Intent::transfersOn($fact['intent']??[],$fact['intent']??[]);
             $transfer=$first('transfer');$off=!($fact['unreadable']??false)&&!($fact['invalid_rule']??false)&&!$transfers&&($transfer['retail']??null)===null;
             $register=$both('register');$renew=$both('renew');$transfer=$off?null:$both('transfer');
             $causes=array_diff(array_unique($causes),[self::BELOW_COST,self::NO_SELLER],$own?[$said]:[]);

@@ -23,8 +23,7 @@ final class OfferTerms
         $old = OfferState::decode($t->catalogue_intent); $new = $edit->intent;
         $sell = $new->sell ?? ($defaults['defaultSell'] ?? true);
         $longest = $new->longest ?? ($defaults['defaultLongest'] ?? 1);
-        $intended = static fn (array|Intent $i): bool => (bool) ((is_array($i) ? $i['transfers'] ?? null : $i->transfers) ?? $defaults['defaultTransfers'] ?? false)
-            && !in_array('transfer', (is_array($i) ? $i['stops'] ?? [] : $i->stops), true);
+        $intended = static fn (array|Intent $i): bool => Intent::transfersOn((array) $i, $defaults);
         // Seller row transfers for this offer's account, before and after the edit.
         $policy = DB::table('domains_sales_policies')->where('tld', $t->tld)->first();
         $selected = $policy && (int) $policy->server_id === (int) $t->server_id

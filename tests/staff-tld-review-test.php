@@ -11,7 +11,7 @@ extract(commerceFixture());tldPanel();pinStaffClock($now);$actor=staffUser(array
 $check=static function(bool $ok,string $why)use(&$errors):void{if(!$ok){$errors[]=$why;}};
 $c=new StaffCatalogue($ports,$clock);(new ReflectionProperty(CallerRouting::class,'probe'))->setValue(null,[StaffCatalogue::class=>$c,Capabilities::class=>$caps]);
 $p=SalesPolicy::where('tld',$t->tld)->sole()->getAttributes();
-$check(!TldTerms::chosen($t,[...$p,'server_id'=>$tlds[1]->server_id],[]),'Changed seller cannot count against the prior account');
+$check(!OfferState::sold($t,[],(object)[...$p,'server_id'=>$tlds[1]->server_id]),'Changed seller cannot count against the prior account');
 // A switch between the bound TLD query and policy query must not count the stale row.
 $race=true;DB::listen(static function($q)use(&$race,$t,$tlds):void{if($race&&str_contains($q->sql,'select * from "domains_tlds"')){$race=false;DB::table('domains_sales_policies')->where('tld',$t->tld)->update(['server_id'=>$tlds[1]->server_id]);}});
 $check(TldTerms::summary((int)$t->server_id)['total']===0,'Summary rechecks a seller changed between reads');DB::table('domains_sales_policies')->where('id',$p['id'])->update($p);

@@ -27,7 +27,7 @@ DB::table('domains_accounts')->where('server_id',$binding->serverId)->update(['p
 same(['.com',null],$sells(),'Orders on shows it for sale again');
 // A failed read is not an empty choice: the row says the read failed and never asks staff to choose their TLDs.
 $readFails=true;DB::connection()->beforeExecuting(static function(string $sql)use(&$readFails):void{if($readFails&&str_contains($sql,'from "domains_tlds"')){throw new RuntimeException('Synthetic failure');}});
-same([null,DomainDecisions::READ_FAILED],$sells(),'A failed read says so');$readFails=false;same(['.com',null],$sells(),'The next read shows the TLDs');
+expect($sells()[1]!=='Choose the TLDs you sell.','A failed read never asks staff to choose');same([null,DomainDecisions::READ_FAILED],$sells(),'A failed read says so');$readFails=false;same(['.com',null],$sells(),'The next read shows the TLDs');
 // A Default pricing save that could not publish every TLD says so in its title as well as its body.
 same('Saved. Some prices not published',SettingsActions::savedTitle('default_pricing',['published'=>3,'failed'=>['Demo'=>['bible']],'skipped'=>[]],$account(),true),'A partial publish is named in the title');
 same('Saved',SettingsActions::savedTitle('default_pricing',['published'=>3,'failed'=>[],'skipped'=>[]],$account(),true),'A full publish just says Saved');

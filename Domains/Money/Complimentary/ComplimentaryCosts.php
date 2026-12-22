@@ -15,6 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteMoney;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 /** A price increase never expands an issued account grant without an audited staff approval. */
 final class ComplimentaryCosts
 {
@@ -73,12 +74,12 @@ final class ComplimentaryCosts
     }
     public static function approve(int $id,User $actor,string $amount,string $reason,Clock $clock):void
     {
-        OperationClaims::outside();$seed=Operation::findOrFail($id)->domain;$reason=trim($reason);
+        OperationClaims::outside();$seed=Operation::findOrFail($id)->domain;$reason=trim($reason);StaffReason::require($reason);
         FreshTransaction::run(static function()use($seed,$id,$actor,$amount,$reason,$clock):void {
             $l=HoldingLocks::take($seed,(int)$actor->id);$op=$l['operations']->firstWhere('id',$id);
             $staff=$l['staff'];$review=$op?->policy['complimentary_cost_review']??null;
             $purchase = $op && AcquisitionAttempt::key($op->action) !== null;
-            if(!$staff?->hasPermission('admin.domains.fund')||!$staff->hasPermission('admin.domains.manage')||!$staff->hasPermission('admin.domains.costs')||$reason===''||strlen($reason)>500
+            if(!$staff?->hasPermission('admin.domains.fund')||!$staff->hasPermission('admin.domains.manage')||!$staff->hasPermission('admin.domains.costs')
                 ||!$review||$review['amount']!==$amount||!self::awaitingApproval($op,$clock->now())){throw new \DomainException('Current unsent registrar cost approval required.');}
             ComplimentaryAccounts::require($op->policy['account_complimentary'],(int)$l['service']->user_id);
             $approve = static fn (\DateTimeImmutable $at): array => ['action'=>'release','phase'=>'completed','operation_key'=>$op->operation_key,

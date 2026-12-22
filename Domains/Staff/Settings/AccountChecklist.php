@@ -11,7 +11,7 @@ use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource,TldResource};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{
-    Capabilities, CatalogueFreshness, Facts, OfferState, StaffCatalogue,
+    Capabilities, CatalogueFreshness, Facts, Intent, OfferState, StaffCatalogue,
 };
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{NativeEditorNotice, PricingEditorNotice, Sheet};
@@ -443,7 +443,7 @@ final class AccountChecklist
     {
         $intent=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($t->catalogue_intent);
         $seller=\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld',$t->tld)->where('server_id',$t->server_id)->where('registrar_key',$t->registrar_key)->where('account_fingerprint',$t->account_fingerprint)->first();
-        return $seller?->transfer_enabled===true&&($intent['transfers']??$rule['transfers']??false)&&!in_array('transfer',$intent['stops']??[],true);
+        return $seller?->transfer_enabled===true&&Intent::transfersOn($intent,['defaultTransfers'=>$rule['transfers']??null]);
     }
     public static function termPrices(\Paymenter\Extensions\Servers\Domains\Models\Tld $t): array
     {

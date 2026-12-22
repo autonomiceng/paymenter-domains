@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Staff;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Intent;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{EndingChoices, OfferTerms};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\StatusMark;
@@ -285,7 +286,7 @@ final class SellTable
         if($this->retainedRenewal($row,$action)){return 'sold';}
         if(!($intent['sell']??$defaults['defaultSell']??true)||in_array($action,$intent['stops']??[],true)
             ||$action==='register'&&$this->years>($intent['longest']??$defaults['defaultLongest']??1)
-            ||$action==='transfer'&&!($intent['transfers']??$defaults['defaultTransfers']??false)){return 'off';}
+            ||$action==='transfer'&&!Intent::transfersOn($intent,$defaults)){return 'off';}
         $reason=$facts['offers'][$action.':'.$this->years]->decision->reason??null;
         return in_array($reason,['staff_stopped','staff_term_stopped','renewal_stopped'],true)?'off':'sold';
     }
