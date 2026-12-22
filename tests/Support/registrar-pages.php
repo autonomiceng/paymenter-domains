@@ -253,6 +253,7 @@ foreach(['test','live'] as $mode){
     $rows=$siloRows();
     same(['Not available yet',null],[$rows['DNS, nameservers and contacts']['value'],$rows['DNS, nameservers and contacts']['action']],$mode.' without admitted runtime stays closed');
     same(['Not available yet',null],[$rows['Renewals']['value'],$rows['Renewals']['action']],$mode.' without sending cannot enable billing');
+    same(['Not supported',null],[$rows['Late renewal']['value'],$rows['Late renewal']['action']],'NameSilo late renewal cannot be turned on in '.$mode);
     Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$silo->server_id])->assertSee('Free when supported by the TLD.');
 }
 DB::table('domains_accounts')->where('id',$siloAccount->id)->update(['environment'=>'test','account_fingerprint'=>$silo->account_fingerprint,'identity_fingerprint'=>$silo->identity_fingerprint]);
