@@ -67,8 +67,9 @@ foreach(['expiry','cost','price','held','missing'] as $case){
     if($case==='held'){$renew->update(['state'=>'held']);}
     $rate=Price::where('server_id',$x->server_id)->where('action','renew')->sole();$original=$rate->getAttributes();$tld=\Paymenter\Extensions\Servers\Domains\Models\Tld::where(['server_id'=>$x->server_id,'tld'=>$x->tld])->sole();$retained=$tld->getRawOriginal('catalogue_retained_annual_retail');
     if($case==='cost'){$rate->update(['revision'=>$rate->revision+1,...costColumns(null)]);}if($case==='price'){$tld->update(['catalogue_retained_annual_retail'=>null]);}
-    $before=Mail::queued(DomainNotice::class)->count();same(in_array($case,['cost','price'],true),$reminders->remind((int)$x->id),'Known issued invoice is independent of current quote/cost: '.$case);
-    same($before+(in_array($case,['cost','price'],true)?1:0),Mail::queued(DomainNotice::class)->count(),'No customer guess for '.$case);
+    $before=Mail::queued(DomainNotice::class)->count();same($case!=='expiry',$reminders->remind((int)$x->id),'Only an unknown expiry sends nothing: '.$case);
+    same($before+($case==='expiry'?0:1),Mail::queued(DomainNotice::class)->count(),'One notice for '.$case);
+    if($case!=='expiry'){same(in_array($case,['cost','price'],true)?true:null,Mail::queued(DomainNotice::class)->last()->data['invoice'],'Known issued invoice is independent of current quote/cost: '.$case);}
     $code=['expiry'=>'unknown_expiry','cost'=>'unknown_cost','price'=>'unknown_price','held'=>'held_obligation','missing'=>'missing_obligation'][$case];
     expect(DB::table('domains_obligation_alerts')->where('domain_id',$x->id)->where('code',$code)->exists(),'Durable staff alert: '.$case);
     DB::table('domains_prices')->where('id',$rate->id)->update($original);DB::table('domains_tlds')->where('id',$tld->id)->update(['catalogue_retained_annual_retail'=>$retained]);

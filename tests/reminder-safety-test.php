@@ -18,7 +18,7 @@ same('None',$facts['Days before expiry'],'Empty before schedule displays None');
 same('0',$facts['Days after expiry'],'Expiry-day after schedule displays zero');
 Auth::logout();$enable();
 [$d,$invoice,$op]=$make(placeholderComFixtureName('changed-invoice-placeholder.com'));DB::table('invoice_items')->where('id',$invoice->items()->sole()->id)->update(['price'=>'99.00']);
-same(false,$reminders->remind($d->id),'Changed invoice is never a payment instruction');
+expect($reminders->remind($d->id),'The required notice still goes out');same(null,Mail::queued(DomainNotice::class)->last()->data['invoice'],'Changed invoice is never a payment instruction');
 expect(DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','invalid_invoice')->exists(),'Invalid invoice staff alert');
 [$d,$invoice,$op]=$make(placeholderComFixtureName('paid-renewal-placeholder.com'));$op->update(['state'=>'queued']);
 same(false,$reminders->remind($d->id),'Paid queued renewal needs no reminder');

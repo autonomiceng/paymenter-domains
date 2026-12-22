@@ -22,6 +22,12 @@ calendar dates and current locked native authority determine each notice. Issued
 invoice notices share the pre-payment eligibility checks with renewal funding;
 cancellation, pause, revision, anchor or sibling drift suppress the payment promise.
 
+ICANN requires a notice about a month and a week before expiry and one within 5 days
+after it. While we hold the name and know its expiry, the 30 day, 7 day and after-expiry
+notices go out in every state. Without invoice or auto-renew facts to show, the plain
+notice goes out instead. Nothing goes out before expiry while a paid renewal is
+unfinished or unconfirmed.
+
 A delivery key binds domain, generation, expiry and reminder window, or the exact
 transfer/refund operation. Template render failures are retryable before a keyed domain event claim.
 Claims commit before native queue/in-app delivery outside locks.
@@ -40,7 +46,7 @@ Inspection runs even with customer delivery off; binding drift alerts and blocks
 customer delivery. Successful inspections resolve obsolete evidence alerts without
 deleting history. Unknown cost is staff-only; an exact issued invoice remains known
 price evidence even if the current retail catalogue is unavailable. Complimentary
-pricing gets a month-out support notice, never an unfunded automatic-renewal promise;
+pricing gets a month-out support notice and the plain week-out one, never an unfunded automatic-renewal promise;
 a missing execution request alerts at the saved due date. Below-cost
 renewals remain billable and their known invoices remain eligible for reminders.
 

@@ -49,7 +49,8 @@ foreach(['cancelled','paused','anchor','revision'] as $case){
     if($case==='paused'){$d->update(['renewal_policy'=>[...$d->renewal_policy,'automatic_spend_paused'=>true]]);}
     if($case==='anchor'){$p=$d->renewal_policy;unset($p['billing_anchor']);$d->update(['renewal_policy'=>$p]);}
     if($case==='revision'){$d->update(['confirmed_revision'=>$d->confirmed_revision+1]);}
-    same(false,$reminders->remind($d->id),'No misleading invoice payment promise: '.$case);
+    expect($reminders->remind($d->id),'The required notice still goes out: '.$case);
+    same(null,\Illuminate\Support\Facades\Mail::queued(\Paymenter\Extensions\Servers\Domains\Mail\DomainNotice::class)->last()->data['invoice'],'No misleading invoice payment promise: '.$case);
     expect(DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','held_obligation')->exists(),'Current authority refusal alerts staff: '.$case);
 }
 // A recorded privacy credit must not wait behind an accepted renewal window.
