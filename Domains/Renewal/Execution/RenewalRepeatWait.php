@@ -12,14 +12,10 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 final class RenewalRepeatWait
 {
     public const HOURS = 24;
-    /** Why it waits, in customer words. */
-    public const WHY = 'The registrar accepts one renewal of a domain every 24 hours.';
     /** Ends with the time, which each page draws in the viewer's time zone. */
-    public const GOES = self::WHY.' The renewal goes to the registrar automatically at';
+    public const GOES = 'The registrar accepts one renewal of a domain every 24 hours. The renewal goes to the registrar automatically at';
     /** Staff only: why it waits. Lists show it as the request's reason. */
     public const STAFF = 'Waiting: Enom refuses a second renewal of the same domain within 24 hours';
-    /** Ends with the time: the Renew dialog says it before an invoice is made. */
-    public const NEXT = self::WHY.' If you renew now, the renewal goes to the registrar automatically at';
     public static function applies(string $registrar): bool { return $registrar === 'enom'; }
     /** When a new renewal of this Enom domain may go: the latest completed renewal plus 24 hours, or null when none
      * finished that recently. Execution holds a paid renewal on it; the Renew dialog says it before payment. */

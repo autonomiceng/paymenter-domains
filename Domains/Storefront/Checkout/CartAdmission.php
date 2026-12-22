@@ -4,10 +4,12 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Storefront\Checkout;
 
 use App\Admin\Resources\OrderResource\Pages\CreateOrder;
+use App\Admin\Resources\UserResource;
 use App\Classes\Cart as NativeCart;
-use App\Models\{CartItem, Order, Product, Service};
+use App\Models\{CartItem, Order, Product, Service, User};
 use Illuminate\Support\Facades\{Auth, DB, Event, Log};
 use Livewire\Livewire;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\Facts;
 use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookRegistration;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
@@ -18,7 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
 use Paymenter\Extensions\Servers\Domains\Installation\{FreshInstallation, Verification};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, ReadDeferred};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{NativeServiceRefusal, NativeUserDeletion};
-use Paymenter\Extensions\Servers\Domains\Staff\{Access\Staff, Access\StaffGrants, Requests\StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\{Staff, StaffGrants};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{NativeCatalogue, PricingRule, RetailLine};
 
 /** One batch in native Order Creating, after all native user/coupon/product locks. */
@@ -286,6 +288,16 @@ class CartAdmission
         throw new \App\Exceptions\DisplayException($customer);
     }
 
+    /** The staff step for a held customer, linked for staff who can open that page. */
+    private static function reviewHold(User $customer): string
+    {
+        $step = 'Review the hold on the customer page.';
+        $allowed = StaffGrants::step($step, Staff::VIEW, 'admin.users.update');
+        $url = $allowed === $step ? Facts::url(fn () => UserResource::getUrl('edit', ['record' => $customer])) : null;
+
+        return $url === null ? $allowed : str_replace('customer page', '<a class="fi-link domains-link" href="'.e($url).'">customer page</a>', $step);
+    }
+
     private function admit(Order $order): void
     {
         // Every order reads Domains tables below; none is admitted while an upgrade has an unrecorded step.
@@ -293,18 +305,17 @@ class CartAdmission
             Log::warning(Verification::PAUSED_STAFF);
             self::refuse(Verification::PAUSED, Verification::PAUSED_STAFF);
         }
-        try { $holds=AccountMoneyHolds::open(\App\Models\User::findOrFail($order->user_id)); }
+        try { $holds=AccountMoneyHolds::open(User::findOrFail($order->user_id)); }
         catch (\DomainException $unread) { self::refuse(AccountMoneyHolds::CUSTOMER_UNAVAILABLE, $unread->getMessage()); }
         if($holds){
-            $hold=collect($holds)->first(fn($row)=>$row['bill_invoice_id']!==null)??$holds[0];
-            self::refuse(AccountMoneyHolds::refusal($hold), 'The account is on hold. '.AccountMoneyHolds::cause($hold).' '
-                .StaffGrants::step('Use Release hold on the customer page.', Staff::VIEW, 'admin.domains.manage', StaffOperationReview::permission('release')));
+            $hold=AccountMoneyHolds::shown($holds);
+            self::refuse(AccountMoneyHolds::refusal($hold), 'This account is on hold '.e(AccountMoneyHolds::reason($hold)).'. '.self::reviewHold($order->user));
         }
         $page = Livewire::current();
         // The new order page saves its order before its services, so refuse a domain while nothing is saved.
         if ($page instanceof CreateOrder
             && array_filter($this->native->mappings(Product::findMany(array_column($page->data['services'] ?? [], 'product_id'))))) {
-            NativeServiceRefusal::notifyOrder('Domains can’t be ordered here. The customer searches for the domain on the site and checks out.');
+            NativeServiceRefusal::notifyOrder('Ask the customer to search for the domain on the site and check out there.');
         }
         // Only the cart checkout orders the cart's domains. Staff, the API and imports order without one.
         if (!$page instanceof \App\Livewire\Cart) { return; }

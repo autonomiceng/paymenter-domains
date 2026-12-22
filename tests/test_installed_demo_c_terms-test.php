@@ -105,6 +105,11 @@ $html=view('domains::management.owner-renew',['domain'=>$domain,'summary'=>null,
 $dom = storefrontDom($html);
 $terms = $dom->query('//select[@name="years"]/option');
 same(['$14.00','$28.00'],array_map(fn ($term) => $term->getAttribute('data-total'),iterator_to_array($terms)),'The form keeps the quoted total for each term');
+same(['', ''],array_map(fn ($term) => $term->getAttribute('data-breakdown'),iterator_to_array($terms)),'Equal yearly prices need no split');
+$split=$choices;$split['lines'][2]=[...$split['lines'][2],'first_year'=>'12.00','total'=>'26.00'];
+$splitDom=storefrontDom(view('domains::management.owner-renew',['domain'=>$domain,'summary'=>null,'support'=>null,'keys'=>['renew'=>str_repeat('a',64)],'renewalChoices'=>$split])->render());
+preg_match_all('/\$[0-9.]+[0-9]/',$splitDom->query('//select[@name="years"]/option')->item(1)->getAttribute('data-breakdown'),$prices);
+same(['$12.00','$14.00'],$prices[0],'Different yearly prices are both shown');
 $renewalExpiry = \Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::day($choices['lines'][2]['expiry']);
 preg_match('/<noscript>(.*?)<\/noscript>/s',$html,$noScript);
 expect(str_contains($noScript[1]??'','$28.00')&&str_contains($noScript[1]??'',$renewalExpiry),'No-script renewal shows the longer term total and expiry');

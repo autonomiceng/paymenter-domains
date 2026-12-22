@@ -135,6 +135,12 @@ $cases['basics']=static function()use($fixed,&$diverge):void{extract($fixed);$pi
                 && str_contains(strtolower($params[0]['message']),'pay') && str_contains(strtolower($params[0]['message']),'open a ticket'));}
         }
     }
+    // Paying one bill would not lift a second hold, so the refusal names no bill to pay.
+    $names=fn(Invoice $i)=>\Paymenter\Extensions\Servers\Domains\Money\Returns\AccountMoneyHolds::invoiceName((int)$i->id);
+    CartDisputeGateway::$accountRows[$owner->id]=[[...$dispute,'state'=>'lost','bill_invoice_id'=>(int)$bill->id],[...$dispute,'dispute'=>'stripe:dispute:synthetic_cart_second']];
+    $cart=commerceCart($owner);commerceAdd($cart,$hosting,'hosting');
+    commerceCheckout($owner,$cart)->assertDispatched('notify',fn($event,$params)=>$params[0]['type']==='error'
+        && str_contains($params[0]['message'],$names($original)) && !str_contains($params[0]['message'],$names($bill)));
     foreach(['won','closed'] as $state){
         CartDisputeGateway::$accountRows[$owner->id]=[[...$dispute,'state'=>$state]];
         $cart=commerceCart($owner);commerceAdd($cart,$hosting,'hosting');commerceCheckout($owner,$cart)->assertHasNoErrors();

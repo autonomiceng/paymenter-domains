@@ -19,9 +19,17 @@
             'reason' => $note, 'date' => $step['date'] ?? null, 'moment' => $step['moment'] ?? false,
         ];
     }, $rows);
-    $empty = in_array($domain->order['kind'] ?? null, ['registration', 'transfer'], true) && ($domain->order['state'] ?? null) === 'paid' ? ucfirst($domain->order['kind']).' is in progress.' : 'No changes yet.';
+    // Work under review is said once: by the page's status or notice when either says so, else here.
+    $empty = match (true) {
+        !in_array($domain->order['kind'] ?? null, ['registration', 'transfer'], true) || ($domain->order['state'] ?? null) !== 'paid' => 'No changes yet.',
+        !\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::orderHeld($domain->order) => ucfirst($domain->order['kind']).' is in progress.',
+        $domain->status === \Paymenter\Extensions\Servers\Domains\Presentation\State::UnderReview->label() || str_contains($notice['text'] ?? '', ' is under review.') => null,
+        default => ucfirst($domain->order['kind']).' is under review.',
+    };
 @endphp
+@if ($steps || $empty !== null)
 <x-domains::customer.section id="history" title="History">
 <x-slot:link>@if (count($steps) > 5 && !$all)<a class="domains-a" href="{{ $domain->actions['show'] }}?history=all#history">View all {{ count($steps) }}</a>@endif</x-slot:link>
 @if (!$steps)<x-domains::customer.list-empty :text="$empty" />@else<x-domains::customer.trace :steps="$all ? $steps : array_slice($steps, 0, 5)" />@endif
 </x-domains::customer.section>
+@endif

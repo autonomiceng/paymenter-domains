@@ -146,9 +146,17 @@ final readonly class OwnedDomains
     {
         return ManagementEvidence::outcome($entry) ?? RequestStatus::NOT_MADE;
     }
-    /** Who gets the auth code email. */
-    public static function authCodeRecipient(Domain $d): string
-    { return $d->registrar_key==='namesilo'?'admin contact email':'registrant email'; }
+    /** Where the auth code email goes: the saved address, with whose it is when $whose, or whose alone when none is saved. */
+    public static function authCodeRecipient(Domain $d, bool $whose = false): string
+    {
+        $admin=$d->registrar_key==='namesilo';
+        try { $address=self::contacts($d)[$admin?'admin':'registrant']['email_address']??null; } catch (\Throwable) { $address=null; }
+        if (!filled($address)) { return $admin?'the admin contact’s email address':'the domain owner’s email address'; }
+        return $address.($whose?($admin?', the domain’s admin contact':', the domain owner’s address'):'');
+    }
+    /** The one line that names the registrar to customers (docs/wording.md): its own mail brings the code, and none from us follows. */
+    public static function authCodeRoute(Domain $d): string
+    { return self::authCodeSender($d).' emails the auth code to '.self::authCodeRecipient($d,true).'.'; }
     /** The line under Transfer lock or Auth code while a completed acquisition is in the 60-day window. */
     public static function transferOutFrom(?Operation $op, \DateTimeImmutable $now): ?string
     {
@@ -293,7 +301,7 @@ final readonly class OwnedDomains
                     // Only a confirmed readback supplies current nameservers; otherwise the form starts empty.
                     $management['nameservers']['current']=self::storedNameservers($d); }
                 if (isset($management['contacts'])) { $management['contacts']+=self::contactForm($d,$contacts)+['digest'=>self::contactsFormDigest($d,$contactOperations)]; }
-                if (isset($management['auth_code_email'])) { $management['auth_code_email']['recipient']=self::authCodeRecipient($d); $management['auth_code_email']['sender']=self::authCodeSender($d); }
+                if (isset($management['auth_code_email'])) { $management['auth_code_email']['route']=self::authCodeRoute($d); }
                 if ($window = self::transferOutWindow($op, $this->clock->now())) {
                     // Show the notice in the first available row.
                     foreach (['lock', 'auth_code_email'] as $cap) {
@@ -349,7 +357,7 @@ final readonly class OwnedDomains
                 if (isset($transferHeld[$key])) { $section['transferHeld']=$transferHeld[$key]; continue; }
                 if (!empty($section['unavailable']) || $section['actions'] || isset($progressBySetting[ManagementProgress::setting($key)])) { continue; }
                 $supported=$caps!==null&&collect($wanted)->contains(fn($action)=>$caps->get(DomainManagement::capability($action))->support===Support::Supported);
-                if ($busyLabel!==null && $supported) { $section['waiting']='Opens when the '.$busyLabel.' change finishes.'; } else { unset($management[$key]); }
+                if ($busyLabel!==null && $supported) { $section['waiting']='Available when the '.$busyLabel.($busy==='auth_code_email'?' request':' change').' is complete.'; } else { unset($management[$key]); }
             } unset($section);
             $unavailable=!array_filter($management,fn($section)=>$section['actions']) && !array_filter($progressBySetting,fn($row)=>$row['pending']);
         }

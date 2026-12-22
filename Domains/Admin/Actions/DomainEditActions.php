@@ -52,7 +52,7 @@ final class DomainEditActions
         foreach (['dns'=>'Edit','srv'=>'Edit SRV'] as $kind=>$label) {
             if (isset($m[$kind]['records'],$m[$kind]['actions'][$kind])) { $rows['DNS records'][]=self::records($d,$kind,$label,$m[$kind]); }
         }
-        if (isset($m['auth_code_email']) && $m['auth_code_email']['actions']) { $rows['Email auth code']=[self::edit($d,'auth_code_email','Email code','Email the auth code?',[],fn(array $data)=>[],"We'll email it to the ".$m['auth_code_email']['recipient'].'.',submit:'Email auth code')]; }
+        if (isset($m['auth_code_email']) && $m['auth_code_email']['actions']) { $rows['Email auth code']=[self::edit($d,'auth_code_email','Email code','Email the auth code?',[],fn(array $data)=>[],$m['auth_code_email']['route'],submit:'Email auth code')]; }
         $transferHeld=[];
         foreach (['Transfer lock'=>'lock','Email auth code'=>'auth_code_email'] as $label=>$setting) {
             if (isset($m[$setting]['transferHeld'])) { $transferHeld[$label]=$m[$setting]['transferHeld']['staff']; }
@@ -152,7 +152,7 @@ final class DomainEditActions
                         $p=$input($data);
                         app(ManagementForms::class)->submit($actor,$d->fresh(),$name,[...$p,'confirmed'=>'1'],$key,contactsDigest:$name==='contacts'?$data['opened_contacts_digest']:null);
                     }
-                    Notification::make()->success()->title(ManagementForms::REQUESTED)->send();
+                    Notification::make()->info()->title(ManagementForms::REQUESTED)->send();
                 } catch (\Throwable $error) {
                     Notification::make()->danger()->title("Couldn't save this change")->body(self::failure($d,$name,$p,$error))->send();
                     $action->halt();

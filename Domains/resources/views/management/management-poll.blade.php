@@ -20,6 +20,7 @@
                     const dsState = control.closest('.domains-row').querySelector('[data-ds-state]');
                     if (dsState) dsState.textContent = row.state || '';
                     control.classList.toggle('domains-tone-text-warn', row.tone === 'warning');
+                    control.classList.toggle('domains-checking', row.tone !== 'warning');
                     slow ||= row.slow;
                 }
             }

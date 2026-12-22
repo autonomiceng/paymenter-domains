@@ -22,8 +22,9 @@ $neutral=storefrontDom($html);
 $registrarLines=$neutral->query('//dialog[@id="edit-nameservers"]/form/p[normalize-space()="Registrar: Enom."]|//dialog[@id="confirm-nameservers"]/p[normalize-space()="Registrar: Enom."]');
 same(0,$registrarLines->length,'While the first read is pending the nameserver editor is closed, so nothing names the registrar');
 $visible=strip_tags(preg_replace('~<(style|script)\b[^>]*>.*?</\1>~si','',$neutral->document->saveHTML()));
-// The auth code row and its confirm name who sends the code, because no mail from us follows.
-same([1,1],[substr_count($visible,'Goes to your registrant email'),substr_count($visible,'Enom emails it to the registrant email')],'The auth code row names the recipient and its confirm names the sender');$visible=str_replace(['Goes to your registrant email','Enom emails it to the registrant email'],'',$visible);
+// The auth code row and its confirm name who sends the code, because no mail from us follows. Nothing else does.
+$route=Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::authCodeRoute($d->fresh());$visible=html_entity_decode($visible,ENT_QUOTES|ENT_HTML5);
+same(2,substr_count($visible,$route),'The auth code row and its confirm name the sender and the recipient');$visible=str_replace($route,'',$visible);
 foreach(['enom','namesilo']as$name){expect(!str_contains(strtolower($visible),$name),'Customer copy stays registrar-neutral');}
 // A failed ordinary read while processing is off stops scheduled work without a record hold.
 $bindings->setProcessing($d->server_id,false);$observation->fault='info_missing';$dueRecords();$runtimePorts->initialManagedRecordObservations();

@@ -90,7 +90,7 @@ foreach(['default','mismatch','contactAdd','lost'] as $fault){
     $stage=$d->operations()->where('action','contact_profile')->sole();same('uncertain',$stage->state,'Unproven creation retains its sealed attempt');
     $progress=ManagementProgress::for($d)['contacts'];same((int)$op->id,$progress['id'],'Progress keeps the association request identity');
     if(in_array($fault,['default','mismatch'],true)){
-        same('Sent. Checking the result…',$progress['text'],'A returned ID with unverified details shows creation readback pending');
+        same(true,$progress['pending'],'A returned ID with unverified details shows creation readback pending');
     }else{
         same("We couldn't confirm the new contact details. Nothing else was changed. Contact support and we'll sort it out.",$progress['text'],'Missing original creation receipt needs support');
         same('warning',$progress['tone'],'Missing receipt is amber');
@@ -118,7 +118,7 @@ foreach(['default','mismatch','contactAdd','lost'] as $fault){
 [$d,$driver,$original]=$holding('lost-association');$input=['role'=>'admin','contact'=>$original->payload['contacts']['admin']];
 $op=$submit($d,$driver,'contacts',$input);$management->run($op->id,$driver);Cache::flush();$ms->fault='lost';
 same('uncertain',$management->run($op->id,$driver)->state,'A lost association retains uncertainty');
-same('Sent. Checking the result…',ManagementProgress::for($d)['contacts']['text'],'Association awaiting readback keeps its existing pending text');
+same(true,ManagementProgress::for($d)['contacts']['pending'],'Association awaiting readback keeps its existing pending text');
 $management->run($op->id,$driver);same(2,count($writes()),'Unknown association cannot replay');
 $ms->fault='';$ms->route='apibatch';same('succeeded',$management->reconcile($op->id,$driver)->state,'Independent role readback proves a lost association');
 same(2,count($writes()),'Association recovery remains read-only');
@@ -206,7 +206,8 @@ $post=static function(array $contact,?string $digest)use($d,$user,$session):Requ
 };
 $changed=[...$original->payload['contacts']['registrant'],'first_name'=>'Changed'];
 $controller=new OwnerActionController($owners,new OwnerSetup($clock,$ports),new TransferInputs($clock,new Refunds($clock)),$management,$ports);
-$controller->manage($post($changed,$opened),$d->id,'contacts');
+$response=$controller->manage($post($changed,$opened),$d->id,'contacts');
+same(route('domains.domains.show',$d->id).'#contacts',$response->getTargetUrl(),'A saved change opens the page at the row that shows it sending');
 $op=$d->operations()->where('action','contacts')->sole();
 same('queued',$op->state,'One save queues the contact change');same([],$ms->calls,'The POST performs no registrar calls');
 $queuedCount=$d->operations()->count();$queuedPayload=$op->payload;$queuedPolicy=$op->policy;

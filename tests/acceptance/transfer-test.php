@@ -76,7 +76,7 @@ $scenario('The registrar emails the transfer-out code only after confirmation', 
     same(0, $registrar->count('SynchAuthInfo', $name), 'The registrar is never asked to send an unconfirmed code');
     same(['active', 'paid', 0.0, 1, 0, 0, $expiry], $outcome($name), 'Refusal preserves the original holding');
 
-    $manage($owner, $page, 'auth_code_email', ['confirmed' => '1'])->assertRedirect($page)->assertSessionHasNoErrors();
+    $manage($owner, $page, 'auth_code_email', ['confirmed' => '1'])->assertRedirect($page.'#auth_code_email')->assertSessionHasNoErrors();
     $tick();
     same(1, $registrar->count('SynchAuthInfo', $name), 'One registrar request to send the code');
     expect(in_array($name, $registrar->authCodeEmails, true), 'The request includes the email delivery flag');

@@ -203,6 +203,6 @@ The shared protocol prerequisite descriptor is optional; Enom still enters one o
 Enom's accepted deployment protocol now includes SynchAuthInfo. Existing saved management
 acceptance deliberately stops matching: review and save management acceptance for the expanded
 command set before enabling these controls on that deployment. Live activation gates remain.
-Email goes to Enom's registrant email, or NameSilo's administrative contact under its existing
+Email goes to the domain owner's address at Enom, or NameSilo's administrative contact under its existing
 API contract. The ten-minute cooldown is our rule. Accepted means accepted for sending, never
 proof of delivery; no plaintext auth code is returned, displayed or logged.

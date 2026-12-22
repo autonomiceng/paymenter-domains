@@ -54,7 +54,7 @@ final class NativeServiceRefusal
     public static function notifyOrder(string $message): void
     {
         if(self::missing()!==null||!Livewire::current() instanceof CreateOrder){return;}
-        Notification::make()->danger()->title('Order could not be created')->body($message)->send();
+        Notification::make()->danger()->title('The order was not created')->body($message)->send();
         throw (new Halt)->rollBackDatabaseTransaction();
     }
     /** The product editor says why a domain price did not save; other writers keep the exception. */

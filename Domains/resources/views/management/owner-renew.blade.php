@@ -61,8 +61,9 @@
     $breakdown = static function (?array $line): string {
         if (!isset($line['first_year'], $line['renewal']) || $line['years'] < 2) { return ''; }
         $remaining = $line['years'] - 1;
-        $renewal = MoneyDisplay::charge($line['renewal']);
-        return MoneyDisplay::charge($line['first_year']).' for the first added year + '.
+        [$firstYear, $renewal] = [MoneyDisplay::charge($line['first_year']), MoneyDisplay::charge($line['renewal'])];
+        if ($firstYear === $renewal) { return ''; }
+        return $firstYear.' for the first added year + '.
             ($remaining === 1 ? $renewal.' for the next year.' : MoneyDisplay::perYear($renewal).' for the next '.$remaining.' years.');
     };
     $expiryText = static fn (?array $line) => isset($line['expiry']) ? StaffTime::day($line['expiry']) : 'Confirmed after renewal';
@@ -90,7 +91,7 @@
 </dd></div></noscript>@endif
 @if ($renewalOn && isset($renewalChoices['next_annual']))<div><dt>Next annual renewal</dt><dd>{{ MoneyDisplay::perYear(MoneyDisplay::charge($renewalChoices['next_annual'])) }}<span class="domains-sub">Renewal prices may change.</span></dd></div>@endif
 </dl>
-@if ($domain->renewNow['repeat_at'] ?? null)<p class="domains-hint" role="note" data-renewal-repeat>{{ \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait::NEXT }} @include('domains::partials.moment', ['at' => $domain->renewNow['repeat_at']]). The invoice is due now.</p>@endif
+@if ($domain->renewNow['repeat_at'] ?? null)<p class="domains-hint" role="note" data-renewal-repeat>The invoice is due now. If paid by @include('domains::partials.moment', ['at' => $domain->renewNow['repeat_at']]), the renewal request goes to the registrar then.</p>@endif
 @if ($domain->renewNow['late'] ?? false)<p class="domains-hint">Late renewal @include('domains::partials.help', ['id' => 'late-renewal', 'label' => 'Late renewal', 'helpText' => \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::HELP])</p>@endif
 @include('domains::management.edit-buttons', ['open' => $renewOpen, 'cancel' => $show,
     'label' => $complimentary ? 'Confirm renewal' : 'Create invoice'])

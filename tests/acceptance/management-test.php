@@ -36,7 +36,7 @@ $scenario('Nameserver edits require valid, confirmed input and submit once', sta
 
     $url = $page.'/manage/nameservers';
     $request = [...$ownerForm($owner, $page, $url), ...$nameservers($ownerHosts)];
-    $http->post($url, $request)->assertRedirect($page)->assertSessionHasNoErrors();
+    $http->post($url, $request)->assertRedirect($page.'#nameservers')->assertSessionHasNoErrors();
     $tick();
     same([$ownerHosts], $registrar->sentHosts[$name] ?? [], 'The registrar receives the confirmed host set once');
 
@@ -53,7 +53,7 @@ $scenario('The owner sees registrar nameservers when readback differs from the s
     $requestedPool = ['dns6.name-services.com', 'dns7.name-services.com'];
     $reportedPool = ['dns8.name-services.com', 'dns9.name-services.com'];
     $registrar->nameservers[$name] = $reportedPool;
-    $manage($owner, $page, 'nameservers', $nameservers($requestedPool))->assertRedirect($page)->assertSessionHasNoErrors();
+    $manage($owner, $page, 'nameservers', $nameservers($requestedPool))->assertRedirect($page.'#nameservers')->assertSessionHasNoErrors();
     $tick();
     same([$requestedPool], $registrar->sentHosts[$name] ?? [], 'The registrar receives the requested hosts once');
     $response = $ownerPage($owner, $page);
@@ -78,7 +78,7 @@ $scenario('A contact edit sends the customer values once', static function () us
         'first_name' => 'Updated', 'last_name' => 'Owner', 'email_address' => $email,
         'address1' => '2 Synthetic Street', 'city' => 'Seattle', 'state_province' => 'WA', 'postal_code' => '98101',
         'country' => 'US', 'phone' => '+1.2065550101',
-    ], 'confirmed' => '1'])->assertRedirect($page)->assertSessionHasNoErrors();
+    ], 'confirmed' => '1'])->assertRedirect($page.'#contacts')->assertSessionHasNoErrors();
     $tick();
     same([$email], $registrar->sentContacts[$name] ?? [], 'The registrar receives the updated contact once');
     same(['active', 'paid', 0.0, 1, 0, 0, $expiry], $outcome($name), 'Contact management preserves the native holding');

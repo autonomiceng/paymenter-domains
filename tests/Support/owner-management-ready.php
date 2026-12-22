@@ -34,11 +34,11 @@ $post=static function(string $action,array $data=[])use($d,$user,$session):Reque
     $r->request->set('_request_key',FormKeys::issue($r,'owner:'.$d->id.':'.$action));return $r;
 };
 foreach ([
-    ['ns1.example.com.','Enter at least 2 nameservers, one per line.'],
+    ['ns1.example.com.','Enter at least two nameservers.'],
     [implode("\n",array_map(fn($i)=>'ns'.$i.'.example.com',range(1,$free?14:13))),'Enter no more than '.($free?13:12).' nameservers.'],
     ["bad_host.example.com\nns2.example.com","bad_host.example.com isn't a valid hostname. Use a name like ns1.example.com."],
     ["NS1.EXAMPLE.COM.\nns1.example.com",'ns1.example.com is listed more than once.'],
-    [null,'Enter at least 2 nameservers, one per line.'],
+    [null,'Enter at least two nameservers.'],
 ] as [$text,$message]) {
     $before=Operation::count();$controller->manage($post('nameservers',['nameservers'=>$text]),$d->id,'nameservers');
     same($message,$session->get('errors')->first('nameservers'),'Management nameserver errors explain the cause');

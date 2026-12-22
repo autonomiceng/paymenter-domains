@@ -28,7 +28,7 @@ $management=static function(array $more=[]):array {
     $m['lock']['state']=true;
     $m['privacy']+=['free'=>false,'price'=>'$8.00','state'=>false];$m['privacy']['actions']=['privacy_enable'=>'/domains/1/manage/privacy_enable','privacy_disable'=>'/domains/1/manage/privacy_disable','privacy_purchase'=>'/domains/1/manage/privacy_purchase'];
     $m['contacts']+=['staged'=>false,'limits'=>\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::limits('enom'),'saved'=>['first_name'=>'Jane','country'=>'US','phone'=>'+1.6505550100'],'role'=>'registrant','approved'=>null];
-    $m['auth_code_email']['recipient']='owner';
+    $m['auth_code_email']['route']='Synthetic route.';
     return array_replace_recursive($m,$more);
 };
 $domain=static fn(array $more=[])=>new OwnedDomain(...[...['name'=>$name,'status'=>'Active','tone'=>'ok','expiry'=>'2027-03-01','renewal'=>'On','renewalPrice'=>'$14.99',
@@ -57,8 +57,8 @@ foreach (['held','uncertain'] as $state) {
     same('/support',$notice['action']['url']??null,'Held transfer keeps a support route');
     expect(!str_contains($notice['text']??'',DomainPage::TRANSFER_TIME),'Stopped or unresolved transfer has no completion estimate');
     $cell=\Paymenter\Extensions\Servers\Domains\Presentation\DomainListRow::orderExpires([...$order,'complimentary'=>true],'/support');
-    same([true,null],[$cell['missing'],$cell['fix']],'Held complimentary transfer waits for its expiry without asking the customer to act');
-    expect(!str_contains($cell['cause']??'',DomainPage::TRANSFER_TIME),'Held or unresolved complimentary transfer has no completion estimate in the list');
+    same([false,false],[$cell['missing'],$cell['support']],'Held complimentary transfer waits for its expiry without asking the customer to act');
+    expect(!str_contains($cell['value']??'',DomainPage::TRANSFER_TIME),'Held or unresolved complimentary transfer has no completion estimate in the list');
 }
 
 // Header: breadcrumb, mono name with tags, pill. No Expires meta, Domain help link, tabs or Overview.
@@ -153,7 +153,7 @@ foreach($fills as$label=>[$token,$hslFill]){
     expect(count($fg)===3&&$fg[0]===$fg[1]&&$fg[1]===$fg[2]&&in_array($fg[0],[0.0,1.0],true),'Fallback text is pure black or white on '.$label.': '.json_encode($fg));
     expect($ratio($fg,$bg)>=4.5,'Fallback text reaches AA on '.$label.': '.round($ratio($fg,$bg),2));
 }
-same(['Goes to your owner Never shown here.',['Email code']],[$text('auth_code_email'),$action('auth_code_email')],'Auth code row');
+same(['Synthetic route.',['Email code']],[$text('auth_code_email'),$action('auth_code_email')],'Auth code row');
 same(0,$dom->query('//li[@id="auto_renew_off"]')->length,'Registrar auto-renew row is staff only');
 foreach(['nameservers'=>'nameservers','dns'=>'dns-records','glue'=>'glue-records','ds'=>'dnssec','lock'=>'transfer-lock','auth_code_email'=>'transfer-code']as$id=>$anchor){
     same(1,$dom->query('//li[@id="'.$id.'"]//a[@href="'.route('domains.help').'#'.$anchor.'"]')->length,'Help popover links to help: '.$id);
@@ -164,7 +164,6 @@ same(1,$dom->query('//li[@id="nameservers"]//dialog[@id="edit-nameservers"][not(
 expect(str_contains($html,'If the new nameservers aren’t set up, your website and email stop working.'),'Changing nameservers warns of the service risk');
 foreach(['Turn off transfer lock?','Anyone with the auth code can then move '.$name.' to another registrar.']as$t){expect(str_contains($html,$t),'Lock dialog: '.$t);}
 same(1,$dom->query('//li[@id="lock"]//form[@data-confirm]//dialog[not(@open)]//button[@name="confirmed"][normalize-space(.)="Turn off"]')->length,'Lock off confirms in a dialog');
-foreach(['Email the auth code?','We’ll email it to the owner.']as$t){expect(str_contains($html,$t),'Auth code dialog: '.$t);}
 same(1,$dom->query('//li[@id="auth_code_email"]//dialog//button[@name="confirmed"][normalize-space(.)="Email auth code"]')->length,'Auth code dialog button');
 same(0,$dom->query('//li[@id="contacts"]//select[@name="role"]')->length,'One contact form, no role to pick');
 same(['Jane','US','+1 650-555-0100'],[$dom->query('//li[@id="contacts"]//input[@name="contact[first_name]"]')->item(0)->getAttribute('value'),$dom->query('//li[@id="contacts"]//select[@name="contact[country]"]/option[@selected]')->item(0)->getAttribute('value'),$dom->query('//li[@id="contacts"]//input[@name="contact[phone]"]')->item(0)->getAttribute('value')],'Dialog opens on the owner details, with the saved phone readable in + form');

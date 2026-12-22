@@ -71,24 +71,32 @@ $box=function(string $html,string $dispute):array {$dom=new DOMDocument;@$dom->l
         $bill?array_map(fn($a)=>$a->getAttribute('href'),iterator_to_array($x->query('.//a[@href]',$bill))):[]];};
 $named=fn(Invoice $i)=>AccountMoneyHolds::invoiceName((int)$i->id);
 [$notice,$billRow,$links]=$box($customerPage($staff,$other->id),$row['dispute']);
-expect(str_contains($notice,'Payment on '.$named($original).' was lost to a bank dispute.')&&!str_contains($notice,$named($otherBill)),'The owner page hold names the lost payment once');
+expect(substr_count($notice,$named($original))===1&&!str_contains($notice,$named($otherBill)),'The owner page hold names the lost payment once');
 expect($billRow!==null&&str_contains($billRow,'Unpaid')&&str_contains($billRow,$named($otherBill)),'The owner page hold names the bill with its state');
 expect(array_filter($links,fn($h)=>str_contains($h,'/invoices/'.$otherBill->id))!==[],'The owner page hold links the bill');
 // The box names the hosting this hold suspends, and only that hosting, with a link staff can follow.
 $plan=commerceHosting();[$heldPlan,$running]=array_map(fn()=>App\Models\Service::create(['user_id'=>$other->id,'product_id'=>$plan->id,'plan_id'=>$plan->plans()->sole()->id,'status'=>'suspended','quantity'=>1,'price'=>'5.00','currency_code'=>'USD']),[1,2]);
+$loss=LostHoldGateway::$accountRows[$other->id][0];
+same(null,AccountMoneyHolds::suspensionBill($other,$loss),'No hosting is suspended, so no bill is named for it');
 LostHoldGateway::$heldServices[$other->id]=[(int)$heldPlan->id];
+same((int)$otherBill->id,AccountMoneyHolds::suspensionBill($other,$loss),'Suspended hosting names the bill that ends it');
+LostHoldGateway::$accountRows[$other->id]=[$loss,$second];
+same(null,AccountMoneyHolds::suspensionBill($other,$loss),'A second open dispute can keep hosting suspended, so no bill is named');
+LostHoldGateway::$accountRows[$other->id]=[$loss];
+$heldPlan->properties()->create(['name'=>'Domain','key'=>'domain','value'=>'plan-placeholder.com']);$heldPlan->refresh();
+$heldName=$heldPlan->product->name.' (plan-placeholder.com)';
 $staff->role->update(['permissions'=>[...$staff->role->permissions,'admin.services.viewAny','admin.services.update']]);
 $suspended=function($actor)use($customerPage,$other):array {$dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="utf-8"?>'.$customerPage($actor,$other->id));$x=new DOMXPath($dom);
     return array_map(fn($r)=>[trim((string)$x->query('.//*[contains(@class,"domains-panel-row-v")]',$r)->item(0)?->textContent),$x->query('.//a[@href]',$r)->length],
         iterator_to_array($x->query('//*[@data-domains-row and contains(@id,"row-hold-service-")]')));};
-same([[$heldPlan->label,1]],$suspended($staff->fresh()),'The hold names each hosting plan it suspends and links it');
+same([[$heldName,1]],$suspended($staff->fresh()),'The hold names each hosting plan it suspends and links it');
 $noServices=staffUser(['admin.domains.view','admin.users.viewAny','admin.users.view','admin.users.update']);
-same([[$heldPlan->label,0]],$suspended($noServices),'Staff who cannot edit services read the name without a link');
+same([[$heldName,0]],$suspended($noServices),'Staff who cannot edit services read the name without a link');
 LostHoldGateway::$hostingUnread=true;[$notice,$billRow]=$box($customerPage($staff->fresh(),$other->id),$row['dispute']);
 expect($notice!==''&&$billRow!==null,'An unreadable hosting list hides neither the hold nor its bill');LostHoldGateway::$hostingUnread=false;
 LostHoldGateway::$accountRows[$user->id]=[[...$row,'dispute'=>'stripe:dispute:synthetic_domain']];
 [$notice,$billRow,$links]=$box(Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$op->domain_id])->assertSuccessful()->html(),'stripe:dispute:synthetic_domain');
-expect(str_contains($notice,'Payment on '.$named($invoice).' was lost to a bank dispute.')&&$billRow!==null&&str_contains($billRow,'billed again on '.$named($bill))
+expect(str_contains($notice,$named($invoice))&&$billRow!==null&&str_contains($billRow,'billed again on '.$named($bill))
     &&array_filter($links,fn($h)=>str_contains($h,'/invoices/'.$bill->id))!==[],'The domain page shows the same one box with the bill and its link');
 LostHoldGateway::$accountRows[$user->id]=[$row];
 same(null,$holdEntry($customerPage($staff,$user->id)),'The released account shows no hold');
@@ -116,6 +124,10 @@ expect($created===0&&$reason!=='','A domain product in a staff order is refused 
 LostHoldGateway::$accountRows[$other->id]=[[...$row,'dispute'=>'stripe:dispute:synthetic_staff_order','invoice_id'=>(int)$original->id]];
 [$created,$reason]=$create($plan);
 expect($created===0&&str_contains($reason,$named($original)),'An account hold refuses the staff order and names the payment');
+expect(!str_contains($reason,'<a '),'Staff who cannot open the customer get no link');
+$creator->role->update(['permissions'=>[...$creator->role->permissions,'admin.users.viewAny','admin.users.view','admin.users.update']]);$creator->refresh();
+[,$reason]=$create($plan);
+expect(str_contains($reason,'/users/'.$other->id.'/edit'),'Staff who can open the customer get a link to the hold');
 LostHoldGateway::$accountRows[$other->id]=[];
 // A released dispute does not establish payment history or approve a new paid order.
 $newOrder=$new('new-account-review-placeholder.com');

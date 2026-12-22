@@ -32,7 +32,7 @@ foreach([0,1]as$i){
         DB::table('domains_tlds')->where('id',$tlds[$i]->id)->update(['catalogue_facts'=>Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::json([...$facts,'requiresNameservers'=>true])]);
         $r=$req($legacy->domain,'setup',['nameservers'=>'']);nativeNormalizeInput($r);$action->setup($r,$legacy->domain_id);
         expect(!isset($legacy->fresh()->policy['owner_setup']),'Required nameservers: empty owner POST never freezes setup');
-        same('Enter at least 2 nameservers, one per line.',$session->get('errors')->first('nameservers'),'Empty setup gives the owner the fix');
+        same('Enter at least two nameservers.',$session->get('errors')->first('nameservers'),'Empty setup gives the owner the fix');
         commerceReject(fn()=>$setup->save($user,$legacy->domain_id,['nameservers'=>[],'privacy'=>false]));
         expect(!isset($legacy->fresh()->policy['owner_setup']),'Required nameservers: direct empty save remains editable');
         storefrontViews();app('view')->share('errors',$session->get('errors'));

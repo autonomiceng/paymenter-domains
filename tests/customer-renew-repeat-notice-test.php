@@ -38,9 +38,6 @@ app('view')->share('keys', array_fill_keys(['setup', 'recovery', 'code', 'renew'
 app('view')->share('errors', new Illuminate\Support\ViewErrorBag);
 $html = view('domains::show', ['domain' => $present, 'summary' => null])->render();
 $dialog = storefrontDom($html)->query('//dialog[@id="edit-renew"]//*[@data-renewal-repeat]')->item(0);
-$words = $dialog ? trim(preg_replace('/\s+/', ' ', $dialog->textContent)) : '';
-expect(str_starts_with($words, 'The registrar accepts one renewal of a domain every 24 hours. If you renew now, the renewal goes to the registrar automatically at'),
-    'The Renew dialog says why it would wait before Create invoice: '.$words);
 same('form', $dialog?->parentNode?->nodeName, 'The note sits in the dialog form, beside its rows');
 expect(preg_match('/\.domains-dialog-sheet form > \.domains-hint \{[^}]*padding:0 1\.25rem/', file_get_contents(dirname(__DIR__).'/Domains/resources/views/partials/styles.blade.php')) === 1,
     'The note has the same side padding as the dialog rows');

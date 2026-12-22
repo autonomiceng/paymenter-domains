@@ -5,7 +5,7 @@ declare(strict_types=1);
 // full and never holds it for the record families, which NameSilo refuses for such a domain.
 require __DIR__.'/Support/management-namesilo.php';
 use Paymenter\Extensions\Servers\Domains\Admin\Support\DomainRows;
-use Paymenter\Extensions\Servers\Domains\Presentation\{RecordFamilies,State};
+use Paymenter\Extensions\Servers\Domains\Presentation\{Reader,RecordFamilies,State};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ObservationReader;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationRecords, ObservationSchema};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
@@ -34,4 +34,29 @@ $rows=array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,
 foreach (['dns','srv','ds'] as $kind) {
     same(State::NotSupported,DomainRows::family($rows[$kind])->state,'External DNS has no stale record warning for '.$kind);
 }
+// On our own nameservers the customer is told where to change records: the control panel only while hosting for this domain runs.
+$step=static fn():string=>array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind')['dns']['customer'];
+$external=$step();
+$saveTemplate=static function(string $name,array $servers)use($user):void {
+    $template=Illuminate\Support\Facades\DB::transaction(fn()=>Paymenter\Extensions\Servers\Domains\Models\DnsTemplate::create(['name'=>$name,'enabled'=>true,'nameservers'=>$servers,'edited_by'=>$user->id,'reason'=>'Synthetic default']));
+    fixtureBusinessChoice(Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::KEY,(string)$template->id);
+};
+$saveTemplate('Our nameservers',array_reverse($record['settings']['nameservers']['facts']['nameservers']));
+$ticket=$step();
+expect(str_contains($ticket,'ticket')&&$ticket!==$external,'Our nameservers with no hosting send the customer to a ticket');
+$plan=commerceHosting();$plan->update(['server_id'=>App\Models\Server::create(['name'=>'Synthetic panel','extension'=>'Plesk','type'=>'server'])->id]);
+$hosting=App\Models\Service::create(['user_id'=>$d->user_id,'product_id'=>$plan->id,'plan_id'=>$plan->plans()->sole()->id,'status'=>'active','quantity'=>1,'price'=>'5.00','currency_code'=>'USD']);
+$hosting->properties()->create(['name'=>'Domain','key'=>'domain','value'=>$d->domain]);
+expect(str_contains($step(),'control panel'),'Running hosting for this domain has the control panel');
+$dnsRow=array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind')['dns'];
+expect(RecordFamilies::value($dnsRow,Reader::Customer)->state===null,'The control panel step is the row\'s value, not a note under Not supported');
+$saved=$d->fresh()->observation;$newer=$saved;
+$newer['sections']['nameservers']=['name'=>$d->domain,'generation'=>$d->authority_generation,'account_fingerprint'=>$d->account_fingerprint,'operation_key'=>'moved-ns','at'=>$clock->now()->format(DATE_ATOM),'facts'=>['nameservers'=>['ns1.moved.example.net','ns2.moved.example.net']]];
+$d->fresh()->update(['observation'=>$newer]);same($external,$step(),'A confirmed move to other nameservers ends the control panel step before the next full read');
+$newer['record_failure']=['identity'=>ObservationRecords::identity($d->fresh()),'at'=>$clock->now()->format(DATE_ATOM),'code'=>'read_failed'];
+$d->fresh()->update(['observation'=>$newer]);same($external,$step(),'A failed read keeps the step for the nameservers in use');
+$d->fresh()->update(['observation'=>$saved]);
+$hosting->update(['status'=>'suspended']);same($ticket,$step(),'Hosting that is not running offers no control panel');
+$saveTemplate('Other nameservers',['ns1.other.example.net','ns2.other.example.net']);
+same($external,$step(),'Nameservers that are not ours keep their own DNS host');
 $nativeSuccessful=true; echo "NameSilo refresh on outside nameservers passed.\n";

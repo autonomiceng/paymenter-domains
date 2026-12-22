@@ -30,6 +30,8 @@ final class ManagementProgress
         'privacy_enable','privacy_disable','privacy_purchase','privacy_renew'=>'privacy','ds_add','ds_delete'=>'ds',
         'glue_add','glue_update','glue_delete'=>'glue',default=>$action }; }
     /** The page section a change belongs to. DNS and SRV share one setting, one zone write at a time, but are separate sections. */
+    /** The customer's next step after the registrar accepts the email. Staff rows leave it out. */
+    public const ENTER_CODE=' Enter the code at your new registrar to start the transfer.';
     public static function section(string $action): string
     { return $action==='srv'?'srv':self::setting($action); }
     /** A change's status key on its domain. Customer History and the staff Activity rail read this one word:
@@ -101,12 +103,13 @@ final class ManagementProgress
         // A read can't confirm an email the registrar's send reply never confirmed, so the customer gets a step, not a wait.
         $unconfirmedEmail=$op->action==='auth_code_email'&&$pending&&$sent&&$op->state==='uncertain'&&($op->managementAttempt()?->ack['email_accepted']??null)!==true;
         $text=match(true){
-            $slow&&$unconfirmedEmail=>"We couldn't confirm the registrar sent the auth code email to the ".OwnedDomains::authCodeRecipient($d).". If it hasn't arrived, contact support.",
+            $slow&&$unconfirmedEmail=>"We couldn't confirm ".OwnedDomains::authCodeSender($d).' sent the auth code email to '.OwnedDomains::authCodeRecipient($d).". If it hasn't arrived, contact support.",
             $slow=>'Taking longer than usual.',
-            $pending && $sent=>'Sent. Checking the result…',
+            $pending && $sent && $op->action==='auth_code_email'=>'Checking whether '.OwnedDomains::authCodeSender($d).' accepted the request.',
+            $pending && $sent=>'Checking',
             $pending && $op->action==='lock'=>($op->policy['management']['input']['locked']??false)?'Turning on…':'Turning off…',
-            $pending=>'Saving…',
-            $op->state==='succeeded' && $op->action==='auth_code_email'=>'Request accepted. '.OwnedDomains::authCodeSender($d).' emails the code to the '.OwnedDomains::authCodeRecipient($d).'.',
+            $pending=>ManagementForms::REQUESTED,
+            $op->state==='succeeded' && $op->action==='auth_code_email'=>OwnedDomains::authCodeSender($d).' accepted the request to email the code to '.OwnedDomains::authCodeRecipient($d).'.'.self::ENTER_CODE,
             $op->state==='succeeded' && $op->action==='contact_profile'=>'Details approved. Use the approved details to finish.',
             $op->state==='succeeded' && $op->action==='nameservers' && self::nameserversChanged($op,$d)=>'Nameservers changed after this request. Check them and change them if needed.',
             $op->state==='succeeded'=>'Saved.',
@@ -114,7 +117,6 @@ final class ManagementProgress
             $refused=>self::nameserversRefused($op),
             default=>(ManagementEvidence::outcome($op)===RequestStatus::UNSENT?RequestStatus::UNSENT:($op->action==='auth_code_email'?'The auth code email request failed.':'The '.(['lock'=>'transfer lock','nameservers'=>'nameservers','contacts'=>'contacts','dns'=>'DNS records','srv'=>'SRV records','privacy'=>'WHOIS privacy','ds'=>'DNSSEC','glue'=>'glue records'][self::section($op->action)]??'change').' change failed.')).self::TRY_AGAIN,
         };
-        if($op->action==='auth_code_email' && $pending && $sent && !$slow){$text='Email request sent. Acceptance is not confirmed. We will keep checking.';}
         // A refused nameserver change stays until a later registrar read shows the nameservers in use. History keeps it.
         $settled=$refused?self::readSince($op,$d):$op->state==='succeeded'&&$op->action!=='contact_profile'&&$op->updated_at->getTimestamp()<=now()->getTimestamp()-self::SETTLED_SECONDS;
         $replaced=$op->safe_code==='management_retired';
@@ -122,6 +124,7 @@ final class ManagementProgress
         $outcome=$pending||$replaced||$op->state==='succeeded'?null:ManagementEvidence::outcome($op)??RequestStatus::UNCONFIRMED;
         $row=['id'=>(int)$op->id,'pending'=>$pending,'slow'=>$slow,'text'=>$text,'settled'=>$settled,'outcome'=>$outcome,'replaced'=>$replaced,
             ...($op->action==='auth_code_email'&&$op->state==='succeeded'&&($again=self::emailAgain($op))>now()?['again'=>$again]:[]),
+            ...($op->action==='auth_code_email'&&$op->state==='succeeded'?['accepted'=>true]:[]),
             ...($refused?['tone'=>'err','support'=>true]:[]),...($slow&&$unconfirmedEmail?['tone'=>'warning']:[])];
         return $row;
     }

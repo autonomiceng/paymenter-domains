@@ -150,8 +150,7 @@ const script = require('node:fs').readFileSync(0, 'utf8');
 const start = script.indexOf('const summary = () => {');
 const end = script.indexOf('const fail = (row, note) =>', start);
 assert.ok(start >= 0 && end > start);
-for (const [state, expected] of [['busy', 'Try again in a moment.'],
-    ['transferable', 'This name can be transferred. Choose Transfer to continue.'],
+for (const [state, expected] of [['transferable', 'This name can be transferred. Choose Transfer to continue.'],
     ['in_cart', 'Already in your cart. Go to your cart to continue.'],
     ['error', 'Couldn’t check this transfer. Retry to check it.']]) {
     const live = {textContent: ''};

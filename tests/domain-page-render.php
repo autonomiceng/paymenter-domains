@@ -22,7 +22,7 @@ $m['ds']+=['records'=>[],'recordCheckHeld'=>false];$m['ds']['actions']=['ds_add'
 $m['lock']['state']=true;
 $m['privacy']+=['free'=>true,'price'=>null,'state'=>true];$m['privacy']['actions']=['privacy_enable'=>'/domains/1/manage/privacy_enable','privacy_disable'=>'/domains/1/manage/privacy_disable'];
 $m['contacts']+=['staged'=>false,'limits'=>ContactDetails::limits('enom'),'saved'=>[],'approved'=>null];
-$m['auth_code_email']['recipient']='owner';
+$m['auth_code_email']['route']='Enom emails the auth code to jane@example.com, the domain owner’s address.';
 $history=[['number'=>'INV-1042','status'=>'Paid','url'=>'/invoices/1042','date'=>'2027-01-04']];
 $progress=[['label'=>'Nameservers','state'=>'Done','date'=>'2026-10-20'],['label'=>'Registration','state'=>'Done','date'=>'2026-03-01']];
 $domain=static fn(string $name,array $more=[])=>new OwnedDomain(...[...['name'=>$name,'status'=>'Active','tone'=>'ok','expiry'=>'2027-03-01','renewal'=>'On','renewalPrice'=>'$14.99',
@@ -55,7 +55,10 @@ foreach($cases as $case=>[$d,$more]){
         same(1, $headings->length, 'The invoice-due domain has one main heading');
         expect(str_contains($headings->item(0)->textContent, $d->name), 'The heading names its domain');
     }
-    foreach(['enom','namesilo']as$registrar){expect(!str_contains(strtolower(strip_tags(preg_replace('~<(style|script)\b[^>]*>.*?</\1>~si','',$html))),$registrar),'No registrar names: '.$case);}
+    // Only the auth code row may name the registrar.
+    $dom=storefrontDom($html);
+    foreach(iterator_to_array($dom->query('//*[@id="auth_code_email"]|//style|//script'))as$node){$node->parentNode->removeChild($node);}
+    foreach(['enom','namesilo']as$registrar){expect(!str_contains(strtolower($dom->document->textContent),$registrar),'No registrar names outside the auth code row: '.$case);}
     expect(!str_contains($html,'—'),'No em dashes: '.$case);
     foreach(['dark','light']as$mode){
         $doc=str_replace(['<html>','<head>','</head>'],['<html lang="en" class="'.$mode.'">','<head><meta charset="utf-8">','<style>'.$colors.'body{margin:0;padding:32px;background:hsl(var(--color-background));font:15px/1.5 system-ui}</style></head>'],$html);

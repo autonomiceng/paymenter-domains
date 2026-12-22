@@ -37,7 +37,7 @@ foreach ([
     [['ns1.example.com'],'Enter nameservers as hostnames, one per line.'],
     ["NS_BAD.example.com\nns2.example.com","NS_BAD.example.com isn't a valid hostname. Use a name like ns1.example.com."],
     ["ns1.example.com..\nns2.example.com","ns1.example.com.. isn't a valid hostname. Use a name like ns1.example.com."],
-    ['solo.example.com.','Enter at least 2 nameservers, one per line, or leave this blank to use Example Hosting nameservers.'],
+    ['solo.example.com.','Enter at least two nameservers, or leave this blank to use Example Hosting nameservers.'],
     [implode("\n",array_map(fn($i)=>'ns'.$i.'.example.com',range(1,13))),'Enter no more than 12 nameservers.'],
     ["bad_host.example.com\nns2.example.com","bad_host.example.com isn't a valid hostname. Use a name like ns1.example.com."],
     ["ns1.example.com\nNS1.EXAMPLE.COM.",'ns1.example.com is listed more than once.'],
@@ -76,7 +76,7 @@ $name=placeholderComFixtureName('owner-nameservers-purchase-placeholder.com');
 $cart=commerceCart($user);commerceAdd($cart,$native->product($tlds[1],'register'),$name);commerceCheckout($user,$cart);storefrontViews();
 $d=Domain::where('domain',$name)->sole();$op=$d->operations()->sole();
 foreach ([
-    ['', 'Enter at least 2 nameservers, one per line.'],
+    ['', 'Enter at least two nameservers.'],
     [implode("\n",array_map(fn($i)=>'ns'.$i.'.example.com',range(1,14))),'Enter no more than 13 nameservers.'],
     ["192.0.2.1\nns2.example.com","192.0.2.1 isn't a valid hostname. Use a name like ns1.example.com."],
     ["NS1.EXAMPLE.COM.\nns1.example.com",'ns1.example.com is listed more than once.'],
