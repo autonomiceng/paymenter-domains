@@ -3,6 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Price,SalesPolicy,Tld};
+use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
+use Paymenter\Extensions\Servers\Domains\Presentation\State;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\{Staff, StaffGrants};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 /** Saved facts only. No reader factory, credentials or provider calls. */
@@ -198,7 +200,7 @@ final class TldFacts
     }
 
     /** Stored history labels, which are the action names staff saw, mapped to what changed. */
-    private const CHANGES=['Edit card fee'=>'Card fee changed','Edit default rule'=>'Default pricing changed','Edit default pricing'=>'Default pricing changed','Save TLD override'=>'Prices changed','Use default rule'=>'Switched to Default pricing',
+    private const CHANGES=['Edit card fee'=>'Card fee changed','Edit restore cost'=>'Restore cost changed','Edit default rule'=>'Default pricing changed','Edit default pricing'=>'Default pricing changed','Save TLD override'=>'Prices changed','Use default rule'=>'Switched to Default pricing',
         'Select seller'=>'Registrar for new orders changed','Change registrar for new orders'=>'Registrar for new orders changed','Publish prices'=>'Prices published','Review TLD availability'=>'Terms changed',
         'Review lifecycle facts'=>'Grace and redemption changed','Sync TLD prices'=>'Prices synced',
         'catalogue_republish'=>'Prices published','catalogue_feed'=>'Prices synced','catalogue_facts'=>'Terms checked',
@@ -242,6 +244,10 @@ final class TldFacts
                         $old=$r['before']['call_limits'][$key]??null;$new=$r['after']['call_limits'][$key]??null;
                         if($old!==$new){$detail[]=$label.': '.($old??'Missing').' → '.($new??'Missing');}
                     }
+                }
+                if($r['action']==='Edit restore cost'){
+                    [$old,$new]=array_map(static fn($cost)=>$cost===null?State::NotSet->label():MoneyDisplay::charge($cost),[$r['before']['restore_cost']??null,$r['after']['restore_cost']??null]);
+                    $detail[]=$old.' → '.$new;
                 }
                 if($r['action']==='Edit what you sell'){
                     $change='Sales settings changed';$input=$r['input'];

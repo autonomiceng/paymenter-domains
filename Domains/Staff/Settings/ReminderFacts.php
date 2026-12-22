@@ -28,10 +28,7 @@ final class ReminderFacts
     public static function scheduleRow(int $server):?array
     {
         $days=self::days(ReminderSchedules::read($server));if($days===null){return null;}
-        [$before,$after]=$days;
-        $list=static fn(array $v):string=>count($v)>1?implode(', ',array_slice($v,0,-1)).' and '.end($v):(string)($v[0]??'');
-        $text=implode(', ',array_filter([$before?$list($before).' '.(count($before)===1&&$before[0]===1?'day':'days').' before':null,$after?$list($after).' '.(count($after)===1&&$after[0]==1?'day':'days').' after':null]));
-        return ['label'=>'Reminder schedule','value'=>$text!==''?$text:'No days set','tone'=>null,'cause'=>null,'action'=>null,'help'=>null,'edit'=>true,'buttons'=>[ReminderAction::make($server)]];
+        return ['label'=>'Reminder schedule','value'=>ReminderSchedules::describe(...$days)??'No days set','tone'=>null,'cause'=>null,'action'=>null,'help'=>null,'edit'=>true,'buttons'=>[ReminderAction::make($server)]];
     }
     /** @return ?array{0:list<int>,1:list<int>} Days before and after expiry, newest first. */
     private static function days(?object $r):?array

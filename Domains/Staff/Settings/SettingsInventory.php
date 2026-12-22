@@ -36,6 +36,7 @@ final class SettingsInventory
     public const UNPAID_HOLD = 'domains_unpaid_hold_minutes';
     public const PRIVACY_PRICE = 'domains_privacy_price';
     public const DNS_TOOLS = 'domains_dns_tools';
+    public const RESTORE_COST = 'domains_restore_cost';
     public const PRICE_FRESHNESS = 'domains_price_freshness_hours';
     public const TRANSFER_ENDINGS = 'domains_transfer_endings';
     public const CREATION_LOCK = 'domains_transfer_creation_lock_days';
@@ -88,6 +89,7 @@ final class SettingsInventory
         self::UNPAID_HOLD => ['owner'=>'UnpaidHoldSetting', 'type'=>'integer', 'default'=>60],
         self::PRIVACY_PRICE => ['owner'=>'ManagementPrivacy', 'type'=>'decimal-string', 'default'=>null],
         self::DNS_TOOLS => ['owner'=>'Accounts', 'type'=>'boolean', 'default'=>false],
+        self::RESTORE_COST => ['owner'=>'RestoreCost', 'type'=>'decimal-string', 'default'=>null],
         self::PRICE_FRESHNESS => ['owner'=>'CatalogueFreshness', 'type'=>'integer', 'default'=>48],
         self::TRANSFER_ENDINGS => ['owner'=>'TransferPrecheck', 'type'=>'csv', 'default'=>null],
         self::CREATION_LOCK => ['owner'=>'TransferPrecheck', 'type'=>'integer', 'default'=>60],

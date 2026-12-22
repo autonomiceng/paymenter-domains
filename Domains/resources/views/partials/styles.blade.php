@@ -403,6 +403,8 @@
 .domains .domains-facts:not(:last-child) { border-bottom: 1px solid var(--e-line); }
 .domains .domains-fact { padding: .875rem 1.5rem; }
 @media (max-width: 639px) { .domains .domains-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .domains .domains-fact { padding: .75rem 1rem; } }
+.domains .domains-after-expiry .domains-fact { padding-inline: 1.25rem; }
+@media (max-width: 639px) { .domains .domains-after-expiry .domains-facts { grid-template-columns: minmax(0, 1fr); } }
 .domains .domains-fact dt { font-size: .8125rem; color: var(--e-muted); }
 .domains .domains-fact dd { margin-top: .25rem; font-size: 1rem; font-weight: 700; }
 .domains .domains-fact dd small { display: block; font-size: .8125rem; font-weight: 400; color: var(--e-muted); margin-top: .125rem; }

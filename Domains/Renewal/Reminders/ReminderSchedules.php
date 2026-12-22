@@ -35,6 +35,13 @@ final class ReminderSchedules
         foreach($days as $day){if(!is_int($day)||$day<0||$day>365){return null;}}
         return $days;
     }
+    /** "30, 7 and 1 days before, 3 days after", or null with no days. @param list<int> $before @param list<int> $after */
+    public static function describe(array $before,array $after):?string
+    {
+        rsort($before,SORT_NUMERIC);sort($after,SORT_NUMERIC);
+        $list=static fn(array $v,string $side):?string=>$v===[]?null:(count($v)>1?implode(', ',array_slice($v,0,-1)).' and '.end($v):$v[0]).' '.($v===[1]?'day':'days').' '.$side;
+        return implode(', ',array_filter([$list($before,'before'),$list($after,'after')]))?:null;
+    }
     public static function offsets(string $value):array
     {
         if(strlen($value)>200){throw new \InvalidArgumentException('Reminder schedule too long.');}$days=[];

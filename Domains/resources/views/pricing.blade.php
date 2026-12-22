@@ -10,6 +10,9 @@
     $popular = ['com' => 0, 'net' => 1, 'org' => 2];
     usort($rows, static fn($a, $b) => ($popular[$a['tld']] ?? 3) <=> ($popular[$b['tld']] ?? 3) ?: strcmp($a['tld'], $b['tld']));
     $showTerms = collect($rows)->contains(fn($row) => $termRange($row['terms']) !== '1 year');
+    // One restore fee for every TLD is said once, below the table.
+    $fees = $afterExpiry['fees'] ?? [];
+    $showRestore = in_array(null, $fees, true) || count(array_unique($fees)) > 1;
     $online = static fn (array $row) => $row['transfer'] !== null;
     $transferHasState = collect($rows)->contains(static fn ($row) => !$online($row));
     // Not for sale is a state with its hollow gray mark, never bare words.
@@ -53,6 +56,7 @@
                             <th scope="col" class="domains-end">Renewal</th>
                             <th scope="col" @class(['domains-end' => !$transferHasState])>Transfer</th>
                             @if ($showTerms)<th scope="col" class="domains-end">Register for</th>@endif
+                            @if ($showRestore)<th scope="col" class="domains-end">Restore fee</th>@endif
                         </tr>
                     </thead>
                     <tbody id="domains-price-rows">
@@ -63,6 +67,7 @@
                                 <td class="domains-end domains-num" data-label="Renewal">@if ($row['renew']){{ $row['renew'] }}@else{{ $askFirst }}@endif</td>
                                 <td @class(['domains-end domains-num' => $online($row)]) data-label="Transfer">@include('domains::storefront.transfer-price')</td>
                                 @if ($showTerms)<td class="domains-end" data-label="Register for">{{ $termRange($row['terms']) }}</td>@endif
+                                @if ($showRestore)<td class="domains-end domains-num" data-label="Restore fee">{{ $fees[$row['tld']] ?? $askFirst }}</td>@endif
                             </tr>
                         @endforeach
                     </tbody>
@@ -71,6 +76,17 @@
             <div id="domains-price-empty" class="domains-panel__b domains-price-filter" hidden><span role="status">No results</span><button class="domains-btn domains-btn--secondary" type="button">Clear filters</button></div>
         </section>
         @include('domains::partials.price-filter')
+        @isset($afterExpiry)
+            <section class="domains-panel domains-after-expiry" aria-labelledby="domains-after-expiry">
+                <div class="domains-panel__h"><h2 id="domains-after-expiry">After a domain expires</h2></div>
+                <dl class="domains-facts">
+                    <div class="domains-fact"><dt>Late renewal</dt><dd>Normal renewal price<small>For one year, while the registrar still accepts it.</small></dd></div>
+                    <div class="domains-fact"><dt>Restore fee</dt><dd>{{ $showRestore ? 'Listed for each TLD above' : reset($fees) }}<small>Charged once, on top of the one-year renewal, when a late renewal is no longer possible.</small></dd></div>
+                    @if ($afterExpiry['emails'])<div class="domains-fact"><dt>Expiry emails</dt><dd>{{ $afterExpiry['emails'] }}<small>Sent to your account email. With Auto-renew on, you may get fewer.</small></dd></div>@endif
+                </dl>
+                <p class="domains-panel__b domains-sub">Late renewal and restore aren’t possible for every TLD.</p>
+            </section>
+        @endisset
     @endif
 </div>
 </div>

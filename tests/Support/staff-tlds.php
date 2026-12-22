@@ -42,7 +42,7 @@ function staffSetupActions(): array
 function staffActionPlaces(): array
 {
     $hidden=['live_management','live_renewal','test_management','test_renewal','test_transfer','enroll_sandbox','late_renewal','live_transfer','import'];
-    return ['tld'=>['override','tld_settings','seller'],'account'=>array_values(array_diff(staffSetupActions(),$hidden)),'row'=>['price_freshness'],'hidden'=>$hidden];
+    return ['tld'=>['override','tld_settings','seller'],'account'=>array_values(array_diff(staffSetupActions(),$hidden)),'row'=>['price_freshness','restore_cost'],'hidden'=>$hidden];
 }
 
 /** No TLD/settings button: request answers belong to requests; price publication/defaults are choices in Edit prices; Default pricing and New account limits live on What you sell. */
