@@ -46,6 +46,7 @@ final class RestoreCost
             $renewals[$row->server_id][$row->tld] = OfferState::money($row->catalogue_retained_annual_retail, 2);
         }
         return $sellers->map(static function (int $server, string $tld) use ($own, $registrars, $costs, $renewals, $rule): ?string {
+            if (!isset($registrars[$server])) { return null; } // No registrar account on that server.
             $fee = self::fee($own[$server][$tld] ?? $registrars[$server]['costs'][$tld] ?? $costs[$server], $rule);
             if ($fee === null || $registrars[$server]['includes_year']) { return $fee; }
             $renewal = $renewals[$server][$tld] ?? null;
