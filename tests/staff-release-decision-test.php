@@ -26,28 +26,22 @@ foreach(['register','transfer','renew'] as $kind){
 }
 same(121,$offered,'Every offered row was checked');
 
-// Paths the fresh request cannot reach. Each changes one fact of a held Enom TEST registration.
-$row=static fn(string $code,array $facts=[],string $action='register'):ReleaseFacts=>new ReleaseFacts(...['state'=>'held','action'=>$action,'code'=>$code,
-    'registrar'=>'enom','environment'=>'test',...$facts]);
+// Paths the fresh request cannot reach. Each changes one fact of a held registration.
+$row=static fn(string $code,array $facts=[],string $action='register'):ReleaseFacts=>new ReleaseFacts(...['state'=>'held','action'=>$action,'code'=>$code,...$facts]);
 $rows=[
     'queued request'=>[$row('staff_review_required',['state'=>'queued']),ReleaseRefusal::OriginalRecovery],
     'privacy purchase'=>[$row('staff_review_required',[],'privacy_purchase'),ReleaseRefusal::OriginalRecovery],
     'changed balance retry proof'=>[$row('balance_retry_funding_changed',['balanceReview'=>'balance_retry_funding_changed','balanceRetry'=>true]),ReleaseRefusal::PurchaseProof],
     'expired money hold with exact unsent proof'=>[$row('invoice_unpaid',['purchaseRefused'=>true]),ReleaseProof::Unsent],
     'matching balance retry proof'=>[$row('balance_retry_funding_changed',['balanceRetry'=>true]),ReleaseProof::BalanceRetry],
-    'balance retry after a shortfall'=>[$row('registrar_balance_insufficient',['balanceRetry'=>true,'testCallRetry'=>true]),ReleaseProof::BalanceRetry],
+    'balance retry after a shortfall'=>[$row('registrar_balance_insufficient',['balanceRetry'=>true,'unsentHoldRetry'=>true]),ReleaseProof::BalanceRetry],
     'blocked contact step'=>[$row('processing',['contactBlocked'=>'Contact creation is off.','contactRetry'=>true]),ReleaseRefusal::ContactStep],
     'unsent contact step with purchases off'=>[$row('write_rate_limited',['contactRetry'=>true]),ReleaseProof::Unsent],
-    'call cap with its unsent claim'=>[$row('enom_test_call_cap',['deployment'=>true,'testCallRetry'=>true]),ReleaseProof::Unsent],
-    'call cap with purchases off'=>[$row('enom_test_call_cap',['testCallRetry'=>true]),ReleaseRefusal::OriginalRecovery],
-    'call cap on a live account'=>[$row('enom_test_call_cap',['deployment'=>true,'testCallRetry'=>true,'environment'=>'live']),ReleaseProof::Unsent],
-    'call cap without an account'=>[$row('enom_test_call_cap',['deployment'=>true,'testCallRetry'=>true,'environment'=>null]),ReleaseRefusal::OriginalRecovery],
-    'unsent claim on an ordinary hold with purchases off'=>[$row('write_disabled',['testCallRetry'=>true]),ReleaseRefusal::OriginalRecovery],
-    'unsent claim on an ordinary hold without an account'=>[$row('write_disabled',['deployment'=>true,'testCallRetry'=>true,'environment'=>null]),ReleaseRefusal::OriginalRecovery],
-    'NameSilo account guard retry'=>[$row('namesilo_account_guard',['registrar'=>'namesilo','accountGuardRetry'=>true]),ReleaseProof::Unsent],
-    'NameSilo preflight hold'=>[$row('pre_send_interrupted',['registrar'=>'namesilo','deployment'=>true]),ReleaseRefusal::OriginalRecovery],
-    'renewal call cap without an account'=>[$row(ReleaseDecision::RENEWAL_CAP,['renewalCap'=>true,'environment'=>null],'renew'),ReleaseRefusal::OriginalRecovery],
-    'renewal call cap at NameSilo'=>[$row(ReleaseDecision::RENEWAL_CAP,['renewalCap'=>true,'registrar'=>'namesilo'],'renew'),ReleaseRefusal::OriginalRecovery],
+    'call cap with its unsent claim'=>[$row('enom_test_call_cap',['deployment'=>true,'unsentHoldRetry'=>true]),ReleaseProof::Unsent],
+    'call cap with purchases off'=>[$row('enom_test_call_cap',['unsentHoldRetry'=>true]),ReleaseRefusal::OriginalRecovery],
+    'unsent claim on an ordinary hold with purchases off'=>[$row('write_disabled',['unsentHoldRetry'=>true]),ReleaseRefusal::OriginalRecovery],
+    'account guard retry'=>[$row('namesilo_account_guard',['accountGuardRetry'=>true]),ReleaseProof::Unsent],
+    'preflight hold'=>[$row('pre_send_interrupted',['deployment'=>true]),ReleaseProof::Unattempted],
 ];
 foreach($rows as $name=>[$facts,$expected]){same($expected,ReleaseDecision::decide($facts),'Release row: '.$name);}
 same('Contact creation is off.',ReleaseRefusal::ContactStep->message($rows['blocked contact step'][0]),'A blocked contact step says why');

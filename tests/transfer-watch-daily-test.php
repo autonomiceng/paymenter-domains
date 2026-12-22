@@ -40,5 +40,6 @@ $observe->beforeSend=fn()=>Limit::admit(Environment::Test,'account-enom','Check'
 $r=$reconcile->run($op->id);same([],$observe->calls,'Headroom refusal occurs before a physical transfer read');
 same(500,Limit::usage('account-enom')['day'],'Transfer scope cannot cross half our daily allowance');
 $clock->instant=$clock->now()->modify('+61 seconds');$reconcile->run($op->id);same([],$observe->calls,'A later minute cannot spend checkout daily headroom');
+same(false,\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\BackgroundReads::open($binding),'Scheduled refreshes leave the same half to checkout');
 Limit::admit(Environment::Test,'account-enom','Check');same(501,Limit::usage('account-enom')['day'],'Checkout retains capacity and the narrowed transfer scope does not leak');
 echo "Light pending polling and daily checkout headroom passed.\n";$nativeSuccessful=true;

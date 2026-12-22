@@ -80,10 +80,10 @@ foreach($paths as $kind=>$samples){
 same(count($codes)*6,$facts,'Every code was read natively for each kind and setting');
 foreach (['register', 'transfer'] as $action) {
     foreach ([false, true] as $enabled) {
-        $refusedPurchase = new ReleaseFacts('held', $action, 'pre_send_interrupted', 'enom', 'test',
+        $refusedPurchase = new ReleaseFacts('held', $action, 'pre_send_interrupted',
             deployment: $enabled, purchaseRefused: true);
         same($enabled ? ReleaseProof::Unsent : ReleaseRefusal::OriginalRecovery, ReleaseDecision::decide($refusedPurchase),
-            'Enom needs the matching acquisition deployment even with proved no-send evidence');
+            'The purchase type must be on even with proved no-send evidence');
     }
 }
 same(0,$state->writes,'Local recovery never sends');

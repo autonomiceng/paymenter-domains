@@ -20,6 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCalls;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\BackgroundReads;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferReadBudget;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 
@@ -87,7 +88,7 @@ $ledger=DB::table(EnomLiveCallSchema::TABLE)->where(['account'=>hash('sha256','l
 $ledger->update(['used'=>499]);$budget=new TransferReadBudget($clock);$origin=RequestOrigin::Background;$token=$budget->acquire($binding,$origin);
 try {
     EnomLiveCalls::reserve($binding);$refused=false;
-    try{$budget->run($binding,static fn()=>EnomLiveCalls::reserve($binding));}catch(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit){$refused=true;}
+    try{BackgroundReads::run($binding,static fn()=>EnomLiveCalls::reserve($binding));}catch(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit){$refused=true;}
     expect($refused,'Live transfer physical reservation preserves checkout headroom after admission');
     same(500,(int)$ledger->value('used'),'Refused background reservation spends no checkout headroom');
 }finally{$budget->release($binding,$origin,$token);}

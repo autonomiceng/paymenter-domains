@@ -12,8 +12,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, L
 final class EnomLiveCalls
 {
     private static function reservations(): LiveReservations {return new LiveReservations(new EnomLiveReservationPolicy);}
-    public static function withCheckoutHeadroom(string $uid,\Closure $read): mixed
-    {return LiveReservations::withCheckoutHeadroom('enom',$uid,$read);}
     public static function reserve(AccountBinding $b,?Money $cost=null): string
     {
         OperationClaims::outside();

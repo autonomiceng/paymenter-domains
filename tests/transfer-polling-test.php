@@ -76,6 +76,13 @@ same([true,'recheck'],[RequestFacts::transferChecks($r)['next_at']!==null,$notic
 HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',0,9*86400,'namesilo_transfer_v1'));
 $reconcile->resume($r->id,'provider_facts_updated');$observe->status='Transfer Completed';$observe->fault='';
 same('succeeded',$reconcile->run($r->id)->state,'Explicit reviewed check can confirm a late success without extending the window');
+// Background reads leave half the daily calls to checkout here too.
+\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema::install();config(['domains.namesilo_test.daily_call_cap'=>10]);
+DB::table('domains_read_budgets')->delete();$op=$prepare('daily-share');$observe->status='Pending at Registry';
+$ledger=new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations(new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\TestReservationPolicy,$binding->environment);
+for($i=0;$i<5;$i++){$ledger->reserve($binding);}
+$r=$reconcile->run($op->id);same([],$observe->calls,'A transfer check waits once background reads used their share');
+same(false,$r->policy['reconciliation']['staff_alert'],'Waiting for the next day asks no staff');config(['domains.namesilo_test.daily_call_cap'=>1000]);
 // Our shared account guard defers ordinary waits, then retries without staff readmission.
 DB::table('domains_read_budgets')->delete();$op=$prepare('guard-recovery');$observe->status='Pending at Registry';
 $budget=new AccountReadBudget($clock);

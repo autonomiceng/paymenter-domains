@@ -23,6 +23,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, 
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRefused;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomTestRenewal};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingAnchor;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
@@ -287,8 +288,8 @@ final class DomainBilling
         if (!RenewalBillingSettings::enabled($settings, $manual)) {
             throw new RuntimeIneligible(RuntimeReason::BillingOff);
         }
-        // No new Enom invoice for a renewal that can't go out, site gate and the other environment included. Issued invoices stay payable; paid renewals wait with their reason.
-        if (EnomTestRenewal::holdsInvoices(AccountBindings::binding($l['account']))) { throw new RuntimeIneligible(RuntimeReason::BillingOff); }
+        // No new invoice for a renewal that can't go out, site gate and the other environment included. Issued invoices stay payable; paid renewals wait with their reason.
+        if (Accounts::holdsRenewalInvoices(AccountBindings::binding($l['account']))) { throw new RuntimeIneligible(RuntimeReason::BillingOff); }
         $now = $this->clock->now();
         $today = $now->format('Y-m-d');
         if (!$late && ($manual ? $today >= $calendar['expiry'] : ($today < $calendar['issue'] || $today >= $calendar['due']))) { throw new RuntimeIneligible(RuntimeReason::OutsideCalendar); }

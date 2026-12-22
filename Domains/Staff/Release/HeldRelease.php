@@ -20,8 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationWrites;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal,EnomTestTransfer};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundPayment, RefundProof};
 use Paymenter\Extensions\Servers\Domains\Renewal\{RenewalCode, RenewalEligibility, RenewalPhase};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAdmissionOutcome, AcquisitionAttempt, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, OperationAttempts, OperationWriter, PurchaseSendState, StepKey, OperationEvent, Operations};
@@ -122,10 +121,9 @@ final class HeldRelease
         }
         $op->setRelation('domain',$l['domain']);$account=$l['account'];
         $acquisition=in_array($op->action,['register','transfer'],true);
-        $context=[...$base,'registrar'=>$op->registrar_key,'environment'=>$account?->environment,
-            'deployment'=>$acquisition&&($op->action==='transfer'?EnomTestTransfer::deploymentEnabled():EnomTestRegistration::deploymentEnabled()),
-            'renewalCap'=>$op->action==='renew'&&$op->registrar_key==='enom'&&$code===ReleaseDecision::RENEWAL_CAP&&$account
-                &&in_array($account->environment,['test','live'],true)&&EnomTestRenewal::enabled(AccountBindings::binding($account))];
+        $deployed=static fn():bool=>$account!==null&&Offers::salesFeature(AccountBindings::binding($account),$op->action,true);
+        $context=[...$base,'deployment'=>$acquisition&&$deployed(),
+            'renewalCap'=>$op->action==='renew'&&$code===ReleaseDecision::RENEWAL_CAP&&$deployed()];
         $review=in_array($code,BalanceRetries::REVIEW_CODES,true)?AcquisitionRetryProof::balanceAdmissionReason($op,$l):null;
         if($review!==null){return new ReleaseFacts(...$context,balanceReview:$review);}
         $contactHold=in_array($code,ContactProfileHold::HOLDS,true);
@@ -137,7 +135,7 @@ final class HeldRelease
         $refused = $acquisition && ($code === 'acquisition_definitely_unsent'
             && in_array(OperationAttempts::purchaseSend($op)->state, [PurchaseSendState::LocalRefusal, PurchaseSendState::Released], true)
             || AcquisitionRetryProof::moneyRelease($op,$now??app(Clock::class)->now()));
-        return new ReleaseFacts(...$context,testCallRetry:AcquisitionRetryProof::testCallRefusalRetryable($op),
+        return new ReleaseFacts(...$context,unsentHoldRetry:AcquisitionRetryProof::unsentHoldRetryable($op),
             accountGuardRetry:AcquisitionRetryProof::accountGuardRetryable($op), purchaseRefused: $refused);
     }
 }

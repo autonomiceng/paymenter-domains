@@ -84,7 +84,7 @@ same(1,count(($sealedLimitOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['
 expect(!isset(($sealedLimitOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['claim_key'],($sealedLimitOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal'],($sealedLimitOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['execution']),'Refusal clears seal and execution evidence');
 
 Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
-expect(Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof::testCallRefusalRetryable($sealedLimitOp->fresh()),'Post-seal unsent refusal passes the staff release guard');
+expect(Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof::unsentHoldRetryable($sealedLimitOp->fresh()),'Post-seal unsent refusal passes the staff release guard');
 $sealedDomain=$sealedLimitOp->domain->fresh();
 $sealedRelease=Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::ticket((int)$staff->id,(int)$sealedDomain->id,(int)$sealedLimitOp->id,'release',
     Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::stamp($sealedLimitOp->fresh(),$sealedDomain),$clock);

@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Renewal\Execution;
 
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Disposition, DomainSnapshot, OrderEvidence, SendState};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteMoney;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 
 /** Decisions for a worker holding the current operation facts. */
@@ -103,8 +104,7 @@ final class RenewalDecision
             $belowCost => 'below_cost',
             default => 'confirmed',
         };
-        // Enom's multi-year annual-rate rule requires review of any larger incurred charge.
-        $review = $registrar === 'enom' && $years > 1 && $change > 0;
+        $review = RegistrarRegistry::yearlyRateOnly($registrar) && $years > 1 && $change > 0;
         return ['state' => $review ? 'uncertain' : 'succeeded',
             'safe_code' => $review ? $reason : ($change !== 0 ? 'actual_charge_changed' : null),
             'pause' => $review || $over, 'renewal_execution' => ['reason' => $reason,

@@ -190,6 +190,7 @@ foreach (['pending','status','charge','duplicate','short','owner','expiry','late
     if (str_starts_with($fault,'reject')) {
         same($fault==='reject_owned'?'transfer_rejection_contradiction':'transfer_rejection_unreconciled',$r->policy['reconciliation']['reason'],'A charge alone needs finality and fee evidence; ownership still conflicts');
         same(null,$refunds->creditRejected($r->id),'A rejection and charge read alone never returns money');
+        same(true,\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnswers::eligible($r,$clock->now()),'Staff can record the final answer when the records disagree');
     }
 }
 $op=$prepare(placeholderComFixtureName('sent-rejected-transfer-placeholder.com')); $observe->fault='reject'; $r=$reconcile->run($op->id);

@@ -41,8 +41,7 @@ final readonly class RegistrationPreflight implements SealPreflight
         $registrar = $context->binding->registrarKey;
         try { AcquisitionSetup::validate($domain, $op, $servers, $privacy, $registrar); }
         catch (SetupValidation $error) {
-            if ($error->fields === ['nameservers']) { throw new WriteHeld('nameservers_required'); }
-            throw new WriteHeld($registrar === 'enom' ? 'order_not_supported' : 'registry_details_unsupported');
+            throw new WriteHeld($error->fields === ['nameservers'] ? 'nameservers_required' : 'order_not_supported');
         } catch (\DomainException) { throw new WriteHeld('registry_details_unsupported'); }
         $retryBalance = BalanceRetries::probe($op, $this->bindings, $context, Action::Register);
         if ($this->profiles && $context->binding->registrarKey === 'namesilo') {

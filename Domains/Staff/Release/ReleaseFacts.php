@@ -6,9 +6,8 @@ namespace Paymenter\Extensions\Servers\Domains\Staff\Release;
 final readonly class ReleaseFacts
 {
     /**
-     * @param ?string $environment The registrar account environment, or null without an account.
-     * @param bool $deployment This acquisition type is enabled for Enom on this site.
-     * @param bool $renewalCap Enom renewals are enabled for this account, which a renewal call cap hold needs.
+     * @param bool $deployment This acquisition type is switched on for the request's registrar account.
+     * @param bool $renewalCap The renewal is held by the Enom TEST call cap and renewals are on for its account.
      * @param ?string $balanceReview Why a changed balance retry still needs review; null when its proof still matches.
      * @param ?string $contactBlocked Why the retained contact step cannot go again; null when it can.
      */
@@ -16,8 +15,6 @@ final readonly class ReleaseFacts
         public string $state,
         public string $action,
         public ?string $code,
-        public ?string $registrar=null,
-        public ?string $environment=null,
         public bool $deployment=false,
         public bool $renewalCap=false,
         public bool $balancePending=false,
@@ -25,7 +22,7 @@ final readonly class ReleaseFacts
         public bool $balanceRetry=false,
         public bool $contactRetry=false,
         public ?string $contactBlocked=null,
-        public bool $testCallRetry=false,
+        public bool $unsentHoldRetry=false,
         public bool $accountGuardRetry=false,
         public bool $purchaseRefused=false,
         public bool $pausedRelease=false,

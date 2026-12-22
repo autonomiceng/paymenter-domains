@@ -34,7 +34,7 @@ catch (SetupValidation $error) { same(['privacy'],$error->fields,'Privacy refusa
 $nexusContext=new RequestContext($binding,RequestOrigin::Background,$clock->now()->modify('+120 seconds'),new RequestBudget(10),$clock);
 $beforeCalls=$registration->calls;
 try { $fresh->inspect($private,$domain,$nexusContext); expect(false,'Private nexus must fail preflight'); }
-catch (WriteHeld $error) { same('registry_details_unsupported',$error->reason,'Preflight privacy refusal keeps existing registry vocabulary'); }
+catch (WriteHeld $error) { same('order_not_supported',$error->reason,'A privacy choice the registry refuses holds as at every registrar'); }
 same($beforeCalls,$registration->calls,'Invalid nexus/privacy makes no profile or purchase call');
 commerceReject(fn()=>RegistryInputs::validate('namesilo','us',[['name'=>'unaccepted']],$payload['registry']));
 commerceReject(fn()=>RegistryInputs::validate('namesilo','com',[],$payload['registry']));

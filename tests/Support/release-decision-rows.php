@@ -39,10 +39,10 @@ function releaseFixtureFacts(string $kind,bool $enabled,?string $code): ReleaseF
     if($code==='contact_details_required'){return new ReleaseFacts('held',$kind,$code);}
     if($acquisition&&in_array($code,RELEASE_AUTOMATIC_BALANCE,true)){return new ReleaseFacts('held',$kind,$code,balancePending:true);}
     $review=in_array($code,BalanceRetries::REVIEW_CODES,true)?($acquisition?'pre_send_interrupted':'balance_retry_authority_changed'):null;
-    return new ReleaseFacts('held',$kind,$code,'enom','test',deployment:$acquisition&&$enabled,
+    return new ReleaseFacts('held',$kind,$code,deployment:$acquisition&&$enabled,
         renewalCap:$kind==='renew'&&$enabled&&$code==='enom_test_renewal_call_cap',balanceReview:$review,
         // A held price increase keeps its unsent claim.
-        testCallRetry:$review===null&&$acquisition&&$code==='registrar_price_increased');
+        unsentHoldRetry:$review===null&&$acquisition&&$code==='registrar_price_increased');
 }
 
 /** Codes staff may release on that request, by kind and by whether this site has Enom TEST purchases on. */

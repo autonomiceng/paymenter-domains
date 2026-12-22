@@ -32,7 +32,7 @@ final class TransferRejections
             &&($op->registrar_key==='namesilo'||is_string($attempt->reply()['evidence']['evidence']['transferReference']??null))
             &&($op->state==='rejected'&&$op->safe_code==='transfer_provider_rejected'||in_array($op->state,['pending','uncertain','held'],true)
                 &&($op->policy['reconciliation']['transfer_status']??null)==='rejected'
-                &&in_array($op->policy['reconciliation']['reason']??null,['transfer_rejection_unreconciled','transfer_status_unavailable','transfer_deadline_passed',...($op->registrar_key==='namesilo'?['transfer_rejection_contradiction']:[])],true))
+                &&in_array($op->policy['reconciliation']['reason']??null,['transfer_rejection_unreconciled','transfer_status_unavailable','transfer_deadline_passed','transfer_rejection_contradiction'],true))
             &&$op->provider_order_id===null&&$op->confirmed_expires_at===null
             &&$attempt->reconciliation()===null&&$attempt->answer()===null
             &&!$op->returnMarked()&&$op->closeAuthority()===null&&!array_key_exists('actual',$op->cost??[]);

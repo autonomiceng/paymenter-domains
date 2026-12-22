@@ -20,11 +20,6 @@ final class EnomTestRenewal
     {
         return self::stored($b)||RenewalBillingSettings::anyOn($b->serverId);
     }
-    /** Once the site has an Enom identity, an account that can't send gets no new invoice: a paid one would sit with no renewal behind it. That includes an account from the other environment, which never sends. NameSilo has its own send rule. */
-    public static function holdsInvoices(AccountBinding $b): bool
-    {
-        return $b->registrarKey==='enom'&&\Paymenter\Extensions\Servers\Domains\Data\Environment::tryFrom((string)config('domains.enom_identity.environment'))!==null&&!self::accepted($b);
-    }
     public static function acceptance(AccountBinding $b): RenewalAcceptance
     { return new RenewalAcceptance($b,true,true,self::protocol($b)['interval'],EnomLateRenewal::accepted($b),static fn(AccountBinding $current):bool=>$b->matches($current)&&self::accepted($current)); }
 }

@@ -40,6 +40,10 @@ final class RegistrarRegistry
     public static function dnsEditTypes(string $registrar): ?array { return self::dnsDelta($registrar) ? Dns::STANDARD : null; }
     public static function ipv4Glue(string $registrar): bool { return $registrar === 'namesilo'; }
     public static function namedGlue(string $registrar): bool { return $registrar === 'enom'; }
+    /** Enom quotes a yearly rate only, so a multi-year renewal that cost more than its quote waits for review. */
+    public static function yearlyRateOnly(string $registrar): bool { return $registrar === 'enom'; }
+    /** NameSilo has no proof of what an imported domain costs to renew, so we do not bill it. */
+    public static function pricesImports(string $registrar): bool { return $registrar === 'enom'; }
     public static function glueAddress(string $registrar,#[\SensitiveParameter] mixed $input): string
     {
         if (self::ipv4Glue($registrar)) { return implode(', ',Glue::addresses($input)); }

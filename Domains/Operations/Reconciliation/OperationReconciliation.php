@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\BackgroundReads;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomBillZones, EnomTestCallLimit};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\{TransferFollowup, TransferPolling, TransferReadBudget};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -116,9 +117,9 @@ final class OperationReconciliation
     {
         $attempt = $read->attempt;
         $runtime = Runtime::limiter();
-        $limiter = $read->watch ? new TransferReadBudget($this->clock, $runtime) : null;
+        $limiter = $read->watch ? new TransferReadBudget($this->clock, $runtime) : $runtime;
         $context = $check->context = new RequestContext($attempt->binding, RequestOrigin::Background, $read->until,
-            new RequestBudget(25), $this->clock, $limiter ?? $runtime, deferOnReservationLimit: $read->watch);
+            new RequestBudget(25), $this->clock, $limiter, deferOnReservationLimit: $read->watch);
         $context->observePurchase(function (PurchaseReadFact $fact) use ($read, $attempt): void {
             try {
                 if ($this->attempts->mergePurchaseEvidence($read->token, $attempt, $fact, $this->clock->now()) !== Transition::Applied) {
@@ -129,7 +130,7 @@ final class OperationReconciliation
             }
         });
         $work = fn () => $this->bindings->reader($attempt->binding->serverId)->reconcile($attempt, $context, $read->mode);
-        $result = $limiter ? $limiter->run($attempt->binding, $work) : $work();
+        $result = $read->watch ? BackgroundReads::run($attempt->binding, $work) : $work();
         $result->requireAttempt($attempt);
         $facts = $result->result()->evidence();
         if ($sample = $facts->billZoneSample) { EnomBillZones::record($attempt->binding, $sample); }

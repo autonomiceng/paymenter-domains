@@ -125,10 +125,6 @@
   "Registrars\\Enom\\Accounts\\EnomTestCallLimit",
   "Registrars\\NameSilo\\Api\\Environment"
  ],
- "Registration/Checkout/PayCheck.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestRegistration",
-  "Registrars\\Enom\\Accounts\\EnomTestTransfer"
- ],
  "Registration/Checkout/RegistrationPreflight.php": [
   "Registrars\\NameSilo\\Registration"
  ],
@@ -175,11 +171,6 @@
  "Staff/Holdings/DomainDecisions.php": [
   "Registrars\\Enom\\Accounts\\EnomTestRenewal"
  ],
- "Staff/Release/HeldRelease.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestRegistration",
-  "Registrars\\Enom\\Accounts\\EnomTestRenewal",
-  "Registrars\\Enom\\Accounts\\EnomTestTransfer"
- ],
  "Staff/Requests/RequestFacts.php": [
   "Registrars\\Enom\\Accounts\\EnomTestRegistration"
  ],
@@ -212,13 +203,6 @@
  ],
  "Storefront/Checkout/CartHandoffFailure.php": [
   "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
- ],
- "Transfer/Execution/TransferReadBudget.php": [
-  "Registrars\\Enom\\Accounts\\EnomLive",
-  "Registrars\\Enom\\Accounts\\EnomLiveCallSchema",
-  "Registrars\\Enom\\Accounts\\EnomLiveCalls",
-  "Registrars\\Enom\\Accounts\\EnomTestCalls",
-  "Registrars\\Enom\\Accounts\\EnomTestSendLimit"
  ],
  "Transfer/Execution/TransferRejections.php": [
   "Registrars\\NameSilo\\TransferState"
