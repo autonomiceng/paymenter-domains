@@ -12,18 +12,18 @@ selector. Add new consumers when these dependencies change.
 | `Domains/Presentation/AccountStatus.php` | Direct status assertions and `RegistrarFacts`/`AccountChecklist` consumers on registrar pages and installed scenarios. |
 | `tests/Support/namesilo-enrollment-staff.php` | Native enrollment and installed enrollment/lifecycle callers. |
 
-The 46 core tests include 24 adoption fixture consumers, 20 registrar page/shared
+The core tests include adoption fixture consumers, registrar page/shared
 fixture consumers, direct account-status assertions and static reader-label assertions.
 Some shared fixtures only register routes. Their inclusion does not establish preview
 behavior. The original mid-read owner/role/property/price/site matrix is in
 `tests/adoption-preview-test.php` mapping case; exception-injection checks in its guards case cover
 a different seam and do not replace it.
 
-All 13 installed tests build and verify the changed runtime archive members. Ten also
+The installed tests build and verify the changed runtime archive members. Most also
 exercise affected page/helper branches. The fresh, upgrade and NameSilo package wrappers
-provide archive-byte coverage here, without establishing those page branches. Seven
+provide archive-byte coverage here, without establishing those page branches. The
 source-wide checks inspect runtime PHP, service callsites, fixture hostnames, package
-members or tracked-file inventory. These groups total 66 unique registered tests.
+members or tracked-file inventory.
 
 With the pristine native dependency and pinned runtime configured, run:
 
@@ -36,7 +36,7 @@ python3 scripts/test.py --jobs 1 --only \
   tests/adoption-customer-test.php \
   tests/adoption-preview-test.php tests/adoption-renewal-intent-test.php \
   tests/contact-setup-test.php tests/domain-summary-managed-test.php \
-  tests/enom-catalogue-test.php tests/enom-identity-test.php \
+  tests/enom-identity-test.php \
   tests/holding-adoption-test.php \
   tests/namesilo-enrollment-test.php tests/native-identity-readiness-test.php \
   tests/native-paid-baseline-test.php tests/native-server-settings-test.php \
@@ -45,9 +45,8 @@ python3 scripts/test.py --jobs 1 --only \
   tests/renewal-autopay-adopted-test.php tests/renewal-billing-settings-test.php \
   tests/staff-adopt-commit-test.php \
   tests/staff-domains-test.php tests/staff-navigation-test.php \
-  tests/staff-settings-history-test.php tests/staff-tld-actions-test.php \
+  tests/staff-settings-history-test.php \
   tests/staff-tld-grants-test.php tests/staff-tld-page-test.php \
-  tests/staff-tld-reads-test.php tests/staff-tld-writes-test.php \
   tests/status-sets-test.php \
   tests/api-test.php \
   tests/fixture-policy-test.php tests/owner-declutter-test.php \
@@ -66,4 +65,4 @@ missing suite registrations, and records the exact selected and omitted tests. K
 this list unique and compare it with the direct references and transitive fixture
 consumers when the trigger files change. This command is focused evidence, not a full
 boundary run. Installed tests require the same serialized resources as a full suite;
-when splitting the command, keep all 58 regular checks and all 13 installed checks.
+when splitting the command, keep every check.

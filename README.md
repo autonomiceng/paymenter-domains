@@ -32,7 +32,7 @@ tests/      Synthetic provider, transport and native package acceptance
 .github/    CI, contribution templates, and dependency update configuration
 ```
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md), [extension conventions](docs/paymenter-extension-conventions.md), and [verification guidance](docs/testing.md). See the [API contract](docs/design/api-contract.md), [runtime boundaries](docs/runtime.md), and [parity gates](docs/design/parity.md). Offline native SQLite acceptance does not establish shared-database locking, real provider acceptance or a production deployment.
+Read [CONTRIBUTING.md](CONTRIBUTING.md), [extension conventions](docs/paymenter-extension-conventions.md), and [verification guidance](docs/testing.md). See the [API contract](docs/design/api-contract.md), [runtime boundaries](docs/runtime.md), and [NameSilo facts and differences from Enom](docs/design/namesilo-provider-facts.md). Offline native SQLite acceptance does not establish shared-database locking, real provider acceptance or a production deployment.
 
 ## Installation
 

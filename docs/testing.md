@@ -150,7 +150,7 @@ revision's scripts/test.py, tests/test_runner.py, tests/paymenter-test-app.php a
 
 Passing offline tests never establish real writes, sandbox acceptance, transfer completion,
 SMTP delivery, browser accessibility, installed ZIP compatibility or production pricing.
-See [API gates](design/parity.md). Provider/environment acceptance requires separate authority.
+See the [checks with no recorded result](design/namesilo-provider-facts.md#checks-with-no-recorded-result). Provider/environment acceptance requires separate authority.
 
 Enom protocol tests require DOM in standalone/provider and native runs. The image includes
 `php8.4-xml`. The standalone `php-test` wrapper enables DOM and
@@ -205,7 +205,7 @@ registry schemas and arbitrary attributes remain disabled. Fixtures make no prov
 synthetic preflight and writer objects: before/after-seal failures, stale workers, one-use dispatch,
 reversals and changed owner/generation/reservation/processing/payload/cancellation, deadline/capability
 refusals and old-seller dispatch. Cost above retail remains allowed; unknown outcomes retain names.
-No provider bridge or network is installed. SQLite establishes sequential behavior only; MariaDB
+SQLite establishes sequential behavior only; MariaDB
 races, installed queues and action-specific completion/reconciliation remain later acceptance gates.
 
 `operation-contacts-test.php` adds actual frozen contact validation before
@@ -220,8 +220,7 @@ post-read financial scenarios map to disabled gates, one-use grants, exact costs
 pre/post-seal evidence and owner/funding/reservation/generation/account/acceptance changes and recorded-null uncertainty.
 Fresh evidence requires explicit nonpremium availability, matching term, USD cost/balance and exact
 sufficient funds (including 18-digit amounts). No current-seller or retail floor applies at dispatch.
-No production registration transport exists; provider contactAdd/readback, identity/currency/batch
-acceptance, MariaDB races and installed queues remain blocked pending later acceptance.
+These tests do not cover provider acceptance, MariaDB races or installed queues.
 
 The registration-enom and registration-namesilo tests compose actual RegistrationPreflight, account gates,
 financial seal/consume and bounded injected protocol ports. Enom 444f31c default-DNS purchase,
@@ -229,7 +228,7 @@ NS follow-up/readback, lost ancillary responses and incomplete/pending purchases
 or uncertainty. NameSilo covers fresh owner/account/payload profile creation/non-default readback,
 300/301/302, auto-renew removal/readback, stale/default/mismatched proof and no replay/refund.
 Sibling protected-method attacks must make zero port calls; policy identity and real preflight
-are required for protocol composition. All exchanges are synthetic; no network sender is installed.
+are required for protocol composition. All exchanges are synthetic.
 Authority changes and a transient completion failure retain original acceptance/correction evidence;
 missing/different/closure-only NameSilo profile composition refuses before claim with zero requests.
 
@@ -294,8 +293,7 @@ The transfer-status, transfer-dispatch and transfer-completion suites cover both
 bounded one-use transfer protocols, repeated provider/RDAP admission, explicit premium
 proof, fixed input/funding gates, status contradictions, unique original charge plus
 full added-year/ownership proof, native funding races, transfer renewal anchors and
-unsent-only credit. NameSilo terminal vocabulary stays unresolved under the current
-public contract. Exchanges are injected; no provider or installed acceptance is claimed.
+unsent-only credit. Exchanges are injected; no provider or installed acceptance is claimed.
 
 Synthetic `management-test.php`, `management-records-test.php` and
 `management-privacy-test.php` cover engine authorization/one-use dispatch/readback, Enom DNS/SRV/DS/glue,
@@ -324,7 +322,7 @@ Regressions cover local quota deferral/reset, exhausted-pending acquisition phas
 management execution order and durable catalogue failure holds without extending prices.
 No installed schedule, provider acceptance or concurrent MariaDB guarantee is established.
 
-### Dormant owner pages (33)
+### Owner pages
 
 `owned-pages-test.php` exercises current native/ledger ownership, capability labels,
 held contacts, pending transfers, safe correction states and real Blade rendering.
@@ -338,7 +336,7 @@ immutable setup, purchase grammar, native CSRF, atomic replay, engine requests a
 They also verify unresolved-peer/cooldown affordances and the explicit Enom default-DNS reset;
 empty nameservers never imply a reset, and NameSilo does not offer one.
 
-### Dormant staff views (35)
+### Staff views
 
 `staff-domains-test.php` uses pinned native Filament list, view and activity components:
 16 permission combinations, deferred filters, current-role revocation, foreign binding exclusion,
@@ -355,13 +353,13 @@ The extension entry and a server row activate native admin discovery, even for a
 
 ### Owner record controls
 
-`owner-records-test.php` and `owner-record-errors-test.php` exercise dormant native controllers and real Blade for Enom DNS/SRV, DS and child nameservers. They cover queued grants/readback, preimages, exact TXT bytes through native trimming, retained server-side SRV IDs, bounded public-record retry responses, field scoping, replay, current ownership, unsupported tools and 50-record limits. Private request fields are neither rendered nor flashed. Contact and nameserver inputs share the engine limits and common input partials.
+`owner-records-test.php` and `owner-record-errors-test.php` exercise native controllers and real Blade for Enom DNS/SRV, DS and child nameservers. They cover queued grants/readback, preimages, exact TXT bytes through native trimming, retained server-side SRV IDs, bounded public-record retry responses, field scoping, replay, current ownership, unsupported tools and 50-record limits. Private request fields are neither rendered nor flashed. Contact and nameserver inputs share the engine limits and common input partials.
 
 `render-owned.py SHELL_DIR OUTPUT_DIR records` adds synthetic record/error/held/max-record and shared regression fixtures to the existing owner renderer. Paths are CLI arguments; the supplied site shell and assets remain external. Reference: MIT Enom `444f31ce0bfd07216e5200544bffe863119d0e7d`, DNS/glue partials, DomainController record paths, shared styles/script and glue/single-DS regressions.
 
-These are presentation checks, not installed provider acceptance. DNS/SRV editing is unreachable without an initial complete current-generation record readback producer. A plan amendment is requested for a new observation row, proposed 31R, to own bounded durable record refresh with current authority binding; installation alone does not supply it. DNS tools remain opt-in. Glue shows only confirmed changes made here, not a complete provider inventory; unknown DS lists are explicit while additions retain fresh engine preflight. Routes, factories and writes stay dormant until installation; shared session/cache locks, bounded observation history, GET lock contention, provider registry behavior and theme navigation still require their acceptance gates.
+These are presentation checks, not installed provider acceptance. DNS/SRV editing needs a complete current record read first. DNS tools remain opt-in. Enom glue shows only confirmed changes made here, not a complete provider list.
 
-### Dormant staff operation review
+### Staff operation review
 
 The native staff-operation suites cover independent default-deny actions, locked fresh authorization,
 required reasons for money actions, immutable before/after audit, one-use keys, stale/binding refusals, exact unsent
@@ -401,7 +399,7 @@ preferences and uncertain handoff without automatic replay. No provider transpor
 renders all customer template branches as native HTML/text and the changed staff
 surfaces with the pinned mail shell and compiled Filament CSS. Output is external.
 
-### Initial managed-record observation (31R)
+### Initial managed-record observation
 
 `observation-records-test.php` composes the real Enom read seam with injected transport,
 account-fair work, encrypted complete/unknown inventories, sequence ordering, stale identity

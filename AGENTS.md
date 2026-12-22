@@ -56,7 +56,7 @@ translate:
 ## Provider and upgrade rules
 
 Before changing provider behavior, read [API contract](docs/design/api-contract.md) and
-[parity](docs/design/parity.md); preserve unknown outcomes and acceptance gates. Before implementation, read
+[NameSilo facts and differences from Enom](docs/design/namesilo-provider-facts.md); preserve unknown outcomes and acceptance gates. Before implementation, read
 [extension conventions](docs/paymenter-extension-conventions.md). Runtime, billing and UI integration require a
 scoped implementation task.
 

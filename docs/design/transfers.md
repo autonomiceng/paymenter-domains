@@ -123,8 +123,7 @@ combined with owned readback or any charge candidate remains uncertain with a co
 
 Provenance: [official WHMCS module namesilo.php](https://github.com/namesilo/whmcs/blob/5afe3fa4657e9c6d28235f73035eaff7b4ebc53b/namesilo.php),
 commit `5afe3fa4657e9c6d28235f73035eaff7b4ebc53b` (2026-10-01), TransferSync.
-Facts only, no code copied. Confirmation is pending NameSilo support question 7
-(transfer status in the current support draft; question 8 in the original parity list).
+Facts only, no code copied. NameSilo has not confirmed the final status list.
 
 The NameSilo transfer status list (account popup, captured 2026-10-18) supplies 28 exact
 strings, retained alone in the test fixture: 9 pending, 1 completion candidate, 5 needs-action,

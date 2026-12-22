@@ -23,10 +23,9 @@ the weaker ownership contract, and confirm. This sends at most one ten-second re
 A successful authenticated reply permits local enrollment; its balance is discarded. No retry
 or live fallback occurs. Reload to see the label, OTE-only status and ownership disclaimer.
 The first worker tick after enrollment can make one automatic daily read through
-`/apibatch/getAccountBalance` (25-second cap); OTE support and its reply contract for this route are
-unconfirmed. An unsupported reply is shown as **Read failed** and does not retry before the next
+`/apibatch/getAccountBalance` (25-second cap). An unsupported reply is shown as **Read failed** and does not retry before the next
 daily schedule. A read-limiter deferral sends no provider request and schedules another attempt no sooner than
-60 seconds later. Automatic provider reads are limited to one per day. **Read balance** and **Refresh now**
+60 seconds later. Automatic provider reads are limited to one per day. **Check balance** and **Check balances**
 are separate interactive reads and store their amounts under Registrar balances.
 
 The encrypted enrollment facts contain a random enrollment identifier, server ID, staff label,

@@ -39,11 +39,11 @@ Success is an acknowledgement, never current-state confirmation. Add/update must
 return an ID, and update must return a different ID. Nonstandard, malformed or
 lost replies remain unknown; no result authorizes replay. Delete has no new ID.
 Independent inventory retains replacement IDs and TTL and preserves duplicate
-content under distinct IDs. The later sequence must establish unique readback,
-recheck ownership/configuration/preimage, and pause ambiguous steps without
+content under distinct IDs. The [sequence](management-sequence.md) establishes unique readback,
+rechecks ownership/configuration/preimage, and pauses ambiguous steps without
 rollback or replay. Explicit empty inventory can prove final-record deletion;
 missing inventory cannot.
 
 Evidence: synthetic `namesilo-dns-{inventory,mapping,readback}-test.php` fixtures,
-based on saved dnsList/Add/Update/DeleteRecord schemas. No provider acceptance,
-installed proof, durable sequence or form integration is claimed.
+based on saved dnsList/Add/Update/DeleteRecord schemas. They establish no
+provider acceptance.

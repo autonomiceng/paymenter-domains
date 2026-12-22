@@ -1,8 +1,8 @@
 # NameSilo API contract
 
 Public documentation read 2026-10-17 (Pacific); later support confirmations are recorded in
-[provider facts](namesilo-provider-facts.md). No registrar requests or account access.
-This is a design contract, not provider acceptance. See [parity and gates](parity.md).
+[provider facts](namesilo-provider-facts.md), which also lists what differs from Enom and what is still unchecked.
+This page records commands, fields and reply handling; it is not provider acceptance.
 
 ## Wire and outcome rules
 
@@ -11,13 +11,13 @@ This is a design contract, not provider acceptance. See [parity and gates](parit
 Every row uses route **I/B**: caller-declared interactive human work → `/api`; automated,
 repetitive or background work → `/apibatch`. No inference from command or HTTP method.
 The [batch policy](https://www.namesilo.com/support/v2/articles/account-options/api-automated-batch)
-requires that distinction; queues should declare background pending support clarification.
+requires that distinction. Queues declare background.
 
 Live origin is `https://www.namesilo.com`; the API-only OTE sandbox origin is
 `https://ote.namesilo.com`, using the same API reference and `/api/{command}` paths.
 Use an explicit environment enum, never arbitrary caller URLs. See the
 [provider-confirmed facts and OTE constraints](namesilo-provider-facts.md).
-Sandbox `/apibatch` routing is retained pending an OTE contract test; support is unconfirmed.
+OTE refuses 12 commands on `/apibatch`, so `Environment::route` sends those to `/api` there.
 
 JSON is an object with `request: {operation, ip}` and `reply: {code, detail, ...}`;
 there is no outer `namesilo` property (that is the XML root). Tables list additional **reply**
@@ -88,9 +88,9 @@ classification. API success is separate from business completion and is never re
 
 Current refusal policy: common validation codes 101–114 and 116–120 apply to all mapped operations;
 getDomainInfo additionally accepts 200; availability 267; register 263/267; transfer 263/265–267;
-draft renew 263/264. Every other non-success code stays unknown. State-toggle acknowledgements
+renew 263/264. Every other non-success code stays unknown. State-toggle acknowledgements
 250–256 do not apply to current read/purchase mappings. Refusals carry request, credential/account,
-funds or domain-state scope so future processing can hold account-wide problems.
+funds or domain-state scope.
 
 The standalone NameSilo API client accepts only read-only `RegistrarRequest` values.
 `PurchaseMapping` describes register/renew/transfer parameters and cannot dispatch them through
@@ -137,10 +137,10 @@ All rows: **I/B**, common JSON envelope and code table above. Optional parameter
 | [registerDomain](https://www.namesilo.com/api-reference/pages?uid=domains/register-domain) | `domain`, `years` 1–10; `private?`, `auto_renew?`, `payment_id?`, `portfolio?`, `coupon?`, `ns1`–`ns13?`, contact fields or `contact_id?` | `{message,domain,order_amount}`; example has no order identifier. Explicit `private=0/1`, `auto_renew=0`; no card profile. At least two valid registry hosts or 301 fallback. Reject invalid contacts through Reseller Manager setting before live activation. |
 | [renewDomain](https://www.namesilo.com/api-reference/pages?uid=domains/renew-domain) | `domain`, `years` 1–10; `payment_id?`, `coupon?` | `{message,domain,order_amount}`. Can restore during redemption unless disabled in **API Manager**. No documented per-call restore ceiling/opt-out, privacy or auto-renew parameters. See renewal gate below. |
 | [transferDomain](https://www.namesilo.com/api-reference/pages?uid=domains/transfer-domain) | `domain`; `auth?`, `private?`, `auto_renew?`, `payment_id?`, `portfolio?`, `coupon?`, `ns1`–`ns13?`, contact fields or `contact_id?` | `{message,domain,order_amount}`. Explicit flags as registration. Encode auth as `base64:` plus base64 then URL encode. Initial acknowledgement is not completed transfer; no chosen `years` parameter documented. |
-| [checkTransferStatus](https://www.namesilo.com/api-reference/pages?uid=transfers/check-transfer-status) | `domain` | `{date,status,message,expiration?}`; latest status only. The 28 official strings map to 9 pending, 1 completion candidate, 5 needs-action holds, 10 rejections and 3 deliberately unknown outcomes. Exact matching only; other strings stay unknown. See [vocabulary/provenance and independent completion gates](transfers.md#namesilo-terminal-vocabulary); support confirmation remains open. |
-| [transferUpdateChangeEPPCode](https://www.namesilo.com/api-reference/pages?uid=transfers/transfer-update-change-epp-code) | `domain`, `auth` | Ack; same base64 option. Explicit recovery, never purchase replay. |
-| [transferUpdateResendAdminEmail](https://www.namesilo.com/api-reference/pages?uid=transfers/transfer-update-resend-admin-email) | `domain` | Ack, but response sample incorrectly names ChangeEPPCode. Confirm operation echo; staff-only until proved. |
-| [transferUpdateResubmitToRegistry](https://www.namesilo.com/api-reference/pages?uid=transfers/transfer-update-resubmit-registry) | `domain` | Ack; staff-only reconciliation decision, no automatic resubmission. |
+| [checkTransferStatus](https://www.namesilo.com/api-reference/pages?uid=transfers/check-transfer-status) | `domain` | `{date,status,message,expiration?}`; latest status only. The 28 official strings map to 9 pending, 1 completion candidate, 5 needs-action holds, 10 rejections and 3 deliberately unknown outcomes. Exact matching only; other strings stay unknown. See [vocabulary and completion rules](transfers.md#namesilo-terminal-vocabulary). |
+| [transferUpdateChangeEPPCode](https://www.namesilo.com/api-reference/pages?uid=transfers/transfer-update-change-epp-code) | `domain`, `auth` | Ack; same base64 option. Not implemented. |
+| [transferUpdateResendAdminEmail](https://www.namesilo.com/api-reference/pages?uid=transfers/transfer-update-resend-admin-email) | `domain` | Ack, but response sample incorrectly names ChangeEPPCode. Not implemented. |
+| [transferUpdateResubmitToRegistry](https://www.namesilo.com/api-reference/pages?uid=transfers/transfer-update-resubmit-registry) | `domain` | Ack. Not implemented. |
 | [retrieveAuthCode](https://www.namesilo.com/api-reference/pages?uid=transfers/retrieve-auth-code) | `domain` | Ack; **emails administrative contact**, does not return an auth code. Acceptance is not delivery. |
 | [getDomainInfo](https://www.namesilo.com/api-reference/pages?uid=domains/get-domain-info) | `domain` | `{created,expires,status,locked,private,auto_renew,traffic_type,email_verification_required,portfolio,forward_url,forward_type,nameservers:[{nameserver,position}],contact_ids:{registrant,administrative,technical,billing}}`. Flags are Yes/No; date-only expiry. |
 | [listDomains](https://www.namesilo.com/api-reference/pages?uid=domains/list-domains) | `portfolio?`, `pageSize?`, `page?`, `withBid?`, `skipExpired?`, `expiredGrace?` | `{domains:[{domain,created,expires,maxBid?}],pager:{page,pageSize,total}}`. The contract runner normalizes `domains:null` to empty only on matching-operation code 300, string detail/IP, and a pager with positive integer page/pageSize and explicit zero total. Missing/invalid pager, failed envelopes and malformed nonempty records still fail. The observed singleton `domains:{domain:{domain,created,expires}}` and flat singleton objects normalize to one row; empty and multi-row lists remain lists. Unknown fields and invalid row dates still fail. This runner projection adds no production inventory capability. Account inventory is not permission to adopt domains. |
@@ -150,9 +150,8 @@ All rows: **I/B**, common JSON envelope and code table above. Optional parameter
 
 The linked register/transfer pages explicitly define value-based `private` and `auto_renew`:
 0 disables and 1 enables; omission disables privacy but enables auto-renew. This differs from
-presence-based `retail_prices`. Parameters alone are not the authoritative control: a future write
-workflow must read getDomainInfo, verify `auto_renew=No` and expected privacy, and removeAutoRenewal
-before accepting Paymenter renewal authority.
+presence-based `retail_prices`. Parameters alone are not the authoritative control: completion reads
+getDomainInfo and requires `auto_renew=No` and the expected privacy. A mismatch queues a correction.
 
 **Renewal gate:** purchase mappings retain explicit `auto_renew=0` and privacy parameters;
 the standalone client cannot send them. The separate admitted renewal writer sends
@@ -164,9 +163,8 @@ Completion requires fresh auto-renew-off readback plus unique charge and full-te
 Restores must be disabled in API Manager. NameSilo admission accepts only independently proven
 ordinary [renewal terms](demo-c-terms.md). Grace and redemption remain closed. Mapping output is not fulfillment.
 
-The provider confirms there is no idempotency key or maximum-price parameter. Future
-execution must admit one operation, retain pre-send order snapshots, correlate account/domain/action/
-term/time/charge evidence and hold ambiguous matches. Domain existence or an expiry change alone
+The provider confirms there is no idempotency key or maximum-price parameter. Execution admits one
+operation, correlates account/domain/action/term/time/charge evidence and holds ambiguous matches. Domain existence or an expiry change alone
 cannot prove which operation charged; a timeout never authorizes a second purchase.
 
 ## Contacts and .us
@@ -176,21 +174,20 @@ All rows: **I/B**, common envelope/code table. Contact fields are URL encoded on
 | Command / public source | Parameters | Additional reply / decision |
 | --- | --- | --- |
 | [contactAdd](https://www.namesilo.com/api-reference/pages?uid=contact/contact-add) | Required `fn(32),ln(32),ad(128),cy(64),st(64),zp(16),ct(4),em(128),ph(32)`; optional `nn(24),cp(64),ad2(128),fx(32),usnc,usap,calf,caln,caag,cawd,eucs` | `{contact_id}`. US/CA use state abbreviations and 10-digit phones; omit country dialing prefix. Profile ID must belong to correct customer. |
-| [contactUpdate](https://www.namesilo.com/api-reference/pages?uid=contact/contact-update) | `contact_id` plus same required identity fields; same optional fields | Ack. Updates **all domains sharing that profile**; avoid cross-customer profiles. |
+| [contactUpdate](https://www.namesilo.com/api-reference/pages?uid=contact/contact-update) | `contact_id` plus same required identity fields; same optional fields | Ack. Updates **all domains sharing that profile**, so it is never used. |
 | [contactList](https://www.namesilo.com/api-reference/pages?uid=contact/contact-list) | `contact_id?`, `offset?`; maximum 1000 per request | `{contact:[{contact_id,default_profile,nickname,company,first_name,last_name,address,address2,city,state,zip,country,email,phone,fax,usnc?,usap?,calf?,caln?,caag?,cawd?,eucs?}]}`. Docs elsewhere call it getAccountContacts; use documented contactList, confirm alias separately. |
 | [contactDomainAssociate](https://www.namesilo.com/api-reference/pages?uid=contact/contact-domain-associate) | `domain`; at least one of `registrant,administrative,billing,technical` as contact IDs | Ack **queues asynchronous update which may later fail**. Readback must resolve completion. |
 
 Registration/transfer accept the same inline identity fields or `contact_id` for all roles.
-Incomplete or invalid identity may silently use account defaults (302); validate first, enable
-Reseller Manager rejection and prove behavior. `.ca`/`.eu` need additional profile requirements;
-disable until mapped and accepted.
+Incomplete or invalid identity may silently use account defaults (302); we validate first, and Live needs
+Reseller Manager rejection turned on. `.ca`/`.eu` need profile fields we do not map, so both stay closed.
 
 [.us abbreviations](https://www.namesilo.com/popups/us_abbreviations.php): `usnc` is C11 (citizen),
 C12 (permanent resident), C21 (US organization), C31 (foreign business operating in US), or C32
 (foreign entity with US office). `usap` is P1 (commercial), P2 (nonprofit), P3 (personal), P4
 (education), or P5 (government). Collect explicit eligibility, never invent defaults. Creation,
-transfer and profile updates document these fields; verify whether inline nexus is honored alongside contact_id or a stored profile must carry it at
-purchase, and confirm privacy eligibility and any extra foreign-entity country field before offering.
+transfer and profile updates document these fields. Checkout collects both; we send them on the new profile
+and on the purchase, and refuse privacy for `.us`.
 
 ## Nameservers, flags, DNS and DS
 
@@ -199,9 +196,9 @@ All rows: **I/B**, common envelope/code table. Ack mutations require later readb
 | Command / public source | Parameters | Additional reply / gaps |
 | --- | --- | --- |
 | [changeNameServers](https://www.namesilo.com/api-reference/pages?uid=nameserver/change-nameserver) | `domain` (comma list ≤200), `ns1,ns2`, optional through `ns13` | Ack. Prefer one domain per mutation. |
-| [listRegisteredNameServers](https://www.namesilo.com/api-reference/pages?uid=nameserver/list-registered-nameservers) | Page omits parameter list; domain scope implied | `{hosts:[{host,ip}]}`; example repeats identical `ip` keys, losing multi-address data in ordinary JSON parsers. Confirm real array shape. |
-| [addRegisteredNameServer](https://www.namesilo.com/api-reference/pages?uid=nameserver/add-registered-nameserver) | `new_host` relative label, `ip1`, optional `ip2`–`ip13`; domain omitted in prose | Ack. Domain scoping needs support/example confirmation. IPv4 only (provider-confirmed); IPv6 glue refused. |
-| [modifyRegisteredNameServer](https://www.namesilo.com/api-reference/pages?uid=nameserver/modify-registered-nameserver) | `current_host,new_host,ip1`, optional `ip2`–`ip13`; relative hosts | Ack. IPv4 only (provider-confirmed); IPv6 glue refused. Confirm scope and replacement vs merge. |
+| [listRegisteredNameServers](https://www.namesilo.com/api-reference/pages?uid=nameserver/list-registered-nameservers) | Page omits parameter list; domain scope implied | `{hosts:[{host,ip}]}`; example repeats identical `ip` keys. `Glue::preserveAddresses` keeps every address before decoding. |
+| [addRegisteredNameServer](https://www.namesilo.com/api-reference/pages?uid=nameserver/add-registered-nameserver) | `new_host` relative label, `ip1`, optional `ip2`–`ip13`; domain omitted in prose | Ack. We send `domain`. IPv4 only (provider-confirmed); IPv6 glue refused. |
+| [modifyRegisteredNameServer](https://www.namesilo.com/api-reference/pages?uid=nameserver/modify-registered-nameserver) | `current_host,new_host,ip1`, optional `ip2`–`ip13`; relative hosts | Ack. IPv4 only (provider-confirmed); IPv6 glue refused. We send the whole address set. |
 | [deleteRegisteredNameServer](https://www.namesilo.com/api-reference/pages?uid=nameserver/delete-registered-nameserver) | `current_host` relative; domain omitted in prose | Ack. Registry refuses hosts still in use; see [management guide](https://www.namesilo.com/support/v2/articles/domain-manager/manage-name-servers). |
 | [domainLock](https://www.namesilo.com/api-reference/pages?uid=domains/domain-lock) / [domainUnlock](https://www.namesilo.com/api-reference/pages?uid=domains/domain-unlock) | `domain` | Ack; 252/253 already-set responses require state readback. |
 | [addPrivacy](https://www.namesilo.com/api-reference/pages?uid=privacy/add-privacy) / [removePrivacy](https://www.namesilo.com/api-reference/pages?uid=privacy/remove-privacy) | `domain` | Ack; 255/256 already-set responses. Eligibility is TLD-dependent. |
@@ -216,7 +213,7 @@ All rows: **I/B**, common envelope/code table. Ack mutations require later readb
 DNS add/update say `rrdistance` is MX-only (default 10), leaving SRV **priority** mapping unclear;
 weight/port/target are documented. TTL default is 7207; send an explicit validated TTL. Preserve
 TXT bytes up to 2048 with no C0 or DEL byte (the adapter refuses them) and verify readback. Registered nameservers are IPv4 only (provider-confirmed);
-IPv6 glue is refused. SRV editing remains gated on its priority mapping.
+IPv6 glue is refused. SRV stays read-only until its priority mapping is known.
 
 ## NameSilo contact readback acceptance
 

@@ -7,7 +7,7 @@ its own opt-in. Live or unset identity environments refuse TEST renewal. This
 configuration supplies no processing, catalogue or financial approval.
 
 Use the existing positively verified TEST account and accepted annual holder
-renewal terms. In Registrars, **Review TEST renewal acceptance** records an
+renewal terms. In Registrars, the **Renewals** switch records an
 independent check of Extend, the TEST route, request interval and USD balance.
 The encrypted review binds to the immutable account fingerprint and exact protocol.
 Clearing it stops new writes; retained attempts still reconcile while the
@@ -127,7 +127,7 @@ concurrency remain unverified.
 
 ## Staff renewal billing and owner requests
 
-Registrars → **Review renewal billing** sets both switches and the issue/due calendar through an audited staff review
+Registrars → the account sets both switches and the issue/due calendar through an audited staff review
 (`renewal-billing-settings-test.php`). Calendar changes apply to invoices issued afterwards;
 `renewal-billing-test.php` confirms an issued renewal invoice and its operation stay unchanged.
 

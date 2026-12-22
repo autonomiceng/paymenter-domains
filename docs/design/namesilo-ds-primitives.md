@@ -1,7 +1,6 @@
-# NameSilo DS policy and sequence handoff
+# NameSilo DS policy and sequence
 
-Backend D builds on signed C0 `e1631bd4`; reuses NS14 R2 `5494e391`'s parser, duplicate-envelope guard,
-longest-suffix refusal and exact tuple mappings. Zero SQL migrations or old-row rewrites. No provider calls.
+NameSilo DS records are read-only today. The write path below exists and stays off.
 
 ## Deployment contract
 
@@ -10,14 +9,14 @@ remain Off. API examples, IANA numbers and registry signing keys do not establis
 Only deployment review may change this constant; there is no customer/staff allowlist setting.
 The [2026-11-11 source review](namesilo-ds-evidence.md) records the remaining provider and registry gaps.
 
-Facts use C0's envelope `['format'=>1,'entries'=>[suffix=>fact]]`. Each complete fact includes matching `suffix`,
+Facts use the envelope `['format'=>1,'entries'=>[suffix=>fact]]`. Each complete fact includes matching `suffix`,
 `input=ds|key`, integer algorithm/digest sets, explicit `combinations` of algorithm/digest_type pairs,
 `source`, `version`, ISO `reviewed_at`/`valid_until`, and `expiry_policy=refuse`.
 Policy requires an explicit clock, `reviewed_at <= now < valid_until`, DS input and an allowed pair.
 Unknown versions, key-only, malformed or expired facts grant nothing. Select the longest **raw** suffix before
 filtering validity; invalid longer facts cannot fall back to a broader entry. A suffix itself is never a domain.
 
-`DsRegistryPolicy::snapshot(name)` and the port's C0 `dsMutationPolicy(name)` return the full validated fact
+`DsRegistryPolicy::snapshot(name)` and the port's `dsMutationPolicy(name)` return the full validated fact
 plus `format=1`, or null. Null grants no NameSilo mutation. Enom's existing behavior has no new policy veto.
 DS changes live in the runtime's `NameSilo\Management`, beside DNS records.
 
@@ -35,12 +34,11 @@ Those syntax checks grant no registry support. Bounds: 50 rows, 1 MiB, JSON dept
 
 ## Management port
 
-`new Management(binding, exchange, facts=[], clock)` consumes C0's existing sequence interface.
+`new Management(binding, exchange, facts=[], clock)` uses the [sequence interface](management-sequence.md).
 `validate('ds_add'|'ds_delete', ['ds'=>tuple, 'confirm_last_delete'=>bool?], name)` refuses unsupported policy
 before reads. `plan` independently reads owned Active identity and complete DS inventory, rejects duplicate adds
 or absent deletes, and emits exactly one same-action child step. Last-record deletion requires the confirmation
 flag. The complete policy freezes at `policy.management.sequence.preimage.ds_policy`, alongside the exact records.
-No current deployment or observation row is backfilled.
 
 `prepare` rechecks frozen-vs-current policy and independent unchanged inventory. The inherited engine's one-use
 grant, identity/generation/configuration stamp, reservations, read budget and deadline remain authoritative.
@@ -50,13 +48,11 @@ preserved. Final deletion needs explicit complete `[]`. It returns `confirmed` a
 `facts.sequence_preimage`; malformed or partial reads remain unconfirmed. Already sent requests may reconcile
 from their frozen rule after expiry/revocation; a changed/expired current rule cannot grant another send.
 
-## UI lane contract
+## Page rules
 
 - Current customer: DS Off, plain support wording. Staff: missing reviewed registry facts and evidence next step.
 - Eligible editor: full `dsMutationPolicy` gives allowed pairs/sets and suffix; enforce the pair, not their cross product.
 - Final delete: exact full tuple plus `confirm_last_delete=true`; a generic success acknowledgement is insufficient.
 - Before send: complete inventory required. After send: existing queued/uncertain/read-only checking states.
   `confirmed=false` is never empty; use inventory state. Confirmed final delete requires complete empty inventory.
-- Keep source/version/review reasons staff-only. The mock tuples are synthetic examples, never deployment facts.
-
-These are backend contracts for the approved NS14 sheets; no UI or provider/installed acceptance is claimed here.
+- Keep source/version/review reasons staff-only.

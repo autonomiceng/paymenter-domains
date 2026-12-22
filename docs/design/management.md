@@ -1,6 +1,6 @@
 # Domain management
 
-Internal, dormant capability ports; no routes, presentation, scheduler or production sender.
+The engine and provider ports behind owner and staff domain changes.
 Source: Enom `444f31ce0bfd07216e5200544bffe863119d0e7d`, accepted fixes through
 `f7175ff`, MIT copyright Autonomic Engineering. No provider acceptance is established offline.
 
@@ -71,7 +71,7 @@ financial history.
 
 Each adapter extends `Contracts/ManagementProtocol`: account-bound capabilities, local action validation,
 bounded named `prepare` and read-only `observe`, and one `apply` write through the protected single-use
-`write` method. There is no public arbitrary command sender or default network transport. Preserve the context's
+`write` method. There is no public arbitrary command sender. Preserve the context's
 interactive/background origin, deadline and per-wire budget. Each adapter declares its privacy mode: Enom
 declares `PrivacyMode::Paid` and maps `privacy_purchase` and `privacy_renew` to provider commands; NameSilo
 declares `PrivacyMode::Free` and refuses paid privacy purchase and renewal. Free toggles create no invoice. The shared
@@ -151,8 +151,7 @@ native net payment, owner/staff permission, holding/account/generation and lifec
 again before seal, including while an owned transfer remains pending for correction. This does
 not complete, replay, settle or modify the acquisition, its corrections, expiry or billing anchor.
 
-All response vocabularies remain synthetic, including exact profile shape/default flags, asynchronous association outcomes and TLD privacy eligibility. Email success
-means request acceptance only. Readback failure/unknown sends remain unresolved without replay.
+Email success means request acceptance only. Readback failure/unknown sends remain unresolved without replay.
 Completed, key-linked correction siblings may pass acquisition reconciliation's peer check only
 with matching management evidence; independently proven original charge/ownership/expiry/flags
 still control acquisition completion. Definitely-unsent linked corrections (queued, held or retired) also release
@@ -200,7 +199,6 @@ Association rechecks that isolated profile and the selected roles. Unknown creat
 original returned ID cannot continue. Known-ID recovery reads only; an unknown association
 also reconciles read-only. No contactUpdate or shared/default profile edit is permitted.
 The shared protocol prerequisite descriptor is optional; Enom still enters one operation.
-NameSilo production activation remains separately gated.
 
 Enom's accepted deployment protocol now includes SynchAuthInfo. Existing saved management
 acceptance deliberately stops matching: review and save management acceptance for the expanded

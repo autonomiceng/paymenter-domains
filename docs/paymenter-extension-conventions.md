@@ -1,10 +1,10 @@
 # Paymenter extension conventions
 
-These are implementation constraints, not claims of implemented or tested behavior. They apply to the pinned Paymenter release in [`paymenter.version`](../paymenter.version).
+These are implementation constraints. They apply to the pinned Paymenter release in [`paymenter.version`](../paymenter.version).
 
 ## Native integration
 
-Use a native server extension under `Domains/`. The planned class is `Paymenter\Extensions\Servers\Domains\Domains`, extending Paymenter's `App\Classes\Extension\Server`. Confirm the actual `ExtensionMeta` signature and extension discovery in the supported Paymenter version before implementation.
+Use a native server extension under `Domains/`. The class is `Paymenter\Extensions\Servers\Domains\Domains`, extending Paymenter's `App\Classes\Extension\Server`.
 
 Expose configuration under Paymenter's native Servers interface and extension-owned administration resources. Keep Paymenter application, authentication, gateways, themes, and native table definitions unchanged. Each managed domain uses one native Service and the normal native invoice/payment lifecycle. A second subscription or direct registrar payment flow would duplicate billing authority.
 
@@ -36,7 +36,7 @@ There are no known exceptions.
 
 ## Ownership and spending
 
-Domain ownership is an explicit registrar assignment. A hosting service's domain property alone does not authorize registration, observation, billing, or renewal. Design coexistence with other registrar extensions before offering shared navigation or adopting existing domains.
+Domain ownership is an explicit registrar assignment. A hosting service's domain property alone does not authorize registration, observation, billing, or renewal.
 
 Represent paid, custom-priced, and explicitly complimentary domains separately. A zero retail price alone does not authorize registrar spending. Verify settled funding, current ownership, server/account binding, and prior-operation outcome before a write. Keep money in integer minor units or another exact representation; distinguish retail prices, quoted provider cost, and confirmed final charge.
 
@@ -46,7 +46,7 @@ Use native encrypted settings for credentials, explicit test/live account bindin
 
 ## Packaging and retained data
 
-The planned ZIP has a single `Domains/` wrapper, not `extensions/Servers/Domains/`. Verify the supported Paymenter uploader and lifecycle hooks before claiming installation compatibility. Include the distributable MIT license. Exclude documentation placeholders from release archives once a package builder exists.
+`scripts/build.py` builds a ZIP with a single `Domains/` wrapper, not `extensions/Servers/Domains/`, and the MIT license.
 
 Use extension-owned tables and identifiers, with a reviewed schema. Preserve registrations, invoices, and operation evidence through upgrades and uninstall. NameSilo must never write Enom-owned tables or take over existing Enom domains implicitly.
 

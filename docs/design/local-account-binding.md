@@ -3,7 +3,8 @@
 NameSilo can use explicit local enrollment instead of a provider identity verifier. Set
 `domains.namesilo_account.environment` to `test` or `live` in deployment configuration, then use
 the existing reviewed Connect action. The old OTE-only enrollment switch and this composition
-are mutually exclusive. Domain readers and spending remain separate deployment work.
+are mutually exclusive. The same setting installs the account's readers and, once
+accepted, its [runtime](namesilo-admitted-transport.md).
 
 One bounded interactive `getAccountBalance` read authenticates the submitted API key. No default
 contact email, account ownership or provider account ID is inferred. The stored identity is a
@@ -30,7 +31,7 @@ rotated local enrollment.
 
 `AccountBindings::credentialRevision(binding)` captures the current opaque local credential
 revision. Credential-bound work must recheck it with `requireCredentialRevision` before saving or
-sending; rotation, direct credential edits and a changed live site invalidate stale work. This
-seam does not install a NameSilo admitted transport or enable a feature. Local enrolled accounts
+sending; rotation, direct credential edits and a changed live site invalidate stale work. Enrollment
+enables no feature. Local enrolled accounts
 use configuration checks instead of default-contact-email acceptance; per-owner contact/profile
 proof remains required by the existing operation engine.

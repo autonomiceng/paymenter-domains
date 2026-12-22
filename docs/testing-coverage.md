@@ -13,7 +13,6 @@ are in [testing.md](testing.md). Add new notes to the matching area file.
 
 - [Identity verification](testing-coverage/enom-identity.md)
 - [Bounded exchange](testing-coverage/enom-exchange.md)
-- [TEST catalogue preview](testing-coverage/enom-catalogue.md)
 - [TEST registration](testing-coverage/enom-test-registration.md)
 - [TEST renewal](testing-coverage/enom-renewal.md)
 - [TEST owner management](testing-coverage/enom-management.md)

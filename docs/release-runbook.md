@@ -39,7 +39,7 @@ Keep credentials, contact data, transfer codes and raw provider replies out of t
    terms, annual renewal support, retail publication and selected seller. Install
    creates no account or sale offer. Processing, billing, optional reminders and every
    write feature remain off until their separate acceptance is complete. TEST evidence
-   grants no live authority. NameSilo registration stays held in the shipping candidate.
+   grants no live authority.
 5. Keep processing paused and native workers drained after replacing files. Validate
    retained managed native dates with `php artisan domains:native-expiry`. A nonzero
    result changes nothing. Run the explicit `php artisan domains:native-expiry --clear`
@@ -314,5 +314,6 @@ The policy covers Enom identity/balance enrollment, named reads (catalogue, reta
 observation, reconciliation and Check balance), plus runtime acquisition, renewal, management
 and ancillary reads. NameSilo's shared read transport covers key enrollment, Check balance,
 catalogue, adoption, observation and reconciliation through interactive and background routes.
-NameSilo purchase protocols still require an explicitly supplied exchange and have no built-in
-physical sender. A deployment supplying such an exchange owns its send policy too.
+NameSilo purchases, renewals and management go through its
+[admitted transport](design/namesilo-admitted-transport.md), which calls the same guard. A deployment that
+registers its own exchange owns its send policy too.

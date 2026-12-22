@@ -1,12 +1,13 @@
 # Adoption preview boundary
 
-Adoption remains disabled. Preview evidence is never a holding, payment, dispatch
+[Imports](../adoption.md) are off by default. Preview evidence is never a holding, payment, dispatch
 permission or renewal anchor. NameSilo imports read through the deployment's admitted read runtime.
 
 The shared preview depends on `Contracts/AdoptionSource`, selected through the registrar's
 explicit import factory. `AccountBindings` rechecks the binding, current credentials and
 site before construction and after the unlocked read. A general reader or balance-only
-composition cannot supply import authority. Only Enom has a production import factory.
+composition cannot supply import authority. Enom and NameSilo each have one
+(`RegistrarFactories::enomAdoption` and `nameSiloAdoption`).
 
 `Data/Adoption/AdoptionReadback` carries the exact name/account, nullable opaque reference,
 expiry with precision/provenance, explicit auto-renew/ordinary/hold/redemption facts
