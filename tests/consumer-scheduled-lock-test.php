@@ -33,5 +33,12 @@ same(['GetHosts','GetDomainSRVHosts','GetDnsSec','GetDomainInfo','SetRegLock','G
     $done['management'], 'Discover managed records and confirm one lock write');
 Fixtures::scheduledLockFacts(nextMinute:true);
 same([...$done, 'now'=>$done['now']+60], $tick(), 'No additional reads or writes before the next observation');
+// A killed worker leaves its job reserved. The next worker finishes that job instead of failing it.
+Fixtures::scheduledLockFacts(nextMinute:true);
+same(0, Artisan::call('schedule:run'), 'Native scheduler runs');
+Queue::connection('database')->pop();
+DB::table('jobs')->update(['reserved_at'=>now()->getTimestamp()-901]);
+same(0, Artisan::call('queue:work', ['--stop-when-empty'=>true, '--tries'=>1, '--sleep'=>0]), 'The next worker takes over');
+same([0, 0], [DB::table('jobs')->count(), DB::table('failed_jobs')->count()], 'A killed job leaves nothing for staff');
 echo "Consumer scheduled lock passed.\n";
 $nativeSuccessful = true;

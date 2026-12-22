@@ -72,7 +72,7 @@ Import admission reads the latest complimentary setting with a current locking r
 These deployment and request checks have no page; review them before turning processing on.
 
 - Installation and retained authority: verify native installation and conversion history; pause legacy registrar processing. Restore retained ledgers rather than rebinding them.
-- Shared worker: use atomic Redis/database/memcached cache and sessions, an asynchronous Redis/database queue with retry_after ≥ 900 seconds, worker timeout > 840 and < retry_after, and a running scheduler. Review failed jobs before retrying.
+- Shared worker: use atomic Redis/database/memcached cache and sessions, an asynchronous Redis/database queue with retry_after ≥ 900 seconds, worker timeout > 840 and < retry_after, and a running scheduler. A scheduled job whose worker was killed runs once more after retry_after and leaves no failed job. Review failed jobs before retrying.
 - Write acceptance and transport: verify USD balance, batch route, exact terms and a 25 to 86400 second account interval. Require cURL/TLS/CA support, TLS key logging disabled, fixed HTTPS origins and bounded deadlines and bodies.
 - Runtime composition: supply account-bound acquisition, reconciliation, renewal execution/writer/completion and management engine/protocol. Registered factories alone do not prove provider acceptance.
 - Contacts and setup: require approved contact creation with exact non-default profile readback, fresh proof shared by preflight and protocol, valid frozen contacts, registry fields and nameservers. Transfer contact recovery needs explicit review; stopped unsent input cannot be reopened implicitly.
