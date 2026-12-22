@@ -149,6 +149,10 @@ const localUrl = path => new URL(path, localOrigin).href;
         await tiles.getByRole('button', {name: 'Add to cart, example.org'}).click();
         assert.deepEqual(await fields(submitted), ['example.org', '1', '1200'], 'A suggestion adds its shortest term at its shown total');
 
+        await name.fill('');
+        await search.getByRole('button', {name: 'Search'}).click();
+        assert.deepEqual(await name.evaluate(el => [document.activeElement === el, el.getAttribute('aria-invalid'), !!el.getAttribute('aria-describedby')]),
+            [true, 'true', true], 'An empty search focuses the field and explains it below');
         await name.fill('example.invalid');
         await search.getByRole('button', {name: 'Search'}).click();
         await page.getByRole('status').filter({hasText: '.invalid'}).waitFor();

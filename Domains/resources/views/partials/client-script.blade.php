@@ -36,6 +36,9 @@
         form.addEventListener('invalid', event => {
             const field = event.target;
             if (!field.id) return;
+            // Our message under the field replaces the browser's bubble, which also moved the focus.
+            event.preventDefault();
+            if (form.querySelector(':invalid:not(fieldset)') === field) field.focus();
             const id = field.id + '-client-error';
             let error = document.getElementById(id);
             if (!error) {
