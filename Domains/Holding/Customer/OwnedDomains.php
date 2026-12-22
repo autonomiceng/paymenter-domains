@@ -407,7 +407,7 @@ final readonly class OwnedDomains
             renewalOff:$renewal==='Off'?RenewalStop::offReason($renewalState):null,
             autoRenew:$forms&&$state->status[0]!=='redemption'&&OwnerAutoRenew::available($renewalState)?['url'=>route('domains.domains.auto-renew',$d->id),'enabled'=>!RenewalStop::ownerOff($renewalState)]:[],
             dnsCorrection:$dnsCorrection, statusReason:$pill['reason'], rejectedAcquisition:$op?->state==='rejected'&&in_array($d->status,['registration_rejected','transfer_rejected'],true)?$op->action:null, earlyRenewal:$earlyRenewal, demo:DemoData::is($d), syncPaused:DemoData::syncPaused($d), owner:self::owner($contacts??[]),
-            departureSuspected:DepartureChecks::suspected($d), restoreFee:AfterExpiry::fee($d), redemption:$state->status[0]==='redemption', dnsNotice:DepartureChecks::dnsNote($d), daysLeft:$state->daysLeft);
+            departureSuspected:DepartureChecks::suspected($d), restoreFee:AfterExpiry::fee($d), redemption:$state->status[0]==='redemption', renewalPaid:isset($renewNow['status'])&&$state->renewalPaid, dnsNotice:DepartureChecks::dnsNote($d), daysLeft:$state->daysLeft);
         return \Paymenter\Extensions\Servers\Domains\Presentation\DsState::owner($page,$d,$forms&&$caps!==null);
     }
     private static function contactOperations(Domain $d): \Illuminate\Support\Collection

@@ -11,8 +11,8 @@
     $renewOpen = request()->query('edit') === 'renew' || session('domains_failed_form') === ($domain->renewNow['url'] ?? false);
     // A domain that ended without a registration (closed unpaid, or cancelled and credited) has no date: the row is left out, not None.
     $showExpires = $expires['missing'] || $domain->expiry !== null || isset($expires['value']);
-    // In redemption only a restore is possible: its fee replaces the renewal rows. A paid renewal invoice still shows.
-    if ($domain->redemption && !isset($invoice['label'])) { $invoice = null; }
+    // In redemption only a restore is possible: its fee replaces the renewal rows. What became of a payment still shows.
+    if ($domain->redemption && !$domain->renewalPaid) { $invoice = null; }
     $renewalRows = $domain->renewal !== '' && !$domain->setupPending && !$domain->redemption;
     // Renew now sits on the Expires row: a quiet link, until expiry is near (the date turns amber within 30 days) or the renewal is late.
     $renewSoon = ($expires['tone'] ?? null) !== null || ($domain->renewNow['late'] ?? false);
