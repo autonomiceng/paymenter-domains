@@ -100,6 +100,9 @@ reach the same paid-invoice funding and synthetic registrar admission state.
 with a saved method and proves no new debt or charge. Existing renewal/refund/staff
 release suites cover retained collection audit through those paths.
 
+A first charge that never started is started by the next minute's work, once, after a new
+permission check. An error while reading permission issues no invoice; the next pass does.
+
 Collection evidence is not a registrar attempt or payment grant. An uncertain charge
 is never retried automatically; native invoice transactions remain the funding proof.
 These offline SQLite fixtures establish sequential/interleaved behavior, not real
