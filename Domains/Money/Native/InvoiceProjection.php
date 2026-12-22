@@ -156,7 +156,7 @@ final class InvoiceProjection
                     || strtoupper($entry['currency'] ?? '') !== $invoice->currency_code) { throw new OperationRefused(OperationFailure::PaymentReview,'Payment return records changed. Reconcile the invoice with the gateway before retrying.'); }
                 $payment=collect($rows)->first(fn($row)=>isset($facts[$row['id']]) && $facts[$row['id']]['intent']===$entry['payment_intent_id']);
                 if (!$payment) { throw InvoiceBalance::unbound(); }
-                $ledger[] = [...$entry, 'gateway_id'=>$payment['gateway_id'], ...self::billPaid($owner,$invoice,$entry)];
+                $ledger[] = [...$entry, 'gateway_id'=>$payment['gateway_id']];
             }
         }
         $lines = self::lineAmounts($invoice, $peers, self::cashNotes($facts));
@@ -177,20 +177,6 @@ final class InvoiceProjection
         if($unreconciledLoss){$record['hold']=true;$record['settled']=false;$record['held']=$record['returnable']=0;}
         return [...$record,
             'attentionFingerprint'=>hash('sha256',json_encode([$rows,$owners,$decisions,$ledger,$facts,$record['T']],JSON_THROW_ON_ERROR))];
-    }
-
-    /** What the customer paid on a lost dispute's separate bill, less what the card gateway returned from it.
-     * @return array{bill_paid_minor?:int} */
-    private static function billPaid(StripeGateway $owner,Invoice $invoice,array $entry): array
-    {
-        $id=(int)($entry['bill_invoice_id']??0);
-        if($id===0||$id===(int)$invoice->id||DisputeRecoveries::dispute($entry)===null){return [];}
-        $bill=Invoice::where('user_id',$invoice->user_id)->where('currency_code',$invoice->currency_code)->where('status',Invoice::STATUS_PAID)->find($id);
-        $facts=$bill?$owner->facts($bill,false):['invalid'=>true];
-        if($facts['invalid']){return [];}
-        $receipts=$facts['receipts'];$paid=min((int)$entry['amount_minor'],PricingRule::minor($bill->total)+self::cashNotes($receipts));
-        $paid-=array_sum(array_column($receipts,'actual'))+array_sum(array_column($receipts,'reservation'));
-        return $paid>0?['bill_paid_minor'=>$paid]:[];
     }
 
     /** A recovered share may be a real credit payment on another invoice. Verify its retained native row, never

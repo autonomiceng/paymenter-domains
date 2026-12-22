@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+ini_set('memory_limit','256M');
 const NATIVE_PAID_PAIR=true; require dirname(__DIR__).'/native-paid-boundary-test.php';
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
@@ -158,31 +159,47 @@ foreach ([true, false] as $refundFirst) {
 $nativeSuccessful=true;
 
 $nativeSuccessful=false;
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\AccountMoneyHolds;
 use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
-// The customer got the payment back twice, by refund and by dispute. Paying the dispute bill returns the second one.
+// The customer got the payment back twice, by refund and by dispute, and is billed for the second one.
 [$renewal,$bill,$id]=$prepareMoneyCase('refund-then-dispute-placeholder');
 $renewal->update(['action'=>'renew','state'=>'succeeded','completed_at'=>now()]);
 $refund=['id'=>'re_fixtureTwice','payment_intent'=>$id,'amount'=>9000,'currency'=>'usd','status'=>'succeeded','created'=>time()];
 $refunds[$refund['id']]=$refund;$deliver('refund.updated',$refund);
 $lose('du_fixtureTwice',$id,9000);
 $dispute=collect(StripeGateway::disputes($user->fresh()))->firstWhere('dispute','stripe:dispute:du_fixtureTwice');
-$blocks=static function()use($renewal,$bill,$clock):array {
-    $money=InvoiceMoney::project($bill->fresh());
-    return [HoldingDeparture::preview($renewal->domain->fresh(),$clock->now()->getTimestamp())['block']['line']??null,$money['overdrawn'],$money['returnable']];
-};
-same(['lost',[HoldingDeparture::OWNER_HOLD,true,0]],[$dispute['state'],$blocks()],'The unpaid dispute bill holds the account and the renewal invoice is overdrawn');
 $disputeBill=Invoice::findOrFail($dispute['bill_invoice_id']);
+// The first blocking line, then what the invoice itself says: only its own payments change that.
+$blocks=static function($renewal,Invoice $bill)use($clock):array {
+    $money=InvoiceMoney::project($bill->fresh());
+    return [HoldingDeparture::preview($renewal->domain->fresh(),$clock->now()->getTimestamp())['block']['line']??null,$money['deficit'],$money['recoveredElsewhere'],$money['returnable']];
+};
+same([HoldingDeparture::OWNER_HOLD,9000,0,0],$blocks($renewal,$bill),'The unpaid dispute bill holds the account');
+AccountMoneyHolds::release($staff,(int)$user->id,AccountMoneyHolds::key($dispute['dispute']));
+same([HoldingDeparture::OVERDRAWN,9000,0,0],$blocks($renewal,$bill),'A released hold still blocks while the bill is unpaid');
 $paidBill=$capture($disputeBill,9000);
-same(['paid',[]],[$disputeBill->fresh()->status,AccountMoneyHolds::open($user->fresh())],'Paying the dispute bill ends the account hold');
-same([HoldingDeparture::STALE,false,0],$blocks(),'The paid dispute bill leaves the renewal invoice settled, so only the registrar read is still due');
-same([false,0],DB::transaction(function()use($renewal,$bill):array {
-    $money=InvoiceMoney::load(HoldingLocks::take($renewal->domain->fresh()),(int)$bill->id);return [$money['overdrawn'],$money['pool']];
-}),'Confirm reads the same settled invoice under its locks');
-$refund=['id'=>'re_fixtureBill','payment_intent'=>$paidBill,'amount'=>9000,'currency'=>'usd','status'=>'succeeded','created'=>time()];
+same('paid',$disputeBill->fresh()->status,'The customer pays the dispute bill');
+// This fixture has no registrar absence read, so that line is the last one left.
+same([HoldingDeparture::STALE,9000,0,0],$blocks($renewal,$bill),'The paid bill opens the money check and leaves the invoice as it was');
+$extra=App\Models\InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>'-5.00','status'=>App\Enums\InvoiceTransactionStatus::Succeeded,'transaction_id'=>'synthetic-extra']);
+same([HoldingDeparture::OVERDRAWN,9500,0,0],$blocks($renewal,$bill),'A deficit beyond the closed dispute still blocks');
+DB::table('invoice_transactions')->where('id',$extra->id)->delete();
+// Stripe gives back part of the loss and staff return that part of the bill.
+$lose('du_fixtureTwice',$id,6000);
+$refund=['id'=>'re_fixtureBill','payment_intent'=>$paidBill,'amount'=>3000,'currency'=>'usd','status'=>'succeeded','created'=>time()];
 $refunds[$refund['id']]=$refund;$deliver('refund.updated',$refund);
-same([HoldingDeparture::OVERDRAWN,true,0],$blocks(),'Refunding the dispute bill leaves the invoice overdrawn again');
-echo "paired case: paid dispute bill settles the refunded invoice\n";
+same([HoldingDeparture::STALE,6000,0,0],$blocks($renewal,$bill),'A returned overpayment on the bill changes neither the check nor the invoice');
+// A renewal refunded before it was sent ends rejected and opens the same way.
+$unsent=$new('refund-unsent-then-dispute-placeholder.com',false);$bill=Invoice::findOrFail($unsent->invoice_id);$line=PricingRule::minor($bill->total);
+$unsent->update(['state'=>'held','safe_code'=>'staff_review']);$id=$capture($bill,$line);
+$refund=['id'=>'re_fixtureUnsent','payment_intent'=>$id,'amount'=>$line,'currency'=>'usd','status'=>'succeeded','created'=>time()];
+$refunds[$refund['id']]=$refund;$deliver('refund.updated',$refund);
+app(Refunds::class)->refundHeld($staff,$unsent->id,'customer_cancelled');
+$unsent->refresh()->update(['action'=>'renew']);$lose('du_fixtureUnsent',$id,$line);
+$dispute=collect(StripeGateway::disputes($user->fresh()))->firstWhere('dispute','stripe:dispute:du_fixtureUnsent');
+same(['rejected',HoldingDeparture::OWNER_HOLD],[$unsent->state,$blocks($unsent,$bill)[0]],'The unsent renewal waits for its dispute bill');
+$capture(Invoice::findOrFail($dispute['bill_invoice_id']),$line);
+same([HoldingDeparture::STALE,$line,0,0],$blocks($unsent,$bill),'Its paid bill opens the check');
+echo "paired case: a paid dispute bill opens the departure check\n";
 $nativeSuccessful=true;

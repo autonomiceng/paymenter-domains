@@ -65,7 +65,7 @@ final class InvoiceBalance
             if (!$row['cardOk'] && $fact) { throw self::unbound(); }
             $receipts[$row['id']] = ['gross'=>$minor, 'knownCard'=>(bool)$row['cardOk'],
                 'refundable_minor'=>$fact['refundable_minor']??null, 'refund_refusal'=>$fact['refund_refusal']??null, 'completed'=>0, 'reserved'=>0, 'credit'=>0, 'external'=>0,
-                'recovered'=>0, 'billPaid'=>0, 'hold'=>$fact['hold']??false, 'review'=>false, 'cashRefunded'=>$refunded, 'gatewayCredit'=>$fact['credit']??0, 'disputeLosses'=>$fact['dispute_losses']??[], 'cardOk'=>(bool)($row['cardOk'] ?? false), 'gateway_id'=>$row['gateway_id'], 'receipt'=>$row['transaction_id']];
+                'recovered'=>0, 'hold'=>$fact['hold']??false, 'review'=>false, 'cashRefunded'=>$refunded, 'gatewayCredit'=>$fact['credit']??0, 'disputeLosses'=>$fact['dispute_losses']??[], 'cardOk'=>(bool)($row['cardOk'] ?? false), 'gateway_id'=>$row['gateway_id'], 'receipt'=>$row['transaction_id']];
         }
         ksort($receipts, SORT_NUMERIC);
         $identity = static fn($gateway, $receipt, $key): string => json_encode([$gateway, $receipt, $key], JSON_THROW_ON_ERROR);
@@ -111,7 +111,6 @@ final class InvoiceBalance
             if (count($ids)!==1 || !isset($facts[$id=$ids[0]])) { throw self::unbound(); }
             $r=&$receipts[$id];
             $state=$entry['state'];$entry['completed_minor']=0;
-            $r['billPaid']+=$entry['bill_paid_minor']??0;
             if ($state==='refunded' && !str_starts_with($entry['allocation_key'],'stripe:')) {
                 $refund='refund:'.($entry['refund_id']??'');
                 if(($facts[$id]['confirmed_refunds'][$refund]??null)!==(int)$entry['amount_minor']||!isset($cashShares[$id][$refund])){throw self::unbound();}
@@ -132,9 +131,6 @@ final class InvoiceBalance
         unset($entry);
         foreach ($receipts as $id=>&$r) {
             $r['net']=$r['gross']-($facts[$id]['actual']??$r['cashRefunded'])-$r['reserved']-$r['credit']+$r['recovered'];
-            // A paid dispute bill covers only what this payment overpaid. It never adds money to return.
-            $covered=min($r['billPaid'],max(0,-$r['net']));
-            $r['net']+=$covered;$r['recovered']+=$covered;$recoveredElsewhere+=$covered;
         }
         unset($r);
         $F = 0;
