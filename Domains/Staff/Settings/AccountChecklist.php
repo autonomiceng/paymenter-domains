@@ -239,6 +239,8 @@ final class AccountChecklist
             $status=$offers->progress((int)$a->server_id);
             if(!empty($status['failure'])){return [...self::row('TLD prices','Sync failed','danger',TldFacts::syncCause($status['failure']).(isset($status['failed_at'])?', '.\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at((int)$status['failed_at']):'').'. Fix this cause first. Sync prices is an optional retry.',null,self::PRICES),'buttons'=>self::priceButtons($a)];}
             $updated=isset($status['succeeded_at']);
+            // The read is done; the worker saves its prices over several turns.
+            if($updated&&!empty($status['remaining'])){return [...self::row('TLD prices','Running',null,'Saving the latest prices.',null,self::PRICES),'buttons'=>self::priceButtons($a)];}
             $word=match($status['state']) {
                 'ready'=>$updated?self::priceAge($a,(int)$status['succeeded_at']):'Not read yet',
                 'idle'=>'Not read yet',

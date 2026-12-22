@@ -339,7 +339,7 @@ final class TestReadiness extends TestCommand
         CatalogueActivation::active($generation);
         $feed = $scheduler->status($binding);
         $facts += ['catalogue_generation' => $generation, 'credential_revision' => app(AccountBindings::class)->offerCredentialRevision($binding),
-            'feed' => ['state' => $feed['state'], 'succeeded_at' => $feed['succeeded_at'] ?? null], 'refresh_units' => $binding->registrarKey === 'namesilo' ? 1 : $setup->refreshUnits()];
+            'feed' => ['state' => $feed['state'], 'succeeded_at' => $feed['succeeded_at'] ?? null, 'remaining' => $feed['remaining'] ?? 0], 'refresh_units' => $binding->registrarKey === 'namesilo' ? 1 : $setup->refreshUnits()];
         $billing = RenewalBillingSettings::read((int) $server->id);
         $blocker = StaffSettingsWrites::processingBlocker($account);
         $check('processing', (bool) $account->processing_enabled, 'run domains:test-prepare');
@@ -353,9 +353,11 @@ final class TestReadiness extends TestCommand
         $check('dns_tools', Accounts::dnsToolsOn((int) $server->id), 'run domains:test-prepare');
         $check('owner_renewals', $billing['manual'] && !$billing['scheduled'], 'run domains:test-prepare');
         $refresh = $nameSilo ? 'sync NameSilo prices in the staff panel' : 'run domains:test-refresh';
-        $check('feed', $feed['state'] === 'ready', $refresh);
+        // Prices from a good read are applied over several turns. The saved ones still sell until they expire.
+        $syncing = in_array($feed['state'], ['queued', 'running'], true) && isset($feed['succeeded_at']) && empty($feed['failure']);
+        if ($syncing) { $refresh = 'wait for the price sync to finish, then run this again'; }
         $now = app(Clock::class)->now();
-        $endings = [];
+        $endings = []; $fresh = true;
         foreach ($setup->selected() as $ending) {
             $until = null;
             try {
@@ -365,8 +367,10 @@ final class TestReadiness extends TestCommand
             } catch (\DomainException) { $seller = false; }
             $endings[] = ['ending' => $ending, 'facts' => $scheduler->status($binding, $ending)['state'],
                 'price_fresh_until' => $until?->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z')];
+            $fresh = $fresh && $until !== null && $until > $now;
             $check('offer:'.$ending, $seller && $until !== null && $until > $now, $refresh);
         }
+        $check('feed', $feed['state'] === 'ready' || $syncing && $fresh, $refresh);
         $check('sold_endings', $endings !== [], 'run domains:test-prepare with the endings to sell');
         return $this->finish($facts + ['endings' => $endings, 'checks' => $checks]);
     }
@@ -377,6 +381,7 @@ final class TestReadiness extends TestCommand
         if ($this->option('json')) { $this->line(json_encode($out, JSON_THROW_ON_ERROR)); }
         else {
             foreach ($problems as $c) { $this->line($c['check'].': problem. Fix: '.$c['fix'].'.'); }
+            if ($out['feed']['remaining']) { $this->line('Price sync: '.$out['feed']['remaining'].' TLDs left.'); }
             $this->line('TEST readiness: '.count($out['checks']).' checks, '.count($problems).' problems.');
         }
         return $problems ? self::FAILURE : self::SUCCESS;

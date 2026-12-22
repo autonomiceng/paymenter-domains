@@ -201,6 +201,25 @@ same(0, $code, 'NameSilo purchase readiness with the installed TEST runtime: '.$
 $facts = json_decode($out, true, flags: JSON_THROW_ON_ERROR);
 same(['namesilo', $ote->account_fingerprint, ['net']], [$facts['registrar'], $facts['account_fingerprint'], array_column($facts['endings'], 'ending')],
     'Readiness names the same account and its sold ending');
+// A good read whose prices are still being saved passes while the sold prices are current. A failed read never does.
+$saved = (array) DB::table('domains_accounts')->where('server_id', $fresh->id)->first(['offer_work', 'offer_lease', 'offer_feed_succeeded_at', 'offer_feed_failure']);
+$at = app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->getTimestamp();
+$syncing = ['offer_work' => json_encode(['catalogue_generation' => \Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation::generation(), 'feed_due' => $at + 86400, 'pending' => ['{}', '{}']]),
+    'offer_lease' => 0, 'offer_feed_succeeded_at' => $at, 'offer_feed_failure' => null];
+$feedCheck = static function (array $values) use ($fresh, $syncing, $run, $check): array {
+    DB::table('domains_accounts')->where('server_id', $fresh->id)->update([...$syncing, ...$values]);
+    [$code, $out] = $run(TestReadiness::class, $check); $facts = json_decode($out, true, flags: JSON_THROW_ON_ERROR);
+    return [$code, $facts['feed']['state'], $facts['feed']['remaining'] ?? null, array_column($facts['checks'], 'status', 'check')['feed']];
+};
+same([0, 'queued', 2, 'ok'], $feedCheck([]), 'Readiness accepts a price sync waiting for its next turn and counts what is left');
+same([0, 'running', 2, 'ok'], $feedCheck(['offer_lease' => $at + 300]), 'Readiness accepts a running price sync');
+same([1, 'queued', 2, 'problem'], $feedCheck(['offer_feed_failure' => 'read_exception']), 'Readiness refuses a failed read');
+same([1, 'queued', 2, 'problem'], $feedCheck(['offer_feed_succeeded_at' => null]), 'Readiness refuses prices that were never read');
+$ages = DB::table('domains_prices')->where(['server_id' => $fresh->id, 'tld' => 'net'])->get(['id', 'observed_at', 'fresh_until']);
+DB::table('domains_prices')->whereIn('id', $ages->pluck('id'))->update(['observed_at' => gmdate('Y-m-d H:i:s', $at - 200 * 3600), 'fresh_until' => gmdate('Y-m-d H:i:s', $at - 3600)]);
+same([1, 'queued', 2, 'problem'], $feedCheck([]), 'Readiness refuses a price sync in progress once a sold price is out of date');
+foreach ($ages as $age) { DB::table('domains_prices')->where('id', $age->id)->update((array) $age); }
+DB::table('domains_accounts')->where('server_id', $fresh->id)->update($saved);
 
 // Selling the full catalogue turns TEST transfers back on and widens the ending NameSilo already sells, from registration
 // at one year to registration and transfer at every term, with no registrar reads. A rerun changes nothing, and an
