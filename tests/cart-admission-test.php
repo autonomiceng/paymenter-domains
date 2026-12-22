@@ -176,7 +176,9 @@ $cases['pricing']=static function()use($fixed):void{extract($fixed);$pin();
         same($beforeReads, $reads->calls, 'Other tabs reuse the same fresh price check');
     }
     // A new active offer revision refreshes evidence once even when the visible retail is unchanged.
+    // Only the transfer cost moves here: a read that repeats every price keeps the revision and the cart's check.
     $beforeReads = $reads->calls;
+    $rates[3] = new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\CatalogueRate('transfer',1,'5.10','synthetic',$now,$now->modify('+1 day'));
     fixtureObserveOfferEntry($fixturePorts,$fixtureClock,$binding,'com',$rates);
     Illuminate\Support\Once::flush(); $checkout->call('checkout',['contact'=>commerceOrderContact($user),'save_account'=>false]);
     same($ordersBefore+1,Order::count(),'A refreshed cart sells at the synced price');
