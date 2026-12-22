@@ -250,7 +250,7 @@ final class DomainManagement
             catch (\DomainException) { throw new TransferOutHeld(AccountMoneyHolds::CUSTOMER_UNAVAILABLE,AccountMoneyHolds::UNAVAILABLE,$owner); }
             if ($holds) {
                 $hold=collect($holds)->first(fn($row)=>$row['bill_invoice_id']!==null)??$holds[0];
-                throw new TransferOutHeld(AccountMoneyHolds::refusal($hold),'The account is on hold. Use Release hold in Billing.',$owner);
+                throw new TransferOutHeld(AccountMoneyHolds::refusal($hold),'The account is on hold. Use Release hold in Billing.',$owner,AccountMoneyHolds::refusalLinks($hold));
             }
         }
     }

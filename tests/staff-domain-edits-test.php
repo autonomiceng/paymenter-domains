@@ -122,7 +122,7 @@ $before=Operation::count();
 foreach([$user,$actor] as $who){
     foreach(['lock'=>['locked'=>false],'auth_code_email'=>[]] as $action=>$payload){
         try{$management->request($who,$d->id,$action,$payload,hash('sha256','dispute-'.$who->id.$action),$driver);expect(false,'Dispute must refuse '.$action);}
-        catch(DomainException $error){expect(str_contains($error->getMessage(),$who->id===$user->id?'Open a ticket':'Release hold'),'Refusal gives the actor a next step');}
+        catch(DomainException $error){expect(str_contains(strtolower($error->getMessage()),$who->id===$user->id?'open a ticket':'release hold'),'Refusal gives the actor a next step');}
     }
 }
 same($before,Operation::count(),'Held transfer-out requests queue nothing');
@@ -131,7 +131,7 @@ $finish($op);
 $managementPage=$owners->present($d->fresh());
 foreach(['lock','auth_code_email'] as $setting){
     same([],$managementPage->management[$setting]['actions'],'Held transfer-out control is unavailable: '.$setting);
-    expect(str_contains($managementPage->management[$setting]['transferHeld']['customer']??'','Open a ticket'),'Held control gives a next step, also just after an email: '.$setting);
+    expect(str_contains((string)($managementPage->management[$setting]['transferHeld']['customer']??''),'/invoices/'.$hold['invoice_id']),'Held control gives a next step, also just after an email: '.$setting);
 }
 expect(isset($managementPage->management['nameservers']['actions']['nameservers']),'Other management remains available');
 $view()->assertSee('Release hold in Billing');

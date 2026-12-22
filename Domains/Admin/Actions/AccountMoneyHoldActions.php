@@ -29,17 +29,28 @@ final class AccountMoneyHoldActions
             $action=$release?$release('release_money_hold_'.$key):null;
             $value=Value::state(State::NeedsReview,Reader::Staff,AccountMoneyHolds::cause($hold));
             $rows[]=$i>0?Row::make('Account hold',$value)->key('row-account-hold-'.$key)->actions(...array_filter([$action]))
-                :Row::notice('account-hold',$value->note('New orders, transfers out and domain payouts wait.'),$action)->target();
+                :Row::notice('account-hold',$value->note('This hold blocks new orders, domain transfers out and domain payouts.'),$action)->target();
             if($hold['bill_invoice_id']!==null){$rows[]=self::bill((int)$hold['bill_invoice_id'],$key);}
         }
         try { $held=$holds?StripeGateway::heldServices(User::findOrFail($customer)):[]; }
         catch (\Throwable) { $held=[];$rows[]=Row::make('Suspended',Value::state(State::CouldntRead,Reader::Staff,'Ask your site admin to check the payment extension.'))->key('row-hold-services'); }
-        foreach(Service::whereKey($held)->orderBy('id')->get() as $service){
+        foreach(Service::with(['product','properties'])->whereKey($held)->orderBy('id')->get() as $service){
             $url=ServiceResource::canEdit($service)?Facts::url(fn()=>ServiceResource::getUrl('edit',['record'=>$service])):null;
-            $rows[]=Row::make('Suspended',Value::fact(Fact::entered($service->label)))->key('row-hold-service-'.$service->id)
+            $rows[]=Row::make('Suspended',Value::fact(Fact::entered(self::hosting($service))))->key('row-hold-service-'.$service->id)
                 ->actions(Sheet::link('hold_service_'.$service->id,'Open service',$url));
         }
         return $rows;
+    }
+    /** "Gold Web Hosting (example.com)", or the service's own label when it has no domain. */
+    private static function hosting(Service $service): string
+    {
+        $domain=trim((string)$service->properties->firstWhere('key','domain')?->value);
+        return $domain===''?$service->label:$service->product->name.' ('.$domain.')';
+    }
+    private static function releaseNote(int $customer,array $hold): string
+    {
+        try { $bill=AccountMoneyHolds::suspensionBill(User::findOrFail($customer),$hold); } catch (\Throwable) { $bill=null; }
+        return 'Releasing the hold doesn’t settle a dispute or pay an invoice.'.($bill===null?'':' Hosting is suspended until '.AccountMoneyHolds::invoiceName($bill).' is paid.');
     }
     /** The bill for a lost payment, under its hold: its state and a link, as the customer's invoice names it. */
     private static function bill(int $id,string $key): Row
@@ -61,7 +72,7 @@ final class AccountMoneyHoldActions
         return array_map(function($hold)use($customer): Action {
             $key=AccountMoneyHolds::key($hold['dispute']);
             return Action::make('release_money_hold_'.$key)->label('Release hold')->requiresConfirmation()->modalHeading('Release hold')
-                ->modalSubmitActionLabel('Release hold')->modalDescription('The dispute and any unpaid bill remain.')
+                ->modalSubmitActionLabel('Release hold')->modalDescription(fn()=>self::releaseNote($customer,$hold))
                 ->action(function()use($customer,$key):void {
                     try{AccountMoneyHolds::release(Auth::user(),$customer,$key);Notification::make()->success()->title('Hold released')->send();}
                     catch(\Throwable){Notification::make()->danger()->title("Couldn't release hold")->body('Reload the page and try again.')->send();}
