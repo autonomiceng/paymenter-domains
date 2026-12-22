@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 /** Read-only recovery policy. It grants no financial or registrar-write authority. */
 final class HoldingReadRetry
 {
-    public const TRANSIENT=['read_failed','read_deadline'];
+    public const TRANSIENT=['read_failed','read_deadline','storage_unavailable'];
     public const RECOVERABLE=[...self::TRANSIENT,'configuration_unverified'];
     public const LIMIT=5;
     // Discovery admits 25 holdings and the runtime claims one per account each minute. Allow that batch to drain.
@@ -31,7 +31,7 @@ final class HoldingReadRetry
         if(!ObservationRecords::held($d)){return false;}
         $hold=$d->observation['record_hold'];
         return in_array($hold['reason']??null,['records_unavailable','glue_unavailable'],true)
-            && in_array($hold['code']??null,[null,'read_failed','read_deadline','read_exception','read_no_evidence'],true);
+            && in_array($hold['code']??null,[null,'read_failed','read_deadline','read_exception','read_no_evidence','storage_unavailable'],true);
     }
     /** A core success can still contain a partial family; use the same retry policy for scheduled and manual reads. */
     public static function result(Domain $d,string $code): string
@@ -110,7 +110,7 @@ final class HoldingReadRetry
     /** Why the current work failed or stopped, by its safe code. */
     public static function cause(?string $code): ?string
     {
-        return match($code){'read_failed'=>'The registrar read failed.','read_deadline'=>'The registrar read timed out.',
+        return match($code){'read_failed','storage_unavailable'=>'The registrar read failed.','read_deadline'=>'The registrar read timed out.',
             'configuration_unverified'=>'The registrar account configuration is not verified.',
             'binding_mismatch','read_identity_changed'=>'The registrar account or domain identity changed.',
             'encryption_unavailable'=>'Saved registrar data could not be decrypted.',

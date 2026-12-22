@@ -63,6 +63,20 @@ $q=HoldingObservationWork::current($d->fresh());$job=(clone $q)->sole();same(60,
 same('idle',$worker->turn($queue,$guard),'No retry before due time');
 $clock->instant=$clock->now()->modify('+60 seconds');same('refreshed',$worker->turn($queue,$guard),'Transient recovery needs no staff action');
 expect(!ObservationRecords::held($d->fresh()),'Successful full-family retry clears stale failure hold');
+// Our own database error stops nothing: the lookup or the records read again on the same schedule.
+$locked=static fn()=>throw new \Illuminate\Database\QueryException('sqlite','select 1',[],new PDOException('Synthetic lock timeout.'));
+$lockedBudget=new class($locked) implements \Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter {
+    public function __construct(private Closure $fail) {}
+    public function acquire($binding,$origin):string { return ($this->fail)(); }
+    public function release($binding,$origin,string $token):void {}
+};
+foreach (['storage_unavailable'=>new DomainObservation($readBindings,$clock,$lockedBudget,$ports),
+    'read_failed'=>new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),$ports,observationReader:$locked)] as $code=>$observer) {
+    $q->update(['due_at'=>0]);
+    same($code,(new HoldingObservationWork($observer,$clock))->turn($queue,$guard),'A database error is kept as '.$code);
+    same([false,60],[HoldingObservationWork::stopped($d->fresh()),(clone $q)->value('due_at')-$clock->now()->getTimestamp()],'A database error reads again after a minute');
+    $clock->instant=$clock->now()->modify('+60 seconds');same('refreshed',$worker->turn($queue,$guard),'The next read recovers without staff');
+}
 // A family failure is also retried, even though the primary domain facts succeeded.
 $q->update(['due_at'=>0]);$clock->instant=$clock->now()->modify('+61 seconds');$state->fault='GetDomainSRVHosts';
 // Staff read how long reads have failed: the streak's first failure and its real count, apart from the scheduler's capped tries.
