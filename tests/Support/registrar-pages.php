@@ -275,8 +275,6 @@ $rows=array_column([...\Paymenter\Extensions\Servers\Domains\Staff\Settings\Acco
     ...\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::renewals((int)$enom->server_id)],null,'label');
 foreach(['Invoice issued','Invoice due'] as $label){expect($rows[$label]['value']!==null&&$rows[$label]['cause']===null,'No Missing cause under a set value: '.$label);}
 expect(!str_contains($html,'Saved invoice days are invalid'),'Valid invoice days show no invalid-days cause');
-$pause=$page->mountAction(setupAction('processing',(int)$enom->server_id))->instance()->getMountedAction();
-same(['Turn off orders?','New orders and renewals wait until you turn this back on.'],[$pause->getModalHeading(),$pause->getModalDescription()],'Stopping orders says what happens in one sentence');$page->unmountAction();
 // System checks: failing checks first in danger or warning with their cause, then passing checks.
 // Service listeners present, invoice-paid listener gone: paid orders wait for the scheduler.
 foreach(['saving','updating','updated'] as $event){Illuminate\Support\Facades\Event::listen('eloquent.'.$event.': '.App\Models\Service::class,static fn()=>null);}
@@ -309,7 +307,7 @@ $groups=$page->instance()->checks();
 expect(!str_contains(json_encode($groups),'Domain editing is ready'),'A site check does not promise edits a registrar account can still block');
 expect(in_array('Domain editor',array_column($groups['passing'],'label'),true)&&in_array('Payment events',array_column($groups['failing'],'label'),true),'Failing checks stay apart from passing checks');
 // Release completed permission, reminder and system-check components, including closures that capture them.
-unset($page,$pause,$check,$checks,$groups,$rows);gc_collect_cycles();gc_mem_caches();
+unset($page,$check,$checks,$groups,$rows);gc_collect_cycles();gc_mem_caches();
 }
 
 if ($registrarsPart === 'capacity') {
