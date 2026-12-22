@@ -31,18 +31,17 @@ trait ManagementRequests
             $blocked = $this->unresolved($l);
             if ($blocked !== null) { $refused = (int)$blocked->id; }
             return array_values(array_filter($actions,function($action)use($l,$actor,$driver,$blocked,&$refused,&$transferHeld):bool {
-                if (($blocked !== null && $this->unresolved($l, action:$action) !== null)
-                    || ($action === 'auth_code_email' && $this->emailCooling($l))) { return false; }
+                if ($blocked !== null && $this->unresolved($l, action:$action) !== null) { return false; }
                 try { $this->authority($l,(int)$actor->id,$action,$driver,advisory:true); }
                 catch (TransferOutHeld $hold) { $transferHeld[$action]=['customer'=>$hold->customer,'staff'=>$hold->staff]; $refused??=$hold->getMessage(); return false; }
                 // Orders off holds every action, so it is the reason over another action's own refusal; a request in the way stays first.
                 catch (\Throwable $refusal) { if(!is_int($refused)&&$refusal instanceof RuntimeIneligible&&$refusal->reason===RuntimeReason::ProcessingOff){$refused=$refusal->getMessage();} $refused??=$refusal->getMessage(); return false; }
-                return true;
+                return $action !== 'auth_code_email' || !$this->emailCooling($l);
             }));
         } catch (\Exception) { return []; }
     }
     private function emailCooling(array $l): bool
-    { return $l['operations']->contains(fn($op)=>$op->action==='auth_code_email'&&(in_array($op->state,['queued','succeeded','uncertain'],true)||Operations::worker($op)!==null)&&$op->created_at->toDateTimeImmutable()>$this->clock->now()->modify('-10 minutes')); }
+    { return $l['operations']->contains(fn($op)=>$op->action==='auth_code_email'&&(in_array($op->state,['queued','succeeded','uncertain'],true)||Operations::worker($op)!==null)&&ManagementProgress::emailAgain($op)>$this->clock->now()); }
     public function request(User $actor, int $id, string $action, #[\SensitiveParameter] array $payload, string $nonce,
         ManagementProtocol $driver, string $reason = 'owner_request', ?string $correction = null, ?array $recordIdentity = null, ?string $contactsDigest = null): Operation
     {

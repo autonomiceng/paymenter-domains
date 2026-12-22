@@ -21,4 +21,16 @@ same(null,OwnedDomains::transferOutFrom(null,$now),'A domain we did not register
 same('2026-10-18T12:00:00+00:00',$registration->fresh()->completed_at?->format(DATE_ATOM),'Fixture: the registration completed at the fixture clock');
 $page=$owners->present($d->fresh());
 same([true,true],[isset($page->management['lock']),isset($page->management['auth_code_email'])],'Transfer lock and auth-code email actions remain available');
+// After an emailed code the row says when it can be emailed again, then offers it again.
+$email=$submit($d->fresh(),$driver,'auth_code_email');
+same('succeeded',$management->run($email->id,$driver)->state,'Fixture: the registrar accepted the email');
+$again=$email->fresh()->created_at->toDateTimeImmutable()->modify('+10 minutes');
+app('view')->share('keys',array_fill_keys(\Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController::ACTIONS,str_repeat('a',64)));
+app('view')->share('errors',new Illuminate\Support\ViewErrorBag);
+$row=static fn()=>[storefrontDom(view('domains::management.owner-management',['domain'=>$owners->present($d->fresh()),'caps'=>['auth_code_email']])->render()),'//li[@id="auth_code_email"]'];
+[$dom,$at]=$row();
+same($again->getTimestamp(),strtotime($dom->query($at.'//time')->item(0)?->getAttribute('datetime')??''),'The row gives the time of the next email in the viewer\'s zone');
+Carbon\Carbon::setTestNow($again->modify('+1 second'));Carbon\CarbonImmutable::setTestNow($again->modify('+1 second'));
+[$dom,$at]=$row();
+same(0,$dom->query($at.'//time')->length,'The time leaves once the wait is over');
 $nativeSuccessful=true;echo "Transfer-out window passed.\n";

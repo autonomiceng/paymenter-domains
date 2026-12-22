@@ -636,11 +636,11 @@ final class SettingsActions
             $id==='renewals'=>[...$billing,'scheduled'=>!self::switchOn($id,$server),'manual'=>!self::switchOn($id,$server),'confirmed'=>true],
             in_array($id,self::SWITCHES,true)=>['accept'=>!self::switchOn($id,$server),...(str_starts_with($id,'test_')?['verified'=>true]:[])],default=>[]};
     }
-    /** The one sentence on a switch that spends money or stops sales. */
+    /** What a switch that spends money or stops sales does. */
     private static function switchWarning(string $id,int $server): string
     {
         $on=self::switchOn($id,$server);
-        return match($id){'late_renewal'=>$on?'Late renewal pauses until you turn this back on; unsent paid renewals return their payment at the deadline.':'Expired domains can renew for one year after fresh registrar checks.', 'processing'=>$on?'New orders and renewals wait until you turn this back on.':'New orders and renewals start going to the registrar.',
+        return match($id){'late_renewal'=>$on?'Late renewal pauses until you turn this back on; unsent paid renewals return their payment at the deadline.':'Expired domains can renew for one year after fresh registrar checks.', 'processing'=>$on?'This account’s TLDs go off sale, and orders and renewals wait until you turn this back on. Some TLDs can take up to an hour to return.':'New orders and renewals start going to the registrar.',
             'test_transfer','live_transfer'=>$on?'New transfers stop. Transfers already sent keep going.':'Customers can order transfers. Paid transfers go to the registrar, which takes the cost from this account’s balance.',
             'dns_tools'=>$on?'DNS records and DNSSEC changes stop on this account.':'DNS records and DNSSEC changes are allowed when management is on.',
             'test_management','live_management'=>$on?'Customers can’t change DNS records, nameservers or contacts on this account’s domains until you turn this back on. Changes already sent keep going.':'Customers can change DNS records, nameservers and contacts. Their changes go to the registrar.',

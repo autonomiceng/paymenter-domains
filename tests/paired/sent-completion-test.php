@@ -37,7 +37,7 @@ foreach ($orders as $mode => $op) {
         HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',0,86400,'enom_registration_v1'));
         $clock->instant = $clock->now()->modify('+361 seconds'); $observation->name = $op->domain->domain;
     }
-    $dispute = 'du_fixture'.$bill->id; $disputes[$dispute] = ['id'=>$dispute,'payment_intent'=>$id,'amount'=>100,'currency'=>'usd','status'=>'lost'];
+    $dispute = 'du_fixture'.$bill->id; $disputes[$dispute] = ['id'=>$dispute,'payment_intent'=>$id,'amount'=>100,'currency'=>'usd','status'=>'lost','balance_transactions'=>[['amount'=>-100,'fee'=>0,'currency'=>'usd']]];
     $deliver('charge.dispute.closed', $disputes[$dispute]);
     same($total-100, (int) round($bill->transactions()->sum('amount')*100), 'AE posts native signed bank loss');
     if ($mode === 'unsent') {

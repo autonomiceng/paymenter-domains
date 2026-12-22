@@ -30,6 +30,11 @@ foreach ([0,1] as $i) {
     $d->update(['observation'=>['corrections'=>[['section'=>'contacts','state'=>'readback_confirmed_awaiting_review','profile_id'=>'PRIVATE','operation_key'=>$op->operation_key],['section'=>'nameservers','state'=>'closed']]]]);
     $html=$controller->show($request($user),$d->id)->render();
     same([['label'=>'Contacts','state'=>'Under review','date'=>$op->fresh()->updated_at->toIso8601String()],['label'=>'Nameservers','state'=>'Under review','date'=>null]],$owners->present($d->fresh())->progress,'Correction readback never closes original');expect(str_contains($html,'Under review')&&!str_contains($html,'Completed'),'Correction rows render open');expect(!str_contains($html,'PRIVATE'),'No correction evidence leakage');
+    // A paid registration still running may differ on nameservers; that is not a change the customer made.
+    Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$op->id)->update(['action'=>'register']);
+    $running=$d->fresh();$running->observation=['corrections'=>[['section'=>'nameservers','state'=>'unresolved','original_key'=>$op->operation_key]]];
+    same([],$owners->present($running)->progress,'A running registration adds no nameserver change to History');
+    Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$op->id)->update(['action'=>'transfer']);
     $op->update(['state'=>'held','safe_code'=>'contact_details_required']);
     expect(str_contains($controller->setup($request($user),$d->id)->render(),'Save details and continue'),'Held contact recovery affordance');
     same(1,storefrontDom($controller->setup($request($user),$d->id)->render())->query('//input[@name="contact[address1]"]')->length,'Inline recovery includes the shared address field');

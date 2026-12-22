@@ -18,7 +18,7 @@ final readonly class OwnedTransferController
         $names = array_keys($endings);
         $raw = $request->query('name');
         $raw = is_string($raw) ? substr($raw, 0, 300) : '';
-        $parsed = $raw === '' ? ['sld' => null, 'ending' => null, 'error' => null] : StorefrontController::parseName($raw, $names);
+        $parsed = $raw === '' ? ['sld' => null, 'ending' => null, 'error' => null] : StorefrontController::parseName($raw);
         $chosen = $request->query('tld');
         $chosen = is_string($chosen) ? strtolower(trim($chosen)) : '';
         $requested = $parsed['ending'] ?? $chosen;

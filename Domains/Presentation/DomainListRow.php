@@ -15,6 +15,7 @@ final class DomainListRow
     public static function afterTransfer(): array
     { return ['missing' => false, 'tone' => null, 'value' => self::AFTER_TRANSFER, 'note' => null, 'support' => false]; }
     /** Expires while an order is open. Unpaid orders have no expiry yet. Null when the order doesn't decide it.
+     * calm: a paid order has no date to read yet, so its row never says the read failed.
      * $funding false: the page notice already says Complimentary, so the cause doesn't say it again. */
     public static function orderExpires(array $order, ?string $support, bool $funding = true): ?array
     {
@@ -24,7 +25,7 @@ final class DomainListRow
         $basis = ($order['complimentary'] ?? false) ? ($funding ? 'Complimentary. ' : '') : 'Paid. ';
         return match ($order['state'] ?? null) {
             'unpaid' => ['missing' => false, 'tone' => null, 'note' => null],
-            'paid' => $word === 'transfer' && (($order['next'] ?? null) === 'awaiting_code' || !isset($order['next']) && !$complimentary) ? self::afterTransfer() : ['missing' => true, ...match ($order['next'] ?? null) {
+            'paid' => $word === 'transfer' && (($order['next'] ?? null) === 'awaiting_code' || !isset($order['next']) && !$complimentary) ? self::afterTransfer() : ['missing' => true, 'calm' => true, ...match ($order['next'] ?? null) {
                 'awaiting_code' => ['cause' => Missing::fills(self::WAITS[$word]), 'fix' => null],
                 'setup_required' => ['cause' => $basis.'Finish setup to start the '.$word.'.', 'fix' => null],
                 'setup_optional' => ['cause' => $basis.'We’re starting the '.$word.'. You can choose nameservers before it’s sent.', 'fix' => null],
@@ -63,7 +64,7 @@ final class DomainListRow
             default => null,
         };
         return [...$cells, 'expiresText' => $expires['value'] ?? null, 'invoice' => $invoice,
-            'expires' => match (true) { $expires['missing'] => CustomerValues::unread($expires['cause']), isset($expires['value']) || $day === null => null, default => Value::fact($day, $expires['note']) },
+            'expires' => match (true) { $expires['missing'] => CustomerValues::unread($expires['cause'], $expires['calm'] ?? false), isset($expires['value']) || $day === null => null, default => Value::fact($day, $expires['note']) },
             'fix' => $expires['missing'] ? ($expires['fix'] ?? null) : null,
             'renew' => $renewal['value'] === '' ? null : Value::plain($renewal['value'] === 'Off' ? Plain::Off : Plain::On, $invoice === null && $renewal['note'] && !($renewal['at'] ?? null) ? $renewal['note'] : null),
             'invoiceFix' => $invoice && $renewal['invoiceMissing'] && ($renewal['invoiceFix']['url'] ?? null) ? $renewal['invoiceFix'] : null,

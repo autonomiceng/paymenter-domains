@@ -10,7 +10,7 @@ use App\Classes\Cart;
 use Paymenter\Extensions\Servers\Domains\Presentation\TermChoice;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
-use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Paymenter\Extensions\Servers\Domains\Models\{Domain, Tld};
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings;
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\PolicyEndings;
@@ -50,7 +50,7 @@ final class StorefrontController extends Controller
         $raw = $this->string($request->query('name'), 300); $chosen = $this->string($request->query('tld'), 190);
         $first = SuggestedEndings::first($names);
         $preferred = in_array($chosen, $names, true) ? $chosen : $first;
-        $parsed = $raw === '' ? ['sld' => null, 'ending' => null, 'error' => null] : self::parseName($raw, $names);
+        $parsed = $raw === '' ? ['sld' => null, 'ending' => null, 'error' => null] : self::parseName($raw);
         $replace = $this->replacement($request->query('replace'));
         $term = TermSupport::parse($request->query('term'));
         $notice = null;
@@ -257,13 +257,14 @@ final class StorefrontController extends Controller
         return in_array('com', $names, true) ? 'com' : ($names[0] ?? null);
     }
 
-    public static function parseName(string $raw, array $offered = []): array
+    public static function parseName(string $raw): array
     {
         $value = strtolower(trim($raw));
         $value = preg_replace('#\A[a-z][a-z0-9+.-]*://#', '', $value);
         $value = preg_replace('#[/?\#].*\z#s', '', $value);
         $value = rtrim($value, '.');
-        if (str_starts_with($value, 'www.') && str_contains($host = substr($value, 4), '.') && !in_array($host, $offered, true)) {
+        // A typed www. goes, unless the rest is an ending the store knows, on sale or not: www.com is a name.
+        if (str_starts_with($value, 'www.') && !Tld::where('tld', $host = substr($value, 4))->exists()) {
             $value = $host;
         }
         if ($value === '') {

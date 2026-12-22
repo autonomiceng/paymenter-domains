@@ -24,7 +24,9 @@ final class RunOperation implements ShouldQueue,ShouldBeUnique
         $revision = $this->revision ?? null;
         return 'domains-operation-'.$this->operationId.($revision === null ? '' : '-'.$revision);
     }
-    public int $tries=1;
+    /** A worker killed mid-job leaves its reservation; the second attempt starts from the current records. An error still fails at once. */
+    public int $tries=2;
+    public int $maxExceptions=1;
     public int $timeout=self::EXECUTION_SECONDS;
     public bool $failOnTimeout=true;
     public function __construct(public readonly int $operationId, public readonly ?int $revision = null) {}

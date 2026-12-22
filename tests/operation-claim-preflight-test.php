@@ -13,7 +13,7 @@ foreach (['capability', 'premium', 'short', 'old'] as $change) {
         if ($change === 'capability') { $preflight->supported = false; } elseif ($change === 'premium') { $preflight->premium = null; } elseif ($change === 'short') { $preflight->freshSeconds = 24; } else { $preflight->ageSeconds = 1; }
         $assertNoSend($op); $preflight->supported = true; $preflight->premium = false; $preflight->freshSeconds = 120; $preflight->ageSeconds = 0;
         if ($change !== 'old') { return; }
-        $job = new RunOperation($op->id); same(1, $job->tries, 'One queue attempt'); same(300, $job->timeout, 'Ten bounded requests and worker margin');
+        $job = new RunOperation($op->id); same([2, 1], [$job->tries, $job->maxExceptions], 'A second attempt only after a killed worker'); same(300, $job->timeout, 'Ten bounded requests and worker margin');
         same($op->id, unserialize(serialize($job))->operationId, 'Readonly job identifier survives queue serialization');
         same(360, RunOperation::LEASE_SECONDS, 'Lease outlives worker by cleanup margin'); expect($job->failOnTimeout, 'Worker timeout fails job');
         commerceReject(fn () => DB::transaction(fn () => $engine->execute($op->id)));

@@ -62,7 +62,8 @@ require __DIR__.'/mariadb-commerce.php';
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class,new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock));
 // The base revision reaches its first defect instead of a missing class.
 NativeIntentSchema::install();
-DB::statement('SET SESSION innodb_lock_wait_timeout=1');
+// Only the timeout and busy cases expect a lock wait to run out. Elsewhere the holder's rollback may be slow on a loaded host.
+$patience=static fn(int $seconds)=>DB::statement('SET SESSION innodb_lock_wait_timeout='.$seconds);$patience(20);
 $refunds=new Refunds($clock);app()->instance(Refunds::class,$refunds);
 // This database already has customers from other scenarios, some deleted.
 $person=static fn():App\Models\User=>App\Models\User::create(['first_name'=>'Test','last_name'=>'Refund','email'=>'refund-'.((int)App\Models\User::max('id')+1).'@example.com','password'=>'test-password']);
@@ -135,9 +136,10 @@ foreach($cases as $case=>$rounds){
     if($case==='busy'){
         // The lock wait comes before any anchor check, so a held order's anchor is enough.
         $signal('busy-ready');$wait('busy-locked-1');$before=$state($op);$d=Domain::findOrFail($op->domain_id);
+        $patience(1);
         try{app(RenewalAuthority::class)->capture(new RenewalRequest((int)$d->id,max(1,(int)$d->authority_generation),max(1,(int)$d->confirmed_revision),'2030-01-01',null));$thrown=null;}
         catch(Throwable $error){$thrown=$error;}
-        $signal('busy-done');
+        $patience(20);$signal('busy-done');
         same([\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalBusy::class,1205],[$thrown===null?null:$thrown::class,(int)($thrown?->getPrevious()?->errorInfo[1]??0)],'busy: a lock wait timeout in the authority read is the named retryable error');
         same($before,$state($op),'busy: nothing changed');
         $proofs[]=$case;continue;
@@ -155,7 +157,8 @@ foreach($cases as $case=>$rounds){
         $proofs[]=$case;continue;
     }
     $armed=['case'=>$case,'rounds'=>$rounds,'op'=>$op];$attempts=0;$snapshot=null;$signal($case.'-ready');
-    $result=$refunds->refundHeld($staff,$op->id,'customer_cancelled');$armed=null;
+    if($case==='timeout'){$patience(1);}
+    $result=$refunds->refundHeld($staff,$op->id,'customer_cancelled');$armed=null;$patience(20);
     $repairs=DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','refund_repair')->count();
     if(str_ends_with($case,'retry')){
         same(2,$attempts,'retry: one deadlock is retried once');

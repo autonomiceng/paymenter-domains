@@ -263,7 +263,7 @@ final readonly class OwnedDomains
             }
         }
         foreach (array_slice($obs['corrections']??[],0,100) as $row) {
-            if(($row['section']??null)==='nameservers' && $op?->action==='register' && $op->state==='succeeded' && ($row['original_key']??null)===$op->operation_key){continue;}
+            if(($row['section']??null)==='nameservers' && $op?->action==='register' && ($row['original_key']??null)===$op->operation_key){continue;}
             $label=['contacts'=>'Contacts','nameservers'=>'Nameservers','privacy'=>'WHOIS privacy','auto_renew'=>'Auto-renew'][$row['section']??'']??null;
             if ($label) { $progress[]=['label'=>$label,'state'=>'Under review','date'=>$entries->firstWhere('operation_key',$row['operation_key']??null)?->updated_at?->toIso8601String()]; }
         }
@@ -384,6 +384,8 @@ final readonly class OwnedDomains
         $test=Account::where('server_id',$d->server_id)->value('environment')==='test';
         // Auto Pay is one account setting on the native Payment methods page.
         if ($service) { $actions['autoPay']=route('account.payment-methods'); }
+        // A cancellation at term end can be undone where it was asked for: the service page. An imported stop has to stay.
+        if ($service?->status==='active' && RenewalStop::offReason($renewalState)==='cancellation' && !RenewalStop::blocksRenewal($renewalState)) { $actions['keep']=route('services.show',$service); }
         try { $dnsCorrection=RegistrationDns::pending($op,$d); } catch (\Throwable) { $dnsCorrection=false; }
         if($d->price_mode==='complimentary'){$price=ComplimentaryAccounts::LABEL;}
         $page=new OwnedDomain($d->domain,$pill['label'],$pill['tone'],$d->provider_expires_at?->format('Y-m-d'),$renewal,$price,

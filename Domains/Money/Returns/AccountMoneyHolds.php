@@ -32,9 +32,9 @@ final class AccountMoneyHolds
         return $rows;
     }
 
-    public static function open(User $owner): array
+    public static function open(User $owner,?array $disputes=null): array
     {
-        $rows=array_filter(self::disputes($owner),fn($row)=>in_array($row['state'],['open','lost'],true));
+        $rows=array_filter($disputes??self::disputes($owner),fn($row)=>in_array($row['state'],['open','lost'],true));
         if(!$rows){return [];}
         $keys=$owner->properties()->whereIn('key',array_map(fn($row)=>self::PREFIX.self::key($row['dispute']),$rows))->pluck('key')->all();
         return array_values(array_filter($rows,fn($row)=>!in_array(self::PREFIX.self::key($row['dispute']),$keys,true)));

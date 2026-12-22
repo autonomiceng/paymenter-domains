@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Identity;
 use App\Admin\Resources\InvoiceResource\Pages\EditInvoice;
+use App\Admin\Resources\OrderResource\Pages\CreateOrder;
 use App\Admin\Resources\ProductResource\Pages\EditProduct;
 use App\Admin\Resources\InvoiceResource\RelationManagers\TransactionsRelationManager;
 use App\Admin\Resources\ServiceResource\Pages\EditService;
@@ -48,6 +49,13 @@ final class NativeServiceRefusal
         Notification::make()->danger()->title($title)->body($message)->send();
         if($operation==='delete'){throw (new Cancel)->rollBackDatabaseTransaction();}
         throw new Halt;
+    }
+    /** The new order page says why the order was refused; other writers keep the exception. */
+    public static function notifyOrder(string $message): void
+    {
+        if(self::missing()!==null||!Livewire::current() instanceof CreateOrder){return;}
+        Notification::make()->danger()->title('Order could not be created')->body($message)->send();
+        throw (new Halt)->rollBackDatabaseTransaction();
     }
     /** The product editor says why a domain price did not save; other writers keep the exception. */
     public static function notifyCataloguePrice(string $message): void

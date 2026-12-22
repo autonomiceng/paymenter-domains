@@ -20,7 +20,10 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits;
 class LostHoldGateway extends MoneyReceiptGateway {
     public static array $accountRows=[];
+    public static array $heldServices=[];
     public function accountDisputes(User $user):array {return self::$accountRows[(int)$user->id]??[];}
+    public static bool $hostingUnread=false;
+    public function heldServiceIds(User $user):array {if(self::$hostingUnread){throw new RuntimeException('Synthetic hosting read failure');}return self::$heldServices[(int)$user->id]??[];}
 }
 class_alias(LostHoldGateway::class,'Paymenter\Extensions\Gateways\AeStripe\AeStripe');
 $op=$new('dispute-hold-placeholder.com');
@@ -71,6 +74,18 @@ $named=fn(Invoice $i)=>AccountMoneyHolds::invoiceName((int)$i->id);
 expect(str_contains($notice,'Payment on '.$named($original).' was lost to a bank dispute.')&&!str_contains($notice,$named($otherBill)),'The owner page hold names the lost payment once');
 expect($billRow!==null&&str_contains($billRow,'Unpaid')&&str_contains($billRow,$named($otherBill)),'The owner page hold names the bill with its state');
 expect(array_filter($links,fn($h)=>str_contains($h,'/invoices/'.$otherBill->id))!==[],'The owner page hold links the bill');
+// The box names the hosting this hold suspends, and only that hosting, with a link staff can follow.
+$plan=commerceHosting();[$heldPlan,$running]=array_map(fn()=>App\Models\Service::create(['user_id'=>$other->id,'product_id'=>$plan->id,'plan_id'=>$plan->plans()->sole()->id,'status'=>'suspended','quantity'=>1,'price'=>'5.00','currency_code'=>'USD']),[1,2]);
+LostHoldGateway::$heldServices[$other->id]=[(int)$heldPlan->id];
+$staff->role->update(['permissions'=>[...$staff->role->permissions,'admin.services.viewAny','admin.services.update']]);
+$suspended=function($actor)use($customerPage,$other):array {$dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="utf-8"?>'.$customerPage($actor,$other->id));$x=new DOMXPath($dom);
+    return array_map(fn($r)=>[trim((string)$x->query('.//*[contains(@class,"domains-panel-row-v")]',$r)->item(0)?->textContent),$x->query('.//a[@href]',$r)->length],
+        iterator_to_array($x->query('//*[@data-domains-row and contains(@id,"row-hold-service-")]')));};
+same([[$heldPlan->label,1]],$suspended($staff->fresh()),'The hold names each hosting plan it suspends and links it');
+$noServices=staffUser(['admin.domains.view','admin.users.viewAny','admin.users.view','admin.users.update']);
+same([[$heldPlan->label,0]],$suspended($noServices),'Staff who cannot edit services read the name without a link');
+LostHoldGateway::$hostingUnread=true;[$notice,$billRow]=$box($customerPage($staff->fresh(),$other->id),$row['dispute']);
+expect($notice!==''&&$billRow!==null,'An unreadable hosting list hides neither the hold nor its bill');LostHoldGateway::$hostingUnread=false;
 LostHoldGateway::$accountRows[$user->id]=[[...$row,'dispute'=>'stripe:dispute:synthetic_domain']];
 [$notice,$billRow,$links]=$box(Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$op->domain_id])->assertSuccessful()->html(),'stripe:dispute:synthetic_domain');
 expect(str_contains($notice,'Payment on '.$named($invoice).' was lost to a bank dispute.')&&$billRow!==null&&str_contains($billRow,'billed again on '.$named($bill))
@@ -83,6 +98,25 @@ $line=Livewire\Livewire::actingAs($staff)->test(CustomerAccountHold::class,['cus
 $line->callAction('release_money_hold_'.$key)->assertHasNoActionErrors();
 expect(!InvoiceMoney::ownerHeld((int)$other->id),'Release on the owner page works without a domain');
 same(null,$holdEntry($customerPage($staff,$other->id)),'Released hold no longer appears on the owner page');
+// Staff create an order from the admin page. Their own cart has no part in it; the customer's hold still refuses it, with its reason.
+$creator=staffUser(['admin.domains.view','admin.orders.viewAny','admin.orders.view','admin.orders.create']);
+$ownCart=commerceCart($creator);
+$create=function(App\Models\Product $item)use($creator,$ownCart,$other):array {
+    Illuminate\Support\Once::flush();fixtureNotifications();$orders=App\Models\Order::count();
+    Livewire\Livewire::actingAs($creator)->withCookies(['cart'=>$ownCart->ulid])->test(App\Admin\Resources\OrderResource\Pages\CreateOrder::class)
+        ->fillForm(['user_id'=>$other->id,'currency_code'=>'USD','services'=>[['user_id'=>$other->id,'currency_code'=>'USD','product_id'=>$item->id,'plan_id'=>$item->plans()->firstOrFail()->id,'quantity'=>1,'price'=>'5.00']]])
+        ->call('create')->assertHasNoFormErrors();
+    return [App\Models\Order::count()-$orders,collect(fixtureNotifications())->where('status','danger')->pluck('body')->implode(' ')];
+};
+same([1,''],$create($plan),'Staff create an order with an empty cart');
+commerceAdd($ownCart,$product,'staff-own-cart-placeholder.com');
+same([1,''],$create($plan),'Staff create an order while their own cart holds a domain');
+[$created,$reason]=$create($product);
+expect($created===0&&$reason!=='','A domain product in a staff order is refused with a reason');
+LostHoldGateway::$accountRows[$other->id]=[[...$row,'dispute'=>'stripe:dispute:synthetic_staff_order','invoice_id'=>(int)$original->id]];
+[$created,$reason]=$create($plan);
+expect($created===0&&str_contains($reason,$named($original)),'An account hold refuses the staff order and names the payment');
+LostHoldGateway::$accountRows[$other->id]=[];
 // A released dispute does not establish payment history or approve a new paid order.
 $newOrder=$new('new-account-review-placeholder.com');
 $limit=Setting::create(['key'=>'domains_new_account_limits','type'=>'string','value'=>json_encode(['age_days'=>60,'limit_minor'=>100])]);

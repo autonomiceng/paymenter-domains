@@ -108,10 +108,10 @@
 @if (($recordFamilies ?? null) && !$readHeld)@include('domains::management.record-read-note', ['recordFamilies' => $recordFamilies])@endif
 @if ($shownReads[1])<p class="domains-hint" data-read-time>Checked @include('domains::partials.moment', ['at' => $readAt, 'dateOnly' => true, 'suffix' => '.'])</p>@endif
 @endif
-</x-slot:head>
 @if ($title === 'Ownership and transfer' && ($transferHeld = collect($domain->management)->first(fn($section) => isset($section['transferHeld']))))
 <p id="transfer-hold" class="domains-hint">{{ $transferHeld['transferHeld']['customer'] }}</p>
 @endif
+</x-slot:head>
 @if ($title === 'Ownership and transfer' && $authCode)
 <x-domains::customer.rows>
 <x-domains::customer.row label="Auth code">

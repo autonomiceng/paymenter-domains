@@ -49,7 +49,7 @@ final class HoldingDeparture
             $ids=self::invoiceIds($l);
             $money=InvoiceMoney::projectBatch(Invoice::whereIn('id',$ids)->orderBy('id')->get(),
                 InvoiceTransaction::with('gateway')->whereIn('invoice_id',$ids)->orderBy('id')->get(),InvoiceMoney::peers($ids));
-            $a=self::assess($l,fn(int $id)=>$money[$id]??null,$now,AccountMoneyHolds::open($l['user']));
+            $a=self::assess($l,fn(int $id)=>$money[$id]??null,$now);
             // The account credit each credited invoice would return: its free pool, as confirmation counts it.
             $amounts=[];
             foreach($a['credit'] as $op){$amounts[(int)$op->invoice_id]??=InvoiceMoney::held($money[(int)$op->invoice_id]);}
@@ -80,7 +80,7 @@ final class HoldingDeparture
                 if(array_key_exists($id,$records)){return $records[$id];}
                 try{return $records[$id]=InvoiceMoney::load($l,$id);}catch(\DomainException $e){if($e->getMessage()===InvoiceMoney::OWNER_CHANGED){throw $e;}return $records[$id]=null;}
             };
-            $a=self::assess($l,$money,$now->getTimestamp(),AccountMoneyHolds::open($l['user']));
+            $a=self::assess($l,$money,$now->getTimestamp());
             if($a['block']!==null){throw new DepartureBlocked($a['block']);}
             PaymentClearance::requireClear($l,array_map(fn($op)=>$op->invoice_id,[...$a['close'],...$a['credit']]));
             $dns=DepartureChecks::dnsCase($d);$absence=self::absenceAt($d);$outcomes=[];
@@ -178,8 +178,9 @@ final class HoldingDeparture
     /** First blocking line in check order, plus the renewals confirmation closes and the completed ones it keeps.
      * @param \Closure(int):?array $money a locked load or a projection; null means unreadable
      * @return array{block:?array,close:list<Operation>,credit:list<Operation>,kept:list<Operation>} */
-    private static function assess(array $l,\Closure $money,int $now,array $holds): array
+    private static function assess(array $l,\Closure $money,int $now): array
     {
+        $disputes=AccountMoneyHolds::disputes($l['user']);$holds=AccountMoneyHolds::open($l['user'],$disputes);
         $d=$l['domain'];$ownerHeld=$holds!==[];$blocks=[];$close=[];$credit=[];$kept=[];
         $block=static function(int $line,?int $invoice=null,?int $op=null)use(&$blocks,$l,$ownerHeld):void{
             $blocks[]=['line'=>$line,'invoice'=>$invoice,'operation'=>$op,'hold_domain'=>in_array($line,[self::OWNER_HOLD,self::OVERDRAWN],true)?($ownerHeld?(int)$l['domain']->id:null):null];
@@ -193,7 +194,11 @@ final class HoldingDeparture
                 if($r['invalidDebt']){$block(self::UNREADABLE,$invoice);}
                 if($r['ownerHold']){$block(self::OWNER_HOLD,$invoice);}
                 if(array_filter($r['receipts'],fn($x)=>$x['review'])){$block(self::DISPUTE,$invoice);}
-                if($r['overdrawn']){$block(self::OVERDRAWN,$invoice);}
+                // Once every loss here is closed, separate bills have asked for that money and it is no longer owed here. A
+                // shortfall outside the card payments (F) has no bill.
+                $losses=array_filter($disputes,fn($x)=>$x['invoice_id']===$invoice&&$x['state']!=='won'&&$x['bill_invoice_id']!==$invoice);
+                $closed=array_diff(array_column($losses,'state'),['closed'])?0:array_sum(array_column($losses,'amount_minor'));
+                if($r['overdrawn']&&($r['F']>0||$r['deficit']>$closed)){$block(self::OVERDRAWN,$invoice);}
                 if($r['hold']||array_sum(array_column($r['receipts'],'reserved'))>0){$block(self::RETURN_SENDING,$invoice);}
                 if($r['pending']){$block(self::PAYMENT_PROCESSING,$invoice);}
             }
@@ -202,8 +207,8 @@ final class HoldingDeparture
             if(!in_array($op->state,[...self::OPEN,...self::TERMINAL],true)||Operations::worker($op)!==null){$block(self::AT_REGISTRAR,$invoice,(int)$op->id);continue;}
             if(in_array($op->state,self::OPEN,true)&&$generation&&RenewalCycles::canRetireUnpaid($op,$l)){$close[]=$op;continue;}
             if(in_array($op->state,self::OPEN,true)&&$generation&&$r!==null&&self::paidUnsent($op,$l)){$credit[]=$op;continue;}
-            // Closed earlier with nothing left on its invoice: history, not part of this closure.
-            if(in_array($op->state,self::TERMINAL,true)&&$r!==null&&InvoiceMoney::settled($r)){continue;}
+            // Closed earlier with nothing left on its invoice, or only a deficit judged above: history, not part of this closure.
+            if(in_array($op->state,self::TERMINAL,true)&&$r!==null&&(InvoiceMoney::settled($r)||$r['overdrawn']&&$r['T']===0)){continue;}
             // Closed unsent earlier with money still free on its invoice: the same credit closure, without closing it again.
             if($op->state==='rejected'&&$generation&&$r!==null&&self::closedUnsent($op,$l)){$credit[]=$op;continue;}
             if(in_array($op->state,self::TERMINAL,true)&&$invoice===null){continue;}

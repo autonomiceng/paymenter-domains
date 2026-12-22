@@ -3,9 +3,11 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Storefront\Checkout;
 
+use App\Admin\Resources\OrderResource\Pages\CreateOrder;
 use App\Classes\Cart as NativeCart;
 use App\Models\{CartItem, Order, Product, Service};
 use Illuminate\Support\Facades\{Auth, DB, Event, Log};
+use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookRegistration;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
@@ -15,7 +17,8 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
 };
 use Paymenter\Extensions\Servers\Domains\Installation\{FreshInstallation, Verification};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, ReadDeferred};
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeUserDeletion;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\{NativeServiceRefusal, NativeUserDeletion};
+use Paymenter\Extensions\Servers\Domains\Staff\{Access\Staff, Access\StaffGrants, Requests\StaffOperationReview};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{NativeCatalogue, PricingRule, RetailLine};
 
 /** One batch in native Order Creating, after all native user/coupon/product locks. */
@@ -47,7 +50,7 @@ class CartAdmission
                 try { $this->prepare($e->cartItem); }
                 catch (ReadDeferred) { throw new \App\Exceptions\DisplayException(self::READS_BUSY); }
                 catch (\DomainException|\InvalidArgumentException $error) {
-                    if (!(\Livewire\Livewire::current() instanceof \App\Livewire\Products\Checkout)) { throw $error; }
+                    if (!(Livewire::current() instanceof \App\Livewire\Products\Checkout)) { throw $error; }
                     throw new \App\Exceptions\DisplayException('Your domain offer changed or expired. Search again for a current offer.');
                 }
             });
@@ -276,19 +279,35 @@ class CartAdmission
         return $lines;
     }
 
+    /** The customer reads the reason in their cart, staff on the new order page. */
+    private static function refuse(string $customer, string $staff): never
+    {
+        NativeServiceRefusal::notifyOrder($staff);
+        throw new \App\Exceptions\DisplayException($customer);
+    }
+
     private function admit(Order $order): void
     {
         // Every order reads Domains tables below; none is admitted while an upgrade has an unrecorded step.
         if (!Verification::recorded()) {
             Log::warning(Verification::PAUSED_STAFF);
-            throw new \App\Exceptions\DisplayException(Verification::PAUSED);
+            self::refuse(Verification::PAUSED, Verification::PAUSED_STAFF);
         }
         try { $holds=AccountMoneyHolds::open(\App\Models\User::findOrFail($order->user_id)); }
-        catch (\DomainException) { throw new \App\Exceptions\DisplayException(AccountMoneyHolds::CUSTOMER_UNAVAILABLE); }
+        catch (\DomainException $unread) { self::refuse(AccountMoneyHolds::CUSTOMER_UNAVAILABLE, $unread->getMessage()); }
         if($holds){
             $hold=collect($holds)->first(fn($row)=>$row['bill_invoice_id']!==null)??$holds[0];
-            throw new \App\Exceptions\DisplayException(AccountMoneyHolds::refusal($hold));
+            self::refuse(AccountMoneyHolds::refusal($hold), 'The account is on hold. '.AccountMoneyHolds::cause($hold).' '
+                .StaffGrants::step('Use Release hold on the customer page.', Staff::VIEW, 'admin.domains.manage', StaffOperationReview::permission('release')));
         }
+        $page = Livewire::current();
+        // The new order page saves its order before its services, so refuse a domain while nothing is saved.
+        if ($page instanceof CreateOrder
+            && array_filter($this->native->mappings(Product::findMany(array_column($page->data['services'] ?? [], 'product_id'))))) {
+            NativeServiceRefusal::notifyOrder('Domains can’t be ordered here. The customer searches for the domain on the site and checks out.');
+        }
+        // Only the cart checkout orders the cart's domains. Staff, the API and imports order without one.
+        if (!$page instanceof \App\Livewire\Cart) { return; }
         $cart = NativeCart::get(); $lines = $selections = $names = [];
         // Use the SAME cached native items which checkout just locked; never reload a different batch here.
         foreach ($cart->items as $item) {
