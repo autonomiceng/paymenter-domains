@@ -116,6 +116,7 @@ class_alias(ManagementDisputeGateway::class,'Paymenter\Extensions\Gateways\AeStr
 App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic Stripe','type'=>'gateway','enabled'=>true]);
 $originalInvoice=$d->operations()->where('action','register')->firstOrFail()->invoice_id;
 $hold=['invoice_id'=>(int)$originalInvoice,'dispute'=>'stripe:dispute:synthetic_management','amount_minor'=>100,'state'=>'open','bill_invoice_id'=>null];
+$finish($management->request($user,$d->id,'auth_code_email',[],hash('sha256','email-before-dispute'),$driver));
 ManagementDisputeGateway::$holds=[$hold];
 $before=Operation::count();
 foreach([$user,$actor] as $who){
@@ -130,13 +131,13 @@ $finish($op);
 $managementPage=$owners->present($d->fresh());
 foreach(['lock','auth_code_email'] as $setting){
     same([],$managementPage->management[$setting]['actions'],'Held transfer-out control is unavailable: '.$setting);
-    expect(str_contains($managementPage->management[$setting]['transferHeld']['customer']??'','Open a ticket'),'Held control gives a next step');
+    expect(str_contains($managementPage->management[$setting]['transferHeld']['customer']??'','Open a ticket'),'Held control gives a next step, also just after an email: '.$setting);
 }
 expect(isset($managementPage->management['nameservers']['actions']['nameservers']),'Other management remains available');
 $view()->assertSee('Release hold in Billing');
 $actor->role->update(['permissions'=>[...$actor->role->permissions,StaffOperationReview::permission('release')]]);
 \Paymenter\Extensions\Servers\Domains\Money\Returns\AccountMoneyHolds::release($actor,(int)$user->id,hash('sha256',$hold['dispute']));
 $allowed=$management->available($user,$d->fresh(),$driver,['lock','auth_code_email','nameservers']);
-same(['lock','auth_code_email','nameservers'],$allowed,'Staff release restores transfer-out actions without waiting for a scan');
+same(['lock','nameservers'],$allowed,'Staff release restores transfer-out actions without waiting for a scan; the email just sent keeps its own wait');
 
 echo "Staff nameserver, lock and contact edits passed.\n";$nativeSuccessful=true;

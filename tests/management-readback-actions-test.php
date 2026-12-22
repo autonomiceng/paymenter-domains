@@ -14,6 +14,7 @@ for($i=1;$i<20;$i++){$management->reconcile($op->id,$driver);}same(20,count($op-
 [$d,$driver]=$holding(placeholderComFixtureName('manage-delayed-email-placeholder.com'));$one=$submit($d,$driver,'auth_code_email');$clock->instant=$clock->now()->modify('+11 minutes');same($one->id,$submit($d,$driver,'auth_code_email')->id,'Delayed duplicate email still merges the unfinished request');
 // Preserve the send-time cooldown proof for duplicate rows saved by an older deployment.
 $two=$one->replicate();$two->operation_key='manage:'.$d->id.':'.$key();$two->save();same('succeeded',$management->run($one->id,$driver)->state,'Delayed first email accepted');Cache::flush();same('held',$management->run($two->id,$driver)->state,'Send-time cooldown blocks queued second email');same(1,count(array_filter($state->calls,fn($v)=>$v[0]==='SynchAuthInfo')),'Queued emails cannot burst');
+same($clock->now()->modify('+10 minutes')->getTimestamp(),Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::emailAgain($one->fresh())->getTimestamp(),'The next email waits 10 minutes from the send, not the request');
 [$d,$driver]=$holding('example.com');$op=$submit($d,$driver,'lock',['locked'=>false]);
 Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$op->id)->update(['authority_generation'=>$d->authority_generation+1]);
 try{$management->reconcile($op->id,$driver);expect(false,'Changed authority must still fail');}
