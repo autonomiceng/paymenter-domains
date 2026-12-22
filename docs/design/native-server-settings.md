@@ -36,8 +36,8 @@ processing stays off. A mismatched live site requires the installation administr
 restore the original site configuration. Positively verifying a different account
 cannot repurpose the retained binding. Same-account recovery preserves that fingerprint and pauses processing.
 
-Registrar balances validates the current configuration locally before showing a cached
-amount. An unavailable configuration shows **Unknown / Configuration unavailable** and
+The Balance facts validate the current configuration locally before showing a cached
+amount. An unavailable configuration hides the amount, names the cause and
 retains the original fingerprint-keyed balance row and read time. Recovery for the same
 verified account makes the retained amount available again. Restoring an older verified
 credential/digest pair for that same account also matches locally; it is not a new
