@@ -9,10 +9,10 @@ registrars differ, and the live checks with no recorded result. Commands and fie
 | Fact | Design consequence | Where enforced / remaining acceptance |
 | --- | --- | --- |
 | Sandbox is API-only OTE at `https://ote.namesilo.com`, with the same API reference and `/api/{command}` paths. Registry OTE availability differs from live availability; registered names become unavailable to other sandbox users. Use .com/.net for consistent results. OTE nameserver changes accept only NS1–NS8.NAMESILO.COM; this does not limit live, where customers choose their own nameservers. There is no sandbox request limit, but access is blocked during .com/.net drop-catch windows. Transactions without a payment id use test account funds. OTE `/apibatch` refuses 12 contact, privacy, DNS and DS commands with code 107 (probed 2026-12-16). | Isolate test credentials and funds; choose synthetic .com/.net cases and allowed nameservers outside blocked windows. A sandbox purchase changes shared OTE state. Background OTE work sends those 12 commands to `/api`; Live keeps `/apibatch` for all of them. | Fixed origin: [Environment](../../Domains/Registrars/NameSilo/Api/Environment.php). Routing: `Environment::route`. OTE contract writes send only NS1/NS2.NAMESILO.COM ([GuardedTransport](../../tests/contract/GuardedTransport.php)). |
-| Customer-initiated `/api` work permits one active request per second. Scheduled/background `/apibatch` work permits 2–4 active requests. No failed-request suspension threshold is published. | Keep origin explicit, space interactive starts by at least one second and use the conservative batch concurrency of two. Never automatically retry failed requests. | [AccountReadBudget](../../Domains/Registrars/Accounts/AccountReadBudget.php), [transport](../../Domains/Registrars/NameSilo/Api/CurlTransport.php) and [installed limiter gates](observation.md). The local 60-wire/minute ceiling remains even in OTE; the absence of a sandbox limit does not remove it. |
+| Customer-initiated `/api` work permits one active request per second. Scheduled/background `/apibatch` work permits 2–4 active requests. No failed-request suspension threshold is published. | Keep origin explicit, space interactive starts by at least one second and use the conservative batch concurrency of two. The transport never retries a failed request, and an uncertain purchase is never sent again. One recovery step may send again: a paid order whose `contactAdd` got no answer reads the account's profiles a day later and creates one only when none matches ([ContactStepRetries](../../Domains/Registration/Execution/ContactStepRetries.php)). | [AccountReadBudget](../../Domains/Registrars/Accounts/AccountReadBudget.php), [transport](../../Domains/Registrars/NameSilo/Api/CurlTransport.php) and [installed limiter gates](observation.md). The local 60-wire/minute ceiling remains even in OTE; the absence of a sandbox limit does not remove it. |
 | After a registration, renewal or transfer timeout, inspect domain status and `listOrders`/`orderDetails` before considering any retry. There is no idempotency key or maximum-price parameter. | Preserve the original attempt and uncertain outcome; reconcile read-only. Status or expiry alone cannot prove a charge. A fresh quote cannot cap the final provider charge. | [Correlation](../../Domains/Registrars/NameSilo/Correlation.php), [operation reconciliation](../../Domains/Operations/Reconciliation/OperationReconciliation.php), [renewal completion](../../Domains/Renewal/Execution/RenewalCompletion.php) and [transfer completion gates](transfers.md). No automatic purchase replay. |
 | Failed-transfer recovery with `transferUpdateChangeEPPCode` or `transferUpdateResubmitToRegistry` depends on the current status and failure reason. Registrar transfer refunds require manual provider support action. | Recovery needs an explicit evidence-based decision; never resume or request a provider refund automatically. Local definitely-unsent account credit is a separate financial disposition. | [Transfer recovery and sent-rejection rules](transfers.md). Recovery commands are not implemented; sent failures retain financial uncertainty and cannot use the local unsent-credit path. |
-| Always send `auto_renew=0`. Account auto-replenishment is a separate setting that operators should disable. | Explicit purchase flags plus owned readback protect local renewal authority; disabling domain auto-renew does not disable account replenishment. | [PurchaseMapping](../../Domains/Registrars/NameSilo/Api/PurchaseMapping.php) and [registration readback](../../Domains/Registrars/NameSilo/Registration.php). The admitted [RenewalWriter](../../Domains/Registrars/Dispatch/RenewalWriter.php) sends the off flag per support’s 2026-10-18 recommendation; the public renewal reference does not list it. [RenewalCompletion](../../Domains/Renewal/Execution/RenewalCompletion.php) requires fresh off readback alongside charge/expiry proof. Account replenishment is an operator setting, not an API control here. |
+| Always send `auto_renew=0`. Account auto-replenishment is a separate setting. Live activation requires evidence that it is off. | Explicit purchase flags plus owned readback protect local renewal authority; disabling domain auto-renew does not disable account replenishment. | [PurchaseMapping](../../Domains/Registrars/NameSilo/Api/PurchaseMapping.php) and [registration readback](../../Domains/Registrars/NameSilo/Registration.php). The admitted [RenewalWriter](../../Domains/Registrars/Dispatch/RenewalWriter.php) sends the off flag per support’s 2026-10-18 recommendation; the public renewal reference does not list it. [RenewalCompletion](../../Domains/Renewal/Execution/RenewalCompletion.php) requires fresh off readback alongside charge/expiry proof. Account replenishment is an operator setting, not an API control here. |
 | Registered nameservers (glue) support IPv4 only. | Refuse IPv6 glue; DNS AAAA support cannot enable it. | [Management](../../Domains/Registrars/NameSilo/Management.php) supports IPv4 glue add, update and delete; [Glue](../../Domains/Registrars/NameSilo/Glue.php) accepts 1 to 13 public IPv4 addresses and refuses IPv6 before a write. The [management regression](../../tests/management-namesilo-test.php) rejects IPv6 add/update without a write. |
 
 ## Where NameSilo and Enom differ
@@ -20,20 +20,21 @@ registrars differ, and the live checks with no recorded result. Commands and fie
 | Area | Enom | NameSilo |
 | --- | --- | --- |
 | Account identity | UID and token prove the account ([Accounts](../../Domains/Registrars/Enom/Accounts)). | A key proves access, not which account it opens. Enrollment is [local](local-account-binding.md). |
-| Purchase evidence | The reply carries an order number, which settles the charge. | The reply has no order number. A purchase completes only from one matching row in [order history](../../Domains/Registrars/NameSilo/Correlation.php). |
+| Purchase evidence | The reply carries an order number, or a transfer reference for a transfer. The charge counts only when that order's bill shows one matching, successful, closed item in USD ([OrderCharge](../../Domains/Registrars/Enom/OrderCharge.php)). | The reply has no order number. The charge counts only from one matching row in [order history](../../Domains/Registrars/NameSilo/Correlation.php). |
+| Completion | The charge and a fresh domain read showing the full term. A transfer must also read as completed ([ReconciliationEvidence](../../Domains/Operations/Reconciliation/ReconciliationEvidence.php)). | The same. |
 | Late renewal | Grace renewals are an account switch, off by default; Live needs evidence ([EnomLateRenewal](../../Domains/Registrars/Enom/Accounts/EnomLateRenewal.php)). | Only an exact `Active` domain with expiry at least two UTC days ahead ([Driver](../../Domains/Registrars/NameSilo/Driver.php)). No grace or redemption: `renewDomain` can restore a domain, so restore must be off in API Manager. |
 | Imported domains | Renew through Paymenter. | Get no renewal invoices ([AdoptionRenewalEligibility](../../Domains/Holding/Adoption/AdoptionRenewalEligibility.php)). |
-| Nameservers | 2 to 12, or a reset to Enom's own DNS. | 2 to 13 and no reset. Every purchase sends explicit hosts outside the new domain. |
+| Nameservers | 2 to 12, or a reset to Enom's own DNS. | 2 to 13 and no reset. A registration or transfer sends explicit hosts outside the new domain; a renewal sends none. |
 | Nameservers on transfer in | Kept from the current registrar. | Supplied at checkout. |
 | DNS records | One save replaces the whole list. Edits URL, FRAME, MXE and SRV too. | One write per record, in a [sequence](management-sequence.md). Edits A, AAAA, CNAME, MX and TXT; CAA and SRV are read-only. |
 | DNSSEC DS | Add and delete. | Read only, until a suffix has reviewed facts ([DS evidence](namesilo-ds-evidence.md)). |
-| Child nameservers | No provider list, and the installed runtime accepts no writes. | IPv4 only, 1 to 13 addresses. The provider lists hosts and each update replaces the whole address set. |
+| Child nameservers | No provider list, and the installed runtime accepts no writes. | IPv4 only, 1 to 13 addresses. The provider lists hosts. We send the whole address set on each update and require the same set back; that a Live update replaces the old set is unproven (below). |
 | WHOIS privacy | Paid at the provider; the installed runtime accepts no privacy writes. | Free to turn on or off, never for `.us`. No page offers it at either registrar today (`PrivacyVisibility::SHOWN`). |
 | Auth code | Emailed to the registrant. | Emailed to the administrative contact. Neither registrar's code is ever shown. |
-| Contact edits | One request updates the domain's roles. | Two operations: create a new profile, then attach it. Attaching can fail later, so completion needs readback. `contactUpdate` is never used because it changes every domain on that profile. |
+| Contact edits | One request updates the domain's roles. | Two operations: create a new profile, then attach it. Attaching can fail later, so completion needs readback. `contactUpdate` is never used because it changes every domain on that profile. `.us` contacts cannot be edited. |
 | `.us` details | Extended attributes on the order. | `usnc` and `usap` on both the new profile and the purchase. |
 | Closed endings | `.ai` (two-year minimum). | `.ai`, and `.ca` and `.eu`, whose contact fields are not mapped. |
-| Multi-year price | Provider rate for each term. | Our estimate: first year at the registration rate, later years at the renewal rate. No quote for the whole term and no price cap. |
+| Multi-year price | The annual rate of the term's bracket (1, 2–4, 5–9 or 10 years) times the years ([offer feeds](offer-feeds.md)). | Our estimate. Registration: the first year at the registration rate, later years at the renewal rate. Renewal: the renewal rate for every year. NameSilo gives no quote for the whole term and takes no maximum price; we check the estimate before sending. |
 
 ## Checks with no recorded result
 
@@ -42,19 +43,21 @@ These have only synthetic tests or provider documentation behind them. Record a 
 NameSilo:
 
 - A Live registration, renewal or transfer, including its charge and full-term expiry.
-- Live order history: listing delay, time zone and retention. OTE values are measured and built in; Live needs
-  its own dated values.
+- Live order history: listing delay, time zone and retention. TEST has built-in defaults for registrations and renewals,
+  taken from one sample order of each; Live needs its own dated values.
 - Live `/apibatch` for the commands OTE refuses there, other than `contactList`.
 - The setting that rejects invalid contacts, and fallback codes 301 and 302.
 - `renewDomain` on an expired domain with restore turned off in API Manager.
 - A transfer's status changes, completion and charge; the meaning of `checkTransferStatus` `expiration`; and
   what `Transfer price changed` asks of us or charges.
-- Reading back a child nameserver with several addresses.
+- Child nameservers on a Live domain: add one, replace its addresses, read back several and delete it. Run this before
+  offering Live edits.
 - Which parameter carries SRV priority.
 - DS algorithm and digest pairs accepted for each suffix.
-- Whether `.us` details on the purchase are honored alongside `contact_id`.
+- Whether `.us` details on the purchase are honored alongside `contact_id`, and what a foreign entity (`C31`, `C32`) must
+  also supply. We send NameSilo only `usnc` and `usap`; Enom also gets a country.
 - Premium names: availability, exact-term cost and renewal. They stay unsold.
-- How many failed requests suspend an account. Failed requests are never retried automatically.
+- How many failed requests suspend an account.
 
 Enom:
 
