@@ -17,7 +17,7 @@
                 <option value="{{ $choice }}" @selected($choice === $years) data-total="{{ $total }}" data-cents="{{ $facts->totals[$choice] }}">
                     <span>{{ TermChoice::years($choice) }}</span><span class="domains-sr"> </span>
                     <span class="domains-term-total">
-                        @if ($choice === 1)@include('domains::storefront.saving', ['saving' => $facts->savingPercent($choice)])@endif
+                        @include('domains::storefront.saving', ['saving' => $facts->savingPercent($choice)])
                         {{ $total }}
                     </span>
                 </option>
