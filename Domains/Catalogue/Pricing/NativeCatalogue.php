@@ -5,7 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Catalogue\Pricing;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 
 use Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport;
-use App\Models\{Category, Plan, Product, Server};
+use App\Models\{Category, Plan, Product, Server, Setting};
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
 use Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation;
@@ -57,7 +58,17 @@ class NativeCatalogue
         return $this->mappingSettings($product, $settings, $plan);
     }
 
-    private function mappingSettings(Product $product, \Illuminate\Support\Collection $settings, ?Plan $plan = null, ?array $display = null): ?array
+    /** The strict mapping of each product, from one fresh read of all their markers, owners and links. @return array<int,?array> */
+    public function mappings(Collection $products): array
+    {
+        $settings = Setting::where('settingable_type', (new Product)->getMorphClass())->whereIn('settingable_id', $products->modelKeys())
+            ->whereIn('key', self::KEYS)->get()->groupBy('settingable_id');
+        $tlds = Tld::whereIn('id', $settings->flatten()->where('key', SettingsInventory::TLD_ID)->pluck('value'))->get()->keyBy('id');
+        $display = $this->owners($tlds, $products);
+        return $products->mapWithKeys(fn (Product $p) => [$p->id => $this->mappingSettings($p, $settings[$p->id] ?? collect(), display: $display)])->all();
+    }
+
+    private function mappingSettings(Product $product, Collection $settings, ?Plan $plan = null, ?array $display = null): ?array
     {
         $server = $display === null ? $product->server()->first() : $display['servers']->get($product->server_id);
         if ($settings->isEmpty() && $server?->extension !== 'Domains') { return null; }
@@ -76,7 +87,7 @@ class NativeCatalogue
         return ['tld' => $tld, 'action' => $action, 'term' => $plan?->billing_period];
     }
 
-    private function requirePlan(Product $product, Plan $plan, string $action): void
+    public function requirePlan(Product $product, Plan $plan, string $action): void
     {
         if ($plan->priceable_type !== $product->getMorphClass() || (int) $plan->priceable_id !== (int) $product->id
             || $plan->type !== 'recurring' || $plan->billing_unit !== 'year' || !TermSupport::valid($plan->billing_period ?? 0)
@@ -101,13 +112,7 @@ class NativeCatalogue
             $q->whereIn('slug', array_keys($slugs))->orWhereHas('settings', static fn ($s) => $s->where('key', SettingsInventory::TLD_ID)->whereIn('value', $tlds->keys()->map(strval(...))));
         })->with(['settings' => static fn ($q) => $q->whereIn('key', self::KEYS),
             'plans.prices' => static fn ($q) => $q->where('currency_code', 'USD')])->get();
-        $ids = $products->modelKeys(); $unsafe = [];
-        foreach (DB::table('product_upgrades')->whereIn('product_id', $ids)->orWhereIn('upgrade_id', $ids)->get() as $link) {
-            $unsafe[$link->product_id] = $unsafe[$link->upgrade_id] = true;
-        }
-        foreach (DB::table('config_option_products')->whereIn('product_id', $ids)->pluck('product_id') as $id) { $unsafe[$id] = true; }
-        $display = ['tlds' => $tlds, 'servers' => Server::whereIn('id', $tlds->pluck('server_id')->unique())->get()->keyBy('id'),
-            'accounts' => Account::whereIn('server_id', $tlds->pluck('server_id')->unique())->get()->keyBy('server_id'), 'unsafe' => $unsafe];
+        $display = $this->owners($tlds, $products);
         $groups = [];
         foreach ($products as $product) {
             // A wrong/duplicate marker must poison its reserved slug as well as any marked ending.
@@ -144,6 +149,18 @@ class NativeCatalogue
             } catch (\Throwable) { $rows[$tld->id] = null; }
         }
         return $rows;
+    }
+
+    /** What a batch of mappings is checked against: endings, their servers and accounts, and products with unsafe links. */
+    private function owners(Collection $tlds, Collection $products): array
+    {
+        $ids = $products->modelKeys(); $unsafe = []; $servers = $tlds->pluck('server_id')->merge($products->pluck('server_id'))->unique();
+        foreach (DB::table('product_upgrades')->whereIn('product_id', $ids)->orWhereIn('upgrade_id', $ids)->get() as $link) {
+            $unsafe[$link->product_id] = $unsafe[$link->upgrade_id] = true;
+        }
+        foreach (DB::table('config_option_products')->whereIn('product_id', $ids)->pluck('product_id') as $id) { $unsafe[$id] = true; }
+        return ['tlds' => $tlds, 'servers' => Server::whereIn('id', $servers)->get()->keyBy('id'),
+            'accounts' => Account::whereIn('server_id', $servers)->get()->keyBy('server_id'), 'unsafe' => $unsafe];
     }
 
     /** The one published retail store for registrations and transfers: each yearly plan's single USD price on the

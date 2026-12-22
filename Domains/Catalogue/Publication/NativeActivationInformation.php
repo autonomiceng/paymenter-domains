@@ -28,12 +28,13 @@ BLADE;
     {
         $key=SettingsInventory::INITIALIZED;$upgraded=SettingsInventory::UPGRADED;
         $mark=static fn(string $name)=>$product->settings()->create(['key'=>$name,'value'=>'1','type'=>'string','encrypted'=>false]);
+        $marked=$product->settings()->whereIn('key',[$key,$upgraded])->pluck('key');
         // Staff may put the previous default back later; that choice stays.
-        if(!$product->settings()->where('key',$upgraded)->exists()){
+        if(!$marked->contains($upgraded)){
             if($product->email_template===self::PREVIOUS){$product->email_template=self::TEXT;}
             $mark($upgraded);
         }
-        if($product->settings()->where('key',$key)->exists()){return;}
+        if($marked->contains($key)){return;}
         if($product->email_template===null){$product->email_template=self::TEXT;}
         $mark($key);
     }
