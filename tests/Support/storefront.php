@@ -13,12 +13,12 @@ function storefrontViews(): void
     app('view')->share('errors', new Illuminate\Support\ViewErrorBag);
     $session = app('session')->driver(); $session->start(); app('request')->setLaravelSession($session);
 }
-function storefrontTermFacts(array $retail = [1 => '12.00', 3 => '30.00', 10 => '1234.00'], string $renewal = '14.00'): \Paymenter\Extensions\Servers\Domains\Presentation\TermFacts
+function storefrontTermFacts(array $retail = [1 => '12.00', 3 => '30.00', 10 => '1234.00'], string $renewal = '14.00', string $action = 'register'): \Paymenter\Extensions\Servers\Domains\Presentation\TermFacts
 {
     $offers = [];
     foreach ($retail as $term => $total) {
         $offers[] = [
-            'selection' => (object) ['term' => $term, 'currency' => 'USD', 'action' => 'register',
+            'selection' => (object) ['term' => $term, 'currency' => 'USD', 'action' => $action,
                 'catalogue' => ['retail' => $total, 'renewal' => $renewal]],
             'plan' => new App\Models\Plan,
         ];

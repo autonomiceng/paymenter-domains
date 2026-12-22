@@ -44,7 +44,7 @@ trait RegistrarPage
     /** Overview supplies its request's sales snapshot. Other tabs read only what their status needs. */
     protected function saleSnapshots(Account $account): ?array { return null; }
 
-    /** The account and its own state only: Active, Orders paused, Not connected or Connection failed. A sale problem
+    /** The account and its own state only: Active, Orders off, Not connected or Connection failed. A sale problem
      * is a notice, never the head. */
     protected function head(): Head
     {

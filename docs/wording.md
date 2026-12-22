@@ -6,6 +6,10 @@ One word list for every page. Customers and staff see the same word for the same
 
 - Customers never see a registrar or API name, with one exception: the auth code email row names the registrar that
   sends it. Staff see one only when it is the real name of the account or the place to act.
+- Lead with what happened and what ends it. Say only what the record proves, and leave out a date we do not know.
+- Name the bank, registrar or setting, not "it". Use "we" for what we do and "you" for what the reader owns or chooses.
+- Every refusal gives the way forward: the control by its name, the person to ask or the linked invoice.
+- Say a fact once on a page, in the same words on every page and in mail. Keep refund, credit and credit note apart.
 - Do not tell staff to reload. Do not send them to logs, a README or a config file.
 
 ## Words
@@ -16,7 +20,7 @@ One word list for every page. Customers and staff see the same word for the same
 | Not read yet, Checking, Couldn't read, Not set, Not for sale, Not supported (a value we read) | Missing, Unknown, Unavailable, N/A |
 | Registrar account | server, Domains server, provider, seller account |
 | Registrar for new orders | seller, default seller |
-| Orders (on, paused) | processing, purchases on |
+| Orders (on, off) | processing, purchases on |
 | For sale | catalogue enabled, supported, accepted |
 | What you sell | catalogue, supported TLDs, acceptance |
 | Sync prices | price import, catalogue refresh |

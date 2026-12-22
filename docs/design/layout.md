@@ -33,10 +33,23 @@ go in `Data/`.
 - `Catalogue/CallerRouting` hashes the short names of the classes it wires. Installed sites store that hash, so these
   classes may move but not change name. `tests/offer-contract-admission-test.php` checks it.
 - `scripts/build.py` packs a top folder only when `Domains.php`, `Admin/` or a folder they reach names it.
-- The Paymenter panel uses `Domains`, `Holding/Customer/NativePresenter`, `Storefront/Storefront`,
-  `Storefront/Checkout/CartNotice`, `Catalogue/Publication/PolicyEndings`, `Registrars/Accounts/ProviderSendGuard`,
-  `Installation/FreshInstallation`, `Support/DemoData`, parts of `Admin/Support/`, `Presentation/`, `Contracts/` and `Data/`.
-  Its full list is `PEER_PUBLIC` in the panel's `scripts/pin_evidence.py`.
+- A host panel or theme uses `Domains`, `Registrars/Accounts/ProviderSendGuard`, `Installation/FreshInstallation`,
+  `Support/DemoData`, parts of `Admin/Support/`, `Presentation/`, `Contracts/` and `Data/`, and the methods in the next section.
+
+## What a host panel or theme uses
+
+A host calls these methods and reads the result keys in `tests/host-surface-test.php`. Change a method or key only with
+its callers, and keep this list and that test together.
+
+| Class | Methods |
+|---|---|
+| `Storefront/Storefront` | `endings`, `check`, `transferForRegistered`, `offer`, `termFacts`, `checkoutPlans`, `registrationConfig` |
+| `Presentation/TermChoice` | `years`, `cartTotal`, `cartSaving`, `renewal` |
+| `Presentation/TermFacts` | `registrationSaving` |
+| `Holding/Customer/NativePresenter` | `service`, `services`, `invoice`, `invoiceServices`, `closedOrder`, `invoiceOutcome` |
+| `Money/Returns/StaffRefund` | `quote`, `decide` |
+| `Storefront/Checkout/CartNotice` | `priceMissing`, `clear` |
+| `Catalogue/Publication/PolicyEndings` | `parse` |
 
 ## Feature folders
 
@@ -73,7 +86,7 @@ go in `Data/`.
 | `Catalogue/Publication` | Which TLDs are offered, published revisions and native stock |
 | `Catalogue/Staff` | Staff catalogue tables, price list, sales setup, TLD facts and import failures |
 | `Storefront` | Public search and prices, and their cache |
-| `Storefront/Checkout` | Cart lines, cart admission, refresh, handoff and notices |
+| `Storefront/Checkout` | Cart lines, cart admission, refresh, the contact form's data, handoff and notices |
 | `Storefront/Search` | Public DNS and RDAP lookups, quotas and suggestions |
 | `Staff/Access` | Staff permissions and grants |
 | `Staff/Alerts` | Alerts to staff about requests and obligations |

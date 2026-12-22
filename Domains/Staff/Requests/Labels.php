@@ -39,7 +39,7 @@ final class Labels
             return \Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns::pending($op,$op->domain)?'Domain registered. Chosen nameservers not confirmed':null;
         }
         if ($op->action==='nameservers'&&$op->safe_code==='management_provider_refused') {
-            return 'The registrar didn’t accept these nameservers. Check them or contact support.';
+            return RequestStatus::NAMESERVERS_REFUSED;
         }
         if ($op->safe_code==='management_retired') {
             $actor=$op->managementAttempt()?->terminal['actor_id']??null;
@@ -193,7 +193,7 @@ final class Labels
             'transfer_status_contradiction'=>'Registrar status differs from our records.','transfer_rejection_unreconciled'=>'Transfer rejection not confirmed',
             'late_retired_payment'=>'Paid after the order closed.','terminal_unsent'=>'Request closed without sending',
             'enom_not_processed'=>'Enom confirmed this request was not processed',
-            'processing_off'=>'Orders paused for this account','billing_off'=>'Renewals off for this account','missing_anchor'=>'Expiry missing. Check the domain.',
+            'processing_off'=>'Orders off for this account','billing_off'=>'Renewals off for this account','missing_anchor'=>'Expiry missing. Check the domain.',
             'offline_provenance'=>'Demo order, no real invoice.','no_invoice_authority'=>'No invoice linked to this request.',
             'outside_billing_calendar'=>'Outside the renewal invoice dates','lifecycle_not_ready'=>'Domain not ready for renewal. Check the domain.',
             'database_failure'=>'Database error. Try again.','native_record_missing'=>'Paymenter record missing. Check the order.',

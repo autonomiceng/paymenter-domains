@@ -94,7 +94,7 @@
 .domains .domains-tile[hidden] { display: none; }
 .domains .domains-register-failed:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: 1rem 0 0; }
 .domains .domains-tile:not(:has(form)) { min-height: 3.625rem; border: 1px solid var(--e-line); background: color-mix(in srgb, var(--e-panel) 50%, transparent); }
-.domains .domains-tile__add { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: .5rem; min-height: 3.625rem;
+.domains .domains-tile__add { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; align-content: center; column-gap: .5rem; min-height: 3.625rem;
     padding: .5rem .75rem; border: 1px solid var(--e-line); border-radius: inherit; background: var(--e-panel); color: var(--e-fg); font: inherit;
     text-align: left; cursor: pointer; transition: border-color .15s; }
 .domains .domains-tile__add:hover { border-color: var(--e-accent); }
@@ -105,6 +105,7 @@
 .domains .domains-tile__price > span { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .375rem; align-items: center; }
 .domains .domains-tile__price strong { font-size: 1rem; font-weight: 700; }
 .domains .domains-tile__price small { grid-column: 2; white-space: nowrap; font-size: .75rem; color: var(--e-muted); }
+.domains .domains-tile__price .domains-renewal { grid-column: 1 / -1; }
 /* The verb reads as a link, underlined while its tile is hovered; a host theme may restyle .domains-tile__verb. */
 .domains .domains-tile__verb { grid-area: 2 / 1; font-size: .875rem; text-decoration: underline transparent; text-underline-offset: 2px; min-width: 0; overflow-wrap: anywhere; }
 .domains .domains-tile:hover .domains-tile__verb { text-decoration-color: currentColor; }
@@ -129,13 +130,15 @@
 .domains .domains-replacement { border-top: 1px solid var(--e-line); min-height: 4.25rem; }
 .domains .domains-replacement .domains-mono { overflow-wrap: anywhere; font-weight: 600; }
 .domains .domains-replacement form { justify-self: end; }
-.domains .domains-replace-price { display: flex; align-items: baseline; gap: .375rem; font-variant-numeric: tabular-nums; text-align: right; }
-.domains .domains-replace-price small { display: block; color: var(--e-muted); font-size: .8125rem; }
+.domains .domains-replace-quote { font-variant-numeric: tabular-nums; text-align: right; }
+.domains .domains-replace-price { display: flex; align-items: baseline; justify-content: flex-end; gap: .375rem; }
+.domains .domains-replace-quote small { display: block; color: var(--e-muted); font-size: .8125rem; }
 @container (width <= 36rem) {
     .domains .domains-replace-columns { display: none; }
     .domains .domains-replacement { grid-template-columns: minmax(0, 1fr) auto; padding: .75rem; column-gap: .5rem; font-size: .875rem; }
     .domains .domains-replacement form { grid-area: 1 / 2 / 3; }
-    .domains .domains-replace-price { flex-wrap: wrap; text-align: left; }
+    .domains .domains-replace-quote { text-align: left; }
+    .domains .domains-replace-price { flex-wrap: wrap; justify-content: flex-start; }
     .domains .domains-replace-price small { display: inline; white-space: nowrap; }
     .domains .domains-replacement .domains-btn { min-height: 2.75rem; padding-inline: .625rem; }
 }

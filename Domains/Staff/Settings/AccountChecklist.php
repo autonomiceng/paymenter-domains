@@ -42,7 +42,8 @@ final class AccountChecklist
     private const EDITOR='Adds the domain fields and warnings to Paymenter’s service page. If it fails, update Paymenter or Domains.';
     private const WORKER='Runs background work every minute: sending orders, retries and domain checks. If it stops, start the scheduler and the queue worker.';
     private const NOT_YET='Not available yet';
-    private const REGISTRATIONS='Follows Orders when registrations are enabled on this site.';
+    private const REGISTRATIONS='On while Orders is on.';
+    private const REGISTRATIONS_OFF='Registrations are off for this site.';
     private const TRANSFERS='Lets customers move a domain here with an auth code, for TLDs with Transfers on in What you sell. Orders must be on too.';
     private const RENEWALS='Can issue renewal invoices, use customer credit, try saved Auto Pay and send paid renewals. Off: no new invoices. Issued invoices stay payable, and paid renewals wait.';
     private const MANAGEMENT='Sends changes to DNS records, nameservers and contact details to the registrar. Off: those changes are not sent.';
@@ -65,7 +66,7 @@ final class AccountChecklist
         $gates=app(RuntimePorts::class)->acquisitionGates($a);
         $off=fn(?bool $gate)=>match(true){$gate===null=>'Not set up on this site yet. See System checks.',default=>self::siteOff($a)};
         $rows[]=$gates['register']===true?self::row('Registrations',$a->processing_enabled?'On':'Off',null,self::REGISTRATIONS,null,
-            'Lets customers register new domains with this registrar. The site manages this setting.'):self::unavailable('Registrations',$off($gates['register']));
+            'Lets customers register new domains with this registrar. The site manages this setting.'):self::row('Registrations',self::NOT_YET,null,$gates['register']===false?self::REGISTRATIONS_OFF:null,null,$off($gates['register']));
         $rows[]=self::transfers($a,$binding,$gates['transfer'],$off);
         $settings=$binding?RegistrarRegistry::settings($binding):null;
         foreach(['renewal'=>['Renewals',self::RENEWALS],'management'=>['DNS, nameservers and contacts',self::MANAGEMENT]] as $key=>[$label,$help]){
@@ -107,9 +108,9 @@ final class AccountChecklist
             default=>'Set domains.enom_writes.transfer to true in the site config, then turn on Transfers here.'};
         return $gate===true?self::row(self::TRANSFER_LABEL,'On','success',self::transferCause(true),null,self::TRANSFERS):self::unavailable(self::TRANSFER_LABEL,$help);
     }
-    private static function transferCause(bool $on): string
+    private static function transferCause(bool $on): ?string
     {
-        return $on?'Uses the normal transfer checkout and auth-code flow.':'Turned off by staff. Review transfer readiness, then turn on when ready.';
+        return $on?null:'Turned off by staff. Review transfer readiness, then turn on when ready.';
     }
     /** Live turns on when live sales are activated. Renewals also start invoices, so a bad calendar stops them turning on. */
     private static function writeSwitch(Account $a,string $label,string $key,bool $on,string $help): array
@@ -331,7 +332,7 @@ final class AccountChecklist
             default=>self::row('Payment events','OK',null,'Paid orders start right away.',null,self::PAYMENTS)}];
         if(!config('settings.credits_enabled',false)){$checks[]=self::row('Account credit','Off','warning',self::creditsCause(),null,'Off hides the customer’s Account credit page. Refunds to account credit still arrive.');}
         $editor=NativeEditorNotice::missing();
-        $checks[]=$editor===null?self::row('Domain editor','OK',null,'This Paymenter version works with it. Each registrar account has its own switch.',null,self::EDITOR):self::row('Domain editor',null,'danger','Update Paymenter or Domains.',null,'Paymenter is missing '.$editor.'.');
+        $checks[]=$editor===null?self::row('Domain editor','OK',null,null,null,self::EDITOR):self::row('Domain editor',null,'danger','Update Paymenter or Domains.',null,'Paymenter is missing '.$editor.'.');
         if (($missing=PricingEditorNotice::missing())!==null) { $checks[]=self::row('Pricing change warning',null,'danger','Update Paymenter or Domains. Until then, check each TLD is still for sale after a price change.',null,'Paymenter is missing '.$missing.'.'); }
         if (($missing=NativeServerGuard::deletionNoticeMissing())!==null) { $checks[]=self::row('Account delete warning',null,'danger','Update Paymenter or Domains. Deleting a registrar account is still refused.',null,'Paymenter is missing '.$missing.'.'); }
         if (($missing=NativeServiceRefusal::missing())!==null) { $checks[]=self::row('Service change warning',null,'danger','Update Paymenter or Domains. Unsafe service changes are still refused.',null,'Paymenter is missing '.$missing.'.'); }
@@ -361,7 +362,7 @@ final class AccountChecklist
     public static function runtime(Account $a): array
     {
         $help='Checks the registrar runtime is registered on this site. API connection checks the saved credentials separately.';
-        if(app(RuntimePorts::class)->registered($a)){return self::row('Site setup','OK',null,'Runtime registered for this registrar.',null,$help);}
+        if(app(RuntimePorts::class)->registered($a)){return self::row('Site setup','OK',null,null,null,$help);}
         $cause=\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox::enrolled($a)
             ?'This account uses the old balance-only TEST connection. Connect an authenticated TEST account.'
             :"The registrar connection isn't set up on this site. Check the registrar's site settings, then connect the account again.";

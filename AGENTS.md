@@ -31,7 +31,7 @@ translate:
 | server, account (`Server`, `domains_accounts`) | Registrar account |
 | operation, attempt, intent (`Operation`, `domains_operations`) | Request |
 | adoption (`Holding/Adoption`, `domains.adoption.enabled`) | Import |
-| processing (`processing_enabled`) | Orders (on, paused) |
+| processing (`processing_enabled`) | Orders (on, off) |
 | catalogue, offer (`Catalogue/`, `domains_tlds`) | What you sell, For sale |
 | holding (`Domain`, `domains_domains`) | domain |
 | reconcile, readback | Check at the registrar |
@@ -46,6 +46,8 @@ translate:
 - One file: `scripts/test.py --only tests/<file>`. Native tests also need `PAYMENTER_TEST_APP` set to a pristine
   copy of the pinned Paymenter release (see `paymenter.version`) with vendor, and `DOMAINS_TEST_AE` set to a paymenter-stripe checkout that has
   `AE_COMMIT` from `scripts/native.py`.
+- Test behavior: data and who sees it, status, actions, links, money, refusal reasons, escaping, legal and consent words, accessible
+  names. Do not pin other copy; words are reviewed, and a reword must not break a test.
 - Before a commit, run the tests the change affects: `python3 scripts/affected.py --files <changed paths> --suite <suite>`
   for each suite in `tests/suites.json` plus `native`; pass the listed paths to `--only`. For committed changes use
   `--base origin/main` instead of `--files`. Add a test the map cannot find through imports or file names under

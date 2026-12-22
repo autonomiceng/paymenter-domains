@@ -78,6 +78,9 @@ same([['create', 'confirm'], 'pending', RenewalState::Waiting, 0], [$sent, $invo
 same([['state'=>'existing_invoice', 'invoice_url'=>route('invoices.show', $invoice)], null], DomainsRenewal::calendar($service, []),
     'AE shows the issued invoice as the renewal calendar');
 same([], $reports->reported(), 'The first charge reports nothing');
+// A page or mail asks for the next try with no transaction open.
+$nextTry = static fn (): ?int => $gateway->autoPayRetryAt($invoice->fresh());
+same($schedule()['due_at'], $nextTry(), 'A declined domain renewal publishes its next try');
 
 // Each retry scan below runs with the waiting retry due.
 $scan = static function () use ($clock, $schedule, $gateway, &$sent): array {
@@ -86,6 +89,7 @@ $scan = static function () use ($clock, $schedule, $gateway, &$sent): array {
     $sent = []; $gateway->retryChargeAttempts(); return $due;
 };
 $owner->set($user, $domain->id, false);
+same(null, $nextTry(), 'Auto-renew Off: no next try is published');
 $due = $scan();
 same([[], $due, []], [$sent, $schedule(), $reports->reported()], 'Auto-renew Off: the due retry sends nothing and keeps the waiting attempt');
 $owner->set($user, $domain->id, true);

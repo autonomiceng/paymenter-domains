@@ -292,7 +292,7 @@ class CartAdmission
     private static function reviewHold(User $customer): string
     {
         $step = 'Review the hold on the customer page.';
-        $allowed = StaffGrants::step($step, Staff::VIEW, 'admin.users.update');
+        $allowed = StaffGrants::step($step, Staff::VIEW, 'admin.users.viewAny', 'admin.users.update');
         $url = $allowed === $step ? Facts::url(fn () => UserResource::getUrl('edit', ['record' => $customer])) : null;
 
         return $url === null ? $allowed : str_replace('customer page', '<a class="fi-link domains-link" href="'.e($url).'">customer page</a>', $step);

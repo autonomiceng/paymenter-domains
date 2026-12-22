@@ -31,7 +31,7 @@ enum State: string implements HasLabel
     case NotSupported = 'not_supported';
     #[Entry([State::ConnectionFailed, State::Paused], 'A registrar account that is off or not set up. Connection failed means a connection broke.', 'DESIGN.md Panels seed list, Nov 12, 2026.')]
     case NotConnected = 'not_connected';
-    #[Entry([State::Stopped, State::OrdersPaused], 'Stopped for now on purpose, and it can resume. Orders paused is the account state staff must act on.', 'DESIGN.md Panels seed list, Nov 12, 2026.')]
+    #[Entry([State::Stopped, State::OrdersPaused], 'Stopped for now on purpose, and it can resume. Orders off is the account state staff must act on.', 'DESIGN.md Panels seed list, Nov 12, 2026.')]
     case Paused = 'paused';
     #[Entry([State::Paused, State::Cancelled], 'Ended on purpose and won\'t resume by itself. Paused resumes and Cancelled ends a record or request.', 'DESIGN.md Panels seed list, Nov 12, 2026.')]
     case Stopped = 'stopped';
@@ -100,7 +100,7 @@ enum State: string implements HasLabel
             self::Paused => 'Paused', self::Stopped => 'Stopped', self::Cancelled => 'Cancelled', self::TransferredAway => 'Transferred away', self::Deleted => 'Deleted', self::NotRecognized => 'Not recognized', self::Unpaid => 'Unpaid',
             self::Checking => 'Checking', self::Queued => 'Queued', self::Running => 'Running', self::PendingRegistration => 'Pending registration',
             self::PendingTransfer => 'Pending transfer', self::UnderReview => 'Under review',
-            self::NotSet => 'Not set', self::NeedsReview => 'Needs review', self::ActionRequired => 'Action required', self::OrdersPaused => 'Orders paused',
+            self::NotSet => 'Not set', self::NeedsReview => 'Needs review', self::ActionRequired => 'Action required', self::OrdersPaused => 'Orders off',
             self::ExpiresToday => 'Expires today', self::LowBalance => 'Low balance', self::BelowCost => 'Below cost', self::Delayed => 'Delayed', self::OutOfDate => 'Out of date',
             self::CouldntRead => 'Couldn\'t read', self::Failed => 'Failed', self::ConnectionFailed => 'Connection failed', self::Expired => 'Expired', self::Redemption => 'Redemption',
         };

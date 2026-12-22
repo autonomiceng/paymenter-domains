@@ -47,7 +47,7 @@ final class TldRegistrar
                 $unsupported!==null=>$unsupported,
                 $prices===SellerAvailability::UNREADABLE=>self::unreadablePrice($account->registrar_key,$ending),
                 $priceIssue=>self::missingPrice($account->registrar_key,$ending),
-                !$account->processing_enabled=>'Orders are paused on this account.',
+                !$account->processing_enabled=>'Orders are off on this account.',
                 default=>null,
             };
             $out[(int)$account->server_id]=['label'=>(string)$server->name,'reason'=>$reason,'disabled'=>$off||$unsupported!==null||$priceIssue,'price_issue'=>$priceIssue];
@@ -141,7 +141,7 @@ final class TldRegistrar
         if(!$row||!$facts){return null;}
         $ending=$row->tld;$registrar=(string)$account->registrar_key;$dns=SiteDnsDefault::serves($registrar);
         $cause=static function()use($facts,$registrar,$ending):string {
-            $reason='This registrar '.OfferTerms::unsupportedCause($facts,$registrar,$ending);
+            $reason=TldFacts::unmet(OfferTerms::unsupportedCause($facts,$registrar,$ending));
             return $reason.' for .'.$ending.'.'.(TldFacts::needsNameservers($reason)?' '.TldFacts::fixText($reason):'');
         };
         $base=OfferTerms::termsBlock($facts,$registrar,$ending,false,1,false,$now,$dns);

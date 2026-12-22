@@ -27,6 +27,7 @@
                 <span>@include('domains::storefront.saving', ['saving' => $facts->registrationSaving(), 'currency' => $facts->currency])
                     <strong>{{ MoneyDisplay::charge($facts->totals[$term], $facts->currency) }}</strong></span>
                 <small>{{ TermChoice::years($term) }}</small>
+                @include('domains::storefront.renewal')
             </span>
         </button>
     </form>

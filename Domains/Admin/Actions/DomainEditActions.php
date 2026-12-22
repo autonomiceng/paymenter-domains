@@ -30,7 +30,7 @@ final class DomainEditActions
     /** Engine refusals => why, and what to do. Unknown refusals get the generic line. */
     private const FAILURES=[
         DomainManagement::PRIOR_UNRESOLVED=>'Another change is still running. Check History, then try again.',
-        DomainManagement::LIFECYCLE_HELD=>'This domain or its service is not active, or orders are paused. Fix that, then try again.',
+        DomainManagement::LIFECYCLE_HELD=>'This domain or its service is not active, or Orders are off. Fix that, then try again.',
         DomainManagement::PERMISSION_REQUIRED=>"You don't have permission to change domains.",
         ManagementForms::RECORDS_REQUIRED=>'This changed after you opened it. Reload the page and try again.',
         OwnerFormStale::REFUSAL=>'This changed after you opened it. Reload the page and try again.',

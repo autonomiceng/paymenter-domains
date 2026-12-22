@@ -9,18 +9,21 @@
 @endphp
 <li class="domains-replacement" data-domains-result data-domain="{{ $result['domain'] }}" data-state="available" @if ($tile ?? false) data-register-tile @endif>
     <span class="domains-mono">{{ $result['domain'] }}@if ($test)<span id="{{ $id }}-test">{{ \Paymenter\Extensions\Servers\Domains\Support\DemoData::label(false, true) }}</span>@endif</span>
-    <div id="{{ $id }}-price" class="domains-replace-price">
-        @include('domains::storefront.saving', ['saving' => $facts->registrationSaving(), 'currency' => $facts->currency])
-        @foreach ($facts->totals as $years => $total)
-            <span data-replace-quote="{{ $years }}" data-cents="{{ $total }}" @if ($years !== $term) hidden @endif>
-                <strong @if ($term === $years) data-register-total @endif>{{ MoneyDisplay::charge($total, $facts->currency) }}</strong>
-                <span class="domains-sr">{{ \Paymenter\Extensions\Servers\Domains\Presentation\TermChoice::years($years) }}</span>
-                @if ($current !== null && $total !== $current)
-                    <small>{{ $total > $current ? '+' : '−' }}{{ MoneyDisplay::charge(abs($total - $current), $facts->currency) }} today</small>
-                @endif
-            </span>
-        @endforeach
-        <small data-replace-unavailable hidden>Unavailable</small>
+    <div id="{{ $id }}-price" class="domains-replace-quote">
+        <div class="domains-replace-price">
+            @include('domains::storefront.saving', ['saving' => $facts->registrationSaving(), 'currency' => $facts->currency])
+            @foreach ($facts->totals as $years => $total)
+                <span data-replace-quote="{{ $years }}" data-cents="{{ $total }}" @if ($years !== $term) hidden @endif>
+                    <strong @if ($term === $years) data-register-total @endif>{{ MoneyDisplay::charge($total, $facts->currency) }}</strong>
+                    <span class="domains-sr">{{ \Paymenter\Extensions\Servers\Domains\Presentation\TermChoice::years($years) }}</span>
+                    @if ($current !== null && $total !== $current)
+                        <small>{{ $total > $current ? '+' : '−' }}{{ MoneyDisplay::charge(abs($total - $current), $facts->currency) }} today</small>
+                    @endif
+                </span>
+            @endforeach
+            <small data-replace-unavailable hidden>Unavailable</small>
+        </div>
+        @include('domains::storefront.renewal')
     </div>
     <form method="POST" action="{{ route('domains.domains.order') }}">
         @include('domains::partials.form-key', ['keys' => ['order' => $result['key']], 'action' => 'order'])

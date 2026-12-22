@@ -125,7 +125,11 @@ LostHoldGateway::$accountRows[$other->id]=[[...$row,'dispute'=>'stripe:dispute:s
 [$created,$reason]=$create($plan);
 expect($created===0&&str_contains($reason,$named($original)),'An account hold refuses the staff order and names the payment');
 expect(!str_contains($reason,'<a '),'Staff who cannot open the customer get no link');
-$creator->role->update(['permissions'=>[...$creator->role->permissions,'admin.users.viewAny','admin.users.view','admin.users.update']]);$creator->refresh();
+$grant=function(string ...$rights)use($creator):void{$creator->role->update(['permissions'=>[...$creator->role->permissions,...$rights]]);$creator->refresh();};
+$grant('admin.users.update');
+[,$reason]=$create($plan);
+expect(!str_contains($reason,'<a '),'The customer page also needs the right to see customers');
+$grant('admin.users.viewAny','admin.users.view');
 [,$reason]=$create($plan);
 expect(str_contains($reason,'/users/'.$other->id.'/edit'),'Staff who can open the customer get a link to the hold');
 LostHoldGateway::$accountRows[$other->id]=[];

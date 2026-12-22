@@ -3,9 +3,9 @@
 declare(strict_types=1);
 $fixtureReadyRegistration = true;
 require __DIR__.'/Support/staff-operation-fixture.php';
-require __DIR__.'/Support/money-receipt.php';
+require __DIR__.'/Support/staff-card.php';
 
-use App\Models\{Gateway, Invoice, InvoiceTransaction};
+use App\Models\{Invoice, InvoiceTransaction};
 use Illuminate\Support\Facades\{Auth, DB};
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
@@ -26,28 +26,6 @@ foreach ([-2 => [10 => 1000, 20 => 999, 30 => 1999], 1 => [10 => 1000, 20 => 100
     same($expected, InvoiceMoney::lineShares($adjusted, array_sum($prices) + $note, []), 'Adjusted debt goes by largest remainder, then lower line ID.');
 }
 
-class StaffCard extends MoneyReceiptGateway
-{
-    public static bool $wrongAmount = false;
-    public static int $requests = 0;
-    public function receiptPostingFacts(Invoice $invoice,bool $locked=false): array
-    {
-        $facts=parent::receiptPostingFacts($invoice,$locked);
-        foreach ($facts['receipts'] as &$r) {
-            $r['refundable_minor']=$r['hold']?0:$r['gross']-$r['actual'];
-            $r['refund_refusal']=null;
-        }
-        return $facts;
-    }
-    public function refundPayment(Invoice $invoice,int $transactionId,string $key,int $minor,string $reason): array
-    {
-        self::$requests++;
-        return parent::refundPayment($invoice,$transactionId,$key,$minor+(int)self::$wrongAmount,$reason);
-    }
-}
-class_alias(StaffCard::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
-$card=Gateway::create(['extension'=>'AeStripe','name'=>'Offline card','type'=>'gateway','enabled'=>true]);
-StaffCard::$lost=false;
 $rights=[...$all,'admin.invoices.view','admin.invoice_transactions.update',Staff::COSTS,StaffHoldingReview::permission('stop')];
 $grant=fn(array $permissions)=>$staff->role->update(['permissions'=>$permissions]);
 $grant($rights);

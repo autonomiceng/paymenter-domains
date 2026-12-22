@@ -126,6 +126,28 @@ foreach ([
 ] as $totals) {
     same(null, storefrontTermFacts($totals)->registrationSaving(), 'Only a lower first year with consistent quotes has a saving');
 }
+foreach ([
+    'a higher renewal' => [8299, [[1 => '7.99', 2 => '90.98'], '82.99']],
+    'an equal renewal' => [null, [[1 => '12.00', 2 => '24.00'], '12.00']],
+    'a lower renewal' => [null, [[1 => '12.00'], '9.00']],
+    'a transfer' => [null, [[1 => '7.99'], '82.99', 'transfer']],
+    'two years only, below the renewal' => [1500, [[2 => '29.99'], '15.00']],
+    'two years only, at the renewal' => [null, [[2 => '30.00'], '15.00']],
+] as $case => [$shown, $terms]) {
+    same($shown, storefrontTermFacts(...$terms)->higherRenewal(), 'The renewal price to show for '.$case);
+}
+// Each search view shows the rule's answer once: the typed name, a suggestion and a replacement.
+$shownRenewals = static function (string $renewal) use ($second): array {
+    $result = ['domain' => $second, 'sld' => 'second', 'tld' => 'com', 'status' => 'available', 'term' => 1, 'key' => 'synthetic',
+        'facts' => storefrontTermFacts([1 => '7.99', 2 => '90.98'], $renewal)];
+    $replace = ['id' => 1, 'name' => 'old.example'];
+    return array_map(static function (array $view) use ($result) {
+        $lines = storefrontDom(view('domains::partials.result', ['result' => $result, ...$view])->render())->query('//*[@data-renewal]');
+        return array_map(static fn ($line) => preg_match('/\$[\d.]+/', $line->textContent, $amount) ? $amount[0] : null, iterator_to_array($lines));
+    }, [[], ['tile' => true], ['replace' => $replace]]);
+};
+same([['$82.99'], ['$82.99'], ['$82.99']], $shownRenewals('82.99'), 'A higher renewal shows once in every search view');
+same([[], [], []], $shownRenewals('7.99'), 'A renewal at the first year price adds nothing');
 $sent = json_decode(json_encode($facts, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
 same(['USD', [1, 3]], [$sent['currency'], array_column($sent['terms'], 'years')], 'The projection exposes the currency and only the years on sale');
 same($three, $sent['terms'][1], 'The term total and its split are exposed as integers');
@@ -251,6 +273,12 @@ $publicOffer = $store->offer('com', 'register', 1);
 expect($publicOffer['product']->id !== $retained->product_id, 'The new seller also offers one year on its own product');
 $current = storefrontDom($check($first, ['replace' => (string) $retained->id])->getData(true)['html']);
 same('', $current->evaluate('string(//*[@data-register-total])'), 'An old seller line without an offered term shows no price');
+Illuminate\Support\Facades\Auth::login($user);
+DB::table('domains_complimentary_accounts')->insert(['user_id' => $user->id, 'revision' => 1, 'enabled' => true, 'actor_id' => $user->id,
+    'reason' => 'Synthetic grant', 'changed_at' => $clock->now()->getTimestamp()]);
+same(null, storefrontTermFacts([1 => '7.99'], '82.99')->higherRenewal(), 'A complimentary account renews free');
+DB::table('domains_complimentary_accounts')->where('user_id', $user->id)->delete();
+same(8299, storefrontTermFacts([1 => '7.99'], '82.99')->higherRenewal(), 'A signed-in customer without a grant sees the renewal price');
 echo "Storefront in-cart and replace checks passed.\n";
 Illuminate\Support\Carbon::setTestNow();
 $nativeSuccessful = true;

@@ -95,7 +95,12 @@ $state->dns=[['name'=>'@','type'=>'A','address'=>'192.0.2.10','mx_pref'=>10],['n
 $sync();
 same(1,App\Models\Notification::where('user_id',$actor->id)->count(),'Changed registrar records create one bell notice');
 same('Domain records changed',App\Models\Notification::where('user_id',$actor->id)->latest('id')->value('title'),'Change notice says what changed');
-expect(str_starts_with(App\Models\Notification::where('user_id',$actor->id)->latest('id')->value('body'),$d->domain.': '),'Change notice identifies its domain');
+$body=App\Models\Notification::where('user_id',$actor->id)->latest('id')->value('body');
+expect(str_starts_with($body,$d->domain.': '),'Change notice identifies its domain');
+expect(str_contains($body,'DNS records')&&!str_contains($body,'ameservers')&&!str_contains($body,'ontacts'),'Change notice names only the records that changed');
+$words=SyncDomainRecords::changedWords(...);
+expect(str_contains($words(['settings.nameservers','settings.contacts']),'Nameservers and contacts'),'Every changed record is named');
+expect(str_contains($words(['settings.nameservers','families.other']),'Open the domain')&&!str_contains($words(['settings.nameservers','families.other']),'ameservers'),'A change with no name here sends staff to the domain');
 $state->dns=array_reverse($state->dns);$sync();
 same(1,App\Models\Notification::where('user_id',$actor->id)->count(),'Record ordering alone is not a change');
 $state->dns=[];$sync();

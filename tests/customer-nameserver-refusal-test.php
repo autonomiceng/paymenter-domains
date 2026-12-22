@@ -10,7 +10,7 @@ require __DIR__.'/Support/owner-pages.php';
 app()->forgetInstance(\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::class);
 $op=$submit($d,$driver,'nameservers',['nameservers'=>['ns1.example.net','ns2.example.net']]);
 $state->fault='refused'; same('rejected',$management->run($op->id,$driver)->state,'Registrar refusal is terminal');
-$expected='The registrar didn’t accept these nameservers. Check them or contact support.';
+$expected=Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::NAMESERVERS_REFUSED;
 foreach ([true,false] as $forms) {
     $dto=$owners->present($d->fresh(),$forms);
     same($expected,$dto->progress[0]['note'],'History gives the nameserver refusal reason');

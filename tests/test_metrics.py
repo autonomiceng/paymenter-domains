@@ -645,7 +645,7 @@ final class WidgetSchema {
             installation.mkdir(parents=True)
             (installation / 'Registry.php').write_text('<?php class Registry { const SCHEMAS = []; }')
             landing = root / 'landing'
-            extension = landing / 'apps/paymenter/extensions/BecoAdmin'
+            extension = landing / 'apps/paymenter/extensions/HostPanel'
             extension.mkdir(parents=True)
             (extension / 'Reader.php').write_text("<?php DB::table('domains_operations')->exists();")
             (extension / 'Unrelated.php').write_text("<?php // DB::table('domains_operations');")

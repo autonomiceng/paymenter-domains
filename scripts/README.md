@@ -21,8 +21,7 @@ PAYMENTER_TEST_APP=/path/to/paymenter DOMAINS_TEST_AE=/path/to/paymenter-stripe 
 ```
 
 The check resolves imports and static class names in Domains and test PHP, including compiled Blade views.
-It does not infer names from strings or variables. The optional cart screenshot helper gets BecoAdmin from
-the supplied local theme.
+It does not infer names from strings or variables.
 
 ## Hosted Ubuntu PHP suites
 

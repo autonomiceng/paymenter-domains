@@ -36,6 +36,7 @@ foreach(['Customer asked to wait','Customer confirmed the next attempt'] as $cyc
     $service->run($staff,$op->domain_id,$op->id,'hold',$ticket($op->fresh(),'hold'),$reason);
     same('held',$op->fresh()->state,'Native request is held before page release');
     $page=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id]);
+    expect(str_contains((string)\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op->fresh())['title'],trim($staff->first_name.' '.$staff->last_name)),'The hold names who made it');
     same(['header'=>['More: refund'],'content'=>[...$sheetLinks,'release']],$actionSet($page),
         'An unsent staff hold offers one Release hold outside More, no Check status, and only Cancel and refund in More');
     $page->assertActionVisible('release')->mountAction('release')->assertActionMounted('release')->assertDontSee('Reason');

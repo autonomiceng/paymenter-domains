@@ -46,7 +46,7 @@ final class ContactStepRetries
         return true;
     }
     /** Orders off is the only thing this order waits for: the contact step can run again, and Orders are
-     * off for its account. Pages say Orders paused for it, and the tick holds it as Orders off. $ordersOn: a page's own read. */
+     * off for its account. Pages say Orders off for it, and the tick holds it as Orders off. $ordersOn: a page's own read. */
     public static function waitsForOrders(Operation $op,?bool $ordersOn=null): bool
     {
         return self::candidate($op)&&self::blocked($op)===null
