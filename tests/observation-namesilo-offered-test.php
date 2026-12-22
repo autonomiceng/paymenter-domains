@@ -34,4 +34,18 @@ $rows=array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,
 foreach (['dns','srv','ds'] as $kind) {
     same(State::NotSupported,DomainRows::family($rows[$kind])->state,'External DNS has no stale record warning for '.$kind);
 }
+// On our own nameservers the customer is told where to change records: the control panel only while hosting for this domain runs.
+$step=static fn():string=>array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind')['dns']['customer'];
+$external=$step();
+$template=Illuminate\Support\Facades\DB::transaction(fn()=>Paymenter\Extensions\Servers\Domains\Models\DnsTemplate::create(['name'=>'Our nameservers','enabled'=>true,'nameservers'=>array_reverse($ms->ns),'edited_by'=>$user->id,'reason'=>'Synthetic default']));
+fixtureBusinessChoice(Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::KEY,(string)$template->id);
+$ticket=$step();
+expect(str_contains($ticket,'ticket')&&$ticket!==$external,'Our nameservers with no hosting send the customer to a ticket');
+$plan=commerceHosting();$plan->update(['server_id'=>App\Models\Server::create(['name'=>'Synthetic panel','extension'=>'Plesk','type'=>'server'])->id]);
+$hosting=App\Models\Service::create(['user_id'=>$d->user_id,'product_id'=>$plan->id,'plan_id'=>$plan->plans()->sole()->id,'status'=>'active','quantity'=>1,'price'=>'5.00','currency_code'=>'USD']);
+$hosting->properties()->create(['name'=>'Domain','key'=>'domain','value'=>$d->domain]);
+expect(str_contains($step(),'control panel'),'Running hosting for this domain has the control panel');
+$hosting->update(['status'=>'suspended']);same($ticket,$step(),'Hosting that is not running offers no control panel');
+Illuminate\Support\Facades\DB::transaction(fn()=>$template->update(['nameservers'=>['ns1.other.example.net','ns2.other.example.net']]));
+same($external,$step(),'Nameservers that are not ours keep their own DNS host');
 $nativeSuccessful=true; echo "NameSilo refresh on outside nameservers passed.\n";

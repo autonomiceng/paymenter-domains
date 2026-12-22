@@ -120,9 +120,9 @@ same(null,$list['fix'],'No step when nothing is owed');
 
 // The page notice.
 same(['Paid. Finish setup to start the registration.',null],[($e=DomainListRow::orderExpires(['state'=>'paid','kind'=>'registration','next'=>'setup_required'],'/tickets/create'))['cause'],$e['fix']],'Expires names the owner\'s step');
-same(DomainListRow::afterTransfer(),DomainListRow::orderExpires(['state'=>'paid','kind'=>'transfer','next'=>'awaiting_code'],'/tickets/create'),'Expires stays calm while the notice asks for the code');
+same(DomainListRow::after('transfer'),DomainListRow::orderExpires(['state'=>'paid','kind'=>'transfer','next'=>'awaiting_code'],'/tickets/create'),'Expires stays calm while the notice asks for the code');
 // slop-sweep: a complimentary order says so, as its page notice does.
-same(['Complimentary. Finish setup to start the registration.',DomainListRow::AFTER_TRANSFER],[DomainListRow::orderExpires(['state'=>'paid','kind'=>'registration','next'=>'setup_required','complimentary'=>true],null)['cause'],DomainListRow::orderExpires(['state'=>'paid','kind'=>'transfer','next'=>'awaiting_code','complimentary'=>true],null)['value']],'Complimentary Expires names no payment');
+same(['Complimentary. Finish setup to start the registration.',DomainListRow::AFTER['transfer']],[DomainListRow::orderExpires(['state'=>'paid','kind'=>'registration','next'=>'setup_required','complimentary'=>true],null)['cause'],DomainListRow::orderExpires(['state'=>'paid','kind'=>'transfer','next'=>'awaiting_code','complimentary'=>true],null)['value']],'Complimentary Expires names no payment');
 same(null,DomainPage::notice($owned(['state'=>'paid','kind'=>'registration','next'=>'setup_required']),'/tickets/create'),'Never says nothing to do while a step is left');
 // A paid NameSilo registration with default nameservers goes ahead by itself: choosing nameservers is optional, never Action required.
 $ownerSetup->state='queued';
@@ -146,7 +146,7 @@ same('Paid. We’re finishing the registration.',$notice['text'],'Paid notice sa
 same('Complimentary. We’re finishing the registration.',DomainPage::notice($owned([...$paid,'complimentary'=>true]),'/tickets/create')['text'],'Complimentary notice');
 // ui-r17: Complimentary once. The page notice says it, so Expires doesn't; the list row has no notice, so its Expires says the notice's words.
 $comp=[...$paid,'complimentary'=>true];
-same([true,'Fills in by itself when the registration finishes'],[($e=DomainPage::expires($owned($comp),$summary($comp),'/tickets/create'))['missing'],$e['cause']],'The page Expires leaves Complimentary to the notice');
+same([false,DomainListRow::AFTER['registration']],[($e=DomainPage::expires($owned($comp),$summary($comp),'/tickets/create'))['missing'],$e['value']],'The page Expires leaves Complimentary to the notice');
 same('Complimentary. We’re finishing the registration.',DomainListRow::expires($summary($comp))['cause'],'The list row says registration is finishing');
 $priced=static fn(array $order,string $price)=>new DomainSummary(...[...get_object_vars($summary($order)),'renewalPrice'=>$price]);
 same(null,DomainListRow::renewal($priced($comp,\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL))['note'],'A pending complimentary row says Complimentary once');

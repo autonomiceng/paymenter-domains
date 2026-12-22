@@ -8,7 +8,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
-use Paymenter\Extensions\Servers\Domains\Presentation\DomainSummary;
+use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow, DomainSummary};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaryStrings;
 
 $op=$newTransfer(placeholderComFixtureName('domains-list-placeholder.com'),0,false,false); $d=$op->domain; storefrontViews();
@@ -27,8 +27,8 @@ $support=route('tickets.create');
 $cases=[
     'transfer'=>[[],['state'=>'queued'],'Shows when the transfer finishes','On',null,null],
     'transfer-held'=>[[],['state'=>'held','safe_code'=>'transfer_setup_review_required'],'Shows when the transfer finishes','On',null,null],
-    'register-pending'=>[['status'=>'registration_pending'],['action'=>'register','state'=>'queued'],'Not read yet Fills in by itself when the registration finishes','On',null,null],
-    'register-held'=>[['status'=>'registration_pending'],['action'=>'register','state'=>'held','safe_code'=>null],'Not read yet Fills in by itself when the registration finishes','On',null,null],
+    'register-pending'=>[['status'=>'registration_pending'],['action'=>'register','state'=>'queued'],DomainListRow::AFTER['registration'],'On',null,null],
+    'register-held'=>[['status'=>'registration_pending'],['action'=>'register','state'=>'held','safe_code'=>null],DomainListRow::AFTER['registration'],'On',null,null],
     'active'=>[['status'=>'active','provider_expires_at'=>$day(200)],['state'=>'succeeded'],$calendar(200)->format('M j, Y'),'On',null,null],
     'expiring'=>[['status'=>'active','provider_expires_at'=>$day(10)],['state'=>'succeeded'],$calendar(10)->format('M j, Y').' In 10 days','On',"Next invoice: Not issued yet Contact support",'warn'],
     'renewal-off'=>[['status'=>'active','provider_expires_at'=>$day(200),'renewal_policy'=>$off],['state'=>'succeeded'],$calendar(200)->format('M j, Y'),'Off','Cancels '.$calendar(200)->format('M j, Y'),null],

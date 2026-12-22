@@ -19,8 +19,8 @@ $summary=static fn(string $kind,array $more)=>new DomainSummary('next-step.examp
 // The same word for both: the customer line and the staff cell print it from one constant, and the customer wording is gone.
 $customer=DomainListRow::expires($summary('managed',['expiryWaits'=>'registration']));
 same(false,array_key_exists('waiting',$customer),'No customer-only waiting state');
-$customerLine=$norm((string)Missing::html($customer['cause'],$customer['fix']));
-same('Missing Fills in by itself when the registration finishes',$customerLine,'Customer sees Missing and when it fills in');
+same([false,DomainListRow::AFTER['registration']],[$customer['missing'],$customer['value']],'A running registration has a date to come, not a missing one');
+$customerLine=$norm((string)Missing::html(...array_values(array_intersect_key(DomainListRow::expires($summary('managed',['expiryWaits'=>'import'])),['cause'=>1,'fix'=>1]))));
 // slop-sweep: the account-table cell shows the word alone; its next step is said once in the row note.
 $staff=TldFacts::priceState(['prices'=>[['action'=>'renew','term'=>1,'retail'=>null,'synced'=>true,'flags'=>[]]],'selected'=>true,'refresh'=>[]],'renew','retail',false);
 same(Missing::LABEL,strtok($customerLine,' '),'Customer word');

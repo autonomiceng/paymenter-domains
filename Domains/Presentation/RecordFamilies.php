@@ -2,7 +2,9 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
-use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use App\Models\Service;
+use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
+use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
@@ -92,6 +94,18 @@ final class RecordFamilies
         };
         return Value::state($word,$reader,$note);
     }
+    /** Where a customer changes DNS records we host ourselves, or null when the domain is on someone else's nameservers.
+     * Only running hosting for this same domain has a control panel that holds its zone. */
+    private static function ourDns(Domain $d): ?string
+    {
+        $set=static fn(array $hosts)=>collect($hosts)->map(fn($host)=>strtolower(rtrim((string)$host,'.')))->sort()->values()->all();
+        $ours=$set(SiteDnsDefault::profile()?->nameservers??[]);
+        if(!$ours||$set(ObservationProjection::nameservers($d)?->nameservers??[])!==$ours){return null;}
+        $hosted=Service::where('user_id',$d->user_id)->where('status','active')
+            ->whereHas('product',fn($q)=>$q->whereNotNull('server_id')->whereNotIn('server_id',Account::select('server_id')))
+            ->whereHas('properties',fn($q)=>$q->where('key','domain')->whereRaw('lower(trim(value)) = ?',[$d->domain]))->exists();
+        return $hosted?'Edit DNS records in your hosting control panel.':'To change DNS records, open a ticket.';
+    }
     public static function read(Domain $d,\DateTimeImmutable $now): array
     {
         $readable=true;
@@ -130,7 +144,7 @@ final class RecordFamilies
         $status['notice']=$failed?(!$stopped&&$status['read_retry_at']!==null?State::Checking:State::Failed):(!$absence&&!$notYet&&!$cancelled&&$status['read_overdue']?State::OutOfDate:null);
         $confirmed=$failed&&$readable?ReadProjection::confirmed($d,$now):[];
         $status['switches']=array_intersect_key($confirmed,array_flip(['locked','privacy','auto_renew']));
-        $outside=$status['families']['dns']['expectation']==='unsupported';
+        $outside=$status['families']['dns']['expectation']==='unsupported';$ourDns=$outside&&$readable?self::ourDns($d):null;
         $rows=[];$caa=[];$caaAt=null;
         foreach(['settings'=>['nameservers'=>'Nameservers','contacts'=>'Contacts','flags'=>'Domain settings'],'families'=>['dns'=>'DNS records','srv'=>'SRV records','ds'=>'DS records','glue'=>'Glue records']] as $group=>$labels){
             foreach($labels as $kind=>$label){$f=$status[$group][$kind];$state=$f['expectation']==='unsupported'?'unsupported':$f['state'];
@@ -143,7 +157,7 @@ final class RecordFamilies
                 $limit=match(true){$limited=>'The registrar can’t list every glue record.',$kind==='dns'&&$outside=>'Get DNS, SRV and DS records from your DNS host.',$kind==='srv'&&!$outside=>'We can’t verify SRV priority.',default=>''};
                 $rows[]=['read_stopped'=>$stopped,...array_intersect_key($status,array_flip(['next_read','read_checking','read_cause','records_paused'])),'initial_read_pending'=>$initial,'read_failed'=>$failed,'count'=>$count,'kind'=>$kind,'label'=>$label,'state'=>$state,'value'=>ucfirst($state),'at'=>$f['at'],'last_good_at'=>$f['last_good_at'],
                     'confirmed'=>$confirmed[$kind]??null,'counted'=>$counted,
-                    'customer'=>$kind==='srv'&&$limit?$limit.' Ask support for changes.':$limit,
+                    'customer'=>$kind==='dns'&&$ourDns?$ourDns:($kind==='srv'&&$limit?$limit.' Ask support for changes.':$limit),
                     'staff'=>$limit];
                 $index=array_key_last($rows);
                 if($cancelled){$rows[$index]['value']='Not applicable';}

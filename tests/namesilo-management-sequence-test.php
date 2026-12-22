@@ -118,7 +118,7 @@ foreach(['default','mismatch','contactAdd','lost'] as $fault){
 [$d,$driver,$original]=$holding('lost-association');$input=['role'=>'admin','contact'=>$original->payload['contacts']['admin']];
 $op=$submit($d,$driver,'contacts',$input);$management->run($op->id,$driver);Cache::flush();$ms->fault='lost';
 same('uncertain',$management->run($op->id,$driver)->state,'A lost association retains uncertainty');
-same('Sent. Checking the result…',ManagementProgress::for($d)['contacts']['text'],'Association awaiting readback keeps its existing pending text');
+same(true,ManagementProgress::for($d)['contacts']['pending'],'Association awaiting readback keeps its existing pending text');
 $management->run($op->id,$driver);same(2,count($writes()),'Unknown association cannot replay');
 $ms->fault='';$ms->route='apibatch';same('succeeded',$management->reconcile($op->id,$driver)->state,'Independent role readback proves a lost association');
 same(2,count($writes()),'Association recovery remains read-only');

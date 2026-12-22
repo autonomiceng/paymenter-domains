@@ -8,12 +8,11 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
 /** Cells of the client Domains list, derived from the registration summary. */
 final class DomainListRow
 {
-    private const WAITS = ['import' => 'when the import is confirmed', 'registration' => 'when the registration finishes', 'transfer' => 'when the transfer finishes'];
-    /** A transfer brings its expiry date with it, so nothing is missing while it runs: the row says when the date shows. */
-    public const AFTER_TRANSFER = 'Shows when the transfer finishes';
-    /** Expires while a transfer runs. support false: there is nothing to ask us about. */
-    public static function afterTransfer(): array
-    { return ['missing' => false, 'tone' => null, 'value' => self::AFTER_TRANSFER, 'note' => null, 'support' => false]; }
+    /** The registration or transfer brings the date with it, so nothing is missing while it runs: the row says when it shows. */
+    public const AFTER = ['registration' => 'Shows when registration finishes', 'transfer' => 'Shows when the transfer finishes'];
+    /** Expires while a registration or transfer runs. support false: there is nothing to ask us about. */
+    public static function after(string $word): array
+    { return ['missing' => false, 'tone' => null, 'value' => self::AFTER[$word], 'note' => null, 'support' => false]; }
     /** Expires while an order is open. Unpaid orders have no expiry yet. Null when the order doesn't decide it.
      * calm: a paid order has no date to read yet, so its row never says the read failed.
      * $funding false: the page notice already says Complimentary, so the cause doesn't say it again. */
@@ -25,13 +24,13 @@ final class DomainListRow
         $basis = ($order['complimentary'] ?? false) ? ($funding ? 'Complimentary. ' : '') : 'Paid. ';
         return match ($order['state'] ?? null) {
             'unpaid' => ['missing' => false, 'tone' => null, 'note' => null],
-            'paid' => $word === 'transfer' && (($order['next'] ?? null) === 'awaiting_code' || !isset($order['next']) && !$complimentary) ? self::afterTransfer() : ['missing' => true, 'calm' => true, ...match ($order['next'] ?? null) {
-                'awaiting_code' => ['cause' => Missing::fills(self::WAITS[$word]), 'fix' => null],
-                'setup_required' => ['cause' => $basis.'Finish setup to start the '.$word.'.', 'fix' => null],
-                'setup_optional' => ['cause' => $basis.'We’re starting the '.$word.'. You can choose nameservers before it’s sent.', 'fix' => null],
+            'paid' => match (true) {
+                ($order['next'] ?? null) === 'setup_required' => ['missing' => true, 'calm' => true, 'cause' => $basis.'Finish setup to start the '.$word.'.', 'fix' => null],
+                ($order['next'] ?? null) === 'setup_optional' => ['missing' => true, 'calm' => true, 'cause' => $basis.'We’re starting the '.$word.'. You can choose nameservers before it’s sent.', 'fix' => null],
                 // With no notice above it, a complimentary row says what the page notice says.
-                default => ['cause' => $complimentary && !DomainPage::orderHeld($order) ? $basis.DomainPage::finishing($word) : Missing::fills(self::WAITS[$word]), 'fix' => null],
-            }],
+                $complimentary && !isset($order['next']) && !DomainPage::orderHeld($order) => ['missing' => true, 'calm' => true, 'cause' => $basis.DomainPage::finishing($word), 'fix' => null],
+                default => self::after($word),
+            },
             'cancelled' => isset($order['credit']) || ($order['unpaid'] ?? false) ? ['missing' => false, 'tone' => null, 'note' => null] : ['missing' => true, 'cause' => 'Order cancelled', 'fix' => Missing::support($support)],
             'failed' => ['missing' => true, 'cause' => ucfirst($word).' did not finish', 'fix' => Missing::support($support)],
             default => null,
@@ -76,9 +75,8 @@ final class DomainListRow
         if ($s->expiry === null) {
             if ($s->statusState === 'cancelled') { return ['missing' => false, 'tone' => null, 'note' => null]; } // Nothing left to fill in.
             if ($order = self::orderExpires($s->order, $s->urls['support'] ?? null)) { return $order; }
-            if ($s->expiryWaits === 'transfer') { return self::afterTransfer(); }
-            $wait = self::WAITS[$s->expiryWaits ?? ''] ?? null;
-            $cause = $wait ? Missing::fills($wait) : null;
+            if (isset(self::AFTER[$s->expiryWaits ?? ''])) { return self::after($s->expiryWaits); }
+            $cause = $s->expiryWaits === 'import' ? Missing::fills('when the import is confirmed') : null;
             return ['missing' => true, 'cause' => $cause, 'fix' => $cause === null ? Missing::support($s->urls['support'] ?? null) : null];
         }
         return ['missing' => false] + DomainStatus::expiry($s->daysLeft);
