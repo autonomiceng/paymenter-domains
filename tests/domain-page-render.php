@@ -42,6 +42,8 @@ $cases=[
         'actions'=>['show'=>'/domains/1','code'=>'/domains/1/transfer-code'],'transfer'=>['open'=>true,'received'=>false,'phase'=>'editing']]),['expiryWaits'=>'transfer','renewalDueAt'=>null]],
 ];
 $cases['invoice-due']=[$domain('invoice-due.example',['expiry'=>'2028-10-25','renewalDue'=>'2028-10-18','renewNow'=>['invoice'=>'/invoices/1043']]),['daysLeft'=>733]];
+$held=$m;foreach(['lock','auth_code_email'] as $cap){$held[$cap]['transferHeld']=['customer'=>'Transfers wait because of a lost payment. Pay invoice INV-1043 or open a ticket.'];}
+$cases['transfer-held']=[$domain('transfer-held.example',['management'=>$held]),['daysLeft'=>129]];
 $cases['saved-auth-code']=[new OwnedDomain(...[...get_object_vars($cases['pending'][0]),'name'=>'saved-code.example','transfer'=>['open'=>true,'received'=>true,'phase'=>'editing']]),$cases['pending'][1]];
 // Paymenter default theme colours (themes/default/views/layouts/colors.blade.php), so both modes read as they do in the client area.
 $colors=':root{--color-primary:229 100% 64%;--color-neutral:220 25% 85%;--color-base:0 0% 0%;--color-muted:0 0% 40%;--color-success:142 71% 45%;--color-error:0 75% 60%;--color-warning:25 95% 53%;--color-info:210 100% 60%;--color-background:100 100% 100%;--color-background-secondary:0 0% 97%}'

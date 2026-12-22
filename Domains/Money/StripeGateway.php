@@ -76,6 +76,13 @@ final readonly class StripeGateway
         $gateway=self::checked($row)->gateway;
         return method_exists($gateway,'accountDisputes')?$gateway->accountDisputes($owner):null;
     }
+    /** Hosting the account's disputes keep suspended. An older pair without this read names none.
+     * @return list<int> service ids */
+    public static function heldServices(User $owner): array
+    {
+        $gateway=($row=self::discover()[0]??null)?self::checked($row)->gateway:null;
+        return $gateway&&method_exists($gateway,'heldServiceIds')?$gateway->heldServiceIds($owner):[];
+    }
     public static function disputeReadAvailable(): bool
     {
         try { $row=self::discover()[0]??null;return !$row||method_exists(self::checked($row)->gateway,'accountDisputes'); }

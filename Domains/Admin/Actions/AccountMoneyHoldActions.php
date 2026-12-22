@@ -2,17 +2,18 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Actions;
-use App\Models\{Invoice,User};
+use App\Admin\Resources\ServiceResource;
+use App\Models\{Invoice,Service,User};
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row,Value};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Presentation\{Reader,StaffTime,State};
+use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Reader,StaffTime,State};
 use Paymenter\Extensions\Servers\Domains\Presentation\Codes\InvoiceStatus;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{Facts, Sheet};
-use Paymenter\Extensions\Servers\Domains\Money\Returns\AccountMoneyHolds;
+use Paymenter\Extensions\Servers\Domains\Money\{Returns\AccountMoneyHolds,StripeGateway};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 final class AccountMoneyHoldActions
 {
@@ -20,7 +21,7 @@ final class AccountMoneyHoldActions
     public static function notices(Domain $d, ?callable $release=null): array { return self::customerNotices((int)$d->user_id,$release); }
     public static function customerNotices(int $customer, ?callable $release=null): array
     {
-        try { $holds=self::open($customer); }
+        try { $holds=self::open($customer);$held=$holds?StripeGateway::heldServices(User::findOrFail($customer)):[]; }
         catch (\Throwable) { return [Row::notice('account-hold',Value::state(State::CouldntRead,Reader::Staff,AccountMoneyHolds::UNAVAILABLE))->target()]; }
         $rows=[];
         foreach($holds as $i=>$hold){
@@ -30,6 +31,11 @@ final class AccountMoneyHoldActions
             $rows[]=$i>0?Row::make('Account hold',$value)->key('row-account-hold-'.$key)->actions(...array_filter([$action]))
                 :Row::notice('account-hold',$value->note('New orders, transfers out and domain payouts wait.'),$action)->target();
             if($hold['bill_invoice_id']!==null){$rows[]=self::bill((int)$hold['bill_invoice_id'],$key);}
+        }
+        foreach(Service::whereKey($held)->orderBy('id')->get() as $service){
+            $url=ServiceResource::canEdit($service)?Facts::url(fn()=>ServiceResource::getUrl('edit',['record'=>$service])):null;
+            $rows[]=Row::make('Suspended',Value::fact(Fact::entered($service->label)))->key('row-hold-service-'.$service->id)
+                ->actions(Sheet::link('hold_service_'.$service->id,'Open service',$url));
         }
         return $rows;
     }
