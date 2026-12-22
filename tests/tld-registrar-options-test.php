@@ -54,7 +54,6 @@ foreach([$enom,$silo] as $t){
     expect($select->isOptionDisabled($t->server_id,$options[$t->server_id]),$t->registrar_key.' cannot be selected for .abc');
 }
 expect(str_contains($modal($page),'renews only automatically'),'The dialog names the Enom terms refusal');
-expect(str_contains($modal($page),'prices for .abc'),'The dialog names the NameSilo price refusal');
 expect(str_contains($modal($page),$link),'The dialog links to the applicable account refresh');
 expect($page->instance()->getMountedAction()->getModalSubmitAction()->isDisabled(),'The blocked stored seller cannot be resubmitted');
 
@@ -82,7 +81,7 @@ $open($actor)->assertDontSeeHtml($link);
 $feed(['tries'=>1],['offer_feed_failure'=>'read_deadline','offer_feed_failed_at'=>$now->getTimestamp()]);
 $open($actor)->assertDontSeeHtml($link)->assertSee("Registrar didn't answer in time");
 $feed([],['offer_feed_succeeded_at'=>$now->getTimestamp()]);
-$completed=$open($actor)->assertSeeHtml($link)->assertSee('prices for .abc')->assertActionHidden('start_selling');
+$completed=$open($actor)->assertSeeHtml($link)->assertActionHidden('start_selling');
 expect(str_contains($modal($picker($completed)),$link),'A completed account sync still offers a manual recheck in the dialog');
 $open(staffUser([Staff::VIEW,Staff::POLICY,Review::permission('seller')]))->assertDontSeeHtml($link);
 
@@ -95,7 +94,7 @@ $r=new $reviewClass($actor->id,$enom->server_id,$enom->id,'seller',$reviewClass:
 try{$commands->run($r,['seller'=>$silo->server_id,'register'=>true,'transfer'=>true]);expect(false,'Missing offer selection must refuse');}
 catch(DomainException $error){
     same('Seller offer missing.',$error->getMessage(),'The writer refuses a forged seller with no offer');
-    expect(str_contains(SettingsActions::refusal($error,'seller',['seller'=>$silo->server_id],$enom->server_id,$enom->id),'prices for .abc'),'The refusal names the missing offer');
+    expect(!str_contains(SettingsActions::refusal($error,'seller',['seller'=>$silo->server_id],$enom->server_id,$enom->id),'could not be saved'),'The refusal names its cause, not the general step');
 }
 // An unrecognized registrar refusal on a TLD that still exists gives the safe next step, never its private text.
 foreach([new DomainException('Unrecognized private seller detail'),new RuntimeException('Unrecognized private seller detail')] as $error){

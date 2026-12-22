@@ -225,7 +225,7 @@ class ViewDomain extends RecordDetailPage
                         \Filament\Notifications\Notification::make()->info()->title("A sync was already requested. If nothing changes in {$minutes} minutes, press Sync now again. If it still doesn't run, check the queue worker.")->send();
                         return;
                     }
-                    \Filament\Notifications\Notification::make()->success()->title('Sync queued')->body('This page updates when the sync finishes.')->send();
+                    \Filament\Notifications\Notification::make()->success()->title('Sync queued')->send();
                 } catch (\DomainException $error) { \Filament\Notifications\Notification::make()->warning()->title($error->getMessage())->send(); }
                 catch (\Throwable) { \Filament\Notifications\Notification::make()->warning()->title("Couldn't queue sync. Ask your site admin to check the queue worker, then try again.")->send(); }
             });
@@ -467,7 +467,7 @@ class ViewDomain extends RecordDetailPage
         if (!$late&&$sync!==null&&!in_array($sync['title'],['Domain synced','Sync retry scheduled'],true)){
             $out['Registrar records'][]=[State::NeedsReview,trim($sync['title'].'. '.RegistrarRows::sentence($sync['body']??null)),null];
         }
-        $progress=$this->syncPending()?'Sync in progress; this page updates when the read finishes.':($this->syncRetryAt()!==null?'Sync will retry automatically.':null);
+        $progress=$this->syncPending()?'Sync in progress.':($this->syncRetryAt()!==null?'Sync will retry automatically.':null);
         if ($progress!==null) { $out['Registrar records'][]=[$this->syncPending()?State::Checking:State::Queued,$progress,null]; }
         if ($heldIn!==null&&$edits['note']!==null&&(!$late||$edits['note']!==DomainEditActions::HELD)) {
             // A plain note is text: the notice escapes it once when it draws it.
@@ -510,8 +510,8 @@ class ViewDomain extends RecordDetailPage
     private function familyRow(array $family, ?array $fact, array $side, ?array $progress = null): Row
     {
         if ($fact===null||$family['read_failed']||($family['state']==='unsupported'&&!isset($fact['progress']))) {
-            // A TLD that takes no DS changes says so under the neutral label; outside nameservers are not the reason.
-            $refusal=$family['kind']==='ds'?\Paymenter\Extensions\Servers\Domains\Presentation\DsState::refusal($this->getRecord()):null;
+            // Not supported already says the TLD takes no DS changes; a failed read does not.
+            $refusal=$family['kind']==='ds'&&$family['state']!=='unsupported'?\Paymenter\Extensions\Servers\Domains\Presentation\DsState::refusal($this->getRecord()):null;
             $value=DomainRows::family($refusal===null?$family:[...$family,'staff'=>$refusal],$this->shownReads());
             return $this->row($family['label'],['value'=>$value,'progress'=>$progress??$fact['progress']??null],$side);
         }

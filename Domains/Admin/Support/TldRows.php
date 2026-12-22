@@ -37,7 +37,7 @@ final class TldRows
         }
         return Row::make($label, match (true) {
             $value === Missing::LABEL => Value::state(State::NotSet, Reader::Staff, $p['costMoney'] ? $cost : null),
-            !$p['money'] => Value::state(State::NotSupported, Reader::Staff, rtrim($value, '.').'.'),
+            !$p['money'] => Value::state(State::NotSupported, Reader::Staff),
             $p['below'] => Value::state(State::BelowCost, Reader::Staff, trim($value.'. '.$cost)),
             default => Value::fact(Fact::moneyText($value), $cost),
         });

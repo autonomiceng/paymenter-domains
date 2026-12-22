@@ -36,10 +36,10 @@ class ViewTld extends RecordDetailPage
         $reason=$snapshot['sales']['reason']===TldFacts::NO_SELLER?null:$this->saleReason();
         $choose=match(true){
             $seller!==null,$this->headFix()==='seller'=>null,
-            $this->registrarBlocked()=>TldRegistrar::none($t->tld),
+            $this->registrarBlocked()=>TldRegistrar::none(),
             default=>$this->settings()['seller']->isVisible()?self::CHOOSE_SELLER:TldFacts::ASK_SELLER};
         $sales=[...($reason===null?[]:[Row::noticeText('sales',Value::fact(Fact::entered($reason)))]),
-            Row::make('Registrar for new orders',$seller?Value::fact(Fact::entered((string)\App\Models\Server::whereKey($sellerId)->value('name'))??Fact::count((int)$sellerId),'Existing domains stay with their registrar.'):Value::state(State::NotSet,$staff,$choose))
+            Row::make('Registrar for new orders',$seller?Value::fact(Fact::entered((string)\App\Models\Server::whereKey($sellerId)->value('name'))??Fact::count((int)$sellerId)):Value::state(State::NotSet,$staff,$choose))
                 ->actions(...($this->headFix()==='seller'?[Sheet::button($this->sellerAction())]:[])),
             Row::make('Terms',$snapshot['unreadable']?Value::state(State::CouldntRead,$staff,"Saved settings can't be read."):Value::fact(Fact::entered(TldFacts::terms($t))))];
         if($this->registrarBlocked()){

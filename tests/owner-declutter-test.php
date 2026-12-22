@@ -16,7 +16,7 @@ $section=static fn(string $label,array $extra=[])=>['label'=>$label,'url'=>'/dom
 $management=static fn(?array $current)=>[
     'nameservers'=>$section('Nameservers',['url'=>'/domains/1/manage/nameservers','actions'=>['nameservers'=>'/domains/1/manage/nameservers'],'max'=>12,'registrar'=>'Enom','defaults'=>true,'current'=>$current,'defaultServers'=>$siteServers]),
     'lock'=>$section('Transfer lock',['url'=>'/domains/1/manage/lock','actions'=>['lock'=>'/domains/1/manage/lock']]),
-    'auth_code_email'=>$section('Transfer code',['url'=>'/domains/1/manage/auth_code_email','actions'=>['auth_code_email'=>'/domains/1/manage/auth_code_email'],'route'=>'Enom emails the auth code to the domain owner’s email address.']),
+    'auth_code_email'=>$section('Transfer code',['url'=>'/domains/1/manage/auth_code_email','actions'=>['auth_code_email'=>'/domains/1/manage/auth_code_email'],'route'=>'Enom emails the auth code to the domain owner’s email address.','recipient'=>'The domain owner’s email address']),
     'glue'=>$section('Glue records',['records'=>[['host'=>'ns1.example.com','ip'=>'192.0.2.53']],'actions'=>['glue_add'=>'/a','glue_update'=>'/u','glue_delete'=>'/d']]),
     'privacy'=>$section('Domain privacy',['free'=>true,'price'=>null,'actions'=>['privacy_enable'=>'/e','privacy_disable'=>'/x']]),
 ];
@@ -36,8 +36,6 @@ same(1,$dom->query('//dialog[@id="confirm-nameservers"]//div[dt="Current"][@hidd
 same(implode("\n",$siteServers),$dom->query('//form[@data-default-servers]')->item(0)?->getAttribute('data-default-servers'),'Default list ready to fill the textarea');
 $fill=$dom->query('//button[@data-fill-defaults]')->item(0);
 same(['submit','fill_site_default','1'],[$fill->getAttribute('type'),$fill->getAttribute('name'),$fill->getAttribute('value')],'Use site defaults resolves the explicit nameservers without script');
-preg_match('/\*\*(Use [^*]+ nameservers)\*\*/',(string)file_get_contents(\Paymenter\Extensions\Servers\Domains\Presentation\OwnerHelp::path()),$named);
-expect(isset($named[1])&&preg_match('/\A'.str_replace('\.\.\.','.+',preg_quote($named[1],'/')).'\z/',trim($fill->textContent))===1,'Help names the fill button as the page draws it');
 expect($fill->hasAttribute('formnovalidate'),'Defaults can fill an empty field without attempting a save');
 same(1,$dom->query('//li[@id="nameservers"]//dialog[@id="edit-nameservers"]//button[contains(@class,"domains-btn--primary")][not(ancestor::dialog[@data-confirm-dialog])]')->length,'One primary Save button');
 same(0,$dom->query('//input[@name="use_default"]')->length,'No registrar-reset flag exists in the form');

@@ -1,6 +1,5 @@
 {{-- Enom 444f31c DNSSEC layout and copy; MIT, Copyright (c) 2026 Autonomic Engineering. --}}
 @php $draft = ($section['retry']['action'] ?? '') === 'ds_add' ? $section['retry']['values']['ds'] : []; @endphp
-<p>Add the DS record your DNS provider gives you.</p>
 @foreach ($section['records'] ?? [] as $index => $ds)
 <div class="domains-record-card">
 <p><strong>Key tag {{ $ds['key_tag'] }}</strong>, algorithm {{ $ds['algorithm'] }}, digest type {{ $ds['digest_type'] }}</p>

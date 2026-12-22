@@ -20,12 +20,10 @@ same(['nameservers'=>'Nameservers','glue-records'=>'Glue records','dns-records'=
     'transfer-code'=>'Auth code','privacy'=>'WHOIS privacy','contacts'=>'Contacts','auto-renew'=>'Auto-renew'],OwnerHelp::ANCHORS,'Help headings use the glossary terms');
 same('Also called an EPP code. Treat it like a password.',OwnerHelp::SUMMARIES['transfer-code'],'Auth code popover: the help page names transfer code once');
 $md=file_get_contents(OwnerHelp::path());
-expect(str_contains($md,"How each setting on a domain page works. Changes show in History once the registrar confirms them."),'Help intro');
 same(1,substr_count(strtolower($md),'transfer code'),'"transfer code" appears once, as the other name for the auth code');
 same(1,substr_count($md,'(also called EPP code or transfer code)'),'The auth code names its other terms once');
 expect(!preg_match('/\b(Enom|NameSilo)\b/i',$md),'Help names no registrar: customers never see one');
-$none(str_replace('This does not enable DNS record editing here; that requires confirmed registrar DNS hosting.','',$md),['does not','Activity','Domain privacy','domain privacy','administrative contact','EPP code)','auth code or EPP','could not','cannot','do not'],'Help page');
-expect(str_contains($md,'This does not enable DNS record editing here; that requires confirmed registrar DNS hosting.'),'Site DNS fill preserves the DNS hosting requirement');
+$none($md,['does not','Activity','Domain privacy','domain privacy','administrative contact','EPP code)','auth code or EPP','could not','cannot','do not'],'Help page');
 $help=$plain((new OwnerHelpController)->show()->render());
 expect(!str_contains($help,'WHOIS privacy'),'Rendered help hides privacy');
 foreach(['Auth code','History'] as $term){expect(str_contains($help,$term),'Rendered help says '.$term);}

@@ -446,7 +446,7 @@ final class DomainDecisions
         }
         $annual=MoneyDisplay::perYear($amount);
         return [Facts::row($d->price_mode==='complimentary'?'Standard renewal price '.$annual.', complimentary':$annual,
-            sub:match(true) {$code==='below_cost'=>'Below cost',$code!==null=>'Cost missing',$d->price_mode==='complimentary'=>\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL.'. '.($company!==''?$company.' covers':'We cover').' registrar costs.',$amount===null=>'No renewal price set. Check the linked service.',default=>'Standard pricing'},
+            sub:match(true) {$code==='below_cost'=>'Below cost',$code!==null=>'Cost missing',$d->price_mode==='complimentary'=>\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL.'. '.($company!==''?$company.' covers':'We cover').' registrar costs.',$amount===null=>'No renewal price set. Check the linked service.',default=>null},
             tone:$code===null?null:'danger'),$amount];
     }
     private static function nextInvoice(Domain $d): array

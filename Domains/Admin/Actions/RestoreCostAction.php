@@ -32,7 +32,7 @@ final class RestoreCostAction
                     ->helperText(static function($state):?string {
                         try{return self::effect(RestoreCost::validate($state)??RestoreCost::DEFAULT);}catch(\DomainException){return null;}
                     }),
-                Textarea::make('reason')->label('Reason')->required()->minLength(5)->maxLength(500)->rows(2)->rules(['regex:'.StaffReason::SINGLE_LINE])->helperText('Use one line. Do not include credentials.')])
+                Textarea::make('reason')->label('Reason')->required()->minLength(5)->maxLength(500)->rows(2)->rules(['regex:'.StaffReason::SINGLE_LINE])->validationMessages(['regex'=>'Use one line.'])->helperText('Do not include credentials.')])
             ->action(static function(array $data)use($server):void {
                 try{
                     $r=new Review((int)Auth::id(),$server,null,'restore_cost',(string)($data['review_key']??''),trim((string)($data['reason']??'')));

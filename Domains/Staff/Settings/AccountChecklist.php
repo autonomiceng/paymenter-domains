@@ -42,7 +42,6 @@ final class AccountChecklist
     private const EDITOR='Adds the domain fields and warnings to Paymenter’s service page. If it fails, update Paymenter or Domains.';
     private const WORKER='Runs background work every minute: sending orders, retries and domain checks. If it stops, start the scheduler and the queue worker.';
     private const NOT_YET='Not available yet';
-    private const REGISTRATIONS='On while Orders is on.';
     private const REGISTRATIONS_OFF='Registrations are off for this site.';
     private const TRANSFERS='Lets customers move a domain here with an auth code, for TLDs with Transfers on in What you sell. Orders must be on too.';
     private const RENEWALS='Can issue renewal invoices, use customer credit, try saved Auto Pay and send paid renewals. Off: no new invoices. Issued invoices stay payable, and paid renewals wait.';
@@ -65,7 +64,7 @@ final class AccountChecklist
         $rows=[$connection,$tlds,...self::pricing($a,$offers,$tlds['using_default']),self::prices($a,$binding),self::orders($a)];
         $gates=app(RuntimePorts::class)->acquisitionGates($a);
         $off=fn(?bool $gate)=>match(true){$gate===null=>'Not set up on this site yet. See System checks.',default=>self::siteOff($a)};
-        $rows[]=$gates['register']===true?self::row('Registrations',$a->processing_enabled?'On':'Off',null,self::REGISTRATIONS,null,
+        $rows[]=$gates['register']===true?self::row('Registrations',$a->processing_enabled?'On':'Off',null,null,null,
             'Lets customers register new domains with this registrar. The site manages this setting.'):self::row('Registrations',self::NOT_YET,null,$gates['register']===false?self::REGISTRATIONS_OFF:null,null,$off($gates['register']));
         $rows[]=self::transfers($a,$binding,$gates['transfer'],$off);
         $settings=$binding?RegistrarRegistry::settings($binding):null;
@@ -75,7 +74,7 @@ final class AccountChecklist
                 $switch===null=>[...self::unavailable($label,$help),'cause'=>'Restore the API connection first.'],
                 !$switch['available']=>self::unavailable($label,self::siteOff($a)),
                 default=>self::writeSwitch($a,$label,$key,$switch['on'],$help)};
-            $rows[]=$key==='management'&&$switch!==null?[...$row,'cause'=>($pause=self::managementPause($a))?ucfirst($pause[0]).'. '.ucfirst($pause[1]).'.':'Approved for this account.','help'=>$help]:$row;
+            $rows[]=$key==='management'&&$switch!==null?[...$row,'cause'=>($pause=self::managementPause($a))?ucfirst($pause[0]).'. '.ucfirst($pause[1]).'.':null,'help'=>$help]:$row;
         }
         if ($a->registrar_key === 'enom') {
             $on=Accounts::dnsToolsOn((int)$a->server_id);
@@ -87,10 +86,10 @@ final class AccountChecklist
         if ($binding !== null && $a->registrar_key === 'enom') {
             $on=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::stored($binding);
             $ready=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::available($binding);
-            $cause=$ready?'Turn on to allow billing for expired domains.':(EnomTestRenewal::accepted($binding)?'Ask your site admin to record Enom’s late renewal evidence.':'Late renewal is paused. Turn on Renewals first.');
+            $cause=$ready?null:(EnomTestRenewal::accepted($binding)?'Ask your site admin to record Enom’s late renewal evidence.':'Late renewal is paused. Turn on Renewals first.');
             $rows[]=self::paused($a,self::row('Late renewal',$on?'On':'Off',$on?'success':null,$on?null:$cause,$ready||$on?'late_renewal':null,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::HELP));
         }
-        if($a->registrar_key==='namesilo'){$rows[]=self::row('Late renewal','Not supported',null,'Late renewal is not offered for NameSilo.',null,'Renew expired domains only through a registrar-supported late renewal process. NameSilo late renewal is not available here.');}
+        if($a->registrar_key==='namesilo'){$rows[]=self::row('Late renewal','Not supported',null,null,null,'Renew expired domains only through a registrar-supported late renewal process. NameSilo late renewal is not available here.');}
         return $rows;
     }
     /** Live stays off until activation; sent transfers keep reconciling after revocation. */
@@ -120,7 +119,7 @@ final class AccountChecklist
         $row=self::paused($a,match(true){$on=>self::row($label,'On','success',$key==='transfer'?self::transferCause(true):null,$action,$help),
             $live&&!EnomLiveActivation::current(AccountBindings::binding($a))=>self::row($label,'Off',null,'Paused until setup is approved. Use Activate to see what is missing.',null,$help),
             $key==='renewal'&&RenewalBillingSettings::read((int)$a->server_id)['issue_days']===null=>self::row($label,'Off',null,'Renewal billing is paused. Fix the invoice days first.',null,$help),
-            default=>self::row($label,'Off',null,match($key){'transfer'=>self::transferCause(false),'renewal'=>'Turn on to bill and send renewals.',default=>null},$action,$help)});
+            default=>self::row($label,'Off',null,$key==='transfer'?self::transferCause(false):null,$action,$help)});
         return $row;
     }
     /** Why DNS, nameservers and contacts changes are paused, first closure first: site or account setup, Live approval, then consent. A saved On can outlive all three. Null only when approved; a failed read is never approval. */
@@ -209,7 +208,7 @@ final class AccountChecklist
         try { $url=WhatYouSell::salesUrl(['account'=>$a->server_id]); } catch (\Throwable) { $url=null; }
         // Orders off pauses sales but keeps the saved choices, so the row shows them as paused, not missing.
         $paused=!$endings&&$chosen&&!$a->processing_enabled;$shown=$paused?$chosen:$endings;$count=count($shown);
-        $cause=match(true){$paused=>$count.' '.($count===1?'TLD is':'TLDs are').' chosen. Sales are paused while Orders is off.',(bool)$endings=>$count.' '.($count===1?'TLD':'TLDs').' for sale',default=>'Choose the TLDs you sell.'};
+        $cause=match(true){$paused=>$count.' '.($count===1?'TLD is':'TLDs are').' chosen. Sales are paused while Orders is off.',(bool)$endings=>null,default=>'Choose the TLDs you sell.'};
         return [...self::row('What you sell',$shown?self::sample($shown):null,null,$cause,null,'The TLDs customers can buy from this account.'),
             'using_default'=>$defaults,'buttons'=>[Action::make('what_you_sell_'.$a->server_id)->label($shown?'Change':'Choose what you sell')->link()->size('sm')->url($url)->visible($url!==null)]];
     }
@@ -278,7 +277,7 @@ final class AccountChecklist
         foreach(['issue_days'=>['Invoice issued','How long before expiry the renewal invoice goes out.'],'due_days'=>['Invoice due','How long before expiry the customer must pay.']] as $key=>[$label,$help]){
             $rows[]=$billing[$key]===null?self::row($label,null,null,'Saved invoice days are invalid. New renewal invoices wait.','renewal_billing',$help):self::row($label,$billing[$key].' days before expiry',null,null,'renewal_billing',$help);
         }
-        $rows[]=self::row('Unpaid hold',UnpaidHoldSetting::minutes($server).' minutes',null,'An unpaid new order keeps the domain name for this long.','unpaid_hold',SettingsActions::details('unpaid_hold'));
+        $rows[]=self::row('Unpaid hold',UnpaidHoldSetting::minutes($server).' minutes',null,null,'unpaid_hold',SettingsActions::details('unpaid_hold'));
         $rows[]=self::renewEarly($server);
         try{$a=Account::where('server_id',$server)->sole();$binding=AccountBindings::binding($a);
             // Use the same effective sales projection as What you sell; don't fill the preview with unsold catalogue entries.
@@ -329,7 +328,7 @@ final class AccountChecklist
         $checks=[self::worker(),match(true){
             $paid['Paymenter payment events']!=='Available'=>self::row('Payment events',null,'danger','Service listeners are missing. Restart the queue worker.',null,self::PAYMENTS),
             $paid['Start after payment']!=='Available'=>self::row('Payment events','Delayed','warning',null,null,'Paid orders start on the next scheduled run. Restart the queue worker to fix it.'),
-            default=>self::row('Payment events','OK',null,'Paid orders start right away.',null,self::PAYMENTS)}];
+            default=>self::row('Payment events','OK',null,null,null,self::PAYMENTS)}];
         if(!config('settings.credits_enabled',false)){$checks[]=self::row('Account credit','Off','warning',self::creditsCause(),null,'Off hides the customer’s Account credit page. Refunds to account credit still arrive.');}
         $editor=NativeEditorNotice::missing();
         $checks[]=$editor===null?self::row('Domain editor','OK',null,null,null,self::EDITOR):self::row('Domain editor',null,'danger','Update Paymenter or Domains.',null,'Paymenter is missing '.$editor.'.');
@@ -353,7 +352,7 @@ final class AccountChecklist
     }
     private static function supportContact(): array
     {
-        if(Missing::supportUrl()!==null){return self::row('Support contact','OK',null,'Customers can reach you.',null,'Where customers go when they need help: the ticket form, or a link your site admin sets.');}
+        if(Missing::supportUrl()!==null){return self::row('Support contact','OK',null,null,null,'Where customers go when they need help: the ticket form, or a link your site admin sets.');}
         $cause=config('settings.tickets_disabled',false)?"Tickets are off and no working contact is set, so customers can't reach you. Turn tickets on, or ask your site admin to set a support link."
             :"The ticket form is missing on this site and no working contact is set, so customers can't reach you. Ask your site admin to set a support link.";
         return self::row('Support contact',null,'danger',$cause,null,'It takes an http:, https:, mailto: or tel: link.');

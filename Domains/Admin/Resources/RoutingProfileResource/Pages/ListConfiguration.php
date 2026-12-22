@@ -35,7 +35,7 @@ class ListConfiguration extends RecordListPage
         $default = SiteDnsDefault::profile();
         $canEdit = Staff::canEditDefaultDns();
         $problem = SiteDnsDefault::refusal($canEdit) ?? ($default ? null : ($canEdit ? SiteDnsDefault::MISSING : SiteDnsDefault::ASK));
-        $value = $default ? Value::fact(Fact::names([$default->name]), 'Transfers keep their own nameservers.')
+        $value = $default ? Value::fact(Fact::names([$default->name]))
             : Value::state(State::NotSet, Reader::Staff, $problem);
         return [Section::make('New registrations', [
             ...($default && $problem ? [Row::notice('default-nameservers', Value::state(State::NotSet, Reader::Staff, $problem))] : []),

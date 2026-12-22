@@ -71,7 +71,7 @@ final class RequestStatus
     { return $state === 'rejected' && in_array($code, self::CLOSED_CODES, true); }
     /** Money that reached an early renewal after it closed. Customers and staff read the same words. */
     public static function lateCredit(string $amount): string
-    { return 'Paid after this invoice closed. We added '.$amount.' to account credit. You can apply it on an invoice.'; }
+    { return 'Paid after this invoice closed. We added '.$amount.' to account credit.'; }
     /** One sentence for an unpaid early renewal, on both sides. */
     public static function earlyRenewal(string $due): string
     { return 'Invoice ready. Due '.StaffTime::day($due).'.'; }

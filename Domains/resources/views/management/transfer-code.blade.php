@@ -9,13 +9,13 @@
 <p id="transfer-code-hint" class="domains-hint">Paste it exactly as given. Codes are case-sensitive.</p>
 @error('transfer_code')<p id="transfer-code-error" class="domains-error" role="alert">{{ $message }}</p>@enderror
 <button type="submit" class="domains-btn domains-btn--primary">Save</button></form>
-@if ($domain->transfer['deadline'])<p>You can enter or change the auth code until {{ $domain->transfer['deadline'] }}, or until the transfer is sent if that’s sooner.</p>@endif
+@if ($domain->transfer['deadline'])<p>You can enter or change the auth code until {{ $domain->transfer['deadline'] }} or until we send the transfer, whichever comes first.</p>@endif
 @else
 @if ($domain->transfer['notice'] ?? null)<p>{{ $domain->transfer['notice']['title'] }} {{ $domain->transfer['notice']['body'] }}</p>
-@elseif ($domain->transfer['phase'] === 'pending')<p>Your current registrar may email the domain owner to approve the transfer. Approving it there can speed things up. Most transfers finish within 5 to 7 days.</p>
-@elseif ($domain->transfer['phase'] === 'review')<p>We’re checking your transfer and will update this page. You don’t need to do anything.</p>
-@elseif ($domain->transfer['phase'] === 'setup_review')<p>Your updated details are awaiting review by our team. We’ll update this page. @include('domains::partials.contact-support', ['before' => 'Questions? ', 'after' => '.'])</p>
-@elseif ($domain->transfer['phase'] === 'cutoff' && $domain->setup['contacts'])<p>Your saved auth code stays in place. The deadline to enter it has passed, so this transfer remains on hold. Our team will review any updated details.</p>
+@elseif ($domain->transfer['phase'] === 'pending')<p>Your current registrar may email the domain owner to approve the transfer. Most transfers finish within 5 to 7 days.</p>
+@elseif ($domain->transfer['phase'] === 'review')<p>We’re checking your transfer. You don’t need to do anything.</p>
+@elseif ($domain->transfer['phase'] === 'setup_review')<p>Your updated details are awaiting review by our team. @include('domains::partials.contact-support', ['before' => 'Questions? ', 'after' => '.'])</p>
+@elseif ($domain->transfer['phase'] === 'cutoff' && $domain->setup['contacts'])<p>Your saved auth code stays in place. The deadline has passed, so this transfer is on hold. Our team will review any updated details.</p>
 @elseif ($domain->transfer['phase'] === 'cutoff')<p>The time to enter or change this auth code has passed. @include('domains::partials.contact-support', ['after' => ' and we’ll sort it out.'])</p>
 @elseif ($domain->transfer['phase'] === 'payment')<p>We couldn’t confirm the payment date for this transfer. @include('domains::partials.contact-support', ['after' => ' and we’ll sort it out.'])</p>
 @else<p>Your transfer is on hold. @include('domains::partials.contact-support', ['after' => ' and we’ll sort it out.'])</p>@endif

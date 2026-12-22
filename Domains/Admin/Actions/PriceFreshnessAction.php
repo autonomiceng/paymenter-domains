@@ -26,7 +26,7 @@ final class PriceFreshnessAction
             ->schema([Hidden::make('review_key')->default(fn()=>Review::ticket((int)Auth::id(),$server,null,'price_freshness',$stamp)),
                 TextInput::make('hours')->label('Hours')->default(fn()=>CatalogueFreshness::readableForAccount($server)?->hours)->required()->integer()->minValue(24)->maxValue(168)
                     ->dehydrateStateUsing(static fn($state):int=>(int)$state),
-                Textarea::make('reason')->label('Reason')->required()->minLength(5)->maxLength(500)->rows(2)->rules(['regex:'.StaffReason::SINGLE_LINE])->helperText('Use one line. Do not include credentials.')])
+                Textarea::make('reason')->label('Reason')->required()->minLength(5)->maxLength(500)->rows(2)->rules(['regex:'.StaffReason::SINGLE_LINE])->validationMessages(['regex'=>'Use one line.'])->helperText('Do not include credentials.')])
             ->action(static function(array $data)use($server):void {
                 try{
                     $r=new Review((int)Auth::id(),$server,null,'price_freshness',(string)($data['review_key']??''),trim((string)($data['reason']??'')));

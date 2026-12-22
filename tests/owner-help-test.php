@@ -36,7 +36,7 @@ foreach (OwnerHelp::anchors() as $id => $title) {
 same(0,$dom->query('//article//h1')->length,'The page has one title');
 same(0,$dom->query('//h2[@id="privacy"] | //a[@href="#privacy"]')->length,'Privacy is hidden from help and its contents');
 expect(!str_contains($dom->document->textContent,'WHOIS privacy'),'Help does not advertise privacy');
-foreach(['Turning auto-renew off stops scheduled renewal invoices.','You can still use Renew now when your domain is eligible.','An invoice already issued stays payable.','Paying it can still renew your domain.'] as $line){expect(str_contains($dom->document->textContent,$line),'Help explains the effect on existing invoices');}
+expect(str_contains($dom->document->textContent,'Turning auto-renew off stops scheduled renewal invoices.'),'Help explains what turning auto-renew off stops');
 
 // Markdown HTML is escaped and unsafe links are dropped.
 $html=OwnerHelp::html("## Nameservers\n\n<script>alert(1)</script>\n\nText <b>bold</b> [x](javascript:alert(1))\n");
@@ -46,7 +46,7 @@ same(1,storefrontDom($html)->query('//h2[@id="nameservers"]')->length,'Escaped i
 
 // Popovers: a real button with a name that controls its text, ending in a link to an existing anchor.
 $section=static fn(string $label,array $extra=[])=>['label'=>$label,'url'=>'/domains/1/manage/x','actions'=>[],...$extra];
-$management=['nameservers'=>$section('Nameservers',['max'=>12,'defaults'=>false,'current'=>null]),'lock'=>$section('Transfer lock'),'auth_code_email'=>$section('Transfer code',['route'=>'Enom emails the auth code to the domain owner’s email address.']),
+$management=['nameservers'=>$section('Nameservers',['max'=>12,'defaults'=>false,'current'=>null]),'lock'=>$section('Transfer lock'),'auth_code_email'=>$section('Transfer code',['route'=>'Enom emails the auth code to the domain owner’s email address.','recipient'=>'The domain owner’s email address']),
     'privacy'=>$section('Domain privacy',['free'=>true,'price'=>null,'actions'=>['privacy_enable'=>'/e']]),'glue'=>$section('Glue records',['records'=>[],'recordCheckHeld'=>false,'actions'=>['glue_add'=>'/a']]),'ds'=>$section('DNSSEC',['records'=>[],'recordCheckHeld'=>false,'actions'=>['ds_add'=>'/d']])];
 $domain=new OwnedDomain('example.com','Active','ok','2027-01-15','On','$14.00',['show'=>'/domains/1'],[],
     ['contacts'=>false,'required'=>false,'nameservers'=>true,'privacy'=>false,'defaults'=>true,'maxNameservers'=>12],[],$management,false,autoRenew:['url'=>'/domains/1/auto-renew','enabled'=>true]);

@@ -87,23 +87,18 @@ final class SettingsActions
         if(!$kept&&bccomp($value,(string)self::MARGIN_MAX,2)>0){return 'Enter '.self::MARGIN_MAX.' or less.';}
         return preg_match('/\.[0-9]{3,}$/',$value)?'Use at most two decimal places.':null;
     }
-    /** The one plain sentence a settings dialog opens with. Detail lives in details(). */
-    public static function description(string $name): string
+    /** The one plain sentence a settings dialog opens with, or null when its title and fields say it all. Detail lives in details(). */
+    public static function description(string $name): ?string
     {
         return match($name){
-            'renewal_billing'=>'Set when renewal invoices go out.',
-            'unpaid_hold'=>'Set how long an unpaid new domain order keeps its name.',
-            'default_pricing'=>'Sets the pricing every TLD uses unless it has its own, and the estimated card fee. Saving publishes new prices at once. Issued invoices keep their prices.',
+            'default_pricing'=>'Saving publishes new prices at once. Issued invoices keep their prices.',
             'override'=>'Issued invoices keep their prices.',
-            'remove_override'=>'Uses Default pricing. Saving publishes the new prices at once. Issued invoices keep their prices.',
-            'publish'=>'Publishes prices from saved costs and the current pricing. It does not refresh costs or change issued invoices.',
-            'tld_settings'=>'Choose the years customers can buy and what is for sale.',
             'seller'=>'Existing domains stay with their registrar.',
             'import'=>'Gets current costs from the registrar for the TLDs this account sells.',
             'enroll_sandbox'=>'Checks the key with one balance read, then saves it. A key can only be used once, and you can’t change it later.',
-            'configure'=>'Credentials are tested before they are saved. Saving turns Orders off.',
+            'configure'=>'Saving turns Orders off.',
             'call_limits'=>'Shared by every connection using this login. A limit below current usage stops calls until usage drops.',
-            'probe'=>'Reads the balance once and shows it on this page.',
+            default=>null,
         };
     }
     /** The chooser shows the sales effect once staff select a registrar and the orders it should take. */
@@ -227,7 +222,7 @@ final class SettingsActions
                     ->default(fn()=>\Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::read()['age_days']??null),
                 TextInput::make('limit')->label('New account order limit (USD)')->numeric()->minValue(0.01)->required()
                     ->default(fn()=>($v=\Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::read())===null?null:PricingRule::decimal($v['limit_minor'])),
-                Textarea::make('reason')->label('Reason')->required()->minLength(5)->maxLength(500)->rows(2)->rules(['regex:'.StaffReason::SINGLE_LINE])->helperText('Use one line. Do not include credentials.'),
+                Textarea::make('reason')->label('Reason')->required()->minLength(5)->maxLength(500)->rows(2)->rules(['regex:'.StaffReason::SINGLE_LINE])->validationMessages(['regex'=>'Use one line.'])->helperText('Do not include credentials.'),
             ])->action(function(array $data):void {
                 try {
                     $minor=PricingRule::minor((string)$data['limit']);$days=(int)$data['age_days'];
@@ -281,7 +276,7 @@ final class SettingsActions
                 if($name==='default_pricing'){
                     $fields[]=TextInput::make('fee_percent')->label('Card fee (%)')->default(fn()=>$saved()['percent']??null)->required()->maxLength(6)->live(debounce:500);
                     $fields[]=TextInput::make('fee_fixed')->label('Plus a fixed amount (USD)')->default(fn()=>$saved()['fixed']??null)->required()->maxLength(12)->live(debounce:500);
-                    $fields[]=\Filament\Schemas\Components\Text::make('An estimate per payment. International cards and refunds can cost more, so set it a little high.')->key('fee_note');
+                    $fields[]=\Filament\Schemas\Components\Text::make('An estimate per payment. International cards and refunds can cost more.')->key('fee_note');
                 }
                 $newFee=static fn($get)=>CardFee::validate(['percent'=>$get('fee_percent'),'fixed'=>$get('fee_fixed')]);
                 $entered=static function($get)use($name,$default,$saved,$newFee,$rule):?array{
@@ -346,7 +341,7 @@ final class SettingsActions
                     return $action->disabled(filled($selected)
                         &&($choices((bool)($data['register']??false),(bool)($data['transfer']??false))[(int)$selected]['disabled']??true));
                 };
-                $fields[]=Text::make(fn(Get $get)=>TldRegistrar::choiceSummary($proposed($get),Tld::findOrFail($tld)->tld));
+                $fields[]=Text::make(fn(Get $get)=>TldRegistrar::choiceSummary($proposed($get)));
                 $fields[]=Select::make('seller')->label('Registrar for new orders')
                     ->options(fn(Get $get)=>array_map(static fn($row)=>$row['label'],$proposed($get)))
                     ->disableOptionWhen(fn($value,Get $get)=>$proposed($get)[(int)$value]['disabled']??true)
@@ -388,11 +383,11 @@ final class SettingsActions
                 // Filament casts numeric fields to floats after validating integer input.
                 $fields[]=TextInput::make('day')->label('Daily call limit')->default($limits['day']??null)->required()->integer()->minValue(1)->maxValue(RegistrarRegistry::CALL_LIMIT_MAX)
                     ->dehydrateStateUsing(static fn($state):int=>(int)$state)
-                    ->helperText('Daily limit on registrar calls. '.($test?'Counts sends in this 24-hour window.':'Resets at midnight UTC.'));
+                    ->helperText($test?'Counts sends in this 24-hour window.':'Resets at midnight UTC.');
                 $fields[]=TextInput::make('minute')->label('Calls per minute')->default($limits['minute']??null)->visible($test)->required($test)->integer()->minValue(1)->maxValue(RegistrarRegistry::CALL_LIMIT_MAX)
                     ->dehydrateStateUsing(static fn($state):int=>(int)$state);
             }
-            if(!in_array($name,Review::NO_REASON,true)){$fields[]=Textarea::make('reason')->label('Reason')->required()->minLength(5)->maxLength(500)->rows(2)->rules(['regex:'.StaffReason::SINGLE_LINE])->helperText('Use one line. Do not include credentials.')->visible($sellerSubmit);}
+            if(!in_array($name,Review::NO_REASON,true)){$fields[]=Textarea::make('reason')->label('Reason')->required()->minLength(5)->maxLength(500)->rows(2)->rules(['regex:'.StaffReason::SINGLE_LINE])->validationMessages(['regex'=>'Use one line.'])->helperText('Do not include credentials.')->visible($sellerSubmit);}
             if(($help=self::details($name))!==null){(collect($fields)->last(fn($f)=>$f instanceof Checkbox&&in_array($f->getName(),['verified','confirmed'],true))
                 ??collect($fields)->first(fn($f)=>$f instanceof Select||$f instanceof Textarea))?->hintAction(HelpHint::make($help));}
             $processing=fn()=>(bool)Account::where('server_id',$server)->value('processing_enabled');
@@ -403,10 +398,12 @@ final class SettingsActions
                 ||($name==='configure'&&!app(StaffSettingsWrites::class)->connectionAvailable($registrar()))||($name==='probe'&&!app(StaffSettingsWrites::class)->connectionAvailable((string)$registrar()))||($name==='call_limits'&&$registrar()!=='enom');
             $turn=fn()=>self::switchOn($id,$server)?'Turn off':'Turn on';
             $label=$setup?fn()=>self::setupLabel($name,$registrar()!==null):Review::ACTIONS[$name];
+            // Filament adds its own sentence to a confirmation with no description, so those dialogs open as plain forms.
+            $confirm=match(true){$name==='call_limits'=>false,$switch=>$popup,$name==='probe'=>fn()=>$registrar()==='namesilo',default=>self::description($name)!==null};
             $out[]=Action::make($id.($setup&&$server!==Review::ALL_ACCOUNTS?'_'.$server:''))->label($label)->color(fn()=>$name==='processing'&&$processing()?'danger':'gray')->modalWidth($name==='call_limits'?null:'lg')
                 ->visible(fn()=>!($setup&&$blocked())&&(!in_array($name,Review::PUBLISHES,true)||self::canSee(Review::permission('publish')))&&self::canSee(Staff::POLICY)&&(collect(Review::rights($name))->every(fn($right)=>self::canSee($right))||($name==='override'&&self::canSee(Review::permission('remove_override'))))&&self::featureSwitch($server,$name,visibility:true))
-                ->requiresConfirmation($name!=='call_limits'&&(!$switch||$popup))->modalIcon($name==='probe'?self::READ_ICON:null)->modalIconColor($name==='probe'?'gray':null)->modalHidden($switch&&!$popup)->modalHeading($setup?fn()=>$popup?$turn().' '.self::POPUPS[$id].'?':self::setupHeading($name,$registrar()!==null):$label)
-                ->modalDescription($popup?fn()=>self::switchWarning($id,$server):($switch?null:($name==='probe'?fn()=>self::description($name).($registrar()==='namesilo'?' '.self::details($name):''):($name==='configure'?fn(Action $action)=>($action->getRawData()['registrar']??null)==='namesilo'?'Checks the key with one balance read, then saves it. Orders stay off. This does not confirm who owns the account.':self::description($name):($name==='seller'&&$tld!==null?fn()=>self::sellerDescription((int)$tld,$policy()?->server_id,$selectable()):self::description($name))))))
+                ->requiresConfirmation($confirm)->modalIcon($name==='probe'?self::READ_ICON:null)->modalIconColor($name==='probe'?'gray':null)->modalHidden($switch&&!$popup)->modalHeading($setup?fn()=>$popup?$turn().' '.self::POPUPS[$id].'?':self::setupHeading($name,$registrar()!==null):$label)
+                ->modalDescription($popup?fn()=>self::switchWarning($id,$server):($switch?null:($name==='probe'?fn()=>$registrar()==='namesilo'?self::details($name):null:($name==='configure'?fn(Action $action)=>($action->getRawData()['registrar']??null)==='namesilo'?'Checks the key with one balance read, then saves it. Orders stay off. This does not confirm who owns the account.':self::description($name):($name==='seller'&&$tld!==null?fn()=>self::sellerDescription((int)$tld,$policy()?->server_id,$selectable()):self::description($name))))))
                 ->modalSubmitActionLabel($setup?fn()=>$popup?$turn():self::submitLabel($name,$registrar()!==null):($name==='override'?'Save and publish':$submitLabel))->modalCancelActionLabel($cancelLabel)
                 ->modalSubmitAction($submitAction)->schema($switch?[]:$fields)
                 ->action(function(#[\SensitiveParameter] array $data,$livewire)use($id,$name,$server,$tld,$setup,$stamp,$switch){
@@ -545,7 +542,7 @@ final class SettingsActions
         $reason=TldFacts::unmet(OfferTerms::unsupportedCause(OfferState::facts($t->catalogue_facts),(string)$t->registrar_key,(string)$t->tld));
         $seller=TldFacts::sellerId($t->tld);
         if(!TldFacts::needsNameservers($reason)&&!TldRegistrar::selectable(TldRegistrar::choices((int)$t->id),$seller)){
-            return $reason.'. '.TldRegistrar::none($t->tld,$seller!==null);
+            return $reason.'. '.TldRegistrar::none($seller!==null);
         }
         return $reason.'. '.TldFacts::fixText($reason);
     }

@@ -127,7 +127,7 @@ class RegistrarAccount extends DetailPage
         $all = [...$checks['failing'], ...$checks['passing']];
         // The title stays put; the count is a plain sentence under it, led by what needs staff.
         $failing = count($checks['failing']);
-        $note = $all === [] ? null : ($failing === 0 ? 'All '.count($all).' checks OK.' : $failing.' of '.count($all).' need attention.');
+        $note = $failing === 0 ? null : $failing.' of '.count($all).' need attention.';
         return [Section::make('System checks', [RegistrarRows::checks($all)], $note, 'system_checks')];
     }
     /** System checks for this account, failing first. @return array{failing:list<array>,passing:list<array>} */
@@ -208,17 +208,17 @@ class RegistrarAccount extends DetailPage
         $fact = $refusal ? [...self::fact('New domains use', $default?->name ?? State::NeedsReview->label(), $cause), 'state' => State::NeedsReview] : self::fact('New domains use', $default?->name, $cause);
         return RegistrarRows::row($fact, $url ? [Action::make('new_domains_use')->label('Change')->link()->size('sm')->url($url)] : []);
     }
-    private static function nameserverSummary(array $nameservers): string
+    private static function nameserverSummary(array $nameservers): ?string
     {
         $first = reset($nameservers);
         $more = count($nameservers) - 1;
-        return (is_string($first) && $first !== '' ? $first.($more > 0 ? ' and '.$more.' more' : '').'. ' : '').'Transfers keep their own nameservers.';
+        return is_string($first) && $first !== '' ? $first.($more > 0 ? ' and '.$more.' more' : '').'.' : null;
     }
-    /** Enom charges for WHOIS privacy and this site does not sell it: Not for sale, with why. */
+    /** Enom charges for WHOIS privacy and this site does not sell it. */
     private static function whois(Account $a): array
     {
         return $a->registrar_key === 'enom'
-            ? self::fact('WHOIS privacy', State::NotForSale->label(), TldFacts::registrar($a->registrar_key).' charges for it and '.\Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company().' does not sell it yet.')
+            ? self::fact('WHOIS privacy', State::NotForSale->label())
             : self::fact('WHOIS privacy', 'Free when supported by the TLD.');
     }
     private function accountRows(Account $a): array
@@ -278,7 +278,7 @@ class RegistrarAccount extends DetailPage
     {
         $freshness=CatalogueFreshness::readableForAccount((int) $s->id);
         return [...self::fact(PriceFreshnessAction::LABEL, $freshness ? $freshness->hours.' hours' : State::CouldntRead->label(),
-            $freshness ? 'Older prices stop new orders until the next successful sync.' : 'Edit the price age limit before selling this account’s TLDs.', 'Prices sync daily.'),
+            $freshness ? 'Older prices block new orders.' : 'Edit the price age limit before selling this account’s TLDs.', 'Prices sync daily.'),
             'edit' => true, 'buttons' => [PriceFreshnessAction::make($a, $this->reviewStamp)]];
     }
     /** Only for staff who can see costs. @return list<array> */

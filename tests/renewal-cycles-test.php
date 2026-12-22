@@ -223,7 +223,7 @@ $cases['late']=static function()use($fixed):void {extract($fixed);
         $clock->instant=$at('2027-08-09T12:00:00Z');return $made;
     };
     $notes=static fn($domain)=>Operation::where('domain_id',$domain->id)->get()->map(fn($op)=>\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::lateNote($op))->filter()->values()->all();
-    $words=static fn(string $amount)=>'Paid after this invoice closed. We added '.$amount.' to account credit. You can apply it on an invoice.';
+    $words=static fn(string $amount)=>'Paid after this invoice closed. We added '.$amount.' to account credit.';
     [$late,$lateDomain,,$lateInvoice]=$closed('renew-late-partial-placeholder.com');
     $pay::addPayment($lateInvoice->id,null,'1.00');$refunds->retryPending();
     same(100,$cash(),'A $1 payment on a closed invoice becomes $1 of credit');

@@ -18,12 +18,12 @@ $account=static fn()=>Account::where('server_id',$binding->serverId)->sole();
 $probe=new ReflectionProperty(CallerRouting::class,'probe');
 $sells=static function()use($probe,$ports,$clock,$account):array{$probe->setValue(null,[StaffCatalogue::class=>new StaffCatalogue($ports,$clock)]);
     try{$row=array_column(AccountChecklist::setup($account(),['label'=>'Active','reason'=>null]),null,'label')['What you sell'];return [$row['value'],$row['cause']];}finally{$probe->setValue(null,null);}};
-same(['.com','1 TLD for sale'],$sells(),'Fixture: .com is for sale');
+same(['.com',null],$sells(),'Fixture: .com is for sale');
 // Orders off pauses sales. The chosen TLD stays on the row, paused, instead of reading as never chosen.
 DB::table('domains_accounts')->where('server_id',$binding->serverId)->update(['processing_enabled'=>false]);
 same(['.com','1 TLD is chosen. Sales are paused while Orders is off.'],$sells(),'Orders off shows the chosen TLD as paused');
 DB::table('domains_accounts')->where('server_id',$binding->serverId)->update(['processing_enabled'=>true]);
-same(['.com','1 TLD for sale'],$sells(),'Orders on shows it for sale again');
+same(['.com',null],$sells(),'Orders on shows it for sale again');
 // A Default pricing save that could not publish every TLD says so in its title as well as its body.
 same('Saved. Some prices not published',SettingsActions::savedTitle('default_pricing',['published'=>3,'failed'=>['Demo'=>['bible']],'skipped'=>[]],$account(),true),'A partial publish is named in the title');
 same('Saved',SettingsActions::savedTitle('default_pricing',['published'=>3,'failed'=>[],'skipped'=>[]],$account(),true),'A full publish just says Saved');

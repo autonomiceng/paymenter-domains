@@ -134,7 +134,7 @@ $stoppedFacts=$failedFacts;$stoppedFacts['read_stopped']=true;$stoppedFacts['rea
 $stoppedHtml=view('domains::management.record-families',['recordFamilies'=>$stoppedFacts,'staff'=>true])->render();
 $stoppedText=preg_replace('/\s+/',' ',strip_tags($stoppedHtml));
 expect(str_contains($stoppedText,'Stopped after 5 attempts. Last failure:'),'Stopped attempt and retained failure time have a visible separator');
-$stoppedTimes=storefrontDom($stoppedHtml)->query('//p[starts-with(normalize-space(.),"Next registrar read: Stopped")]//time');
+$stoppedTimes=storefrontDom($stoppedHtml)->query('//p[starts-with(normalize-space(.),"Next read: Stopped")]//time');
 same([[$stoppedAt,true]],array_map(fn($n)=>[$n->getAttribute('datetime'),trim($n->textContent)!==''],iterator_to_array($stoppedTimes)),'The stopped read shows its retained failure time');
 expect($failures===[],implode("; ",$failures));
 // Enom partial glue is a bounded known-host check, not a promise of enumeration.

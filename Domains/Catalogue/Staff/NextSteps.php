@@ -144,7 +144,9 @@ final class NextSteps
     private static function unsupportedNext(Tld $t,?Facts $facts=null): string
     {
         if($facts===null){try{$facts=OfferState::facts($t->catalogue_facts);}catch(\Throwable){$facts=null;}}
-        $reason=TldFacts::unmet(OfferTerms::unsupportedCause($facts,(string)$t->registrar_key,(string)$t->tld));
+        $cause=OfferTerms::unsupportedCause($facts,(string)$t->registrar_key,(string)$t->tld);
+        if($cause===TldFacts::UNSUPPORTED[0]){return 'Checkout can’t collect the required details. Another registrar is needed.';}
+        $reason=TldFacts::unmet($cause);
         return $reason.' for .'.$t->tld.'. '.TldFacts::fixText($reason);
     }
     /** When the queued read runs, in the viewer's time zone like the other staff times. */

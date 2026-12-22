@@ -139,7 +139,7 @@ trait TldSalesPage
         if($s['label']==='For sale'){return null;}
         if($this->staffStop()){return rtrim($reason,'.').'.';}
         if($this->registrarBlocked()){
-            return rtrim($reason,'.').'. '.TldRegistrar::none($this->getRecord()->tld,TldRegistrar::selectable($this->registrarChoices()));
+            return rtrim($reason,'.').'. '.TldRegistrar::none(TldRegistrar::selectable($this->registrarChoices()));
         }
         if($this->fix()==='seller'&&$reason!==TldFacts::NO_SELLER&&!TldFacts::canChangeSeller()){
             return rtrim($reason,'.').'. '.TldFacts::ASK_SELLER;
