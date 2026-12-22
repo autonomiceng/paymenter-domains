@@ -21,7 +21,7 @@ Enom and the configured environment, enter UID/token and a reason, and confirm. 
 one ten-second `GetBalance` call and saves encrypted credentials only after positive identity proof.
 Reload to see the verified lowercase UID and TEST/Live badge. Credential fields are never prefilled.
 **Check balance** makes a separate single bounded read without requiring catalogue acceptance.
-The account page and **Domains → Registrars** show its cached amount and read time; rendering makes no request.
+The account page shows its cached amount and when it was checked; rendering makes no request.
 
 With only the identity opt-in, the bootstrap provides identity and staff balance access.
 The separate TEST catalogue opt-in, boolean `domains.enom_catalogue.enabled`, permits

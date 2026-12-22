@@ -1,8 +1,8 @@
 # Registrar balances
 
 Staff with `admin.domains.view` see balances on **Domains → Registrars** and on each account's
-page: the last known balance and currency, its read time, the renewal forecast and a safe
-read-error category. The old Registrar balances address sends staff to Registrars. Credentials, account fingerprints and provider response text are never shown.
+page, which also says when the balance was last checked. The old Registrar balances address opens
+Registrars. Balance facts never include credentials or provider response text.
 **Add funds** opens the official registrar site in a new tab. Enom uses its account home
 page because its public refill instructions do not publish a stable refill link.
 
@@ -46,7 +46,8 @@ generation must match the holding. The current default seller has no effect.
 Use a fresh USD wholesale price for the exact renewal term on the holding's account.
 Missing, stale or unsupported costs count as unknown. Do not multiply an annual price to
 invent a missing multi-year quote. The displayed total includes known expected costs;
-the account page counts the omitted renewals and names what is missing. Exact decimal addition and comparison do not use floating point.
+the account page says why any renewals are left out. Exact decimal addition and comparison do not
+use floating point.
 A balance below the known total is **Low balance**; an equal one is enough.
 The forecast is advisory and grants no permission to invoice or spend.
 
