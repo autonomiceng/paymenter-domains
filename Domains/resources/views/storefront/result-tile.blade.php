@@ -24,7 +24,7 @@
                 @if ($test)<span id="{{ $id }}-test">{{ \Paymenter\Extensions\Servers\Domains\Support\DemoData::label(false, true) }}</span>@endif</span>
             <span class="domains-tile__verb">{{ ($instead ?? false) ? 'Add instead' : 'Add to cart' }}</span>
             <span class="domains-tile__price" id="{{ $id }}-price">
-                <span>@include('domains::storefront.saving', ['saving' => $facts->registrationSaving(), 'currency' => $facts->currency])
+                <span>@include('domains::storefront.saving', ['saving' => $facts->savingPercent($term)])
                     <strong>{{ MoneyDisplay::charge($facts->totals[$term], $facts->currency) }}</strong></span>
                 <small>{{ TermChoice::years($term) }}</small>
                 @include('domains::storefront.renewal')
