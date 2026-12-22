@@ -36,6 +36,13 @@ final class PricingRules
         return PricingRule::validate($rule);
     }
 
+    /** Default pricing's markup. Fixed prices only cover sales, so the rule for new accounts stands in for them. */
+    public function markupRule(): array
+    {
+        $rule = $this->defaultRule();
+        return $rule['mode'] === 'fixed' ? PricingRule::validate([...self::NEW_ACCOUNT_DEFAULT, 'card_fee' => CardFee::read()]) : $rule;
+    }
+
     /** Staff review owns the outer transaction and publishes each TLD separately. */
     public function saveDefaultRuleLocked(array $rule): void
     {

@@ -93,6 +93,10 @@ $row = array_column($storefront->endings(), null, 'tld')['com'];
 same(['$20.00', '$21.00', '$22.00'], [$row['register'], $row['renew'], $row['transfer']], 'A TLD with its own prices publishes beside a restore cost');
 $feed(null, 1);
 same(RestoreCost::fee('322.00', (new PricingRules)->defaultRule()), ltrim($fees()['com'], '$'), 'A price the registrar withdraws falls back to the account');
+$rules = new PricingRules; $markup = $rules->defaultRule();
+DB::transaction(static fn () => $rules->saveDefaultRuleLocked($fixed));
+same(RestoreCost::fee('322.00', $markup), ltrim($fees()['com'], '$'), 'Fixed default prices leave the restore fee on the new account markup');
+fixtureClearBusinessChoice(PricingRules::KEY);
 $enter($first, '')->assertHasNoActionErrors();
 same('250.00', RestoreCost::read($first), 'An empty cost returns to the default');
 

@@ -33,7 +33,7 @@ final class RestoreCost
     public static function fees(Collection $sellers): array
     {
         $servers = $sellers->unique()->values()->all(); $own = [];
-        try { $rule = (new PricingRules)->defaultRule(); $costs = self::costs($servers); }
+        try { $rule = (new PricingRules)->markupRule(); $costs = self::costs($servers); }
         catch (\DomainException|\InvalidArgumentException) { return []; }
         $saved = OfferState::query('domains_prices')->whereIn('server_id', $servers)->whereIn('tld', $sellers->keys())
             ->where(['action' => 'restore', 'term' => 1, 'currency' => 'USD', 'cost_enabled' => true])->get();

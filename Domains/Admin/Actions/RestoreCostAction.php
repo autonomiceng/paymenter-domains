@@ -44,7 +44,7 @@ final class RestoreCostAction
     /** What customers see on the price list for this cost. */
     private static function effect(string $cost): string
     {
-        try{$fee=RestoreCost::fee($cost,(new PricingRules)->defaultRule());}catch(\DomainException|\InvalidArgumentException){$fee=null;}
-        return $fee===null?"Couldn't calculate the restore fee. Check Default pricing.":'Customers pay '.MoneyDisplay::charge($fee).' plus the one-year renewal.';
+        try{$fee=RestoreCost::fee($cost,(new PricingRules)->markupRule());}catch(\DomainException|\InvalidArgumentException){$fee=null;}
+        return $fee===null?"Couldn't calculate the restore fee. Check Default pricing.":'For TLDs whose registrar gives no restore price, customers pay '.MoneyDisplay::charge($fee).' plus the one-year renewal.';
     }
 }
