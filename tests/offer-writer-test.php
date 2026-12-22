@@ -14,13 +14,11 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\CostUnit;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
-use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 
 // Native SQLite is necessary to prove projection/audit rollback, native identities and frozen
 // financial rows. All registrar data and callbacks are synthetic; no transport is installed.
 expect(is_file(dirname(__DIR__).'/Domains/Catalogue/Writer.php'), 'Dormant offer writer can apply revisions and project native prices');
-(new Installation)->install();
 extract(commerceFixture(active:true));
 [$enom, $namesilo] = $tlds;
 $b = \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id', $enom->server_id)->sole());

@@ -12,12 +12,11 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Cost, Edit, Facts, FactsObserved, FeedObserved, Intent, OfferState, Projection, Query, Writer};
 use Paymenter\Extensions\Servers\Domains\Data\CostUnit;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 
 // A native fixture is needed for encrypted credential/processing gates and real price row IDs.
 // All transport factories are synthetic tripwires; no installed/Live acceptance is claimed.
-(new Installation)->install(); extract(commerceFixture(active:true));
+extract(commerceFixture(active:true));
 $clock = new FakeClock($now); $permission = true; $feature = true;
 $authorize = static function ($input, $context) use (&$permission): void {
     if (!$permission) { throw new DomainException('Permission revoked.'); }
