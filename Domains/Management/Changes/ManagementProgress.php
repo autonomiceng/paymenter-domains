@@ -22,6 +22,9 @@ final class ManagementProgress
     public const TRY_AGAIN=' Try again. If it keeps happening, contact support.';
     /** A finished change is news for this long. After that the row's value says it. */
     public const SETTLED_SECONDS = 600;
+    /** When another auth code email can be asked for, 10 minutes after the last request. */
+    public static function emailAgain(Operation $op): \DateTimeImmutable
+    { return $op->created_at->toDateTimeImmutable()->modify('+10 minutes'); }
     public static function setting(string $action): string
     { return match($action) { 'contact_profile'=>'contacts','srv'=>'dns',
         'privacy_enable','privacy_disable','privacy_purchase','privacy_renew'=>'privacy','ds_add','ds_delete'=>'ds',
@@ -118,6 +121,7 @@ final class ManagementProgress
         // What staff read in place of $text, which speaks to the customer.
         $outcome=$pending||$replaced||$op->state==='succeeded'?null:ManagementEvidence::outcome($op)??RequestStatus::UNCONFIRMED;
         $row=['id'=>(int)$op->id,'pending'=>$pending,'slow'=>$slow,'text'=>$text,'settled'=>$settled,'outcome'=>$outcome,'replaced'=>$replaced,
+            ...($op->action==='auth_code_email'&&$op->state==='succeeded'&&($again=self::emailAgain($op))>now()?['again'=>$again]:[]),
             ...($refused?['tone'=>'err','support'=>true]:[]),...($slow&&$unconfirmedEmail?['tone'=>'warning']:[])];
         return $row;
     }
