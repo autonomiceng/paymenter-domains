@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementEvidence,ManagementProgress};
 
 /** Customer notice facts. Domains decides whether a notice is due; the sender chooses the template and commits mail and marker. */
 final class Notices
@@ -68,8 +68,12 @@ final class Notices
         if($op->action==='renew'&&$op->state==='succeeded'&&$op->confirmed_expires_at){return ['notice'=>'renewed','expires'=>$op->confirmed_expires_at->format('M j, Y')];}
         if($op->action==='lock'&&$op->state==='succeeded'&&is_array($input)&&array_key_exists('locked',$input)&&!$input['locked']){return ['notice'=>'lock_off'];}
         if($op->action==='nameservers'&&$op->state==='rejected'&&!RequestStatus::closed($op->state,$op->safe_code)){
-            $outcome=ManagementEvidence::outcome($op)??RequestStatus::NOT_MADE;
-            return ['notice'=>'nameservers_failed','reason'=>$outcome===RequestStatus::NAMESERVERS_REFUSED?$outcome:$outcome.' Try again. If it keeps happening, contact support.'];
+            // The notice itself says the change failed, so NOT_MADE would only say it twice.
+            return ['notice'=>'nameservers_failed','reason'=>match($outcome=ManagementEvidence::outcome($op)){
+                RequestStatus::NAMESERVERS_REFUSED=>$outcome,
+                RequestStatus::UNSENT=>$outcome.ManagementProgress::TRY_AGAIN,
+                default=>ltrim(ManagementProgress::TRY_AGAIN),
+            }];
         }
         return null;
     }
