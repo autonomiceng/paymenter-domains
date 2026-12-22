@@ -205,7 +205,7 @@ foreach (['newer'=>[$after,[],'Yes'],'equal'=>[$holdAt,[],'No'],'stale'=>[(new D
     same($heldFacts['record_hold'],$active->fresh()->observation['record_hold'],'The display keeps the ownership hold: '.$case);
 }
 $active->fresh()->update(['observation'=>$factObservation]);
-// Nameservers: the stored registrar readback the customer page shows, one per line in order. No extra queries.
+// Nameservers: the stored registrar readback the customer page shows, one per line in order.
 $queries=static function(Domain $d):int{DB::enableQueryLog();DB::flushQueryLog();DomainDecisions::for($d);$n=count(DB::getQueryLog());DB::disableQueryLog();return $n;};
 $before=$queries($active->fresh());
 same([null,'Fills in by itself within a day'],[$f['Nameservers']['value'],$f['Nameservers']['sub']],'No stored nameservers is Missing with its cause');
@@ -213,7 +213,7 @@ $storeNs=static function(Domain $d,mixed $servers){$p=$d->fresh()->observation;$
 $storeNs($active,['ns1.example.net','ns2.example.net','ns3.example.net']);
 same(['ns1.example.net','ns2.example.net','ns3.example.net'],$value($active,'Nameservers'),'Stored nameservers in order');
 same(false,DomainDecisions::for($active->fresh())['Nameservers']['demo'],'Ordinary nameservers have no Demo tag');
-same($before,$queries($active->fresh()),'Nameservers add no queries');
+same($before+1,$queries($active->fresh()),'Nameservers add one query: whether they are ours');
 Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertSeeInOrder(['Nameservers','ns1.example.net','ns2.example.net','ns3.example.net','Transfer lock']);
 same('On',panelRowValue(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->html(),'Transfer lock'),'The lock reads On');
 foreach([[],['ns1.example.net',7],['a'=>'ns1.example.net'],'ns1.example.net'] as $bad){$storeNs($active,$bad);same(null,$value($active,'Nameservers'),'Unusable stored nameservers are Missing');}
