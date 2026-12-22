@@ -27,18 +27,19 @@ app('view')->share('errors', new Illuminate\Support\ViewErrorBag);
 DB::table('domains_tlds')->where('tld', 'com')->update(['catalogue_retained_annual_retail' => '20.00']);
 fixtureClearBusinessChoice(PricingRules::KEY); fixtureClearBusinessChoice(CardFee::KEY); // Default pricing, as a new install has it.
 
-/** The renewal rows a page shows: label => its text, then what its "?" says about the restore fee. */
+/** The renewal rows a page shows: label => the amounts in its value, then those in its "?". */
 const RENEWAL_ROWS = ['Auto-renew', 'Auto Pay', 'Renewal price', 'Restore fee', 'Next invoice'];
 $rows = static function (string $html, string $row, string $label, string $value): array {
     $dom = storefrontDom($html); $out = [];
     $text = static fn (DOMNode $in) => trim(preg_replace('/\s+/', ' ', implode(' ', array_map(static fn ($t) => $t->nodeValue, iterator_to_array($dom->query('.//text()', $in))))));
+    $amounts = static fn (string $in): array => preg_match_all('/\$[\d,]+\.\d\d/', $in, $found) ? $found[0] : [];
     foreach ($dom->query($row) as $node) {
         $head = $dom->query($label, $node)->item(0);
         foreach (RENEWAL_ROWS as $name) {
             if (!str_starts_with($text($head), $name)) { continue; }
-            $out[$name] = in_array($name, ['Renewal price', 'Restore fee'], true) ? $text($dom->query($value, $node)->item(0)) : 'shown';
             // The customer's "?" holds its text; the staff one keeps it in the tooltip's attribute.
-            if (preg_match('/In redemption[^\'"]*?renewal\./', $head->ownerDocument->saveHTML($head), $tip)) { $out[$name] .= ' ? '.$tip[0]; }
+            $out[$name] = in_array($name, ['Renewal price', 'Restore fee'], true)
+                ? [$amounts($text($dom->query($value, $node)->item(0))), $amounts($head->ownerDocument->saveHTML($head))] : 'shown';
         }
     }
     return $out;
@@ -78,7 +79,7 @@ foreach ([EnomTestRenewal::KEY => EnomTestRenewal::protocol($enom), EnomLateRene
 }
 
 // Enom's cost leaves out the year, so its fee adds the $20.00 renewal. NameSilo's cost includes it.
-$price = static fn (string $annual, string $fee): string => $annual.' / year ? In redemption, the restore fee is '.$fee.' including a one-year renewal.';
+$price = static fn (string $annual, string $fee): array => [[$annual], [$fee]];
 $states = ['Active' => ['2027-06-01', false], 'Expired' => ['2027-10-25', false], 'Redemption' => ['2027-11-25', true]];
 $customerRows = ['Auto-renew' => 'shown', 'Auto Pay' => 'shown', 'Renewal price' => null, 'Next invoice' => 'shown'];
 $staffRows = ['Active' => ['Auto-renew' => 'shown', 'Renewal price' => null, 'Next invoice' => 'shown'], 'Expired' => ['Auto-renew' => 'shown', 'Renewal price' => null]];
@@ -87,7 +88,7 @@ foreach (['enom' => '$299.99', 'namesilo' => '$83.99'] as $registrar => $fee) {
     $hold($registrar);
     foreach ($states as $state => $dates) {
         $at(...$dates);
-        $restore = ['Restore fee' => $fee.' Includes a one-year renewal.']; $shown = ['Renewal price' => $price('$20.00', $fee)];
+        $restore = ['Restore fee' => [[$fee], []]]; $shown = ['Renewal price' => $price('$20.00', $fee)];
         // Moving the domain to NameSilo leaves its order at Enom, so only Enom's rows can offer a renewal. Redemption never does.
         $renew = $registrar === 'enom' ? ['Renew' => 'offered'] : [];
         $expected["$registrar $state"] = $state === 'Redemption' ? [$restore, $restore] : [[...$customerRows, ...$shown, ...$renew], [...$staffRows[$state], ...$shown, ...$renew]];
@@ -104,12 +105,13 @@ $hold('enom'); $at(...$states['Active']);
 same([$price('$22.00', '$329.99'), $price('$22.00', '$329.99')], array_column($pages(), 'Renewal price'), 'Both prices include tax');
 $tax->delete(); config(['settings.tax_enabled' => false]);
 
+$feeless = static fn (array $pages): bool => !array_filter($pages, static fn ($page) => isset($page['Restore fee']) || ($page['Renewal price'][1] ?? []) !== []);
 // No fee to show: a complimentary domain, and an Enom TLD without a renewal price to add.
 DB::table('domains_domains')->where('id', $d->id)->update(['price_mode' => 'complimentary']);
-expect(!str_contains(json_encode($pages()), 'estore fee'), 'A complimentary domain has no restore fee');
+expect($feeless($pages()), 'A complimentary domain has no restore fee');
 $at(...$states['Redemption']); same([[], []], $pages(), 'Nor in redemption, where nothing can be renewed');
 DB::table('domains_domains')->where('id', $d->id)->update(['price_mode' => 'standard']);
 DB::table('domains_tlds')->where('tld', 'com')->update(['catalogue_retained_annual_retail' => null]);
 same([[], []], $pages(), 'A fee that can\'t be worked out is left out');
-$at(...$states['Active']); expect(!str_contains(json_encode($pages()), 'estore fee'), 'And its renewal price has no "?"');
+$at(...$states['Active']); expect($feeless($pages()), 'And its renewal price has no "?"');
 $nativeSuccessful = true; echo "Each domain page shows one price per state, from the registrar that holds the domain.\n";
