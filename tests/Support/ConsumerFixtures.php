@@ -328,14 +328,13 @@ final class ConsumerFixtures
             self::requireSyntheticRun();
             $category = Category::firstOrCreate(['slug' => 'domains'], ['name' => 'Domains']);
             $product = Product::create(['name' => 'Retained .'.$ending, 'slug' => NativeCatalogue::slug($tld, 'register'),
-                'category_id' => $category->id, 'server_id' => $serverId, 'hidden' => true, 'allow_quantity' => 'separated']);
+                'category_id' => $category->id, 'server_id' => $serverId, 'hidden' => true, 'allow_quantity' => 'separated',
+                'email_template' => NativeActivationInformation::TEXT]);
             foreach (['domains_catalogue' => '1', 'domains_tld_id' => (string) $tld->id, 'domains_action' => 'register',
                 'domains_registrar' => $binding->registrarKey] as $key => $value) {
                 $product->settings()->create(['key' => $key, 'value' => $value, 'type' => 'string', 'encrypted' => false]);
             }
             $product->plans()->create(['name' => '1 year', 'type' => 'recurring', 'billing_period' => 1, 'billing_unit' => 'year']);
-            NativeActivationInformation::initialize($product);
-            $product->save();
         }
         $transfer = $native->product($tld, 'transfer');
         return ['server_id' => $serverId, 'ending' => $ending, 'retail' => (string) $tld->catalogue_retained_annual_retail,

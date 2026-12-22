@@ -17,6 +17,18 @@ final class CurrentCost
             new \DateTimeImmutable((string)$p->observed_at,new \DateTimeZone('UTC')),
             new \DateTimeImmutable((string)$p->fresh_until,new \DateTimeZone('UTC')),$p->currency,normalized:true);
     }
+    /** A newer observation of the same cost: only its age differs. */
+    public static function repeats(Cost $old, Cost $new): bool
+    { return [$old->enabled,$old->total,$old->sourceUnit,$old->source]===[$new->enabled,$new->total,$new->sourceUnit,$new->source]; }
+    /** Save only the age of repeated costs, by price row id, with one write per age. @param array<int,Cost> $costs */
+    public static function retime(array $costs): void
+    {
+        $ages=[];
+        foreach($costs as $id=>$c){['observed_at'=>$at,'fresh_until'=>$until]=self::values($c);$ages[$at][$until][]=$id;}
+        foreach($ages as $at=>$untils){foreach($untils as $until=>$ids){
+            \Illuminate\Support\Facades\DB::table('domains_prices')->whereIn('id',$ids)->update(['observed_at'=>$at,'fresh_until'=>$until]);
+        }}
+    }
     public static function values(Cost $c): array
     {
         return ['cost_enabled'=>$c->enabled,'cost_source_unit'=>$c->sourceUnit->value,'wholesale'=>$c->total,'unit'=>'term_total','source'=>$c->source,

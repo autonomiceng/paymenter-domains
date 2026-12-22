@@ -158,7 +158,16 @@ same(number_format((float) $longPrice->price, 2, '.', ''),
     number_format((float) $longPrice->fresh()->price, 2, '.', ''), 'The touched native price was really published over the drifted amount');
 same(0, $feedCalls, 'Publication logger failure never starts another provider feed');
 DB::statement('DROP TRIGGER drift_native_price');
-DB::table('prices')->where('id', $longPrice->id)->update(['setup_fee' => '0.00']);
+// The next daily read repeats every cost, but the plan still has the wrong setup fee: it is reset and published. The one after changes nothing.
+DB::table('prices')->where('id', $longPrice->id)->update(['setup_fee' => '1.00']);
+$repeat = static function (string $later) use ($clock, $now, $publicationCosts, $queue, $worker, $b, $tlds, $longPrice): array {
+    $clock->instant = $now->modify($later); $before = $tlds[0]->fresh()->catalogue_revision;
+    $work = OfferState::decode((clone $queue)->value('offer_work'));
+    $work['pending'] = [['tld' => 'net', 'costs' => array_map(static fn ($c) => [...$c, 'observed_at' => $clock->now()->format(DATE_ATOM)], $publicationCosts)]];
+    (clone $queue)->update(['offer_work' => OfferState::json($work)]); $worker->accountTurn($b->serverId);
+    return [number_format((float) $longPrice->fresh()->setup_fee, 2, '.', ''), $tlds[0]->fresh()->catalogue_revision - $before];
+};
+same([['0.00', 1], ['0.00', 0]], [$repeat('+2 minutes'), $repeat('+3 minutes')], 'A repeated cost still repairs a wrong setup fee, and publishes only when it repaired something');
 DB::table('prices')->where('id', $orgPrice->id)->update(['setup_fee' => '0.00']);
 config(['domains.enom_writes.registration' => false]);
 DB::table('prices')->where('id', $longPrice->id)->update(['price' => '0.01']);

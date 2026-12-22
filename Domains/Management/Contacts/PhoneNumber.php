@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Contacts;
 
+use Illuminate\Support\Str;
 use libphonenumber\{CountryCodeToRegionCodeMap, NumberParseException, PhoneNumberUtil, ValidationResult};
 
 /**
@@ -25,7 +26,7 @@ final class PhoneNumber
 
     public static function read(string $typed, string $country): self
     {
-        $typed = trim($typed); $region = strtoupper(trim($country)); $util = self::util();
+        $typed = Str::trim($typed); $region = strtoupper(trim($country)); $util = self::util();
         // Digits in any script, separated by spaces, dashes, dots, slashes and brackets; anything else could change the number.
         if ($typed !== '' && !preg_match('/^\+?[\p{Nd}\h().\/\p{Pd}]+$/uD', $typed)) { return new self(null, self::DIGITS_ONLY); }
         // Each digit becomes 0-9 first: the bundled library maps only some scripts and drops the others' digits.

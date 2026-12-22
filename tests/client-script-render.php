@@ -40,6 +40,7 @@ $replace = ['name' => 'example.com', 'id' => 41, 'term' => 1, 'price' => '$10.99
 $offers = [[...$typed, 'facts' => storefrontTermFacts([1 => '1.99', 2 => '12.98', 3 => '23.97'])], $suggested[0]];
 $replacement = [...$registration, 'replace' => $replace, 'results' => array_slice($registration['results'], 0, 2)];
 writeRenderArtifact($out.'/replace.html', view('domains::search', $replacement)->render());
+writeRenderArtifact($out.'/replace-retry.html', view('domains::search', [...$replacement, 'replacementTerm' => 3])->render());
 foreach ($offers as $index => $offer) {
     $answers['replace:'.$offer['domain']] = view('domains::partials.result', ['replace' => $replace, 'result' => $offer, 'tile' => $index > 0])->render();
 }

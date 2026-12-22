@@ -14,7 +14,7 @@ final class PriceWriter
     /** Save newer costs from a feed; an equal observation must match the saved one exactly. */
     public function observe(FeedObserved $command, Tld $target, $prices, \DateTimeImmutable $now): bool
     {
-        $changed = false;
+        $changed = false; $repeated = [];
         foreach ($command->costs as $cost) {
             if ($cost->observedAt > $now) { throw new \DomainException('Future cost observation.'); }
             $p = $prices->first(static fn ($p) => $p->action === $cost->action && (int) $p->term === $cost->term && $p->currency === 'USD');
@@ -30,6 +30,8 @@ final class PriceWriter
                 }
                 continue;
             }
+            $changed = true;
+            if ($old && CurrentCost::repeats($old, $cost)) { $repeated[$p->id] = $cost; continue; }
             $values = CurrentCost::values($cost);
             if ($p) { DB::table('domains_prices')->where('id', $p->id)->update($values); }
             else {
@@ -37,8 +39,8 @@ final class PriceWriter
                     'account_fingerprint' => $target->account_fingerprint, 'tld' => $target->tld, 'action' => $cost->action,
                     'term' => $cost->term, 'currency' => 'USD']);
             }
-            $changed = true;
         }
+        CurrentCost::retime($repeated);
         return $changed;
     }
 
@@ -50,30 +52,21 @@ final class PriceWriter
         return Pricing::publicationRule($tld, $default, $fee);
     }
 
-    /** Quote retail for every readable saved cost and advance each cost row's revision, which fences sales quoted from
-     * it. Returns the registration and transfer prices for the native projection, their one store, or null for an
-     * unreadable own rule, which keeps the offer closed. The annual renewal price is kept as the offer's retained
-     * annual retail. */
-    public function publish(Tld $tld, \DateTimeImmutable $now): ?array
+    /** Quote retail for these readable saved costs. Returns the registration and transfer prices for the native projection,
+     * their one store, or null for an unreadable own rule, which keeps the offer closed. The annual renewal price is kept
+     * as the offer's retained annual retail. */
+    public function quote(Tld $tld, $prices, CatalogueFreshness $freshness, \DateTimeImmutable $now): ?array
     {
         $rule = $this->rule($tld);
         if ($rule === null) { return null; }
-        $freshness = CatalogueFreshness::forAccount((int) $tld->server_id);
-        $prices = OfferState::query('domains_prices')->where('server_id', $tld->server_id)->where('tld', $tld->tld)->where('currency', 'USD')->orderBy('id')->get();
-        $costs = $readable = $published = [];
-        foreach ($prices as $p) {
-            if (($cost = OfferState::savedCost($p)) !== null) {
-                $cost = $freshness->cost($cost); $costs[$cost->key()] = $cost; $readable[$p->id] = true;
-            }
+        $costs = $published = [];
+        foreach ($prices->where('currency', 'USD') as $p) {
+            $cost = $freshness->cost(CurrentCost::read($p)); $costs[$cost->key()] = $cost;
         }
-        foreach ($prices as $p) {
-            // A damaged cost keeps its row unchanged and its offer closed until a price sync replaces it.
-            if (!isset($readable[$p->id])) { continue; }
-            $cost = $costs[$p->action.':'.$p->term];
+        foreach ($costs as $key => $cost) {
             [$retail, $annual] = Retail::publication($cost, $rule, $costs, $now, OfferState::money($tld->catalogue_retained_annual_retail, 2));
-            if ($cost->key() === 'renew:1') { $tld->catalogue_retained_annual_retail = $annual; }
-            elseif ($retail !== null && $cost->action !== 'renew') { $published[$cost->key()] = $retail; }
-            DB::table('domains_prices')->where('id', $p->id)->update(['revision' => (int) $p->revision + 1]);
+            if ($key === 'renew:1') { $tld->catalogue_retained_annual_retail = $annual; }
+            elseif ($retail !== null && $cost->action !== 'renew') { $published[$key] = $retail; }
         }
         return $published;
     }

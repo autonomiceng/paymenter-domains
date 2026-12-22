@@ -60,11 +60,12 @@ final class OfferPublication
         }
         $preserveRetained = $command instanceof Edit && ($command->kind === 'seller' || $command->kind === 'override'
             && ($command->rule === (OfferState::decode($target->catalogue_intent)['pricing_rule'] ?? null)));
+        $basis = $command instanceof FeedObserved ? self::basis($target, $targetPrices) : null;
         $changed = (new OfferMutation($this->prices))->apply($command, $target, $targetPrices, $now) || $created;
         if (!$changed) { return $revision; }
         $policy = $this->select($command, $target, $policy, $revision, $now, $seller);
         foreach ($seller ? $offers : [$target] as $offer) {
-            $this->publish($command, $offer, $servers, $accounts, $policy, $native, $preserveRetained, $now);
+            if (!$this->publish($command, $offer, $servers, $accounts, $policy, $native, $preserveRetained, $now, $basis)) { return $revision; }
         }
         $result = OfferState::revision($target, $defaults, $policy);
         if (!$reviewed) { $this->audit($servers[$binding->serverId], $command, $revision, $result, $now); }
@@ -139,32 +140,52 @@ final class OfferPublication
         return DB::table('domains_sales_policies')->where('tld', $name)->first();
     }
 
-    /** Publish one offer's prices and native projection, then persist its checked revisions. */
-    private function publish(Command $command, Tld $offer, array $servers, array $accounts, ?object $policy, ?array $native, bool $preserveRetained, \DateTimeImmutable $now): void
+    /** What an offer publishes from, without the ages of its costs and facts. */
+    private static function basis(Tld $offer, $prices): array
+    {
+        $facts = OfferState::savedFacts($offer->catalogue_facts); $costs = [];
+        foreach ($prices as $p) {
+            if ($cost = OfferState::savedCost($p)) { $costs[$p->id] = array_diff_key(OfferState::encodeCost($cost), ['observed_at' => 1, 'fresh_until' => 1]); }
+        }
+        return [$facts ? array_diff_key(get_object_vars($facts), ['observedAt' => 1, 'freshUntil' => 1]) : $offer->catalogue_facts, $costs];
+    }
+
+    /** Publish one offer's prices and native projection, then persist its checked revisions. Returns false for a published
+     * offer whose price read ($basis is what it held before) moved only ages: those are saved and nothing else is written. */
+    private function publish(Command $command, Tld $offer, array $servers, array $accounts, ?object $policy, ?array $native, bool $preserveRetained, \DateTimeImmutable $now, ?array $basis): bool
     {
         $id = (int) $offer->server_id; $account = $accounts[$id]; $b = AccountBindings::binding($account);
+        $defaults = OfferState::decode($account->catalogue_defaults); $freshness = CatalogueFreshness::forAccount($id);
+        // A damaged saved cost stays out of the quotes and the snapshot, so only its own offer stays closed until a price sync replaces it.
+        $prices = OfferState::query('domains_prices')->where('server_id', $id)->where('tld', $command->tld())->orderBy('id')->get()
+            ->filter(static fn ($p) => OfferState::savedCost($p) !== null);
+        $repeats = $basis !== null && OfferState::isPublished($offer, $defaults, $policy) && OfferState::equivalent($basis, self::basis($offer, $prices));
         $offer->catalogue_revision = (int) $offer->catalogue_revision + 1;
         $annual = $offer->catalogue_retained_annual_retail;
         // A retained renewal edit keeps the published registration and transfer prices; any other change quotes them again.
         $retailEdit = $command instanceof Edit && $command->kind === 'retail';
-        $quoted = $retailEdit ? null : $this->prices->publish($offer, $now);
+        $quoted = $retailEdit ? null : $this->prices->quote($offer, $prices, $freshness, $now);
         $published = $quoted !== null || $retailEdit && $this->prices->rule($offer) !== null;
         // Keep unreadable own pricing closed, including when the feed/facts change.
         if (!$published) { $offer->catalogue_published_revision = null; }
         if ($preserveRetained || $command instanceof Edit && $command->kind === 'sales_setup'
             && ($id !== $command->binding()->serverId || !$command->ruleChanged)) { $offer->catalogue_retained_annual_retail = $annual; }
-        // A damaged saved cost stays out of the snapshot, so only its own offer stays closed.
-        $prices = OfferState::query('domains_prices')->where('server_id', $id)->where('tld', $command->tld())->get()
-            ->filter(static fn ($p) => OfferState::savedCost($p) !== null);
-        $snapshot = OfferState::snapshot($b, $offer, OfferState::decode($account->catalogue_defaults), $policy, $prices,
-            $quoted ?? $this->projection->published($offer), $servers[$id]->enabled && ($this->ready)($b, $servers[$id], $account), $published);
-        $this->projection->write($offer, $snapshot, $native);
+        $snapshot = OfferState::snapshot($b, $offer, $defaults, $policy, $prices,
+            $quoted ?? $this->projection->published($offer), $servers[$id]->enabled && ($this->ready)($b, $servers[$id], $account), $published, $freshness);
+        $wrote = $this->projection->write($offer, $snapshot, $native);
+        if ($repeats && !$wrote && OfferState::money($annual, 2) === OfferState::money($offer->catalogue_retained_annual_retail, 2)) {
+            if ($offer->isDirty('catalogue_facts')) { DB::table('domains_tlds')->where('id', $offer->id)->update(['catalogue_facts' => $offer->catalogue_facts]); }
+            return false;
+        }
+        // Each quoted cost row's revision fences sales quoted from it.
+        if ($quoted !== null) { DB::table('domains_prices')->whereIn('id', $prices->where('currency', 'USD')->pluck('id'))->increment('revision'); }
         $offer->catalogue_published_revision = $published ? OfferState::json($snapshot->revision) : null;
         // Persist the checked revisions without firing model observers.
         DB::table('domains_tlds')->where('id', $offer->id)->update([
             'catalogue_intent' => $offer->catalogue_intent, 'catalogue_facts' => $offer->catalogue_facts,
             'catalogue_revision' => $offer->catalogue_revision, 'catalogue_published_revision' => $offer->catalogue_published_revision,
             'catalogue_retained_annual_retail' => $offer->catalogue_retained_annual_retail]);
+        return true;
     }
 
     private function audit(Server $server, Command $command, Revision $before, Revision $after, \DateTimeImmutable $now): void

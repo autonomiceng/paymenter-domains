@@ -57,8 +57,6 @@ final class SettingsInventory
     public const ACTION = 'domains_action';
     public const REGISTRAR = 'domains_registrar';
     public const MARKERS = [self::CATALOGUE, self::TLD_ID, self::ACTION, self::REGISTRAR];
-    public const INITIALIZED = 'domains_activation_information_initialized';
-    public const UPGRADED = 'domains_activation_information_upgraded';
 
     // Each row gives the owner class name, logical type and missing value. A null default leaves the choice unset.
     public const SITE = [
@@ -100,8 +98,6 @@ final class SettingsInventory
         self::TLD_ID => ['owner'=>'Projection', 'type'=>'id-string', 'default'=>null],
         self::ACTION => ['owner'=>'Projection', 'type'=>'string', 'default'=>null],
         self::REGISTRAR => ['owner'=>'Projection', 'type'=>'string', 'default'=>null],
-        self::INITIALIZED => ['owner'=>'NativeActivationInformation', 'type'=>'string', 'default'=>null],
-        self::UPGRADED => ['owner'=>'NativeActivationInformation', 'type'=>'string', 'default'=>null],
     ];
 
     /** Exact exceptions only. Unknown keys and suffixed audit rows still prevent fresh enrollment. */
