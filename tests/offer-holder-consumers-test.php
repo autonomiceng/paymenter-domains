@@ -5,7 +5,6 @@ require_once __DIR__.'/Support/OfferFixture.php';
 // Real frozen attempts/native invoices are required: a pure price test cannot prove retained money.
 require_once __DIR__.'/native-app.php';
 expect(is_file(dirname(__DIR__).'/Domains/Catalogue/Capabilities.php'),'Independent holder capabilities required');
-(new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();
 $installedFixture=true;$activeCommerceFixture=true;
 require __DIR__.'/Support/reconciliation-fixture.php';
 use Illuminate\Support\Facades\DB;

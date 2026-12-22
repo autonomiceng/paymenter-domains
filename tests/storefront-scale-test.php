@@ -19,7 +19,6 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 
 require __DIR__.'/Support/offer-commerce.php';
-(new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();
 extract(commerceFixture(true));
 $names = [];
 foreach (range('a', 'z') as $a) {

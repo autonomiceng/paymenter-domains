@@ -8,7 +8,6 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, Capabilities, OfferScheduler, CatalogueActivation};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationWork;
-use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{Runtime, RuntimePorts};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionOffers, CheckoutEligibility};
@@ -17,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 
 // Real installed container seams are necessary: a caller-supplied adapter matrix cannot prove cutover.
-(new Installation)->install(); extract(commerceFixture(true,active:true));
+extract(commerceFixture(true,active:true));
 app()->instance(AccountBindings::class, $bindings); app()->instance(NativeCatalogue::class, $native);
 app()->instance(Clock::class, new FakeClock($now));
 // Exercise the runtime attachment on fresh ports, before checking duplicate registration below.

@@ -19,35 +19,31 @@ $scenario('Staff sync reads current registrar settings for the owner', static fu
     same(['active', 'paid', 0.0, 1, 0, 0, $expiry], $outcome($name), 'Sync changes recorded facts without buying anything');
 });
 
-$scenario('Nameserver edits require confirmation before the registrar can write', static function () use (
-    $holding, $manage, $tick, $outcome, $registrar, $ownerHosts
+$scenario('Nameserver edits require valid, confirmed input and submit once', static function () use (
+    $holding, $manage, $nameservers, $ownerForm, $http, $tick, $outcome, $registrar, $ownerHosts
 ): void {
-    [$owner, , $name, $page, $expiry] = $holding('unconfirmed-nameservers-placeholder');
+    [$owner, , $name, $page, $expiry] = $holding('confirmed-nameservers-placeholder');
     $manage($owner, $page, 'nameservers', ['nameservers' => implode("\n", $ownerHosts)])->assertUnprocessable();
     $tick();
     same(0, $registrar->count('ModifyNS', $name), 'No registrar write before customer confirmation');
     same(['active', 'paid', 0.0, 1, 0, 0, $expiry], $outcome($name), 'Refusal preserves the original holding');
-});
 
-$scenario('Invalid nameservers are refused even with confirmation', static function () use (
-    $holding, $manage, $nameservers, $tick, $outcome, $registrar
-): void {
-    [$owner, , $name, $page, $expiry] = $holding('invalid-nameservers-placeholder');
     $manage($owner, $page, 'nameservers', $nameservers(['invalid host', 'ns2.customer.example.com']))
         ->assertRedirect($page)->assertSessionHasErrors('nameservers');
     $tick();
     same(0, $registrar->count('ModifyNS', $name), 'Invalid hosts never reach the registrar writer');
     same(['active', 'paid', 0.0, 1, 0, 0, $expiry], $outcome($name), 'Invalid input preserves the original holding');
-});
 
-$scenario('Confirmed nameserver edits send once', static function () use (
-    $holding, $manage, $nameservers, $tick, $outcome, $registrar, $ownerHosts
-): void {
-    [$owner, , $name, $page, $expiry] = $holding('confirmed-nameservers-placeholder');
-    $manage($owner, $page, 'nameservers', $nameservers($ownerHosts))->assertRedirect($page)->assertSessionHasNoErrors();
+    $url = $page.'/manage/nameservers';
+    $request = [...$ownerForm($owner, $page, $url), ...$nameservers($ownerHosts)];
+    $http->post($url, $request)->assertRedirect($page)->assertSessionHasNoErrors();
     $tick();
     same([$ownerHosts], $registrar->sentHosts[$name] ?? [], 'The registrar receives the confirmed host set once');
-    same(['active', 'paid', 0.0, 1, 0, 0, $expiry], $outcome($name), 'Nameserver management preserves the native holding');
+
+    $http->post($url, $request)->assertStatus(419);
+    $tick();
+    same([$ownerHosts], $registrar->sentHosts[$name] ?? [], 'A replay adds no registrar write');
+    same(['active', 'paid', 0.0, 1, 0, 0, $expiry], $outcome($name), 'A replay preserves the native holding');
 });
 
 $scenario('The owner sees registrar nameservers when readback differs from the submitted change', static function () use (
@@ -71,20 +67,6 @@ $scenario('The owner sees registrar nameservers when readback differs from the s
         expect($shown->length === 0, 'The owner does not see the superseded host '.$host);
     }
     same(['active', 'paid', 0.0, 1, 0, 0, $expiry], $outcome($name), 'Divergent readback preserves the native holding');
-});
-
-$scenario('A used management form cannot submit a duplicate change', static function () use (
-    $holding, $ownerForm, $nameservers, $http, $registrar, $outcome, $tick, $ownerHosts
-): void {
-    [$owner, , $name, $page, $expiry] = $holding('replayed-management-form-placeholder');
-    $url = $page.'/manage/nameservers';
-    $request = [...$ownerForm($owner, $page, $url), ...$nameservers($ownerHosts)];
-    $http->post($url, $request)->assertRedirect($page)->assertSessionHasNoErrors();
-    $tick();
-    $http->post($url, $request)->assertStatus(419);
-    $tick();
-    same([$ownerHosts], $registrar->sentHosts[$name] ?? [], 'A replay adds no registrar write');
-    same(['active', 'paid', 0.0, 1, 0, 0, $expiry], $outcome($name), 'A replay preserves the native holding');
 });
 
 $scenario('A contact edit sends the customer values once', static function () use (

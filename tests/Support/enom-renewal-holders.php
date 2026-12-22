@@ -24,7 +24,8 @@ $clock->at=new DateTimeImmutable('2026-10-22T00:10:00Z');Cache::flush();DB::tabl
 if(is_file($receipt.'.renewal-holders')){
     $seed=json_decode(file_get_contents($receipt.'.renewal-holders'),true,512,JSON_THROW_ON_ERROR);
     $clock->at=new DateTimeImmutable($seed['at']);$holders=[];
-    foreach($renewalCases as $case){$holders[$case]=Domain::findOrFail($seed['holders'][$case]);}
+    $ids=$renewalGroup==='race' ? $seed['race'] : array_combine($renewalCases,array_slice($seed['isolated'],0,count($renewalCases)));
+    foreach($ids as $case=>$id){$holders[$case]=Domain::findOrFail($id);}
 }else{
 // Independent current annual evidence replaces the preceding transfer fixture's support.
 Auth::setUser($staff);config(['domains.enom_writes.renewal'=>true]);
